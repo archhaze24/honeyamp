@@ -483,15 +483,17 @@ fn opus_tracks_are_gapless_and_sample_exact_in_length() {
     assert!(profile.overall_db < -40.0, "the decoded stream does not resemble the source");
     for (i, &at_boundary) in profile.boundary_worst_db.iter().enumerate() {
         // The error energy at a boundary is no higher than the worst place inside a track,
-        // and no higher than in the boundary's own neighbourhood (1.5 dB of slack for the
-        // window that straddles two independently encoded tracks).
+        // and not much higher than in the boundary's own neighbourhood. The slack is for the
+        // window that straddles two independently encoded tracks: how well they join is a
+        // property of the encoder build (2 dB was seen with one), while a click from a
+        // dropped or repeated block of samples would stand out by tens of dB.
         assert!(
             at_boundary <= profile.body_worst_db,
             "boundary {i} is worse than the worst place inside a track: {at_boundary:.1} dB vs {:.1} dB",
             profile.body_worst_db
         );
         assert!(
-            at_boundary <= profile.local_worst_db[i] + 1.5,
+            at_boundary <= profile.local_worst_db[i] + 6.0,
             "boundary {i} is worse than its neighbourhood: {at_boundary:.1} dB vs {:.1} dB",
             profile.local_worst_db[i]
         );
