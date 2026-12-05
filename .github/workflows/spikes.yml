@@ -1,0 +1,46 @@
+name: Spikes
+
+# Builds the throwaway prototypes in spikes/ on macOS and Linux, so that platform-specific
+# code that cannot be compiled on the development machine is at least known to build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "spikes/**"
+      - ".github/workflows/spikes.yml"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.spike }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        spike: [ui-shell]
+    defaults:
+      run:
+        working-directory: spikes/${{ matrix.spike }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/${{ matrix.spike }}
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang \
+            flac opus-tools lame
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      # The way to build on a Mac that has only the Xcode Command Line Tools.
+      - name: Build with shaders compiled at startup
+        if: runner.os == 'macOS' && startsWith(matrix.spike, 'ui-')
+        run: cargo build --release --locked --features runtime-shaders
