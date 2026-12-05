@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest]
-        spike: [audio, ui-grid, ui-shell]
+        spike: [audio, library, ui-grid, ui-shell]
     defaults:
       run:
         working-directory: spikes/${{ matrix.spike }}

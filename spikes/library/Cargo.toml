@@ -1,0 +1,29 @@
+[package]
+name = "library-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Throwaway spike: library scan, cache and search measurements for honeyamp"
+
+# Standalone on purpose: never part of a parent workspace.
+[workspace]
+
+[[bin]]
+name = "library-spike"
+path = "src/main.rs"
+
+[dependencies]
+lofty = "0.25"
+memchr = "2"
+nucleo-matcher = "0.3"
+postcard = { version = "1", features = ["use-std"] }
+rayon = "1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+unicode-normalization = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
