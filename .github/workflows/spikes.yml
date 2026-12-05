@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest]
-        spike: [ui-grid, ui-shell]
+        spike: [audio, ui-grid, ui-shell]
     defaults:
       run:
         working-directory: spikes/${{ matrix.spike }}
@@ -37,6 +37,9 @@ jobs:
           sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang \
             flac opus-tools lame
+      - name: Install the reference encoders and decoders on macOS
+        if: runner.os == 'macOS' && matrix.spike == 'audio'
+        run: brew install flac opus-tools lame
       - run: cargo build --release --locked
       - run: cargo test --release --locked
       # The way to build on a Mac that has only the Xcode Command Line Tools.
