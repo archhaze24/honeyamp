@@ -37,7 +37,8 @@ crossfade) to get the rest right:
 ## Status
 
 Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
-macOS comes first, Linux second. Windows is not supported yet.
+macOS comes first and gets the attention for now. Linux runs but is still very rough, especially on GNOME (no window
+decorations, misplaced popups, shortcut clashes). Windows is not supported yet.
 
 ## Install
 
