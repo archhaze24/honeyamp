@@ -37,8 +37,8 @@ crossfade) to get the rest right:
 ## Status
 
 Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
-macOS comes first and gets the attention for now. Linux runs but is still very rough, especially on GNOME (no window
-decorations, misplaced popups, shortcut clashes). Windows is not supported yet.
+honeyamp is developed on and for macOS first. Linux builds and runs, but expect a lot of bugs for now; it gets its
+turn once macOS is in good shape. Windows is not supported yet.
 
 ## Install
 
