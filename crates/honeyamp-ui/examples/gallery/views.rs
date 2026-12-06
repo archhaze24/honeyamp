@@ -369,7 +369,12 @@ impl Render for LyricsScreen {
             .pl(px(pad))
             .pr(px(40.0))
             .pb(px(6.0))
-            .child(transport_row(self.playing, move |event, _, cx| entity.update(cx, |_, cx| cx.emit(event)), cx))
+            .child(transport_row(
+                self.playing,
+                move |event, _, cx| entity.update(cx, |_, cx| cx.emit(event)),
+                window,
+                cx,
+            ))
             .child(time(self.elapsed.clone(), palette.text))
             .child(
                 div()

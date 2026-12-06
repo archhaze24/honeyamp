@@ -1,15 +1,24 @@
-//! Pixel work on covers: everything the look needs that GPUI cannot do on the GPU.
+//! Pixel work on covers, and the lifetime of the textures they become.
 //!
 //! GPUI has no blur and no alpha masks, so two effects are baked into images:
 //! the blurred, darkened [`backdrop`] of the window and the [`hero`] cover that melts
 //! into its panel. Both are cheap: the backdrop is a 96 pixel image that the GPU
 //! stretches over the window. All functions take straight RGBA with 8 bits per channel
 //! and can run on any thread.
+//!
+//! An image that has been drawn keeps a texture on the GPU until it is explicitly
+//! freed. The [`ImageStore`] is the one place that frees them: see its documentation
+//! for the rules.
 
-use std::sync::Arc;
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    hash::Hash,
+    sync::Arc,
+};
 
-use gpui::RenderImage;
-use image::{Frame, RgbaImage};
+use gpui::{App, Global, ImageId, RenderImage, Window, WindowId};
+use image::{Frame, RgbaImage, imageops};
 
 use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance};
 
@@ -19,19 +28,153 @@ const BACKDROP_SIZE: usize = 96;
 const BACKDROP_BLUR: f32 = 0.051;
 /// Side of the grid a cover is sampled on when looking for its colours.
 const COLOR_SAMPLES: usize = 48;
+/// The longest side of an image handed to GPUI. Larger pictures are scaled down:
+/// no cover is shown bigger than this, and textures beyond the GPU's limit cannot
+/// be drawn at all.
+pub const MAX_IMAGE_SIDE: u32 = 2048;
 
-/// Wraps straight RGBA pixels into an image GPUI can draw. Returns `None` if the
-/// buffer does not hold `width * height` pixels.
-pub fn render_image(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Arc<RenderImage>> {
-    if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
+/// The byte length of a `width` x `height` RGBA buffer, if it is not absurd.
+fn rgba_len(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 {
         return None;
     }
+    (width as usize).checked_mul(height as usize)?.checked_mul(4)
+}
+
+/// Checks a buffer and scales it down so that neither side exceeds
+/// [`MAX_IMAGE_SIDE`], keeping the aspect ratio.
+fn bounded(width: u32, height: u32, rgba: Vec<u8>) -> Option<(u32, u32, Vec<u8>)> {
+    if rgba_len(width, height)? != rgba.len() {
+        return None;
+    }
+    let longest = width.max(height);
+    if longest <= MAX_IMAGE_SIDE {
+        return Some((width, height, rgba));
+    }
+    let scale = f64::from(MAX_IMAGE_SIDE) / f64::from(longest);
+    let fit = |side: u32| ((f64::from(side) * scale).round() as u32).clamp(1, MAX_IMAGE_SIDE);
+    let (new_width, new_height) = (fit(width), fit(height));
+    let source = RgbaImage::from_raw(width, height, rgba)?;
+    let scaled = imageops::resize(&source, new_width, new_height, imageops::FilterType::Triangle);
+    Some((new_width, new_height, scaled.into_raw()))
+}
+
+/// Wraps straight RGBA pixels into an image GPUI can draw, scaled down to at most
+/// [`MAX_IMAGE_SIDE`]. Returns `None` if the buffer does not hold `width * height`
+/// pixels.
+pub fn render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<RenderImage>> {
+    let (width, height, mut rgba) = bounded(width, height, rgba)?;
     // GPUI wants BGRA.
     for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let buffer = RgbaImage::from_raw(width, height, rgba)?;
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
+}
+
+/// Frees the GPU textures of images that nothing shows any more.
+///
+/// The rule is simple: a texture lives as long as someone other than the store
+/// holds the image's `Arc`. The components of this crate register every image they
+/// are given; when they let go of one (a cover is replaced or released, a track
+/// changes) and nobody else holds it either, its texture is freed the next time a
+/// window of the application is drawn. Nothing else in the application calls
+/// `Window::drop_image`.
+///
+/// For the owner this means:
+/// - keep an image's `Arc` (in a cache of your own, say) exactly as long as you want
+///   it to stay ready; dropping it is how it is freed;
+/// - the same `Arc` may be handed to several components at once;
+/// - an image that one of your own views draws with `img` must be registered with
+///   [`ImageStore::track`], or its texture is never freed.
+///
+/// [`crate::init`] installs the store; [`crate::theme::Frame::begin`] sweeps it.
+#[derive(Default)]
+pub struct ImageStore {
+    sweeper: RefCell<Sweeper<ImageId, Arc<RenderImage>, WindowId>>,
+}
+
+impl Global for ImageStore {}
+
+impl ImageStore {
+    /// Registers an image so that its texture is freed once it is no longer used.
+    /// Registering an image twice is harmless.
+    pub fn track(cx: &App, image: &Arc<RenderImage>) {
+        if let Some(store) = cx.try_global::<ImageStore>() {
+            store.sweeper.borrow_mut().track(image.id, image.clone());
+        }
+    }
+
+    /// Registers the image if there is one.
+    pub fn track_option(cx: &App, image: Option<&Arc<RenderImage>>) {
+        if let Some(image) = image {
+            Self::track(cx, image);
+        }
+    }
+
+    /// Frees, in this window, the textures of the images only the store still
+    /// holds. [`crate::theme::Frame::begin`] calls it, so a window that shows any
+    /// component of this crate is swept whenever it is drawn.
+    pub fn sweep(window: &mut Window, cx: &App) {
+        let Some(store) = cx.try_global::<ImageStore>() else { return };
+        let live: Vec<WindowId> = cx.windows().iter().map(|handle| handle.window_id()).collect();
+        let current = window.window_handle().window_id();
+        let unused = store.sweeper.borrow_mut().sweep(current, &live, |image| Arc::strong_count(image) == 1);
+        for image in unused {
+            let _ = window.drop_image(image);
+        }
+    }
+
+    /// Number of images registered, freed or not yet.
+    pub fn len(cx: &App) -> usize {
+        cx.try_global::<ImageStore>().map_or(0, |store| store.sweeper.borrow().len())
+    }
+
+    /// Whether no image is registered.
+    pub fn is_empty(cx: &App) -> bool {
+        Self::len(cx) == 0
+    }
+}
+
+/// The bookkeeping of [`ImageStore`], independent of GPUI so that it can be tested:
+/// images under a key, and the windows each unused image has been freed in.
+struct Sweeper<K, I, W> {
+    images: HashMap<K, (I, HashSet<W>)>,
+    /// Windows that have swept at least once: an unused image is forgotten when all
+    /// of those that are still open have freed it.
+    windows: HashSet<W>,
+}
+
+impl<K, I, W> Default for Sweeper<K, I, W> {
+    fn default() -> Self {
+        Self { images: HashMap::new(), windows: HashSet::new() }
+    }
+}
+
+impl<K: Hash + Eq, I: Clone, W: Hash + Eq + Copy> Sweeper<K, I, W> {
+    fn track(&mut self, key: K, image: I) {
+        self.images.entry(key).or_insert_with(|| (image, HashSet::new()));
+    }
+
+    fn len(&self) -> usize {
+        self.images.len()
+    }
+
+    /// The images `window` has to free now. `unused` tells whether an image is held
+    /// by nobody but the store; such an image can never be used again.
+    fn sweep(&mut self, window: W, live: &[W], unused: impl Fn(&I) -> bool) -> Vec<I> {
+        self.windows.insert(window);
+        self.windows.retain(|known| *known == window || live.contains(known));
+        let mut free = Vec::new();
+        for (image, freed_in) in self.images.values_mut() {
+            if (!freed_in.is_empty() || unused(image)) && freed_in.insert(window) {
+                free.push(image.clone());
+            }
+        }
+        let windows = &self.windows;
+        self.images.retain(|_, (_, freed_in)| freed_in.is_empty() || !windows.iter().all(|w| freed_in.contains(w)));
+        free
+    }
 }
 
 /// The window backdrop for a cover: the cover blurred until only its colours remain,
@@ -106,10 +249,10 @@ fn backdrop_pixels(width: u32, height: u32, rgba: &[u8], ground: Rgb) -> Option<
 /// The cover as it sits at the top of the left panel: opaque in its upper half and
 /// dissolving towards its bottom edge, so that it ends without an edge.
 pub fn hero(width: u32, height: u32, rgba: &[u8]) -> Option<Arc<RenderImage>> {
-    if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
+    if rgba_len(width, height)? != rgba.len() {
         return None;
     }
-    let mut pixels = rgba.to_vec();
+    let (width, height, mut pixels) = bounded(width, height, rgba.to_vec())?;
     let last_row = (height - 1).max(1) as f32;
     for (row, line) in pixels.chunks_exact_mut(width as usize * 4).enumerate() {
         let alpha = hero_alpha(row as f32 / last_row);
@@ -203,10 +346,10 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
 
 /// Averages an image down to `side` x `side` pixels of RGB in `0..=1`.
 fn downsample(width: u32, height: u32, rgba: &[u8], side: usize) -> Option<Vec<[f32; 3]>> {
-    let (width, height) = (width as usize, height as usize);
-    if width == 0 || height == 0 || rgba.len() != width * height * 4 {
+    if rgba_len(width, height)? != rgba.len() {
         return None;
     }
+    let (width, height) = (width as usize, height as usize);
     let mut out = Vec::with_capacity(side * side);
     for row in 0..side {
         let top = row * height / side;
@@ -287,6 +430,49 @@ mod tests {
         assert!(backdrop(4, 4, &[0; 10], Rgb::hex(0x0e0c14)).is_none());
         assert!(hero(4, 4, &[0; 10]).is_none());
         assert!(cover_colors(4, 4, &[0; 10]).is_none());
+    }
+
+    #[test]
+    fn huge_images_are_scaled_down_and_absurd_sizes_rejected() {
+        let image = render_image(3000, 10, flat(3000, 10, [10, 20, 30, 255])).expect("valid");
+        let size = image.size(0);
+        assert_eq!((i32::from(size.width), i32::from(size.height)), (MAX_IMAGE_SIDE as i32, 7));
+        assert_eq!(&image.as_bytes(0).expect("one frame")[..4], &[30, 20, 10, 255], "still BGRA after scaling");
+        let tall = hero(4, 5000, &flat(4, 5000, [0, 0, 0, 255])).expect("valid");
+        assert_eq!(i32::from(tall.size(0).height), MAX_IMAGE_SIDE as i32);
+        // Sizes whose byte count overflows are refused instead of wrapping.
+        assert!(render_image(u32::MAX, u32::MAX, vec![0; 16]).is_none());
+        assert!(cover_colors(u32::MAX, u32::MAX, &[0; 16]).is_none());
+        assert!(hero(u32::MAX, 2, &[0; 16]).is_none());
+    }
+
+    #[test]
+    fn unused_images_are_freed_in_every_window_once() {
+        // Images are numbers here; "unused" is decided by the test.
+        let mut sweeper: Sweeper<u32, u32, u8> = Sweeper::default();
+        sweeper.track(1, 1);
+        sweeper.track(2, 2);
+        sweeper.track(2, 2);
+        assert_eq!(sweeper.len(), 2);
+        let unused = |image: &u32| *image == 1;
+        // Window 10 alone: image 1 is freed there and forgotten.
+        assert_eq!(sweeper.sweep(10, &[10], unused), vec![1]);
+        assert_eq!(sweeper.len(), 1);
+        assert!(sweeper.sweep(10, &[10], unused).is_empty(), "nothing is freed twice");
+
+        // Two windows: each frees the image once; it is forgotten after the second.
+        sweeper.track(3, 3);
+        sweeper.sweep(20, &[10, 20], |_| false);
+        let unused = |image: &u32| *image == 3;
+        assert_eq!(sweeper.sweep(10, &[10, 20], unused), vec![3]);
+        assert_eq!(sweeper.len(), 2, "window 20 has not freed it yet");
+        assert_eq!(sweeper.sweep(20, &[10, 20], |_| false), vec![3], "freed once in a window, it is done for");
+        assert_eq!(sweeper.len(), 1);
+
+        // A closed window is not waited for.
+        sweeper.track(4, 4);
+        assert_eq!(sweeper.sweep(10, &[10], |image| *image == 4), vec![4]);
+        assert_eq!(sweeper.len(), 1, "only image 2, still in use, is left");
     }
 
     #[test]

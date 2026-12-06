@@ -173,10 +173,15 @@ impl Clock {
     /// Sends a spring to a new target, keeping its current speed. With reduced motion
     /// the spring jumps there.
     pub fn spring_to(&self, spring: &mut Spring, target: f32, stiffness: f32) {
+        self.spring_to_at(self.now(), spring, target, stiffness);
+    }
+
+    /// Sends a spring to a new target at a given moment, as [`Clock::spring_to`].
+    pub fn spring_to_at(&self, now: Time, spring: &mut Spring, target: f32, stiffness: f32) {
         if self.reduce_motion {
             spring.snap(target);
         } else {
-            spring.retarget(self.now(), target, stiffness);
+            spring.retarget(now, target, stiffness);
         }
     }
 }
@@ -275,6 +280,19 @@ impl Spring {
     /// Whether the spring has come to rest (within a third of a unit).
     pub fn settled(&self, now: Time) -> bool {
         (self.value(now) - self.target).abs() < 0.3 && self.velocity(now).abs() < 8.0
+    }
+
+    /// Puts a spring that has come to rest exactly on its target, so that later
+    /// frames do not drift by the fraction of a pixel it had left. Returns whether
+    /// the spring is still moving. Call it once per frame.
+    pub fn settle(&mut self, now: Time) -> bool {
+        if !self.settled(now) {
+            return true;
+        }
+        if self.offset != 0.0 || self.slope != 0.0 {
+            self.snap(self.target);
+        }
+        false
     }
 
     /// Moves the spring to `value` at once.
@@ -420,6 +438,19 @@ mod tests {
         assert_eq!(spring.target(), 0.0);
         assert!(spring.value(now.after(0.05)) > -80.0);
         assert!(spring.settled(now.after(1.0)));
+    }
+
+    #[test]
+    fn settled_spring_lands_exactly_on_its_target() {
+        let mut spring = Spring::rest(0.0);
+        spring.retarget(Time(0.0), 100.0, Spring::SCROLL);
+        assert!(spring.settle(Time(0.05)), "still moving early on");
+        let late = Time(0.6);
+        assert!(spring.settled(late));
+        assert_ne!(spring.value(late), 100.0, "an unsettled spring keeps a residue");
+        assert!(!spring.settle(late));
+        assert_eq!(spring.value(late), 100.0);
+        assert_eq!(spring.value(Time(50.0)), 100.0, "and stays there");
     }
 
     #[test]

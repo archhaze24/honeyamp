@@ -44,7 +44,7 @@ impl SearchField {
 
 impl RenderOnce for SearchField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+        let palette = palette(window, cx);
         let (focus, empty) = {
             let input = self.input.read(cx);
             (input.focus_handle(cx), input.text().is_empty())
@@ -110,8 +110,8 @@ impl CommandLine {
 }
 
 impl RenderOnce for CommandLine {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let opacity = self.shown.clamp(0.0, 1.0);
         // The pill rises a few pixels into place as it appears.
         let lift = (1.0 - self.shown) * 14.0;

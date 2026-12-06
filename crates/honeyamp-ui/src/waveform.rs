@@ -171,8 +171,8 @@ impl Waveform {
         let (rest, reach) = (palette.white(0.22), palette.white(0.42));
 
         canvas(
-            |_, _, _| (),
-            move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
+            |bounds, window, _| pointer::hitbox(bounds, window),
+            move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
                 let height = f32::from(bounds.size.height);
                 let count = bars.len();
                 // The bars are centred in the width left over by the pitch.
@@ -193,7 +193,7 @@ impl Waveform {
                         fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color).corner_radii(px(BAR / 2.0)),
                     );
                 }
-                pointer::track(bounds, window, move |pointer, _, cx| {
+                pointer::track(&hitbox, window, move |pointer, _, cx| {
                     entity.update(cx, |this, cx| this.pointer(pointer, cx));
                 });
             },

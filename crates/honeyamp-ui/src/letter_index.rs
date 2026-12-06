@@ -65,8 +65,8 @@ fn shown_step(count: usize, height: f32) -> usize {
 }
 
 impl RenderOnce for LetterIndex {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let step = shown_step(self.entries.len(), self.height);
         let current = self.current;
         let on_select = self.on_select;

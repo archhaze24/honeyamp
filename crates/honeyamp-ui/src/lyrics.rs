@@ -213,8 +213,8 @@ pub struct LyricsView {
     manual: Spring,
     manual_generation: u64,
     geometry: Geometry,
-    /// The width and font the geometry was measured for.
-    measured_for: Option<(f32, SharedString)>,
+    /// The width and the two fonts the geometry was measured for.
+    measured_for: Option<(f32, SharedString, SharedString)>,
     viewport: f32,
     hovered: Option<usize>,
 }
@@ -224,12 +224,8 @@ impl EventEmitter<LyricsEvent> for LyricsView {}
 impl LyricsView {
     /// An empty lyrics view.
     pub fn new(style: LyricsStyle, cx: &mut Context<Self>) -> Self {
-        cx.observe_global::<Theme>(|this, cx| {
-            // A new font needs new measurements.
-            this.measured_for = None;
-            cx.notify();
-        })
-        .detach();
+        // A new font is noticed by the next frame through `measured_for`.
+        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             lines: Vec::new(),
             style,
@@ -348,7 +344,7 @@ impl LyricsView {
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let text_width = (width - 2.0 * style.pad_x).max(40.0);
 
-        let key = (text_width, frame.font.clone());
+        let key = (text_width, frame.font.clone(), frame.display_font.clone());
         let resized = self.viewport != height;
         self.viewport = height;
         if self.measured_for.as_ref() != Some(&key) {
@@ -370,9 +366,9 @@ impl LyricsView {
         let emphasis_of =
             |line: usize| emphasized.iter().find(|(index, _)| *index == line).map_or(0.0, |(_, emphasis)| *emphasis);
 
-        let animating = self.emphasis.iter().any(|(_, tween)| !tween.done(now))
-            || !self.scroll.settled(now)
-            || !self.manual.settled(now);
+        let scrolling = self.scroll.settle(now);
+        let manual = self.manual.settle(now);
+        let animating = self.emphasis.iter().any(|(_, tween)| !tween.done(now)) || scrolling || manual;
         if animating {
             window.request_animation_frame();
         }

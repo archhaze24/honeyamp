@@ -5,7 +5,7 @@
 //! player bar at the bottom. The [`Shell`] owns the ground ([`Backdrop`]) and the
 //! panel animation; what is inside the regions is supplied as views.
 
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyView, App, Context, Div, EventEmitter, MouseButton, MouseDownEvent, Point, RenderImage, StyleRefinement,
@@ -16,6 +16,7 @@ use crate::{
     backdrop::Backdrop,
     controls::IconButton,
     icon::Icon,
+    images::ImageStore,
     motion::{Clock, Motion, Tween},
     sized::WidthHint,
     theme::{self, Frame, Theme, radius, size as sizes},
@@ -120,12 +121,33 @@ impl Side {
     }
 }
 
+/// Whether a view laid over the whole window hides everything under it. The
+/// [`Shell`] writes it every frame; whoever feeds something costly that the overlay
+/// hides (the spectrum of the player bar) reads it.
+#[derive(Clone, Debug, Default)]
+pub struct Obscured(Rc<Cell<bool>>);
+
+impl Obscured {
+    /// Whether the content of the window is hidden.
+    pub fn get(&self) -> bool {
+        self.0.get()
+    }
+
+    fn set(&self, obscured: bool) {
+        self.0.set(obscured);
+    }
+}
+
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
     left: Side,
     right: Side,
     backdrop: Backdrop,
+    /// The backdrop the owner asked for, shown while the tint is on.
+    wanted_backdrop: Option<Arc<RenderImage>>,
+    tint_enabled: bool,
+    obscured: Obscured,
     /// A view laid over the whole window (full-screen lyrics), with its fade.
     overlay: Option<AnyView>,
     overlay_shown: Tween,
@@ -155,12 +177,25 @@ impl EventEmitter<ShellEvent> for Shell {}
 impl Shell {
     /// A window layout with both panels open.
     pub fn new(slots: ShellSlots, cx: &mut Context<Self>) -> Self {
-        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<Theme>(|this, cx| {
+            // Tint off hides the backdrop too; tint on brings the last one back.
+            let enabled = Theme::global(cx).tint_enabled();
+            if enabled != this.tint_enabled {
+                this.tint_enabled = enabled;
+                let image = this.wanted_backdrop.clone().filter(|_| enabled);
+                this.backdrop.set(image, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         Self {
             slots,
             left: Side::new(true),
             right: Side::new(true),
             backdrop: Backdrop::new(),
+            wanted_backdrop: None,
+            tint_enabled: Theme::global(cx).tint_enabled(),
+            obscured: Obscured::default(),
             overlay: None,
             overlay_shown: Tween::fixed(0.0),
             width_hint: WidthHint::new(),
@@ -180,10 +215,21 @@ impl Shell {
     }
 
     /// Changes the ground image; the change cross-fades. `None` shows the plain
-    /// ground colour.
+    /// ground colour. While the tint is off ([`Theme::set_tint_enabled`]) the image
+    /// is kept but not shown.
     pub fn set_backdrop(&mut self, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
-        self.backdrop.set(image, cx);
-        cx.notify();
+        ImageStore::track_option(cx, image.as_ref());
+        self.wanted_backdrop = image.clone();
+        if self.tint_enabled {
+            self.backdrop.set(image, cx);
+            cx.notify();
+        }
+    }
+
+    /// The flag that says whether the overlay hides the window's content. Hand it
+    /// to the player bar ([`crate::player_bar::PlayerBar::set_obscured`]).
+    pub fn obscured(&self) -> Obscured {
+        self.obscured.clone()
     }
 
     /// Whether the left panel is open.
@@ -249,10 +295,14 @@ impl Render for Shell {
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
-        self.backdrop.prune(now, window);
+        self.backdrop.prune(now);
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
             self.overlay = None;
         }
+        // An overlay that has fully faded in hides everything: the content under it
+        // is not built, so it neither draws nor takes clicks.
+        let obscured = self.overlay.is_some() && self.overlay_shown.done(now) && self.overlay_shown.target() >= 1.0;
+        self.obscured.set(obscured);
 
         let left_room = sizes::LEFT_PANEL + sizes::GAP;
         let right_room = sizes::RIGHT_PANEL + sizes::GAP;
@@ -373,7 +423,9 @@ impl Render for Shell {
             .text_size(px(theme::text::BODY.size))
             .line_height(px(theme::text::BODY.line))
             .child(self.backdrop.ground(now, palette.ground))
-            .child(div().absolute().inset_0().flex().flex_col().child(strip).child(body).child(bar))
+            .when(!obscured, |root| {
+                root.child(div().absolute().inset_0().flex().flex_col().child(strip).child(body).child(bar))
+            })
             .when_some(self.overlay.clone().filter(|_| overlay_shown > 0.0), |root, overlay| {
                 root.child(
                     div()

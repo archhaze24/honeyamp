@@ -10,16 +10,18 @@ use gpui::{
 
 use crate::{
     icon::{Icon, icon},
-    motion,
     theme::{self, Theme, radius, text},
     tint::Palette,
 };
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// The colours at this moment, for elements that are not views.
-pub fn palette(cx: &App) -> Palette {
-    Theme::global(cx).palette(motion::now(cx))
+/// The colours at this moment, for elements that are not views. Like
+/// [`theme::Frame::begin`], it asks for the next frame of the view being drawn
+/// while the colours are changing, so an element keeps following a cross-fade
+/// whatever view it is placed in.
+pub fn palette(window: &mut Window, cx: &App) -> Palette {
+    theme::Frame::sample(window, cx).palette
 }
 
 /// How a [`Button`] looks.
@@ -68,8 +70,8 @@ impl Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let (background, hover, foreground) = match self.style {
             ButtonStyle::Primary => (palette.white(1.0), palette.white(0.86), palette.ink),
             ButtonStyle::Secondary => (palette.white(0.14), palette.white(0.24), palette.white(1.0)),
@@ -133,8 +135,8 @@ impl IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let color = if self.active { palette.text_2 } else { palette.text_3 };
         let hover = palette.white(0.09);
         div()
@@ -167,8 +169,8 @@ impl Chip {
 }
 
 impl RenderOnce for Chip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         div()
             .h(px(22.0))
             .px(px(9.0))
@@ -207,8 +209,8 @@ impl LinkChip {
 }
 
 impl RenderOnce for LinkChip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let hover = palette.accent_wash(0.22);
         div()
             .id(self.id)
@@ -264,8 +266,8 @@ impl Kbd {
 }
 
 impl RenderOnce for Kbd {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let color = if self.bare { palette.text_3 } else { palette.text_2 };
         let face: AnyElement = match self.face {
             KeyFace::Text(label) => label.into_any_element(),
@@ -312,8 +314,8 @@ impl Tabs {
 }
 
 impl RenderOnce for Tabs {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
         let current = self.current;
         let on_select = self.on_select;
         div().flex().flex_none().gap(px(4.0)).text_size(px(text::BODY.size)).line_height(px(text::BODY.line)).children(
@@ -355,8 +357,8 @@ impl Tooltip {
 }
 
 impl Render for Tooltip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = palette(window, cx);
         let theme = Theme::global(cx);
         div().pt(px(6.0)).child(
             div()

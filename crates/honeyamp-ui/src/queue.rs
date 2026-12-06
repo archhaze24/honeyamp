@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::{
     icon::{Icon, icon},
+    images::ImageStore,
     motion::{Clock, Spring},
     scrollbar,
     sized::sized,
@@ -22,6 +23,9 @@ use crate::{
 /// An album in the queue.
 #[derive(Clone)]
 pub struct QueueAlbum {
+    /// Identifies this entry of the queue; events name the entry by it. An album
+    /// queued twice needs two ids.
+    pub id: u64,
     /// The album title.
     pub title: SharedString,
     /// The album artist.
@@ -52,9 +56,9 @@ pub struct QueueTrack {
 pub enum QueueEvent {
     /// A track was clicked: play it.
     TrackActivated {
-        /// Index of the album in the queue.
-        album: usize,
-        /// Index of the track in the album.
+        /// The [`QueueAlbum::id`] of the entry.
+        entry: u64,
+        /// Index of the track in the entry's tracks.
         track: usize,
     },
 }
@@ -147,8 +151,8 @@ impl Geometry {
 /// The queue view: a heading with the time left, and the albums below it.
 pub struct QueueView {
     albums: Vec<QueueAlbum>,
-    /// The playing track as `(album, track)`.
-    playing: Option<(usize, usize)>,
+    /// The playing track as `(entry id, track)`.
+    playing: Option<(u64, usize)>,
     remaining: SharedString,
     geometry: Geometry,
     scroll: Spring,
@@ -173,28 +177,36 @@ impl QueueView {
 
     /// Replaces the albums of the queue.
     pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
+        for album in &albums {
+            ImageStore::track_option(cx, album.cover.as_ref());
+        }
         self.geometry = Geometry::new(albums.iter().map(|album| album.tracks.len()).collect());
         self.albums = albums;
         cx.notify();
     }
 
-    /// Sets the cover of an album of the queue.
-    pub fn set_cover(&mut self, album: usize, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
-        if let Some(album) = self.albums.get_mut(album) {
+    /// Sets the cover of the entry with this id.
+    pub fn set_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
+        if let Some(album) = self.albums.iter_mut().find(|album| album.id == entry) {
+            ImageStore::track(cx, &cover);
             album.cover = Some(cover);
             cx.notify();
         }
     }
 
-    /// Marks the playing track as `(album, track)` and brings it into view. Tracks
-    /// before it are shown as played.
-    pub fn set_playing(&mut self, playing: Option<(usize, usize)>, cx: &mut Context<Self>) {
+    fn position_of(&self, entry: u64) -> Option<usize> {
+        self.albums.iter().position(|album| album.id == entry)
+    }
+
+    /// Marks the playing track as `(entry id, track)` and brings it into view.
+    /// Tracks before it are shown as played.
+    pub fn set_playing(&mut self, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
         if self.playing == playing {
             return;
         }
         self.playing = playing;
-        if let Some((album, track)) = playing
-            && album < self.albums.len()
+        if let Some((entry, track)) = playing
+            && let Some(album) = self.position_of(entry)
             && self.viewport > 0.0
             && let Some(goal) = self.geometry.scroll_to_reveal(album, track, self.scroll.target(), self.viewport)
         {
@@ -233,26 +245,27 @@ impl QueueView {
         let now = frame.now;
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let playing = self.playing.and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
         if self.viewport == 0.0
-            && let Some((album, track)) = self.playing
-            && album < self.albums.len()
+            && let Some((album, track)) = playing
         {
             // First layout: start with the playing track in view.
             let goal = self.geometry.scroll_to_reveal(album, track, 0.0, height).unwrap_or(0.0);
             self.scroll = Spring::rest(goal);
         }
         self.viewport = height;
-        let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
-        if !self.scroll.settled(now) {
+        if self.scroll.settle(now) {
             window.request_animation_frame();
         }
+        let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
 
         let block_width = width - 2.0 * PAD_X;
         let mut content: Vec<AnyElement> = Vec::new();
         for block in self.geometry.visible_blocks(scroll, height) {
             let album = &self.albums[block];
             let top = self.geometry.tops[block] - scroll;
-            let current = self.playing.is_some_and(|(playing, _)| playing == block);
+            let current = playing.is_some_and(|(playing, _)| playing == block);
+            let entry = album.id;
             let mut cover = div()
                 .size(px(COVER))
                 .flex_none()
@@ -310,11 +323,11 @@ impl QueueView {
 
             for row in self.geometry.visible_rows(block, scroll, height) {
                 let track = &album.tracks[row];
-                let state = self.playing.filter(|(playing, _)| *playing == block).map(|(_, playing)| row.cmp(&playing));
-                let playing = state == Some(std::cmp::Ordering::Equal);
+                let state = playing.filter(|(playing, _)| *playing == block).map(|(_, playing)| row.cmp(&playing));
+                let is_playing = state == Some(std::cmp::Ordering::Equal);
                 let past = state == Some(std::cmp::Ordering::Less);
                 let dim = if past { palette.text_4 } else { palette.text_3 };
-                let title_color = if playing {
+                let title_color = if is_playing {
                     palette.text
                 } else if past {
                     palette.text_4
@@ -322,7 +335,7 @@ impl QueueView {
                     palette.text_2
                 };
                 let number = div().w(px(16.0)).flex_none().flex().justify_end().text_size(px(11.5)).text_color(dim);
-                let number = if playing {
+                let number = if is_playing {
                     number.child(icon(Icon::Playing, 12.0, palette.accent))
                 } else {
                     number.child(track.number.clone())
@@ -344,11 +357,11 @@ impl QueueView {
                         .text_size(px(12.5))
                         .font_features(tabular())
                         .cursor_pointer()
-                        .when(playing, |row| row.bg(palette.white(0.12)))
-                        .when(!playing, |row| row.hover(move |style| style.bg(hover)))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(QueueEvent::TrackActivated { album: block, track: row })
-                        }))
+                        .when(is_playing, |row| row.bg(palette.white(0.12)))
+                        .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
+                        .on_click(
+                            cx.listener(move |_, _, _, cx| cx.emit(QueueEvent::TrackActivated { entry, track: row })),
+                        )
                         .child(number)
                         .child(
                             div()
@@ -356,7 +369,7 @@ impl QueueView {
                                 .min_w_0()
                                 .truncate()
                                 .text_color(title_color)
-                                .when(playing, |title| title.font_weight(FontWeight::SEMIBOLD))
+                                .when(is_playing, |title| title.font_weight(FontWeight::SEMIBOLD))
                                 .child(track.title.clone()),
                         )
                         .child(div().flex_none().text_size(px(11.5)).text_color(dim).child(track.duration.clone())),

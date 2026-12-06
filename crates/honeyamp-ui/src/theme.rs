@@ -180,7 +180,9 @@ impl Theme {
     }
 
     /// Switches tinting on or off. Off, the window keeps a neutral dark palette
-    /// whatever plays. The change animates.
+    /// whatever plays, and a [`crate::shell::Shell`] shows the plain ground instead
+    /// of its backdrop image; on again, the backdrop it was last given returns. The
+    /// change animates.
     pub fn set_tint_enabled(cx: &mut App, enabled: bool) {
         Self::change(cx, |theme| theme.tint_enabled = enabled);
     }
@@ -200,23 +202,38 @@ impl Theme {
         let clock = Clock::global(cx);
         let now = clock.now();
         let transition = clock.tween_at(now, 0.0, 1.0, Motion::TINT);
-        cx.update_global::<Theme, _>(|theme, _| {
+        let started = cx.update_global::<Theme, _>(|theme, _| {
             let current = theme.palette(now);
             apply(theme);
             let target = match theme.colors {
                 Some(colors) if theme.tint_enabled => Palette::tinted(colors),
                 _ => Palette::neutral(),
             };
-            if target != theme.to {
+            let started = target != theme.to;
+            if started {
                 theme.from = current;
                 theme.to = target;
                 theme.transition = transition;
             }
+            started
         });
+        if started {
+            // Every view redraws once, cached or not; those that read the colours
+            // through `Frame::begin` or `controls::palette` then keep asking for
+            // frames until the cross-fade ends.
+            cx.refresh_windows();
+        }
     }
 }
 
 /// What a view needs at the start of a frame: the moment and the colours.
+///
+/// The rule for views and elements outside this crate that use the theme's
+/// colours: take them from [`Frame::begin`] (in a view) or
+/// [`crate::controls::palette`] (in an element), never by reading the [`Theme`]
+/// directly. Both ask for the next frame while the colours are changing, so the
+/// view follows a cross-fade to its end; a change of tint redraws every window, so
+/// nothing has to observe the theme for that.
 pub struct Frame {
     /// The moment on the animation clock at which this frame is drawn.
     pub now: Time,
@@ -230,10 +247,16 @@ pub struct Frame {
 
 impl Frame {
     /// Samples the clock and the theme. While the tint is changing this also asks for
-    /// the next frame, so a view that calls it in `render` follows the cross-fade. A
-    /// view drawn through GPUI's view cache must also observe the [`Theme`] global to
-    /// notice that a change has started; the views of this crate do.
+    /// the next frame, so a view that calls it in `render` follows the cross-fade.
+    /// It also frees the textures of images nothing uses any more
+    /// ([`crate::images::ImageStore::sweep`]).
     pub fn begin(window: &mut Window, cx: &App) -> Frame {
+        crate::images::ImageStore::sweep(window, cx);
+        Self::sample(window, cx)
+    }
+
+    /// [`Frame::begin`] without the sweep, for the many small elements of a view.
+    pub(crate) fn sample(window: &mut Window, cx: &App) -> Frame {
         let now = Clock::global(cx).now();
         let theme = Theme::global(cx);
         if theme.is_animating(now) {

@@ -4,18 +4,19 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
+    App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, Window,
 };
 
 /// What the pointer did, with its horizontal position inside the tracked bounds as
 /// a fraction from 0 (left edge) to 1 (right edge).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Pointer {
-    /// The left button went down inside the bounds.
+    /// The left button went down over the bounds.
     Down(f32),
     /// The pointer moved, anywhere in the window.
     Move {
-        /// Whether it is over the bounds.
+        /// Whether it is over the bounds, and nothing else lies over them there.
         inside: bool,
         /// The position, clamped to the bounds.
         at: f32,
@@ -33,25 +34,34 @@ pub(crate) fn fraction(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
     (f32::from(position.x - bounds.origin.x) / width).clamp(0.0, 1.0)
 }
 
-/// Reports pointer activity for `bounds` until the next frame. Call it while
-/// painting. Moves and releases are reported wherever they happen, so that a drag
-/// that leaves the bounds continues.
-pub(crate) fn track(
-    bounds: Bounds<Pixels>,
-    window: &mut Window,
-    handler: impl Fn(Pointer, &mut Window, &mut App) + 'static,
-) {
+/// The hitbox [`track`] needs. Insert it while prepainting the tracked element.
+pub(crate) fn hitbox(bounds: Bounds<Pixels>, window: &mut Window) -> Hitbox {
+    window.insert_hitbox(bounds, HitboxBehavior::Normal)
+}
+
+/// Reports pointer activity for the hitbox until the next frame. Call it while
+/// painting. A press counts only where the hitbox is the topmost thing under the
+/// pointer, so a view laid over the tracked element takes its clicks. Moves and
+/// releases are reported wherever they happen, so that a drag that leaves the bounds
+/// continues.
+pub(crate) fn track(hitbox: &Hitbox, window: &mut Window, handler: impl Fn(Pointer, &mut Window, &mut App) + 'static) {
     let handler = Rc::new(handler);
+    let bounds = hitbox.bounds;
     let on_down = handler.clone();
+    let down_hitbox = hitbox.clone();
     window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if phase == DispatchPhase::Bubble && event.button == MouseButton::Left && bounds.contains(&event.position) {
+        if phase == DispatchPhase::Bubble
+            && event.button == MouseButton::Left
+            && down_hitbox.is_hovered_at(event.position, window)
+        {
             on_down(Pointer::Down(fraction(bounds, event.position)), window, cx);
         }
     });
     let on_move = handler.clone();
+    let move_hitbox = hitbox.clone();
     window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble {
-            let inside = bounds.contains(&event.position);
+            let inside = move_hitbox.is_hovered_at(event.position, window);
             on_move(Pointer::Move { inside, at: fraction(bounds, event.position) }, window, cx);
         }
     });

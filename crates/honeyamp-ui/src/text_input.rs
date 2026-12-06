@@ -219,12 +219,14 @@ impl TextInput {
     /// An empty field showing `placeholder` while it is empty.
     pub fn new(placeholder: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        cx.on_focus(&focus_handle, window, |this, _, cx| this.restart_blink(cx)).detach();
+        cx.on_focus(&focus_handle, window, |this, window, cx| this.restart_blink(window, cx)).detach();
         cx.on_blur(&focus_handle, window, |this, _, cx| {
             this.blink_epoch += 1;
             cx.notify();
         })
         .detach();
+        // The caret rests while the window is in the background.
+        cx.observe_window_activation(window, |this, window, cx| this.restart_blink(window, cx)).detach();
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             focus_handle,
@@ -262,7 +264,7 @@ impl TextInput {
         self.redo.clear();
         self.typing = false;
         window.notify_text_input_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.notify();
     }
 
@@ -281,20 +283,26 @@ impl TextInput {
         }
     }
 
-    /// Shows the caret and starts the blinking from its lit phase. With reduced
-    /// motion the caret stays lit.
-    fn restart_blink(&mut self, cx: &mut Context<Self>) {
+    /// Shows the caret and starts the blinking from its lit phase. The caret blinks
+    /// only while the field has the focus in an active window, so a field nobody
+    /// types in costs no frames; with reduced motion it stays lit.
+    fn restart_blink(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.blink_epoch += 1;
         self.caret_visible = true;
-        if Clock::global(cx).reduce_motion() {
+        if !self.should_blink(window, cx) {
             return;
         }
         let epoch = self.blink_epoch;
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(BLINK).await;
-                let running = this.update(cx, |this, cx| {
+                let running = this.update_in(cx, |this, window, cx| {
                     if this.blink_epoch != epoch {
+                        return false;
+                    }
+                    if !this.should_blink(window, cx) {
+                        this.caret_visible = true;
+                        cx.notify();
                         return false;
                     }
                     this.caret_visible = !this.caret_visible;
@@ -309,6 +317,10 @@ impl TextInput {
         .detach();
     }
 
+    fn should_blink(&self, window: &Window, cx: &App) -> bool {
+        !Clock::global(cx).reduce_motion() && window.is_window_active() && self.focus_handle.is_focused(window)
+    }
+
     fn snapshot(&self) -> Snapshot {
         Snapshot { content: self.content.clone(), selection: self.selected_range.clone() }
     }
@@ -320,7 +332,7 @@ impl TextInput {
         self.marked_range = None;
         self.typing = false;
         window.notify_text_input_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.emit(TextInputEvent::Changed);
         cx.notify();
     }
@@ -349,6 +361,8 @@ impl TextInput {
 
     fn accept_completion(&mut self, _: &AcceptCompletion, window: &mut Window, cx: &mut Context<Self>) {
         if self.completion.is_empty() {
+            // Without a completion Tab means what it means around the field.
+            cx.propagate();
             return;
         }
         let completion = std::mem::take(&mut self.completion);
@@ -516,7 +530,7 @@ impl TextInput {
         self.selection_reversed = false;
         self.typing = false;
         window.notify_text_selection_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.notify()
     }
 
@@ -538,7 +552,8 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left() + self.scroll_x)
+        let index = line.closest_index_for_x(position.x - bounds.left() + self.scroll_x);
+        index_in_content(&self.content, &line.text, index)
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
@@ -553,7 +568,7 @@ impl TextInput {
         }
         self.typing = false;
         window.notify_text_selection_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.notify()
     }
 
@@ -591,8 +606,10 @@ impl TextInput {
         self.offset_to_utf16(range.start)..self.offset_to_utf16(range.end)
     }
 
+    /// A range from an input method in UTF-8 offsets, put in order: a reversed range
+    /// would otherwise duplicate text when replaced.
     fn range_from_utf16(&self, range_utf16: &Range<usize>) -> Range<usize> {
-        self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
+        valid_range(&self.content, self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end))
     }
 
     fn previous_boundary(&self, offset: usize) -> usize {
@@ -654,6 +671,40 @@ fn word_around(text: &str, offset: usize) -> (usize, usize) {
         gap_start = end;
     }
     (gap_start, text.len())
+}
+
+/// Turns an index found in a laid-out line into a caret position in `content`. The
+/// layout may be older than the text (the text changed since the last frame, or the
+/// placeholder was shown): then the end of the text is the only safe answer.
+/// Otherwise the index is kept inside the text and moved back to the start of the
+/// character cluster it falls into, so the caret never splits a letter from its
+/// accent.
+fn index_in_content(content: &str, laid_out: &str, index: usize) -> usize {
+    if laid_out != content {
+        return content.len();
+    }
+    let index = index.min(content.len());
+    content
+        .grapheme_indices(true)
+        .map(|(start, _)| start)
+        .chain(std::iter::once(content.len()))
+        .take_while(|start| *start <= index)
+        .last()
+        .unwrap_or(0)
+}
+
+/// A range from an input method as a valid range of `content`: in order, inside the
+/// text and on character boundaries.
+fn valid_range(content: &str, range: Range<usize>) -> Range<usize> {
+    let boundary = |mut offset: usize| {
+        offset = offset.min(content.len());
+        while !content.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        offset
+    };
+    let (start, end) = (boundary(range.start), boundary(range.end));
+    start.min(end)..start.max(end)
 }
 
 /// A single-line field cannot hold line breaks: pasted text gets spaces.
@@ -731,7 +782,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
         self.marked_range.take();
         window.notify_text_input_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.emit(TextInputEvent::Changed);
         cx.notify();
     }
@@ -772,7 +823,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
 
         window.notify_text_input_changed(&self.focus_handle);
-        self.restart_blink(cx);
+        self.restart_blink(window, cx);
         cx.emit(TextInputEvent::Changed);
         cx.notify();
     }
@@ -1072,6 +1123,38 @@ mod tests {
     #[test]
     fn pasted_line_breaks_become_spaces() {
         assert_eq!(single_line("one\r\ntwo\nthree\rfour"), "one two three four");
+    }
+
+    #[test]
+    fn pointer_index_stays_inside_the_text() {
+        // The last frame showed the placeholder: an index from it means nothing here.
+        assert_eq!(index_in_content("é", "Search", 6), "é".len());
+        // A layout of older, longer text.
+        assert_eq!(index_in_content("ab", "abcdef", 5), 2);
+        // A current layout: kept, clamped to the end.
+        assert_eq!(index_in_content("abc", "abc", 1), 1);
+        assert_eq!(index_in_content("abc", "abc", 3), 3);
+        assert_eq!(index_in_content("abc", "abc", 99), 3);
+        // Inside a letter with a combining accent the caret goes before the letter.
+        let text = "e\u{301}x";
+        assert_eq!(index_in_content(text, text, 1), 0);
+        assert_eq!(index_in_content(text, text, 3), 3);
+        // Inside an emoji sequence or a Cyrillic letter, likewise.
+        let family = "a👩‍👩‍👧b";
+        assert_eq!(index_in_content(family, family, 5), 1);
+        assert_eq!(index_in_content("дом", "дом", 3), 2);
+        for index in 0..=family.len() + 2 {
+            assert!(family.is_char_boundary(index_in_content(family, family, index)));
+        }
+    }
+
+    #[test]
+    #[allow(clippy::reversed_empty_ranges)]
+    fn input_method_ranges_are_ordered_and_valid() {
+        assert_eq!(valid_range("abcdef", 4..2), 2..4);
+        assert_eq!(valid_range("abc", 1..99), 1..3);
+        // Byte 1 is inside "д": moved back to its start.
+        assert_eq!(valid_range("дом", 1..3), 0..2);
     }
 
     #[test]

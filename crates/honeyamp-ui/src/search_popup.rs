@@ -17,6 +17,7 @@ use crate::{
     controls::Kbd,
     highlight::highlighted,
     icon::{Icon, icon},
+    images::ImageStore,
     sized::sized,
     text_input::{TextInput, TextInputEvent},
     theme::{self, Frame, Theme, radius, tabular, text},
@@ -65,6 +66,9 @@ pub enum SearchMeta {
 /// One search result.
 #[derive(Clone)]
 pub struct SearchRow {
+    /// Identifies the result; events name the result by it, so that one chosen
+    /// while new results arrive is never mistaken for another.
+    pub id: u64,
     /// The small cover.
     pub cover: Option<Arc<RenderImage>>,
     /// The cover's colours, shown until the cover arrives; the selected row's
@@ -103,12 +107,12 @@ pub struct SearchSection {
 pub enum SearchPopupEvent {
     /// The query changed.
     QueryChanged(String),
-    /// Another result was selected. The index counts rows across all sections.
-    SelectionChanged(usize),
+    /// Another result was selected: the [`SearchRow::id`] of it.
+    SelectionChanged(u64),
     /// A result was chosen with Return or a click.
     Activated {
-        /// The result, counted across all sections.
-        row: usize,
+        /// The [`SearchRow::id`] of the result.
+        id: u64,
         /// Whether it was chosen for the queue (Shift-Return).
         enqueue: bool,
     },
@@ -250,19 +254,26 @@ impl SearchPopup {
     }
 
     /// Shows the results of the same query again with more detail, such as covers
-    /// that have arrived. The selection stays where it is.
+    /// that have arrived. The selection stays on the result with the same id.
     pub fn update_results(
         &mut self,
         sections: Vec<SearchSection>,
         summary: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        for row in sections.iter().flat_map(|section| section.rows.iter()) {
+            ImageStore::track_option(cx, row.cover.as_ref());
+        }
         let stacked: Vec<Vec<bool>> =
             sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
+        let selected_id = self.selected_id();
         self.layout = ListLayout::new(&stacked);
         self.sections = sections;
         self.summary = summary.into();
-        self.selected = self.selected.min(self.layout.rows.saturating_sub(1));
+        // The selection follows its result if it is still there.
+        self.selected = selected_id
+            .and_then(|id| self.flat_of(id))
+            .unwrap_or_else(|| self.selected.min(self.layout.rows.saturating_sub(1)));
         cx.notify();
     }
 
@@ -280,6 +291,10 @@ impl SearchPopup {
         self.sections.iter().flat_map(|section| section.rows.iter()).nth(flat)
     }
 
+    fn flat_of(&self, id: u64) -> Option<usize> {
+        self.sections.iter().flat_map(|section| section.rows.iter()).position(|row| row.id == id)
+    }
+
     fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
         if self.layout.rows == 0 {
             return;
@@ -288,15 +303,22 @@ impl SearchPopup {
         if flat != self.selected {
             self.selected = flat;
             self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
-            cx.emit(SearchPopupEvent::SelectionChanged(flat));
+            if let Some(row) = self.row(flat) {
+                cx.emit(SearchPopupEvent::SelectionChanged(row.id));
+            }
             cx.notify();
         }
     }
 
     fn activate(&mut self, enqueue: bool, cx: &mut Context<Self>) {
-        if self.selected < self.layout.rows {
-            cx.emit(SearchPopupEvent::Activated { row: self.selected, enqueue });
+        if let Some(row) = self.row(self.selected) {
+            cx.emit(SearchPopupEvent::Activated { id: row.id, enqueue });
         }
+    }
+
+    /// The id of the selected result, if there is one.
+    pub fn selected_id(&self) -> Option<u64> {
+        self.row(self.selected).map(|row| row.id)
     }
 
     fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
@@ -372,6 +394,7 @@ impl SearchPopup {
                 }
                 Entry::Row { section, row, flat } => {
                     let data = &self.sections[section].rows[row];
+                    let id = data.id;
                     let selected = flat == self.selected;
                     let corner = if data.round { 16.0 } else { radius::COVER_TINY };
                     let mut cover =
@@ -455,8 +478,11 @@ impl SearchPopup {
                             .when(selected, |row| row.bg(palette.white(0.12)))
                             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.select(flat, cx);
-                                this.activate(false, cx);
+                                // The results may have changed since this frame.
+                                if let Some(flat) = this.flat_of(id) {
+                                    this.select(flat, cx);
+                                    this.activate(false, cx);
+                                }
                             }))
                             .child(cover)
                             .child(main)

@@ -13,7 +13,10 @@ use gpui::{
     fill, img, point, prelude::*, relative,
 };
 
-use crate::motion::{Clock, Motion, Time, Tween};
+use crate::{
+    images::ImageStore,
+    motion::{Clock, Motion, Time, Tween},
+};
 
 /// Strips a fade is made of. More are not visible; fewer show as steps.
 const FADE_STEPS: usize = 20;
@@ -40,6 +43,7 @@ impl Backdrop {
 
     /// Fades to a new image, or to the plain ground colour with `None`.
     pub fn set(&mut self, image: Option<Arc<RenderImage>>, cx: &App) {
+        ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
         let opacity = if self.layers.is_empty() && image.is_none() {
             Tween::fixed(1.0)
@@ -54,19 +58,12 @@ impl Backdrop {
         self.layers.iter().any(|layer| !layer.opacity.done(now))
     }
 
-    /// Forgets the layers that are fully covered and frees their textures. Call it
-    /// once per frame from the view that owns the backdrop.
-    pub fn prune(&mut self, now: Time, window: &mut Window) {
-        let Some(top_opaque) = self.layers.iter().rposition(|layer| layer.opacity.done(now)) else { return };
-        let covered: Vec<Layer> = self.layers.drain(..top_opaque).collect();
-        for layer in covered {
-            let still_shown = self.layers.iter().any(|kept| match (&kept.image, &layer.image) {
-                (Some(kept), Some(dropped)) => Arc::ptr_eq(kept, dropped),
-                _ => false,
-            });
-            if let (Some(image), false) = (layer.image, still_shown) {
-                let _ = window.drop_image(image);
-            }
+    /// Forgets the layers that are fully covered; the [`ImageStore`] frees their
+    /// textures once nothing else holds them. Call it once per frame from the view
+    /// that owns the backdrop.
+    pub fn prune(&mut self, now: Time) {
+        if let Some(top_opaque) = self.layers.iter().rposition(|layer| layer.opacity.done(now)) {
+            self.layers.drain(..top_opaque);
         }
     }
 

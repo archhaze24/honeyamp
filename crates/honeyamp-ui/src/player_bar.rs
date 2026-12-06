@@ -14,7 +14,9 @@ use gpui::{
 use crate::{
     format,
     icon::{Icon, icon},
+    images::ImageStore,
     pointer::{self, Pointer},
+    shell::Obscured,
     sized::sized,
     spectrum::Spectrum,
     theme::{self, Frame, Theme, radius, tabular, text},
@@ -73,6 +75,31 @@ pub struct PlayerBar {
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
+    obscured: Obscured,
+}
+
+/// A duration as the bar keeps it: a positive number of seconds, or zero for
+/// unknown.
+fn sanitize_duration(duration: f32) -> f32 {
+    if duration.is_finite() && duration > 0.0 { duration } else { 0.0 }
+}
+
+/// The position a click at `fraction` of the seek bar asks for, or `None` when the
+/// duration is unknown and there is nowhere sensible to go.
+///
+/// ```
+/// use honeyamp_ui::player_bar::seek_position;
+///
+/// assert_eq!(seek_position(0.5, 200.0), Some(100.0));
+/// assert_eq!(seek_position(0.5, 0.0), None);
+/// ```
+pub fn seek_position(fraction: f32, duration: f32) -> Option<f32> {
+    let duration = sanitize_duration(duration);
+    if duration <= 0.0 {
+        return None;
+    }
+    let fraction = if fraction.is_finite() { fraction.clamp(0.0, 1.0) } else { 0.0 };
+    Some(fraction * duration)
 }
 
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
@@ -86,9 +113,11 @@ impl PlayerBar {
             // The elapsed time shows where the pointer is.
             WaveformEvent::Hover(_) | WaveformEvent::Scrub(_) => cx.notify(),
             WaveformEvent::Seek(at) => {
-                let duration = this.track.as_ref().map_or(0.0, |track| track.duration);
-                this.position = at * duration;
-                cx.emit(PlayerBarEvent::Seek(this.position));
+                let duration = this.track.as_ref().map(|track| track.duration);
+                if let Some(position) = duration.and_then(|duration| seek_position(*at, duration)) {
+                    this.position = position;
+                    cx.emit(PlayerBarEvent::Seek(position));
+                }
                 cx.notify();
             }
         })
@@ -103,20 +132,36 @@ impl PlayerBar {
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             spectrum_enabled: true,
             spectrum_shown: false,
+            obscured: Obscured::default(),
         }
     }
 
-    /// Shows another track, or nothing.
+    /// Connects the bar to the [`crate::shell::Shell`] around it, which says when a
+    /// view lies over the whole window and the bar is out of sight.
+    pub fn set_obscured(&mut self, obscured: Obscured) {
+        self.obscured = obscured;
+    }
+
+    /// Shows another track, or nothing. The waveform is cleared until the peaks of
+    /// the new track arrive ([`PlayerBar::set_peaks`]). A duration that is not a
+    /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
-        self.track = track;
+        self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
+        if let Some(cover) = self.track.as_ref().and_then(|track| track.cover.as_ref()) {
+            ImageStore::track(cx, cover);
+        }
         self.position = 0.0;
-        self.waveform.update(cx, |waveform, cx| waveform.set_progress(0.0, cx));
+        self.waveform.update(cx, |waveform, cx| {
+            waveform.set_peaks(Arc::from(Vec::new()), cx);
+            waveform.set_progress(0.0, cx);
+        });
         cx.notify();
     }
 
     /// Sets the cover of the shown track.
     pub fn set_cover(&mut self, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         if let Some(track) = &mut self.track {
+            ImageStore::track(cx, &cover);
             track.cover = Some(cover);
             cx.notify();
         }
@@ -166,10 +211,11 @@ impl PlayerBar {
         }
     }
 
-    /// Whether the spectrum is on screen. While it is not, there is no point in
-    /// analysing audio for it.
+    /// Whether the spectrum is on screen: switched on, with room for it in the bar,
+    /// and not hidden under a view laid over the window. While it is not, there is
+    /// no point in analysing audio for it.
     pub fn spectrum_visible(&self) -> bool {
-        self.spectrum_enabled && self.spectrum_shown
+        self.spectrum_enabled && self.spectrum_shown && !self.obscured.get()
     }
 
     /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first.
@@ -395,8 +441,8 @@ impl PlayerBar {
         if show_volume {
             let (volume, filled, empty) = (self.volume, palette.text, palette.white(0.2));
             let slider = canvas(
-                |_, _, _| (),
-                move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
+                |bounds, window, _| pointer::hitbox(bounds, window),
+                move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
                     // A 4 px line in a taller area that is easier to hit.
                     let line = Bounds {
                         origin: gpui::point(bounds.origin.x, bounds.origin.y + (bounds.size.height - px(4.0)) / 2.0),
@@ -406,7 +452,7 @@ impl PlayerBar {
                     let mut played = line;
                     played.size.width = line.size.width * volume;
                     window.paint_quad(fill(played, filled).corner_radii(px(2.0)));
-                    pointer::track(bounds, window, move |pointer, _, cx| {
+                    pointer::track(&hitbox, window, move |pointer, _, cx| {
                         entity.update(cx, |this, cx| this.volume_pointer(pointer, cx));
                     });
                 },
@@ -453,9 +499,10 @@ impl Render for PlayerBar {
 pub fn transport_row(
     playing: bool,
     on_event: impl Fn(PlayerBarEvent, &mut Window, &mut App) + Clone + 'static,
+    window: &mut Window,
     cx: &App,
 ) -> impl IntoElement {
-    let palette = crate::controls::palette(cx);
+    let palette = crate::controls::palette(window, cx);
     let button = |id: &'static str, glyph: Icon, event: PlayerBarEvent| {
         let on_event = on_event.clone();
         div()
@@ -492,4 +539,31 @@ pub fn transport_row(
                 .on_click(move |_, window, cx| toggle(PlayerBarEvent::PlayPause, window, cx)),
         )
         .child(button("row-next", Icon::Next, PlayerBarEvent::Next))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seeking_needs_a_known_duration() {
+        assert_eq!(seek_position(0.25, 200.0), Some(50.0));
+        assert_eq!(seek_position(1.0, 200.0), Some(200.0));
+        // Out-of-range or broken fractions stay inside the track.
+        assert_eq!(seek_position(1.7, 200.0), Some(200.0));
+        assert_eq!(seek_position(-0.3, 200.0), Some(0.0));
+        assert_eq!(seek_position(f32::NAN, 200.0), Some(0.0));
+        // An unknown duration does not restart the track or hand on garbage.
+        for duration in [0.0, -5.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(seek_position(0.5, duration), None, "{duration}");
+        }
+    }
+
+    #[test]
+    fn durations_are_positive_or_unknown() {
+        assert_eq!(sanitize_duration(199.0), 199.0);
+        assert_eq!(sanitize_duration(-1.0), 0.0);
+        assert_eq!(sanitize_duration(f32::NAN), 0.0);
+        assert_eq!(sanitize_duration(f32::NEG_INFINITY), 0.0);
+    }
 }

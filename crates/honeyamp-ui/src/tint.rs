@@ -265,8 +265,9 @@ impl PanelColors {
 }
 
 fn panel_color(color: Rgb) -> Rgb {
-    /// Brighter than this, white text on the panel drops under a contrast of 4.5.
-    const MAX_LUMINANCE: f32 = 0.24;
+    /// Brighter than this, the dimmer white text on the panel (track numbers,
+    /// durations) drops under a contrast of 3.
+    const MAX_LUMINANCE: f32 = 0.18;
     let (hue, saturation, lightness) = color.hsl();
     // Muted colours get some of their colour back, or the panel of a dull cover
     // would be grey. What has no colour to speak of (greys, near-white, near-black,

@@ -69,6 +69,20 @@ pub(crate) const LINE: f32 = 28.0;
 /// Space between the two columns of the track list.
 pub(crate) const COLUMN_GAP: f32 = 18.0;
 
+/// Opacities of the white text on the panel. Each keeps its contrast whatever the
+/// cover's colours (see the tests): 4.5 for the line under the title, 3 for the
+/// small figures and labels.
+pub(crate) mod ink {
+    /// The line under the title.
+    pub const META: f32 = 0.84;
+    /// Track numbers.
+    pub const NUMBER: f32 = 0.62;
+    /// Disc separators.
+    pub const DISC: f32 = 0.62;
+    /// Durations.
+    pub const DURATION: f32 = 0.66;
+}
+
 /// How a panel of a given width is laid out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PanelGeometry {
@@ -189,6 +203,39 @@ mod tests {
         assert!(geometry.visible_rows(700.0, geometry.height, 600.0).is_empty());
         assert!(geometry.visible_rows(-5000.0, geometry.height, 600.0).is_empty());
         assert!(geometry.visible_rows(100.0, 40.0, 600.0).is_empty());
+    }
+
+    #[test]
+    fn text_on_the_panel_is_readable_for_any_cover() {
+        use crate::tint::{
+            BACKDROP_MAX_LUMINANCE, CoverColors, Palette, PanelColors, Rgb, contrast, grey_of_luminance, over,
+        };
+        let white = |alpha: f32| gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: alpha };
+        let mut covers = vec![Rgb::hex(0xffffff), Rgb::hex(0x000000), Rgb::hex(0x808080), Rgb::hex(0xf4f1ea)];
+        for hue in (0..360).step_by(10) {
+            for saturation in [0.2, 0.4, 0.7, 1.0] {
+                for lightness in [0.1, 0.3, 0.5, 0.7, 0.9, 0.97] {
+                    covers.push(Rgb::from_hsl(hue as f32, saturation, lightness));
+                }
+            }
+        }
+        let grounds = [Palette::neutral().ground, grey_of_luminance(BACKDROP_MAX_LUMINANCE)];
+        for (index, primary) in covers.iter().enumerate() {
+            // Pair every colour with another, so that both ends of the gradient vary.
+            let secondary = covers[(index * 7 + 3) % covers.len()];
+            let panel = PanelColors::of(CoverColors { primary: *primary, secondary });
+            for x in [0.0, 0.5, 1.0] {
+                for ground in grounds {
+                    let surface = over(panel.at(x), ground);
+                    let on = |alpha: f32| contrast(over(white(alpha), surface), surface);
+                    assert!(on(1.0) >= 4.5, "titles on {primary:?}");
+                    assert!(on(ink::META) >= 4.5, "meta on {primary:?}: {}", on(ink::META));
+                    for (what, alpha) in [("number", ink::NUMBER), ("disc", ink::DISC), ("duration", ink::DURATION)] {
+                        assert!(on(alpha) >= 3.0, "{what} on {primary:?}: {}", on(alpha));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

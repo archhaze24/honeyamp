@@ -12,6 +12,18 @@
 //! Colours follow the playing cover through [`theme::Theme`], and everything that
 //! moves reads one clock, [`motion::Clock`], which can be slowed down for review and
 //! told to reduce motion. A window that shows nothing moving draws no frames.
+//!
+//! Three rules for the application around the components:
+//! - Views and elements of its own take the theme's colours from
+//!   [`theme::Frame::begin`] or [`controls::palette`], so that they follow a change of
+//!   tint to its end.
+//! - Covers and other images are `Arc<RenderImage>`s that may be shared freely; the
+//!   [`images::ImageStore`] frees an image's texture once nobody but the store holds
+//!   it. Images the application draws itself are registered with
+//!   [`images::ImageStore::track`].
+//! - Albums, queue entries and search results are named by ids the application
+//!   chooses ([`album_grid::AlbumKey`], [`queue::QueueAlbum::id`],
+//!   [`search_popup::SearchRow::id`]), never by their place in a list.
 
 #![warn(missing_docs)]
 
@@ -56,6 +68,7 @@ pub fn init(cx: &mut App) {
     ];
     // A font that fails to load leaves the system's fallback in place.
     let _ = cx.text_system().add_fonts(fonts.into_iter().map(Cow::Borrowed).collect());
+    cx.set_global(images::ImageStore::default());
     cx.set_global(motion::Clock::new());
     cx.set_global(theme::Theme::default());
     text_input::bind_keys(cx);

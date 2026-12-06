@@ -63,6 +63,8 @@ impl GridMetrics {
 /// A panel under a row: where it is and how much room it takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelSlot {
+    /// Which panel of the grid this is: its index in the grid's own list.
+    pub panel: usize,
     /// The row the panel hangs under.
     pub row: usize,
     /// The room the panel takes now, gap to the next row included.
@@ -266,8 +268,11 @@ mod tests {
     /// 50 albums in 5 columns in a 776 x 600 viewport, with panels given as
     /// `(row, height now, height at rest)`.
     fn layout(panels: &[(usize, f32, f32)]) -> GridLayout {
-        let panels =
-            panels.iter().map(|&(row, height_now, height_rest)| PanelSlot { row, height_now, height_rest }).collect();
+        let panels = panels
+            .iter()
+            .enumerate()
+            .map(|(panel, &(row, height_now, height_rest))| PanelSlot { panel, row, height_now, height_rest })
+            .collect();
         GridLayout::new(GridMetrics::default(), 50, 5, 776.0, 600.0, panels)
     }
 

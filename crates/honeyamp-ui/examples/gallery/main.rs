@@ -22,8 +22,9 @@ use gpui::{
     Rgba, SharedString, Task, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, size,
 };
 use honeyamp_ui::{
-    album_grid::{self, AlbumDetails, AlbumGrid, AlbumTrack, GridAlbum, GridEvent, GridMetrics},
-    format, images,
+    album_grid::{self, AlbumDetails, AlbumGrid, AlbumKey, AlbumTrack, GridAlbum, GridEvent, GridMetrics},
+    format,
+    images::{self, ImageStore},
     lyrics::{LyricLine, LyricsEvent, LyricsStyle, LyricsView},
     motion::Clock,
     player_bar::{PlayerBar, PlayerBarEvent, PlayerTrack, SPECTRUM_BARS},
@@ -273,7 +274,6 @@ struct Gallery {
 
     covers: HashMap<usize, Arc<RenderImage>>,
     loading: HashSet<usize>,
-    nearby: std::ops::Range<usize>,
     letter_starts: Vec<usize>,
 
     /// Albums in the queue, the playing one first.
@@ -293,6 +293,17 @@ struct Gallery {
     query: String,
     /// Albums shown in the popup whose covers have not arrived yet.
     popup_covers: HashSet<usize>,
+}
+
+/// The grid key of the album at `index` of the gallery's list.
+fn key(index: usize) -> AlbumKey {
+    AlbumKey(index as u64)
+}
+
+/// The id of a queue entry: its place and its album. Replacing the queue gives the
+/// entries new ids, so a click on an entry that has moved since finds nothing.
+fn queue_id(place: usize, album: usize) -> u64 {
+    ((place as u64) << 32) | album as u64
 }
 
 fn to_rgb(color: Rgba) -> Rgb {
@@ -344,11 +355,16 @@ impl Gallery {
         let playing = options.play.map(|index| index.min(last)).or_else(|| find(data::PLAYING_TITLE)).unwrap_or(0);
         let next = find(data::NEXT_TITLE).filter(|next| *next != playing).unwrap_or((playing + 1).min(last));
         let (letters, letter_starts) = letter_index(&albums);
+        // Before the shell exists, so that it starts with the right backdrop rule.
+        Theme::set_tint_enabled(cx, options.tint);
 
         let grid = cx.new(|cx| {
+            // The gallery's albums never change order, so their places serve as keys.
             let grid_albums = albums
                 .iter()
-                .map(|album| GridAlbum {
+                .enumerate()
+                .map(|(index, album)| GridAlbum {
+                    key: key(index),
                     title: album.title.clone().into(),
                     artist: album.artist.clone().into(),
                     colors: album.colors,
@@ -381,6 +397,8 @@ impl Gallery {
             shell
         });
         let width_hint = shell.read(cx).width_hint();
+        let obscured = shell.read(cx).obscured();
+        player.update(cx, |player, _| player.set_obscured(obscured));
         grid.update(cx, |grid, cx| {
             grid.set_width_hint(width_hint);
             // The last row dissolves into the ground: keep the selection above that.
@@ -388,16 +406,19 @@ impl Gallery {
         });
         center.update(cx, |center, _| center.shell = shell.downgrade());
 
-        cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
+        cx.subscribe(&grid, Self::on_grid_event).detach();
         cx.subscribe(&center, |this, _, picked: &LetterPicked, cx| {
             let album = this.letter_starts[picked.0];
             this.grid.update(cx, |grid, cx| grid.scroll_to(album, cx));
         })
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
-            let QueueEvent::TrackActivated { album, track } = *event;
-            let queued = this.queued.split_off(album.min(this.queued.len().saturating_sub(1)));
-            this.play(queued, track, 0.0, cx);
+            let QueueEvent::TrackActivated { entry, track } = *event;
+            let place = this.queued.iter().enumerate().position(|(place, album)| queue_id(place, *album) == entry);
+            if let Some(place) = place {
+                let queued = this.queued.split_off(place);
+                this.play(queued, track, 0.0, cx);
+            }
         })
         .detach();
         cx.subscribe(&player, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
@@ -442,7 +463,6 @@ impl Gallery {
             command,
             covers: HashMap::new(),
             loading: HashSet::new(),
-            nearby: 0..0,
             letter_starts,
             queued: Vec::new(),
             playing_track: 0,
@@ -537,14 +557,17 @@ impl Gallery {
                 let Some((Some(image), colors)) = result else { return };
                 if let Some(colors) = colors {
                     this.albums[index].colors = colors;
-                    this.grid.update(cx, |grid, cx| grid.set_colors(index, colors, cx));
+                    this.grid.update(cx, |grid, cx| grid.set_colors(key(index), colors, cx));
                 }
+                // One image for the grid, the queue and the player bar: its texture
+                // is freed when the last of them lets go of it.
                 this.covers.insert(index, image.clone());
-                this.grid.update(cx, |grid, cx| grid.set_cover(index, image.clone(), cx));
-                if let Some(place) = this.queued.iter().position(|queued| *queued == index) {
-                    this.queue.update(cx, |queue, cx| queue.set_cover(place, image.clone(), cx));
+                this.grid.update(cx, |grid, cx| grid.set_cover(key(index), image.clone(), cx));
+                for place in (0..this.queued.len()).filter(|place| this.queued[*place] == index) {
+                    let entry = queue_id(place, index);
+                    this.queue.update(cx, |queue, cx| queue.set_cover(entry, image.clone(), cx));
                     if place == 0 {
-                        this.player.update(cx, |player, cx| player.set_cover(image, cx));
+                        this.player.update(cx, |player, cx| player.set_cover(image.clone(), cx));
                     }
                 }
                 if this.popup_covers.contains(&index) {
@@ -581,14 +604,16 @@ impl Gallery {
         });
         cx.spawn(async move |this, cx| {
             let Some(art) = job.await else { return };
-            this.update_in(cx, |this, window, cx| {
+            this.update(cx, |this, cx| {
+                // The full-screen lyrics draw the large cover themselves.
+                ImageStore::track_option(cx, art.large.as_ref());
                 if for_playing {
                     if this.queued.first() != Some(&index) {
                         return;
                     }
                     this.albums[index].colors = art.colors;
                     this.apply_tint(cx);
-                    this.shell.update(cx, |shell, cx| shell.set_backdrop(art.backdrop.filter(|_| this.tint), cx));
+                    this.shell.update(cx, |shell, cx| shell.set_backdrop(art.backdrop, cx));
                     this.center.update(cx, |_, cx| cx.notify());
                     this.left.update(cx, |left, cx| {
                         left.cover = art.hero;
@@ -602,9 +627,9 @@ impl Gallery {
                     });
                 }
                 if let Some(large) = art.large
-                    && this.grid.read(cx).open_album() == Some(index)
+                    && this.grid.read(cx).open_album() == Some(key(index))
                 {
-                    this.grid.update(cx, |grid, cx| grid.set_large_cover(index, large, window, cx));
+                    this.grid.update(cx, |grid, cx| grid.set_large_cover(key(index), large, cx));
                 }
             })
             .ok();
@@ -614,47 +639,57 @@ impl Gallery {
 
     fn apply_tint(&mut self, cx: &mut Context<Self>) {
         let colors = self.queued.first().map(|index| self.albums[*index].colors);
-        Theme::set_tint(cx, colors.filter(|_| self.tint));
+        Theme::set_tint(cx, colors);
     }
 
     // ---- the grid ------------------------------------------------------------------
 
-    fn on_grid_event(&mut self, _: &Entity<AlbumGrid>, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_grid_event(&mut self, _: Entity<AlbumGrid>, event: &GridEvent, cx: &mut Context<Self>) {
+        // Keys are places in the gallery's list; anything else is not ours.
+        let index = |key: AlbumKey| usize::try_from(key.0).ok().filter(|index| *index < self.albums.len());
         match event {
             GridEvent::RangeChanged { visible, nearby } => {
-                self.nearby = nearby.clone();
-                for index in visible.clone().chain(nearby.clone()) {
-                    self.want_cover(index, cx);
+                let nearby: Vec<usize> = nearby.iter().filter_map(|key| index(*key)).collect();
+                for album in &nearby {
+                    self.want_cover(*album, cx);
                 }
-                // Covers far from the viewport give their memory back.
+                // Covers far from the viewport give their memory back: the gallery
+                // drops its copy and the grid lets go of its own.
                 if self.covers.len() > COVERS_KEPT {
                     let far: Vec<usize> = self
                         .covers
                         .keys()
                         .copied()
-                        .filter(|index| !nearby.contains(index) && !self.queued.contains(index))
+                        .filter(|album| !nearby.contains(album) && !self.queued.contains(album))
                         .collect();
-                    for index in far {
-                        self.covers.remove(&index);
-                        self.grid.update(cx, |grid, cx| grid.release_cover(index, window, cx));
+                    for album in far {
+                        self.covers.remove(&album);
+                        self.grid.update(cx, |grid, cx| grid.release_cover(key(album), cx));
                     }
                 }
                 let letter = self.letter_starts.iter().rposition(|start| *start <= visible.start);
                 self.center.update(cx, |center, cx| center.set_letter(letter, cx));
             }
-            GridEvent::OpenRequested(album) => self.open_album(*album, cx),
+            GridEvent::OpenRequested(album) => {
+                if let Some(album) = index(*album) {
+                    self.open_album(album, cx);
+                }
+            }
             GridEvent::Play(album) | GridEvent::TrackActivated { album, track: _ } => {
+                let Some(album) = index(*album) else { return };
                 let track = if let GridEvent::TrackActivated { track, .. } = event { *track } else { 0 };
-                let next = (*album + 1).min(self.albums.len() - 1);
-                self.play(vec![*album, next], track, 0.0, cx);
+                let next = (album + 1).min(self.albums.len() - 1);
+                self.play(vec![album, next], track, 0.0, cx);
                 self.set_playing(true, cx);
             }
             GridEvent::PlayNext(album) => {
-                self.queued.insert(1.min(self.queued.len()), *album);
+                let Some(album) = index(*album) else { return };
+                self.queued.insert(1.min(self.queued.len()), album);
                 self.refresh_queue(cx);
             }
             GridEvent::Enqueue(album) => {
-                self.queued.push(*album);
+                let Some(album) = index(*album) else { return };
+                self.queued.push(album);
                 self.refresh_queue(cx);
             }
             GridEvent::Selected(_) | GridEvent::Closed(_) => {}
@@ -686,7 +721,7 @@ impl Gallery {
                 .collect(),
             playing: (self.queued.first() == Some(&index)).then_some(self.playing_track),
         };
-        self.grid.update(cx, |grid, cx| grid.open(index, details, cx));
+        self.grid.update(cx, |grid, cx| grid.open(key(index), details, cx));
         self.load_art(index, false, cx);
     }
 
@@ -778,8 +813,8 @@ impl Gallery {
         });
         let playing_track = self.playing_track;
         self.grid.update(cx, |grid, cx| {
-            grid.set_playing(Some(index), cx);
-            grid.set_playing_track(index, Some(playing_track), cx);
+            grid.set_playing(Some(key(index)), cx);
+            grid.set_playing_track(key(index), Some(playing_track), cx);
         });
         self.refresh_queue(cx);
         if album_changed {
@@ -793,7 +828,8 @@ impl Gallery {
         let albums: Vec<QueueAlbum> = self
             .queued
             .iter()
-            .map(|index| {
+            .enumerate()
+            .map(|(place, index)| {
                 let album = &self.albums[*index];
                 let mut detail = vec![album.date.clone()];
                 if let Some(genre) = album.genre.split(';').next().filter(|genre| !genre.is_empty()) {
@@ -801,6 +837,7 @@ impl Gallery {
                 }
                 detail.push(format::duration(album.duration()));
                 QueueAlbum {
+                    id: queue_id(place, *index),
                     title: album.title.clone().into(),
                     artist: album.artist.clone().into(),
                     detail: detail.join(" · ").into(),
@@ -822,11 +859,11 @@ impl Gallery {
         for index in queued {
             self.want_cover(index, cx);
         }
-        let playing = (0, self.playing_track);
+        let playing = self.queued.first().map(|album| (queue_id(0, *album), self.playing_track));
         let remaining = self.remaining();
         self.queue.update(cx, |queue, cx| {
             queue.set_albums(albums, cx);
-            queue.set_playing(Some(playing), cx);
+            queue.set_playing(playing, cx);
             queue.set_remaining(remaining, cx);
         });
     }
@@ -912,11 +949,10 @@ impl Gallery {
         let position = self.position;
         let duration = self.track_duration();
         let progress = if duration > 0.0 { position / duration } else { 0.0 };
-        let covered = self.shell.read(cx).has_overlay();
         let second = format::position(position);
         self.player.update(cx, |player, cx| {
             player.set_position(position, cx);
-            if player.spectrum_visible() && !covered {
+            if player.spectrum_visible() {
                 let loudness = self.peaks.get((progress * self.peaks.len() as f32) as usize).copied().unwrap_or(0.0);
                 player.set_spectrum(&data::spectrum(position, loudness, SPECTRUM_BARS), cx);
             }
@@ -1004,17 +1040,10 @@ impl Gallery {
         }
     }
 
+    /// Tint off also hides the backdrop: the theme and the shell see to both.
     fn set_tint(&mut self, tint: bool, cx: &mut Context<Self>) {
         self.tint = tint;
-        self.apply_tint(cx);
-        if let Some(&index) = self.queued.first() {
-            if tint {
-                self.load_art(index, true, cx);
-            } else {
-                self.shell.update(cx, |shell, cx| shell.set_backdrop(None, cx));
-                self.center.update(cx, |_, cx| cx.notify());
-            }
-        }
+        Theme::set_tint_enabled(cx, tint);
     }
 
     fn toggle_slow(&mut self, cx: &mut Context<Self>) {
@@ -1045,6 +1074,8 @@ impl Gallery {
         let row =
             |index: usize, title: &str, matches, subtitle: String, stacked: bool, meta: SearchMeta, action: &str| {
                 let row = SearchRow {
+                    // Given by the section below.
+                    id: 0,
                     cover: self.covers.get(&index).cloned(),
                     colors: self.albums[index].colors,
                     round: false,
@@ -1117,20 +1148,28 @@ impl Gallery {
         }
         let total = albums.len() + artists.len() + tracks.len() + lines.len();
         let mut shown = Vec::new();
-        let mut section = |title: &str, unit: &str, mut rows: Vec<(usize, SearchRow)>| {
+        let mut section = |kind: u64, title: &str, unit: &str, mut rows: Vec<(usize, SearchRow)>| {
             let found = rows.len();
             rows.truncate(3);
             let count =
                 if found > rows.len() { format!("{} of {found}{unit}", rows.len()) } else { format!("{found}") };
             shown.extend(rows.iter().map(|(index, _)| *index));
-            let rows = rows.into_iter().map(|(_, row)| row).collect();
+            // An id from the kind of result, its album and its place in the section.
+            let rows = rows
+                .into_iter()
+                .enumerate()
+                .map(|(place, (index, row))| SearchRow {
+                    id: (kind << 48) | ((index as u64) << 8) | place as u64,
+                    ..row
+                })
+                .collect();
             SearchSection { title: title.to_string().into(), count: count.into(), rows }
         };
         let sections = vec![
-            section("Albums", "", albums),
-            section("Artists", "", artists),
-            section("Tracks", "", tracks),
-            section("Lyrics", " lines", lines),
+            section(1, "Albums", "", albums),
+            section(2, "Artists", "", artists),
+            section(3, "Tracks", "", tracks),
+            section(4, "Lyrics", " lines", lines),
         ];
         let summary = if needle.is_empty() { String::new() } else { format!("{total} matches") };
         (sections, summary, shown)

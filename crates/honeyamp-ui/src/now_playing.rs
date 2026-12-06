@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::{
     controls::{Chip, LinkChip, palette},
+    images::ImageStore,
     theme::{Theme, radius, size, text},
     tint::{CoverColors, placeholder},
 };
@@ -82,8 +83,9 @@ impl NowPlaying {
 }
 
 impl RenderOnce for NowPlaying {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let palette = palette(cx);
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
+        ImageStore::track_option(cx, self.cover.as_ref());
         let theme = Theme::global(cx);
         let width = size::LEFT_PANEL - 2.0;
         // The panel clips to a rectangle, so the cover rounds its own top corners.
