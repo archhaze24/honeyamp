@@ -1,0 +1,602 @@
+//! The table of commands, and parsing, completion and help built on it.
+
+use std::fmt::Write as _;
+
+use super::Command;
+use super::args::{self, Choices};
+use crate::queue::Shuffle;
+
+/// What a group of commands is about, for help screens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    /// Transport, volume and shuffle.
+    Playback,
+    /// Changing the queue.
+    Queue,
+    /// Moving around the grid and lists.
+    Navigation,
+    /// Panels and browse views.
+    Layout,
+    /// Search and lyrics.
+    SearchAndLyrics,
+    /// The application itself.
+    App,
+}
+
+impl Category {
+    /// The heading of the category in help text.
+    pub fn title(self) -> &'static str {
+        match self {
+            Category::Playback => "Playback",
+            Category::Queue => "Queue",
+            Category::Navigation => "Navigation",
+            Category::Layout => "Panels and views",
+            Category::SearchAndLyrics => "Search and lyrics",
+            Category::App => "App",
+        }
+    }
+}
+
+/// One argument of a command, for usage lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArgSpec {
+    /// What the argument is, as used in error messages: "position", "panel".
+    pub name: &'static str,
+    /// The accepted forms, as shown in usage lines: `+SECS|-SECS|[H:]M:SS`, `left|right`.
+    pub forms: &'static str,
+    /// Whether the argument may be left out.
+    pub optional: bool,
+}
+
+/// A command as the registry knows it: its names, its arguments and how to read them.
+#[derive(Clone, Copy)]
+pub struct CommandSpec {
+    /// The name the command is written with.
+    pub name: &'static str,
+    /// Other names accepted for it, mostly short forms for the command line.
+    pub aliases: &'static [&'static str],
+    /// One line saying what the command does.
+    pub description: &'static str,
+    /// Where the command belongs in help screens.
+    pub category: Category,
+    /// The arguments, in order. A text argument is always last and takes the rest of the
+    /// line.
+    pub args: &'static [ArgSpec],
+    build: fn(&mut Args<'_>) -> Result<Command, ArgProblem>,
+}
+
+impl std::fmt::Debug for CommandSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CommandSpec").field("name", &self.name).finish_non_exhaustive()
+    }
+}
+
+impl CommandSpec {
+    /// The usage line: `seek <+SECS|-SECS|[H:]M:SS>`, `shuffle [off|tracks|albums]`.
+    pub fn usage(&self) -> String {
+        let mut usage = self.name.to_string();
+        for arg in self.args {
+            let (open, close) = if arg.optional { ('[', ']') } else { ('<', '>') };
+            let _ = write!(usage, " {open}{}{close}", arg.forms);
+        }
+        usage
+    }
+
+    /// Whether `name` is this command's name or one of its aliases.
+    fn answers_to(&self, name: &str) -> bool {
+        self.name == name || self.aliases.contains(&name)
+    }
+}
+
+/// Why the arguments of a command could not be read; [`parse`] adds the command.
+enum ArgProblem {
+    Missing(&'static ArgSpec),
+    Invalid(&'static ArgSpec, String),
+    Unexpected(String),
+}
+
+/// The argument text of one command being read.
+struct Args<'a> {
+    spec: &'static CommandSpec,
+    rest: &'a str,
+    next_arg: usize,
+}
+
+/// Stands in for the spec of an argument the table does not describe.
+static UNDESCRIBED: ArgSpec = ArgSpec { name: "argument", forms: "", optional: true };
+
+impl<'a> Args<'a> {
+    /// The spec of the argument read next.
+    fn current_spec(&self) -> &'static ArgSpec {
+        self.spec.args.get(self.next_arg).unwrap_or(&UNDESCRIBED)
+    }
+
+    /// The spec of the next argument and its token, if one was given.
+    fn token(&mut self) -> (&'static ArgSpec, Option<&'a str>) {
+        let spec = self.current_spec();
+        self.next_arg += 1;
+        let trimmed = self.rest.trim_start();
+        if trimmed.is_empty() {
+            return (spec, None);
+        }
+        let end = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
+        self.rest = &trimmed[end..];
+        (spec, Some(&trimmed[..end]))
+    }
+
+    fn required<T>(&mut self, read: impl Fn(&str) -> Option<T>) -> Result<T, ArgProblem> {
+        match self.token() {
+            (spec, None) => Err(ArgProblem::Missing(spec)),
+            (spec, Some(token)) => read(token).ok_or_else(|| ArgProblem::Invalid(spec, token.to_string())),
+        }
+    }
+
+    fn optional<T>(&mut self, read: impl Fn(&str) -> Option<T>) -> Result<Option<T>, ArgProblem> {
+        match self.token() {
+            (_, None) => Ok(None),
+            (spec, Some(token)) => read(token).map(Some).ok_or_else(|| ArgProblem::Invalid(spec, token.to_string())),
+        }
+    }
+
+    fn choice<T: Copy>(&mut self, choices: Choices<T>) -> Result<T, ArgProblem> {
+        self.required(|token| args::choice(choices, token))
+    }
+
+    /// The rest of the line, trimmed; `None` when it is empty.
+    fn text(&mut self) -> Option<String> {
+        let text = std::mem::take(&mut self.rest).trim();
+        (!text.is_empty()).then(|| text.to_string())
+    }
+
+    fn required_text(&mut self) -> Result<String, ArgProblem> {
+        let spec = self.current_spec();
+        self.text().ok_or(ArgProblem::Missing(spec))
+    }
+
+    fn finish(self) -> Result<(), ArgProblem> {
+        match self.rest.trim() {
+            "" => Ok(()),
+            extra => Err(ArgProblem::Unexpected(extra.to_string())),
+        }
+    }
+}
+
+/// A command line that is not a valid command.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ParseError {
+    /// Nothing but whitespace.
+    #[error("no command given")]
+    Empty,
+    /// The first word is no command's name or alias.
+    #[error("unknown command `{name}`{}", suggest(.suggestions))]
+    UnknownCommand {
+        /// The word as written.
+        name: String,
+        /// Command names close to it, best first.
+        suggestions: Vec<&'static str>,
+    },
+    /// A required argument is missing.
+    #[error("`{command}` needs a {argument}: {usage}")]
+    MissingArgument {
+        /// The command's name.
+        command: &'static str,
+        /// The missing argument's name.
+        argument: &'static str,
+        /// The command's usage line.
+        usage: String,
+    },
+    /// An argument has a value the command does not accept.
+    #[error("`{command}`: `{value}` is not a valid {argument}; expected {expected}")]
+    InvalidArgument {
+        /// The command's name.
+        command: &'static str,
+        /// The argument's name.
+        argument: &'static str,
+        /// The value as written.
+        value: String,
+        /// The accepted forms.
+        expected: &'static str,
+    },
+    /// Text after the last argument.
+    #[error("`{command}` does not take `{extra}`: {usage}")]
+    UnexpectedArgument {
+        /// The command's name.
+        command: &'static str,
+        /// The extra text.
+        extra: String,
+        /// The command's usage line.
+        usage: String,
+    },
+}
+
+fn suggest(suggestions: &[&'static str]) -> String {
+    match suggestions {
+        [] => String::new(),
+        [one] => format!("; did you mean `{one}`?"),
+        many => {
+            format!("; did you mean one of {}?", many.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", "))
+        }
+    }
+}
+
+const NO_ARGS: &[ArgSpec] = &[];
+const SEEK_ARG: &[ArgSpec] = &[ArgSpec { name: "position", forms: "+SECS|-SECS|[H:]M:SS", optional: false }];
+const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N", optional: false }];
+const SHUFFLE_ARG: &[ArgSpec] = &[ArgSpec { name: "shuffle mode", forms: "off|tracks|albums", optional: true }];
+const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|down|up|right", optional: false }];
+const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
+const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics", optional: false }];
+const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
+const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME", optional: false }];
+const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
+const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
+const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
+const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
+
+const fn spec(
+    name: &'static str,
+    aliases: &'static [&'static str],
+    category: Category,
+    args: &'static [ArgSpec],
+    description: &'static str,
+    build: fn(&mut Args<'_>) -> Result<Command, ArgProblem>,
+) -> CommandSpec {
+    CommandSpec { name, aliases, description, category, args, build }
+}
+
+use Category::{App, Layout, Navigation, Playback, Queue, SearchAndLyrics};
+
+static COMMANDS: &[CommandSpec] = &[
+    spec("play-pause", &["toggle"], Playback, NO_ARGS, "Pause when playing, play otherwise", |_| {
+        Ok(Command::PlayPause)
+    }),
+    spec("play", &[], Playback, NO_ARGS, "Start or resume playback", |_| Ok(Command::Play)),
+    spec("pause", &[], Playback, NO_ARGS, "Pause playback", |_| Ok(Command::Pause)),
+    spec("stop", &[], Playback, NO_ARGS, "Stop playback", |_| Ok(Command::Stop)),
+    spec("next", &[], Playback, NO_ARGS, "Go to the next track", |_| Ok(Command::Next)),
+    spec(
+        "previous",
+        &["prev"],
+        Playback,
+        NO_ARGS,
+        "Restart the track, or go to the previous one in its first seconds",
+        |_| Ok(Command::Previous),
+    ),
+    spec("seek", &[], Playback, SEEK_ARG, "Jump within the track: +10 ahead, -10 back, 1:30 to a position", |a| {
+        a.required(args::seek).map(Command::Seek)
+    }),
+    spec("volume", &["vol"], Playback, VOLUME_ARG, "Set the volume in percent, or change it by +N or -N", |a| {
+        a.required(args::volume).map(Command::Volume)
+    }),
+    spec("mute", &[], Playback, NO_ARGS, "Mute or unmute", |_| Ok(Command::ToggleMute)),
+    spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set the shuffle mode, or cycle off, tracks, albums", |a| {
+        a.optional(Shuffle::from_name).map(Command::Shuffle)
+    }),
+    spec("play-next", &[], Queue, NO_ARGS, "Play the selected album or track after the current track", |_| {
+        Ok(Command::PlayNext)
+    }),
+    spec("queue-add", &["add"], Queue, NO_ARGS, "Add the selected album or track to the end of the queue", |_| {
+        Ok(Command::QueueAdd)
+    }),
+    spec("queue-random-album", &["random"], Queue, NO_ARGS, "Add a random album to the end of the queue", |_| {
+        Ok(Command::QueueRandomAlbum)
+    }),
+    spec("queue-remove", &[], Queue, NO_ARGS, "Remove the selected entry from the queue", |_| Ok(Command::QueueRemove)),
+    spec("queue-clear", &[], Queue, NO_ARGS, "Empty the queue", |_| Ok(Command::QueueClear)),
+    spec("move", &[], Navigation, DIRECTION_ARG, "Move the selection one step", |a| {
+        a.choice(args::DIRECTIONS).map(Command::Move)
+    }),
+    spec("top", &[], Navigation, NO_ARGS, "Select the first item", |_| Ok(Command::Top)),
+    spec("bottom", &[], Navigation, NO_ARGS, "Select the last item", |_| Ok(Command::Bottom)),
+    spec("page", &[], Navigation, VERTICAL_ARG, "Move the selection by a page", |a| {
+        a.choice(args::VERTICALS).map(Command::Page)
+    }),
+    spec("half-page", &[], Navigation, VERTICAL_ARG, "Move the selection by half a page", |a| {
+        a.choice(args::VERTICALS).map(Command::HalfPage)
+    }),
+    spec("open", &[], Navigation, NO_ARGS, "Open the selected album", |_| Ok(Command::Open)),
+    spec("close", &[], Navigation, NO_ARGS, "Close the open album, popup or command line", |_| Ok(Command::Close)),
+    spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
+    spec("search-next", &[], Navigation, NO_ARGS, "Select the next search match", |_| Ok(Command::SearchNext)),
+    spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous search match", |_| {
+        Ok(Command::SearchPrevious)
+    }),
+    spec("focus", &[], Navigation, AREA_ARG, "Move the keyboard focus to an area", |a| {
+        a.choice(args::AREAS).map(Command::Focus)
+    }),
+    spec("focus-next", &[], Navigation, NO_ARGS, "Move the keyboard focus to the next area", |_| {
+        Ok(Command::FocusNext)
+    }),
+    spec("toggle-panel", &["panel"], Layout, PANEL_ARG, "Show or hide a side panel", |a| {
+        a.choice(args::PANELS).map(Command::TogglePanel)
+    }),
+    spec("view", &[], Layout, VIEW_ARG, "Switch to the browse view with this name", |a| {
+        a.required_text().map(Command::View)
+    }),
+    spec("next-view", &[], Layout, NO_ARGS, "Switch to the next browse view", |_| Ok(Command::NextView)),
+    spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous browse view", |_| {
+        Ok(Command::PreviousView)
+    }),
+    spec("search", &[], SearchAndLyrics, QUERY_ARG, "Open the search popup, optionally with a query", |a| {
+        Ok(Command::Search(a.text()))
+    }),
+    spec(
+        "toggle-search-popup",
+        &[],
+        SearchAndLyrics,
+        NO_ARGS,
+        "Open the search popup, or close it when it is open",
+        |_| Ok(Command::ToggleSearchPopup),
+    ),
+    spec(
+        "lyrics-offset",
+        &[],
+        SearchAndLyrics,
+        OFFSET_ARG,
+        "Shift the lyrics of the current track: +0.5 later, -0.5 earlier, 0 to reset",
+        |a| a.required(args::seconds).map(Command::LyricsOffset),
+    ),
+    spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
+    spec("help", &[], App, HELP_ARG, "Show the commands, or the usage of one", |a| Ok(Command::Help(a.text()))),
+    spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
+    spec("reload-config", &["reload"], App, NO_ARGS, "Read the config file again", |_| Ok(Command::ReloadConfig)),
+    spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
+        a.required_text().map(Command::LibraryAdd)
+    }),
+    spec(
+        "library-remove",
+        &[],
+        App,
+        FOLDER_ARG,
+        "Remove a folder from the library in the config file and rescan",
+        |a| a.required_text().map(Command::LibraryRemove),
+    ),
+    spec("quit", &["q"], App, NO_ARGS, "Quit the player", |_| Ok(Command::Quit)),
+];
+
+/// Every command, grouped by category in the order help screens show them.
+pub fn commands() -> &'static [CommandSpec] {
+    COMMANDS
+}
+
+/// The command with this name or alias.
+pub fn find(name: &str) -> Option<&'static CommandSpec> {
+    COMMANDS.iter().find(|spec| spec.answers_to(name))
+}
+
+/// Reads a command line such as `seek +10` or `view Recently added`.
+///
+/// The command name is matched exactly (names are lower case). Arguments are separated by
+/// whitespace; a text argument (a view name, a search query) takes the rest of the line.
+pub fn parse(text: &str) -> Result<Command, ParseError> {
+    let text = text.trim();
+    let (name, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    if name.is_empty() {
+        return Err(ParseError::Empty);
+    }
+    let spec = find(name)
+        .ok_or_else(|| ParseError::UnknownCommand { name: name.to_string(), suggestions: suggestions(name) })?;
+    let mut args = Args { spec, rest, next_arg: 0 };
+    let result = (spec.build)(&mut args).and_then(|command| args.finish().map(|()| command));
+    result.map_err(|problem| match problem {
+        ArgProblem::Missing(arg) => {
+            ParseError::MissingArgument { command: spec.name, argument: arg.name, usage: spec.usage() }
+        }
+        ArgProblem::Invalid(arg, value) => {
+            ParseError::InvalidArgument { command: spec.name, argument: arg.name, value, expected: arg.forms }
+        }
+        ArgProblem::Unexpected(extra) => {
+            ParseError::UnexpectedArgument { command: spec.name, extra, usage: spec.usage() }
+        }
+    })
+}
+
+/// Command names and aliases that start with `prefix`, sorted, for completion on the
+/// command line. An empty prefix lists them all.
+pub fn complete(prefix: &str) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = COMMANDS
+        .iter()
+        .flat_map(|spec| std::iter::once(spec.name).chain(spec.aliases.iter().copied()))
+        .filter(|name| name.starts_with(prefix))
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+/// Names to suggest for a misspelt command: those it is a prefix of, else those within
+/// two edits of it.
+fn suggestions(name: &str) -> Vec<&'static str> {
+    let by_prefix: Vec<&'static str> =
+        COMMANDS.iter().map(|spec| spec.name).filter(|candidate| candidate.starts_with(name)).collect();
+    if !by_prefix.is_empty() {
+        return by_prefix;
+    }
+    let mut close: Vec<(usize, &'static str)> = COMMANDS
+        .iter()
+        .flat_map(|spec| std::iter::once(spec.name).chain(spec.aliases.iter().copied()))
+        .map(|candidate| (edit_distance(name, candidate), find(candidate).map_or(candidate, |spec| spec.name)))
+        .filter(|&(distance, _)| distance <= 2)
+        .collect();
+    close.sort();
+    let mut names: Vec<&'static str> = close.into_iter().map(|(_, name)| name).collect();
+    names.dedup();
+    names
+}
+
+/// Levenshtein distance over characters.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut current = vec![i + 1; b.len() + 1];
+        for (j, &cb) in b.iter().enumerate() {
+            let substitution = previous[j] + usize::from(ca != cb);
+            current[j + 1] = substitution.min(previous[j + 1] + 1).min(current[j] + 1);
+        }
+        previous = current;
+    }
+    previous[b.len()]
+}
+
+/// Help for every command, one line each, grouped by category:
+///
+/// ```text
+/// Playback
+///   play-pause (toggle)                Pause when playing, play otherwise
+///   seek <+SECS|-SECS|[H:]M:SS>        Jump within the track: …
+/// ```
+pub fn help_text() -> String {
+    let rows: Vec<(String, &CommandSpec)> = COMMANDS
+        .iter()
+        .map(|spec| {
+            let mut left = spec.usage();
+            if !spec.aliases.is_empty() {
+                let _ = write!(left, " ({})", spec.aliases.join(", "));
+            }
+            (left, spec)
+        })
+        .collect();
+    let width = rows.iter().map(|(left, _)| left.chars().count()).max().unwrap_or(0);
+    let mut text = String::new();
+    let mut category = None;
+    for (left, spec) in rows {
+        if category != Some(spec.category) {
+            if category.is_some() {
+                text.push('\n');
+            }
+            category = Some(spec.category);
+            let _ = writeln!(text, "{}", spec.category.title());
+        }
+        let _ = writeln!(text, "  {left:width$}  {}", spec.description);
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::{Area, Change, Direction, Panel, Vertical};
+
+    fn ok(text: &str) -> Command {
+        parse(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
+    }
+
+    #[test]
+    fn parses_the_examples() {
+        assert_eq!(ok("seek +10"), Command::Seek(Change::By(10_000)));
+        assert_eq!(ok("seek 1:30"), Command::Seek(Change::To(90_000)));
+        assert_eq!(ok("volume -5"), Command::Volume(Change::By(-5)));
+        assert_eq!(ok("play-pause"), Command::PlayPause);
+        assert_eq!(ok("next"), Command::Next);
+        assert_eq!(ok("previous"), Command::Previous);
+        assert_eq!(ok("queue-random-album"), Command::QueueRandomAlbum);
+        assert_eq!(ok("search"), Command::Search(None));
+        assert_eq!(ok("search  the tin foxes "), Command::Search(Some("the tin foxes".into())));
+        assert_eq!(ok("view Recently added"), Command::View("Recently added".into()));
+        assert_eq!(ok("toggle-panel left"), Command::TogglePanel(Panel::Left));
+        assert_eq!(ok("lyrics-offset +0.5"), Command::LyricsOffset(Change::By(500)));
+        assert_eq!(ok("move down"), Command::Move(Direction::Down));
+        assert_eq!(ok("page UP"), Command::Page(Vertical::Up));
+        assert_eq!(ok("focus queue"), Command::Focus(Area::Queue));
+        assert_eq!(ok("shuffle"), Command::Shuffle(None));
+        assert_eq!(ok("shuffle albums"), Command::Shuffle(Some(Shuffle::Albums)));
+        assert_eq!(ok("  q  "), Command::Quit);
+        assert_eq!(ok("prev"), Command::Previous);
+        assert_eq!(ok("help seek"), Command::Help(Some("seek".into())));
+    }
+
+    #[test]
+    fn readable_errors() {
+        assert_eq!(parse("   "), Err(ParseError::Empty));
+        let unknown = parse("nxt").expect_err("unknown");
+        assert_eq!(unknown, ParseError::UnknownCommand { name: "nxt".into(), suggestions: vec!["next"] });
+        assert_eq!(unknown.to_string(), "unknown command `nxt`; did you mean `next`?");
+        let prefix = parse("queue").expect_err("unknown");
+        assert!(
+            matches!(&prefix, ParseError::UnknownCommand { suggestions, .. } if suggestions.len() == 4),
+            "{prefix}"
+        );
+        assert_eq!(
+            parse("zzzzzz").expect_err("unknown"),
+            ParseError::UnknownCommand { name: "zzzzzz".into(), suggestions: vec![] }
+        );
+
+        let missing = parse("seek").expect_err("missing");
+        assert_eq!(missing.to_string(), "`seek` needs a position: seek <+SECS|-SECS|[H:]M:SS>");
+        let invalid = parse("volume loud").expect_err("invalid");
+        assert_eq!(invalid.to_string(), "`volume`: `loud` is not a valid volume; expected 0-100|+N|-N");
+        assert!(matches!(parse("toggle-panel middle"), Err(ParseError::InvalidArgument { argument: "panel", .. })));
+        assert!(matches!(parse("shuffle sometimes"), Err(ParseError::InvalidArgument { .. })));
+        let extra = parse("next please").expect_err("extra");
+        assert_eq!(extra.to_string(), "`next` does not take `please`: next");
+        assert!(matches!(parse("seek +10 +20"), Err(ParseError::UnexpectedArgument { .. })));
+        assert!(matches!(parse("view"), Err(ParseError::MissingArgument { argument: "view name", .. })));
+        assert!(matches!(parse("Next"), Err(ParseError::UnknownCommand { .. })));
+    }
+
+    #[test]
+    fn display_reads_back() {
+        let samples = [
+            Command::PlayPause,
+            Command::Seek(Change::By(-2_500)),
+            Command::Seek(Change::To(3_723_000)),
+            Command::Volume(Change::To(40)),
+            Command::Volume(Change::By(5)),
+            Command::Shuffle(None),
+            Command::Shuffle(Some(Shuffle::Tracks)),
+            Command::Move(Direction::Left),
+            Command::HalfPage(Vertical::Down),
+            Command::Focus(Area::Lyrics),
+            Command::TogglePanel(Panel::Right),
+            Command::View("By year".into()),
+            Command::Search(Some("лето".into())),
+            Command::LyricsOffset(Change::To(-300)),
+            Command::LyricsOffset(Change::By(100)),
+            Command::Help(None),
+        ];
+        for command in samples {
+            assert_eq!(parse(&command.to_string()), Ok(command.clone()), "{command}");
+        }
+    }
+
+    #[test]
+    fn every_command_parses_and_names_itself() {
+        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "Albums", "query", "0", "seek"];
+        let mut seen = std::collections::HashSet::new();
+        for spec in commands() {
+            for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {
+                assert!(seen.insert(name), "duplicate name {name}");
+            }
+            let command = if spec.args.iter().all(|arg| arg.optional) {
+                ok(spec.name)
+            } else {
+                examples
+                    .iter()
+                    .find_map(|arg| parse(&format!("{} {arg}", spec.name)).ok())
+                    .unwrap_or_else(|| panic!("no example parses for {}", spec.name))
+            };
+            assert_eq!(command.name(), spec.name);
+            assert_eq!(parse(&command.to_string()), Ok(command));
+            assert!(!spec.description.is_empty() && !spec.description.ends_with('.'));
+        }
+    }
+
+    #[test]
+    fn completion() {
+        assert_eq!(complete("queue-r"), vec!["queue-random-album", "queue-remove"]);
+        assert_eq!(complete("se"), vec!["search", "search-next", "search-prev", "search-previous", "seek"]);
+        assert!(complete("xyz").is_empty());
+        assert_eq!(complete("").len(), commands().iter().map(|s| 1 + s.aliases.len()).sum::<usize>());
+    }
+
+    #[test]
+    fn help_lists_every_command() {
+        let help = help_text();
+        for spec in commands() {
+            assert!(help.contains(&spec.usage()), "{}", spec.name);
+        }
+        assert!(help.starts_with("Playback\n"));
+        assert!(help.contains("quit (q)"));
+        assert_eq!(find("vol").map(|s| s.name), Some("volume"));
+    }
+}

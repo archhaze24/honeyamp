@@ -1,0 +1,1223 @@
+//! The play queue: what plays now and what plays next.
+//!
+//! The queue is a list of tracks, most often whole albums. The list order is what the
+//! queue panel shows. The play order is the same list unless shuffle is on, in which case
+//! it is a permutation of it: the tracks already played keep their places, the ones to
+//! come are shuffled.
+//!
+//! The queue knows nothing about audio. The player asks it what to play ([`Queue::next`],
+//! [`Queue::previous`], [`Queue::jump_to`]) and hands the answer to the audio engine; it
+//! reports that the queue has ended with the [`QueueEnd`] action the config asks for, and
+//! the caller supplies the album to continue with when there is one.
+//!
+//! Positions come in two kinds: an *index* is a place in the list order, and every
+//! method that takes or returns a track's place uses indices. The play order is internal
+//! apart from [`Queue::upcoming`] and the [`QueueSnapshot`] kept for session restore.
+
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::gain::{GainMode, GainSetting, choose_gain_mode};
+
+/// How the queue is shuffled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Shuffle {
+    /// Play in queue order.
+    #[default]
+    Off,
+    /// Play the tracks in random order.
+    Tracks,
+    /// Play the albums in random order, each album's tracks in order.
+    Albums,
+}
+
+impl Shuffle {
+    /// The mode after this one in the cycle off, tracks, albums.
+    pub fn cycled(self) -> Shuffle {
+        match self {
+            Shuffle::Off => Shuffle::Tracks,
+            Shuffle::Tracks => Shuffle::Albums,
+            Shuffle::Albums => Shuffle::Off,
+        }
+    }
+
+    /// The name used in commands and storage: `off`, `tracks`, `albums`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Shuffle::Off => "off",
+            Shuffle::Tracks => "tracks",
+            Shuffle::Albums => "albums",
+        }
+    }
+
+    /// Reads [`name`](Shuffle::name) back.
+    pub fn from_name(name: &str) -> Option<Shuffle> {
+        [Shuffle::Off, Shuffle::Tracks, Shuffle::Albums].into_iter().find(|mode| mode.name() == name)
+    }
+}
+
+/// A track as the queue holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Track {
+    /// The track's stable key in its text form (`mb:<uuid>` or `h:<hex>`).
+    pub key: String,
+    /// The stable key of the track's album, in its text form.
+    pub album_key: String,
+    /// The audio file, as the library gives it.
+    pub path: PathBuf,
+}
+
+/// Where queued tracks go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Right after the current track ("play next").
+    Next,
+    /// At the end of the queue ("add to queue").
+    End,
+}
+
+/// What to do when the last track of the queue has finished, from the config file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QueueEndPolicy {
+    /// Stop playing.
+    #[default]
+    Stop,
+    /// Continue with the album after the last one, in the current browse view.
+    NextAlbum,
+    /// Continue with a random album.
+    RandomAlbum,
+}
+
+impl QueueEndPolicy {
+    /// The name used in the config file.
+    pub fn name(self) -> &'static str {
+        match self {
+            QueueEndPolicy::Stop => "stop",
+            QueueEndPolicy::NextAlbum => "next-album",
+            QueueEndPolicy::RandomAlbum => "random-album",
+        }
+    }
+}
+
+/// What the caller should do now that the queue has run out.
+///
+/// For the two ways to continue, the caller queues the album it picks with
+/// [`Queue::insert_album`] at [`Placement::End`] and calls [`Queue::next`] again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QueueEnd {
+    /// Stop playing.
+    Stop,
+    /// Queue the album that follows this one in the current browse view; `None` when the
+    /// queue was empty, in which case the view's first album is the natural choice.
+    NextAlbumAfter(Option<String>),
+    /// Queue a random album; [`Queue::pick_random_album`] helps choosing one.
+    RandomAlbum,
+}
+
+/// The answer to [`Queue::next`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Advance {
+    /// Play the track at this index.
+    Play(usize),
+    /// Nothing is left to play.
+    End(QueueEnd),
+}
+
+/// The answer to [`Queue::previous`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Back {
+    /// Start the current track again.
+    Restart,
+    /// Play the track at this index.
+    Play(usize),
+    /// Nothing was played yet: there is nothing to go back to.
+    Nothing,
+}
+
+/// Where the queue stands, as a position in the play order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+    /// The track at this play position is the current one.
+    At(usize),
+    /// No track is current; the next one to play is at this play position. `Gap(0)` is a
+    /// queue that has not started, `Gap(len)` one that has run out.
+    Gap(usize),
+}
+
+/// The album a queued track was added with, kept to tell whether the album is still whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AlbumGroup {
+    /// Tells apart albums queued separately, even the same album queued twice.
+    pub id: u64,
+    /// How many tracks the album had when it was queued.
+    pub size: usize,
+}
+
+/// A track of a [`QueueSnapshot`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotEntry {
+    /// The track.
+    pub track: Track,
+    /// The album it was queued with, if it was queued as part of one.
+    pub group: Option<AlbumGroup>,
+}
+
+/// Everything needed to rebuild a queue, for session restore.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QueueSnapshot {
+    /// The tracks in list order.
+    pub entries: Vec<SnapshotEntry>,
+    /// The play order: indices into `entries`.
+    pub order: Vec<usize>,
+    /// Where the queue stands in `order`.
+    pub cursor: Cursor,
+    /// The shuffle mode.
+    pub shuffle: Shuffle,
+}
+
+/// A request the queue cannot carry out.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum QueueError {
+    /// An index past the end of the queue.
+    #[error("no queue entry {index}: the queue has {len}")]
+    OutOfRange {
+        /// The index asked for.
+        index: usize,
+        /// The length of the queue.
+        len: usize,
+    },
+    /// An album without tracks.
+    #[error("the album has no tracks")]
+    EmptyAlbum,
+    /// A snapshot that does not describe a queue.
+    #[error("the saved queue is inconsistent: {0}")]
+    InvalidSnapshot(&'static str),
+}
+
+/// Names one entry of a queue for as long as it is queued, whatever moves around it. Every
+/// entry gets an id of its own, also when the same track is queued twice; ids are not
+/// reused within a queue, and a queue rebuilt from a snapshot hands out new ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EntryId(pub u64);
+
+#[derive(Clone, Debug)]
+struct Entry {
+    id: EntryId,
+    track: Track,
+    group: Option<AlbumGroup>,
+}
+
+/// The play queue. See the [module documentation](self).
+#[derive(Debug)]
+pub struct Queue {
+    entries: Vec<Entry>,
+    /// The play order: a permutation of the indices of `entries`, the identity when shuffle
+    /// is off.
+    order: Vec<usize>,
+    cursor: Cursor,
+    shuffle: Shuffle,
+    next_group: u64,
+    next_entry: u64,
+    /// Album groups that lost a track before it was played: no longer whole.
+    broken: HashSet<u64>,
+    rng: fastrand::Rng,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Queue::new()
+    }
+}
+
+impl Queue {
+    /// An empty queue with a randomly seeded generator for shuffling.
+    pub fn new() -> Queue {
+        Queue::with_rng(fastrand::Rng::new())
+    }
+
+    /// An empty queue that shuffles and picks random albums with `rng`; a seeded generator
+    /// makes both reproducible.
+    pub fn with_rng(rng: fastrand::Rng) -> Queue {
+        Queue {
+            entries: Vec::new(),
+            order: Vec::new(),
+            cursor: Cursor::Gap(0),
+            shuffle: Shuffle::Off,
+            next_group: 0,
+            next_entry: 0,
+            broken: HashSet::new(),
+            rng,
+        }
+    }
+
+    fn new_entry(&mut self, track: Track, group: Option<AlbumGroup>) -> Entry {
+        let id = EntryId(self.next_entry);
+        self.next_entry += 1;
+        Entry { id, track, group }
+    }
+
+    /// The id of the entry at an index.
+    pub fn entry_id(&self, index: usize) -> Option<EntryId> {
+        self.entries.get(index).map(|entry| entry.id)
+    }
+
+    /// The index of the entry with this id, if it is still queued.
+    pub fn index_of(&self, id: EntryId) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.id == id)
+    }
+
+    /// The album the entry at an index was queued with, if it was queued as part of one.
+    pub fn group(&self, index: usize) -> Option<AlbumGroup> {
+        self.entries.get(index).and_then(|entry| entry.group)
+    }
+
+    /// The number of tracks in the queue.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the queue holds no tracks.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The track at an index.
+    pub fn track(&self, index: usize) -> Option<&Track> {
+        self.entries.get(index).map(|entry| &entry.track)
+    }
+
+    /// The tracks in list order.
+    pub fn tracks(&self) -> impl ExactSizeIterator<Item = &Track> {
+        self.entries.iter().map(|entry| &entry.track)
+    }
+
+    /// The index of the current track.
+    pub fn current_index(&self) -> Option<usize> {
+        match self.cursor {
+            Cursor::At(position) => self.order.get(position).copied(),
+            Cursor::Gap(_) => None,
+        }
+    }
+
+    /// The current track.
+    pub fn current(&self) -> Option<&Track> {
+        self.current_index().and_then(|index| self.track(index))
+    }
+
+    /// The indices of the tracks still to play, in play order.
+    pub fn upcoming(&self) -> impl Iterator<Item = usize> + '_ {
+        self.order[self.split().min(self.order.len())..].iter().copied()
+    }
+
+    /// The shuffle mode.
+    pub fn shuffle(&self) -> Shuffle {
+        self.shuffle
+    }
+
+    /// Whether the track at `index` was queued with an album that is still whole in the
+    /// queue: none of its tracks was removed before it was played. Tracks queued on their
+    /// own are not. Removing tracks that were played already (tidying up the queue) keeps
+    /// the album whole, so the gain of what is still to come does not change.
+    pub fn is_from_whole_album(&self, index: usize) -> bool {
+        self.entries.get(index).and_then(|entry| entry.group).is_some_and(|group| !self.broken.contains(&group.id))
+    }
+
+    /// The gain mode for the track at `index`: see [`choose_gain_mode`]. `None` for an
+    /// index past the end.
+    pub fn gain_mode(&self, index: usize, setting: GainSetting) -> Option<GainMode> {
+        (index < self.len()).then(|| choose_gain_mode(setting, self.shuffle, self.is_from_whole_album(index)))
+    }
+
+    /// The play position just after the current track: where the tracks to come start.
+    fn split(&self) -> usize {
+        match self.cursor {
+            Cursor::At(position) => position + 1,
+            Cursor::Gap(position) => position,
+        }
+    }
+
+    fn new_group(&mut self, size: usize) -> AlbumGroup {
+        let group = AlbumGroup { id: self.next_group, size };
+        self.next_group += 1;
+        group
+    }
+
+    /// Replaces the queue with an album and makes one of its tracks current.
+    ///
+    /// `start` is the index of the track to begin with, as when a track is picked from the
+    /// search results. Without it the album plays from its first track, or from a random
+    /// one when tracks are shuffled. Returns the index of the track to play.
+    pub fn play_album(&mut self, tracks: Vec<Track>, start: Option<usize>) -> Result<usize, QueueError> {
+        if tracks.is_empty() {
+            return Err(QueueError::EmptyAlbum);
+        }
+        if let Some(index) = start
+            && index >= tracks.len()
+        {
+            return Err(QueueError::OutOfRange { index, len: tracks.len() });
+        }
+        let group = Some(self.new_group(tracks.len()));
+        self.entries = tracks.into_iter().map(|track| self.new_entry(track, group)).collect();
+        self.broken.clear();
+        self.order = (0..self.entries.len()).collect();
+        if self.shuffle == Shuffle::Tracks {
+            let first = start.unwrap_or_else(|| self.rng.usize(..self.entries.len()));
+            self.order.swap(0, first);
+            self.rng.shuffle(&mut self.order[1..]);
+            self.cursor = Cursor::At(0);
+        } else {
+            self.cursor = Cursor::At(start.unwrap_or(0));
+        }
+        Ok(self.order[self.split() - 1])
+    }
+
+    /// Queues an album, next or at the end. The queue's current track does not change.
+    /// Returns the indices the album's tracks got.
+    pub fn insert_album(&mut self, tracks: Vec<Track>, placement: Placement) -> Result<Range<usize>, QueueError> {
+        if tracks.is_empty() {
+            return Err(QueueError::EmptyAlbum);
+        }
+        let group = Some(self.new_group(tracks.len()));
+        let entries = tracks.into_iter().map(|track| self.new_entry(track, group)).collect();
+        Ok(self.insert(entries, placement))
+    }
+
+    /// Queues a single track, next or at the end. Returns the index it got.
+    pub fn insert_track(&mut self, track: Track, placement: Placement) -> usize {
+        let entry = self.new_entry(track, None);
+        self.insert(vec![entry], placement).start
+    }
+
+    fn insert(&mut self, new: Vec<Entry>, placement: Placement) -> Range<usize> {
+        let count = new.len();
+        let (list_at, play_at) = match placement {
+            Placement::End => (self.entries.len(), self.order.len()),
+            Placement::Next => {
+                let play_at = self.split();
+                let list_at = match self.cursor {
+                    Cursor::At(position) => self.order[position] + 1,
+                    Cursor::Gap(position) => self.order.get(position).copied().unwrap_or(self.entries.len()),
+                };
+                (list_at, play_at)
+            }
+        };
+        self.entries.splice(list_at..list_at, new);
+        for index in &mut self.order {
+            if *index >= list_at {
+                *index += count;
+            }
+        }
+        let mut block: Vec<usize> = (list_at..list_at + count).collect();
+        if self.shuffle == Shuffle::Tracks {
+            self.rng.shuffle(&mut block);
+        }
+        self.order.splice(play_at..play_at, block);
+        list_at..list_at + count
+    }
+
+    /// Moves on to the next track in play order, or reports the end of the queue with the
+    /// action `policy` asks for. At the end no track is current any more.
+    pub fn next(&mut self, policy: QueueEndPolicy) -> Advance {
+        let position = self.split();
+        if let Some(&index) = self.order.get(position) {
+            self.cursor = Cursor::At(position);
+            return Advance::Play(index);
+        }
+        self.cursor = Cursor::Gap(self.order.len());
+        Advance::End(match policy {
+            QueueEndPolicy::Stop => QueueEnd::Stop,
+            QueueEndPolicy::NextAlbum => QueueEnd::NextAlbumAfter(
+                self.order.last().and_then(|&index| self.track(index)).map(|track| track.album_key.clone()),
+            ),
+            QueueEndPolicy::RandomAlbum => QueueEnd::RandomAlbum,
+        })
+    }
+
+    /// Goes back: restarts the current track when more than `restart_after` of it was
+    /// played (and at the start of the queue), otherwise makes the previous track in play
+    /// order current.
+    pub fn previous(&mut self, played: Duration, restart_after: Duration) -> Back {
+        match self.cursor {
+            Cursor::At(position) if played > restart_after || position == 0 => Back::Restart,
+            Cursor::At(position) | Cursor::Gap(position) if position > 0 => {
+                self.cursor = Cursor::At(position - 1);
+                Back::Play(self.order[position - 1])
+            }
+            _ => Back::Nothing,
+        }
+    }
+
+    /// Makes the track at `index` current. With shuffle on it is moved in the play order to
+    /// right after the previous current track, so the shuffled tracks still to come stay
+    /// to come. With [`Shuffle::Albums`] the tracks of its album that follow it in the list
+    /// and are still to come move along with it, so the album plays on in order.
+    pub fn jump_to(&mut self, index: usize) -> Result<(), QueueError> {
+        let len = self.entries.len();
+        let from = self.position_of(index).ok_or(QueueError::OutOfRange { index, len })?;
+        if self.shuffle == Shuffle::Off {
+            self.cursor = Cursor::At(from);
+            return Ok(());
+        }
+        let split = self.split();
+        let mut moving = vec![index];
+        if self.shuffle == Shuffle::Albums {
+            let album = &self.entries[index].track.album_key;
+            let mut next = index + 1;
+            while next < len
+                && &self.entries[next].track.album_key == album
+                && self.position_of(next).is_some_and(|position| position >= split)
+            {
+                moving.push(next);
+                next += 1;
+            }
+        }
+        let mut to = split;
+        for &moved in &moving {
+            if let Some(position) = self.position_of(moved) {
+                self.order.remove(position);
+                if position < to {
+                    to -= 1;
+                }
+            }
+        }
+        for (offset, &moved) in moving.iter().enumerate() {
+            self.order.insert(to + offset, moved);
+        }
+        self.cursor = Cursor::At(to);
+        Ok(())
+    }
+
+    /// The play position of the track at `index`.
+    fn position_of(&self, index: usize) -> Option<usize> {
+        self.order.iter().position(|&i| i == index)
+    }
+
+    /// Makes the track at `index` current where it stands in the play order, without
+    /// moving it: the tracks before it count as played. Returns whether `index` exists.
+    pub fn move_cursor_to(&mut self, index: usize) -> bool {
+        match self.position_of(index) {
+            Some(position) => {
+                self.cursor = Cursor::At(position);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The tracks still to come that play before the one at `index`, in play order; `None`
+    /// when the track at `index` is not still to come.
+    pub fn upcoming_before(&self, index: usize) -> Option<Vec<usize>> {
+        let split = self.split();
+        let position = self.position_of(index).filter(|&position| position >= split)?;
+        Some(self.order[split..position].to_vec())
+    }
+
+    /// Starts the queue over after it has run out (or anywhere else): nothing is current,
+    /// and the next track is the first in list order, or with shuffle on the first of a
+    /// new shuffle of the whole queue.
+    pub fn restart(&mut self) {
+        self.order = (0..self.entries.len()).collect();
+        self.cursor = Cursor::Gap(0);
+        match self.shuffle {
+            Shuffle::Off => {}
+            Shuffle::Tracks => self.rng.shuffle(&mut self.order),
+            Shuffle::Albums => {
+                let all = std::mem::take(&mut self.order);
+                self.order = self.shuffle_albums(all);
+            }
+        }
+    }
+
+    /// Removes the oldest played tracks (in play order) while more than `keep` were played,
+    /// so that a queue that keeps going on its own does not grow without end. The current
+    /// track and the tracks to come stay, and so does what plays with album gain. Returns
+    /// how many tracks were removed.
+    pub fn trim_played(&mut self, keep: usize) -> usize {
+        let played = match self.cursor {
+            Cursor::At(position) | Cursor::Gap(position) => position,
+        };
+        let Some(excess) = played.checked_sub(keep).filter(|&excess| excess > 0) else { return 0 };
+        let mut gone: Vec<usize> = self.order[..excess].to_vec();
+        gone.sort_unstable();
+        for &index in gone.iter().rev() {
+            // In range by construction, and removed from the back so the others stay valid.
+            let _ = self.remove(index..index + 1);
+        }
+        excess
+    }
+
+    /// Removes the tracks at the indices in `range`. Returns whether the current track was
+    /// among them; if so no track is current, and [`next`](Queue::next) continues with the
+    /// track that would have followed it.
+    pub fn remove(&mut self, range: Range<usize>) -> Result<bool, QueueError> {
+        let len = self.entries.len();
+        if range.start > range.end || range.end > len {
+            return Err(QueueError::OutOfRange { index: range.end.max(range.start), len });
+        }
+        let removed = |index: usize| range.contains(&index);
+        // An album that loses a track still to come is no longer whole; losing played ones
+        // (the current track counts as played) changes nothing about what is to come.
+        let split = self.split();
+        for (position, &index) in self.order.iter().enumerate() {
+            if position >= split
+                && removed(index)
+                && let Some(group) = self.entries[index].group
+            {
+                self.broken.insert(group.id);
+            }
+        }
+        let removed_before = |position: usize| self.order[..position].iter().filter(|&&i| removed(i)).count();
+        let (cursor, current_removed) = match self.cursor {
+            Cursor::At(position) if removed(self.order[position]) => {
+                (Cursor::Gap(position - removed_before(position)), true)
+            }
+            Cursor::At(position) => (Cursor::At(position - removed_before(position)), false),
+            Cursor::Gap(position) => (Cursor::Gap(position - removed_before(position)), false),
+        };
+        let count = range.len();
+        self.order = self
+            .order
+            .iter()
+            .filter(|&&index| !removed(index))
+            .map(|&index| if index >= range.end { index - count } else { index })
+            .collect();
+        self.entries.drain(range);
+        self.cursor = cursor;
+        Ok(current_removed)
+    }
+
+    /// Empties the queue. The shuffle mode stays.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+        self.broken.clear();
+        self.cursor = Cursor::Gap(0);
+    }
+
+    /// Changes the shuffle mode. Turning shuffle on (or choosing it again) shuffles the
+    /// tracks still to come; with [`Shuffle::Albums`] the rest of the current album comes
+    /// first. Turning it off goes back to list order, continuing after the current track.
+    pub fn set_shuffle(&mut self, mode: Shuffle) {
+        self.shuffle = mode;
+        if mode == Shuffle::Off {
+            self.cursor = match self.cursor {
+                Cursor::At(position) => Cursor::At(self.order[position]),
+                Cursor::Gap(position) => Cursor::Gap(self.order.get(position).copied().unwrap_or(self.order.len())),
+            };
+            self.order = (0..self.entries.len()).collect();
+            return;
+        }
+        let split = self.split();
+        let mut upcoming = self.order.split_off(split);
+        match mode {
+            Shuffle::Tracks => self.rng.shuffle(&mut upcoming),
+            Shuffle::Albums | Shuffle::Off => upcoming = self.shuffle_albums(upcoming),
+        }
+        self.order.extend(upcoming);
+    }
+
+    /// Shuffles runs of tracks that are adjacent in the list and share an album, keeping the
+    /// rest of the current album first.
+    fn shuffle_albums(&mut self, mut upcoming: Vec<usize>) -> Vec<usize> {
+        upcoming.sort_unstable();
+        let mut first = Vec::new();
+        if let Some(current) = self.current_index() {
+            let album = &self.entries[current].track.album_key;
+            let mut expected = current + 1;
+            while let Some(found) = upcoming.iter().position(|&i| i == expected) {
+                if &self.entries[expected].track.album_key != album {
+                    break;
+                }
+                first.push(upcoming.remove(found));
+                expected += 1;
+            }
+        }
+        let mut runs: Vec<Vec<usize>> = Vec::new();
+        for index in upcoming {
+            match runs.last_mut() {
+                Some(run)
+                    if run.last().is_some_and(|&last| {
+                        last + 1 == index && self.entries[last].track.album_key == self.entries[index].track.album_key
+                    }) =>
+                {
+                    run.push(index);
+                }
+                _ => runs.push(vec![index]),
+            }
+        }
+        self.rng.shuffle(&mut runs);
+        first.into_iter().chain(runs.into_iter().flatten()).collect()
+    }
+
+    /// Picks a random album among `candidates`, preferring albums none of whose tracks are
+    /// queued; when every candidate is queued already, any of them may be picked. `key`
+    /// gives a candidate's album key. `None` only when there are no candidates.
+    pub fn pick_random_album<'a, T>(&mut self, candidates: &'a [T], key: impl Fn(&T) -> &str) -> Option<&'a T> {
+        let queued: HashSet<&str> = self.entries.iter().map(|entry| entry.track.album_key.as_str()).collect();
+        let fresh: Vec<&T> = candidates.iter().filter(|candidate| !queued.contains(key(candidate))).collect();
+        if fresh.is_empty() { self.rng.choice(candidates) } else { self.rng.choice(fresh) }
+    }
+
+    /// The queue's state for saving.
+    pub fn snapshot(&self) -> QueueSnapshot {
+        QueueSnapshot {
+            entries: self
+                .entries
+                .iter()
+                .map(|entry| SnapshotEntry { track: entry.track.clone(), group: entry.group })
+                .collect(),
+            order: self.order.clone(),
+            cursor: self.cursor,
+            shuffle: self.shuffle,
+        }
+    }
+
+    /// Rebuilds a queue from a snapshot, checking that it is consistent.
+    pub fn from_snapshot(snapshot: QueueSnapshot, rng: fastrand::Rng) -> Result<Queue, QueueError> {
+        let len = snapshot.entries.len();
+        let mut seen = vec![false; len];
+        if snapshot.order.len() != len {
+            return Err(QueueError::InvalidSnapshot("the play order has the wrong length"));
+        }
+        for &index in &snapshot.order {
+            match seen.get_mut(index) {
+                Some(slot) if !*slot => *slot = true,
+                _ => return Err(QueueError::InvalidSnapshot("the play order is not a permutation")),
+            }
+        }
+        if snapshot.shuffle == Shuffle::Off && snapshot.order.iter().enumerate().any(|(i, &index)| i != index) {
+            return Err(QueueError::InvalidSnapshot("the play order is shuffled while shuffle is off"));
+        }
+        match snapshot.cursor {
+            Cursor::At(position) if position >= len => {
+                return Err(QueueError::InvalidSnapshot("the current track is past the end"));
+            }
+            Cursor::Gap(position) if position > len => {
+                return Err(QueueError::InvalidSnapshot("the position is past the end"));
+            }
+            _ => {}
+        }
+        let mut known_groups: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+        let mut groups: Vec<AlbumGroup> = Vec::new();
+        for group in snapshot.entries.iter().filter_map(|entry| entry.group) {
+            match known_groups.get(&group.id) {
+                Some(&size) if size != group.size => {
+                    return Err(QueueError::InvalidSnapshot("an album group has two sizes"));
+                }
+                Some(_) => {}
+                None => {
+                    known_groups.insert(group.id, group.size);
+                    groups.push(group);
+                }
+            }
+        }
+        let mut members: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+        for group in snapshot.entries.iter().filter_map(|entry| entry.group) {
+            *members.entry(group.id).or_default() += 1;
+        }
+        let mut broken = HashSet::new();
+        for group in &groups {
+            let count = members.get(&group.id).copied().unwrap_or(0);
+            if count > group.size {
+                return Err(QueueError::InvalidSnapshot("an album group has more tracks than its size"));
+            }
+            // A snapshot does not say whether the missing tracks were played: incomplete
+            // groups count as no longer whole.
+            if count < group.size {
+                broken.insert(group.id);
+            }
+        }
+        let next_group = groups.iter().map(|g| g.id).max().map_or(Some(0), |id| id.checked_add(1));
+        let entries: Vec<Entry> = snapshot
+            .entries
+            .into_iter()
+            .zip(0..)
+            .map(|(entry, id)| Entry { id: EntryId(id), track: entry.track, group: entry.group })
+            .collect();
+        Ok(Queue {
+            next_entry: entries.len() as u64,
+            entries,
+            order: snapshot.order,
+            cursor: snapshot.cursor,
+            shuffle: snapshot.shuffle,
+            next_group: next_group.ok_or(QueueError::InvalidSnapshot("album group ids are exhausted"))?,
+            broken,
+            rng,
+        })
+    }
+
+    /// Brings every track up to date, or drops it: `update` gets each track in list order
+    /// and returns `false` to remove it. Meant for a library that changed, where a track's
+    /// file may have moved or disappeared. Removal works as with
+    /// [`remove`](Queue::remove); returns whether the current track was removed.
+    pub fn retain_tracks(&mut self, mut update: impl FnMut(&mut Track) -> bool) -> bool {
+        let mut gone = Vec::new();
+        for (index, entry) in self.entries.iter_mut().enumerate() {
+            if !update(&mut entry.track) {
+                gone.push(index);
+            }
+        }
+        let mut current_removed = false;
+        for &index in gone.iter().rev() {
+            // In range by construction, and removed from the back so the others stay valid.
+            current_removed |= self.remove(index..index + 1).unwrap_or(false);
+        }
+        current_removed
+    }
+
+    /// The album keys of every queued track, for choosing albums that are not queued yet.
+    pub fn album_keys(&self) -> HashSet<&str> {
+        self.entries.iter().map(|entry| entry.track.album_key.as_str()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+    const RESTART: Duration = Duration::from_secs(3);
+
+    fn album(key: &str, count: usize) -> Vec<Track> {
+        (1..=count)
+            .map(|n| Track {
+                key: format!("{key}-{n}"),
+                album_key: key.to_string(),
+                path: PathBuf::from(format!("/music/{key}/{n}.opus")),
+            })
+            .collect()
+    }
+
+    fn single(key: &str, album_key: &str) -> Track {
+        Track { key: key.into(), album_key: album_key.into(), path: PathBuf::from(format!("/music/{key}.opus")) }
+    }
+
+    fn queue() -> Queue {
+        Queue::with_rng(fastrand::Rng::with_seed(7))
+    }
+
+    fn keys(queue: &Queue) -> Vec<&str> {
+        queue.tracks().map(|t| t.key.as_str()).collect()
+    }
+
+    fn current_key(queue: &Queue) -> Option<&str> {
+        queue.current().map(|t| t.key.as_str())
+    }
+
+    /// Plays the queue to its end, returning the keys in the order played.
+    fn play_out(queue: &mut Queue) -> Vec<String> {
+        let mut played: Vec<String> = queue.current().map(|t| t.key.clone()).into_iter().collect();
+        while let Advance::Play(index) = queue.next(QueueEndPolicy::Stop) {
+            played.push(queue.track(index).expect("index in range").key.clone());
+        }
+        played
+    }
+
+    #[test]
+    fn empty_queue() {
+        let mut q = queue();
+        assert!(q.is_empty());
+        assert_eq!(q.current(), None);
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::End(QueueEnd::Stop));
+        assert_eq!(q.next(QueueEndPolicy::NextAlbum), Advance::End(QueueEnd::NextAlbumAfter(None)));
+        assert_eq!(q.previous(Duration::ZERO, RESTART), Back::Nothing);
+        assert_eq!(q.jump_to(0), Err(QueueError::OutOfRange { index: 0, len: 0 }));
+        assert_eq!(q.remove(0..0), Ok(false));
+        assert!(q.remove(0..1).is_err());
+        assert_eq!(q.play_album(Vec::new(), None), Err(QueueError::EmptyAlbum));
+        assert_eq!(q.insert_album(Vec::new(), Placement::End), Err(QueueError::EmptyAlbum));
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), None);
+        q.set_shuffle(Shuffle::Albums);
+        q.set_shuffle(Shuffle::Off);
+        assert!(q.is_empty());
+    }
+
+    #[test]
+    fn playing_an_album_replaces_the_queue() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        assert_eq!(current_key(&q), Some("a-1"));
+        assert_eq!(q.play_album(album("b", 4), Some(2)), Ok(2));
+        assert_eq!(keys(&q), ["b-1", "b-2", "b-3", "b-4"]);
+        assert_eq!(current_key(&q), Some("b-3"));
+        assert_eq!(play_out(&mut q), ["b-3", "b-4"]);
+        assert_eq!(q.play_album(album("c", 2), Some(2)), Err(QueueError::OutOfRange { index: 2, len: 2 }));
+        // A failed call leaves the queue alone.
+        assert_eq!(q.len(), 4);
+    }
+
+    #[test]
+    fn play_next_and_add_to_end() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        assert_eq!(q.insert_album(album("z", 2), Placement::End), Ok(3..5));
+        assert_eq!(q.insert_album(album("n", 2), Placement::Next), Ok(1..3));
+        assert_eq!(q.insert_track(single("t", "x"), Placement::Next), 1);
+        assert_eq!(keys(&q), ["a-1", "t", "n-1", "n-2", "a-2", "a-3", "z-1", "z-2"]);
+        assert_eq!(current_key(&q), Some("a-1"));
+        assert_eq!(play_out(&mut q), ["a-1", "t", "n-1", "n-2", "a-2", "a-3", "z-1", "z-2"]);
+    }
+
+    #[test]
+    fn queueing_before_the_start_and_after_the_end() {
+        let mut q = queue();
+        q.insert_album(album("a", 2), Placement::End).expect("queued");
+        assert_eq!(q.current(), None);
+        q.insert_track(single("t", "x"), Placement::Next);
+        assert_eq!(play_out(&mut q), ["t", "a-1", "a-2"]);
+        // The queue has ended; what is queued now plays next.
+        assert_eq!(q.current(), None);
+        q.insert_track(single("u", "x"), Placement::Next);
+        q.insert_track(single("v", "x"), Placement::End);
+        assert_eq!(play_out(&mut q), ["u", "v"]);
+    }
+
+    #[test]
+    fn previous_restarts_or_goes_back() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        // At the start there is nothing before: restart.
+        assert_eq!(q.previous(Duration::ZERO, RESTART), Back::Restart);
+        q.next(QueueEndPolicy::Stop);
+        assert_eq!(q.previous(RESTART + SECOND, RESTART), Back::Restart);
+        assert_eq!(current_key(&q), Some("a-2"));
+        // Exactly at the threshold is not "more than".
+        assert_eq!(q.previous(RESTART, RESTART), Back::Play(0));
+        assert_eq!(current_key(&q), Some("a-1"));
+        // After the end, previous goes to the last track.
+        q.jump_to(2).expect("in range");
+        assert!(matches!(q.next(QueueEndPolicy::Stop), Advance::End(_)));
+        assert_eq!(q.previous(Duration::ZERO, RESTART), Back::Play(2));
+    }
+
+    #[test]
+    fn jumping() {
+        let mut q = queue();
+        q.play_album(album("a", 4), None).expect("plays");
+        q.jump_to(2).expect("in range");
+        assert_eq!(current_key(&q), Some("a-3"));
+        q.jump_to(0).expect("in range");
+        assert_eq!(play_out(&mut q), ["a-1", "a-2", "a-3", "a-4"]);
+        assert_eq!(q.jump_to(4), Err(QueueError::OutOfRange { index: 4, len: 4 }));
+        assert_eq!(q.jump_to(usize::MAX), Err(QueueError::OutOfRange { index: usize::MAX, len: 4 }));
+    }
+
+    #[test]
+    fn removing() {
+        let mut q = queue();
+        q.play_album(album("a", 5), Some(2)).expect("plays");
+        // Before the current track.
+        assert_eq!(q.remove(0..1), Ok(false));
+        assert_eq!(current_key(&q), Some("a-3"));
+        // After it.
+        assert_eq!(q.remove(3..4), Ok(false));
+        assert_eq!(keys(&q), ["a-2", "a-3", "a-4"]);
+        // The current track itself: nothing is current, next continues after it.
+        assert_eq!(q.remove(1..2), Ok(true));
+        assert_eq!(q.current(), None);
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(1));
+        assert_eq!(current_key(&q), Some("a-4"));
+        // The last track while current: the queue has run out.
+        assert_eq!(q.remove(1..2), Ok(true));
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::End(QueueEnd::Stop));
+        assert!(q.remove(1..3).is_err());
+        #[allow(clippy::reversed_empty_ranges)]
+        let backwards = 1..0;
+        assert!(q.remove(backwards).is_err());
+        assert_eq!(keys(&q), ["a-2"]);
+    }
+
+    #[test]
+    fn whole_albums_and_gain() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        q.insert_track(single("t", "x"), Placement::End);
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        assert!(q.is_from_whole_album(0));
+        assert!(!q.is_from_whole_album(3));
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), Some(GainMode::Album));
+        assert_eq!(q.gain_mode(3, GainSetting::Auto), Some(GainMode::Track));
+        // Removing one track of the first "b" leaves the second copy whole.
+        q.remove(4..5).expect("in range");
+        assert!(!q.is_from_whole_album(4));
+        assert!(q.is_from_whole_album(5) && q.is_from_whole_album(6));
+        // Shuffling tracks means track gain for everything.
+        q.set_shuffle(Shuffle::Tracks);
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), Some(GainMode::Track));
+        q.set_shuffle(Shuffle::Albums);
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), Some(GainMode::Album));
+        assert_eq!(q.gain_mode(3, GainSetting::Album), Some(GainMode::Album));
+    }
+
+    #[test]
+    fn queue_end_policies() {
+        let mut q = queue();
+        q.play_album(album("a", 1), None).expect("plays");
+        assert_eq!(q.next(QueueEndPolicy::NextAlbum), Advance::End(QueueEnd::NextAlbumAfter(Some("a".into()))));
+        assert_eq!(q.next(QueueEndPolicy::RandomAlbum), Advance::End(QueueEnd::RandomAlbum));
+        // The caller continues with the album it chose.
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        assert_eq!(q.next(QueueEndPolicy::NextAlbum), Advance::Play(1));
+        assert_eq!(current_key(&q), Some("b-1"));
+    }
+
+    #[test]
+    fn track_shuffle_is_reproducible_and_complete() {
+        let build = || {
+            let mut q = queue();
+            q.play_album(album("a", 6), None).expect("plays");
+            q.insert_album(album("b", 6), Placement::End).expect("queued");
+            q.set_shuffle(Shuffle::Tracks);
+            q
+        };
+        let (mut first, mut second) = (build(), build());
+        assert_eq!(first.upcoming().collect::<Vec<_>>(), second.upcoming().collect::<Vec<_>>());
+        let played = play_out(&mut first);
+        assert_eq!(played, play_out(&mut second));
+        assert_eq!(played[0], "a-1", "the current track stays current");
+        let mut sorted = played.clone();
+        sorted.sort();
+        let mut expected: Vec<String> = keys(&build()).iter().map(|k| k.to_string()).collect();
+        expected.sort();
+        assert_eq!(sorted, expected, "every track plays once");
+        assert_ne!(played, keys(&build()), "the order changed");
+        // List order is untouched by shuffling.
+        assert_eq!(keys(&first)[..3], ["a-1", "a-2", "a-3"]);
+    }
+
+    #[test]
+    fn album_shuffle_keeps_albums_together() {
+        let mut q = queue();
+        q.play_album(album("a", 3), Some(1)).expect("plays");
+        for key in ["b", "c", "d", "e"] {
+            q.insert_album(album(key, 3), Placement::End).expect("queued");
+        }
+        q.set_shuffle(Shuffle::Albums);
+        let played = play_out(&mut q);
+        assert_eq!(played[..2], ["a-2", "a-3"], "the rest of the current album comes first");
+        for chunk in played[2..].chunks(3) {
+            let album_key = &chunk[0][..1];
+            let expected: Vec<String> = (1..=3).map(|n| format!("{album_key}-{n}")).collect();
+            assert_eq!(chunk, expected.as_slice());
+        }
+        assert_eq!(played.len(), 14);
+    }
+
+    #[test]
+    fn shuffle_off_returns_to_list_order() {
+        let mut q = queue();
+        q.play_album(album("a", 8), None).expect("plays");
+        q.set_shuffle(Shuffle::Tracks);
+        q.next(QueueEndPolicy::Stop);
+        let current = q.current_index().expect("current");
+        q.set_shuffle(Shuffle::Off);
+        assert_eq!(q.current_index(), Some(current));
+        let rest: Vec<usize> = q.upcoming().collect();
+        assert_eq!(rest, ((current + 1)..8).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn shuffled_queue_operations() {
+        let mut q = queue();
+        q.set_shuffle(Shuffle::Tracks);
+        q.play_album(album("a", 6), Some(3)).expect("plays");
+        assert_eq!(current_key(&q), Some("a-4"));
+        // Play next still plays next, and shows after the current track in the list.
+        q.insert_track(single("t", "x"), Placement::Next);
+        assert_eq!(keys(&q)[4], "t");
+        assert_eq!(q.upcoming().next(), Some(4));
+        // Jumping keeps the rest of the shuffle to come.
+        let before: Vec<usize> = q.upcoming().collect();
+        let target = *before.last().expect("upcoming");
+        q.jump_to(target).expect("in range");
+        assert_eq!(q.current_index(), Some(target));
+        let after: Vec<usize> = q.upcoming().collect();
+        assert_eq!(after, before[..before.len() - 1]);
+        // Removing keeps the order consistent.
+        q.remove(0..2).expect("in range");
+        let snapshot = q.snapshot();
+        assert!(Queue::from_snapshot(snapshot, fastrand::Rng::with_seed(1)).is_ok());
+        let expected = usize::from(q.current().is_some()) + q.upcoming().count();
+        assert_eq!(play_out(&mut q).len(), expected);
+    }
+
+    #[test]
+    fn random_album_prefers_albums_not_queued() {
+        let mut q = queue();
+        q.play_album(album("a", 2), None).expect("plays");
+        let candidates = ["a", "b", "c"];
+        for _ in 0..50 {
+            let picked = q.pick_random_album(&candidates, |key| *key).expect("picked");
+            assert_ne!(*picked, "a");
+        }
+        q.insert_album(album("b", 1), Placement::End).expect("queued");
+        q.insert_album(album("c", 1), Placement::End).expect("queued");
+        assert!(q.pick_random_album(&candidates, |key| *key).is_some(), "all queued: any will do");
+        let none: [&str; 0] = [];
+        assert_eq!(q.pick_random_album(&none, |key| *key), None);
+        let mut a = queue();
+        let mut b = queue();
+        let picks_a: Vec<_> = (0..10).map(|_| a.pick_random_album(&candidates, |k| *k).copied()).collect();
+        let picks_b: Vec<_> = (0..10).map(|_| b.pick_random_album(&candidates, |k| *k).copied()).collect();
+        assert_eq!(picks_a, picks_b);
+    }
+
+    #[test]
+    fn entry_ids_follow_their_entries() {
+        let mut q = queue();
+        q.play_album(album("a", 2), None).expect("plays");
+        let second = q.entry_id(1).expect("queued");
+        q.insert_track(single("t", "x"), Placement::Next);
+        assert_eq!(q.index_of(second), Some(2));
+        q.insert_track(single("t", "x"), Placement::End);
+        assert_ne!(q.entry_id(1), q.entry_id(3), "the same track queued twice has two ids");
+        q.remove(0..1).expect("in range");
+        assert_eq!(q.index_of(second), Some(1));
+        let ids: HashSet<EntryId> = (0..q.len()).filter_map(|i| q.entry_id(i)).collect();
+        assert_eq!(ids.len(), q.len());
+        assert_eq!(q.entry_id(99), None);
+    }
+
+    #[test]
+    fn retaining_updates_and_drops_tracks() {
+        let mut q = queue();
+        q.play_album(album("a", 4), Some(1)).expect("plays");
+        let removed = q.retain_tracks(|track| {
+            track.path.set_extension("flac");
+            track.key != "a-1" && track.key != "a-3"
+        });
+        assert!(!removed);
+        assert_eq!(keys(&q), ["a-2", "a-4"]);
+        assert_eq!(current_key(&q), Some("a-2"));
+        assert!(q.tracks().all(|t| t.path.extension().is_some_and(|e| e == "flac")));
+        assert!(!q.is_from_whole_album(0), "the album lost tracks");
+        assert!(q.retain_tracks(|track| track.key != "a-2"), "the current track went");
+        assert_eq!(q.next(QueueEndPolicy::Stop), Advance::Play(0));
+        assert_eq!(current_key(&q), Some("a-4"));
+    }
+
+    #[test]
+    fn jumping_while_albums_are_shuffled_keeps_the_album_together() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        q.insert_album(album("b", 3), Placement::End).expect("queued");
+        q.insert_album(album("c", 3), Placement::End).expect("queued");
+        q.set_shuffle(Shuffle::Albums);
+        q.jump_to(3).expect("in range");
+        let played = play_out(&mut q);
+        assert_eq!(played[..3], ["b-1", "b-2", "b-3"], "{played:?}");
+        let mut sorted = played.clone();
+        sorted.sort();
+        assert_eq!(sorted.len(), 8, "every other track still plays once: {played:?}");
+        sorted.dedup();
+        assert_eq!(sorted.len(), 8);
+    }
+
+    #[test]
+    fn restarting_a_shuffled_queue_that_ran_out_plays_all_of_it() {
+        for mode in [Shuffle::Off, Shuffle::Tracks, Shuffle::Albums] {
+            let mut q = queue();
+            q.play_album(album("a", 4), None).expect("plays");
+            q.insert_album(album("b", 2), Placement::End).expect("queued");
+            q.set_shuffle(mode);
+            play_out(&mut q);
+            q.restart();
+            assert_eq!(q.current(), None);
+            let mut played = play_out(&mut q);
+            played.sort();
+            assert_eq!(played, ["a-1", "a-2", "a-3", "a-4", "b-1", "b-2"], "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn removing_played_tracks_keeps_the_album_whole() {
+        let mut q = queue();
+        q.play_album(album("a", 4), Some(2)).expect("plays");
+        // a-1 and a-2 were played (or skipped): tidying them away keeps album gain.
+        q.remove(0..2).expect("in range");
+        assert!(q.is_from_whole_album(0) && q.is_from_whole_album(1));
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), Some(GainMode::Album));
+        // A track still to come makes the album incomplete.
+        q.remove(1..2).expect("in range");
+        assert!(!q.is_from_whole_album(0));
+    }
+
+    #[test]
+    fn trimming_keeps_the_newest_played_tracks() {
+        let mut q = queue();
+        q.play_album(album("a", 5), None).expect("plays");
+        q.insert_album(album("b", 5), Placement::End).expect("queued");
+        for _ in 0..7 {
+            q.next(QueueEndPolicy::Stop);
+        }
+        assert_eq!(current_key(&q), Some("b-3"));
+        assert_eq!(q.trim_played(3), 4);
+        assert_eq!(keys(&q), ["a-5", "b-1", "b-2", "b-3", "b-4", "b-5"]);
+        assert_eq!(current_key(&q), Some("b-3"));
+        assert!(q.is_from_whole_album(3), "trimming played tracks keeps the album whole");
+        assert_eq!(q.trim_played(3), 0);
+        assert_eq!(play_out(&mut q), ["b-3", "b-4", "b-5"]);
+    }
+
+    #[test]
+    fn moving_the_cursor_passes_tracks_without_reordering() {
+        let mut q = queue();
+        q.set_shuffle(Shuffle::Tracks);
+        q.play_album(album("a", 5), Some(0)).expect("plays");
+        let upcoming: Vec<usize> = q.upcoming().collect();
+        assert_eq!(q.upcoming_before(upcoming[2]), Some(upcoming[..2].to_vec()));
+        assert_eq!(q.upcoming_before(0), None, "the current track is not to come");
+        assert!(q.move_cursor_to(upcoming[2]));
+        assert_eq!(q.current_index(), Some(upcoming[2]));
+        assert_eq!(q.upcoming().collect::<Vec<_>>(), upcoming[3..]);
+        assert!(!q.move_cursor_to(99));
+    }
+
+    #[test]
+    fn snapshots_round_trip_and_are_checked() {
+        let mut q = queue();
+        q.play_album(album("a", 3), Some(1)).expect("plays");
+        q.insert_track(single("t", "x"), Placement::End);
+        q.set_shuffle(Shuffle::Tracks);
+        let snapshot = q.snapshot();
+        let mut restored = Queue::from_snapshot(snapshot.clone(), fastrand::Rng::with_seed(3)).expect("valid");
+        assert_eq!(restored.snapshot(), snapshot);
+        assert_eq!(restored.current_index(), q.current_index());
+        assert_eq!(play_out(&mut restored), play_out(&mut q));
+        // New groups do not collide with restored ones.
+        restored.insert_album(album("a", 3), Placement::End).expect("queued");
+        assert!(restored.is_from_whole_album(4));
+
+        let broken = |change: fn(&mut QueueSnapshot)| {
+            let mut s = snapshot.clone();
+            change(&mut s);
+            Queue::from_snapshot(s, fastrand::Rng::with_seed(0)).map(|_| ())
+        };
+        assert!(
+            broken(|s| {
+                s.order.pop();
+            })
+            .is_err()
+        );
+        assert!(broken(|s| s.order[0] = s.order[1]).is_err());
+        assert!(broken(|s| s.order[0] = 99).is_err());
+        assert!(broken(|s| s.cursor = Cursor::At(4)).is_err());
+        assert!(broken(|s| s.cursor = Cursor::Gap(5)).is_err());
+        assert!(broken(|s| s.cursor = Cursor::Gap(4)).is_ok());
+        assert!(
+            broken(|s| {
+                s.shuffle = Shuffle::Off;
+                s.order = vec![1, 0, 2, 3];
+            })
+            .is_err()
+        );
+        assert!(broken(|s| s.entries[0].group = Some(AlbumGroup { id: 0, size: 9 })).is_err());
+        assert!(broken(|s| s.entries[3].group = Some(AlbumGroup { id: 0, size: 3 })).is_err());
+    }
+}

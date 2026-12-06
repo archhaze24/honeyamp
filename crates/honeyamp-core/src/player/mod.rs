@@ -1,0 +1,576 @@
+//! The player: the library, the queue, playback, statistics, lyrics, search and the
+//! session, put together behind one handle.
+//!
+//! # Using it
+//!
+//! [`Player::start`] opens everything and returns at once; what the player knows arrives
+//! as [`Update`]s through the callback it was given (or the channel of
+//! [`Player::with_channel`]). Every call on [`Player`] is a non-blocking send, safe from
+//! any thread, including an interface's main thread:
+//!
+//! - [`Player::command`] runs a [`Command`] of the registry that belongs to the player
+//!   (see [`is_player_command`]) and hands any other command back;
+//! - [`Player::send`] takes the requests that name albums, tracks and queue entries:
+//!   [`Request::Play`], [`Request::Enqueue`], [`Request::JumpTo`], [`Request::Remove`];
+//! - [`Player::search`] runs a query on every keystroke and answers with
+//!   [`Update::Search`];
+//! - [`Player::position`] and [`Player::spectrum_tap`] are cheap reads for every frame an
+//!   interface draws.
+//!
+//! # Threads
+//!
+//! - The **player thread** owns the queue, the user data and the audio engine, and is the
+//!   only one that changes them. It wakes on requests and engine events, and 30 times a
+//!   second while playing to publish the position. A panic on it is reported as
+//!   [`PlayerEvent::Error`] and ends the other threads.
+//! - The **user data thread** writes plays, lyric offsets, settings and the session, and
+//!   keeps trying while another program holds the database.
+//! - The **library thread** opens the library from its cache, rescans it (at start, on
+//!   request, and when the optional watcher reports changes), loads the lyrics and builds
+//!   the search index.
+//! - The **search thread** answers queries; a newer query cancels the one running.
+//! - The **waveform thread** computes the waveform of the playing track, cancelled when
+//!   the track changes.
+//! - The audio engine's own threads decode and play; nothing here ever waits for them.
+//!
+//! # Behaviour
+//!
+//! - Playing an album replaces the queue; play next and add to the end leave playback as
+//!   it is. The engine always holds the queue's tracks to come in play order, so every
+//!   change keeps playback gapless.
+//! - When the queue runs out, the config's `queue_end` decides: stop, or continue with
+//!   the next album of the browse view as it was when the user last chose it (passing
+//!   over albums queued already, going round at the end) or with a random album. The
+//!   album to continue with is queued when the last track starts, so the change is
+//!   gapless too. A queue that goes on like this keeps only its newest played tracks.
+//! - A file that cannot be played is skipped once and not tried again in that run of the
+//!   queue.
+//! - "Previous" restarts the track once more than `previous_restarts_after_seconds` were
+//!   played.
+//! - Album gain while whole albums play in order, track gain when tracks are shuffled or
+//!   the track's album lost a track still to come ([`crate::gain`]); files without gain
+//!   tags play as they are and raise [`GainInfo::missing_tags`].
+//! - A play counts by the config's rule on the time actually heard
+//!   ([`crate::history`]); seeking over a part does not count it, restarting a track on
+//!   purpose starts a new listen.
+//! - The session (queue and position), the volume and mute are saved, and the session is
+//!   restored paused at start. Tracks no longer in the library are dropped with a notice;
+//!   a session most of whose tracks are missing (a drive not mounted) is kept as it is
+//!   until a scan finds them.
+//! - After a rescan, queue entries are matched to the new library by their stable keys.
+
+mod core;
+mod library;
+mod listen;
+mod loudness;
+mod lyrics;
+mod search;
+mod state;
+mod userdata;
+mod waveform;
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use honeyamp_audio::output::{DeviceOutput, NullSink, Output, OutputEvents, OutputInfo, Renderer};
+use honeyamp_audio::{EngineConfig, OutputError, SpectrumTap};
+use honeyamp_library::{AlbumKey, ArtistKey, CoverKey, Rgb, TrackKey};
+
+use crate::browse::ArrangedView;
+use crate::command::Command;
+use crate::config::Config;
+use crate::paths;
+use crate::queue::{EntryId, Placement};
+
+pub use self::library::ScanSummary;
+pub use self::lyrics::{CurrentLyrics, LyricLine};
+pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
+pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView};
+pub use self::waveform::Waveform;
+
+/// What to play or queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// An album, from its first track (or a random one when tracks are shuffled).
+    Album(AlbumKey),
+    /// A track. Played, it plays its album from this track; queued, it is queued alone.
+    Track(TrackKey),
+    /// A line of a track's lyrics, at the time written in the `.lrc` file with its own
+    /// offset applied. Played, it plays the track's album from this track and seeks to the
+    /// line (moved by the user's lyric offset for the track); queued, the track is queued
+    /// alone.
+    LyricLine {
+        /// The track.
+        track: TrackKey,
+        /// When the line starts.
+        time: Duration,
+    },
+    /// The albums of an artist, oldest first.
+    Artist(ArtistKey),
+}
+
+/// A request to the player. See [`Player::send`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// A command of the registry; the player ignores the ones that are not its own.
+    Command(Command),
+    /// Replace the queue with the target and play it.
+    Play(Target),
+    /// Queue the target after the current track or at the end.
+    Enqueue(Target, Placement),
+    /// Make this queue entry the current one and play it.
+    JumpTo(EntryId),
+    /// Remove these queue entries. When the current one is among them, playback moves on
+    /// to the next track.
+    Remove(Vec<EntryId>),
+    /// Rescan the whole library.
+    Rescan,
+    /// Use a changed config (after `reload-config`): library folders, playback settings
+    /// and views take effect at once.
+    SetConfig(Box<Config>),
+    /// Store dominant cover colours, as a cover worker computes them, so that the
+    /// library has them from now on and at the next start.
+    CoverColours(Vec<(CoverKey, Rgb)>),
+    /// Save the session now.
+    SaveSession,
+}
+
+/// Something that happened that is not part of the state.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerEvent {
+    /// A file could not be played and was skipped.
+    TrackFailed {
+        /// The file.
+        path: PathBuf,
+        /// What went wrong.
+        error: String,
+    },
+    /// A play was counted.
+    PlayCounted {
+        /// The track.
+        track: TrackKey,
+        /// Its album.
+        album: AlbumKey,
+    },
+    /// A rescan finished.
+    LibraryScanned(ScanSummary),
+    /// A new search index is in use; results carry its generation.
+    SearchReady {
+        /// The generation of the index.
+        generation: u64,
+    },
+    /// Something the user may want to know, in plain words: queued tracks that are gone,
+    /// lyrics files that cannot be read, a library folder that is not watched.
+    Notice(String),
+    /// Something failed that the player works around: user data that cannot be written,
+    /// an output device that is gone.
+    Error(String),
+}
+
+/// What the player publishes.
+#[derive(Clone, Debug)]
+pub enum Update {
+    /// The state changed.
+    State(Arc<PlayerState>),
+    /// The position while playing, about 30 times a second.
+    Position {
+        /// The entry playing.
+        entry: EntryId,
+        /// The position in it.
+        position: Duration,
+    },
+    /// The library or the current browse view changed: the view's albums, with the
+    /// catalog they belong to.
+    View(Arc<ArrangedView>),
+    /// The lyrics of the current track; `None` when it has none.
+    Lyrics(Option<Arc<CurrentLyrics>>),
+    /// The waveform of the current track.
+    Waveform(Arc<Waveform>),
+    /// The results of a query.
+    Search(Arc<SearchResponse>),
+    /// Something happened.
+    Event(PlayerEvent),
+}
+
+/// Where the sound goes.
+pub enum OutputChoice {
+    /// The system's default output device.
+    Device,
+    /// Nowhere, at the pace of a real device: for trying the player without sound.
+    Null,
+    /// An output of the caller's, such as a file sink in tests.
+    Custom(Box<dyn Output>),
+}
+
+impl std::fmt::Debug for OutputChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            OutputChoice::Device => "Device",
+            OutputChoice::Null => "Null",
+            OutputChoice::Custom(_) => "Custom",
+        })
+    }
+}
+
+/// How the player starts.
+#[derive(Debug)]
+pub struct PlayerOptions {
+    /// The config.
+    pub config: Config,
+    /// The cache folder: the library cache and the waveforms live below it.
+    pub cache_dir: PathBuf,
+    /// The user data store.
+    pub user_store: PathBuf,
+    /// Where the sound goes.
+    pub output: OutputChoice,
+    /// The audio engine's settings. The volume is the player's.
+    pub engine: EngineConfig,
+    /// Rescan the library in the background after opening it from the cache.
+    pub rescan_on_start: bool,
+    /// Watch the library folders and rescan what changes.
+    pub watch: bool,
+    /// Restore the saved session at start.
+    pub restore_session: bool,
+    /// How often the session is saved while the queue is not empty.
+    pub session_interval: Duration,
+    /// The number of buckets of a waveform.
+    pub waveform_buckets: usize,
+    /// Threads for searching; `None` for the search crate's default.
+    pub search_threads: Option<usize>,
+    /// The config file, which the `library-add` and `library-remove` commands change;
+    /// `None` leaves the library folders to the config given.
+    pub config_file: Option<PathBuf>,
+    /// How long a start may take before it counts as failed: the player then reports it
+    /// and stops instead of showing "playing" without sound.
+    pub start_timeout: Duration,
+    /// Whether [`Update::Position`] is published about 30 times a second while playing.
+    /// An interface that reads [`Player::position`] when it draws can switch it off, so
+    /// that nothing piles up while it does not take in updates.
+    pub position_updates: bool,
+}
+
+impl PlayerOptions {
+    /// Options with the platform's folders ([`paths`]) and everything switched on.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerError::NoHome`] when the platform folders cannot be determined.
+    pub fn new(config: Config) -> Result<PlayerOptions, PlayerError> {
+        let cache_dir = paths::cache_dir().ok_or(PlayerError::NoHome)?;
+        let user_store = paths::user_store_file().ok_or(PlayerError::NoHome)?;
+        let mut options = PlayerOptions::with_paths(config, cache_dir, user_store);
+        options.config_file = paths::config_file();
+        Ok(options)
+    }
+
+    /// Options with the given folders, no config file and everything switched on.
+    pub fn with_paths(config: Config, cache_dir: PathBuf, user_store: PathBuf) -> PlayerOptions {
+        PlayerOptions {
+            config_file: None,
+            start_timeout: Duration::from_secs(10),
+            position_updates: true,
+            config,
+            cache_dir,
+            user_store,
+            output: OutputChoice::Device,
+            engine: EngineConfig::default(),
+            rescan_on_start: true,
+            watch: true,
+            restore_session: true,
+            session_interval: Duration::from_secs(30),
+            waveform_buckets: 1024,
+            search_threads: None,
+        }
+    }
+}
+
+/// Why the player cannot start.
+#[derive(Debug, thiserror::Error)]
+pub enum PlayerError {
+    /// The home folder, and with it the platform folders, cannot be determined.
+    #[error("the home folder cannot be determined")]
+    NoHome,
+    /// The audio engine cannot be started.
+    #[error("the audio engine cannot be started: {0}")]
+    Engine(#[from] honeyamp_audio::EngineError),
+    /// The search engine cannot be started.
+    #[error("search cannot be started: {0}")]
+    Search(#[from] honeyamp_search::Error),
+    /// A thread cannot be started.
+    #[error("a thread cannot be started: {0}")]
+    Thread(#[from] std::io::Error),
+}
+
+/// Whether a command of the registry is carried out by the player: playback, the queue as
+/// a whole, the lyric offset and the browse views. The others (navigation, panels, the
+/// selection, search popups, help, quitting) belong to the interface.
+pub fn is_player_command(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::PlayPause
+            | Command::Play
+            | Command::Pause
+            | Command::Stop
+            | Command::Next
+            | Command::Previous
+            | Command::Seek(_)
+            | Command::Volume(_)
+            | Command::ToggleMute
+            | Command::Shuffle(_)
+            | Command::QueueRandomAlbum
+            | Command::QueueClear
+            | Command::LyricsOffset(_)
+            | Command::View(_)
+            | Command::NextView
+            | Command::PreviousView
+            | Command::LibraryAdd(_)
+            | Command::LibraryRemove(_)
+    )
+}
+
+/// What reaches the player thread.
+pub(crate) enum Input {
+    Request(Request),
+    Engine(honeyamp_audio::Event),
+    Library(library::LibraryMessage),
+    Shutdown,
+    /// Makes the player thread panic, to test what follows.
+    #[cfg(test)]
+    Panic,
+}
+
+/// The publishing callback, shared by the player's threads.
+pub(crate) type Publish = Arc<dyn Fn(Update) + Send + Sync>;
+
+/// The handle of a running player. Dropping it saves the session and stops everything.
+pub struct Player {
+    input: Sender<Input>,
+    search: search::SearchClient,
+    thread: Option<JoinHandle<()>>,
+    position: core::PositionSlot,
+    spectrum: SpectrumTap,
+}
+
+impl std::fmt::Debug for Player {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Player").finish_non_exhaustive()
+    }
+}
+
+impl Player {
+    /// Starts the player. `on_update` is called from the player's threads and must not
+    /// block: hand the update to where it is shown.
+    ///
+    /// The library opens from its cache in the background: the first [`Update::View`]
+    /// follows within milliseconds of a warm start. A user data store that another program
+    /// holds is written as soon as it is free; one that cannot be used at all (not
+    /// honeyamp's, or from a newer version) is reported as [`PlayerEvent::Error`] and left
+    /// untouched, and the player keeps its data in memory for this run.
+    ///
+    /// # Errors
+    ///
+    /// When the audio engine, the search engine or a thread cannot be started.
+    pub fn start(
+        options: PlayerOptions,
+        on_update: impl Fn(Update) + Send + Sync + 'static,
+    ) -> Result<Player, PlayerError> {
+        let publish: Publish = Arc::new(on_update);
+        let (input, inputs) = mpsc::channel::<Input>();
+        let engine_input = input.clone();
+        let output = match options.output {
+            OutputChoice::Device => BoxedOutput(Box::new(DeviceOutput::new())),
+            OutputChoice::Null => BoxedOutput(Box::new(NullSink::paced(48_000, 1.0))),
+            OutputChoice::Custom(output) => BoxedOutput(output),
+        };
+        let engine = honeyamp_audio::Engine::start(options.engine, output, move |event| {
+            // The player thread outlives the engine.
+            let _ = engine_input.send(Input::Engine(event));
+        })?;
+        let spectrum = engine.spectrum_tap();
+        let position: core::PositionSlot = Arc::new(Mutex::new(None));
+        let search_shared = Arc::new(search::SearchShared::new(options.search_threads)?);
+        let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
+        let waveforms = waveform::WaveformWorker::start(options.cache_dir.clone(), options.waveform_buckets, {
+            let publish = publish.clone();
+            move |update| publish(update)
+        })?;
+
+        let (jobs, job_receiver) = mpsc::channel();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let setup = library::LibrarySetup {
+            cache_dir: options.cache_dir.join("library"),
+            roots: options.config.library.resolved_roots(),
+            rescan: options.rescan_on_start,
+            watch: options.watch,
+            search: search_shared,
+            stopping: stopping.clone(),
+        };
+        let library_input = input.clone();
+        let own_jobs = jobs.clone();
+        let (done, done_receiver) = mpsc::channel();
+        let done = library::DoneSignal(done);
+        let handle = thread::Builder::new()
+            .name("honeyamp-library".into())
+            .spawn(move || library::run(setup, job_receiver, own_jobs, library_input, done))?;
+        let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
+
+        let core_setup = core::CoreSetup {
+            config: options.config,
+            config_file: options.config_file,
+            user_store: options.user_store,
+            restore_session: options.restore_session,
+            session_interval: options.session_interval,
+            start_timeout: options.start_timeout,
+            position_updates: options.position_updates,
+            position: position.clone(),
+            engine,
+            waveforms,
+            jobs,
+            library_thread,
+            publish,
+        };
+        let thread =
+            thread::Builder::new().name("honeyamp-player".into()).spawn(move || core::run(core_setup, &inputs))?;
+        Ok(Player { input, search, thread: Some(thread), position, spectrum })
+    }
+
+    /// Like [`start`](Player::start), with the updates delivered through a channel.
+    ///
+    /// # Errors
+    ///
+    /// As for [`start`](Player::start).
+    pub fn with_channel(options: PlayerOptions) -> Result<(Player, Receiver<Update>), PlayerError> {
+        let (sender, receiver) = mpsc::channel();
+        let player = Player::start(options, move |update| {
+            // Nobody listening is not an error.
+            let _ = sender.send(update);
+        })?;
+        Ok((player, receiver))
+    }
+
+    /// Sends a request. Returns at once.
+    pub fn send(&self, request: Request) {
+        // The player thread only ends when the handle is dropped.
+        let _ = self.input.send(Input::Request(request));
+    }
+
+    /// Runs a command if it belongs to the player ([`is_player_command`]); any other
+    /// command is handed back for the interface to carry out.
+    ///
+    /// # Errors
+    ///
+    /// The command, when it is not the player's.
+    pub fn command(&self, command: Command) -> Result<(), Command> {
+        if !is_player_command(&command) {
+            return Err(command);
+        }
+        self.send(Request::Command(command));
+        Ok(())
+    }
+
+    /// Searches the library: call it on every keystroke. The results arrive as
+    /// [`Update::Search`] with the same `query`; a newer query cancels an older one that
+    /// is still running. An empty query clears the results.
+    pub fn search(&self, query: &str) {
+        self.search.query(query);
+    }
+
+    /// The track shown as playing and the position in it, as of the player's last look
+    /// (about 30 times a second while playing): cheap enough to call whenever the
+    /// interface draws. `None` when nothing plays.
+    pub fn position(&self) -> Option<(EntryId, Duration)> {
+        *self.position.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The tap for a spectrum visualiser: a handle to read the samples being heard from
+    /// while the spectrum is shown. It costs nothing while nobody reads it.
+    pub fn spectrum_tap(&self) -> SpectrumTap {
+        self.spectrum.clone()
+    }
+
+    /// Whether the player thread is still running. It ends only at shutdown, or after an
+    /// internal error that it reports as [`PlayerEvent::Error`].
+    pub fn is_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|thread| !thread.is_finished())
+    }
+
+    /// Saves the session, stops playback and waits for the player's threads to end.
+    /// Dropping the handle does the same.
+    pub fn shutdown(mut self) {
+        self.stop();
+    }
+
+    fn stop(&mut self) {
+        let _ = self.input.send(Input::Shutdown);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Lets an output chosen at run time drive the engine.
+struct BoxedOutput(Box<dyn Output>);
+
+impl Output for BoxedOutput {
+    fn prepare(&mut self) -> Result<OutputInfo, OutputError> {
+        self.0.prepare()
+    }
+
+    fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
+        self.0.start(renderer, events)
+    }
+
+    fn pause(&mut self) -> Result<(), OutputError> {
+        self.0.pause()
+    }
+
+    fn resume(&mut self) -> Result<(), OutputError> {
+        self.0.resume()
+    }
+
+    fn close(&mut self) {
+        self.0.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+
+    #[test]
+    fn a_panic_on_the_player_thread_is_reported_and_ends_the_other_threads() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut options =
+            PlayerOptions::with_paths(Config::default(), dir.path().join("cache"), dir.path().join("user.sqlite"));
+        options.output = OutputChoice::Null;
+        options.watch = false;
+        options.rescan_on_start = false;
+        options.search_threads = Some(1);
+        let (player, updates) = Player::with_channel(options).expect("starts");
+        assert!(player.is_running());
+        let panicked = Instant::now();
+        player.input.send(Input::Panic).expect("sent");
+        let reported = std::iter::from_fn(|| updates.recv_timeout(Duration::from_secs(5)).ok())
+            .any(|update| matches!(update, Update::Event(PlayerEvent::Error(text)) if text.contains("internal error")));
+        assert!(reported, "the panic is reported");
+        while player.is_running() {
+            assert!(panicked.elapsed() < Duration::from_secs(10), "the player thread ends");
+            thread::sleep(Duration::from_millis(10));
+        }
+        // It ended without waiting out the library thread: that one was told to stop.
+        assert!(panicked.elapsed() < Duration::from_secs(2), "{:?}", panicked.elapsed());
+        assert!(dir.path().join("user.sqlite").exists());
+    }
+}

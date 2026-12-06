@@ -589,6 +589,43 @@ fn a_next_track_named_again_by_the_new_list_is_not_played_twice() {
     }
 }
 
+#[test]
+fn upcoming_tracks_set_right_after_a_play_follow_its_first_track() {
+    require_tools!("flac");
+    let album = Album::new("transport_upcoming_after_play");
+    let (engine, events, mut output) = pull_engine(RATE);
+    // No settling in between: the first track is not decoded yet when the list arrives.
+    engine.play(vec![Track::new(1, &album.files[0])]);
+    engine.set_upcoming(vec![Track::new(2, &album.files[1]), Track::new(3, &album.files[2])]);
+    engine.sync();
+    let heard = output.pull_to_end();
+    assert!(heard == album.audio, "{} of {} samples", heard.len(), album.audio.len());
+    assert_eq!(started(&settle(&engine, &events)), [1, 2, 3]);
+}
+
+#[test]
+fn a_track_that_stays_is_not_played_again_wherever_the_new_list_names_it() {
+    require_tools!("flac");
+    let album = Album::new("transport_upcoming_named_later");
+    let dir = common::test_dir("transport_upcoming_named_later_short");
+    let source = signal_pcm(RATE, 16);
+    let short = encode(&dir, "short", RATE, 16, &source[..2 * 20_000], Encoder::Flac);
+    let (engine, events, mut output) = pull_engine(RATE);
+    engine.play(vec![Track::new(1, &short), Track::new(2, &album.files[1])]);
+    settle(&engine, &events);
+    // Track 2 is about to sound and stays; the list names it after another track, and the
+    // current track too.
+    let mut heard = output.pull_exact(19_900);
+    engine.set_upcoming(vec![Track::new(3, &album.files[2]), Track::new(1, &short), Track::new(2, &album.files[1])]);
+    engine.sync();
+    heard.extend(output.pull_to_end());
+    let mut expected = album.audio[..40_000].to_vec();
+    expected.extend_from_slice(album.track(2));
+    expected.extend_from_slice(album.track(3));
+    assert!(heard == expected);
+    assert_eq!(started(&settle(&engine, &events)), [2, 3]);
+}
+
 /// Play `queue` to its end in one go, as the reference for changes made on the way.
 fn one_pass(rate: u32, queue: Vec<Track>) -> Vec<f32> {
     let (engine, events, mut output) = pull_engine(rate);

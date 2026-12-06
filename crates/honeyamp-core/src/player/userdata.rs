@@ -1,0 +1,389 @@
+//! The user data store as the player thread uses it.
+//!
+//! Reads happen on the player thread: in WAL mode they never wait for a writer. Writes go to
+//! a thread of their own, in order, so the player thread never waits for the disk or for
+//! another program holding the database. While the database is busy the writer keeps
+//! trying, holding on to what is still to be written; nothing is dropped because of a lock.
+//! Only a file that cannot be used at all (somebody else's, a newer schema, a folder that
+//! cannot be created) makes the player keep its data in memory for the run.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::history::Play;
+use crate::store::{Session, StoreError, UserStore};
+
+use super::{PlayerEvent, Publish, Update};
+
+/// How long opening the store at start may wait for another program.
+const OPEN_AT_START: Duration = Duration::from_secs(2);
+
+/// The longest pause between two tries of a busy database.
+const MAX_RETRY_PAUSE: Duration = Duration::from_millis(500);
+
+/// A change to the user data.
+#[derive(Debug)]
+pub(crate) enum Write {
+    Play(Play),
+    LyricOffset { track: String, offset_ms: i64 },
+    Session(Session),
+    Setting { key: String, value: String },
+}
+
+enum Message {
+    Write(Write),
+    /// Write what is left, giving up at the deadline, and end.
+    Shutdown(Instant),
+}
+
+/// Where the data goes.
+enum Backend {
+    /// The file: read here, written by the writer thread.
+    File { reader: Option<UserStore>, last_try: Option<Instant>, writer: Writer },
+    /// The file cannot be used: everything stays in memory for this run.
+    Memory(UserStore),
+}
+
+struct Writer {
+    sender: Sender<Message>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// The user data of the player. See the [module documentation](self).
+pub(crate) struct UserData {
+    path: PathBuf,
+    backend: Backend,
+    /// Lyric offsets and settings written in this run, so that reads see them before the
+    /// writer has stored them.
+    offsets: HashMap<String, i64>,
+    settings: HashMap<String, String>,
+}
+
+impl UserData {
+    /// Opens the store at `path`. Fails only when not even a store in memory works.
+    pub(crate) fn open(path: &Path, publish: &Publish) -> Result<UserData, StoreError> {
+        let error = |text: String| publish(Update::Event(PlayerEvent::Error(text)));
+        let backend = match UserStore::open_with_patience(path, OPEN_AT_START) {
+            Ok(reader) => Backend::File { reader: Some(reader), last_try: None, writer: Writer::start(path, publish)? },
+            Err(busy) if busy.is_busy() => {
+                error(format!(
+                    "the user data is in use by another program ({busy}); plays, lyric offsets and the session are \
+                     written as soon as it is free"
+                ));
+                Backend::File { reader: None, last_try: Some(Instant::now()), writer: Writer::start(path, publish)? }
+            }
+            Err(unusable) => {
+                error(format!(
+                    "{unusable}; plays, lyric offsets and the session are kept in memory until the player quits"
+                ));
+                Backend::Memory(UserStore::open(":memory:")?)
+            }
+        };
+        Ok(UserData { path: path.to_path_buf(), backend, offsets: HashMap::new(), settings: HashMap::new() })
+    }
+
+    /// The store to read from, opening it again now and then while it was busy.
+    fn reader(&mut self) -> Option<&mut UserStore> {
+        match &mut self.backend {
+            Backend::Memory(store) => Some(store),
+            Backend::File { reader, last_try, .. } => {
+                if reader.is_none() && last_try.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+                    *last_try = Some(Instant::now());
+                    *reader = UserStore::open_with_patience(&self.path, Duration::from_millis(50)).ok();
+                }
+                reader.as_mut()
+            }
+        }
+    }
+
+    pub(crate) fn lyric_offset(&mut self, track: &str) -> i64 {
+        if let Some(&offset) = self.offsets.get(track) {
+            return offset;
+        }
+        self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
+    }
+
+    pub(crate) fn setting(&mut self, key: &str) -> Option<String> {
+        if let Some(value) = self.settings.get(key) {
+            return Some(value.clone());
+        }
+        self.reader().and_then(|store| store.setting(key).ok().flatten())
+    }
+
+    pub(crate) fn track_play_counts(&mut self) -> HashMap<String, u64> {
+        self.reader().and_then(|store| store.track_play_counts().ok()).unwrap_or_default()
+    }
+
+    pub(crate) fn album_play_counts(&mut self) -> HashMap<String, u64> {
+        self.reader().and_then(|store| store.album_play_counts().ok()).unwrap_or_default()
+    }
+
+    pub(crate) fn albums_last_played(&mut self) -> Result<HashMap<String, std::time::SystemTime>, StoreError> {
+        match self.reader() {
+            Some(store) => store.albums_last_played(),
+            None => Ok(HashMap::new()),
+        }
+    }
+
+    /// The saved session; `None` while the store cannot be read.
+    pub(crate) fn load_session(&mut self) -> Option<Result<Option<Session>, StoreError>> {
+        self.reader().map(UserStore::load_session)
+    }
+
+    /// Stores a change. Returns at once; the writer reports failures other than a busy
+    /// database itself.
+    pub(crate) fn write(&mut self, write: Write) -> Result<(), StoreError> {
+        match &write {
+            Write::LyricOffset { track, offset_ms } => {
+                self.offsets.insert(track.clone(), *offset_ms);
+            }
+            Write::Setting { key, value } => {
+                self.settings.insert(key.clone(), value.clone());
+            }
+            Write::Play(_) | Write::Session(_) => {}
+        }
+        match &mut self.backend {
+            Backend::Memory(store) => apply(store, &write),
+            Backend::File { writer, .. } => {
+                // The writer only ends after a shutdown.
+                let _ = writer.sender.send(Message::Write(write));
+                Ok(())
+            }
+        }
+    }
+
+    /// Writes what is left and stops the writer, waiting at most `patience`.
+    pub(crate) fn shutdown(&mut self, patience: Duration) {
+        if let Backend::File { writer, .. } = &mut self.backend {
+            let _ = writer.sender.send(Message::Shutdown(Instant::now() + patience));
+            if let Some(thread) = writer.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+}
+
+impl Drop for UserData {
+    fn drop(&mut self) {
+        self.shutdown(Duration::from_secs(2));
+    }
+}
+
+fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
+    match write {
+        Write::Play(play) => store.record_play(play),
+        Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
+        Write::Session(session) => store.save_session(session),
+        Write::Setting { key, value } => store.set_setting(key, value),
+    }
+}
+
+impl Writer {
+    fn start(path: &Path, publish: &Publish) -> Result<Writer, StoreError> {
+        let (sender, receiver) = mpsc::channel();
+        let owned = path.to_path_buf();
+        let publish = publish.clone();
+        let thread = thread::Builder::new()
+            .name("honeyamp-userdata".into())
+            .spawn(move || write_loop(&owned, &receiver, &publish))
+            .map_err(|source| StoreError::Writer { path: path.to_path_buf(), source })?;
+        Ok(Writer { sender, thread: Some(thread) })
+    }
+}
+
+/// What the writer has still to write: in order, with only the newest session and the
+/// newest value of each setting kept.
+#[derive(Default)]
+struct Backlog(VecDeque<Write>);
+
+impl Backlog {
+    fn push(&mut self, write: Write) {
+        match &write {
+            Write::Session(_) => self.0.retain(|queued| !matches!(queued, Write::Session(_))),
+            Write::Setting { key, .. } => {
+                self.0.retain(|queued| !matches!(queued, Write::Setting { key: queued_key, .. } if queued_key == key));
+            }
+            Write::Play(_) | Write::LyricOffset { .. } => {}
+        }
+        self.0.push_back(write);
+    }
+}
+
+fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
+    let error = |text: String| publish(Update::Event(PlayerEvent::Error(text)));
+    let mut store: Option<UserStore> = None;
+    let mut backlog = Backlog::default();
+    let mut deadline: Option<Instant> = None;
+    let mut pause = Duration::from_millis(20);
+    loop {
+        // Take in what arrived; wait for more only when there is nothing to do.
+        let next = if backlog.0.is_empty() && deadline.is_none() {
+            messages.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            messages.try_recv().map_err(|error| match error {
+                mpsc::TryRecvError::Empty => RecvTimeoutError::Timeout,
+                mpsc::TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+            })
+        };
+        match next {
+            Ok(Message::Write(write)) => {
+                backlog.push(write);
+                continue;
+            }
+            Ok(Message::Shutdown(at)) => {
+                deadline = Some(at);
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) if deadline.is_none() => {
+                deadline = Some(Instant::now() + Duration::from_secs(2));
+            }
+            Err(_) => {}
+        }
+        if backlog.0.is_empty() {
+            if deadline.is_some() {
+                return;
+            }
+            continue;
+        }
+        if deadline.is_some_and(|at| Instant::now() >= at) {
+            error(format!("{} changes to the user data could not be written before quitting", backlog.0.len()));
+            return;
+        }
+        let Some(opened) = store.as_mut() else {
+            // A short wait per try keeps the shutdown deadline; the loop does the waiting.
+            match UserStore::open_with_patience(path, Duration::from_millis(250)) {
+                Ok(opened) => store = Some(opened),
+                Err(failure) if failure.is_busy() => {
+                    thread::sleep(pause);
+                    pause = (pause * 2).min(MAX_RETRY_PAUSE);
+                }
+                Err(failure) => {
+                    error(format!("the user data cannot be written: {failure}; {} changes are lost", backlog.0.len()));
+                    backlog.0.clear();
+                }
+            }
+            continue;
+        };
+        let write = backlog.0.front().expect("not empty");
+        match apply(opened, write) {
+            Ok(()) => {
+                backlog.0.pop_front();
+                pause = Duration::from_millis(20);
+            }
+            // Kept at the front and tried again: a lock never costs data.
+            Err(failure) if failure.is_busy() => {
+                thread::sleep(pause);
+                pause = (pause * 2).min(MAX_RETRY_PAUSE);
+            }
+            Err(failure) => {
+                error(format!("{} was not saved: {failure}", describe(write)));
+                backlog.0.pop_front();
+            }
+        }
+    }
+}
+
+fn describe(write: &Write) -> &'static str {
+    match write {
+        Write::Play(_) => "a play",
+        Write::LyricOffset { .. } => "the lyric offset",
+        Write::Session(_) => "the session",
+        Write::Setting { .. } => "a setting",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::SystemTime;
+
+    use super::*;
+
+    fn errors() -> (Publish, Arc<Mutex<Vec<String>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let publish: Publish = Arc::new(move |update| {
+            if let Update::Event(PlayerEvent::Error(text)) = update {
+                sink.lock().expect("lock").push(text);
+            }
+        });
+        (publish, seen)
+    }
+
+    fn play(track: &str) -> Play {
+        Play {
+            track_key: track.into(),
+            album_key: "a".into(),
+            started_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
+            heard: Duration::from_secs(60),
+        }
+    }
+
+    #[test]
+    fn writes_wait_for_another_writer_instead_of_being_lost() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("user-data.sqlite");
+        drop(UserStore::open(&path).expect("created"));
+        let other = rusqlite::Connection::open(&path).expect("another program");
+        other.execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets VALUES ('x', 1);").expect("holds the lock");
+
+        let (publish, errors) = errors();
+        let started = Instant::now();
+        let mut data = UserData::open(&path, &publish).expect("opens while the other one writes");
+        assert!(started.elapsed() < Duration::from_secs(1), "opening does not wait for the writer");
+        data.write(Write::Play(play("t1"))).expect("queued");
+        data.write(Write::LyricOffset { track: "t1".into(), offset_ms: 300 }).expect("queued");
+        data.write(Write::Setting { key: "volume".into(), value: "40".into() }).expect("queued");
+        // Reads see what this run wrote at once.
+        assert_eq!(data.lyric_offset("t1"), 300);
+        assert_eq!(data.setting("volume").as_deref(), Some("40"));
+
+        std::thread::sleep(Duration::from_millis(600));
+        other.execute_batch("COMMIT").expect("released");
+        data.shutdown(Duration::from_secs(10));
+        assert!(errors.lock().expect("lock").is_empty(), "{:?}", errors.lock());
+
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.track_play_count("t1").expect("count"), 1);
+        assert_eq!(store.lyric_offset("t1").expect("offset"), 300);
+        assert_eq!(store.setting("volume").expect("setting").as_deref(), Some("40"));
+    }
+
+    #[test]
+    fn an_unusable_file_keeps_the_data_in_memory_and_untouched() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("user-data.sqlite");
+        std::fs::write(&path, b"not a database, and it must stay so".repeat(50)).expect("written");
+        let (publish, errors) = errors();
+        let mut data = UserData::open(&path, &publish).expect("in memory");
+        data.write(Write::Play(play("t1"))).expect("written");
+        assert_eq!(data.track_play_counts().get("t1"), Some(&1));
+        assert_eq!(errors.lock().expect("lock").len(), 1);
+        assert!(std::fs::read(&path).expect("read").starts_with(b"not a database"));
+    }
+
+    #[test]
+    fn the_backlog_keeps_only_the_newest_session_and_setting() {
+        let mut backlog = Backlog::default();
+        let session = || Session {
+            queue: crate::queue::QueueSnapshot {
+                entries: Vec::new(),
+                order: Vec::new(),
+                cursor: crate::queue::Cursor::Gap(0),
+                shuffle: crate::queue::Shuffle::Off,
+            },
+            position: Duration::ZERO,
+        };
+        backlog.push(Write::Session(session()));
+        backlog.push(Write::Play(play("t1")));
+        backlog.push(Write::Setting { key: "volume".into(), value: "1".into() });
+        backlog.push(Write::Session(session()));
+        backlog.push(Write::Setting { key: "volume".into(), value: "2".into() });
+        backlog.push(Write::Play(play("t1")));
+        let kinds: Vec<&str> = backlog.0.iter().map(describe).collect();
+        assert_eq!(kinds, ["a play", "the session", "a setting", "a play"]);
+    }
+}

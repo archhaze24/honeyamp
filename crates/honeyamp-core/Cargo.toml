@@ -1,0 +1,28 @@
+[package]
+name = "honeyamp-core"
+description = "The player logic of honeyamp: queue, history, user data, config, commands and keymap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+honeyamp-audio = { path = "../honeyamp-audio" }
+honeyamp-library = { path = "../honeyamp-library" }
+honeyamp-search = { path = "../honeyamp-search" }
+dirs = "6"
+fastrand = "2"
+percent-encoding = "2"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_ignored = "0.1"
+thiserror = "2"
+toml = "1"
+toml_edit = "0.25"
+
+[dev-dependencies]
+tempfile = "3"

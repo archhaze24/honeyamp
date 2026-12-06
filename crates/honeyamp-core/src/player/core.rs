@@ -1,0 +1,1515 @@
+//! The player thread: owns the queue, the user data and the engine, and turns requests,
+//! engine events and library news into playback and published state.
+//!
+//! The queue follows the engine: when the engine starts a track, that track becomes the
+//! queue's current one at once, so that every change to the queue is made relative to what
+//! the engine really plays. What is shown as playing switches only once the new track is
+//! heard, which is up to the output's latency later.
+
+use std::collections::{HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use honeyamp_audio::{Engine, Event, PlaybackState};
+use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
+
+use crate::browse::{ArrangedView, arrange};
+use crate::catalog::Catalog;
+use crate::command::{Change, Command};
+use crate::config::{Config, RootChange, change_library_roots, find_view};
+use crate::gain::GainMode;
+use crate::history::Play;
+use crate::paths::expand_home;
+use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Track};
+use crate::store::Session;
+
+use super::library::{LibraryJob, LibraryMessage, LibraryThread};
+use super::listen::Listen;
+use super::lyrics::{CurrentLyrics, apply_user_offset};
+use super::search::IndexJob;
+use super::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueView};
+use super::userdata::{UserData, Write};
+use super::waveform::WaveformWorker;
+use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
+
+/// How often the position is published while playing.
+const TICK: Duration = Duration::from_millis(33);
+
+/// The largest lyric offset, either way.
+const MAX_LYRIC_OFFSET_MS: i64 = 600_000;
+
+/// The longest a track switch waits for the position to arrive at the new track.
+const MAX_SWITCH_DELAY: Duration = Duration::from_secs(1);
+
+/// How long quitting waits for the library thread to finish what it is doing.
+const LIBRARY_PATIENCE: Duration = Duration::from_secs(3);
+
+/// How long quitting waits for the user data to be written.
+const USER_DATA_PATIENCE: Duration = Duration::from_secs(5);
+
+/// Played tracks kept in a queue that goes on by itself (next or random album).
+const KEEP_PLAYED: usize = 500;
+
+/// The keys of the settings kept in the user data.
+const VOLUME_SETTING: &str = "volume";
+const MUTED_SETTING: &str = "muted";
+
+/// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
+pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
+
+/// What the player thread starts with.
+pub(crate) struct CoreSetup {
+    pub(crate) config: Config,
+    pub(crate) config_file: Option<PathBuf>,
+    pub(crate) user_store: PathBuf,
+    pub(crate) restore_session: bool,
+    pub(crate) session_interval: Duration,
+    pub(crate) start_timeout: Duration,
+    pub(crate) position_updates: bool,
+    pub(crate) position: PositionSlot,
+    pub(crate) engine: Engine,
+    pub(crate) waveforms: WaveformWorker,
+    pub(crate) jobs: Sender<LibraryJob>,
+    pub(crate) library_thread: LibraryThread,
+    pub(crate) publish: Publish,
+}
+
+/// The thread's body.
+pub(crate) fn run(setup: CoreSetup, inputs: &Receiver<Input>) {
+    let data = match UserData::open(&setup.user_store, &setup.publish) {
+        Ok(data) => data,
+        Err(error) => {
+            // Not even a store in memory: SQLite cannot work at all, so neither can the player.
+            (setup.publish)(Update::Event(PlayerEvent::Error(format!("the player cannot run: {error}"))));
+            setup.library_thread.stop(&setup.jobs, LIBRARY_PATIENCE);
+            return;
+        }
+    };
+    let publish = setup.publish.clone();
+    let mut core = Core::new(setup, data);
+    let outcome = catch_unwind(AssertUnwindSafe(|| core.run(inputs)));
+    if let Err(panic) = outcome {
+        let reason = panic
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown".to_string());
+        publish(Update::Event(PlayerEvent::Error(format!(
+            "the player stopped after an internal error ({reason}); restart it to go on"
+        ))));
+    }
+    // Save what can be saved and stop the other threads, also after a panic.
+    let _ = catch_unwind(AssertUnwindSafe(|| core.shutdown()));
+}
+
+/// The listening of the entry the engine plays.
+struct Listening {
+    entry: EntryId,
+    listen: Listen,
+}
+
+/// A track the engine started that is not heard yet: events run ahead of the sound by the
+/// device's latency, and what is shown switches when the position gets there.
+struct PendingStart {
+    entry: EntryId,
+    length: Option<Duration>,
+    since: Instant,
+    /// The entry still heard (and shown) meanwhile, when it is another one.
+    shown: Option<EntryId>,
+}
+
+struct Core {
+    config: Config,
+    config_file: Option<PathBuf>,
+    engine: Engine,
+    queue: Queue,
+    data: UserData,
+    catalog: Arc<Catalog>,
+    lyrics: Option<LyricsStore>,
+    view_index: usize,
+    view: Arc<ArrangedView>,
+    /// The order the queue continues in with `next-album`: the view as the user chose it,
+    /// not re-sorted by the plays that the continuing itself adds.
+    order_view: Arc<ArrangedView>,
+    last_played: HashMap<AlbumKey, SystemTime>,
+
+    /// The engine holds the queue's current track and the ones to come.
+    engine_active: bool,
+    listening: Option<Listening>,
+    /// The listen of an entry restarted in place (its file moved), to go on with.
+    carried: Option<Listening>,
+    /// Where the next track the engine starts begins, after a start mid-track.
+    start_position: Option<(EntryId, Duration)>,
+    /// The gain last given to the engine for the current entry.
+    current_gain: Option<(EntryId, f32)>,
+    /// Whether the engine started any track since the last start.
+    heard_since_start: bool,
+    /// The last entry the engine reported on since the last start: at the end of its
+    /// queue, the engine has been through the queue up to this one.
+    last_reported: Option<EntryId>,
+    /// Entries whose files failed since the last start: the engine went past them.
+    failed: HashSet<EntryId>,
+    volume: u8,
+    muted: bool,
+
+    waveforms: WaveformWorker,
+    jobs: Sender<LibraryJob>,
+    library_thread: Option<LibraryThread>,
+    publish: Publish,
+    position_slot: PositionSlot,
+    position_updates: bool,
+
+    restore_pending: bool,
+    /// The library is there to restore the session against.
+    restore_ready: bool,
+    next_restore_try: Instant,
+    session_dirty: bool,
+    session_interval: Duration,
+    next_save: Instant,
+    next_tick: Instant,
+    last_position: Option<(EntryId, Duration)>,
+
+    queue_view: Arc<QueueView>,
+    up_next: Arc<Vec<EntryId>>,
+    queue_dirty: bool,
+    state_dirty: bool,
+    published: Option<Arc<PlayerState>>,
+    pending_start: Option<PendingStart>,
+    /// The entry the last start handed the engine first: track starts reported before it
+    /// are from earlier commands.
+    awaiting_start: Option<EntryId>,
+    /// Whether the last start was paused.
+    start_paused: bool,
+    start_timeout: Duration,
+    /// When a start that the engine has not taken up counts as failed.
+    start_deadline: Option<Instant>,
+}
+
+impl Core {
+    fn new(setup: CoreSetup, mut data: UserData) -> Core {
+        let publish = setup.publish;
+        let mut config = setup.config;
+        if config.views.is_empty() {
+            // A config read from a file always has views; one built in code may not.
+            config.views = crate::config::default_views();
+        }
+        let catalog = Arc::new(Catalog::new(Arc::new(Library::default())));
+        let view = Arc::new(arrange(catalog.clone(), &config.views[0], &HashMap::new()));
+        let volume =
+            data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
+        let muted = data.setting(MUTED_SETTING).is_some_and(|value| value == "true");
+        let now = Instant::now();
+        let mut core = Core {
+            config,
+            config_file: setup.config_file,
+            engine: setup.engine,
+            queue: Queue::new(),
+            data,
+            catalog,
+            lyrics: None,
+            view_index: 0,
+            order_view: view.clone(),
+            view,
+            last_played: HashMap::new(),
+            engine_active: false,
+            listening: None,
+            carried: None,
+            start_position: None,
+            current_gain: None,
+            heard_since_start: false,
+            last_reported: None,
+            failed: HashSet::new(),
+            volume,
+            muted,
+            waveforms: setup.waveforms,
+            jobs: setup.jobs,
+            library_thread: Some(setup.library_thread),
+            publish,
+            position_slot: setup.position,
+            position_updates: setup.position_updates,
+            restore_pending: setup.restore_session,
+            restore_ready: false,
+            next_restore_try: now,
+            session_dirty: false,
+            session_interval: setup.session_interval,
+            next_save: now + setup.session_interval,
+            next_tick: now,
+            last_position: None,
+            queue_view: Arc::default(),
+            up_next: Arc::default(),
+            queue_dirty: true,
+            state_dirty: true,
+            published: None,
+            pending_start: None,
+            awaiting_start: None,
+            start_paused: false,
+            start_timeout: setup.start_timeout,
+            start_deadline: None,
+        };
+        core.last_played = core.load_last_played();
+        core.apply_volume();
+        core
+    }
+
+    fn run(&mut self, inputs: &Receiver<Input>) {
+        self.publish_state();
+        loop {
+            let input = match self.wake_in() {
+                Some(timeout) => inputs.recv_timeout(timeout),
+                None => inputs.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            let mut batch = match input {
+                Ok(input) => vec![input],
+                Err(RecvTimeoutError::Timeout) => Vec::new(),
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+            batch.extend(inputs.try_iter());
+            let mut quit = false;
+            for input in batch {
+                match input {
+                    Input::Shutdown => quit = true,
+                    Input::Request(request) => self.request(request),
+                    Input::Engine(event) => self.engine_event(event),
+                    Input::Library(message) => self.library(message),
+                    #[cfg(test)]
+                    Input::Panic => panic!("a test asked for it"),
+                }
+            }
+            self.tick();
+            self.publish_state();
+            if quit {
+                break;
+            }
+        }
+    }
+
+    // Publishing.
+
+    fn send(&self, update: Update) {
+        (self.publish)(update);
+    }
+
+    fn notice(&self, text: String) {
+        self.send(Update::Event(PlayerEvent::Notice(text)));
+    }
+
+    fn error(&self, text: String) {
+        self.send(Update::Event(PlayerEvent::Error(text)));
+    }
+
+    fn publish_state(&mut self) {
+        if self.queue_dirty {
+            let shown = self.shown_index();
+            self.queue_view = Arc::new(QueueView::new(&self.queue, &self.catalog, shown));
+            let mut up_next: Vec<EntryId> = Vec::new();
+            if let Some(current) = self.queue.current_index().filter(|&current| Some(current) != shown) {
+                // The engine has started it, but it is not heard yet: it is still to come.
+                up_next.extend(self.queue.entry_id(current));
+            }
+            up_next.extend(self.queue.upcoming().filter_map(|index| self.queue.entry_id(index)));
+            self.up_next = Arc::new(up_next);
+            self.queue_dirty = false;
+            self.state_dirty = true;
+        }
+        *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = self.shown_entry().zip(self.position());
+        if !self.state_dirty {
+            return;
+        }
+        self.state_dirty = false;
+        let state = self.build_state();
+        if self.published.as_deref() != Some(&state) {
+            let state = Arc::new(state);
+            self.published = Some(state.clone());
+            self.send(Update::State(state));
+        }
+    }
+
+    fn build_state(&self) -> PlayerState {
+        let current = self.shown_index();
+        PlayerState {
+            playback: self.playback(),
+            now_playing: current.and_then(|index| self.now_playing(index)),
+            position: self.position().unwrap_or_default(),
+            volume: self.volume,
+            muted: self.muted,
+            shuffle: self.queue.shuffle(),
+            queue: self.queue_view.clone(),
+            up_next: self.up_next.clone(),
+            gain: current.map(|index| {
+                let (loudness, mode) = self.gain_of(index);
+                GainInfo { mode, db: loudness.db, missing_tags: loudness.missing }
+            }),
+            view: self.view.name.clone(),
+        }
+    }
+
+    fn playback(&self) -> Playback {
+        if !self.engine_active {
+            return Playback::Stopped;
+        }
+        match self.engine.state() {
+            PlaybackState::Paused => Playback::Paused,
+            PlaybackState::Playing => Playback::Playing,
+            // Between a start and the engine taking it up.
+            PlaybackState::Stopped if self.start_paused => Playback::Paused,
+            PlaybackState::Stopped => Playback::Playing,
+        }
+    }
+
+    fn now_playing(&self, index: usize) -> Option<NowPlaying> {
+        let queued = self.queue.track(index)?;
+        let entry = self.queue.entry_id(index)?;
+        let library = self.catalog.library();
+        let (id, track) = self.catalog.track_by_text(&queued.key)?;
+        let album = library.album(track.album)?;
+        Some(NowPlaying {
+            entry,
+            track: track.key,
+            album: album.key,
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+            album_title: album.title.clone(),
+            album_artist: album.artist.clone(),
+            year: album.year,
+            disc: track.disc,
+            number: track.number,
+            genres: track.genres.iter().filter_map(|&genre| library.genre(genre)).map(str::to_string).collect(),
+            format: track.audio.to_string(),
+            duration: (track.duration_ms > 0).then(|| Duration::from_millis(u64::from(track.duration_ms))),
+            cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
+            path: library.track_path(id).unwrap_or_else(|| queued.path.clone()),
+        })
+    }
+
+    /// Arranges the current view and publishes it. `user` says the user (or the library)
+    /// changed what the view holds, which also renews the order the queue continues in;
+    /// a re-sort by a new play does not.
+    fn publish_view(&mut self, user: bool) {
+        let view = &self.config.views[self.view_index.min(self.config.views.len() - 1)];
+        self.view = Arc::new(arrange(self.catalog.clone(), view, &self.last_played));
+        if user {
+            self.order_view = self.view.clone();
+        }
+        self.send(Update::View(self.view.clone()));
+        self.state_dirty = true;
+    }
+
+    fn publish_lyrics(&mut self) {
+        let lyrics = self.current_lyrics().map(Arc::new);
+        self.send(Update::Lyrics(lyrics));
+    }
+
+    fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
+        let index = self.shown_index()?;
+        let entry = self.queue.entry_id(index)?;
+        let (id, track) = self.catalog.track_by_text(&self.queue.track(index)?.key)?;
+        let lyrics = self.lyrics.as_ref()?.get(self.catalog.library(), id).ok()??;
+        let key = track.key;
+        let offset = self.data.lyric_offset(&key.to_string());
+        Some(CurrentLyrics::new(entry, key, &lyrics, offset))
+    }
+
+    // What is shown.
+
+    /// The index of the track shown as playing: the queue's current one, or while the
+    /// engine's newest track is not heard yet, the one still heard.
+    fn shown_index(&self) -> Option<usize> {
+        self.pending_start
+            .as_ref()
+            .and_then(|pending| pending.shown)
+            .and_then(|shown| self.queue.index_of(shown))
+            .or_else(|| self.queue.current_index())
+    }
+
+    fn shown_entry(&self) -> Option<EntryId> {
+        self.shown_index().and_then(|index| self.queue.entry_id(index))
+    }
+
+    // Time.
+
+    /// How long until the loop must wake without input: the next position tick while
+    /// playing, the next session save while anything changed, a start that is overdue,
+    /// a session that waits to be restored.
+    fn wake_in(&self) -> Option<Duration> {
+        let now = Instant::now();
+        let mut wake: Option<Instant> = None;
+        let mut at = |instant: Instant| wake = Some(wake.map_or(instant, |earlier| earlier.min(instant)));
+        if self.pending_start.is_some() || (self.engine_active && self.engine.state() == PlaybackState::Playing) {
+            at(self.next_tick);
+        }
+        if self.session_dirty {
+            at(self.next_save);
+        }
+        if let Some(deadline) = self.start_deadline {
+            at(deadline);
+        }
+        if self.restore_pending && self.restore_ready {
+            at(self.next_restore_try);
+        }
+        wake.map(|at| at.saturating_duration_since(now))
+    }
+
+    fn tick(&mut self) {
+        self.switch_when_heard();
+        // The engine's state can settle after the event that announced the change.
+        if self.published.as_ref().is_some_and(|state| state.playback != self.playback()) {
+            self.state_dirty = true;
+        }
+        let now = Instant::now();
+        if now >= self.next_tick {
+            self.next_tick = now + TICK;
+            if self.engine_active && self.engine.state() == PlaybackState::Playing {
+                self.follow_position();
+            }
+        }
+        if let Some(deadline) = self.start_deadline
+            && now >= deadline
+        {
+            self.start_deadline = None;
+            if self.engine_active && self.awaiting_start.is_some() {
+                self.error("playback did not start: the audio output took no sound in time".to_string());
+                self.stop_engine();
+                self.queue_changed();
+            }
+        }
+        if self.restore_pending && self.restore_ready && now >= self.next_restore_try {
+            self.restore_session();
+        }
+        if self.session_dirty && now >= self.next_save {
+            self.save_session();
+        }
+    }
+
+    /// Reads the engine's position: counts heard time and publishes the position.
+    fn follow_position(&mut self) {
+        let Some(position) = self.engine.position() else { return };
+        let entry = EntryId(position.id.0);
+        let time = position.time();
+        if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) {
+            listening.listen.reached(time);
+        }
+        self.count_play();
+        if self.shown_entry() == Some(entry) && self.last_position != Some((entry, time)) {
+            self.last_position = Some((entry, time));
+            self.session_dirty = true;
+            *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = Some((entry, time));
+            if self.position_updates {
+                self.send(Update::Position { entry, position: time });
+            }
+        }
+    }
+
+    /// The position in the track shown as playing, when the engine plays it.
+    fn position(&self) -> Option<Duration> {
+        let entry = self.shown_entry()?;
+        if !self.engine_active {
+            return None;
+        }
+        match self.engine.position() {
+            Some(position) if position.id.0 == entry.0 => Some(position.time()),
+            _ => self.start_position.filter(|(start, _)| *start == entry).map(|(_, at)| at),
+        }
+    }
+
+    // The engine.
+
+    fn engine_track(&self, index: usize) -> Option<honeyamp_audio::Track> {
+        let track = self.queue.track(index)?;
+        let entry = self.queue.entry_id(index)?;
+        let (loudness, _) = self.gain_of(index);
+        Some(honeyamp_audio::Track {
+            id: honeyamp_audio::TrackId(entry.0),
+            path: track.path.clone(),
+            gain: loudness.linear,
+        })
+    }
+
+    fn gain_of(&self, index: usize) -> (honeyamp_audio::loudness::Loudness, GainMode) {
+        let mode = self.queue.gain_mode(index, self.config.playback.gain).unwrap_or(GainMode::Off);
+        let tags = self.queue.track(index).and_then(|track| self.catalog.track_by_text(&track.key));
+        (loudness::resolve(tags.map(|(_, track)| &track.loudness), mode, &self.config.playback), mode)
+    }
+
+    /// Hands the engine the queue's current track and the ones to come, starting
+    /// `position` into the current one.
+    fn start_current(&mut self, position: Duration, paused: bool) {
+        let Some(index) = self.queue.current_index() else {
+            self.stop_engine();
+            return;
+        };
+        let tracks: Vec<honeyamp_audio::Track> =
+            std::iter::once(index).chain(self.queue.upcoming()).filter_map(|i| self.engine_track(i)).collect();
+        let entry = self.queue.entry_id(index);
+        self.current_gain = entry.zip(tracks.first().map(|track| track.gain));
+        self.start_position = entry.map(|entry| (entry, position));
+        self.pending_start = None;
+        self.awaiting_start = entry;
+        self.failed.clear();
+        self.last_reported = None;
+        self.heard_since_start = false;
+        self.start_paused = paused;
+        // A paused start may legitimately wait for an output; a playing one must begin.
+        self.start_deadline = (!paused).then(|| Instant::now() + self.start_timeout);
+        self.engine.play_from(tracks, position, paused);
+        self.engine_active = true;
+        self.queue_changed();
+    }
+
+    fn stop_engine(&mut self) {
+        if self.engine_active {
+            self.engine.stop();
+            self.engine_active = false;
+        }
+        self.pending_start = None;
+        self.awaiting_start = None;
+        self.start_deadline = None;
+        self.state_dirty = true;
+        self.queue_dirty = true;
+    }
+
+    fn is_paused(&self) -> bool {
+        self.engine_active && self.engine.state() == PlaybackState::Paused
+    }
+
+    /// Keeps the engine's upcoming tracks equal to the queue's, with fresh gains, and
+    /// adjusts the current track's gain when what the queue holds changed it. The queue's
+    /// current track is the one the engine plays, so its upcoming tracks are the engine's.
+    fn sync_engine(&mut self) {
+        self.queue_changed();
+        if !self.engine_active {
+            return;
+        }
+        // Files that failed since the last start are not tried again.
+        let upcoming: Vec<honeyamp_audio::Track> = self
+            .queue
+            .upcoming()
+            .filter_map(|index| self.engine_track(index))
+            .filter(|track| !self.failed.contains(&EntryId(track.id.0)))
+            .collect();
+        self.engine.set_upcoming(upcoming);
+        if let Some(index) = self.queue.current_index()
+            && let Some(track) = self.engine_track(index)
+        {
+            let entry = EntryId(track.id.0);
+            if self.current_gain != Some((entry, track.gain)) {
+                self.engine.set_gain(track.id, track.gain);
+                self.current_gain = Some((entry, track.gain));
+            }
+        }
+    }
+
+    fn queue_changed(&mut self) {
+        self.queue_dirty = true;
+        self.session_dirty = true;
+    }
+
+    // Engine events.
+
+    fn engine_event(&mut self, event: Event) {
+        self.state_dirty = true;
+        // Anything more about tracks means the pending one has been reached (or left).
+        if matches!(
+            event,
+            Event::TrackStarted { .. }
+                | Event::TrackFinished { .. }
+                | Event::TrackSkipped { .. }
+                | Event::Seeked { .. }
+                | Event::SeekFailed { .. }
+                | Event::QueueEnded
+                | Event::Stopped
+        ) && let Some(pending) = self.pending_start.take()
+        {
+            self.heard(pending);
+        }
+        match event {
+            Event::TrackStarted { id, info } => self.engine_started(EntryId(id.0), info.duration()),
+            Event::TrackFinished { id } => self.end_listen(EntryId(id.0), None),
+            Event::TrackSkipped { id, position } => self.end_listen(EntryId(id.0), Some(position)),
+            Event::TrackError { id, error } => {
+                let entry = EntryId(id.0);
+                // The engine opens files ahead of time, so the error can come before the
+                // start of the track it plays first; either way the file is broken.
+                self.failed.insert(entry);
+                if self.awaiting_start.is_none_or(|awaited| awaited == entry) {
+                    // The engine goes on with the track after it.
+                    if self.awaiting_start.take().is_some() {
+                        self.start_deadline = None;
+                    }
+                    self.last_reported = Some(entry);
+                }
+                let path = self.queue.index_of(entry).and_then(|index| self.queue.track(index));
+                self.send(Update::Event(PlayerEvent::TrackFailed {
+                    path: path.map(|track| track.path.clone()).unwrap_or_default(),
+                    error: error.to_string(),
+                }));
+            }
+            Event::Seeked { id, position } => {
+                if let Some(listening) = self.listening.as_mut().filter(|l| l.entry.0 == id.0) {
+                    listening.listen.landed(position);
+                }
+            }
+            Event::SeekFailed { id, .. } => {
+                let at = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
+                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.entry.0 == id.0), at) {
+                    listening.listen.landed(at);
+                }
+            }
+            Event::QueueEnded => self.queue_ended(),
+            Event::DeviceLost { error } => {
+                // The device error says what is wrong, and a resume tries again.
+                self.start_deadline = None;
+                self.error(format!("the output device is gone: {error}"));
+            }
+            _ => {}
+        }
+    }
+
+    /// The engine started a track: it becomes the queue's current one at once.
+    fn engine_started(&mut self, entry: EntryId, length: Option<Duration>) {
+        if !self.engine_active || self.awaiting_start.is_some_and(|awaited| awaited != entry) {
+            // Stopped since, or reported before the engine took up the last start: stale.
+            return;
+        }
+        self.awaiting_start = None;
+        self.start_deadline = None;
+        self.heard_since_start = true;
+        self.last_reported = Some(entry);
+        let shown = self.shown_entry().filter(|&shown| shown != entry);
+        let Some(index) = self.queue.index_of(entry) else {
+            // Removed from the queue while the engine was getting to it.
+            self.engine.next();
+            return;
+        };
+        if self.queue.current_index() != Some(index) {
+            // Tracks the engine went past because their files failed count as played;
+            // any other track still to come before it stays to come.
+            let failed_before = self.queue.upcoming_before(index).is_some_and(|before| {
+                before.iter().all(|&i| self.queue.entry_id(i).is_some_and(|e| self.failed.contains(&e)))
+            });
+            if failed_before {
+                self.queue.move_cursor_to(index);
+            } else {
+                let _ = self.queue.jump_to(index);
+            }
+            self.queue_changed();
+        }
+        self.pending_start = Some(PendingStart { entry, length, since: Instant::now(), shown });
+        self.switch_when_heard();
+        if self.queue.upcoming().next().is_none() {
+            self.continue_after_last();
+        }
+    }
+
+    /// Shows the track the engine started once it is heard: when the position has
+    /// reached it, when nothing is playing (a start paused), or at the latest after
+    /// [`MAX_SWITCH_DELAY`].
+    fn switch_when_heard(&mut self) {
+        let Some(pending) = &self.pending_start else { return };
+        let heard = self.engine.position().is_some_and(|position| position.id.0 == pending.entry.0);
+        if (heard || self.engine.state() != PlaybackState::Playing || pending.since.elapsed() >= MAX_SWITCH_DELAY)
+            && let Some(pending) = self.pending_start.take()
+        {
+            self.heard(pending);
+        }
+    }
+
+    /// The track the engine started is heard: its listen begins and it is shown.
+    fn heard(&mut self, pending: PendingStart) {
+        let entry = pending.entry;
+        self.state_dirty = true;
+        self.queue_dirty = true;
+        let Some(index) = self.queue.index_of(entry) else { return };
+        let start = match self.start_position.take() {
+            Some((start, at)) if start == entry => at,
+            _ => Duration::ZERO,
+        };
+        if let Some(track) = self.queue.track(index) {
+            match self.carried.take().filter(|carried| carried.entry == entry) {
+                Some(mut carried) => {
+                    // The same entry, restarted in place: the listen goes on from there.
+                    carried.listen.landed(start);
+                    carried.listen.set_length(pending.length);
+                    self.listening = Some(carried);
+                }
+                None => {
+                    let library_length = self.catalog.track_by_text(&track.key).map(|(_, t)| u64::from(t.duration_ms));
+                    let mut listen = Listen::new(
+                        track.key.clone(),
+                        track.album_key.clone(),
+                        library_length.map(Duration::from_millis),
+                        start,
+                    );
+                    listen.set_length(pending.length);
+                    self.listening = Some(Listening { entry, listen });
+                }
+            }
+            self.waveforms.request(entry, track.path.clone());
+        }
+        let gain = self.engine_track(index).map(|track| track.gain);
+        self.current_gain = gain.map(|gain| (entry, gain));
+        self.last_position = None;
+        self.publish_lyrics();
+    }
+
+    fn end_listen(&mut self, entry: EntryId, position: Option<Duration>) {
+        let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) else { return };
+        match position {
+            Some(position) => listening.listen.reached(position),
+            None => listening.listen.finished(),
+        }
+        self.count_play();
+        self.listening = None;
+    }
+
+    fn count_play(&mut self) {
+        let rule = self.config.playback.play_count_rule();
+        let Some(play) = self.listening.as_mut().and_then(|l| l.listen.take_play(&rule)) else { return };
+        self.record_play(play);
+    }
+
+    fn record_play(&mut self, play: Play) {
+        let parsed = (play.track_key.parse::<TrackKey>(), play.album_key.parse::<AlbumKey>());
+        let started_at = play.started_at;
+        if let Err(error) = self.data.write(Write::Play(play)) {
+            self.error(format!("a play was not recorded: {error}"));
+            return;
+        }
+        let (Ok(track), Ok(album)) = parsed else { return };
+        self.last_played.insert(album, started_at);
+        self.send(Update::Event(PlayerEvent::PlayCounted { track, album }));
+        if self.config.views.get(self.view_index).is_some_and(|v| v.sort == crate::config::SortKey::LastPlayed) {
+            self.publish_view(false);
+        }
+    }
+
+    fn queue_ended(&mut self) {
+        if !self.engine_active || self.awaiting_start.is_some() {
+            // Stale: stopped, or started again, since.
+            return;
+        }
+        self.engine_active = false;
+        self.start_deadline = None;
+        // The engine has been through every track it reported on, also those whose files
+        // failed: the queue goes on after the last of them. What it did not get to (queued
+        // just as it ended) plays now.
+        let last = self.last_reported.take();
+        while last.is_some() && self.queue.current_index().and_then(|index| self.queue.entry_id(index)) != last {
+            if matches!(self.queue.next(QueueEndPolicy::Stop), Advance::End(_)) {
+                break;
+            }
+        }
+        let end = match self.queue.next(self.config.playback.queue_end) {
+            Advance::Play(_) => {
+                // Queued after the engine had its last word.
+                self.start_current(Duration::ZERO, false);
+                return;
+            }
+            Advance::End(end) => end,
+        };
+        // When nothing played since the last start, every file failed: going on would only
+        // run through the library failing.
+        let album = if self.heard_since_start { self.album_to_continue_with(end) } else { None };
+        if let Some(album) = album
+            && self.continue_with(album)
+            && matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_))
+        {
+            self.start_current(Duration::ZERO, false);
+        }
+        self.queue_changed();
+    }
+
+    /// When the last track of the queue starts and the queue does not stop at its end,
+    /// queues the album to continue with, so that the change is gapless.
+    fn continue_after_last(&mut self) {
+        let end = match self.config.playback.queue_end {
+            QueueEndPolicy::Stop => return,
+            QueueEndPolicy::NextAlbum => {
+                QueueEnd::NextAlbumAfter(self.queue.current().map(|track| track.album_key.clone()))
+            }
+            QueueEndPolicy::RandomAlbum => QueueEnd::RandomAlbum,
+        };
+        if let Some(album) = self.album_to_continue_with(end)
+            && self.continue_with(album)
+        {
+            self.sync_engine();
+        }
+    }
+
+    /// Queues the album the queue continues with at its end, dropping the oldest played
+    /// tracks of a queue grown long. Returns whether it was queued.
+    fn continue_with(&mut self, album: AlbumId) -> bool {
+        if self.queue.insert_album(self.catalog.queue_tracks(album), Placement::End).is_err() {
+            return false;
+        }
+        if self.queue.trim_played(KEEP_PLAYED) > 0 {
+            self.queue_changed();
+        }
+        true
+    }
+
+    fn album_to_continue_with(&mut self, end: QueueEnd) -> Option<AlbumId> {
+        match end {
+            QueueEnd::Stop => None,
+            QueueEnd::NextAlbumAfter(key) => {
+                // Albums queued already (just played, or still to come) are passed over, so
+                // the queue moves on through the view instead of going back and forth.
+                let queued = self.queue.album_keys();
+                self.order_view.album_after_skipping(key.and_then(|key| key.parse().ok()), |candidate| {
+                    queued.contains(candidate.to_string().as_str())
+                })
+            }
+            QueueEnd::RandomAlbum => self.random_album(),
+        }
+    }
+
+    fn random_album(&mut self) -> Option<AlbumId> {
+        let library = self.catalog.library().clone();
+        let candidates: Vec<(String, AlbumId)> =
+            self.catalog.albums().iter().filter_map(|&id| Some((library.album(id)?.key.to_string(), id))).collect();
+        self.queue.pick_random_album(&candidates, |(key, _)| key.as_str()).map(|&(_, id)| id)
+    }
+
+    // Requests.
+
+    fn request(&mut self, request: Request) {
+        self.state_dirty = true;
+        match request {
+            Request::Command(command) => self.command(command),
+            Request::Play(target) => self.play_target(target),
+            Request::Enqueue(target, placement) => self.enqueue(target, placement),
+            Request::JumpTo(entry) => {
+                if let Some(index) = self.queue.index_of(entry)
+                    && self.queue.jump_to(index).is_ok()
+                {
+                    self.start_current(Duration::ZERO, false);
+                }
+            }
+            Request::Remove(entries) => self.remove(&entries),
+            Request::Rescan => self.job(LibraryJob::Rescan(None)),
+            Request::SetConfig(config) => self.set_config(*config),
+            Request::CoverColours(colours) => self.job(LibraryJob::CoverColours(colours)),
+            Request::SaveSession => {
+                self.session_dirty = true;
+                self.save_session();
+            }
+        }
+    }
+
+    fn job(&self, job: LibraryJob) {
+        // The library thread ends only at shutdown.
+        let _ = self.jobs.send(job);
+    }
+
+    fn command(&mut self, command: Command) {
+        match command {
+            Command::PlayPause => {
+                if self.engine_active && self.engine.state() == PlaybackState::Playing {
+                    self.engine.pause();
+                } else {
+                    self.play();
+                }
+            }
+            Command::Play => self.play(),
+            Command::Pause => {
+                if self.engine_active {
+                    self.engine.pause();
+                }
+            }
+            Command::Stop => self.stop_engine(),
+            Command::Next => self.next(),
+            Command::Previous => self.previous(),
+            Command::Seek(change) => self.seek(change),
+            Command::Volume(change) => {
+                self.volume = change.apply(i64::from(self.volume)).clamp(0, 100) as u8;
+                self.muted = false;
+                self.apply_volume();
+                self.save_volume();
+            }
+            Command::ToggleMute => {
+                self.muted = !self.muted;
+                self.apply_volume();
+                self.save_volume();
+            }
+            Command::Shuffle(mode) => {
+                let mode = mode.unwrap_or_else(|| self.queue.shuffle().cycled());
+                self.queue.set_shuffle(mode);
+                self.sync_engine();
+            }
+            Command::QueueRandomAlbum => {
+                if let Some(album) = self.random_album()
+                    && self.queue.insert_album(self.catalog.queue_tracks(album), Placement::End).is_ok()
+                {
+                    self.sync_engine();
+                }
+            }
+            Command::QueueClear => {
+                self.queue.clear();
+                self.stop_engine();
+                self.waveforms.cancel();
+                self.queue_changed();
+                self.publish_lyrics();
+            }
+            Command::LyricsOffset(change) => self.lyrics_offset(change),
+            Command::View(name) => {
+                if let Some(index) =
+                    self.config.views.iter().position(|v| find_view(std::slice::from_ref(v), &name).is_some())
+                {
+                    self.view_index = index;
+                    self.publish_view(true);
+                } else {
+                    self.notice(format!("there is no view named {name:?}"));
+                }
+            }
+            Command::NextView | Command::PreviousView => {
+                let count = self.config.views.len();
+                let step = if command == Command::NextView { 1 } else { count - 1 };
+                self.view_index = (self.view_index + step) % count;
+                self.publish_view(true);
+            }
+            Command::LibraryAdd(folder) => {
+                let folder = PathBuf::from(folder);
+                let folder = if folder.is_relative() && !folder.starts_with("~") {
+                    std::path::absolute(&folder).unwrap_or(folder)
+                } else {
+                    folder
+                };
+                self.change_roots(RootChange::Add(folder));
+            }
+            Command::LibraryRemove(folder) => self.change_roots(RootChange::Remove(PathBuf::from(folder))),
+            // Commands of the interface.
+            _ => {}
+        }
+    }
+
+    fn save_volume(&mut self) {
+        let writes = [(VOLUME_SETTING, self.volume.to_string()), (MUTED_SETTING, self.muted.to_string())];
+        for (key, value) in writes {
+            if let Err(error) = self.data.write(Write::Setting { key: key.to_string(), value }) {
+                self.error(format!("the volume was not saved: {error}"));
+            }
+        }
+    }
+
+    /// Changes the library folders in the config file and takes up the config it then
+    /// holds, which rescans the library.
+    fn change_roots(&mut self, change: RootChange) {
+        let Some(file) = self.config_file.clone() else {
+            self.notice("the library folders cannot be changed: there is no config file".to_string());
+            return;
+        };
+        if let RootChange::Add(folder) = &change
+            && !expand_home(folder).is_dir()
+        {
+            self.notice(format!("{} is not a folder", folder.display()));
+            return;
+        }
+        match change_library_roots(&file, &change) {
+            Ok(result) if result.changed => {
+                let text = match &change {
+                    RootChange::Add(folder) => format!("{} was added to the library", folder.display()),
+                    RootChange::Remove(folder) => format!("{} was removed from the library", folder.display()),
+                };
+                self.notice(text);
+                self.set_config(result.loaded.config);
+            }
+            Ok(_) => self.notice(match &change {
+                RootChange::Add(folder) => format!("{} is in the library already", folder.display()),
+                RootChange::Remove(folder) => format!("{} is not a library folder", folder.display()),
+            }),
+            Err(error) => self.error(format!("the config file was not changed: {error}")),
+        }
+    }
+
+    fn play(&mut self) {
+        if self.engine_active {
+            if self.engine.state() == PlaybackState::Paused {
+                self.engine.resume();
+            }
+            return;
+        }
+        if self.queue.current_index().is_none() {
+            if self.queue.is_empty() {
+                return;
+            }
+            if !matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_)) {
+                // The queue ran out: start it over, all of it, also when shuffled.
+                self.queue.restart();
+                if !matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_)) {
+                    return;
+                }
+            }
+        }
+        self.start_current(Duration::ZERO, false);
+    }
+
+    fn next(&mut self) {
+        let paused = self.is_paused();
+        if self.pending_start.as_ref().is_some_and(|pending| pending.shown.is_some()) {
+            // The engine has started the next track, but what is heard is still the one
+            // before it: going to the next track means hearing that one from its start.
+            self.pending_start = None;
+            self.start_current(Duration::ZERO, paused);
+            return;
+        }
+        match self.queue.next(self.config.playback.queue_end) {
+            Advance::Play(_) => self.start_current(Duration::ZERO, paused),
+            Advance::End(end) => {
+                let album = self.album_to_continue_with(end);
+                let continued = album.is_some_and(|album| {
+                    self.continue_with(album) && matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_))
+                });
+                if continued {
+                    self.start_current(Duration::ZERO, paused);
+                } else {
+                    self.stop_engine();
+                    self.queue_changed();
+                }
+            }
+        }
+    }
+
+    fn previous(&mut self) {
+        let paused = self.is_paused();
+        let played = self.position().unwrap_or_default();
+        // While the engine's newest track is not heard yet, "previous" is about the one
+        // still heard: the queue goes back to it, and the engine needs a new start.
+        let shown =
+            self.pending_start.as_ref().and_then(|pending| pending.shown).and_then(|shown| self.queue.index_of(shown));
+        let engine_on_current = match shown {
+            Some(shown) => {
+                self.pending_start = None;
+                self.queue.move_cursor_to(shown);
+                self.queue_changed();
+                false
+            }
+            None => true,
+        };
+        self.go_back(played, paused, engine_on_current);
+    }
+
+    fn go_back(&mut self, played: Duration, paused: bool, engine_on_current: bool) {
+        match self.queue.previous(played, self.config.playback.previous_restarts_after) {
+            Back::Restart if self.engine_active && engine_on_current => {
+                self.restart_listen();
+                self.seek_to(Duration::ZERO);
+            }
+            Back::Restart | Back::Play(_) => {
+                let paused = self.engine_active && paused;
+                self.start_current(Duration::ZERO, paused);
+            }
+            Back::Nothing => {}
+        }
+    }
+
+    /// The current track is played again from its start on purpose: what was heard is
+    /// counted now, and hearing it again is a new listen that may count again.
+    fn restart_listen(&mut self) {
+        let now = self.position();
+        if let (Some(listening), Some(now)) = (self.listening.as_mut(), now) {
+            listening.listen.reached(now);
+        }
+        self.count_play();
+        if let Some(listening) = &self.listening {
+            self.listening = Some(Listening { entry: listening.entry, listen: listening.listen.restarted() });
+        }
+    }
+
+    fn seek(&mut self, change: Change) {
+        if !self.engine_active {
+            return;
+        }
+        self.reach_pending();
+        let now = self.position().unwrap_or_default();
+        let target = change.apply(i64::try_from(now.as_millis()).unwrap_or(i64::MAX)).max(0);
+        self.seek_to(Duration::from_millis(target.unsigned_abs()));
+    }
+
+    /// A seek acts on the track the engine plays: when that one is not heard yet, its
+    /// listen begins now, so that the seek is not counted as heard.
+    fn reach_pending(&mut self) {
+        if let Some(pending) = self.pending_start.take() {
+            self.heard(pending);
+        }
+    }
+
+    fn seek_to(&mut self, target: Duration) {
+        self.reach_pending();
+        let now = self.position();
+        if let Some(listening) = self.listening.as_mut() {
+            listening.listen.seek_from(now);
+        }
+        self.engine.seek(target);
+    }
+
+    fn apply_volume(&self) {
+        let level = if self.muted { 0.0 } else { f32::from(self.volume) / 100.0 };
+        // A cubic curve follows the ear: half way is about -18 dB.
+        self.engine.set_volume(level * level * level);
+    }
+
+    fn lyrics_offset(&mut self, change: Change) {
+        let Some(key) = self.shown_index().and_then(|index| self.queue.track(index)).map(|track| track.key.clone())
+        else {
+            return;
+        };
+        let offset = change.apply(self.data.lyric_offset(&key)).clamp(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS);
+        match self.data.write(Write::LyricOffset { track: key, offset_ms: offset }) {
+            Ok(()) => self.publish_lyrics(),
+            Err(error) => self.error(format!("the lyric offset was not saved: {error}")),
+        }
+    }
+
+    fn play_target(&mut self, target: Target) {
+        let library = self.catalog.library().clone();
+        let (albums, start, position) = match &target {
+            Target::Album(key) => (self.catalog.album(*key).into_iter().collect(), None, Duration::ZERO),
+            Target::Track(key) | Target::LyricLine { track: key, .. } => {
+                let Some((album, start)) = self.track_in_album(*key) else {
+                    self.notice(format!("{key} is not in the library"));
+                    return;
+                };
+                let position = match &target {
+                    Target::LyricLine { time, .. } => {
+                        let offset = self.data.lyric_offset(&key.to_string());
+                        apply_user_offset(u32::try_from(time.as_millis()).unwrap_or(u32::MAX), offset)
+                    }
+                    _ => Duration::ZERO,
+                };
+                (vec![album], Some(start), position)
+            }
+            Target::Artist(key) => (self.catalog.artist_albums(*key), None, Duration::ZERO),
+        };
+        let Some((&first, rest)) = albums.split_first() else {
+            self.notice("nothing to play: it is not in the library".to_string());
+            return;
+        };
+        if library.album(first).is_none() || self.queue.play_album(self.catalog.queue_tracks(first), start).is_err() {
+            return;
+        }
+        for &album in rest {
+            let _ = self.queue.insert_album(self.catalog.queue_tracks(album), Placement::End);
+        }
+        self.carried = None;
+        self.start_current(position, false);
+    }
+
+    /// The album of a track and the track's index in it.
+    fn track_in_album(&self, key: TrackKey) -> Option<(AlbumId, usize)> {
+        let library = self.catalog.library();
+        let id = self.catalog.track(key)?;
+        let album_id = library.track(id)?.album;
+        let album = library.album(album_id)?;
+        Some((album_id, id.index().checked_sub(album.first_track as usize)?))
+    }
+
+    fn enqueue(&mut self, target: Target, placement: Placement) {
+        let queued = match target {
+            Target::Album(key) => self
+                .catalog
+                .album(key)
+                .is_some_and(|album| self.queue.insert_album(self.catalog.queue_tracks(album), placement).is_ok()),
+            Target::Track(key) | Target::LyricLine { track: key, .. } => {
+                match self.catalog.track(key).and_then(|id| self.catalog.queue_track(id)) {
+                    Some(track) => {
+                        self.queue.insert_track(track, placement);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Target::Artist(key) => {
+                let mut albums = self.catalog.artist_albums(key);
+                if placement == Placement::Next {
+                    // Each goes right after the current track: the last first keeps the order.
+                    albums.reverse();
+                }
+                let mut any = false;
+                for album in albums {
+                    any |= self.queue.insert_album(self.catalog.queue_tracks(album), placement).is_ok();
+                }
+                any
+            }
+        };
+        if queued {
+            self.sync_engine();
+        } else {
+            self.notice("nothing was queued: it is not in the library".to_string());
+        }
+    }
+
+    fn remove(&mut self, entries: &[EntryId]) {
+        let mut indices: Vec<usize> = entries.iter().filter_map(|&entry| self.queue.index_of(entry)).collect();
+        indices.sort_unstable();
+        indices.dedup();
+        let mut current_removed = false;
+        for &index in indices.iter().rev() {
+            current_removed |= self.queue.remove(index..index + 1).unwrap_or(false);
+        }
+        if current_removed {
+            self.move_on();
+        } else {
+            self.sync_engine();
+        }
+    }
+
+    /// The current track left the queue: play what follows it, or stop. Its listen ends
+    /// with the engine's report that it was left.
+    fn move_on(&mut self) {
+        if !self.engine_active {
+            self.queue_changed();
+            return;
+        }
+        let paused = self.is_paused();
+        match self.queue.next(QueueEndPolicy::Stop) {
+            Advance::Play(_) => self.start_current(Duration::ZERO, paused),
+            Advance::End(_) => {
+                self.stop_engine();
+                self.queue_changed();
+            }
+        }
+    }
+
+    fn set_config(&mut self, mut config: Config) {
+        if config.views.is_empty() {
+            // A config read from a file always has views; one built in code may not.
+            config.views = crate::config::default_views();
+        }
+        if config.library.resolved_roots() != self.config.library.resolved_roots() {
+            self.job(LibraryJob::SetRoots(config.library.resolved_roots()));
+        }
+        let views_changed = config.views != self.config.views;
+        let view_name = self.view.name.clone();
+        self.config = config;
+        if views_changed {
+            self.view_index = find_view(&self.config.views, &view_name)
+                .and_then(|view| self.config.views.iter().position(|v| v == view))
+                .unwrap_or(0);
+            self.publish_view(true);
+        }
+        self.sync_engine();
+    }
+
+    // The library.
+
+    fn library(&mut self, message: LibraryMessage) {
+        self.state_dirty = true;
+        match message {
+            LibraryMessage::Opened(catalog) => {
+                let empty = catalog.albums().is_empty();
+                self.set_catalog(catalog);
+                // An empty cache means the first scan is still to come: restore after it.
+                if !empty {
+                    self.restore_ready = true;
+                    self.restore_session();
+                }
+            }
+            LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
+            LibraryMessage::Rescanned { catalog, summary } => {
+                if catalog.library().generation() != self.catalog.library().generation() {
+                    self.set_catalog(catalog);
+                }
+                self.restore_ready = true;
+                self.restore_session();
+                self.send(Update::Event(PlayerEvent::LibraryScanned(summary)));
+            }
+            LibraryMessage::Coloured(catalog) => {
+                // The same library with colours: the interface sent them and has them, so
+                // the view is not published again; the queue and the state pick them up.
+                self.catalog = catalog;
+                self.queue_dirty = true;
+            }
+            LibraryMessage::Lyrics(lyrics) => {
+                if lyrics.is_for(self.catalog.library()) {
+                    self.lyrics = Some(lyrics);
+                    self.publish_lyrics();
+                    self.request_index();
+                }
+            }
+            LibraryMessage::Indexed { generation } => {
+                self.send(Update::Event(PlayerEvent::SearchReady { generation }));
+            }
+            LibraryMessage::Notice(text) => self.notice(text),
+        }
+    }
+
+    /// Takes up a new version of the library: the queue is matched to it by stable keys,
+    /// the view and the search index are rebuilt.
+    fn set_catalog(&mut self, catalog: Arc<Catalog>) {
+        self.catalog = catalog;
+        if self.lyrics.as_ref().is_some_and(|lyrics| !lyrics.is_for(self.catalog.library())) {
+            self.lyrics = None;
+        }
+        let current_path = self.queue.current().map(|track| track.path.clone());
+        let before = self.queue.len();
+        let catalog = self.catalog.clone();
+        let current_removed = self.queue.retain_tracks(|track| remap(&catalog, track));
+        let dropped = before - self.queue.len();
+        if dropped > 0 {
+            self.notice(format!("{dropped} queued tracks are no longer in the library and were removed"));
+        }
+        if current_removed {
+            self.move_on();
+        } else if self.engine_active && self.queue.current().map(|track| &track.path) != current_path.as_ref() {
+            // The playing file moved: carry on from the same place in its new location,
+            // with the same listen.
+            self.reach_pending();
+            let position = self.position().unwrap_or_default();
+            let paused = self.is_paused();
+            if let Some(mut listening) = self.listening.take() {
+                listening.listen.seek_from(Some(position));
+                self.carried = Some(listening);
+            }
+            self.start_current(position, paused);
+        } else {
+            self.sync_engine();
+        }
+        self.publish_view(true);
+        self.publish_lyrics();
+        self.request_index();
+    }
+
+    fn request_index(&mut self) {
+        let lyrics = self.lyrics.clone().filter(|lyrics| lyrics.is_for(self.catalog.library()));
+        let track_plays = self.data.track_play_counts();
+        let album_plays = self.data.album_play_counts();
+        self.job(LibraryJob::Index(IndexJob { catalog: self.catalog.clone(), lyrics, track_plays, album_plays }));
+    }
+
+    fn load_last_played(&mut self) -> HashMap<AlbumKey, SystemTime> {
+        match self.data.albums_last_played() {
+            Ok(last) => last.into_iter().filter_map(|(key, time)| Some((key.parse().ok()?, time))).collect(),
+            Err(error) => {
+                self.error(format!("the listening history cannot be read: {error}"));
+                HashMap::new()
+            }
+        }
+    }
+
+    // The session.
+
+    /// Restores the saved session once the library is there. The saved session stays the
+    /// one worth keeping (and is not overwritten) until it was taken up; one whose tracks
+    /// are mostly missing from the library, as when a drive is not mounted, is not taken
+    /// up but kept for a later scan.
+    fn restore_session(&mut self) {
+        self.next_restore_try = Instant::now() + Duration::from_secs(1);
+        if !self.restore_pending {
+            return;
+        }
+        if !self.queue.is_empty() {
+            // The user has started something else: that is the session now.
+            self.restore_pending = false;
+            return;
+        }
+        let session = match self.data.load_session() {
+            // The store is busy: try again in a moment.
+            None => return,
+            Some(Ok(Some(session))) => session,
+            Some(Ok(None)) => {
+                self.restore_pending = false;
+                return;
+            }
+            Some(Err(error)) => {
+                // A busy store is tried again; a broken session is replaced by the next one.
+                self.restore_pending = error.is_busy();
+                if !self.restore_pending {
+                    self.notice(format!("the last session cannot be restored: {error}"));
+                }
+                return;
+            }
+        };
+        let mut queue = match Queue::from_snapshot(session.queue, fastrand::Rng::new()) {
+            Ok(queue) => queue,
+            Err(error) => {
+                self.restore_pending = false;
+                self.notice(format!("the last session cannot be restored: {error}"));
+                return;
+            }
+        };
+        let before = queue.len();
+        let catalog = self.catalog.clone();
+        let current_removed = queue.retain_tracks(|track| remap(&catalog, track));
+        let dropped = before - queue.len();
+        if dropped > 0 && (queue.is_empty() || dropped * 2 > before) {
+            // Kept as it is stored until a scan finds its tracks (or the user plays
+            // something else).
+            self.restore_ready = false;
+            self.notice(format!(
+                "{dropped} of the {before} tracks of the last session are not in the library right now; the \
+                 session is kept until they are back"
+            ));
+            return;
+        }
+        self.restore_pending = false;
+        if dropped > 0 {
+            self.notice(format!("{dropped} tracks of the last session are no longer in the library and were removed"));
+        }
+        self.queue = queue;
+        self.queue_changed();
+        if !current_removed && self.queue.current_index().is_some() {
+            self.start_current(session.position, true);
+        }
+    }
+
+    fn save_session(&mut self) {
+        self.next_save = Instant::now() + self.session_interval;
+        if self.restore_pending && !self.queue.is_empty() {
+            // The user started something else while the saved session waited for its
+            // tracks: that is the session now.
+            self.restore_pending = false;
+        }
+        // Until the saved session was taken up, it is the one worth keeping.
+        if !self.session_dirty || self.restore_pending {
+            return;
+        }
+        let session = Session { queue: self.queue.snapshot(), position: self.position().unwrap_or_default() };
+        self.session_dirty = false;
+        if let Err(error) = self.data.write(Write::Session(session)) {
+            self.error(format!("the session was not saved: {error}"));
+        }
+    }
+
+    fn shutdown(&mut self) {
+        if let Some(listening) = self.listening.as_mut()
+            && let Some(position) = self.engine.position().filter(|p| p.id.0 == listening.entry.0)
+        {
+            listening.listen.reached(position.time());
+        }
+        self.count_play();
+        self.save_session();
+        self.data.shutdown(USER_DATA_PATIENCE);
+        self.waveforms.cancel();
+        if let Some(library) = self.library_thread.take() {
+            library.stop(&self.jobs, LIBRARY_PATIENCE);
+        }
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        // Without a regular shutdown (a panic in it), the library thread still has to end.
+        if let Some(library) = self.library_thread.take() {
+            library.stopping.store(true, std::sync::atomic::Ordering::Release);
+            let _ = self.jobs.send(LibraryJob::Shutdown);
+        }
+    }
+}
+
+/// Brings a queued track up to date with the catalog; `false` when it is gone.
+fn remap(catalog: &Catalog, track: &mut Track) -> bool {
+    match catalog.track_by_text(&track.key) {
+        Some((id, found)) => {
+            if let Some(path) = catalog.library().track_path(id) {
+                track.path = path;
+            }
+            if let Some(album) = catalog.library().album(found.album) {
+                track.album_key = album.key.to_string();
+            }
+            true
+        }
+        None => false,
+    }
+}

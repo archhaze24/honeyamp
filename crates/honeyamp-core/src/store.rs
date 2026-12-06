@@ -1,0 +1,862 @@
+//! The store of the user's own data: listening history, lyric offsets and the saved
+//! session.
+//!
+//! Unlike the library cache this data cannot be rebuilt from anything, so the store never
+//! deletes or recreates its database. A file it does not recognise, a schema newer than
+//! this build knows, or a database that fails to open is reported as an error and left
+//! untouched.
+//!
+//! The database is SQLite in WAL mode. Its schema is versioned with `PRAGMA user_version`
+//! and upgraded by migrations, each applied in one transaction; `PRAGMA application_id`
+//! marks the file as honeyamp's. Everything is keyed by the stable keys of tracks and
+//! albums in their text form, so the data survives moving and re-encoding files.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+
+use crate::history::Play;
+use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Track};
+
+/// Marks the database as honeyamp's user data (`hnyd` in ASCII).
+const APPLICATION_ID: i32 = 0x686e_7964;
+
+/// The schema migrations: entry `n` takes the schema from version `n` to `n + 1`.
+const MIGRATIONS: &[&str] = &[
+    "
+CREATE TABLE plays(
+    id INTEGER PRIMARY KEY,
+    track_key TEXT NOT NULL,
+    album_key TEXT NOT NULL,
+    started_at_ms INTEGER NOT NULL,
+    heard_ms INTEGER NOT NULL);
+CREATE INDEX plays_by_track ON plays(track_key);
+CREATE INDEX plays_by_album ON plays(album_key, started_at_ms);
+CREATE INDEX plays_by_time ON plays(started_at_ms);
+CREATE TABLE lyric_offsets(
+    track_key TEXT PRIMARY KEY,
+    offset_ms INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE session(
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    cursor_kind TEXT NOT NULL CHECK (cursor_kind IN ('at', 'gap')),
+    cursor_position INTEGER NOT NULL,
+    shuffle TEXT NOT NULL,
+    position_ms INTEGER NOT NULL);
+CREATE TABLE session_entries(
+    list_index INTEGER PRIMARY KEY,
+    play_position INTEGER NOT NULL,
+    track_key TEXT NOT NULL,
+    album_key TEXT NOT NULL,
+    path TEXT NOT NULL,
+    group_id INTEGER,
+    group_size INTEGER);
+",
+    "
+CREATE TABLE settings(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL) WITHOUT ROWID;
+",
+];
+
+/// How long [`UserStore::open`] keeps trying while another connection holds the database.
+const OPEN_PATIENCE: Duration = Duration::from_secs(10);
+
+/// The schema version this build writes and reads.
+pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
+
+/// What can go wrong with the user data store.
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// The folder of the database cannot be created.
+    #[error("cannot create the folder {path}: {source}")]
+    CreateDir {
+        /// The folder.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file is not honeyamp's user data: another program's database, or not a database
+    /// at all. It is left untouched.
+    #[error("{path} is not a honeyamp user data file; it was left untouched")]
+    ForeignDatabase {
+        /// The file.
+        path: PathBuf,
+    },
+    /// The database was written by a newer honeyamp. It is left untouched.
+    #[error("{path} has schema version {found}, newer than the supported {supported}; it was left untouched")]
+    NewerSchema {
+        /// The file.
+        path: PathBuf,
+        /// The version found in the file.
+        found: i64,
+        /// The newest version this build knows.
+        supported: i64,
+    },
+    /// SQLite failed.
+    #[error("user data database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    /// A track path that is not valid Unicode cannot be stored.
+    #[error("the path {0:?} is not valid Unicode")]
+    PathNotUnicode(PathBuf),
+    /// A time or duration outside the range the store can hold.
+    #[error("a time or duration is out of range")]
+    TimeOutOfRange,
+    /// The saved session does not describe a queue; it is kept until replaced or cleared.
+    #[error("the saved session is inconsistent: {0}")]
+    CorruptSession(&'static str),
+    /// The thread that writes the store cannot be started.
+    #[error("cannot start writing {path}: {source}")]
+    Writer {
+        /// The store.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+impl StoreError {
+    /// Whether another connection held the database for too long: the operation may work
+    /// when tried again.
+    pub fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            StoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if matches!(failure.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
+    }
+}
+
+/// The state saved on quit and restored on start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    /// The queue.
+    pub queue: QueueSnapshot,
+    /// The playback position in the current track.
+    pub position: Duration,
+}
+
+/// The user data store. See the [module documentation](self).
+#[derive(Debug)]
+pub struct UserStore {
+    conn: Connection,
+}
+
+impl UserStore {
+    /// Opens the store at `path`, creating it and its folder when missing and upgrading an
+    /// older schema.
+    ///
+    /// Only creating or upgrading the schema takes the write lock; opening a current store
+    /// only reads. While another connection holds the database, opening keeps trying for a
+    /// while and then fails with an error for which [`StoreError::is_busy`] holds.
+    pub fn open(path: impl AsRef<Path>) -> Result<UserStore, StoreError> {
+        Self::open_with_patience(path.as_ref(), OPEN_PATIENCE)
+    }
+
+    /// Like [`open`](UserStore::open), giving up on a busy database after `patience`.
+    pub fn open_with_patience(path: &Path, patience: Duration) -> Result<UserStore, StoreError> {
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|source| StoreError::CreateDir { path: dir.to_path_buf(), source })?;
+        }
+        let deadline = std::time::Instant::now() + patience;
+        let mut pause = Duration::from_millis(5);
+        loop {
+            match Self::open_once(path, patience) {
+                // SQLite answers some lock conflicts at once instead of waiting (when waiting
+                // could deadlock): try again until the patience runs out.
+                Err(error) if error.is_busy() && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(pause);
+                    pause = (pause * 2).min(Duration::from_millis(200));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn open_once(path: &Path, patience: Duration) -> Result<UserStore, StoreError> {
+        let mut conn = Connection::open(path)?;
+        conn.busy_timeout(patience.min(Duration::from_secs(5)))?;
+        let foreign_if_not_sqlite = |error: StoreError| match error {
+            // Reading the header fails for files that are not SQLite databases at all.
+            StoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.code == rusqlite::ErrorCode::NotADatabase =>
+            {
+                StoreError::ForeignDatabase { path: path.to_path_buf() }
+            }
+            other => other,
+        };
+        let identity = read_identity(&mut conn).map_err(foreign_if_not_sqlite)?;
+        identity.check(path)?;
+        if identity.version < SCHEMA_VERSION {
+            migrate(&mut conn, path)?;
+        }
+        let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            conn.pragma_update(None, "journal_mode", "WAL")?;
+        }
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Ok(UserStore { conn })
+    }
+
+    /// A setting stored with [`set_setting`](UserStore::set_setting), if any.
+    pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?)
+    }
+
+    /// Stores a setting of the player, such as the volume.
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Adds a play to the history.
+    pub fn record_play(&self, play: &Play) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO plays(track_key, album_key, started_at_ms, heard_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![play.track_key, play.album_key, time_to_millis(play.started_at)?, duration_to_millis(play.heard)?],
+        )?;
+        Ok(())
+    }
+
+    /// How many times a track was played.
+    pub fn track_play_count(&self, track_key: &str) -> Result<u64, StoreError> {
+        self.count("SELECT COUNT(*) FROM plays WHERE track_key = ?1", track_key)
+    }
+
+    /// How many plays the tracks of an album have, together.
+    pub fn album_play_count(&self, album_key: &str) -> Result<u64, StoreError> {
+        self.count("SELECT COUNT(*) FROM plays WHERE album_key = ?1", album_key)
+    }
+
+    fn count(&self, sql: &str, key: &str) -> Result<u64, StoreError> {
+        let count: i64 = self.conn.query_row(sql, [key], |row| row.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// The play count of every track ever played, by track key.
+    pub fn track_play_counts(&self) -> Result<HashMap<String, u64>, StoreError> {
+        self.counts("SELECT track_key, COUNT(*) FROM plays GROUP BY track_key")
+    }
+
+    /// The play count of every album ever played (the plays of its tracks together), by
+    /// album key.
+    pub fn album_play_counts(&self) -> Result<HashMap<String, u64>, StoreError> {
+        self.counts("SELECT album_key, COUNT(*) FROM plays GROUP BY album_key")
+    }
+
+    fn counts(&self, sql: &str) -> Result<HashMap<String, u64>, StoreError> {
+        let mut statement = self.conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+        let mut counts = HashMap::new();
+        for row in rows {
+            let (key, count) = row?;
+            counts.insert(key, u64::try_from(count).unwrap_or(0));
+        }
+        Ok(counts)
+    }
+
+    /// When each album was last played, by album key, for sorting by "last played".
+    pub fn albums_last_played(&self) -> Result<HashMap<String, SystemTime>, StoreError> {
+        let mut statement = self.conn.prepare("SELECT album_key, MAX(started_at_ms) FROM plays GROUP BY album_key")?;
+        let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+        let mut last = HashMap::new();
+        for row in rows {
+            let (key, millis) = row?;
+            last.insert(key, millis_to_time(millis)?);
+        }
+        Ok(last)
+    }
+
+    /// The most recently played albums with the time each was last played, newest first.
+    pub fn recently_played_albums(&self, limit: usize) -> Result<Vec<(String, SystemTime)>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT album_key, MAX(started_at_ms) AS last FROM plays GROUP BY album_key ORDER BY last DESC LIMIT ?1",
+        )?;
+        let rows =
+            statement.query_map([limit_param(limit)], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+        let mut albums = Vec::new();
+        for row in rows {
+            let (key, millis) = row?;
+            albums.push((key, millis_to_time(millis)?));
+        }
+        Ok(albums)
+    }
+
+    /// The most recent plays, newest first.
+    pub fn recent_plays(&self, limit: usize) -> Result<Vec<Play>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT track_key, album_key, started_at_ms, heard_ms FROM plays \
+             ORDER BY started_at_ms DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit_param(limit)], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, i64>(3)?))
+        })?;
+        let mut plays = Vec::new();
+        for row in rows {
+            let (track_key, album_key, started, heard) = row?;
+            let heard = u64::try_from(heard).map_err(|_| StoreError::TimeOutOfRange)?;
+            plays.push(Play {
+                track_key,
+                album_key,
+                started_at: millis_to_time(started)?,
+                heard: Duration::from_millis(heard),
+            });
+        }
+        Ok(plays)
+    }
+
+    /// The lyric offset of a track in milliseconds; positive shows lines later. 0 when none
+    /// was set.
+    pub fn lyric_offset(&self, track_key: &str) -> Result<i64, StoreError> {
+        let offset = self
+            .conn
+            .query_row("SELECT offset_ms FROM lyric_offsets WHERE track_key = ?1", [track_key], |row| row.get(0))
+            .optional()?;
+        Ok(offset.unwrap_or(0))
+    }
+
+    /// Sets the lyric offset of a track in milliseconds; 0 removes it.
+    pub fn set_lyric_offset(&self, track_key: &str, offset_ms: i64) -> Result<(), StoreError> {
+        if offset_ms == 0 {
+            self.conn.execute("DELETE FROM lyric_offsets WHERE track_key = ?1", [track_key])?;
+        } else {
+            self.conn.execute(
+                "INSERT INTO lyric_offsets(track_key, offset_ms) VALUES (?1, ?2) \
+                 ON CONFLICT(track_key) DO UPDATE SET offset_ms = excluded.offset_ms",
+                params![track_key, offset_ms],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Saves the session, replacing the previous one in a single transaction.
+    pub fn save_session(&mut self, session: &Session) -> Result<(), StoreError> {
+        let queue = &session.queue;
+        let mut play_positions = vec![None; queue.entries.len()];
+        for (position, &index) in queue.order.iter().enumerate() {
+            match play_positions.get_mut(index) {
+                Some(slot @ None) => *slot = Some(position),
+                _ => return Err(StoreError::CorruptSession("the play order is not a permutation")),
+            }
+        }
+        let (cursor_kind, cursor_position) = match queue.cursor {
+            Cursor::At(position) => ("at", position),
+            Cursor::Gap(position) => ("gap", position),
+        };
+        let transaction = self.conn.transaction()?;
+        transaction.execute("DELETE FROM session_entries", [])?;
+        transaction.execute("DELETE FROM session", [])?;
+        transaction.execute(
+            "INSERT INTO session(id, cursor_kind, cursor_position, shuffle, position_ms) VALUES (1, ?1, ?2, ?3, ?4)",
+            params![cursor_kind, to_i64(cursor_position)?, queue.shuffle.name(), duration_to_millis(session.position)?],
+        )?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            )?;
+            for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
+                let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
+                let path =
+                    entry.track.path.to_str().ok_or_else(|| StoreError::PathNotUnicode(entry.track.path.clone()))?;
+                let (group_id, group_size) = match entry.group {
+                    Some(group) => (Some(to_i64_u64(group.id)?), Some(to_i64(group.size)?)),
+                    None => (None, None),
+                };
+                insert.execute(params![
+                    to_i64(index)?,
+                    to_i64(position)?,
+                    entry.track.key,
+                    entry.track.album_key,
+                    path,
+                    group_id,
+                    group_size
+                ])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Loads the saved session, if there is one. A session that does not describe a queue
+    /// is an error and stays stored; [`clear_session`](UserStore::clear_session) removes
+    /// it. Pass the queue to [`Queue::from_snapshot`](crate::queue::Queue::from_snapshot),
+    /// which checks the rest.
+    pub fn load_session(&mut self) -> Result<Option<Session>, StoreError> {
+        let transaction = self.conn.transaction()?;
+        let header = transaction
+            .query_row(
+                "SELECT cursor_kind, cursor_position, shuffle, position_ms FROM session WHERE id = 1",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((cursor_kind, cursor_position, shuffle, position_ms)) = header else {
+            return Ok(None);
+        };
+        let cursor_position =
+            usize::try_from(cursor_position).map_err(|_| StoreError::CorruptSession("negative position"))?;
+        let cursor = match cursor_kind.as_str() {
+            "at" => Cursor::At(cursor_position),
+            "gap" => Cursor::Gap(cursor_position),
+            _ => return Err(StoreError::CorruptSession("unknown cursor kind")),
+        };
+        let shuffle = Shuffle::from_name(&shuffle).ok_or(StoreError::CorruptSession("unknown shuffle mode"))?;
+        let position =
+            u64::try_from(position_ms).map_err(|_| StoreError::CorruptSession("negative playback position"))?;
+
+        let mut statement = transaction.prepare(
+            "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size \
+             FROM session_entries ORDER BY list_index",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                Track { key: row.get(2)?, album_key: row.get(3)?, path: PathBuf::from(row.get::<_, String>(4)?) },
+                row.get::<_, Option<i64>>(5)?,
+                row.get::<_, Option<i64>>(6)?,
+            ))
+        })?;
+        let mut entries = Vec::new();
+        let mut play_positions = Vec::new();
+        for (expected, row) in rows.enumerate() {
+            let (index, play_position, track, group_id, group_size) = row?;
+            if usize::try_from(index).ok() != Some(expected) {
+                return Err(StoreError::CorruptSession("the track list has gaps"));
+            }
+            let group = match (group_id, group_size) {
+                (None, None) => None,
+                (Some(id), Some(size)) => Some(AlbumGroup {
+                    id: u64::try_from(id).map_err(|_| StoreError::CorruptSession("negative album group"))?,
+                    size: usize::try_from(size).map_err(|_| StoreError::CorruptSession("negative album size"))?,
+                }),
+                _ => return Err(StoreError::CorruptSession("half an album group")),
+            };
+            entries.push(SnapshotEntry { track, group });
+            play_positions.push(play_position);
+        }
+        let mut order = vec![None; entries.len()];
+        for (index, position) in play_positions.into_iter().enumerate() {
+            let slot = usize::try_from(position).ok().and_then(|position| order.get_mut(position));
+            match slot {
+                Some(slot @ None) => *slot = Some(index),
+                _ => return Err(StoreError::CorruptSession("the play order is not a permutation")),
+            }
+        }
+        let order = order.into_iter().collect::<Option<Vec<usize>>>();
+        let order = order.ok_or(StoreError::CorruptSession("the play order is not a permutation"))?;
+        Ok(Some(Session {
+            queue: QueueSnapshot { entries, order, cursor, shuffle },
+            position: Duration::from_millis(position),
+        }))
+    }
+
+    /// Removes the saved session.
+    pub fn clear_session(&mut self) -> Result<(), StoreError> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute("DELETE FROM session_entries", [])?;
+        transaction.execute("DELETE FROM session", [])?;
+        transaction.commit()?;
+        Ok(())
+    }
+}
+
+/// What the header and the schema say about a database file.
+struct Identity {
+    application_id: i32,
+    version: i64,
+    objects: i64,
+}
+
+impl Identity {
+    /// Refuses files that are not honeyamp's user data and schemas newer than this build.
+    fn check(&self, path: &Path) -> Result<(), StoreError> {
+        let foreign = || StoreError::ForeignDatabase { path: path.to_path_buf() };
+        if self.application_id == 0 {
+            // A new, empty file is fine; anything else without the mark belongs to someone else.
+            return if self.version == 0 && self.objects == 0 { Ok(()) } else { Err(foreign()) };
+        }
+        if self.application_id != APPLICATION_ID {
+            return Err(foreign());
+        }
+        if self.version > SCHEMA_VERSION {
+            return Err(StoreError::NewerSchema {
+                path: path.to_path_buf(),
+                found: self.version,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Reads the identity of the database as one consistent snapshot: inside a transaction, so
+/// that another process committing a migration in between cannot make a new file look like
+/// somebody else's.
+fn read_identity(conn: &mut Connection) -> Result<Identity, StoreError> {
+    let transaction = conn.transaction()?;
+    let identity = identity_in(&transaction)?;
+    transaction.commit()?;
+    Ok(identity)
+}
+
+fn identity_in(conn: &Connection) -> Result<Identity, StoreError> {
+    // The count comes first: it starts the read transaction that the header reads share.
+    let objects: i64 = conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get(0))?;
+    let application_id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    Ok(Identity { application_id, version, objects })
+}
+
+/// Applies the migrations the database lacks, all in one write transaction. The identity
+/// is checked again inside it, so two processes opening a new file at once neither both
+/// migrate it nor take each other's work for a foreign database.
+fn migrate(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
+    let transaction = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let identity = identity_in(&transaction)?;
+    identity.check(path)?;
+    let mut version = identity.version;
+    while version < SCHEMA_VERSION {
+        let step = usize::try_from(version).ok().and_then(|v| MIGRATIONS.get(v));
+        let step = step.ok_or_else(|| StoreError::ForeignDatabase { path: path.to_path_buf() })?;
+        transaction.execute_batch(step)?;
+        version += 1;
+    }
+    transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
+    transaction.pragma_update(None, "user_version", version)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+fn to_i64(value: usize) -> Result<i64, StoreError> {
+    i64::try_from(value).map_err(|_| StoreError::CorruptSession("a number is too large to store"))
+}
+
+fn to_i64_u64(value: u64) -> Result<i64, StoreError> {
+    i64::try_from(value).map_err(|_| StoreError::CorruptSession("a number is too large to store"))
+}
+
+fn limit_param(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
+}
+
+fn time_to_millis(time: SystemTime) -> Result<i64, StoreError> {
+    let since_epoch = time.duration_since(UNIX_EPOCH).map_err(|_| StoreError::TimeOutOfRange)?;
+    duration_to_millis(since_epoch)
+}
+
+fn duration_to_millis(duration: Duration) -> Result<i64, StoreError> {
+    i64::try_from(duration.as_millis()).map_err(|_| StoreError::TimeOutOfRange)
+}
+
+fn millis_to_time(millis: i64) -> Result<SystemTime, StoreError> {
+    let millis = u64::try_from(millis).map_err(|_| StoreError::TimeOutOfRange)?;
+    UNIX_EPOCH.checked_add(Duration::from_millis(millis)).ok_or(StoreError::TimeOutOfRange)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("nested").join("user-data.sqlite");
+        (dir, path)
+    }
+
+    fn at(millis: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_millis(millis)
+    }
+
+    fn play(track: &str, album: &str, started: u64) -> Play {
+        Play {
+            track_key: track.into(),
+            album_key: album.into(),
+            started_at: at(started),
+            heard: Duration::from_millis(123_456),
+        }
+    }
+
+    fn session() -> Session {
+        let track = |key: &str, album: &str| Track {
+            key: key.into(),
+            album_key: album.into(),
+            path: PathBuf::from(format!("/music/Артист/{key}.opus")),
+        };
+        Session {
+            queue: QueueSnapshot {
+                entries: vec![
+                    SnapshotEntry { track: track("h:01", "mb:a"), group: Some(AlbumGroup { id: 4, size: 2 }) },
+                    SnapshotEntry { track: track("h:02", "mb:a"), group: Some(AlbumGroup { id: 4, size: 2 }) },
+                    SnapshotEntry { track: track("h:03", "mb:b"), group: None },
+                ],
+                order: vec![0, 2, 1],
+                cursor: Cursor::At(1),
+                shuffle: Shuffle::Tracks,
+            },
+            position: Duration::from_millis(61_250),
+        }
+    }
+
+    #[test]
+    fn creates_a_new_store_in_wal_mode() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        let mode: String = store.conn.pragma_query_value(None, "journal_mode", |row| row.get(0)).expect("mode");
+        assert_eq!(mode, "wal");
+        let version: i64 = store.conn.pragma_query_value(None, "user_version", |row| row.get(0)).expect("version");
+        assert_eq!(version, SCHEMA_VERSION);
+        drop(store);
+        assert!(path.exists());
+        UserStore::open(&path).expect("reopens");
+    }
+
+    #[test]
+    fn history_round_trip_and_queries() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        store.record_play(&play("t1", "a", 1_000)).expect("recorded");
+        store.record_play(&play("t2", "a", 2_000)).expect("recorded");
+        store.record_play(&play("t1", "a", 3_000)).expect("recorded");
+        store.record_play(&play("t9", "b", 2_500)).expect("recorded");
+        drop(store);
+
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.track_play_count("t1").expect("count"), 2);
+        assert_eq!(store.track_play_count("never").expect("count"), 0);
+        assert_eq!(store.album_play_count("a").expect("count"), 3);
+        let tracks = store.track_play_counts().expect("counts");
+        assert_eq!((tracks["t1"], tracks["t2"], tracks["t9"], tracks.len()), (2, 1, 1, 3));
+        let albums = store.album_play_counts().expect("counts");
+        assert_eq!((albums["a"], albums["b"]), (3, 1));
+        let last = store.albums_last_played().expect("last");
+        assert_eq!((last["a"], last["b"]), (at(3_000), at(2_500)));
+        assert_eq!(
+            store.recently_played_albums(10).expect("recent"),
+            vec![("a".to_string(), at(3_000)), ("b".to_string(), at(2_500))]
+        );
+        assert_eq!(store.recently_played_albums(1).expect("recent").len(), 1);
+        let recent = store.recent_plays(2).expect("recent");
+        assert_eq!(recent, vec![play("t1", "a", 3_000), play("t9", "b", 2_500)]);
+    }
+
+    #[test]
+    fn times_outside_the_range_are_refused() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        let mut early = play("t", "a", 0);
+        early.started_at = UNIX_EPOCH - Duration::from_secs(1);
+        assert!(matches!(store.record_play(&early), Err(StoreError::TimeOutOfRange)));
+        let mut long = play("t", "a", 0);
+        long.heard = Duration::MAX;
+        assert!(matches!(store.record_play(&long), Err(StoreError::TimeOutOfRange)));
+    }
+
+    #[test]
+    fn lyric_offsets() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.lyric_offset("t").expect("offset"), 0);
+        store.set_lyric_offset("t", -350).expect("set");
+        store.set_lyric_offset("u", 1_200).expect("set");
+        store.set_lyric_offset("u", 900).expect("set");
+        assert_eq!(store.lyric_offset("t").expect("offset"), -350);
+        assert_eq!(store.lyric_offset("u").expect("offset"), 900);
+        store.set_lyric_offset("t", 0).expect("reset");
+        assert_eq!(store.lyric_offset("t").expect("offset"), 0);
+        let rows: i64 = store.conn.query_row("SELECT COUNT(*) FROM lyric_offsets", [], |r| r.get(0)).expect("count");
+        assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn session_round_trip() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.load_session().expect("loads"), None);
+        store.save_session(&session()).expect("saved");
+        drop(store);
+        let mut store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.load_session().expect("loads"), Some(session()));
+
+        // Saving again replaces the old session entirely.
+        let mut shorter = session();
+        shorter.queue.entries.truncate(1);
+        shorter.queue.order = vec![0];
+        shorter.queue.cursor = Cursor::Gap(1);
+        shorter.queue.shuffle = Shuffle::Off;
+        store.save_session(&shorter).expect("saved");
+        assert_eq!(store.load_session().expect("loads"), Some(shorter));
+
+        let empty = Session {
+            queue: QueueSnapshot { entries: vec![], order: vec![], cursor: Cursor::Gap(0), shuffle: Shuffle::Albums },
+            position: Duration::ZERO,
+        };
+        store.save_session(&empty).expect("saved");
+        assert_eq!(store.load_session().expect("loads"), Some(empty));
+        store.clear_session().expect("cleared");
+        assert_eq!(store.load_session().expect("loads"), None);
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_old_session() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).expect("opens");
+        store.save_session(&session()).expect("saved");
+        let mut bad = session();
+        bad.queue.order = vec![0, 0, 1];
+        assert!(matches!(store.save_session(&bad), Err(StoreError::CorruptSession(_))));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let mut bad = session();
+            bad.queue.entries[2].track.path = PathBuf::from(std::ffi::OsStr::from_bytes(b"/music/\xff.opus"));
+            assert!(matches!(store.save_session(&bad), Err(StoreError::PathNotUnicode(_))));
+        }
+        assert_eq!(store.load_session().expect("loads"), Some(session()));
+    }
+
+    #[test]
+    fn a_corrupt_session_is_reported_and_kept() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).expect("opens");
+        store.save_session(&session()).expect("saved");
+        store.conn.execute("UPDATE session_entries SET play_position = 0", []).expect("corrupted");
+        assert!(matches!(store.load_session(), Err(StoreError::CorruptSession(_))));
+        let rows: i64 = store.conn.query_row("SELECT COUNT(*) FROM session_entries", [], |r| r.get(0)).expect("count");
+        assert_eq!(rows, 3);
+        store.conn.execute("UPDATE session SET shuffle = 'sideways'", []).expect("corrupted");
+        assert!(matches!(store.load_session(), Err(StoreError::CorruptSession("unknown shuffle mode"))));
+        store.clear_session().expect("cleared");
+        assert_eq!(store.load_session().expect("loads"), None);
+    }
+
+    #[test]
+    fn newer_schema_is_refused_and_left_alone() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        store.record_play(&play("t", "a", 1)).expect("recorded");
+        store.conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1).expect("bumped");
+        drop(store);
+        match UserStore::open(&path) {
+            Err(StoreError::NewerSchema { found, supported, .. }) => {
+                assert_eq!((found, supported), (SCHEMA_VERSION + 1, SCHEMA_VERSION));
+            }
+            other => panic!("expected NewerSchema, got {other:?}"),
+        }
+        let raw = Connection::open(&path).expect("raw open");
+        let plays: i64 = raw.query_row("SELECT COUNT(*) FROM plays", [], |r| r.get(0)).expect("count");
+        assert_eq!(plays, 1);
+    }
+
+    #[test]
+    fn foreign_files_are_refused_and_left_alone() {
+        let (dir, _) = temp();
+        // Another program's database.
+        let other = dir.path().join("other.sqlite");
+        let raw = Connection::open(&other).expect("raw open");
+        raw.execute_batch("CREATE TABLE notes(text TEXT); INSERT INTO notes VALUES ('keep me');").expect("filled");
+        drop(raw);
+        assert!(matches!(UserStore::open(&other), Err(StoreError::ForeignDatabase { .. })));
+        let raw = Connection::open(&other).expect("raw open");
+        let text: String = raw.query_row("SELECT text FROM notes", [], |r| r.get(0)).expect("kept");
+        assert_eq!(text, "keep me");
+
+        // A database marked by another application.
+        let marked = dir.path().join("marked.sqlite");
+        let raw = Connection::open(&marked).expect("raw open");
+        raw.pragma_update(None, "application_id", 42).expect("marked");
+        drop(raw);
+        assert!(matches!(UserStore::open(&marked), Err(StoreError::ForeignDatabase { .. })));
+
+        // Not a database at all.
+        let garbage = dir.path().join("garbage.sqlite");
+        let bytes = b"this is not an SQLite database, just some text that must survive".repeat(100);
+        std::fs::write(&garbage, &bytes).expect("written");
+        let error = UserStore::open(&garbage).expect_err("refused");
+        assert!(matches!(error, StoreError::ForeignDatabase { .. }), "{error:?}");
+        assert_eq!(std::fs::read(&garbage).expect("read"), bytes);
+    }
+
+    #[test]
+    fn opens_a_version_1_database() {
+        let (_dir, path) = temp();
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        let raw = Connection::open(&path).expect("raw open");
+        raw.execute_batch(MIGRATIONS[0]).expect("schema v1");
+        raw.pragma_update(None, "application_id", APPLICATION_ID).expect("marked");
+        raw.pragma_update(None, "user_version", 1).expect("versioned");
+        raw.execute("INSERT INTO lyric_offsets VALUES ('t', 250)", []).expect("row");
+        drop(raw);
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.lyric_offset("t").expect("offset"), 250);
+        // Upgraded: the settings of version 2 work.
+        store.set_setting("volume", "40").expect("stored");
+        assert_eq!(store.setting("volume").expect("read").as_deref(), Some("40"));
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.setting("muted").expect("read"), None);
+        store.set_setting("muted", "true").expect("stored");
+        store.set_setting("muted", "false").expect("replaced");
+        drop(store);
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.setting("muted").expect("read").as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn opening_a_current_store_does_not_wait_for_another_writer() {
+        let (_dir, path) = temp();
+        drop(UserStore::open(&path).expect("opens"));
+        let writer = Connection::open(&path).expect("another connection");
+        writer.execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets VALUES ('x', 1);").expect("holds the lock");
+        let started = std::time::Instant::now();
+        let store = UserStore::open(&path).expect("opens while the other one writes");
+        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+        assert_eq!(store.lyric_offset("x").expect("reads"), 0, "the other write is not committed");
+        let busy = UserStore::open_with_patience(&path, Duration::from_millis(50)).map(|store| {
+            store.conn.busy_timeout(Duration::from_millis(50)).expect("timeout");
+            store.set_lyric_offset("y", 5)
+        });
+        assert!(busy.expect("opens").expect_err("the writer holds the lock").is_busy());
+        writer.execute_batch("COMMIT").expect("released");
+        store.set_lyric_offset("y", 5).expect("written once the lock is free");
+    }
+
+    #[test]
+    fn processes_creating_the_store_at_once_all_succeed() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for round in 0..60 {
+            let path = dir.path().join(format!("user-data-{round}.sqlite"));
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+            let openers: Vec<_> = (0..3)
+                .map(|_| {
+                    let (path, barrier) = (path.clone(), barrier.clone());
+                    std::thread::spawn(move || {
+                        barrier.wait();
+                        UserStore::open(&path).map(|_| ()).map_err(|error| error.to_string())
+                    })
+                })
+                .collect();
+            for opener in openers {
+                opener.join().expect("joined").expect("every opener succeeds");
+            }
+        }
+    }
+}

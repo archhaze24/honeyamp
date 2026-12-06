@@ -284,9 +284,12 @@ impl Engine {
     /// The track that is playing is not touched, also when the next one was already buffered,
     /// and the stream comes out exactly as if the new list had followed it from the start. A
     /// following track that has begun to sound, or is about to within a quarter of a second,
-    /// counts as current: it stays, and when the new list starts with its id, that entry is
-    /// left out, so that the track does not play twice. Tracks already buffered that the new
-    /// list starts with (same id, file and gain) are kept as they are.
+    /// counts as current: it stays. A track that stays is never played twice: wherever the new
+    /// list names its id, that entry is left out. Tracks already buffered that the new list
+    /// starts with (same id, file and gain) are kept as they are.
+    ///
+    /// Right after [`play`](Self::play), before its first track is decoded, that track is the
+    /// current one and stays, as it does while there is no output.
     pub fn set_upcoming(&self, tracks: Vec<Track>) {
         self.send(Command::SetUpcoming(tracks));
     }

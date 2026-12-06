@@ -1146,17 +1146,13 @@ impl Core {
 
     fn set_upcoming(&mut self, tracks: Vec<Track>) {
         let mut tracks: VecDeque<Track> = tracks.into();
-        let Some(stream) = self.stream.as_ref() else {
-            // Without a stream the current track waits at the head of the queue: keep it there.
-            let current = if self.upcoming.front().is_some_and(|queued| queued.resumed) {
-                self.upcoming.pop_front()
-            } else {
-                None
-            };
-            if let Some(current) = &current
-                && tracks.front().is_some_and(|track| track.id == current.track.id)
-            {
-                tracks.pop_front();
+        let Some(stream) = self.stream.as_ref().filter(|_| !self.flights.is_empty()) else {
+            // Nothing is in the stream yet (a track was just asked for and is not decoded, or
+            // there is no stream at all): the current track waits at the head of the queue.
+            // Keep it there, whether it is picked up again or has not started yet.
+            let current = self.upcoming.pop_front();
+            if let Some(current) = &current {
+                tracks.retain(|track| track.id != current.track.id);
             }
             self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
             if let Some(current) = current {
@@ -1167,15 +1163,15 @@ impl Core {
         };
         // Later tracks with audio in the stream that are already sounding, or will be before
         // the output could act on a cut, count as current: they stay, and the new list follows
-        // them. A new list that names them first does not play them twice.
+        // them. A track that stays is never played twice: the new list loses every entry with
+        // its id.
         let horizon = stream.link.cursor() + u64::from(stream.info.sample_rate) / 4;
         let mut keep = 1;
         while keep < self.flights.len() && self.flights[keep - 1].end.is_some_and(|end| end <= horizon) {
-            if tracks.front().is_some_and(|track| track.id == self.flights[keep].track.id) {
-                tracks.pop_front();
-            }
             keep += 1;
         }
+        let staying: Vec<TrackId> = self.flights.iter().take(keep).map(|flight| flight.track.id).collect();
+        tracks.retain(|track| !staying.contains(&track.id));
         // Tracks in the stream that the new list begins with stay where they are.
         while keep < self.flights.len() && tracks.front() == Some(&self.flights[keep].track) {
             tracks.pop_front();

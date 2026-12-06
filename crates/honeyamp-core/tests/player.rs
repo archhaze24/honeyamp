@@ -1,0 +1,261 @@
+//! The player end to end over a generated library: playback, the queue, gain, play
+//! counting, the session, rescans and search.
+
+mod common;
+
+use std::fs;
+use std::time::Duration;
+
+use common::{Fixture, Harness, LYRIC, LYRIC_MS};
+use honeyamp_core::command::{Change, Command};
+use honeyamp_core::gain::GainMode;
+use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target};
+use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
+use honeyamp_core::store::UserStore;
+
+#[test]
+fn plays_an_album_and_counts_every_track() {
+    require_encoders!();
+    let fixture = Fixture::new(400);
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait_ready();
+    // Album A lies in both roots; it is shown once, from the root listed first.
+    let view = h.view.clone().expect("a view");
+    let library = view.catalog.library();
+    assert_eq!(library.albums.len(), 4, "the library has both copies");
+    let titles: Vec<&str> = view.albums().filter_map(|id| library.album(id)).map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Amber Fields", "Blue Harbor", "Copper Lake"]);
+    let amber = h.album("Amber Fields");
+    h.player.send(Request::Play(Target::Album(amber)));
+    let chosen = view.catalog.album(amber).and_then(|id| library.album_dir(id)).expect("album A");
+    assert!(chosen.starts_with(&fixture.flac_root), "{chosen:?}");
+    h.wait("the album to play out", |h| h.plays_counted() == 3 && h.state.playback == Playback::Stopped);
+    assert!(h.state.now_playing.is_none(), "the queue has run out");
+    assert!(h.events.iter().all(|e| !matches!(e, PlayerEvent::TrackFailed { .. })), "{:?}", h.events);
+    h.player.shutdown();
+
+    let store = UserStore::open(&fixture.user_store).expect("the store");
+    assert_eq!(store.album_play_count(&amber.to_string()).expect("count"), 3);
+    assert_eq!(store.track_play_counts().expect("counts").len(), 3);
+}
+
+#[test]
+fn the_queue_continues_with_the_next_album_of_the_view() {
+    require_encoders!();
+    let fixture = Fixture::new(300);
+    let mut config = fixture.config();
+    config.playback.queue_end = QueueEndPolicy::NextAlbum;
+    let mut h = Harness::start(fixture.options(config));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    // After Blue Harbor comes Copper Lake, then round to Amber Fields.
+    h.wait("Copper Lake", |h| h.queue_titles().iter().any(|t| t == "Charlie 2"));
+    h.wait("Amber Fields", |h| h.queue_titles().iter().any(|t| t == "Alpha 1"));
+    let titles = h.queue_titles();
+    assert_eq!(titles[..6], ["Bravo 1", "Bravo 2", "Charlie 1", "Charlie 2", "Alpha 1", "Alpha 2"]);
+    h.player.command(Command::Stop).expect("a player command");
+    h.player.command(Command::QueueClear).expect("a player command");
+    h.wait("an empty queue", |h| h.state.queue.track_count == 0 && h.state.playback == Playback::Stopped);
+}
+
+#[test]
+fn transport_queueing_and_gain() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut config = fixture.config();
+    config.playback.previous_restarts_after = Duration::from_millis(1_500);
+    let mut h = Harness::start(fixture.paced_options(config));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Album);
+    assert!((gain.db - -6.0).abs() < 0.01, "{gain:?}");
+
+    // Play next and add to the end.
+    h.player.send(Request::Enqueue(Target::Track(h.track("Bravo 1")), Placement::Next));
+    h.player.send(Request::Enqueue(Target::Album(h.album("Copper Lake")), Placement::End));
+    h.wait("the queue to change", |h| h.state.queue.track_count == 6);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Bravo 1", "Alpha 2", "Alpha 3", "Charlie 1", "Charlie 2"]);
+
+    h.player.command(Command::Next).expect("a player command");
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1"));
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Track, "a track queued alone plays with its track gain");
+    // -768 / 256 = -3 dB plus the 5 dB R128 offset is +2 dB, capped at 0 dB without a peak.
+    assert_eq!(gain.db, 0.0, "{gain:?}");
+    assert!(!gain.missing_tags);
+
+    // Previous in the first seconds goes back; later it restarts the track.
+    h.player.command(Command::Previous).expect("a player command");
+    h.wait("back to Alpha 1", |h| h.now() == Some("Alpha 1"));
+    let alpha = h.entry("Alpha 1");
+    h.wait("2 s into Alpha 1", |h| h.position.is_some_and(|(e, p)| e == alpha && p > Duration::from_secs(2)));
+    h.player.command(Command::Previous).expect("a player command");
+    h.wait("Alpha 1 again from the start", |h| {
+        h.position.is_some_and(|(e, p)| e == alpha && p < Duration::from_millis(800))
+    });
+    assert_eq!(h.now(), Some("Alpha 1"));
+
+    // Removing a track of Amber Fields makes it incomplete: track gain from then on.
+    h.player.send(Request::Remove(vec![h.entry("Alpha 3")]));
+    h.wait("Alpha 3 removed", |h| h.state.queue.track_count == 5);
+    assert_eq!(h.state.gain.expect("gain").mode, GainMode::Track);
+
+    // Shuffling tracks means track gain too; jumping plays the entry.
+    h.player.command(Command::Shuffle(Some(Shuffle::Tracks))).expect("a player command");
+    h.player.send(Request::JumpTo(h.entry("Charlie 1")));
+    h.wait("Charlie 1", |h| h.now() == Some("Charlie 1") && h.state.shuffle == Shuffle::Tracks);
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Track);
+    assert!(gain.missing_tags, "Copper Lake has no gain tags");
+
+    h.player.command(Command::Pause).expect("a player command");
+    h.wait("paused", |h| h.state.playback == Playback::Paused);
+    h.player.command(Command::Volume(Change::By(-30))).expect("a player command");
+    h.player.command(Command::ToggleMute).expect("a player command");
+    h.wait("volume and mute", |h| h.state.volume == 70 && h.state.muted);
+    assert!(h.player.command(Command::TogglePanel(honeyamp_core::command::Panel::Left)).is_err());
+}
+
+#[test]
+fn seeking_over_a_track_does_not_count_it() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    h.wait("Charlie 2", |h| h.now() == Some("Charlie 2") && h.position.is_some());
+    // Half of 3 s counts; jumping to 2.5 s leaves only 0.5 s to hear.
+    h.player.command(Command::Seek(Change::To(2_500))).expect("a player command");
+    h.wait("the end of the queue", |h| h.state.playback == Playback::Stopped);
+    h.settle(Duration::from_millis(200));
+    assert_eq!(h.plays_counted(), 0, "{:?}", h.events);
+
+    // Played through, the same track counts.
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    h.wait("a play", |h| h.plays_counted() == 1);
+}
+
+#[test]
+fn the_session_is_restored_paused_and_stale_tracks_are_dropped() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Alpha 2"))));
+    h.wait("Alpha 2", |h| h.now() == Some("Alpha 2"));
+    h.player.command(Command::Seek(Change::To(1_200))).expect("a player command");
+    let alpha = h.entry("Alpha 2");
+    h.wait("past the seek", |h| h.position.is_some_and(|(e, p)| e == alpha && p > Duration::from_millis(1_300)));
+    h.player.shutdown();
+
+    // Alpha 3 disappears from both roots while the player is not running.
+    for root in [&fixture.flac_root, &fixture.opus_root] {
+        let album = root.join("Tin Foxes/1999 - Amber Fields");
+        let file = fs::read_dir(&album)
+            .expect("album")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|path| path.file_name().is_some_and(|name| name.to_string_lossy().contains("Alpha 3")))
+            .expect("Alpha 3");
+        fs::remove_file(file).expect("removed");
+    }
+
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait("the restored session", |h| h.now() == Some("Alpha 2") && h.state.playback == Playback::Paused);
+    assert!(h.state.position >= Duration::from_millis(1_200), "{:?}", h.state.position);
+    h.wait("the stale track to go", |h| h.state.queue.track_count == 2);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 2"]);
+    assert!(
+        h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("no longer in the library")))
+    );
+    h.player.command(Command::Play).expect("a player command");
+    h.wait("playing on", |h| h.state.playback == Playback::Playing && h.position.is_some());
+}
+
+#[test]
+fn a_rescan_maps_the_queue_to_moved_files() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1"));
+    h.player.command(Command::Pause).expect("a player command");
+    let old = fixture.flac_root.join("Tin Foxes/2004 - Blue Harbor");
+    let new = fixture.flac_root.join("Tin Foxes/2004 - Blue Harbor (remaster)");
+    fs::rename(&old, &new).expect("moved");
+    let scans = |h: &Harness| h.events.iter().filter(|e| matches!(e, PlayerEvent::LibraryScanned(_))).count();
+    let before = scans(&h);
+    h.player.send(Request::Rescan);
+    h.wait("the rescan", |h| scans(h) > before);
+    assert_eq!(h.queue_titles(), ["Bravo 1", "Bravo 2"], "the entries stay, matched by their keys");
+    // Whether the engine gave up on the vanished file meanwhile depends on its buffers;
+    // either way, playing goes on from the new location.
+    if h.state.playback != Playback::Paused {
+        h.player.send(Request::JumpTo(h.entry("Bravo 1")));
+    } else {
+        h.player.command(Command::Play).expect("a player command");
+    }
+    let entry = h.entry("Bravo 1");
+    h.wait("playing from the new file", |h| {
+        h.position.is_some_and(|(e, p)| e == entry && p > Duration::from_millis(500))
+            && h.state.now_playing.as_ref().is_some_and(|now| now.path.starts_with(&new))
+    });
+}
+
+#[test]
+fn search_results_play_albums_tracks_and_lyric_lines() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.wait("an index with lyrics", |h| {
+        h.events.iter().filter(|e| matches!(e, PlayerEvent::SearchReady { .. })).count() >= 2
+    });
+
+    h.player.search("amber");
+    h.wait("album results", |h| h.search.as_ref().is_some_and(|r| r.query == "amber"));
+    let response = h.search.clone().expect("results");
+    let albums = response.sections.iter().find(|s| s.kind == SectionKind::Albums).expect("albums");
+    assert_eq!(albums.hits.len(), 1, "one copy of the album is indexed");
+    assert_eq!(albums.hits[0].title, "Amber Fields");
+    h.player.send(Request::Play(albums.hits[0].target.clone()));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
+
+    h.player.search("bravo 2");
+    h.wait("track results", |h| h.search.as_ref().is_some_and(|r| r.query == "bravo 2"));
+    let response = h.search.clone().expect("results");
+    let tracks = response.sections.iter().find(|s| s.kind == SectionKind::Tracks).expect("tracks");
+    assert_eq!(tracks.hits[0].title, "Bravo 2");
+    // Shift+Enter: queued alone at the end.
+    h.player.send(Request::Enqueue(tracks.hits[0].target.clone(), Placement::End));
+    h.wait("Bravo 2 queued", |h| h.queue_titles().last().is_some_and(|t| t == "Bravo 2"));
+    // Enter: its album from it.
+    h.player.send(Request::Play(tracks.hits[0].target.clone()));
+    h.wait("Bravo 2 playing", |h| h.now() == Some("Bravo 2") && h.state.queue.track_count == 2);
+
+    h.player.search("violet wat");
+    h.wait("lyric results", |h| h.search.as_ref().is_some_and(|r| r.query == "violet wat"));
+    let response = h.search.clone().expect("results");
+    let lines = response.sections.iter().find(|s| s.kind == SectionKind::Lyrics).expect("lyrics");
+    assert_eq!(lines.hits[0].title, LYRIC);
+    h.player.send(Request::Play(lines.hits[0].target.clone()));
+    h.wait("Bravo 1 from the line", |h| {
+        let entry = h.state.now_playing.as_ref().filter(|now| now.title == "Bravo 1").map(|now| now.entry);
+        entry.is_some() && h.position.is_some_and(|(e, p)| Some(e) == entry && p >= Duration::from_millis(LYRIC_MS))
+    });
+    h.wait("its lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.lines.len() == 2));
+    let lyrics = h.lyrics.clone().expect("lyrics");
+    assert_eq!(lyrics.line_at(Duration::from_millis(LYRIC_MS)), Some(1));
+
+    // The lyric offset moves the lines and is kept.
+    h.player.command(Command::LyricsOffset(Change::By(250))).expect("a player command");
+    h.wait("shifted lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.offset_ms == 250));
+    assert_eq!(h.lyrics.as_ref().expect("lyrics").lines[1].time, Duration::from_millis(LYRIC_MS + 250));
+    h.wait("a waveform", |h| h.waveforms > 0);
+
+    h.player.search("");
+    h.wait("no results", |h| h.search.as_ref().is_some_and(|r| r.query.is_empty() && r.sections.is_empty()));
+}
