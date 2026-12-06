@@ -962,21 +962,27 @@ impl Player for LivePlayer {
             let browse = shared.browse.clone();
             (shared.view.clone(), shared.state.clone(), shared.lyrics.clone(), shared.waveform.clone(), browse)
         };
-        // A window that opens again comes back where the last one was, before its
-        // tiles arrive: no frame shows the top of the grid first.
-        if let Some(place) = browse {
-            with_window(&self.shared, cx, |window, cx| window.restore_place(place, cx));
-        }
-        if let Some(view) = view {
-            show_view(&self.shared, view, cx);
-        }
-        if let Some(state) = state {
-            show_state(&self.shared, state, cx);
-        }
-        show_lyrics(&self.shared, lyrics, cx);
-        if let Some(waveform) = waveform {
-            show_waveform(&self.shared, waveform, cx);
-        }
+        // Filling the window asks the player again (album details for the place it
+        // comes back to), and the player is busy with this very call: fill it right
+        // after, before the window's first frame.
+        let shared = self.shared.clone();
+        cx.defer(move |cx| {
+            // A window that opens again comes back where the last one was, before its
+            // tiles arrive: no frame shows the top of the grid first.
+            if let Some(place) = browse {
+                with_window(&shared, cx, |window, cx| window.restore_place(place, cx));
+            }
+            if let Some(view) = view {
+                show_view(&shared, view, cx);
+            }
+            if let Some(state) = state {
+                show_state(&shared, state, cx);
+            }
+            show_lyrics(&shared, lyrics, cx);
+            if let Some(waveform) = waveform {
+                show_waveform(&shared, waveform, cx);
+            }
+        });
     }
 
     fn run(&mut self, command: PlayerCommand, _: &mut App) -> Result<(), PlayerError> {
