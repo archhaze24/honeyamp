@@ -1,0 +1,178 @@
+# Configuration
+
+honeyamp reads one file, `~/.config/honeyamp/config.toml` (on macOS too; `$XDG_CONFIG_HOME/honeyamp/config.toml` when
+that variable is set). It is [TOML](https://toml.io). Without the file every setting has its default, and a setting
+left out of the file keeps its default.
+
+To start, run `:open-config` (`,o`, Command+, on macOS), which writes the default file when there is none and opens
+it in the system's editor. The default file sets every value to its default and explains each one.
+
+## Applying changes
+
+honeyamp does not watch the file. After saving, run `:reload-config` (`,r`, or Reload Config in the macOS app
+menu). The new settings apply at once: the library folders (a changed list is scanned), playback, appearance, views
+and key bindings. `[hotkeys]` takes effect at the next start.
+
+A file honeyamp cannot use (a TOML syntax error, a value of the wrong type or out of range, an unknown command in a
+binding) is reported with its line and column, for example `config.toml:2:8: …`. On `reload-config` the message
+appears in the window and the settings in use stay. At start the problem is written to standard error and honeyamp
+starts with the defaults.
+
+A key honeyamp does not know (`gian` for `gain`, say) is not an error: it is ignored, and standard error says
+where it is:
+
+```text
+honeyamp: warning: /home/you/.config/honeyamp/config.toml:2:1: unknown key `playback.gian` ignored
+```
+
+`reload-config` also says in the window how many keys were ignored.
+
+`library-add` and `library-remove` change `roots` in the file themselves and keep the rest of it as you wrote it,
+comments included.
+
+## `[library]`
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays. See [The library](library.md). |
+
+## `[playback]`
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `gain` | `"auto"`, `"album"`, `"track"` or `"off"` | `"auto"` | Loudness normalisation from ReplayGain and R128 tags. `"auto"` uses the album gain while whole albums play in order and the track gain otherwise. See [Loudness](playback.md#loudness). |
+| `preamp_db` | number, -30 to 30 | `0.0` | Added to the gain of every tagged track, in dB. |
+| `r128_offset_db` | number, -30 to 30 | `5.0` | Added to Opus R128 gain tags, in dB. `5.0` for tags that follow RFC 7845 (-23 LUFS), bringing them to the ReplayGain level (-18 LUFS); `0.0` for tags written relative to -18 LUFS. |
+| `prevent_clipping` | boolean | `true` | Lower the gain where the peak in the tags says it would clip, and cap tracks without a peak tag at `max_gain_without_peak_db`. |
+| `max_gain_without_peak_db` | number, 0 to 30 | `0.0` | With `prevent_clipping`, the largest positive gain for tracks whose tags state no peak (Opus R128 tags never do). |
+| `queue_end` | `"stop"`, `"next-album"` or `"random-album"` | `"stop"` | What happens when the queue ends: stop, go on with the next album of the current view, or with a random album. |
+| `previous_restarts_after_seconds` | number, 0 to 86400 | `3.0` | "Previous" restarts the track once more than this many seconds were played, and goes to the previous track before that. |
+| `play_count_fraction` | number, above 0 up to 1 | `0.5` | A play counts once this share of the track was heard... |
+| `play_count_after_seconds` | number, above 0 up to 86400 | `240.0` | ...or this many seconds, whichever comes first. |
+
+## `[appearance]`
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `font_family` | text, not empty | `"Inter"` | The font of the interface. |
+| `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
+| `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
+| `waveform` | boolean | `true` | Show the waveform in the seek bar. |
+| `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
+| `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
+
+`waveform`, `spectrum` and `filter_order` are starting values. Once you change one with its command
+(`toggle-waveform`, `toggle-spectrum`, `filter-order`), honeyamp keeps your choice and no longer reads the file's
+value for it.
+
+## `[[links]]`
+
+Links for the playing track, built from its tags: a search on a music database or a lyrics site. Each has a
+`label` and a `url`. None by default.
+
+```toml
+[[links]]
+label = "Lyrics on Genius"
+url = "https://genius.com/search?q={artist}%20{title}"
+```
+
+| Key | Type | Effect |
+|---|---|---|
+| `label` | text | The name of the link. |
+| `url` | text | The URL. `{artist}`, `{album_artist}`, `{album}`, `{title}`, `{year}` and `{genre}` are replaced by the tag, URL-encoded; `{genre}` is the first genre. A link whose tags are missing does not apply. Write `{{` and `}}` for literal braces. |
+
+An unknown placeholder or an unclosed brace is an error. Links are checked when the file is read, but the window
+does not show them yet.
+
+## `[[views]]`
+
+The browse views, shown as tabs. The first is the main view. Defining any view replaces all of the default ones, so
+copy those you want to keep from `honeyamp default-config`.
+
+```toml
+[[views]]
+name = "By decade"
+group = "decade"
+sort = "year"
+order = "descending"
+```
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `name` | text, not empty | (required) | The name on the tab and for `:view`. Two views cannot share a name, ignoring letter case. |
+| `group` | `"none"`, `"artist"`, `"year"`, `"decade"` or `"genre"` | `"none"` | What albums are grouped by. A view that groups shows one tile per group, which opens to its albums; `"none"` shows the albums. |
+| `sort` | `"title"`, `"artist"`, `"year"`, `"date-added"` or `"last-played"` | `"title"` | How albums are sorted within a group. `"artist"` sorts by the album artist's sort name, then the year; `"year"` by year, then title; `"date-added"` by the newest file of the album; `"last-played"` puts albums never played last. |
+| `order` | `"ascending"` or `"descending"` | `"ascending"` | The direction of `sort`. |
+| `group_order` | `"ascending"` or `"descending"` | `"ascending"` | The order of the groups by their names or numbers. |
+
+`views = []` is an error: at least one view is needed. The defaults are in [Browsing](browsing.md#views).
+
+## `[keymap]`
+
+Key bindings, per context. The defaults are listed in [Keyboard](keyboard.md); `honeyamp default-config` prints them
+too, commented out.
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `leader` | one key | `","` | The key that `<leader>` stands for. |
+
+Each context has a table of its own: `[keymap.global]`, `[keymap.grid]`, `[keymap.album]`, `[keymap.queue]`,
+`[keymap.lyrics]`, `[keymap.search]`, `[keymap.command-line]`, `[keymap.filter]` and `[keymap.lyrics-fullscreen]`. In
+a table, each key is a key sequence and each value a command as typed on the `:` command line ([Commands](commands.md)).
+A binding replaces the default for the same keys in that context; `""` removes it.
+
+```toml
+[keymap]
+leader = "<Space>"
+
+[keymap.global]
+"<leader> j" = "seek +30"
+"<leader> k" = "seek -30"
+"r" = ""                 # no random album on r
+
+[keymap.grid]
+"o" = "open"
+```
+
+Key notation, as in vim:
+
+- A printable character is written as itself: `j`, `G` (Shift+G), `?`, `]`. Write `<lt>` for `<`, `<Bar>` for `|`
+  and `<Bslash>` for `\`.
+- Other keys go in angle brackets: `<Space>`, `<Enter>` (`<CR>`, `<Return>`), `<Esc>`, `<Tab>`, `<BS>`, `<Del>`,
+  `<Insert>`, `<Up>`, `<Down>`, `<Left>`, `<Right>`, `<Home>`, `<End>`, `<PageUp>`, `<PageDown>`, `<F1>` to `<F24>`.
+- Modifiers go in front, in the brackets: `<C-…>` Control, `<S-…>` Shift, `<A-…>` or `<M-…>` Alt (Option),
+  `<D-…>` Command on macOS and Super on Linux. They combine: `<C-S-f>`. With a modifier, letter case does not matter
+  (`<C-F>` is `<C-f>`).
+- A sequence is keys one after another; spaces between them are ignored: `gg` and `g g` are the same.
+  `<leader>` stands for the leader key.
+
+`<C-…>` is Control on every system. On Linux, a Control key that has no binding of its own runs the `<D-…>` binding
+of the same key, so the Command shortcuts of macOS work with Control there.
+
+The global context applies everywhere except in the text fields (the search popup, the `:` command line and the
+filter field); a binding of the focused context wins over a global one.
+
+## `[hotkeys]`
+
+Hotkeys work in every application, also while honeyamp is in the background. Each is a single key with modifiers,
+in the notation above (no sequences, no `<leader>`), bound to a command.
+
+| Key | Default |
+|---|---|
+| `"<A-Space>"` | `"toggle-search-popup"` |
+
+Bind more, or set a default to `""` to remove it. Playback has no hotkeys by default, since a key taken here is
+taken from every other application. For example:
+
+```toml
+[hotkeys]
+"<C-A-p>" = "play-pause"
+"<C-A-Right>" = "next"
+"<C-A-Left>" = "previous"
+"<C-A-Up>" = "volume +5"
+"<C-A-Down>" = "volume -5"
+```
+
+A hotkey that cannot be registered (another application holds it) is skipped with a message on standard error.
+Changes take effect at the next start. On Wayland desktops without the global shortcuts portal this table has no
+effect: see [Linux](linux.md#global-hotkeys).

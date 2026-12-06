@@ -1,0 +1,68 @@
+# Linux
+
+How honeyamp fits into a Linux desktop, on Wayland and X11. Installing is in
+[Getting started](getting-started.md#linux).
+
+The app id is `io.github.archhaze24.honeyamp`: the name of the desktop entry and the icons, the Wayland app id and
+the X11 window class. Install the desktop entry: the desktop needs it to show the icon and, on Wayland, for the global
+shortcuts portal to recognise honeyamp.
+
+## The tray icon
+
+honeyamp keeps running when you close its window, with an icon in the system tray (a StatusNotifierItem). KDE Plasma
+shows it; GNOME needs an extension for tray icons, such as AppIndicator support.
+
+- **Click** the icon for a small panel: the cover, the track, play/pause, previous and next, the waveform seek bar
+  and the track that comes next. It opens in the top-right corner of the screen. Esc, a click elsewhere
+  or another click on the icon closes it.
+- **Middle-click** plays or pauses.
+- **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Quit.
+
+Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` to bring the window back, and
+`honeyamp quit` to quit.
+
+## Media keys and MPRIS
+
+honeyamp offers MPRIS on the session bus as `org.mpris.MediaPlayer2.honeyamp`: play, pause, stop, next, previous,
+seeking, the track's title, artists, album, length and cover, and whether it plays. Desktops route the media keys
+and show their media widgets through MPRIS, and tools such as `playerctl` work with it:
+
+```sh
+playerctl --player=honeyamp play-pause
+```
+
+## Global hotkeys
+
+Alt+Space opens the [search popup](search.md) from any application. Some desktops use Alt+Space for the window menu;
+choose another key under [`[hotkeys]`](configuration.md#hotkeys) if yours does.
+
+- **X11:** the hotkeys of the config file work directly.
+- **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one; the desktop
+  may ask you to confirm the keys.
+- **Wayland without the portal** (many compositors): the `[hotkeys]` table has no effect. Bind keys to honeyamp's
+  [command line](cli.md) in the compositor or desktop settings instead. In sway, for example:
+
+```text
+bindsym Mod1+space exec honeyamp toggle-popup
+bindsym XF86AudioPlay exec honeyamp play-pause
+bindsym Ctrl+Mod1+Right exec honeyamp next
+```
+
+## Windows on Wayland and X11
+
+- The search popup and the tray panel are overlays without a frame: a layer-shell surface on Wayland compositors that
+  have layer shell, an undecorated window on GNOME and on X11.
+- honeyamp remembers the main window's size and whether it was maximised or full screen. On X11 it also remembers
+  the place; on Wayland the compositor places windows.
+
+## Control shortcuts
+
+The Command shortcuts of macOS work with Control on Linux (Control+Q quits, Control+W closes the window, Control+F
+filters, Control+1 to Control+6 switch views), except where a Control key has a binding of its own: Control+H,
+Control+J, Control+K and Control+L move between the areas of the window, and Control+D and Control+U move by half a
+page. See [Keyboard](keyboard.md).
+
+## Sound
+
+honeyamp plays to the default output device through ALSA. On systems with PipeWire or PulseAudio that is normally
+their default device.

@@ -1,0 +1,61 @@
+# Command line
+
+The `honeyamp` command starts the player and controls the running one. Only one player runs per user: when one is
+running, `honeyamp` brings its window to the front, and the commands below are sent to it.
+
+```text
+honeyamp [OPTIONS] [COMMAND]
+```
+
+| Command | What it does |
+|---|---|
+| (none), `show` | Start the player, or bring the running one's window to the front |
+| `toggle-popup` | Show or hide the search popup |
+| `play-pause` | Pause when playing, play otherwise |
+| `next` | Go to the next track |
+| `previous` | Restart the track, or go to the previous one in its first seconds |
+| `volume-up [STEP]` | Turn the volume up by STEP percent, 5 by default (1 to 100) |
+| `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
+| `cmd <COMMAND>…` | Run any command of the `:` command line, with its arguments |
+| `commands` | List every command `cmd` accepts |
+| `default-config` | Print a config file with every setting at its default, explained |
+| `quit` | Quit the running player |
+| `help` | Print help; `honeyamp help <command>` for one command |
+
+| Option | What it does |
+|---|---|
+| `--demo` | Show made-up albums with simulated playback instead of your library, to try the interface |
+| `--null-audio` | Play into nothing, at the pace of a sound card, for machines without one |
+| `--no-autohide` | Keep the search popup open when it loses the keyboard focus |
+| `-h`, `--help` | Print help (`--help` prints more than `-h`) |
+| `-V`, `--version` | Print the version |
+
+`--demo`, `--null-audio` and `--no-autohide` only matter when the command starts the player.
+
+## Running commands
+
+`cmd` takes a command exactly as typed on the `:` command line; the words after it are joined with spaces, so quotes
+are not needed:
+
+```sh
+honeyamp cmd seek +30
+honeyamp cmd view Recently added
+honeyamp cmd shuffle albums
+honeyamp cmd search slowdive
+honeyamp cmd help seek
+```
+
+The command is checked before it is sent: a typo gets its message without a running player. Every command is listed
+in [Commands](commands.md). Commands that act on the window (moving the cursor, opening panels) fail while the window
+is closed. `cmd search` opens the search popup; `cmd help` prints the list of commands.
+
+When honeyamp is not running, every command but `show` fails with "honeyamp is not running" (exit code 1); `quit`
+says so and succeeds. A command the player cannot carry out prints its reason and exits with 1. Invalid arguments
+exit with 2.
+
+## Binding keys in the desktop
+
+Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
+commands in the desktop's own keyboard settings: `honeyamp toggle-popup`, `honeyamp play-pause`, `honeyamp next`,
+`honeyamp previous`, `honeyamp volume-up`, `honeyamp volume-down`, or any `honeyamp cmd …`. See
+[Linux](linux.md#global-hotkeys).

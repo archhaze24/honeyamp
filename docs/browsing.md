@@ -1,0 +1,113 @@
+# Browsing
+
+The main window has the grid of covers in the middle, a panel on each side and the player bar at the bottom. The left
+panel shows the playing track: its cover, its artists and album as links, and its lyrics. The right panel is the
+queue. `,h` and `,l` hide and show the panels: `,` is the leader key, which starts the keys for switching parts of
+the window on and off.
+
+## Views
+
+The tabs at the top are the browse views. By default:
+
+| View | Shows | Order |
+|---|---|---|
+| Albums | every album | by title |
+| Artists | one tile per artist | artists by name; their albums by year |
+| Years | one tile per year | newest year first; albums by artist |
+| Genres | one tile per genre | genres by name; albums by artist |
+| Recently added | every album | newest first, by the newest file of the album |
+| Recently played | every album | last played first; albums never played at the end |
+
+An album credited to two artists is in both artists' tiles, and an album with two genres is in both genres. Albums
+without a year or genre come after the others.
+
+Switch views with `gt` and `gT` (next and previous), Command+1 to Command+6 (Control on Linux), a letter after `g`
+(`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh` Recently played), or `:view` with a
+name or number. The views can be changed or replaced in the [config file](configuration.md#views); `g` and a letter
+then reach the view at that place.
+
+honeyamp remembers the view and where you were in it for the next start.
+
+## The grid and open albums
+
+Move with `h` `j` `k` `l` or the arrows, `gg` and `G` for the first and last tile, Control+D and Control+U for half a
+page. A count repeats a move: `5j`. In views sorted by a name (albums by title or artist, artists, genres) a strip of
+letters beside the grid jumps to a letter when clicked.
+
+Enter opens the selected album in place: a panel under its row with the cover, the track list, and a line under the
+title with the artist, the year, the genres, the number of tracks and the length. Genres that do not fit fold into a
+`+N` chip. The cursor steps down from the tile into the panel: onto the links under the title, then the tracks. In
+the panel:
+
+- Enter on a track plays the album from that track;
+- Shift+Enter plays the whole album;
+- `i` plays the album, or the track under the cursor, next; `a` adds it to the end of the queue.
+
+A group tile (an artist, a year, a genre) shows a few of its covers. Enter opens it into a row of its albums; Enter
+on one of them opens it below. Shift+Enter on a group tile plays all of its albums: an artist's oldest first, a
+year's or a genre's by release date.
+
+Esc closes what is open, one step at a time. Shift+Enter on a closed album tile plays it without opening it.
+
+## Links
+
+The artist, year and genres under an album's title, and the artists and album of the playing track in the left panel,
+are links. Following one (click, or Enter with the cursor on it) switches to the view of that kind with that group
+open, in the first view that groups that way (a year without a Years view opens its decade, when a view groups by
+decade). An artist who has no albums of their own, such as a guest on a track, opens the filter for
+`artist:Name` instead. `gb` or Esc goes back to where you were.
+
+To get to the playing album from anywhere: `gp` (or Command+L on macOS) selects it in the current view; `gA`, `gR`,
+`gY` and `gN` show it in the first view without groups (Albums), in its artist's tile, its year's and its genre's.
+
+## The live filter
+
+`/` (also `gs`, or Command+F on macOS) opens the filter field in the title bar. As you type, the view keeps only what
+matches, each tile whole. An album matches when its title, artist, year or a genre, a track title, a track's own
+artist or a line of its lyrics matches; a group matches by its name or by any of its albums. Matching follows the
+rules of [search](search.md#what-matches): letter case, diacritics and punctuation do not matter, typos are corrected,
+a query typed in the wrong keyboard layout or in Latin letters for a Cyrillic name still finds it, and `year:`,
+`genre:`, `artist:` and `album:` narrow the results. The field shows how many tiles match.
+
+The best matches come first. `:filter-order view` keeps the order of the view instead; `:filter-order` switches back,
+and the choice is kept. An open album shows why it matched: small chips under the title (`artist`, `year 1993`,
+`genre Shoegaze`) and a mark on each matching track.
+
+In the field:
+
+| Key | What it does |
+|---|---|
+| Enter | Keep the filter and go to the grid, at the first match. Nothing opens. |
+| Esc | Remove the filter. |
+| Down, Up (Control+N, Control+P) | Select the next or previous match. |
+| Command+Enter (Control+Enter on Linux) | On a track whose lyrics matched, play it from the matching line. |
+
+In the grid, `n` and `N` go to the next and previous match, round at the ends. Esc in the grid closes what is open
+first, then removes the filter; `:filter-clear` removes it at once.
+
+## Moving between areas
+
+The keyboard is in one area at a time: the grid, the queue or the left panel. Moving never leaves an area by itself,
+except at the edges: `l` at the right edge of the grid goes into the queue, `h` at the left edge into the left panel.
+
+| Key | Goes to |
+|---|---|
+| Control+H, Control+L | The left panel, the right panel (Control on every system) |
+| Control+J, Control+K, `gw` | The grid |
+| Tab, Shift+Tab | The next or previous area |
+| Esc | Back to the grid, from a panel |
+| `gq` | The queue, at the playing track |
+| `gl` | The lyrics, at the line sung now |
+| `zz` | Scroll back to the cursor |
+
+When the window is too narrow for a side panel next to the grid, the panel takes the grid's place; Esc or its toggle
+brings the grid back.
+
+## The queue
+
+The queue panel lists the albums that will play, each with its tracks. An album queued whole is folded into one row
+(its cover, title, artist, number of tracks and length), except the album that is playing, which always shows its
+tracks. Enter or a click unfolds it. An album queued in part always shows its tracks.
+
+Enter on a track plays it. `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
+[Playback](playback.md#playing-and-the-queue).

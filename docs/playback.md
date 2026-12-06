@@ -1,0 +1,101 @@
+# Playback
+
+## Playing and the queue
+
+Playing an album (Shift+Enter, or Enter on one of its tracks) replaces the queue with that album. To keep the queue,
+use `i` to play the selection next or `a` to add it to the end; a track queued this way is queued alone. `r` adds a
+random album to the end.
+
+| Key | What it does |
+|---|---|
+| Space | Play or pause |
+| `]`, `[` | Next track; previous track |
+| `}`, `{` | First track of the next album in the queue; the start of this album, or the previous album near its start |
+| Shift+Right, Shift+Left | Seek 10 seconds ahead or back |
+| `+` or `=`, `-` | Volume up or down by 5 (over the lyrics they shift the lyrics instead) |
+| `m` | Mute or unmute |
+| `s` | Shuffle: off, tracks, albums, in turn |
+| `,x` | Stop |
+
+"Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that
+(`previous_restarts_after_seconds` in the [config](configuration.md#playback)).
+
+Shuffle by **tracks** plays the tracks of the queue in random order. Shuffle by **albums** plays the albums in random
+order, each album's tracks in order. Tracks already played keep their places.
+
+There is no repeat mode. When the queue ends, honeyamp stops, unless `queue_end` in the config says to go on with the
+next album of the current view or with a random album. The album to go on with is queued as the last track starts,
+so the change is gapless too; a queue that goes on like this keeps only its 500 most recently played tracks.
+
+A file that cannot be played is skipped. The queue, the position in it, the volume and mute are kept when honeyamp
+quits; at the next start the queue is back, paused. Tracks that are no longer in the library are dropped from it,
+except when most of them are missing (a drive that is not mounted): then the queue waits until they are back.
+
+Keys that change something the window does not plainly show (shuffle, volume, mute, zoom, the lyric offset, a
+random album) say what they did in a short message at the bottom of the window.
+
+## Gapless playback
+
+Tracks play back to back with nothing added or taken away between them: the next file is opened before the current
+one ends, and the last sample of one track is followed by the first of the next. Encoder delay and padding (the LAME
+header of MP3 files, the Opus pre-skip) are removed, so albums meant to play without a gap do. Changing the queue
+while a track plays keeps this.
+
+honeyamp plays to the system's default output device. When the device runs at another sample rate than the files,
+the sound is resampled; one resampler runs across consecutive tracks of the same rate, so a track change leaves no
+trace there either. Mono files play on both channels; files with more channels are mixed down to stereo. FLAC files
+with more than 24 bits and Opus files with more than two channels are not supported.
+
+## Loudness
+
+honeyamp evens out loudness with the ReplayGain and Opus R128 tags of your files. It never analyses or changes the
+files: tag them with a tool such as rsgain or foobar2000.
+
+With the default `gain = "auto"` it uses the **album gain** while whole albums play in order, so the quiet and loud
+tracks of an album stay as they were mastered, and the **track gain** when tracks are shuffled or when an album is not
+complete in the queue (a track queued on its own, say). `"album"` and `"track"` force one of them; each falls back to
+the other when a file has only that one. `"off"` plays the files as they are.
+
+A file without any gain tag plays at its own level and shows a small mark beside its title in the player bar.
+
+**Opus R128 tags.** RFC 7845 defines `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` relative to -23 LUFS, while ReplayGain
+aims at -18 LUFS. honeyamp adds `r128_offset_db = 5.0` to R128 tags by default, so that Opus and FLAC files of the
+same album play equally loud. Some taggers write R128 values relative to -18 LUFS instead (rsgain in its Opus mode
+`r`, for example); the tags do not say which, so for such a library set `r128_offset_db = 0.0`. When a file has both
+kinds of tags, the R128 tags win. The output gain in the Opus header is always applied: it is part of the stream.
+
+**Clipping.** With `prevent_clipping` on (the default), a gain is lowered where the peak in the tags says it would
+clip. A track whose tags state no peak (Opus R128 tags never do, unless ReplayGain peak tags are present too) is not
+raised above `max_gain_without_peak_db`, 0 dB by default: quiet tracks are then not made louder, only loud ones
+quieter. `preamp_db` is added to every tagged track.
+
+## Play counts
+
+A track counts as played once half of it, or four minutes, was heard (`play_count_fraction`,
+`play_count_after_seconds`). Only the time actually heard counts: skipping over a part with a seek does not, and
+neither does pausing. Play counts order the Recently played view and lift what you play often in
+[search](search.md#order).
+
+## The seek bar and the spectrum
+
+The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you
+can see the quiet intro and the loud chorus. Click or drag on it to seek. The waveform is computed in the background
+when a track starts and kept in the cache. `,w` switches it off and on; without it the bar is a plain row of dots.
+
+The small spectrum in the player bar follows the music; `,v` switches it off and on. `I` shows the format of the
+playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
+
+## Lyrics
+
+When the playing track has a `.lrc` file (see [The library](library.md#lyrics)), the left panel shows its lyrics: the
+line sung now stands out and the lines glide as the song goes on. Click a line, or move to it and press Enter, to
+play from it. `gl` takes the keyboard to the lyrics at the current line.
+
+Lyrics early or late? In the lyrics, `+` shows them 0.1 seconds later, `-` earlier, and Backspace resets.
+`:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
+applied as well.
+
+`f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
+what plays next on the right when there is room, and a slim transport row with the waveform. `v` there switches the
+glow behind the lyrics (a soft light in the cover's colour that follows the loudness) off and on. `+`, `-` and
+Backspace shift the lyrics there too. Esc or `f` goes back.

@@ -1,46 +1,80 @@
-# honeyamp
+<p align="center">
+  <img src="packaging/linux/icons/hicolor/256x256/apps/io.github.archhaze24.honeyamp.png" width="128" height="128" alt="honeyamp icon">
+</p>
 
-A desktop music player for people who listen to albums. Written in Rust, for macOS and Linux.
+<h1 align="center">honeyamp</h1>
 
-honeyamp is in early development: it plays and searches a library, but expect rough edges.
+<p align="center">Probably the most opinionated music player ever created. For people who listen to albums.</p>
 
-- The album is the unit: a grid of covers, a queue of albums, no playlists and no ratings.
-- FLAC, Opus and MP3 with gapless playback and ReplayGain.
-- Cover files (`cover.jpg`) and synced lyrics (`.lrc`) next to the music.
-- Instant search over albums, artists, tracks and lyrics, also from a global hotkey.
-- Full keyboard control with vim-style keys.
-- The music library is never modified.
+<p align="center">
+  <a href="https://github.com/archhaze24/honeyamp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/archhaze24/honeyamp/ci.yml?branch=main&style=flat&label=CI" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Rust-edition%202024-orange?style=flat&logo=rust" alt="Rust edition 2024">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey?style=flat" alt="Platforms: macOS, Linux">
+  <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow?style=flat" alt="Status: work in progress">
+</p>
 
-## Build and run
+<!-- A screenshot or a short demo GIF goes here. -->
 
-You need [Rust](https://rustup.rs) and CMake. On a Mac: `brew install cmake`. On Debian or Ubuntu:
+honeyamp leaves out most of what music players usually have (playlists, ratings, a tag editor, an equalizer,
+crossfade) to get the rest right:
 
-```sh
-sudo apt install cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev
-```
+- **Albums first.** A dense grid of covers that open in place, a queue of albums, views by artist, year and genre.
+- **Keyboard first.** Vim-style keys everywhere: `hjkl`, `gg`/`G`, counts (`5j`), `,` as a prefix for less frequent keys, a `:` command line, a sheet of
+  every key on `?`. The mouse works too.
+- **Instant.** The library opens from its cache at once and keeps itself up to date as files change. Search answers
+  on every keystroke.
+- **Search that forgives.** Typos, diacritics, the wrong keyboard layout and Latin letters for Cyrillic names, over
+  albums, artists, tracks and lyrics, with `year:` and `genre:` filters. From any application with Option+Space.
+- **Sound done properly.** Gapless playback, album or track gain from ReplayGain and Opus R128 tags, FLAC, Opus and
+  MP3.
+- **Synced lyrics** from `.lrc` files, in a side panel or over the whole window.
+- **A window that takes its colours from the cover** of the playing album, with a waveform seek bar.
+- **At home on the desktop.** Menu bar panel, media keys and Now Playing on macOS; tray icon, MPRIS media controls,
+  Wayland and X11 on Linux.
+- **Your music is read, never written.** No tags, ratings or files are added to your folders.
 
-Then:
+## Status
+
+Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
+macOS comes first, Linux second. Windows is not supported.
+
+## Install
+
+honeyamp is built from source with [Rust](https://rustup.rs) and CMake.
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
 cd honeyamp
-cargo run --release -p honeyamp
+sh packaging/macos/bundle.sh          # macOS: builds target/release/honeyamp.app
+cargo build --release -p honeyamp     # Linux: builds target/release/honeyamp
 ```
 
-On a Mac with only the Command Line Tools instead of full Xcode, run `cargo run --release -p honeyamp --features
-runtime-shaders` instead. To get a real `honeyamp.app` with its icon, run `sh packaging/macos/bundle.sh` (it adds
-that feature itself); see [packaging](packaging/README.md).
+Linux needs a few development packages first. [Getting started](docs/getting-started.md) has the full steps for
+both systems.
 
-The first start shows an empty window. In the window, type `:` to open its command line, then `library-add ~/Music` (with the path
-to your music folder) and Enter. Your albums appear in a grid: move with the arrow keys or `h` `j` `k` `l`, press
-Enter to open an album, Shift+Enter to play it, Enter on a track to play from it, or click. Space pauses, `]` and
-`[` skip. `/` filters the current view as you type: only the albums (or artists, years, genres) whose title,
-artist, tracks or lyrics match stay. Option+Space (Alt+Space on Linux) opens the search from any application. `?`
-lists all keys.
+## First steps
 
-The built program is `target/release/honeyamp`: `honeyamp --help` lists the commands for the terminal, and
-`honeyamp default-config` prints a config file with every setting explained.
+1. Start honeyamp. The window is empty.
+2. Type `:library-add ~/Music` (your music folder) and Enter. Your albums appear when the scan is done.
+3. Move with the arrow keys or `h` `j` `k` `l`, Enter opens an album, Shift+Enter plays it, Space pauses.
+4. `/` filters the view as you type. Option+Space (Alt+Space on Linux) searches from anywhere.
+5. `?` shows every key.
+
+honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)
+(a free tagger that fills in tags from the MusicBrainz music database). Untagged files still show up, named after
+their folders and files. Only `.flac`, `.opus` and `.mp3` files are read: `.m4a`, `.wav` or `.ogg` files are skipped.
+See [The library](docs/library.md).
+
+## Documentation
+
+- [Getting started](docs/getting-started.md)
+- [The library](docs/library.md)
+- [Browsing](docs/browsing.md) and [Search](docs/search.md)
+- [Playback](docs/playback.md)
+- [Keyboard](docs/keyboard.md) and [Commands](docs/commands.md)
+- [Configuration](docs/configuration.md)
+- [macOS](docs/macos.md), [Linux](docs/linux.md), [Command line](docs/cli.md)
 
 ## Thanks
 

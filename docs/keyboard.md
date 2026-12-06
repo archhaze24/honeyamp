@@ -1,0 +1,200 @@
+# Keyboard
+
+Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` lays a sheet of every key over the
+window, made from the bindings in use; Esc or `?` closes it. After the first key of a sequence such as `g` or `,`,
+a panel at the bottom lists the keys that may follow, once you pause for a moment.
+
+Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
+Shift+Enter, `<A-1>` Option+1 (Alt+1 on Linux), `<D-q>` Command+Q, `gg` is `g` twice, and `<leader>` is the leader
+key, `,` by default. A capital letter means Shift: `G` is Shift+G. The Command column shows the command each key
+runs, for [rebinding](#changing-the-keys).
+
+**On Linux** the `<D-…>` keys work with Control (Control+Q quits), except where Control and the same key have a
+binding of their own: Control+H, J, K, L, D and U keep their meaning below, and in the search popup Control+Enter
+plays next. Those `<D-…>` keys are reached with Super.
+
+## Counts and sequences
+
+- A number before a key repeats it: `5j` moves five down, `3]` skips three tracks, `10<S-Right>` seeks 100 seconds.
+  Only commands that move or change something by a step take a count; see [Commands](commands.md#counts).
+- A key that is bound on its own and also starts a longer sequence runs after a second, or as soon as the next key
+  does not continue a sequence.
+- Esc cancels a sequence or count being typed.
+- On a keyboard layout without Latin letters (Russian, say) the letter keys still work: a key that means nothing as
+  typed is read as the Latin letter on the same key.
+
+## Everywhere
+
+These work in the grid, the panels and the full-screen lyrics, but not while typing in the filter field, the `:`
+command line or the search popup.
+
+### Playback
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Space>` | `play-pause` | Play or pause |
+| `]`, `<D-Right>` | `next` | Next track |
+| `[`, `<D-Left>` | `previous` | Restart the track, or the previous track in its first seconds |
+| `}`, `<D-S-Right>` | `next-album` | Next album in the queue |
+| `{`, `<D-S-Left>` | `previous-album` | Restart the album, or the previous album |
+| `<S-Right>`, `<S-Left>` | `seek +10`, `seek -10` | Seek 10 seconds ahead or back |
+| `+`, `=`, `<D-Up>` | `volume +5` | Volume up |
+| `-`, `<D-Down>` | `volume -5` | Volume down |
+| `m` | `mute` | Mute or unmute |
+| `s` | `shuffle` | Shuffle: off, tracks, albums, in turn |
+| `r` | `queue-random-album` | Add a random album to the queue |
+| `<leader>x` | `stop` | Stop |
+| `<leader>c` | `queue-clear` | Empty the queue |
+
+### Moving
+
+| Key | Command | What it does |
+|---|---|---|
+| `h` `j` `k` `l`, arrows | `move` | Move the cursor |
+| `gg`, `<Home>` | `top` | First item |
+| `G`, `<End>` | `bottom` | Last item |
+| `<C-d>`, `<C-u>` | `half-page` | Half a page down, up |
+| `<PageDown>`, `<PageUp>` | `page` | A page down, up |
+| `zz` | `reveal-cursor` | Scroll back to the cursor |
+| `<Enter>` | `activate` | Open or play what the cursor is on |
+| `<Esc>` | `close` | Close what is open, one step at a time; in a panel, back to the grid |
+| `<Tab>`, `<S-Tab>` | `focus-next`, `focus-previous` | Next or previous area: grid, queue, left panel |
+| `<C-h>`, `<C-l>` | `focus left`, `focus right` | The left panel, the queue |
+| `<C-j>`, `<C-k>`, `gw` | `focus grid` | The grid |
+
+### Going places (`g`)
+
+| Key | Command | What it does |
+|---|---|---|
+| `gt`, `gT` | `next-view`, `previous-view` | Next or previous view |
+| `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
+| `<D-1>` to `<D-6>` | `view 1` to `view 6` | The view at that place |
+| `gp`, `<D-l>` | `goto-playing` | Select the playing album in the view |
+| `gA` `gR` `gY` `gN` | `goto-playing album` … `genre` | The playing album in the Albums view, its artist, year, genre |
+| `gq` | `goto-queue-current` | The queue, at the playing track |
+| `gl` | `goto-lyrics-current` | The lyrics, at the line sung now |
+| `gb` | `back` | Back after following a link |
+| `gs`, `/`, `<D-f>` | `filter` | The [live filter](browsing.md#the-live-filter) |
+| `gf`, `f` | `toggle-lyrics-fullscreen` | Full-screen lyrics |
+
+### The window
+
+| Key | Command | What it does |
+|---|---|---|
+| `:` | `command-line` | The [command line](commands.md) |
+| `?` | `help` | The sheet of keys |
+| `n`, `N` | `search-next`, `search-previous` | Next or previous match of the filter |
+| `I` | `toggle-format-info` | Format of the playing track in the player bar |
+| `<leader>h`, `<leader>l` | `toggle-panel left`, `right` | Hide or show the left panel, the queue |
+| `<leader>w` | `toggle-waveform` | Waveform in the seek bar |
+| `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
+| `<leader>f` | `toggle-search-popup` | The search popup |
+| `<leader>o`, `<D-,>` | `open-config` | Open the config file |
+| `<leader>r` | `reload-config` | Read the config file again |
+| `<leader>R` | `rescan` | Scan the library again |
+| `<D-=>`, `<D-+>`, `<D-->`, `<D-0>` | `zoom in`, `out`, `reset` | Larger, smaller, 100 % |
+| `<D-q>` | `quit` | Quit |
+| `<D-w>` | `close-window` | Close the window; the music goes on |
+| `<D-m>` | `minimize` | Minimize |
+| `<D-h>` | `hide` | Hide honeyamp (macOS) |
+| `<C-D-f>` | `toggle-fullscreen` | Full screen |
+
+## The grid
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
+| `<S-Enter>` | `play-album` | Play the album, or all albums of a group |
+| `i` | `play-next` | Play the album next |
+| `a` | `queue-add` | Add the album to the end of the queue |
+| `!` | `tag-notes` | Show or hide the album's [tag warnings](library.md#tag-warnings) |
+
+## An open album's tracks
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `activate` | Play the album from this track |
+| `<S-Enter>` | `play-album` | Play the whole album |
+| `i` | `play-next` | Play this track next |
+| `a` | `queue-add` | Add this track to the end of the queue |
+| `<D-Enter>` | `play-from-line` | Play the track from the lyric line the filter found in it |
+
+## The queue
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `activate` | Play the track; on a folded album, unfold it |
+| `dd`, `x`, `<Del>` | `queue-remove` | Remove the entry |
+| `<Esc>` | `focus grid` | Back to the grid |
+
+## The lyrics
+
+In the left panel and over the whole window.
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `activate` | Play from this line (in the left panel) |
+| `+`, `-` | `lyrics-offset +0.1`, `-0.1` | Show the lyrics 0.1 seconds later, earlier |
+| `<BS>` | `lyrics-offset 0` | Reset the offset |
+| `v` | `lyrics-visual next` | Switch the glow behind the full-screen lyrics |
+| `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
+
+## The filter field
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `focus grid` | Keep the filter and go to the grid |
+| `<Esc>` | `filter-clear` | Remove the filter |
+| `<Down>`, `<Up>`, `<C-n>`, `<C-p>` | `search-next`, `search-previous` | Next or previous match |
+| `<D-Enter>` | `play-from-line` | Play the selected track from the lyric line that matched |
+
+## The command line
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `activate` | Run the command |
+| `<Tab>`, `<Down>` | `move down` | Next suggestion |
+| `<S-Tab>`, `<Up>` | `move up` | Previous suggestion |
+| `<Esc>`, `<C-c>` | `close` | Close the command line |
+
+## The search popup
+
+| Key | Command | What it does |
+|---|---|---|
+| `<Enter>` | `activate` | Play the result |
+| `<S-Enter>` | `queue-add` | Add it to the end of the queue |
+| `<C-Enter>` | `play-next` | Play it next |
+| `<D-Enter>` | `play-from-line` | Play a lyric line's track from the line |
+| `<D-o>` | `show-in-window` | Show the result in the main window |
+| `<D-1>` to `<D-4>` | `show-in-window album` … `genre` | Show its album, artist, year or genre in the main window |
+| `<A-1>` to `<A-9>` | `pick-result 1` … `9` | Choose the result in that row |
+| `<A-S-1>` to `<A-S-9>` | `pick-result 1 queue` … | Add the result in that row to the queue |
+| `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
+| `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |
+| `<Esc>` | `close` | Close the popup |
+
+## Global hotkeys
+
+| Key | Command | What it does |
+|---|---|---|
+| `<A-Space>` | `toggle-search-popup` | Open or close the search popup, from any application |
+
+More can be added under [`[hotkeys]`](configuration.md#hotkeys).
+
+## Changing the keys
+
+Bindings live in the config file under `[keymap.<context>]`, one table per section above: `global`, `grid`, `album`,
+`queue`, `lyrics`, `lyrics-fullscreen`, `filter`, `command-line` and `search`. A binding replaces the default for the
+same keys, and `""` removes one:
+
+```toml
+[keymap]
+leader = "<Space>"
+
+[keymap.global]
+"<leader> j" = "seek +30"
+"s" = ""
+```
+
+`honeyamp default-config` prints every default binding, commented out, to copy from. [Configuration](configuration.md#keymap)
+explains the notation.
