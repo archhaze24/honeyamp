@@ -211,9 +211,7 @@ fn search_results_play_albums_tracks_and_lyric_lines() {
     let fixture = Fixture::new(3_000);
     let mut h = Harness::start(fixture.paced_options(fixture.config()));
     h.wait_ready();
-    h.wait("an index with lyrics", |h| {
-        h.events.iter().filter(|e| matches!(e, PlayerEvent::SearchReady { .. })).count() >= 2
-    });
+    h.wait_search("an index with lyrics", "violet wat", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
 
     h.player.search("amber");
     h.wait("album results", |h| h.search.as_ref().is_some_and(|r| r.query == "amber"));

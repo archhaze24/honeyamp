@@ -35,10 +35,8 @@ fn a_real_library() {
     h.wait("the first scan", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
     let albums = h.view.as_ref().map_or(0, |view| view.albums().count());
     eprintln!("cold start to a scanned library: {:?} ({albums} albums)", started.elapsed());
-    h.wait("the lyrics index", |h| {
-        h.events.iter().filter(|e| matches!(e, PlayerEvent::SearchReady { .. })).count() >= 2
-    });
-    eprintln!("cold start to search with lyrics: {:?}", started.elapsed());
+    h.wait_search("an index of the scanned library", "a", |r| !r.sections.is_empty());
+    eprintln!("cold start to search: {:?}", started.elapsed());
     h.player.shutdown();
 
     // A warm start: the library comes from the cache.

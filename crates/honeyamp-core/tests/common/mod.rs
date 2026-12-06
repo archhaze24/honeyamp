@@ -292,7 +292,31 @@ impl Harness {
         }
     }
 
-    /// Waits for the library to be scanned and indexed with its lyrics.
+    /// Asks `query` until its results satisfy `done`; fails the test after a while.
+    ///
+    /// The index is rebuilt in the background and index builds that pile up are merged
+    /// into one, so the number of [`PlayerEvent::SearchReady`] events says nothing about
+    /// what the index holds: only its answers do.
+    pub fn wait_search(&mut self, what: &str, query: &str, done: impl Fn(&SearchResponse) -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            self.search = None;
+            self.player.search(query);
+            self.wait(what, |h| h.search.as_ref().is_some_and(|r| r.query == query));
+            if self.search.as_deref().is_some_and(&done) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for {what}; last results: {:#?}; events: {:#?}",
+                self.search,
+                self.events
+            );
+            self.settle(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits for the library to be scanned and its albums to be in the view.
     pub fn wait_ready(&mut self) {
         self.wait("the first rescan", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::LibraryScanned(_))));
         self.wait("albums in the view", |h| h.view.as_ref().is_some_and(|view| view.albums().count() == 3));
