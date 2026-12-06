@@ -1,0 +1,740 @@
+//! The lyric index: substring search over all lyric lines.
+//!
+//! Every line is folded and laid out in one byte buffer, lines separated by `\n`. A search
+//! is a plain substring scan over that buffer, split into chunks that run in parallel; at
+//! the sizes a personal library reaches this is faster than maintaining a search index.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::ops::Range;
+
+use memchr::memmem;
+use rayon::prelude::*;
+
+use crate::engine::{Cancel, SearchOptions};
+use crate::error::{Cancelled, Error};
+use crate::fold::{Mapped, fold_to};
+use crate::query::{Interpretation, Needle, Query};
+use crate::text::is_solo;
+
+/// The synced lyrics of one track, as the index reads them.
+///
+/// Implement this for the type that holds lyrics in the application, or use
+/// [`TrackLyrics`].
+pub trait LyricSource: Sync {
+    /// The identifier results refer to. Use the identifier the track has in the name index
+    /// set together with these lyrics ([`SearchEngine::set_snapshot`]): the query's filters
+    /// reach lyrics through it.
+    ///
+    /// [`SearchEngine::set_snapshot`]: crate::SearchEngine::set_snapshot
+    fn track(&self) -> u64;
+
+    /// The lines in playing order, each with its time in milliseconds.
+    fn lines(&self) -> impl Iterator<Item = (u32, &str)>;
+
+    /// How much the listener cares about the track, from 0 to 1; breaks ties between
+    /// equally good lines.
+    fn popularity(&self) -> f32 {
+        0.0
+    }
+}
+
+/// Borrowed lyrics of one track: the simplest [`LyricSource`].
+#[derive(Clone, Copy, Debug)]
+pub struct TrackLyrics<'a, S = &'a str> {
+    /// The track's identifier.
+    pub track: u64,
+    /// The lines in playing order, each with its time in milliseconds.
+    pub lines: &'a [(u32, S)],
+    /// See [`LyricSource::popularity`].
+    pub popularity: f32,
+}
+
+impl<S: AsRef<str> + Sync> LyricSource for TrackLyrics<'_, S> {
+    fn track(&self) -> u64 {
+        self.track
+    }
+
+    fn lines(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.lines.iter().map(|(time, text)| (*time, text.as_ref()))
+    }
+
+    fn popularity(&self) -> f32 {
+        self.popularity
+    }
+}
+
+/// A lyric line that contains the query.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LyricHit {
+    /// The track the line belongs to.
+    pub track: u64,
+    /// Time of the line in milliseconds. A line repeated within a track (a chorus) is
+    /// reported once, at its first time.
+    pub time_ms: u32,
+    /// The line as it was indexed.
+    pub text: String,
+    /// The matched part of [`LyricHit::text`], as a byte range.
+    pub range: Range<usize>,
+    /// Match quality; higher is better. Whole words score above parts of words.
+    pub score: u32,
+    /// How the query had to be read to match this line.
+    pub interpretation: Interpretation,
+}
+
+/// The results of a lyric search.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LyricResults {
+    /// The generation of the snapshot searched, see
+    /// [`SearchEngine::set_snapshot`](crate::SearchEngine::set_snapshot).
+    pub generation: u64,
+    /// How many lines matched, including those beyond the requested limit.
+    pub total: usize,
+    /// The best matches, best first.
+    pub hits: Vec<LyricHit>,
+}
+
+/// Tracks folded per parallel unit when building.
+const BUILD_CHUNK: usize = 32;
+/// Bytes scanned per parallel unit when searching.
+const SCAN_CHUNK: usize = 256 * 1024;
+/// Shortest query that is searched in lyrics; shorter ones match nearly every line.
+const MIN_NEEDLE_CHARS: usize = 3;
+/// Shortest query in a script written without spaces.
+const MIN_SOLO_NEEDLE_CHARS: usize = 2;
+/// Shortest query that may match in the middle of a word.
+const MIN_INSIDE_WORD_CHARS: usize = 4;
+/// Longer lines are not lyrics and are left out.
+const MAX_LINE_BYTES: usize = 64 * 1024;
+/// Most readings of one query that are searched; a query has four at most.
+const MAX_SCANS: usize = 8;
+
+/// Which two-character sequences occur anywhere in the lyrics. A query containing a pair
+/// that never occurs cannot match, which rules out most wrong-layout readings for free.
+struct Pairs {
+    /// One bit per pair of common characters, see [`Pairs::common`].
+    common: Box<[u64; 1024]>,
+    other: HashSet<(char, char)>,
+}
+
+impl Pairs {
+    fn new() -> Pairs {
+        Pairs { common: Box::new([0; 1024]), other: HashSet::new() }
+    }
+
+    /// ASCII and the main Cyrillic block as a number below 256: their pairs fit a bit table.
+    #[inline]
+    fn common(c: char) -> Option<usize> {
+        match c as u32 {
+            code @ 0..0x80 => Some(code as usize),
+            code @ 0x400..0x480 => Some((code - 0x400 + 0x80) as usize),
+            _ => None,
+        }
+    }
+
+    fn add_line(&mut self, line: &str) {
+        let mut previous: Option<char> = None;
+        for c in line.chars() {
+            if let Some(p) = previous {
+                match (Self::common(p), Self::common(c)) {
+                    (Some(first), Some(second)) => {
+                        let bit = first * 256 + second;
+                        self.common[bit / 64] |= 1 << (bit % 64);
+                    }
+                    _ => {
+                        self.other.insert((p, c));
+                    }
+                }
+            }
+            previous = Some(c);
+        }
+    }
+
+    fn merge(&mut self, other: Pairs) {
+        for (mine, theirs) in self.common.iter_mut().zip(other.common.iter()) {
+            *mine |= *theirs;
+        }
+        self.other.extend(other.other);
+    }
+
+    fn may_contain(&self, needle: &str) -> bool {
+        let mut previous: Option<char> = None;
+        for c in needle.chars() {
+            if let Some(p) = previous {
+                let present = match (Self::common(p), Self::common(c)) {
+                    (Some(first), Some(second)) => {
+                        let bit = first * 256 + second;
+                        self.common[bit / 64] & (1 << (bit % 64)) != 0
+                    }
+                    _ => self.other.contains(&(p, c)),
+                };
+                if !present {
+                    return false;
+                }
+            }
+            previous = Some(c);
+        }
+        true
+    }
+}
+
+/// What one worker folded.
+struct Part {
+    folded: String,
+    original: String,
+    /// Per kept line: folded length with the `\n`, original length, time.
+    lines: Vec<(u32, u32, u32)>,
+    /// Per track with at least one line: identifier, popularity in thousandths, line count.
+    tracks: Vec<(u64, u16, u32)>,
+    pairs: Pairs,
+}
+
+fn build_part<T: LyricSource>(sources: &[T]) -> Part {
+    let mut part = Part {
+        folded: String::new(),
+        original: String::new(),
+        lines: Vec::new(),
+        tracks: Vec::new(),
+        pairs: Pairs::new(),
+    };
+    let mut seen: Vec<(usize, usize)> = Vec::new();
+    for source in sources {
+        seen.clear();
+        for (time, text) in source.lines() {
+            let start = part.folded.len();
+            fold_to(text, &mut part.folded);
+            let end = part.folded.len();
+            // An empty line is an instrumental gap. A repeated line (a chorus) is indexed
+            // once, at its first time.
+            let repeated =
+                seen.iter().any(|&(s, e)| e - s == end - start && part.folded[s..e] == part.folded[start..end]);
+            if end == start || repeated || text.len() > MAX_LINE_BYTES {
+                part.folded.truncate(start);
+                continue;
+            }
+            seen.push((start, end));
+            part.pairs.add_line(&part.folded[start..end]);
+            part.folded.push('\n');
+            part.lines.push(((end - start + 1) as u32, text.len() as u32, time));
+            part.original.push_str(text);
+        }
+        if !seen.is_empty() {
+            let popularity = (source.popularity().clamp(0.0, 1.0) * 1000.0) as u16;
+            part.tracks.push((source.track(), popularity, seen.len() as u32));
+        }
+    }
+    part
+}
+
+/// A searchable snapshot of the lyrics of a library. Build one with
+/// [`SearchEngine::build_lyrics`](crate::SearchEngine::build_lyrics).
+///
+/// The index keeps the original text of every distinct line next to its folded form, so
+/// results can show and highlight the line without the caller keeping the lyrics around.
+pub struct LyricIndex {
+    /// Folded lines, each terminated by `\n`.
+    folded: Vec<u8>,
+    /// Byte offset where each folded line starts, plus one final entry.
+    line_start: Vec<u32>,
+    line_time: Vec<u32>,
+    /// Original lines, back to back.
+    original: String,
+    /// Byte offset where each original line starts, plus one final entry.
+    original_start: Vec<u32>,
+    /// First line of each track, plus one final entry.
+    track_first: Vec<u32>,
+    track_ids: Vec<u64>,
+    track_popularity: Vec<u16>,
+    /// Line where each parallel chunk starts, plus one final entry.
+    chunks: Vec<u32>,
+    pairs: Pairs,
+}
+
+impl Default for LyricIndex {
+    fn default() -> LyricIndex {
+        LyricIndex {
+            folded: Vec::new(),
+            line_start: vec![0],
+            line_time: Vec::new(),
+            original: String::new(),
+            original_start: vec![0],
+            track_first: vec![0],
+            track_ids: Vec::new(),
+            track_popularity: Vec::new(),
+            chunks: vec![0, 0],
+            pairs: Pairs::new(),
+        }
+    }
+}
+
+impl std::fmt::Debug for LyricIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LyricIndex")
+            .field("tracks", &self.track_count())
+            .field("lines", &self.line_count())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A candidate line. `rank` packs score and popularity so that the better candidate
+/// compares greater; the line number breaks ties.
+#[derive(Clone, Copy)]
+struct Hit {
+    rank: u64,
+    line: u32,
+    /// Where the match starts in the folded buffer.
+    at: u32,
+    needle: u8,
+}
+
+/// A line that one reading matches, while a chunk is scanned.
+#[derive(Clone, Copy)]
+struct Accepted {
+    line: u32,
+    /// Where the match starts in the folded buffer.
+    at: u32,
+    score: u32,
+    track: u32,
+}
+
+thread_local! {
+    /// Per reading, the lines it matches in the chunk being scanned. Kept from one chunk
+    /// and one query to the next.
+    static ACCEPTED: RefCell<Vec<Vec<Accepted>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What one worker collects over the chunks it scans.
+#[derive(Default)]
+struct Candidates {
+    /// Matching lines.
+    total: usize,
+    /// The best of them.
+    hits: Vec<Hit>,
+    /// Once `hits` has been cut to the limit, the worst hit kept: a hit that ranks below it
+    /// can no longer be among the best.
+    floor: Option<Hit>,
+}
+
+impl Candidates {
+    fn add(&mut self, hit: Hit, limit: usize) {
+        self.total += 1;
+        if limit == 0 || self.floor.is_some_and(|floor| better_first(&hit, &floor).is_gt()) {
+            return;
+        }
+        let cut_at = limit.saturating_mul(2).saturating_add(64);
+        if self.hits.capacity() == 0 {
+            // One allocation instead of a series of growing ones.
+            self.hits.reserve(cut_at.min(4096));
+        }
+        self.hits.push(hit);
+        if self.hits.len() >= cut_at {
+            keep_best(&mut self.hits, limit);
+            self.floor = self.hits.last().copied();
+        }
+    }
+}
+
+fn better_first(a: &Hit, b: &Hit) -> std::cmp::Ordering {
+    b.rank.cmp(&a.rank).then(a.line.cmp(&b.line))
+}
+
+/// One reading of the query, ready to scan for.
+struct Scan<'q> {
+    finder: memmem::Finder<'q>,
+    /// Position of the reading in the query's needles.
+    number: u8,
+    weight: u32,
+    /// The text begins or ends with a character of a script written without spaces, where
+    /// there are no word boundaries to prefer.
+    solo_start: bool,
+    solo_end: bool,
+    /// Whether the text may match in the middle of a word.
+    inside_words: bool,
+}
+
+impl<'q> Scan<'q> {
+    /// `None` when the reading is too short to search or cannot occur in `pairs`.
+    fn new(number: usize, needle: &'q Needle, pairs: &Pairs) -> Option<Scan<'q>> {
+        let text = &needle.text;
+        let chars = text.chars().count();
+        let long_enough = chars >= MIN_NEEDLE_CHARS || (chars >= MIN_SOLO_NEEDLE_CHARS && text.chars().any(is_solo));
+        if !long_enough || text.contains('\n') || !pairs.may_contain(text) {
+            return None;
+        }
+        let solo = |c: Option<char>| c.is_some_and(is_solo);
+        Some(Scan {
+            finder: memmem::Finder::new(text.as_bytes()),
+            number: u8::try_from(number).ok()?,
+            weight: needle.weight,
+            solo_start: solo(text.chars().next()),
+            solo_end: solo(text.chars().next_back()),
+            // A short text, or one that is only a guess at the layout, must begin a word:
+            // inside words it matches by accident.
+            inside_words: needle.interpretation == Interpretation::AsTyped && chars >= MIN_INSIDE_WORD_CHARS,
+        })
+    }
+}
+
+/// Keeps the `limit` best hits, the worst of them last.
+fn keep_best(hits: &mut Vec<Hit>, limit: usize) {
+    if hits.len() > limit {
+        if limit > 0 {
+            hits.select_nth_unstable_by(limit - 1, better_first);
+        }
+        hits.truncate(limit);
+    }
+}
+
+impl LyricIndex {
+    /// Folds every line, in parallel on the current thread pool.
+    pub(crate) fn build<T: LyricSource>(tracks: &[T]) -> Result<LyricIndex, Error> {
+        let parts: Vec<Part> = tracks.par_chunks(BUILD_CHUNK).map(build_part).collect();
+        let too_large = || Error::TooLarge { what: "lyrics" };
+        let sum = |len: fn(&Part) -> usize| parts.iter().map(len).sum::<usize>();
+        let (folded_len, original_len) = (sum(|part| part.folded.len()), sum(|part| part.original.len()));
+        let (line_count, track_count) = (sum(|part| part.lines.len()), sum(|part| part.tracks.len()));
+        if u32::try_from(folded_len).is_err() || u32::try_from(original_len).is_err() {
+            return Err(too_large());
+        }
+        let mut index = LyricIndex {
+            folded: Vec::with_capacity(folded_len),
+            line_start: Vec::with_capacity(line_count + 1),
+            line_time: Vec::with_capacity(line_count),
+            original: String::with_capacity(original_len),
+            original_start: Vec::with_capacity(line_count + 1),
+            track_first: Vec::with_capacity(track_count + 1),
+            track_ids: Vec::with_capacity(track_count),
+            track_popularity: Vec::with_capacity(track_count),
+            chunks: vec![0],
+            pairs: Pairs::new(),
+        };
+        let (mut folded_at, mut original_at, mut line, mut chunk_start) = (0u32, 0u32, 0u32, 0u32);
+        for part in parts {
+            index.folded.extend_from_slice(part.folded.as_bytes());
+            index.original.push_str(&part.original);
+            let mut lines = part.lines.iter();
+            for (id, popularity, count) in part.tracks {
+                index.track_first.push(line);
+                index.track_ids.push(id);
+                index.track_popularity.push(popularity);
+                for &(folded_len, original_len, time) in lines.by_ref().take(count as usize) {
+                    if (folded_at - chunk_start) as usize >= SCAN_CHUNK {
+                        index.chunks.push(line);
+                        chunk_start = folded_at;
+                    }
+                    index.line_start.push(folded_at);
+                    index.original_start.push(original_at);
+                    index.line_time.push(time);
+                    folded_at += folded_len;
+                    original_at += original_len;
+                    line += 1;
+                }
+            }
+            index.pairs.merge(part.pairs);
+        }
+        index.line_start.push(folded_at);
+        index.original_start.push(original_at);
+        index.track_first.push(line);
+        index.chunks.push(line);
+        Ok(index)
+    }
+
+    /// Number of indexed lines; a line repeated within a track counts once.
+    pub fn line_count(&self) -> usize {
+        self.line_time.len()
+    }
+
+    /// Number of tracks that have at least one indexed line.
+    pub fn track_count(&self) -> usize {
+        self.track_ids.len()
+    }
+
+    /// True when nothing is indexed.
+    pub fn is_empty(&self) -> bool {
+        self.line_time.is_empty()
+    }
+
+    /// Heap memory held by the index, in bytes.
+    pub fn heap_bytes(&self) -> usize {
+        self.folded.capacity()
+            + self.original.capacity()
+            + (self.line_start.capacity() + self.line_time.capacity() + self.original_start.capacity()) * 4
+            + (self.track_first.capacity() + self.chunks.capacity()) * 4
+            + self.track_ids.capacity() * 8
+            + self.track_popularity.capacity() * 2
+            + 1024 * 8
+            + self.pairs.other.capacity() * 12
+    }
+
+    /// The best place where `scan` matches in the line `start..end` (without its `\n`),
+    /// given its first occurrence there. Later occurrences are tried while they can do
+    /// better: the first one may sit inside a word where a later one begins a word. Returns
+    /// the quality of the match and where it starts.
+    fn best_in_line(&self, scan: &Scan<'_>, start: usize, end: usize, first: usize) -> Option<(u32, usize)> {
+        let len = scan.finder.needle().len();
+        let mut best: Option<(u32, usize)> = None;
+        let mut found = first;
+        loop {
+            let starts_word = scan.solo_start || found == start || self.folded[found - 1] == b' ';
+            if starts_word || scan.inside_words {
+                let after = found + len;
+                let ends_word = scan.solo_end || after == end || self.folded[after] == b' ';
+                let quality: u32 = match (starts_word, ends_word) {
+                    (true, true) if found == start && after == end => 1050,
+                    (true, true) => 1000,
+                    (true, false) => 850,
+                    (false, true) => 650,
+                    (false, false) => 500,
+                };
+                if best.is_none_or(|(known, _)| quality > known) {
+                    best = Some((quality, found));
+                }
+                // Only the whole line scores higher, and only the first occurrence can be it.
+                if quality >= 1000 {
+                    break;
+                }
+            }
+            let from = found + 1;
+            match self.folded.get(from..end).and_then(|rest| scan.finder.find(rest)) {
+                Some(next) => found = from + next,
+                None => break,
+            }
+        }
+        best
+    }
+
+    /// Calls `found` with every line of `chunk` that `scan` matches, in order, and the best
+    /// match in it; lines of tracks that `allowed` rules out are skipped.
+    fn matching_lines(&self, chunk: usize, scan: &Scan<'_>, allowed: Option<&[bool]>, mut found: impl FnMut(Accepted)) {
+        let first_line = self.chunks[chunk] as usize;
+        let end_line = self.chunks[chunk + 1] as usize;
+        let end = self.line_start[end_line] as usize;
+        let mut at = self.line_start[first_line] as usize;
+        let mut line = first_line;
+        let mut track = self.track_first.partition_point(|first| *first as usize <= first_line).saturating_sub(1);
+        while at < end {
+            let Some(first) = scan.finder.find(&self.folded[at..end]) else { break };
+            let first = at + first;
+            // The line containing the match: the last one starting at or before it. Matches
+            // of a common word are a few lines apart, so look nearby first.
+            let mut step = 1;
+            while line + step <= end_line && self.line_start[line + step] as usize <= first {
+                line += step;
+                step *= 2;
+            }
+            let nearby = &self.line_start[line..(line + step).min(end_line + 1)];
+            line += nearby.partition_point(|start| *start as usize <= first) - 1;
+            let (start, next) = (self.line_start[line] as usize, self.line_start[line + 1] as usize);
+            // The rest of the line is looked at by `best_in_line`; continue with the next.
+            at = next;
+            while self.track_first[track + 1] as usize <= line {
+                track += 1;
+            }
+            if allowed.is_some_and(|allowed| !allowed[track]) {
+                continue;
+            }
+            // `next - 1` is the line's `\n`.
+            if let Some((quality, place)) = self.best_in_line(scan, start, next - 1, first) {
+                found(Accepted {
+                    line: line as u32,
+                    at: place as u32,
+                    score: quality * scan.weight / 1000,
+                    track: track as u32,
+                });
+            }
+        }
+    }
+
+    /// Scans one chunk for every reading, adding the matching lines to `candidates`. A line
+    /// that several readings match counts once, with its best match.
+    fn scan_chunk(
+        &self,
+        chunk: usize,
+        scans: &[Scan<'_>],
+        allowed: Option<&[bool]>,
+        limit: usize,
+        candidates: &mut Candidates,
+    ) {
+        let mut keep = |found: &Accepted, number: u8| {
+            let rank = (found.score as u64) << 16 | self.track_popularity[found.track as usize] as u64;
+            candidates.add(Hit { rank, line: found.line, at: found.at, needle: number }, limit);
+        };
+        if let [scan] = scans {
+            self.matching_lines(chunk, scan, allowed, |found| keep(&found, scan.number));
+            return;
+        }
+        // Several readings: collect the lines of each (the chunk stays in the cache between
+        // them), then go through the lines in order and keep the best reading of each.
+        ACCEPTED.with(|cell| {
+            let mut own = Vec::new();
+            let mut borrowed = cell.try_borrow_mut();
+            let accepted = match &mut borrowed {
+                Ok(accepted) => &mut **accepted,
+                Err(_) => &mut own,
+            };
+            accepted.resize_with(scans.len().max(accepted.len()), Vec::new);
+            for (lines, scan) in accepted.iter_mut().zip(scans) {
+                lines.clear();
+                self.matching_lines(chunk, scan, allowed, |found| lines.push(found));
+            }
+            let accepted = &accepted[..scans.len()];
+            let mut heads = [0usize; MAX_SCANS];
+            loop {
+                let next_line = accepted
+                    .iter()
+                    .zip(&heads)
+                    .filter_map(|(lines, &head)| lines.get(head))
+                    .map(|found| found.line)
+                    .min();
+                let Some(line) = next_line else { break };
+                let mut best: Option<(&Accepted, u8)> = None;
+                for ((lines, head), scan) in accepted.iter().zip(heads.iter_mut()).zip(scans) {
+                    if let Some(found) = lines.get(*head).filter(|found| found.line == line) {
+                        *head += 1;
+                        if best.is_none_or(|(known, _)| found.score > known.score) {
+                            best = Some((found, scan.number));
+                        }
+                    }
+                }
+                if let Some((found, number)) = best {
+                    keep(found, number);
+                }
+            }
+        });
+    }
+
+    /// Finds the lines that contain the query's text. Runs on the current thread pool.
+    /// With `allowed`, a sorted list of track identifiers, only lines of those tracks are
+    /// reported.
+    pub(crate) fn search(
+        &self,
+        query: &Query,
+        options: &SearchOptions,
+        allowed: Option<&[u64]>,
+        cancel: &Cancel,
+    ) -> Result<LyricResults, Cancelled> {
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        let mut results = LyricResults::default();
+        let scans: Vec<Scan<'_>> = query
+            .needles
+            .iter()
+            .enumerate()
+            .filter_map(|(number, needle)| Scan::new(number, needle, &self.pairs))
+            .take(MAX_SCANS)
+            .collect();
+        if self.is_empty() || scans.is_empty() {
+            return Ok(results);
+        }
+        // Per track of this index: whether the filters let it through.
+        let allowed: Option<Vec<bool>> =
+            allowed.map(|allowed| self.track_ids.par_iter().map(|id| allowed.binary_search(id).is_ok()).collect());
+        if allowed.as_ref().is_some_and(|allowed| !allowed.contains(&true)) {
+            return Ok(results);
+        }
+        let limit = options.limit;
+        let (total, mut best) = (0..self.chunks.len() - 1)
+            .into_par_iter()
+            .fold(Candidates::default, |mut candidates, chunk| {
+                if !cancel.is_cancelled() {
+                    self.scan_chunk(chunk, &scans, allowed.as_deref(), limit, &mut candidates);
+                }
+                candidates
+            })
+            .map(|candidates| (candidates.total, candidates.hits))
+            .reduce(
+                || (0, Vec::new()),
+                |(total_a, mut a), (total_b, b)| {
+                    a.extend(b);
+                    keep_best(&mut a, limit);
+                    (total_a + total_b, a)
+                },
+            );
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        results.total = total;
+        best.sort_unstable_by(better_first);
+        best.truncate(limit);
+        let mut mapped = Mapped::default();
+        results.hits =
+            best.iter().map(|hit| self.explain(hit, &query.needles[hit.needle as usize], &mut mapped)).collect();
+        Ok(results)
+    }
+
+    /// Turns a candidate into a result with the original line and the matched range in it.
+    fn explain(&self, hit: &Hit, needle: &Needle, mapped: &mut Mapped) -> LyricHit {
+        let line = hit.line as usize;
+        let track = self.track_first.partition_point(|first| *first as usize <= line).saturating_sub(1);
+        let text = &self.original[self.original_start[line] as usize..self.original_start[line + 1] as usize];
+        // Characters before the match in the folded line, then back to the original.
+        let before = &self.folded[self.line_start[line] as usize..hit.at as usize];
+        let from = std::str::from_utf8(before).map_or(0, |before| before.chars().count());
+        let len = needle.text.chars().count();
+        mapped.clear();
+        fold_to(text, mapped);
+        LyricHit {
+            track: self.track_ids[track],
+            time_ms: self.line_time[line],
+            text: text.to_string(),
+            range: mapped.original(from, from + len).unwrap_or(0..0),
+            score: (hit.rank >> 16) as u32,
+            interpretation: needle.interpretation,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairs_rule_out_what_never_occurs() {
+        let mut pairs = Pairs::new();
+        pairs.add_line("paper boats");
+        pairs.add_line("тихий свет");
+        assert!(pairs.may_contain("pape"));
+        assert!(pairs.may_contain("r b"));
+        assert!(pairs.may_contain("свет"));
+        assert!(!pairs.may_contain("pb"));
+        assert!(!pairs.may_contain("сх"));
+        assert!(pairs.may_contain("x"), "a single character has no pair to miss");
+        let mut other = Pairs::new();
+        other.add_line("pb сх");
+        pairs.merge(other);
+        assert!(pairs.may_contain("pb") && pairs.may_contain("сх"));
+    }
+
+    #[test]
+    fn layout_of_a_small_index() {
+        let first = [(1_000, "Paper boats"), (2_000, ""), (3_000, "Paper boats"), (4_000, "We drift")];
+        let second: [(u32, &str); 0] = [];
+        let third = [(500, "Тихий свет")];
+        let tracks = [
+            TrackLyrics { track: 7, lines: &first[..], popularity: 0.0 },
+            TrackLyrics { track: 8, lines: &second[..], popularity: 0.0 },
+            TrackLyrics { track: 9, lines: &third[..], popularity: 0.5 },
+        ];
+        let index = LyricIndex::build(&tracks).unwrap();
+        assert_eq!(index.folded, "paper boats\nwe drift\nтихий свет\n".as_bytes());
+        assert_eq!(index.line_time, [1_000, 4_000, 500]);
+        assert_eq!(index.original, "Paper boatsWe driftТихий свет");
+        assert_eq!(index.track_ids, [7, 9], "a track without lines is not kept");
+        assert_eq!(index.track_first, [0, 2, 3]);
+        assert_eq!(index.track_popularity, [0, 500]);
+        assert_eq!((index.line_count(), index.track_count()), (3, 2));
+        assert_eq!(index.chunks, [0, 3]);
+    }
+
+    #[test]
+    fn an_empty_index_is_consistent() {
+        let none: [TrackLyrics<'_>; 0] = [];
+        let built = LyricIndex::build(&none).unwrap();
+        let default = LyricIndex::default();
+        assert_eq!(built.line_start, default.line_start);
+        assert_eq!(built.track_first, default.track_first);
+        assert_eq!(built.chunks, default.chunks);
+        assert!(built.is_empty() && default.is_empty());
+    }
+}

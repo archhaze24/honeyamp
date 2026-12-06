@@ -1,0 +1,17 @@
+[package]
+name = "honeyamp-search"
+description = "Instant search over names and lyrics for honeyamp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+memchr = "2.7"
+nucleo-matcher = "0.3.1"
+rayon = "1.10"
+unicode-normalization = "0.1.24"
