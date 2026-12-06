@@ -1,0 +1,1236 @@
+//! The engine thread.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use super::timeline::{Mark, Position};
+use super::{Command, DeviceChange, EngineConfig, Place, PlaybackState, Shared, Track, TrackId};
+use crate::decode::{StereoMapper, TrackDecoder, TrackInfo, duration_to_frames, frames_to_duration};
+use crate::error::{DecodeError, OutputError};
+use crate::event::Event;
+use crate::output::{Output, OutputEvents, OutputInfo};
+use crate::pipeline::{self, CHANNELS, Feeder, Link, StreamConfig};
+use crate::resample::{ResamplerCheckpoint, StreamResampler};
+
+/// How long a gain change of the track that is being decoded takes, in seconds.
+const GAIN_RAMP_SECONDS: f64 = 0.05;
+
+/// Times in a row the output may fail before the engine stops reopening it.
+const MAX_OUTPUT_FAILURES: u32 = 3;
+
+/// An output that worked for this long has recovered from its earlier failures.
+const OUTPUT_HEALTHY_AFTER: Duration = Duration::from_secs(10);
+
+/// A gain that is not a number would poison the resampler and the output: it plays at unity.
+fn sanitize_gain(gain: f32) -> f32 {
+    if gain.is_finite() { gain } else { 1.0 }
+}
+
+/// A track that waits to be played.
+struct Queued {
+    track: Track,
+    /// Where in the track to start, when not at its beginning.
+    start: Option<Place>,
+    /// The track was playing already and is picked up again (after the output was reopened):
+    /// it is not announced a second time.
+    resumed: bool,
+}
+
+impl Queued {
+    fn fresh(track: Track) -> Self {
+        Self { track, start: None, resumed: false }
+    }
+}
+
+/// A track with audio in the stream: decoded, or being decoded, and not played to its end.
+struct Flight {
+    track: Track,
+    info: TrackInfo,
+    /// Stream position one past its last frame, once its decoding has ended.
+    end: Option<u64>,
+    /// [`Event::TrackStarted`] was sent.
+    started: bool,
+    /// The end is not the track's natural end: decoding broke off, or a seek went past the
+    /// end. The track is reported as skipped.
+    cut_short: bool,
+    /// The state of the stream right after the track's audio, once its decoding has ended.
+    checkpoint: Option<Checkpoint>,
+}
+
+/// The state of the stream right after the audio of a track, to come back to when what
+/// followed it is replaced: the stream then continues exactly as if the replaced audio had
+/// never been produced, also inside a resampler session.
+#[derive(Clone)]
+struct Checkpoint {
+    /// Stream position up to which audio had been produced.
+    position: u64,
+    session_rate: Option<u32>,
+    session_base: u64,
+    resampler: Option<ResamplerCheckpoint>,
+}
+
+/// The decoder of the last flight and the gain it is played with.
+struct Decoding {
+    decoder: TrackDecoder,
+    mapper: StereoMapper,
+    gain: f32,
+    gain_target: f32,
+    gain_step: f32,
+    gain_frames_left: u32,
+    /// The frame the decoder was last moved to, until it delivers audio.
+    seek_target: Option<u64>,
+}
+
+impl Decoding {
+    fn new(decoder: TrackDecoder, mapper: StereoMapper, gain: f32) -> Self {
+        let gain = sanitize_gain(gain);
+        Self { decoder, mapper, gain, gain_target: gain, gain_step: 0.0, gain_frames_left: 0, seek_target: None }
+    }
+
+    /// The decoder ended right where a seek put it: the seek went to (or past) the end.
+    fn ended_at_seek_target(&self) -> bool {
+        self.seek_target == Some(self.decoder.position())
+    }
+
+    fn set_gain(&mut self, gain: f32) {
+        let gain = sanitize_gain(gain);
+        let frames = (f64::from(self.decoder.info().sample_rate) * GAIN_RAMP_SECONDS) as u32;
+        self.gain_target = gain;
+        self.gain_frames_left = frames.max(1);
+        self.gain_step = (gain - self.gain) / self.gain_frames_left as f32;
+    }
+
+    fn apply_gain(&mut self, block: &mut [f32]) {
+        if self.gain_frames_left == 0 {
+            // Unity must not touch the samples at all.
+            if self.gain != 1.0 {
+                for sample in block.iter_mut() {
+                    *sample *= self.gain;
+                }
+            }
+            return;
+        }
+        let channels = self.mapper.channels().max(1);
+        for frame in block.chunks_exact_mut(channels) {
+            if self.gain_frames_left > 0 {
+                self.gain_frames_left -= 1;
+                self.gain = if self.gain_frames_left == 0 { self.gain_target } else { self.gain + self.gain_step };
+            }
+            for sample in frame {
+                *sample *= self.gain;
+            }
+        }
+    }
+}
+
+/// An open output with the stream that feeds it.
+struct Stream {
+    feeder: Feeder,
+    link: Arc<Link>,
+    events: OutputEvents,
+    info: OutputInfo,
+    /// Resamplers by the input rate they were built for. Kept between sessions; only the one
+    /// of the running session holds state.
+    resamplers: Vec<(u32, StreamResampler)>,
+    /// Input rate of the running session; `None` between sessions.
+    session_rate: Option<u32>,
+    /// Stream position at which the session started.
+    session_base: u64,
+    /// The end of the stream was announced and nothing was produced since.
+    ended: bool,
+    /// The output was told to stop pulling.
+    suspended: bool,
+    opened: Instant,
+}
+
+impl Stream {
+    fn active_resampler(&mut self) -> Option<&mut StreamResampler> {
+        let session = self.session_rate.filter(|rate| *rate != self.info.sample_rate)?;
+        self.resamplers.iter_mut().find(|(rate, _)| *rate == session).map(|(_, resampler)| resampler)
+    }
+
+    /// The resampler for input at `rate`, built when there is none yet.
+    fn resampler_for(&mut self, rate: u32) -> Result<&mut StreamResampler, DecodeError> {
+        let index = match self.resamplers.iter().position(|(built_for, _)| *built_for == rate) {
+            Some(index) => index,
+            None => {
+                self.resamplers.push((rate, StreamResampler::new(rate, self.info.sample_rate, CHANNELS)?));
+                self.resamplers.len() - 1
+            }
+        };
+        Ok(&mut self.resamplers[index].1)
+    }
+
+    /// The state of the stream after everything produced so far.
+    fn checkpoint(&mut self) -> Checkpoint {
+        Checkpoint {
+            position: self.feeder.produced(),
+            session_rate: self.session_rate,
+            session_base: self.session_base,
+            resampler: self.active_resampler().map(|resampler| resampler.checkpoint()),
+        }
+    }
+
+    /// Drop everything produced after `checkpoint` and continue from its state. Audio that
+    /// is already in the ring buffer is skipped by the output, so what comes next lies further
+    /// on in the stream: returns that distance, by which every position from the checkpoint's
+    /// on moves.
+    fn rewind(&mut self, checkpoint: &Checkpoint) -> u64 {
+        if let Some(resampler) = self.active_resampler() {
+            resampler.reset();
+        }
+        let resume = self.feeder.truncate(checkpoint.position);
+        let shift = resume.saturating_sub(checkpoint.position);
+        self.session_rate = checkpoint.session_rate;
+        self.session_base = checkpoint.session_base + shift;
+        if let (Some(rate), Some(state)) = (checkpoint.session_rate, &checkpoint.resampler) {
+            let restored = self.resampler_for(rate).and_then(|resampler| resampler.restore(state));
+            if restored.is_err() {
+                // A resampler that worked for this rate before does not fail now; if it did,
+                // the next track starts a session of its own.
+                if let Some(resampler) = self.active_resampler() {
+                    resampler.reset();
+                }
+                self.session_rate = None;
+            }
+        }
+        self.take_back_end();
+        shift
+    }
+
+    /// Stream position at which the audio fed so far ends, which is where the next track
+    /// starts. With a resampler this can lie ahead of what it has put out.
+    fn boundary(&mut self) -> u64 {
+        let base = self.session_base;
+        let produced = self.feeder.produced();
+        match self.active_resampler() {
+            Some(resampler) => base + resampler.expected_out(resampler.frames_in()),
+            None => produced,
+        }
+    }
+
+    /// End the resampler session, pushing its tail.
+    fn finish_session(&mut self, scratch: &mut Vec<f32>) {
+        if let Some(resampler) = self.active_resampler() {
+            scratch.clear();
+            if resampler.finish(scratch).is_ok() {
+                self.feeder.push(scratch);
+            } else {
+                resampler.reset();
+            }
+        }
+        self.session_rate = None;
+    }
+
+    /// Make sure a session for tracks at `rate` is running. Returns the stream position at
+    /// which the next track starts.
+    fn begin_track(&mut self, rate: u32, scratch: &mut Vec<f32>) -> Result<u64, DecodeError> {
+        if self.session_rate != Some(rate) {
+            self.finish_session(scratch);
+            if rate != self.info.sample_rate {
+                self.resampler_for(rate)?.reset();
+            }
+            self.session_rate = Some(rate);
+            self.session_base = self.feeder.produced();
+        }
+        self.take_back_end();
+        Ok(self.boundary())
+    }
+
+    /// More audio follows after all: if the end of the stream was announced, take it back.
+    fn take_back_end(&mut self) {
+        if self.ended {
+            self.feeder.resume();
+            self.ended = false;
+        }
+    }
+
+    /// Drop everything that was not played yet. Returns the position at which new audio
+    /// continues.
+    fn flush(&mut self, fade_out: bool, fade_in: bool) -> u64 {
+        if let Some(resampler) = self.active_resampler() {
+            resampler.reset();
+        }
+        self.session_rate = None;
+        self.ended = false;
+        self.feeder.flush(fade_out, fade_in)
+    }
+}
+
+pub(super) struct Core {
+    config: EngineConfig,
+    output: Box<dyn Output>,
+    on_event: Box<dyn FnMut(Event) + Send>,
+    commands: Receiver<Command>,
+    /// Commands taken from the channel while decoding, not handled yet.
+    inbox: VecDeque<Command>,
+    /// Callers of [`Engine::sync`](super::Engine::sync) that wait for an answer.
+    syncs: Vec<SyncSender<()>>,
+    shared: Arc<Shared>,
+
+    state: PlaybackState,
+    upcoming: VecDeque<Queued>,
+    flights: VecDeque<Flight>,
+    decoding: Option<Decoding>,
+    /// The next file, opened ahead of time.
+    preopened: Option<(TrackId, Result<TrackDecoder, DecodeError>)>,
+    stream: Option<Stream>,
+    /// The output cannot be used until a resume or a device change brings it back.
+    device_lost: bool,
+    output_failures: u32,
+    /// Since when playback has been silent with the output still pulling.
+    idle_since: Option<Instant>,
+    reported_underruns: u64,
+
+    block: Vec<f32>,
+    stereo: Vec<f32>,
+    resampled: Vec<f32>,
+}
+
+impl Core {
+    pub(super) fn new(
+        config: EngineConfig,
+        output: Box<dyn Output>,
+        on_event: Box<dyn FnMut(Event) + Send>,
+        commands: Receiver<Command>,
+        shared: Arc<Shared>,
+    ) -> Self {
+        Self {
+            config,
+            output,
+            on_event,
+            commands,
+            inbox: VecDeque::new(),
+            syncs: Vec::new(),
+            shared,
+            state: PlaybackState::Stopped,
+            upcoming: VecDeque::new(),
+            flights: VecDeque::new(),
+            decoding: None,
+            preopened: None,
+            stream: None,
+            device_lost: false,
+            output_failures: 0,
+            idle_since: None,
+            reported_underruns: 0,
+            block: Vec::with_capacity(8192),
+            stereo: Vec::with_capacity(8192),
+            resampled: Vec::with_capacity(16_384),
+        }
+    }
+
+    pub(super) fn run(mut self) {
+        loop {
+            if !self.handle_commands() {
+                break;
+            }
+            self.check_output();
+            self.follow_playback();
+            self.fill();
+            self.follow_playback();
+            if self.inbox.is_empty() {
+                // Everything the commands so far caused has happened and was reported.
+                for waiting in self.syncs.drain(..) {
+                    let _ = waiting.send(());
+                }
+                self.sleep();
+            }
+        }
+        self.close_stream();
+    }
+
+    fn emit(&mut self, event: Event) {
+        (self.on_event)(event);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Sleeping and waking
+    // -----------------------------------------------------------------------------------------
+
+    /// Sleep until there is something to do: a command, room in the ring buffer, playback
+    /// reaching the end of the current track, a report from the output, or the idle timer.
+    fn sleep(&mut self) {
+        let mut deadline = None;
+        let can_decode = !self.device_lost && self.state != PlaybackState::Stopped;
+        let work_left = can_decode && (self.decoding.is_some() || !self.upcoming.is_empty());
+        if let Some(stream) = self.stream.as_mut() {
+            if !stream.feeder.pump() {
+                // Audio waits for room: sleep until the buffer has drained to half.
+                if !stream.feeder.sleep_until_low() {
+                    return;
+                }
+            } else if work_left {
+                // The output made room since the last look.
+                return;
+            }
+            let wake_at = self.flights.front().and_then(|flight| flight.end);
+            stream.link.wake_at(wake_at);
+            if wake_at.is_some_and(|at| stream.link.cursor() >= at) {
+                return;
+            }
+            if let Some(since) = self.idle_since.filter(|_| !stream.suspended) {
+                deadline = Some(since + self.config.idle_suspend);
+            }
+        }
+        match self.commands.try_recv() {
+            Ok(command) => {
+                self.inbox.push_back(command);
+                return;
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.inbox.push_back(Command::Shutdown);
+                return;
+            }
+            Err(TryRecvError::Empty) => {}
+        }
+        match deadline {
+            None => thread::park(),
+            Some(deadline) => {
+                let now = Instant::now();
+                if deadline > now {
+                    thread::park_timeout(deadline - now);
+                } else {
+                    self.suspend_output();
+                }
+            }
+        }
+    }
+
+    /// Tell the output to stop pulling: playback has been silent for a while.
+    fn suspend_output(&mut self) {
+        self.idle_since = None;
+        if self.state == PlaybackState::Playing {
+            return;
+        }
+        if let Some(stream) = self.stream.as_mut()
+            && !stream.suspended
+        {
+            // An output that cannot pause keeps rendering silence, which is fine.
+            let _ = self.output.pause();
+            stream.suspended = true;
+        }
+    }
+
+    /// Make the output pull again. Returns `false` when it cannot.
+    fn wake_output(&mut self) -> bool {
+        self.idle_since = None;
+        let Some(stream) = self.stream.as_mut() else { return false };
+        if stream.suspended {
+            stream.suspended = false;
+            if let Err(error) = self.output.resume() {
+                self.reopen_output(Some(error));
+                return self.stream.is_some();
+            }
+        }
+        if let Some(stream) = &self.stream {
+            stream.link.wake_consumer();
+        }
+        true
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The output
+    // -----------------------------------------------------------------------------------------
+
+    fn open_stream(&mut self) -> Result<OutputInfo, OutputError> {
+        let info = self.output.prepare()?;
+        let rate = info.sample_rate;
+        let frames = |time: Duration| (time.as_secs_f64() * f64::from(rate)).round();
+        let config = StreamConfig {
+            sample_rate: rate,
+            buffer_frames: frames(self.config.buffer).max(f64::from(rate) / 10.0) as usize,
+            ramp_frames: frames(self.config.ramp) as u32,
+            volume_ramp_frames: frames(self.config.volume_ramp) as u32,
+        };
+        let (feeder, renderer, link) = pipeline::stream(config, Arc::clone(&self.shared.controls), thread::current());
+        let events = OutputEvents::new(thread::current());
+        if let Err(error) = self.output.start(renderer, events.clone()) {
+            self.output.close();
+            return Err(error);
+        }
+        self.shared.timeline().attach(Arc::clone(&link));
+        let mut feeder = feeder;
+        if self.upcoming.front().is_some_and(|queued| queued.start.is_some()) {
+            // Playback starts in the middle of a track: ramp it in.
+            feeder.flush(false, true);
+        }
+        self.stream = Some(Stream {
+            feeder,
+            link,
+            events,
+            info: info.clone(),
+            resamplers: Vec::new(),
+            session_rate: None,
+            session_base: 0,
+            ended: false,
+            suspended: false,
+            opened: Instant::now(),
+        });
+        Ok(info)
+    }
+
+    /// Open the output if it is not open. Returns `false`, after reporting why, when it cannot
+    /// be opened; playback is paused then.
+    fn ensure_stream(&mut self) -> bool {
+        match self.open_if_needed() {
+            Ok(opened) => {
+                if let Some(info) = opened {
+                    self.emit(Event::OutputOpened { info });
+                }
+                true
+            }
+            Err(error) => {
+                self.lose_device(error);
+                false
+            }
+        }
+    }
+
+    /// Open the output if it is not open, without reporting anything. Returns what was
+    /// opened, if anything.
+    fn open_if_needed(&mut self) -> Result<Option<OutputInfo>, OutputError> {
+        if self.stream.is_some() && !self.device_lost {
+            return Ok(None);
+        }
+        self.close_stream();
+        let info = self.open_stream()?;
+        self.device_lost = false;
+        Ok(Some(info))
+    }
+
+    /// Close the output and take back the tracks that were in the stream, so that a new
+    /// stream continues where this one was heard.
+    fn close_stream(&mut self) {
+        let Some(stream) = self.stream.take() else { return };
+        let position = self.flights.front().and_then(|front| self.shared.timeline().position_in(front.track.id));
+        stream.link.close();
+        self.output.close();
+        self.decoding = None;
+        let flights: Vec<Flight> = self.flights.drain(..).collect();
+        for (index, flight) in flights.into_iter().enumerate().rev() {
+            let queued = if index == 0 && flight.started {
+                Queued { start: position.map(|p| Place::Frame(p.frame)), resumed: true, track: flight.track }
+            } else {
+                Queued::fresh(flight.track)
+            };
+            self.upcoming.push_front(queued);
+        }
+        self.shared.timeline().detach(position);
+    }
+
+    fn lose_device(&mut self, error: OutputError) {
+        self.device_lost = true;
+        if self.state == PlaybackState::Playing {
+            self.set_state(PlaybackState::Paused);
+            self.emit(Event::Paused);
+        }
+        self.emit(Event::DeviceLost { error });
+    }
+
+    /// Move to whatever the output is now: the device changed, or the stream failed.
+    fn reopen_output(&mut self, failure: Option<OutputError>) {
+        if let Some(stream) = &self.stream
+            && stream.opened.elapsed() >= OUTPUT_HEALTHY_AFTER
+        {
+            self.output_failures = 0;
+        }
+        let was_playing = self.state == PlaybackState::Playing;
+        self.close_stream();
+        if let Some(error) = failure {
+            self.output_failures += 1;
+            if self.output_failures > MAX_OUTPUT_FAILURES {
+                self.lose_device(error);
+                return;
+            }
+        } else if was_playing && self.config.device_change == DeviceChange::Pause {
+            self.set_state(PlaybackState::Paused);
+            self.emit(Event::Paused);
+        }
+        match self.open_stream() {
+            Ok(info) => {
+                self.device_lost = false;
+                self.emit(Event::DeviceChanged { info });
+            }
+            Err(error) => self.lose_device(error),
+        }
+    }
+
+    fn check_output(&mut self) {
+        let Some(stream) = &self.stream else { return };
+        let notices = stream.events.take();
+        let underruns = self.shared.controls.underruns.load(std::sync::atomic::Ordering::Relaxed);
+        let count = notices.xruns + (underruns - self.reported_underruns);
+        self.reported_underruns = underruns;
+        if count > 0 {
+            self.emit(Event::Underrun { count });
+        }
+        if let Some(error) = notices.failed {
+            self.reopen_output(Some(error));
+        } else if notices.device_changed {
+            self.reopen_output(None);
+        } else if notices.device_lost && !self.device_lost {
+            // The stream is kept: on some systems it is what reports the next device.
+            self.lose_device(OutputError::NoDevice);
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Following what is heard
+    // -----------------------------------------------------------------------------------------
+
+    fn set_state(&mut self, state: PlaybackState) {
+        self.state = state;
+        self.shared.set_state(state);
+        self.shared.controls.paused.store(state == PlaybackState::Paused, std::sync::atomic::Ordering::Release);
+        self.idle_since = (state != PlaybackState::Playing).then(Instant::now);
+        if state == PlaybackState::Stopped {
+            // Nothing will be decoded any more: the output must know that this is the end.
+            self.finish_stream();
+        }
+        if let Some(stream) = &self.stream {
+            stream.link.wake_consumer();
+        }
+    }
+
+    /// The position in the current track, for events.
+    fn current_position(&self) -> Duration {
+        let timeline = self.shared.timeline();
+        let position = match self.flights.front() {
+            Some(front) => timeline.position_in(front.track.id),
+            None => timeline.parked(),
+        };
+        position.map_or(Duration::ZERO, |p| p.time())
+    }
+
+    /// Send the events that the progress of playback calls for.
+    fn follow_playback(&mut self) {
+        let cursor = self.stream.as_ref().map_or(0, |stream| stream.link.cursor());
+        while let Some(front) = self.flights.front_mut() {
+            // The first flight is what plays, or what will as soon as the output pulls.
+            if !front.started {
+                front.started = true;
+                let event = Event::TrackStarted { id: front.track.id, info: front.info.clone() };
+                self.emit(event);
+                continue;
+            }
+            match front.end {
+                Some(end) if cursor >= end => {
+                    let id = front.track.id;
+                    let event = if front.cut_short {
+                        let frames = front.info.frames.unwrap_or(0);
+                        let position = self
+                            .shared
+                            .timeline()
+                            .position_in(id)
+                            .map_or(frames_to_duration(frames, front.info.sample_rate), |p| p.time());
+                        Event::TrackSkipped { id, position }
+                    } else {
+                        Event::TrackFinished { id }
+                    };
+                    self.flights.pop_front();
+                    self.emit(event);
+                }
+                _ => break,
+            }
+        }
+        self.shared.timeline().prune();
+        if self.state != PlaybackState::Stopped
+            && self.flights.is_empty()
+            && self.upcoming.is_empty()
+            && self.decoding.is_none()
+        {
+            self.shared.timeline().clear();
+            self.set_state(PlaybackState::Stopped);
+            self.emit(Event::QueueEnded);
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Decoding
+    // -----------------------------------------------------------------------------------------
+
+    /// Decode into the stream until the ring buffer is full, a command arrives or nothing is
+    /// left to decode.
+    fn fill(&mut self) {
+        if self.device_lost || self.state == PlaybackState::Stopped {
+            return;
+        }
+        loop {
+            let Some(stream) = self.stream.as_mut() else { return };
+            if !stream.feeder.pump() {
+                return;
+            }
+            match self.commands.try_recv() {
+                Ok(command) => {
+                    self.inbox.push_back(command);
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.inbox.push_back(Command::Shutdown);
+                    return;
+                }
+                Err(TryRecvError::Empty) => {}
+            }
+            if !self.decode_step() {
+                return;
+            }
+        }
+    }
+
+    /// Do one unit of decoding work. Returns `false` when there is none.
+    fn decode_step(&mut self) -> bool {
+        let Some(decoding) = self.decoding.as_mut() else {
+            return match self.upcoming.pop_front() {
+                Some(queued) => {
+                    self.start_track(queued);
+                    true
+                }
+                None => {
+                    self.finish_stream();
+                    false
+                }
+            };
+        };
+        match decoding.decoder.next_block(&mut self.block) {
+            Ok(true) => {
+                self.preopen_next();
+                if let Err(error) = self.process_block() {
+                    self.end_track(Some(error));
+                }
+            }
+            Ok(false) => self.end_track(None),
+            Err(error) => self.end_track(Some(error)),
+        }
+        true
+    }
+
+    /// Open the next file while the current one still has audio left, so that probing it never
+    /// delays the stream.
+    fn preopen_next(&mut self) {
+        if self.preopened.is_some() {
+            return;
+        }
+        let (Some(decoding), Some(next)) = (&self.decoding, self.upcoming.front()) else { return };
+        let ahead = duration_to_frames(self.config.preopen, decoding.decoder.info().sample_rate);
+        if decoding.decoder.frames_left().is_none_or(|left| left <= ahead) {
+            self.preopened = Some((next.track.id, TrackDecoder::open(&next.track.path)));
+        }
+    }
+
+    fn start_track(&mut self, queued: Queued) {
+        let Queued { track, start, resumed } = queued;
+        let opened = match self.preopened.take() {
+            Some((id, result)) if id == track.id => result,
+            _ => TrackDecoder::open(&track.path),
+        };
+        let prepared = opened.and_then(|decoder| {
+            let mapper = StereoMapper::for_codec(decoder.info().codec, decoder.info().channels)?;
+            Ok((decoder, mapper))
+        });
+        let (mut decoder, mapper) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                self.emit(Event::TrackError { id: track.id, error });
+                return;
+            }
+        };
+        let info = decoder.info().clone();
+        let mut seek_target = None;
+        if let Some(place) = start {
+            let frame = match place {
+                Place::Frame(frame) => frame,
+                Place::Time(time) => duration_to_frames(time, info.sample_rate),
+            };
+            match decoder.seek(frame) {
+                Ok(reached) => seek_target = Some(reached),
+                Err(error) => {
+                    self.emit(Event::SeekFailed { id: track.id, error });
+                    // Whatever state the failed seek left behind, a fresh decoder starts clean.
+                    match TrackDecoder::open(&track.path) {
+                        Ok(fresh) => decoder = fresh,
+                        Err(error) => {
+                            self.emit(Event::TrackError { id: track.id, error });
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        // The end of the stream was announced, but the output has not reached it: the stream
+        // goes on as if this track had been queued all along.
+        if let Some(stream) = &self.stream
+            && stream.ended
+            && let Some(last) = self.flights.len().checked_sub(1)
+            && self.flights[last].checkpoint.as_ref().is_some_and(|point| stream.link.cursor() <= point.position)
+        {
+            self.rewind_to(last);
+        }
+        let Some(stream) = self.stream.as_mut() else { return };
+        let begin = match stream.begin_track(info.sample_rate, &mut self.resampled) {
+            Ok(begin) => begin,
+            Err(error) => {
+                self.emit(Event::TrackError { id: track.id, error });
+                return;
+            }
+        };
+        self.shared.timeline().push(Mark {
+            start: begin,
+            id: track.id,
+            rate: info.sample_rate,
+            first_frame: decoder.position(),
+            frames: info.frames,
+        });
+        let mut decoding = Decoding::new(decoder, mapper, track.gain);
+        decoding.seek_target = seek_target;
+        self.decoding = Some(decoding);
+        self.flights.push_back(Flight { track, info, end: None, started: resumed, cut_short: false, checkpoint: None });
+    }
+
+    /// Drop everything produced after the track `index` of the flights and continue from the
+    /// state the stream was in right after it.
+    fn rewind_to(&mut self, index: usize) {
+        let (Some(stream), Some(point)) = (self.stream.as_mut(), self.flights[index].checkpoint.clone()) else {
+            return;
+        };
+        let shift = stream.rewind(&point);
+        if shift == 0 {
+            return;
+        }
+        // The audio from the checkpoint on now continues `shift` frames later in the stream.
+        let from = point.position;
+        for flight in self.flights.iter_mut().take(index + 1) {
+            if let Some(end) = flight.end.as_mut().filter(|end| **end >= from) {
+                *end += shift;
+            }
+            if let Some(point) = flight.checkpoint.as_mut().filter(|point| point.position >= from) {
+                point.position += shift;
+                point.session_base += shift;
+            }
+        }
+        self.shared.timeline().shift_from(from, shift);
+    }
+
+    /// Send the block that was just decoded down the chain: gain, stereo, resampler, stream.
+    fn process_block(&mut self) -> Result<(), DecodeError> {
+        let (Some(decoding), Some(stream)) = (self.decoding.as_mut(), self.stream.as_mut()) else { return Ok(()) };
+        decoding.apply_gain(&mut self.block);
+        let samples: &[f32] = if decoding.mapper.is_passthrough() {
+            &self.block
+        } else {
+            decoding.mapper.map(&self.block, &mut self.stereo);
+            &self.stereo
+        };
+        match stream.active_resampler() {
+            Some(resampler) => {
+                self.resampled.clear();
+                resampler.process(samples, &mut self.resampled)?;
+                stream.feeder.push(&self.resampled);
+            }
+            None => stream.feeder.push(samples),
+        }
+        Ok(())
+    }
+
+    /// The track that is being decoded has no more audio, by its end or by an error.
+    fn end_track(&mut self, error: Option<DecodeError>) {
+        let past_the_end = self.decoding.take().is_some_and(|decoding| decoding.ended_at_seek_target());
+        let (boundary, checkpoint) = match self.stream.as_mut() {
+            Some(stream) => (Some(stream.boundary()), Some(stream.checkpoint())),
+            None => (None, None),
+        };
+        let Some(flight) = self.flights.back_mut() else { return };
+        flight.end = boundary;
+        flight.checkpoint = checkpoint;
+        // A seek to the end leaves nothing to play: that is not a track played to its end.
+        flight.cut_short = past_the_end;
+        if let Some(error) = error {
+            flight.cut_short = true;
+            let id = flight.track.id;
+            self.emit(Event::TrackError { id, error });
+        }
+    }
+
+    /// Nothing is left to decode: let the resampler's tail out and announce the end.
+    fn finish_stream(&mut self) {
+        if let Some(stream) = self.stream.as_mut()
+            && !stream.ended
+        {
+            stream.finish_session(&mut self.resampled);
+            stream.feeder.end();
+            stream.ended = true;
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Commands
+    // -----------------------------------------------------------------------------------------
+
+    /// Work through the commands that arrived. Returns `false` when the engine is to shut down.
+    fn handle_commands(&mut self) -> bool {
+        loop {
+            let command = match self.inbox.pop_front() {
+                Some(command) => command,
+                None => match self.commands.try_recv() {
+                    Ok(command) => command,
+                    Err(TryRecvError::Empty) => return true,
+                    Err(TryRecvError::Disconnected) => return false,
+                },
+            };
+            match command {
+                Command::Play { tracks, start, paused } => self.play(tracks, start, paused),
+                Command::SetUpcoming(tracks) => self.set_upcoming(tracks),
+                Command::Append(tracks) => self.upcoming.extend(tracks.into_iter().map(Queued::fresh)),
+                Command::Pause => self.pause(),
+                Command::Resume => self.resume(),
+                Command::Stop => self.stop(),
+                Command::Next => self.skip_to(None),
+                Command::JumpTo(id) => self.skip_to(Some(id)),
+                Command::Seek(place) => self.seek(place),
+                Command::SetGain(id, gain) => self.set_gain(id, gain),
+                Command::SetDeviceChange(policy) => self.config.device_change = policy,
+                // Answered once the commands before it have had their effect.
+                Command::Sync(done) => self.syncs.push(done),
+                Command::Shutdown => return false,
+            }
+        }
+    }
+
+    /// Report the current track as skipped and forget everything in the stream. Tracks behind
+    /// the current one are returned, in play order, for the caller to queue again or drop.
+    fn abandon_stream(&mut self, fade_in: bool) -> Vec<Track> {
+        let mut rest = Vec::new();
+        let position = self.current_position();
+        let current = match self.flights.pop_front() {
+            Some(front) => front.started.then_some(front.track.id),
+            // Without a stream, the current track waits at the head of the queue.
+            None => match self.upcoming.front() {
+                Some(queued) if queued.resumed => self.upcoming.pop_front().map(|queued| queued.track.id),
+                _ => None,
+            },
+        };
+        if let Some(id) = current {
+            self.emit(Event::TrackSkipped { id, position });
+        }
+        rest.extend(self.flights.drain(..).map(|flight| flight.track));
+        self.decoding = None;
+        if let Some(stream) = self.stream.as_mut() {
+            stream.flush(true, fade_in);
+        }
+        self.shared.timeline().clear();
+        rest
+    }
+
+    fn play(&mut self, tracks: Vec<Track>, start: Option<Place>, paused: bool) {
+        self.abandon_stream(start.is_some());
+        self.preopened = None;
+        self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
+        if let Some(first) = self.upcoming.front_mut() {
+            first.start = start;
+        }
+        self.begin_playing(paused);
+    }
+
+    /// Go from whatever state to playing (or paused) what is queued.
+    fn begin_playing(&mut self, paused: bool) {
+        if self.upcoming.is_empty() && self.flights.is_empty() {
+            if self.state != PlaybackState::Stopped {
+                self.set_state(PlaybackState::Stopped);
+                self.emit(Event::QueueEnded);
+            }
+            return;
+        }
+        let before = self.state;
+        if paused {
+            // Paused whether or not there is an output to pause on.
+            self.set_state(PlaybackState::Paused);
+            let announce = before != PlaybackState::Paused;
+            match self.open_if_needed() {
+                Ok(opened) => {
+                    if let Some(info) = opened {
+                        self.emit(Event::OutputOpened { info });
+                    }
+                    if announce {
+                        self.emit(Event::Paused);
+                    }
+                }
+                Err(error) => {
+                    if announce {
+                        self.emit(Event::Paused);
+                    }
+                    self.lose_device(error);
+                }
+            }
+            return;
+        }
+        if before != PlaybackState::Paused {
+            // Without an output this ends paused, which `ensure_stream` reports.
+            self.set_state(PlaybackState::Playing);
+        }
+        if !self.ensure_stream() {
+            return;
+        }
+        self.set_state(PlaybackState::Playing);
+        self.wake_output();
+        if before == PlaybackState::Paused {
+            self.emit(Event::Resumed);
+        }
+    }
+
+    fn pause(&mut self) {
+        if self.state == PlaybackState::Playing {
+            self.set_state(PlaybackState::Paused);
+            self.emit(Event::Paused);
+        } else {
+            // `Engine::pause` set the flag ahead of this thread: put it back in line.
+            self.set_state(self.state);
+        }
+    }
+
+    fn resume(&mut self) {
+        match self.state {
+            PlaybackState::Playing => {}
+            PlaybackState::Paused => {
+                if !self.ensure_stream() || !self.wake_output() {
+                    return;
+                }
+                self.set_state(PlaybackState::Playing);
+                self.emit(Event::Resumed);
+            }
+            PlaybackState::Stopped => self.begin_playing(false),
+        }
+    }
+
+    fn stop(&mut self) {
+        if self.state == PlaybackState::Stopped && self.upcoming.is_empty() {
+            return;
+        }
+        self.abandon_stream(false);
+        self.upcoming.clear();
+        self.preopened = None;
+        self.set_state(PlaybackState::Stopped);
+        self.emit(Event::Stopped);
+    }
+
+    /// Skip to the next track, or to the queued track `target`.
+    fn skip_to(&mut self, target: Option<TrackId>) {
+        if let Some(id) = target {
+            // Without a stream the current track waits at the head of the queue.
+            let current = match self.flights.front() {
+                Some(flight) => Some(flight.track.id),
+                None => self.upcoming.front().filter(|queued| queued.resumed).map(|queued| queued.track.id),
+            };
+            if current == Some(id) {
+                return self.seek(Place::Frame(0));
+            }
+            let queued = self.flights.iter().skip(1).any(|f| f.track.id == id)
+                || self.upcoming.iter().any(|q| q.track.id == id && !q.resumed);
+            if !queued {
+                return;
+            }
+        }
+        if self.flights.is_empty() && self.upcoming.is_empty() {
+            return;
+        }
+        let rest = self.abandon_stream(false);
+        for track in rest.into_iter().rev() {
+            self.upcoming.push_front(Queued::fresh(track));
+        }
+        if let Some(id) = target {
+            while self.upcoming.front().is_some_and(|queued| queued.track.id != id) {
+                self.upcoming.pop_front();
+            }
+        }
+        if self.preopened.as_ref().is_some_and(|(id, _)| self.upcoming.front().is_none_or(|q| q.track.id != *id)) {
+            self.preopened = None;
+        }
+        if self.upcoming.is_empty() && self.state != PlaybackState::Stopped {
+            self.set_state(PlaybackState::Stopped);
+            self.emit(Event::QueueEnded);
+        }
+    }
+
+    fn seek(&mut self, place: Place) {
+        let Some(front) = self.flights.front() else {
+            // No stream: the current track waits at the head of the queue.
+            let parked = self.shared.timeline().parked();
+            let Some(queued) = self.upcoming.front_mut().filter(|q| q.resumed) else { return };
+            match parked {
+                // Where it would be is unknown: it starts there when the output is back.
+                None => queued.start = Some(place),
+                Some(parked) => {
+                    let frame = match place {
+                        Place::Frame(frame) => frame,
+                        Place::Time(time) => duration_to_frames(time, parked.sample_rate),
+                    };
+                    let frame = parked.frames.map_or(frame, |total| frame.min(total));
+                    queued.start = Some(Place::Frame(frame));
+                    let position = Position { frame, ..parked };
+                    self.shared.timeline().park(Some(position));
+                    self.emit(Event::Seeked { id: position.id, position: position.time() });
+                }
+            }
+            return;
+        };
+        let (id, rate, gain, path) =
+            (front.track.id, front.info.sample_rate, front.track.gain, front.track.path.clone());
+        let frame = match place {
+            Place::Frame(frame) => frame,
+            Place::Time(time) => duration_to_frames(time, rate),
+        };
+        // The decoder is the current track's only while no later track has been started.
+        let reuse = self.flights.len() == 1 && self.decoding.is_some();
+        let mut decoding = match self.decoding.take().filter(|_| reuse) {
+            Some(decoding) => decoding,
+            None => {
+                let opened = TrackDecoder::open(&path).and_then(|decoder| {
+                    let mapper = StereoMapper::for_codec(decoder.info().codec, decoder.info().channels)?;
+                    Ok(Decoding::new(decoder, mapper, gain))
+                });
+                match opened {
+                    Ok(decoding) => decoding,
+                    Err(error) => {
+                        // The audio already in the stream plays on.
+                        self.emit(Event::SeekFailed { id, error });
+                        return;
+                    }
+                }
+            }
+        };
+        let reached = match decoding.decoder.seek(frame) {
+            Ok(reached) => reached,
+            Err(error) => {
+                if reuse {
+                    self.decoding = Some(decoding);
+                }
+                self.emit(Event::SeekFailed { id, error });
+                return;
+            }
+        };
+
+        // Later tracks that were already in the stream go back to the head of the queue.
+        while self.flights.len() > 1 {
+            if let Some(flight) = self.flights.pop_back() {
+                self.upcoming.push_front(Queued::fresh(flight.track));
+            }
+        }
+        if self.preopened.as_ref().is_some_and(|(id, _)| self.upcoming.front().is_none_or(|q| q.track.id != *id)) {
+            self.preopened = None;
+        }
+        let Some(stream) = self.stream.as_mut() else { return };
+        stream.flush(true, true);
+        let begin = match stream.begin_track(rate, &mut self.resampled) {
+            Ok(begin) => begin,
+            Err(error) => {
+                self.emit(Event::SeekFailed { id, error });
+                return;
+            }
+        };
+        let frames = decoding.decoder.info().frames;
+        {
+            let mut timeline = self.shared.timeline();
+            timeline.clear();
+            timeline.push(Mark { start: begin, id, rate, first_frame: reached, frames });
+        }
+        if let Some(front) = self.flights.front_mut() {
+            front.end = None;
+            front.cut_short = false;
+            front.checkpoint = None;
+        }
+        decoding.seek_target = Some(reached);
+        self.decoding = Some(decoding);
+        self.emit(Event::Seeked { id, position: frames_to_duration(reached, rate) });
+    }
+
+    fn set_upcoming(&mut self, tracks: Vec<Track>) {
+        let mut tracks: VecDeque<Track> = tracks.into();
+        let Some(stream) = self.stream.as_ref() else {
+            // Without a stream the current track waits at the head of the queue: keep it there.
+            let current = if self.upcoming.front().is_some_and(|queued| queued.resumed) {
+                self.upcoming.pop_front()
+            } else {
+                None
+            };
+            if let Some(current) = &current
+                && tracks.front().is_some_and(|track| track.id == current.track.id)
+            {
+                tracks.pop_front();
+            }
+            self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
+            if let Some(current) = current {
+                self.upcoming.push_front(current);
+            }
+            self.forget_stale_preopened();
+            return;
+        };
+        // Later tracks with audio in the stream that are already sounding, or will be before
+        // the output could act on a cut, count as current: they stay, and the new list follows
+        // them. A new list that names them first does not play them twice.
+        let horizon = stream.link.cursor() + u64::from(stream.info.sample_rate) / 4;
+        let mut keep = 1;
+        while keep < self.flights.len() && self.flights[keep - 1].end.is_some_and(|end| end <= horizon) {
+            if tracks.front().is_some_and(|track| track.id == self.flights[keep].track.id) {
+                tracks.pop_front();
+            }
+            keep += 1;
+        }
+        // Tracks in the stream that the new list begins with stay where they are.
+        while keep < self.flights.len() && tracks.front() == Some(&self.flights[keep].track) {
+            tracks.pop_front();
+            keep += 1;
+        }
+        self.upcoming = tracks.into_iter().map(Queued::fresh).collect();
+        if keep < self.flights.len() {
+            // The rest is dropped, and the stream continues from where it was right after the
+            // last track that stays.
+            let dropped: Vec<TrackId> = self.flights.drain(keep..).map(|flight| flight.track.id).collect();
+            self.decoding = None;
+            let last = &self.flights[keep - 1];
+            match (last.checkpoint.as_ref().map(|point| point.position), last.end) {
+                (Some(from), _) => {
+                    self.shared.timeline().remove_from(from, &dropped);
+                    self.rewind_to(keep - 1);
+                }
+                // Every track that is followed by another has a checkpoint; without one, the
+                // stream is cut at the end of the last track that stays.
+                (None, Some(end)) => {
+                    if let Some(stream) = self.stream.as_mut() {
+                        stream.finish_session(&mut self.resampled);
+                        stream.feeder.truncate(end);
+                        stream.take_back_end();
+                    }
+                    self.shared.timeline().remove_from(end, &dropped);
+                }
+                (None, None) => {}
+            }
+        }
+        self.forget_stale_preopened();
+    }
+
+    /// Drop the file opened ahead unless it is the next one to start.
+    fn forget_stale_preopened(&mut self) {
+        let next = self.upcoming.iter().find(|queued| !queued.resumed).map(|queued| queued.track.id);
+        if self.preopened.as_ref().is_some_and(|(id, _)| next != Some(*id)) {
+            self.preopened = None;
+        }
+    }
+
+    fn set_gain(&mut self, id: TrackId, gain: f32) {
+        for queued in self.upcoming.iter_mut().filter(|queued| queued.track.id == id) {
+            queued.track.gain = gain;
+        }
+        let last = self.flights.len().saturating_sub(1);
+        for (index, flight) in self.flights.iter_mut().enumerate() {
+            if flight.track.id == id {
+                flight.track.gain = gain;
+                if index == last
+                    && let Some(decoding) = self.decoding.as_mut()
+                {
+                    decoding.set_gain(gain);
+                }
+            }
+        }
+    }
+}

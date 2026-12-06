@@ -1,0 +1,25 @@
+[package]
+name = "honeyamp-audio"
+description = "The playback engine of honeyamp: decoding, loudness, resampling and output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Output devices. On Linux this is the ALSA host; PipeWire and PulseAudio are reached through
+# their ALSA plugins.
+cpal = "0.18"
+# The lock-free ring buffer between the decoder thread and the audio callback.
+rtrb = "0.4"
+rubato = "5"
+# Demuxers and decoders. Only the formats the player supports are compiled in; the metadata
+# readers are needed so that tags in front of the audio are skipped when a file is probed.
+symphonia = { version = "0.6", default-features = false, features = ["all-meta", "flac", "mp3", "ogg", "opt-simd"] }
+# Opus through libopus, compiled from bundled sources (needs CMake and a C compiler).
+symphonia-adapter-libopus = "0.3"
+thiserror = "2"

@@ -1,0 +1,422 @@
+//! The playback engine: a queue of tracks played back to back into one output.
+//!
+//! # Threads
+//!
+//! - The **engine thread** owns everything: the queue, the decoders, the resampler and the
+//!   output. It decodes ahead into a ring buffer, sleeps when the buffer is full and is woken
+//!   by the output when the buffer has drained to half, by a command, or when playback reaches
+//!   a track boundary. It never polls.
+//! - The **audio thread** belongs to the device. It copies from the ring buffer, applies the
+//!   pause and seek ramps and the volume, and counts what it played. It never locks, allocates
+//!   or blocks.
+//! - **Callers** talk to the engine through [`Engine`], from any thread. Commands are queued
+//!   and return at once; pausing and the volume additionally act on the audio thread directly,
+//!   without waiting for the engine thread.
+//!
+//! # Gapless playback
+//!
+//! Tracks are decoded one after the other into the same stream, and the next file is opened
+//! before the current one ends. At a track change nothing is ramped or altered: the last frame
+//! of one track is followed by the first frame of the next. When the output runs at another
+//! sample rate than the files, one resampler session spans all consecutive tracks of the same
+//! rate, so a boundary inside an album leaves no trace in the resampled stream either. Between
+//! two tracks of different rates the session ends with its exact tail and a new one starts.
+//!
+//! The queue may change after the audio that follows the current track was produced: tracks
+//! appended after the end of the stream was announced, or upcoming tracks replaced. As long as
+//! the output has not reached the change, the stream is taken back to its state right after
+//! the last track that stays, resampler included, and goes on from there. The result is the
+//! same, sample for sample, as if the final queue had been given from the start.
+//!
+//! # Gain
+//!
+//! Each track is played with the linear gain its [`Track`] carries, applied to the decoded
+//! `f32` samples before resampling. That is the earliest point, which makes the gain exact at
+//! track boundaries (every frame of a track gets that track's gain, however the resampler
+//! smears the boundary), keeps the audio thread free of per-track state, and leaves a track
+//! with a gain of 1.0 bit-exact. The volume is a separate, later stage on the audio thread.
+
+mod core;
+mod timeline;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle, Thread};
+use std::time::Duration;
+
+pub use self::timeline::Position;
+use self::timeline::Timeline;
+use crate::analysis::SpectrumTap;
+use crate::error::EngineError;
+use crate::event::Event;
+use crate::output::Output;
+use crate::pipeline::Controls;
+
+/// The caller's name for one entry of the queue. The engine only hands it back in events.
+///
+/// Give every queue entry its own id, also when the same file is queued twice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TrackId(pub u64);
+
+/// One entry of the queue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    /// The caller's id, reported back in events.
+    pub id: TrackId,
+    /// The file to play.
+    pub path: PathBuf,
+    /// Linear gain for this track, usually from [`loudness::resolve`](crate::loudness::resolve).
+    /// 1.0 leaves the samples untouched, bit for bit. A gain that is not a finite number plays
+    /// at unity.
+    pub gain: f32,
+}
+
+impl Track {
+    /// A track played without any gain.
+    pub fn new(id: u64, path: impl Into<PathBuf>) -> Self {
+        Self { id: TrackId(id), path: path.into(), gain: 1.0 }
+    }
+
+    /// The same track with a linear gain.
+    pub fn with_gain(mut self, gain: f32) -> Self {
+        self.gain = gain;
+        self
+    }
+}
+
+/// What the engine does when the system moves to another output device while playing, for
+/// example when headphones are unplugged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DeviceChange {
+    /// Keep playing on the new device.
+    #[default]
+    Continue,
+    /// Move to the new device and pause.
+    Pause,
+}
+
+/// Settings of an [`Engine`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EngineConfig {
+    /// How much audio is decoded ahead of the output. More rides out longer stalls of the
+    /// disk; it does not delay seeking, pausing or the volume.
+    pub buffer: Duration,
+    /// Length of the ramp that fades playback out and in at a pause, a seek, a skip or a stop,
+    /// so that they never click. Zero switches the ramps off.
+    pub ramp: Duration,
+    /// How long a volume change takes to arrive.
+    pub volume_ramp: Duration,
+    /// The volume at the start: a linear factor, 1.0 for full level.
+    pub volume: f32,
+    /// What to do when the output device changes while playing.
+    pub device_change: DeviceChange,
+    /// How long playback stays paused or stopped before the output is told to stop pulling, so
+    /// that an idle player does not keep the audio hardware awake.
+    pub idle_suspend: Duration,
+    /// How long before the end of a track the next file is opened.
+    pub preopen: Duration,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            buffer: Duration::from_secs(2),
+            ramp: Duration::from_millis(20),
+            volume_ramp: Duration::from_millis(30),
+            volume: 1.0,
+            device_change: DeviceChange::Continue,
+            idle_suspend: Duration::from_secs(3),
+            preopen: Duration::from_secs(5),
+        }
+    }
+}
+
+/// Whether audio is playing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackState {
+    /// Nothing is loaded.
+    Stopped,
+    /// A track is playing.
+    Playing,
+    /// A track is loaded and silent.
+    Paused,
+}
+
+impl PlaybackState {
+    fn from_u8(raw: u8) -> Self {
+        match raw {
+            1 => Self::Playing,
+            2 => Self::Paused,
+            _ => Self::Stopped,
+        }
+    }
+}
+
+/// A place in a track to move to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Frame(u64),
+    Time(Duration),
+}
+
+pub(crate) enum Command {
+    Play { tracks: Vec<Track>, start: Option<Place>, paused: bool },
+    SetUpcoming(Vec<Track>),
+    Append(Vec<Track>),
+    Pause,
+    Resume,
+    Stop,
+    Next,
+    JumpTo(TrackId),
+    Seek(Place),
+    SetGain(TrackId, f32),
+    SetDeviceChange(DeviceChange),
+    Sync(SyncSender<()>),
+    Shutdown,
+}
+
+/// What the engine thread shares with the [`Engine`] handle.
+pub(crate) struct Shared {
+    pub(crate) controls: Arc<Controls>,
+    pub(crate) timeline: Mutex<Timeline>,
+    state: AtomicU8,
+}
+
+impl Shared {
+    pub(crate) fn set_state(&self, state: PlaybackState) {
+        self.state.store(state as u8, Ordering::Release);
+    }
+
+    pub(crate) fn timeline(&self) -> std::sync::MutexGuard<'_, Timeline> {
+        self.timeline.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The playback engine.
+///
+/// The engine plays a queue of [`Track`]s gaplessly into one [`Output`] and reports what
+/// happens as [`Event`]s. It does not read tags and keeps no history: the caller owns the play
+/// queue and hands the engine the track to play and the ones that follow.
+///
+/// All methods return at once; the work happens on the engine's thread and its results arrive
+/// as events. Dropping the engine stops playback and closes the output.
+///
+/// ```no_run
+/// use honeyamp_audio::output::DeviceOutput;
+/// use honeyamp_audio::{Engine, EngineConfig, Event, Track};
+///
+/// let (engine, events) = Engine::with_channel(EngineConfig::default(), DeviceOutput::new())?;
+/// engine.play(vec![Track::new(1, "01. first.flac"), Track::new(2, "02. second.flac")]);
+/// for event in events {
+///     match event {
+///         Event::TrackStarted { id, .. } => println!("now playing {id:?}"),
+///         Event::QueueEnded => break,
+///         _ => {}
+///     }
+/// }
+/// # Ok::<(), honeyamp_audio::EngineError>(())
+/// ```
+pub struct Engine {
+    commands: Sender<Command>,
+    thread: Thread,
+    shared: Arc<Shared>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Engine {
+    /// Start an engine that plays into `output` and reports to `on_event`.
+    ///
+    /// `on_event` runs on the engine's thread and must not block: forward the event to where
+    /// it is handled. Nothing is opened until something is played.
+    pub fn start(
+        config: EngineConfig,
+        output: impl Output + 'static,
+        on_event: impl FnMut(Event) + Send + 'static,
+    ) -> Result<Self, EngineError> {
+        let (commands, receiver) = mpsc::channel();
+        let shared = Arc::new(Shared {
+            controls: Arc::new(Controls::new(config.volume)),
+            timeline: Mutex::new(Timeline::default()),
+            state: AtomicU8::new(PlaybackState::Stopped as u8),
+        });
+        let core = core::Core::new(config, Box::new(output), Box::new(on_event), receiver, Arc::clone(&shared));
+        let worker = thread::Builder::new().name("honeyamp-engine".into()).spawn(move || core.run())?;
+        Ok(Self { commands, thread: worker.thread().clone(), shared, worker: Some(worker) })
+    }
+
+    /// Like [`start`](Self::start), with the events delivered through a channel.
+    pub fn with_channel(
+        config: EngineConfig,
+        output: impl Output + 'static,
+    ) -> Result<(Self, Receiver<Event>), EngineError> {
+        let (sender, receiver) = mpsc::channel();
+        let engine = Self::start(config, output, move |event| {
+            // Nobody listening is not an error.
+            let _ = sender.send(event);
+        })?;
+        Ok((engine, receiver))
+    }
+
+    fn send(&self, command: Command) {
+        // The engine thread only goes away in `drop`.
+        if self.commands.send(command).is_ok() {
+            self.thread.unpark();
+        }
+    }
+
+    /// Drop whatever is playing and queued, and play `tracks` from the first one. What was
+    /// playing fades out first.
+    pub fn play(&self, tracks: Vec<Track>) {
+        self.send(Command::Play { tracks, start: None, paused: false });
+    }
+
+    /// Like [`play`](Self::play), starting `position` into the first track, and paused if
+    /// `paused` is set. This is how a session is restored.
+    pub fn play_from(&self, tracks: Vec<Track>, position: Duration, paused: bool) {
+        self.send(Command::Play { tracks, start: Some(Place::Time(position)), paused });
+    }
+
+    /// Replace everything that follows the current track. An empty list clears the queue: the
+    /// current track then plays to its end and the engine stops.
+    ///
+    /// The track that is playing is not touched, also when the next one was already buffered,
+    /// and the stream comes out exactly as if the new list had followed it from the start. A
+    /// following track that has begun to sound, or is about to within a quarter of a second,
+    /// counts as current: it stays, and when the new list starts with its id, that entry is
+    /// left out, so that the track does not play twice. Tracks already buffered that the new
+    /// list starts with (same id, file and gain) are kept as they are.
+    pub fn set_upcoming(&self, tracks: Vec<Track>) {
+        self.send(Command::SetUpcoming(tracks));
+    }
+
+    /// Add tracks to the end of the queue. Tracks added before the end of the last one is
+    /// heard follow it exactly as if they had been queued from the start.
+    pub fn append(&self, tracks: Vec<Track>) {
+        self.send(Command::Append(tracks));
+    }
+
+    /// Fade out and hold. Nothing is lost: [`resume`](Self::resume) continues with the very
+    /// next frame.
+    pub fn pause(&self) {
+        // Acts on the audio thread at once; the engine thread follows up.
+        self.shared.controls.paused.store(true, Ordering::Release);
+        self.send(Command::Pause);
+    }
+
+    /// Continue after a pause. On a stopped engine with tracks queued, start playing them.
+    pub fn resume(&self) {
+        self.send(Command::Resume);
+    }
+
+    /// Fade out, drop the queue and close the session. The current track is reported as
+    /// skipped.
+    pub fn stop(&self) {
+        self.send(Command::Stop);
+    }
+
+    /// Skip to the next track. On the last track, playback ends.
+    pub fn next(&self) {
+        self.send(Command::Next);
+    }
+
+    /// Skip to the queued track `id`, dropping the ones before it. Asking for the current
+    /// track restarts it; an id that is not queued is ignored.
+    pub fn jump_to(&self, id: TrackId) {
+        self.send(Command::JumpTo(id));
+    }
+
+    /// Move to `position` in the current track. Positions past the end move to the end, which
+    /// lets the next track begin; the track is then reported as
+    /// [`TrackSkipped`](Event::TrackSkipped), not as finished.
+    ///
+    /// The seek is exact to the sample: playback continues with the frame that a decode from
+    /// the start would deliver at that position.
+    pub fn seek(&self, position: Duration) {
+        self.send(Command::Seek(Place::Time(position)));
+    }
+
+    /// Like [`seek`](Self::seek), with the position as a frame of the current track.
+    pub fn seek_to_frame(&self, frame: u64) {
+        self.send(Command::Seek(Place::Frame(frame)));
+    }
+
+    /// Change the gain of a queued track. A gain that is not a finite number plays at unity,
+    /// as it does in a [`Track`]. For a track that has not been decoded yet the new
+    /// gain applies from its first frame. For the track that is being decoded it is ramped in
+    /// over 50 ms, and becomes audible once the audio buffered so far has played.
+    pub fn set_gain(&self, id: TrackId, gain: f32) {
+        self.send(Command::SetGain(id, gain));
+    }
+
+    /// Set the volume: a linear factor, 0.0 for silence and 1.0 for full level. The change is
+    /// ramped and audible at once. May be called from any thread.
+    pub fn set_volume(&self, volume: f32) {
+        self.shared.controls.set_volume(volume);
+    }
+
+    /// The volume last set.
+    pub fn volume(&self) -> f32 {
+        self.shared.controls.volume()
+    }
+
+    /// Change what happens when the output device changes while playing.
+    pub fn set_device_change(&self, policy: DeviceChange) {
+        self.send(Command::SetDeviceChange(policy));
+    }
+
+    /// Whether audio is playing. Follows the commands as the engine thread works through them.
+    pub fn state(&self) -> PlaybackState {
+        PlaybackState::from_u8(self.shared.state.load(Ordering::Acquire))
+    }
+
+    /// The track and the frame that are being heard right now, or `None` when nothing is
+    /// loaded.
+    ///
+    /// This is cheap enough to call for every frame a UI draws, and it never makes the audio
+    /// thread wait: that thread publishes its progress in an atomic, and the track boundaries
+    /// it is compared with are kept by the engine thread. The position advances in steps of
+    /// one device buffer.
+    ///
+    /// The position accounts for the latency the output reports, which track events do not
+    /// (see [`Event`]): it is what a UI shows, and its `id` changes when the next track is
+    /// heard.
+    pub fn position(&self) -> Option<Position> {
+        self.shared.timeline().position()
+    }
+
+    /// The tap for a spectrum visualizer.
+    pub fn spectrum_tap(&self) -> SpectrumTap {
+        self.shared.controls.tap.clone()
+    }
+
+    /// Times the output ran dry while playing, since the engine started.
+    pub fn underruns(&self) -> u64 {
+        self.shared.controls.underruns.load(Ordering::Relaxed)
+    }
+
+    /// Wait until the engine thread has worked through every command sent before this call.
+    /// Events caused by those commands have been delivered when it returns.
+    pub fn sync(&self) {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        self.send(Command::Sync(sender));
+        // An error means the engine thread is gone, and then there is nothing to wait for.
+        let _ = receiver.recv();
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.send(Command::Shutdown);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl std::fmt::Debug for Engine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine").field("state", &self.state()).finish_non_exhaustive()
+    }
+}

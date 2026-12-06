@@ -1,0 +1,898 @@
+//! The stream between the engine thread and an output: a lock-free ring buffer of interleaved
+//! stereo `f32` at the output's sample rate, with the instructions that travel next to it.
+//!
+//! ```text
+//! engine thread:   decode -> gain -> stereo -> (resample) -> Feeder
+//! output:          Renderer -> fade and volume -> device callback, file or nothing
+//! ```
+//!
+//! Every frame the [`Feeder`] pushes has a *stream position*: its index in the stream of all
+//! frames ever pushed. The [`Renderer`] publishes the position of the next frame it will play.
+//! Track boundaries, flushes and the end of the stream are all expressed as stream positions,
+//! which is what keeps them sample-exact without any locking:
+//!
+//! - **Flush** (seek, skip, stop): fade out what is playing, drop everything up to a position,
+//!   continue from there, optionally fading in.
+//! - **Cut** (the upcoming tracks were replaced after some of their audio was already
+//!   buffered): when playback reaches a position, jump to a later one. The track that is
+//!   playing is not touched.
+//! - **End**: no audio follows a position, so running dry there is the end of the stream and
+//!   not an underrun. An end is taken back when tracks are queued before playback reaches it.
+//!
+//! The renderer is the only code that runs on the audio thread. It never locks, allocates or
+//! blocks: it reads the ring buffer and atomics, and wakes the engine thread by unparking it.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, Thread};
+
+use rtrb::{Consumer, Producer, RingBuffer};
+
+use crate::analysis::SpectrumTap;
+
+/// The stream is always interleaved stereo.
+pub(crate) const CHANNELS: usize = 2;
+
+/// "No position" in the atomics below.
+const NONE: u64 = u64::MAX;
+
+/// After a flush or at the start, a device waits for this much audio before it starts playing,
+/// so that the first callbacks cannot outrun the decoder. In milliseconds.
+const PREFILL_MS: u64 = 20;
+
+/// What the caller controls directly, shared by every stream the engine creates.
+pub(crate) struct Controls {
+    /// The transport wants silence: fade out and stop consuming.
+    pub(crate) paused: AtomicBool,
+    /// Target volume as `f32` bits.
+    volume: AtomicU32,
+    /// Dry spells while audio was expected, since the engine started.
+    pub(crate) underruns: AtomicU64,
+    /// Frames of silence those inserted.
+    pub(crate) underrun_frames: AtomicU64,
+    pub(crate) tap: SpectrumTap,
+}
+
+impl Controls {
+    pub(crate) fn new(volume: f32) -> Self {
+        Self {
+            paused: AtomicBool::new(false),
+            volume: AtomicU32::new(sanitize_volume(volume).to_bits()),
+            underruns: AtomicU64::new(0),
+            underrun_frames: AtomicU64::new(0),
+            tap: SpectrumTap::new(),
+        }
+    }
+
+    pub(crate) fn set_volume(&self, volume: f32) {
+        self.volume.store(sanitize_volume(volume).to_bits(), Ordering::Relaxed);
+    }
+
+    pub(crate) fn volume(&self) -> f32 {
+        f32::from_bits(self.volume.load(Ordering::Relaxed))
+    }
+}
+
+fn sanitize_volume(volume: f32) -> f32 {
+    if volume.is_finite() { volume.max(0.0) } else { 1.0 }
+}
+
+/// A flush packed into one atomic: the position in the upper 46 bits (years of audio at any
+/// rate), the flush's epoch in the next 16 and two flags below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Flush {
+    to: u64,
+    /// Counts the flushes of the stream. Instructions carry the epoch they were sent in.
+    epoch: u16,
+    fade_out: bool,
+    fade_in: bool,
+}
+
+impl Flush {
+    fn pack(self) -> u64 {
+        (self.to << 18) | (u64::from(self.epoch) << 2) | (u64::from(self.fade_in) << 1) | u64::from(self.fade_out)
+    }
+
+    fn unpack(raw: u64) -> Option<Self> {
+        (raw != NONE).then_some(Self {
+            to: raw >> 18,
+            epoch: (raw >> 2) as u16,
+            fade_out: raw & 1 != 0,
+            fade_in: raw & 2 != 0,
+        })
+    }
+}
+
+/// Instructions that must be seen in order with the audio.
+#[derive(Clone, Copy, Debug)]
+enum Instruction {
+    /// When playback reaches `from`, continue at `to`.
+    Cut { from: u64, to: u64 },
+    /// Nothing follows `at`.
+    End { at: u64 },
+    /// More audio follows the end announced last after all.
+    Continue,
+}
+
+/// An instruction with the epoch of the flush it follows. A flush supersedes the instructions
+/// sent before it, but not the ones sent after it, even when the renderer finds them before it
+/// finds the flush.
+#[derive(Clone, Copy, Debug)]
+struct Tagged {
+    epoch: u16,
+    instruction: Instruction,
+}
+
+/// State of one stream shared by its feeder, its renderer and position readers.
+pub(crate) struct Link {
+    pub(crate) controls: Arc<Controls>,
+    sample_rate: u32,
+    /// Position of the next frame the renderer will play.
+    cursor: AtomicU64,
+    /// Frames between the renderer and the listener's ears, as the output reports it.
+    latency_frames: AtomicU32,
+    /// The pending flush, packed; `NONE` when there is none.
+    flush: AtomicU64,
+    /// The engine wants to be woken when the cursor reaches this position.
+    wake_at: AtomicU64,
+    /// The engine sleeps until the ring buffer has drained to the low-water mark.
+    want_data: AtomicBool,
+    /// The output was closed: a blocked pull must return.
+    closed: AtomicBool,
+    engine: Thread,
+    /// A thread blocked in [`Renderer::pull_blocking`].
+    consumer_waiting: AtomicBool,
+    consumer: Mutex<Option<Thread>>,
+}
+
+impl Link {
+    pub(crate) fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Position of the next frame the renderer will play.
+    pub(crate) fn cursor(&self) -> u64 {
+        self.cursor.load(Ordering::SeqCst)
+    }
+
+    /// Position of the frame that is being heard, as far as the output knows its latency.
+    pub(crate) fn heard(&self) -> u64 {
+        self.cursor().saturating_sub(u64::from(self.latency_frames.load(Ordering::Relaxed)))
+    }
+
+    /// Ask for a wake-up of the engine thread when the cursor reaches `position`.
+    pub(crate) fn wake_at(&self, position: Option<u64>) {
+        self.wake_at.store(position.unwrap_or(NONE), Ordering::SeqCst);
+    }
+
+    /// Mark the stream closed and release a thread blocked in a pull.
+    pub(crate) fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.wake_consumer();
+    }
+
+    /// Wake a thread blocked in [`Renderer::pull_blocking`], if there is one.
+    ///
+    /// The caller has just made progress visible (pushed audio, an instruction, closed the
+    /// stream); the blocked thread announced itself and then looks for progress. The fence
+    /// here and the one in `pull_blocking` order each side's store before its load, also on
+    /// weakly ordered processors, so at least one side sees the other's store.
+    pub(crate) fn wake_consumer(&self) {
+        fence(Ordering::SeqCst);
+        if self.consumer_waiting.swap(false, Ordering::SeqCst) {
+            let guard = self.consumer.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(thread) = guard.as_ref() {
+                thread.unpark();
+            }
+        }
+    }
+}
+
+/// Sizes of one stream.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StreamConfig {
+    pub(crate) sample_rate: u32,
+    /// Capacity of the ring buffer in frames.
+    pub(crate) buffer_frames: usize,
+    /// Length of the pause and seek ramps in frames; 0 switches them off.
+    pub(crate) ramp_frames: u32,
+    /// Length of a volume change in frames.
+    pub(crate) volume_ramp_frames: u32,
+}
+
+/// Create a stream. `engine` is the thread the renderer wakes.
+pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thread) -> (Feeder, Renderer, Arc<Link>) {
+    let capacity = config.buffer_frames.max(1024) * CHANNELS;
+    let (producer, consumer) = RingBuffer::<f32>::new(capacity);
+    let (instruction_tx, instruction_rx) = RingBuffer::<Tagged>::new(32);
+    let link = Arc::new(Link {
+        controls,
+        sample_rate: config.sample_rate,
+        cursor: AtomicU64::new(0),
+        latency_frames: AtomicU32::new(0),
+        flush: AtomicU64::new(NONE),
+        wake_at: AtomicU64::new(NONE),
+        want_data: AtomicBool::new(false),
+        closed: AtomicBool::new(false),
+        engine,
+        consumer_waiting: AtomicBool::new(false),
+        consumer: Mutex::new(None),
+    });
+    link.controls.tap.set_sample_rate(config.sample_rate);
+    let feeder = Feeder {
+        producer,
+        instructions: instruction_tx,
+        backlog: VecDeque::new(),
+        link: Arc::clone(&link),
+        epoch: 0,
+        pushed: 0,
+        carry: Vec::with_capacity(16_384),
+        carry_start: 0,
+        low_water: capacity / 2,
+    };
+    let volume = link.controls.volume();
+    let renderer = Renderer {
+        consumer,
+        instructions: instruction_rx,
+        link: Arc::clone(&link),
+        cursor: 0,
+        flush: None,
+        epoch: 0,
+        cuts: Cuts::default(),
+        end_at: None,
+        fade: Fade::new(config.ramp_frames),
+        volume,
+        volume_target: volume,
+        volume_step: 0.0,
+        volume_left: 0,
+        volume_ramp: config.volume_ramp_frames,
+        expect_gap: true,
+        starved: false,
+        wake_notified: NONE,
+        low_water: capacity / 2,
+        prefill: ((u64::from(config.sample_rate) * PREFILL_MS / 1000) as usize).min(capacity / CHANNELS / 4),
+    };
+    (feeder, renderer, link)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The engine's end
+// ---------------------------------------------------------------------------------------------
+
+/// The engine thread's end of a stream.
+pub(crate) struct Feeder {
+    producer: Producer<f32>,
+    instructions: Producer<Tagged>,
+    /// Instructions that did not fit into the ring yet.
+    backlog: VecDeque<Tagged>,
+    link: Arc<Link>,
+    /// Epoch of the last flush.
+    epoch: u16,
+    /// Frames pushed into the ring buffer.
+    pushed: u64,
+    /// Samples produced but not pushed yet because the ring buffer was full.
+    carry: Vec<f32>,
+    carry_start: usize,
+    low_water: usize,
+}
+
+impl Feeder {
+    /// Stream position after everything produced so far.
+    pub(crate) fn produced(&self) -> u64 {
+        self.pushed + ((self.carry.len() - self.carry_start) / CHANNELS) as u64
+    }
+
+    /// Queue interleaved stereo samples and push what fits.
+    pub(crate) fn push(&mut self, samples: &[f32]) {
+        if self.carry_start == self.carry.len() {
+            self.carry.clear();
+            self.carry_start = 0;
+        }
+        self.carry.extend_from_slice(samples);
+        self.pump();
+    }
+
+    /// Push queued samples and instructions as far as they fit. Returns `true` when no samples
+    /// are left waiting, which means the engine may produce more.
+    pub(crate) fn pump(&mut self) -> bool {
+        while let Some(&instruction) = self.backlog.front() {
+            if self.instructions.push(instruction).is_err() {
+                break;
+            }
+            self.backlog.pop_front();
+        }
+        let waiting = &self.carry[self.carry_start..];
+        if !waiting.is_empty() {
+            // Whole frames only: the renderer relies on it.
+            let fit = (self.producer.slots() / CHANNELS * CHANNELS).min(waiting.len());
+            if fit > 0 {
+                let (_, rest) = self.producer.push_partial_slice(&waiting[..fit]);
+                let pushed = fit - rest.len();
+                self.carry_start += pushed;
+                self.pushed += (pushed / CHANNELS) as u64;
+                self.link.wake_consumer();
+            }
+        }
+        self.carry_start == self.carry.len()
+    }
+
+    /// Prepare to sleep until the renderer has drained the ring buffer to the low-water mark.
+    /// Returns `false` when it already has, in which case the engine must not sleep.
+    pub(crate) fn sleep_until_low(&self) -> bool {
+        self.link.want_data.store(true, Ordering::SeqCst);
+        // Pairs with the fence in `Renderer::process`: the flag is visible before the fill
+        // level is read.
+        fence(Ordering::SeqCst);
+        let filled = self.producer.buffer().capacity() - self.producer.slots();
+        if filled <= self.low_water {
+            self.link.want_data.store(false, Ordering::SeqCst);
+            return false;
+        }
+        true
+    }
+
+    /// Drop everything that has not been played yet. Returns the position at which new audio
+    /// continues.
+    pub(crate) fn flush(&mut self, fade_out: bool, fade_in: bool) -> u64 {
+        self.carry.clear();
+        self.carry_start = 0;
+        self.backlog.clear();
+        self.epoch = self.epoch.wrapping_add(1);
+        let flush = Flush { to: self.pushed, epoch: self.epoch, fade_out, fade_in };
+        self.link.flush.store(flush.pack(), Ordering::SeqCst);
+        self.link.wake_consumer();
+        self.pushed
+    }
+
+    /// Drop everything produced from `position` on, without touching what comes before it.
+    /// Returns the position at which new audio continues.
+    pub(crate) fn truncate(&mut self, position: u64) -> u64 {
+        if position >= self.produced() {
+            return self.produced();
+        }
+        if position >= self.pushed {
+            // The unwanted frames never reached the ring buffer.
+            let keep = (position - self.pushed) as usize * CHANNELS;
+            self.carry.truncate(self.carry_start + keep);
+            return position;
+        }
+        self.carry.clear();
+        self.carry_start = 0;
+        self.instruct(Instruction::Cut { from: position, to: self.pushed });
+        self.pushed
+    }
+
+    /// Announce that nothing follows what was produced so far.
+    pub(crate) fn end(&mut self) {
+        self.instruct(Instruction::End { at: self.produced() });
+    }
+
+    /// Take back the end announced last: more audio follows. Without this, a renderer that
+    /// reached the end before the new audio could be pushed (the ring buffer still held audio
+    /// that a cut drops) would take the stream for ended and start again only after a gap.
+    pub(crate) fn resume(&mut self) {
+        self.instruct(Instruction::Continue);
+    }
+
+    fn instruct(&mut self, instruction: Instruction) {
+        self.backlog.push_back(Tagged { epoch: self.epoch, instruction });
+        self.pump();
+        self.link.wake_consumer();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The output's end
+// ---------------------------------------------------------------------------------------------
+
+/// A raised-cosine-like ramp between silence and full level, counted in frames.
+struct Fade {
+    position: u32,
+    length: u32,
+    rising: bool,
+    instant: bool,
+}
+
+impl Fade {
+    fn new(ramp_frames: u32) -> Self {
+        let length = ramp_frames.max(1);
+        Self { position: length, length, rising: true, instant: ramp_frames == 0 }
+    }
+
+    fn is_silent(&self) -> bool {
+        self.position == 0
+    }
+
+    fn is_full(&self) -> bool {
+        self.position == self.length
+    }
+
+    fn jump(&mut self, full: bool) {
+        self.rising = full;
+        self.position = if full { self.length } else { 0 };
+    }
+
+    fn aim(&mut self, full: bool) {
+        self.rising = full;
+        if self.instant {
+            self.jump(full);
+        }
+    }
+
+    /// Frames until the ramp reaches what it aims at.
+    fn left(&self) -> usize {
+        (if self.rising { self.length - self.position } else { self.position }) as usize
+    }
+
+    /// Advance by one frame and return its gain.
+    fn next(&mut self) -> f32 {
+        if self.rising {
+            self.position = (self.position + 1).min(self.length);
+        } else {
+            self.position = self.position.saturating_sub(1);
+        }
+        let x = self.position as f32 / self.length as f32;
+        x * x * (3.0 - 2.0 * x)
+    }
+}
+
+/// Cuts that playback has not reached yet, in stream order. More than one can be pending only
+/// when the upcoming tracks are replaced several times within the buffered second or two.
+#[derive(Default)]
+struct Cuts {
+    pending: [(u64, u64); 4],
+    len: usize,
+}
+
+impl Cuts {
+    fn first(&self) -> Option<(u64, u64)> {
+        (self.len > 0).then(|| self.pending[0])
+    }
+
+    fn pop(&mut self) {
+        self.pending.copy_within(1.., 0);
+        self.len = self.len.saturating_sub(1);
+    }
+
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Add a cut. A cut that starts where an earlier one starts, or inside it, extends that
+    /// one. Returns `false` when there is no room.
+    fn add(&mut self, from: u64, to: u64) -> bool {
+        // Later cuts replace audio that the new one drops as well.
+        while self.len > 0 && self.pending[self.len - 1].0 >= from {
+            self.len -= 1;
+        }
+        if self.len > 0 && self.pending[self.len - 1].1 >= from {
+            self.pending[self.len - 1].1 = to;
+            return true;
+        }
+        if self.len == self.pending.len() {
+            return false;
+        }
+        self.pending[self.len] = (from, to);
+        self.len += 1;
+        true
+    }
+}
+
+/// Why a render call stopped before its buffer was full.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stop {
+    Full,
+    Starved,
+    Paused,
+    Ended,
+}
+
+/// The state of the stream after a pull.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamState {
+    /// The buffer was filled; more may follow.
+    Running,
+    /// The engine has not produced the next frames yet.
+    Waiting,
+    /// Playback is paused.
+    Paused,
+    /// The stream has ended. It continues if the engine is given more to play.
+    Ended,
+    /// The engine closed this output: stop pulling.
+    Closed,
+}
+
+/// The result of [`Renderer::pull`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pulled {
+    /// Frames written to the front of the buffer.
+    pub frames: usize,
+    /// Why no more was written, or [`StreamState::Running`].
+    pub state: StreamState,
+}
+
+/// An output's end of the engine's stream: the source of the audio to play.
+///
+/// An [`Output`](crate::output::Output) receives a renderer when it is opened and calls it
+/// whenever it needs audio. The audio is interleaved stereo `f32` at the output's sample rate,
+/// with pause and seek ramps and the volume already applied.
+///
+/// A device calls [`render`](Self::render) from its audio callback: it always fills the buffer
+/// (with silence when there is nothing to play), and it never locks, allocates or blocks. An
+/// output without a clock (a file) calls [`pull_blocking`](Self::pull_blocking) from a thread
+/// of its own, which waits for the engine instead of inserting silence.
+pub struct Renderer {
+    consumer: Consumer<f32>,
+    instructions: Consumer<Tagged>,
+    link: Arc<Link>,
+    /// Stream position of the next frame to play.
+    cursor: u64,
+    flush: Option<Flush>,
+    /// Epoch of the last flush taken.
+    epoch: u16,
+    cuts: Cuts,
+    end_at: Option<u64>,
+    fade: Fade,
+    volume: f32,
+    volume_target: f32,
+    volume_step: f32,
+    volume_left: u32,
+    volume_ramp: u32,
+    /// Running dry is expected: nothing was played since the start, a flush or the end.
+    expect_gap: bool,
+    /// In a dry spell that was already counted as an underrun.
+    starved: bool,
+    wake_notified: u64,
+    /// Fill level in samples at which the engine is woken to produce more.
+    low_water: usize,
+    /// Frames a device waits for before it starts playing after a gap.
+    prefill: usize,
+}
+
+impl Renderer {
+    /// Sample rate of the stream.
+    pub fn sample_rate(&self) -> u32 {
+        self.link.sample_rate
+    }
+
+    /// Tell the engine how many frames lie between this renderer and the listener's ears, so
+    /// that the reported playback position is what is being heard. Realtime-safe.
+    pub fn set_latency(&self, frames: u32) {
+        self.link.latency_frames.store(frames, Ordering::Relaxed);
+    }
+
+    /// Fill `out` (interleaved stereo, an even number of samples) for a device callback. What
+    /// cannot be filled with audio is filled with silence. Returns the frames of audio written.
+    ///
+    /// Realtime-safe: no locks, no allocation, no blocking.
+    pub fn render(&mut self, out: &mut [f32]) -> usize {
+        let (frames, _) = self.process(out, true);
+        out[frames * CHANNELS..].fill(0.0);
+        frames
+    }
+
+    /// Write the audio that is ready now to the front of `out` (interleaved stereo) and report
+    /// why there is no more. Never inserts silence and never waits.
+    pub fn pull(&mut self, out: &mut [f32]) -> Pulled {
+        if self.link.closed.load(Ordering::Acquire) {
+            return Pulled { frames: 0, state: StreamState::Closed };
+        }
+        let (frames, stop) = self.process(out, false);
+        let state = match stop {
+            Stop::Full => StreamState::Running,
+            Stop::Starved => StreamState::Waiting,
+            Stop::Paused => StreamState::Paused,
+            Stop::Ended => StreamState::Ended,
+        };
+        Pulled { frames, state }
+    }
+
+    /// Like [`pull`](Self::pull), but waits for the engine while the stream is merely behind,
+    /// so that the buffer is filled unless playback is paused, has ended or the output was
+    /// closed. With `wait_when_idle`, it also waits through pauses and past the end of the
+    /// stream, and returns less than a full buffer only when the output was closed.
+    ///
+    /// Blocks the calling thread: not for audio callbacks.
+    pub fn pull_blocking(&mut self, out: &mut [f32], wait_when_idle: bool) -> Pulled {
+        let mut done = 0;
+        loop {
+            let pulled = self.pull(&mut out[done * CHANNELS..]);
+            done += pulled.frames;
+            let wait = match pulled.state {
+                StreamState::Running | StreamState::Closed => false,
+                StreamState::Waiting => true,
+                // Deliver what was played up to the pause or the end before waiting there.
+                StreamState::Paused | StreamState::Ended => wait_when_idle && done == 0,
+            };
+            if !wait {
+                return Pulled { frames: done, state: pulled.state };
+            }
+            // Register, look again, then sleep: a wake-up between the two looks is not lost.
+            *self.link.consumer.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread::current());
+            self.link.consumer_waiting.store(true, Ordering::SeqCst);
+            // Pairs with the fence in `Link::wake_consumer`: without it, the loads below may
+            // be served before the store is visible to the engine thread on weakly ordered
+            // processors, and both sides would miss each other.
+            fence(Ordering::SeqCst);
+            let again = self.pull(&mut out[done * CHANNELS..]);
+            done += again.frames;
+            if again.frames == 0 && again.state == pulled.state {
+                thread::park();
+            }
+        }
+    }
+
+    /// Take over the instructions the engine sent since the last call.
+    fn take_instructions(&mut self) {
+        self.take_flush();
+        self.take_queued();
+    }
+
+    /// Take over a flush the engine made since the last look.
+    fn take_flush(&mut self) {
+        if let Some(flush) = Flush::unpack(self.link.flush.swap(NONE, Ordering::SeqCst)) {
+            // A flush supersedes everything that concerned the audio it drops. If an earlier
+            // flush is still fading out, the fade simply continues.
+            self.flush = Some(flush);
+            self.epoch = flush.epoch;
+            self.cuts.clear();
+            self.end_at = None;
+        }
+    }
+
+    /// Take over the instructions in the queue.
+    fn take_queued(&mut self) {
+        while let Ok(Tagged { epoch, instruction }) = self.instructions.pop() {
+            if epoch != self.epoch {
+                // Sent after a flush that was not taken yet. The engine stored the flush
+                // before it queued this, so it is visible now; it must be taken first, or it
+                // would later wipe out what this instruction says.
+                self.take_flush();
+                if epoch != self.epoch {
+                    // Sent before a flush: it concerns dropped audio.
+                    continue;
+                }
+            }
+            let floor = self.flush.map_or(self.cursor, |flush| flush.to.max(self.cursor));
+            match instruction {
+                // Instructions about audio that is being flushed or was played are stale.
+                Instruction::End { at } if at >= floor => self.end_at = Some(at),
+                Instruction::Continue => self.end_at = None,
+                Instruction::Cut { from, to } if to > floor => {
+                    if from < self.cursor || !self.cuts.add(from.max(floor), to) {
+                        // Too late to be seamless: treat what is left as a flush.
+                        self.flush = Some(Flush { to, epoch: self.epoch, fade_out: true, fade_in: false });
+                        self.cuts.clear();
+                    }
+                    if self.end_at.is_some_and(|end| end < to) {
+                        self.end_at = None;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn update_volume(&mut self) {
+        let target = self.link.controls.volume();
+        if target != self.volume_target {
+            self.volume_target = target;
+            if self.volume_ramp == 0 || self.fade.is_silent() {
+                self.volume = target;
+                self.volume_left = 0;
+            } else {
+                self.volume_left = self.volume_ramp;
+                self.volume_step = (target - self.volume) / self.volume_ramp as f32;
+            }
+        }
+    }
+
+    /// Drop up to `frames` frames from the ring buffer.
+    fn discard(&mut self, frames: usize) {
+        let frames = frames.min(self.consumer.slots() / CHANNELS);
+        if let Ok(chunk) = self.consumer.read_chunk(frames * CHANNELS) {
+            chunk.commit_all();
+            self.cursor += frames as u64;
+        }
+    }
+
+    /// Move `out.len() / 2` frames from the ring buffer to `out`, applying fade and volume.
+    /// The caller made sure that many frames are in the ring buffer.
+    fn play(&mut self, out: &mut [f32], record: bool) {
+        match self.consumer.read_chunk(out.len()) {
+            Ok(chunk) => {
+                let (first, second) = chunk.as_slices();
+                out[..first.len()].copy_from_slice(first);
+                out[first.len()..].copy_from_slice(second);
+                chunk.commit_all();
+            }
+            Err(_) => out.fill(0.0),
+        }
+        if !(self.fade.is_full() && self.fade.rising) {
+            for frame in out.as_chunks_mut::<CHANNELS>().0 {
+                let gain = self.fade.next();
+                frame[0] *= gain;
+                frame[1] *= gain;
+            }
+        }
+        if record {
+            self.link.controls.tap.record(out, 1.0);
+        }
+        if self.volume_left > 0 {
+            for frame in out.as_chunks_mut::<CHANNELS>().0 {
+                if self.volume_left > 0 {
+                    self.volume += self.volume_step;
+                    self.volume_left -= 1;
+                    if self.volume_left == 0 {
+                        self.volume = self.volume_target;
+                    }
+                }
+                frame[0] *= self.volume;
+                frame[1] *= self.volume;
+            }
+        } else if self.volume != 1.0 {
+            for sample in out.iter_mut() {
+                *sample *= self.volume;
+            }
+        }
+        self.cursor += (out.len() / CHANNELS) as u64;
+        self.expect_gap = false;
+        self.starved = false;
+    }
+
+    /// The common part of rendering and pulling. Returns the frames written to the front of
+    /// `out` and why it stopped.
+    fn process(&mut self, out: &mut [f32], realtime: bool) -> (usize, Stop) {
+        let want = out.len() / CHANNELS;
+        self.take_instructions();
+        self.update_volume();
+        let paused = self.link.controls.paused.load(Ordering::Relaxed);
+        let record = self.link.controls.tap.advance(want);
+
+        let mut done = 0;
+        let stop = loop {
+            if done == want {
+                break Stop::Full;
+            }
+            let available = self.consumer.slots() / CHANNELS;
+
+            if let Some(flush) = self.flush {
+                let stale = (flush.to.saturating_sub(self.cursor) as usize).min(available);
+                if flush.fade_out && stale > 0 && !self.fade.is_silent() {
+                    self.fade.aim(false);
+                    let n = (want - done).min(stale).min(self.fade.left());
+                    if n > 0 {
+                        self.play(&mut out[done * CHANNELS..(done + n) * CHANNELS], record);
+                        done += n;
+                        continue;
+                    }
+                }
+                self.discard(stale);
+                if self.cursor < flush.to {
+                    // The engine pushes before it flushes, so this does not happen; if it did,
+                    // waiting is the safe answer.
+                    break Stop::Starved;
+                }
+                self.flush = None;
+                // When the stale audio ran out before its fade-out did (nothing was buffered
+                // past what was just played), the new audio ramps in instead, so that a flush
+                // never steps straight from one signal at full level to another. After the end
+                // of the stream there is nothing to step from.
+                let cut_short = flush.fade_out && !self.fade.is_silent() && !self.expect_gap;
+                self.fade.jump(!(flush.fade_in || paused || cut_short));
+                self.expect_gap = true;
+                continue;
+            }
+
+            if let Some((from, to)) = self.cuts.first()
+                && self.cursor >= from
+            {
+                self.discard(to.saturating_sub(self.cursor) as usize);
+                if self.cursor < to {
+                    break Stop::Starved;
+                }
+                self.cuts.pop();
+                continue;
+            }
+            if let Some(end) = self.end_at
+                && self.cursor >= end
+            {
+                if available > 0 {
+                    // The engine was given more to play after it announced the end.
+                    self.end_at = None;
+                    continue;
+                }
+                break Stop::Ended;
+            }
+
+            let mut n = (want - done).min(available);
+            let mut boundary_ahead = false;
+            if let Some((from, _)) = self.cuts.first() {
+                let until = (from - self.cursor) as usize;
+                boundary_ahead |= until <= available;
+                n = n.min(until);
+            }
+            if let Some(end) = self.end_at {
+                let until = (end - self.cursor) as usize;
+                boundary_ahead |= until <= available;
+                n = n.min(until);
+            }
+
+            if paused {
+                if self.fade.is_silent() {
+                    break Stop::Paused;
+                }
+                self.fade.aim(false);
+                n = n.min(self.fade.left());
+                if n == 0 {
+                    // Nothing left to fade with.
+                    self.fade.jump(false);
+                    break Stop::Paused;
+                }
+            } else {
+                self.fade.aim(true);
+                if n == 0 {
+                    break Stop::Starved;
+                }
+                // A device does not start on a trickle of audio.
+                if realtime && (self.expect_gap || self.starved) && available < self.prefill && !boundary_ahead {
+                    break Stop::Starved;
+                }
+            }
+            self.play(&mut out[done * CHANNELS..(done + n) * CHANNELS], record);
+            done += n;
+        };
+
+        match stop {
+            Stop::Starved if realtime && !self.expect_gap => {
+                let controls = &self.link.controls;
+                if !self.starved {
+                    self.starved = true;
+                    controls.underruns.fetch_add(1, Ordering::Relaxed);
+                    // Tell the engine: it reports the underrun and has work to do anyway.
+                    self.link.engine.unpark();
+                }
+                controls.underrun_frames.fetch_add((want - done) as u64, Ordering::Relaxed);
+                // Come back with a ramp instead of a step.
+                self.fade.jump(false);
+            }
+            Stop::Ended => self.expect_gap = true,
+            _ => {}
+        }
+
+        // The engine thread sets a flag and then looks at the progress made here; this thread
+        // publishes its progress and then looks at the flags. A sequentially consistent fence
+        // on each side (here, and in `Feeder::sleep_until_low`; the cursor and `wake_at` are
+        // both sequentially consistent) guarantees that at least one of the two sees the
+        // other, so a wake-up cannot be missed. The fence also orders the ring buffer's own
+        // update, made just before, ahead of the loads below. A fence is a barrier
+        // instruction, not a lock: it is realtime-safe.
+        self.link.cursor.store(self.cursor, Ordering::SeqCst);
+        fence(Ordering::SeqCst);
+        if self.link.want_data.load(Ordering::SeqCst)
+            && self.consumer.slots() <= self.low_water
+            && self.link.want_data.swap(false, Ordering::SeqCst)
+        {
+            self.link.engine.unpark();
+        }
+        let wake_at = self.link.wake_at.load(Ordering::SeqCst);
+        if self.cursor >= wake_at && self.wake_notified != wake_at {
+            self.wake_notified = wake_at;
+            self.link.engine.unpark();
+        }
+        (done, stop)
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl std::fmt::Debug for Renderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Renderer")
+            .field("sample_rate", &self.link.sample_rate)
+            .field("cursor", &self.cursor)
+            .finish_non_exhaustive()
+    }
+}
