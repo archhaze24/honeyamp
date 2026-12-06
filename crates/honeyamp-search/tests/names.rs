@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use honeyamp_search::{Cancel, Item, Kind, Place, Query, SearchOptions, Tier};
+use honeyamp_search::{Cancel, Item, Kind, NameResults, Place, Query, SearchOptions, Tier};
 
 // --- Matching -----------------------------------------------------------------------------
 
@@ -252,6 +252,83 @@ fn sections_come_in_a_fixed_order_with_totals() {
     let found = engine.search_names(&Query::parse("lantern"), &none, &Cancel::new()).unwrap();
     assert!(found.albums.hits.is_empty());
     assert_eq!(found.albums.total, 4);
+}
+
+/// The kinds of the sections in the order to show them.
+fn shown(found: &NameResults) -> Vec<Kind> {
+    found.ranked_sections().iter().map(|section| section.0).collect()
+}
+
+const FIXED: [Kind; 3] = [Kind::Album, Kind::Artist, Kind::Track];
+
+#[test]
+fn an_artist_or_track_named_by_the_whole_query_comes_first() {
+    let engine = engine();
+    // The artist's whole name: the artist first, then the albums found by that name.
+    let found = names(&engine, "the tin foxes");
+    assert_eq!(shown(&found), [Kind::Artist, Kind::Album, Kind::Track]);
+    assert_eq!(titles(&found.artists), ["The Tin Foxes"]);
+    assert_eq!(titles(&found.albums), ["Paper Lanterns Over Quiet Water", "Quiet Water"]);
+    // Case and diacritics do not matter, nor does the alphabet.
+    assert_eq!(shown(&names(&engine, "MARA VALE")), [Kind::Artist, Kind::Album, Kind::Track]);
+    assert_eq!(shown(&names(&engine, "molchat berega")), [Kind::Artist, Kind::Album, Kind::Track]);
+    // Typed on the Russian layout.
+    assert_eq!(shown(&names(&engine, "еру ешт ащчуы")), [Kind::Artist, Kind::Album, Kind::Track]);
+    // A track's whole title; the other sections keep their order.
+    let found = names(&engine, "harbor lights");
+    assert_eq!(shown(&found), [Kind::Track, Kind::Album, Kind::Artist]);
+    assert_eq!(titles(&found.tracks)[0], "Harbor Lights");
+    assert_eq!(shown(&names(&engine, "Don't Sleep")), [Kind::Track, Kind::Album, Kind::Artist]);
+    // Less than the whole name changes nothing.
+    assert_eq!(shown(&names(&engine, "the tin fo")), FIXED);
+    assert_eq!(shown(&names(&engine, "tin foxes")), FIXED);
+    assert_eq!(shown(&names(&engine, "harbor")), FIXED);
+    // Nor does a corrected spelling.
+    let corrected = names(&engine, "the tin foxse");
+    assert!(corrected.artists.hits[0].correction.is_some());
+    assert_eq!(shown(&corrected), FIXED);
+    // The fixed order stays what `sections` gives.
+    let kinds: Vec<Kind> = names(&engine, "the tin foxes").sections().iter().map(|section| section.0).collect();
+    assert_eq!(kinds, FIXED);
+}
+
+#[test]
+fn of_one_name_the_artist_comes_before_the_album_and_the_album_before_the_track() {
+    let engine = engine();
+    // "Lantern" by Lantern: the artist holds the album.
+    let found = names(&engine, "lantern");
+    assert_eq!(shown(&found), [Kind::Artist, Kind::Album, Kind::Track]);
+    assert_eq!(titles(&found.albums)[0], "Lantern");
+    // The album "Quiet Water" and a track of that title: the album holds the track.
+    let found = names(&engine, "quiet water");
+    assert_eq!((titles(&found.albums)[0], titles(&found.tracks)[0]), ("Quiet Water", "Quiet Water"));
+    assert_eq!(shown(&found), FIXED);
+    // On the other layout too.
+    assert_eq!(shown(&names(&engine, "дфтеукт")), [Kind::Artist, Kind::Album, Kind::Track]);
+}
+
+#[test]
+fn a_result_picked_often_puts_its_section_first() {
+    let engine = engine();
+    let shown_with = |text: &str, boosts: &[(Kind, u64, f32)]| {
+        let query = Query::parse(text).with_boosts(boosts.iter().copied());
+        shown(&engine.search_names(&query, &options(), &Cancel::new()).expect("not cancelled"))
+    };
+    // "Quiet Water" picked twice for the artist's name (2/3): the albums come first, with it.
+    let twice = [(Kind::Album, 1, 2.0 / 3.0)];
+    assert_eq!(shown_with("the tin foxes", &twice), FIXED);
+    let query = Query::parse("the tin foxes").with_boosts(twice);
+    let found = engine.search_names(&query, &options(), &Cancel::new()).unwrap();
+    assert_eq!(titles(&found.albums)[0], "Quiet Water");
+    // Picked once (1/2), it does not outweigh the artist's name.
+    assert_eq!(shown_with("the tin foxes", &[(Kind::Album, 1, 0.5)]), [Kind::Artist, Kind::Album, Kind::Track]);
+    // The artist picked more often still comes first.
+    let both = [(Kind::Album, 1, 2.0 / 3.0), (Kind::Artist, 0, 0.75)];
+    assert_eq!(shown_with("the tin foxes", &both), [Kind::Artist, Kind::Album, Kind::Track]);
+    // While the name is being typed, a pick still leads.
+    assert_eq!(shown_with("the tin fo", &[(Kind::Artist, 0, 2.0 / 3.0)]), [Kind::Artist, Kind::Album, Kind::Track]);
+    // A pick that is not the best of its section moves nothing: "Lantern" stays above it.
+    assert_eq!(shown_with("lantern", &[(Kind::Album, 9, 0.9)]), [Kind::Artist, Kind::Album, Kind::Track]);
 }
 
 #[test]

@@ -22,7 +22,8 @@ use crate::translit::{KeyMapped, key_to};
 use crate::typo;
 use crate::vocab::{Vocabulary, VocabularyPart};
 
-/// What an indexed item is. The order is the order of the result sections.
+/// What an indexed item is. The order is the fixed order of the result sections, see
+/// [`NameResults::sections`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
     /// An album.
@@ -218,16 +219,84 @@ pub struct NameResults {
     pub tracks: SectionResults,
 }
 
+/// The boost from which a pick puts its section first, see [`NameResults::ranked_sections`]:
+/// more than half the largest, so that one pick alone does not reorder the sections.
+const LEADING_PICK: u16 = 600;
+
 impl NameResults {
-    /// The sections in display order: albums, artists, tracks.
+    /// The sections in their fixed order: albums, artists, tracks. See
+    /// [`NameResults::ranked_sections`] for the order to show them in.
     pub fn sections(&self) -> [(Kind, &SectionResults); 3] {
         [(Kind::Album, &self.albums), (Kind::Artist, &self.artists), (Kind::Track, &self.tracks)]
+    }
+
+    /// The sections in the order to show them: the fixed order of
+    /// [`NameResults::sections`], except that one section comes first when its best hit is
+    ///
+    /// - an item the listener picked often for queries like this one (a boost of 0.6 or
+    ///   more, see [`Query::with_boosts`]) that is not a guess; the greatest boost wins;
+    /// - otherwise an item whose own name equals the query: [`Tier::Exact`] in its name,
+    ///   also through transliteration, or the other keyboard layout's reading of it when
+    ///   nothing matched more precisely. An artist goes before an album and an album
+    ///   before a track of the same name, as the one holds the other (the artist "Weezer"
+    ///   before the album "Weezer").
+    ///
+    /// The other sections keep their order. A match through another field never moves its
+    /// section: albums found by their artist's whole name stay below that artist.
+    pub fn ranked_sections(&self) -> [(Kind, &SectionResults); 3] {
+        let mut sections = self.sections();
+        if let Some(lead) = self.lead() {
+            sections[..=lead.index()].rotate_right(1);
+        }
+        sections
+    }
+
+    /// The kind whose section [`NameResults::ranked_sections`] puts first, when it is not
+    /// the first already by the fixed order.
+    fn lead(&self) -> Option<Kind> {
+        let tops: Vec<(Kind, &NameHit)> =
+            self.sections().into_iter().filter_map(|(kind, section)| Some((kind, section.hits.first()?))).collect();
+        let most_precise = tops.iter().map(|(_, hit)| hit.relevance.tier).min()?;
+        let key = |kind: Kind, hit: &NameHit| {
+            let relevance = &hit.relevance;
+            let picked = match relevance.boost >= LEADING_PICK && relevance.tier < Tier::Loose {
+                true => relevance.boost,
+                false => 0,
+            };
+            // A guess at the reading names the item only when nothing was more precise:
+            // what was typed is the better guess.
+            let named = match names_itself(hit) && relevance.tier == most_precise {
+                true => match kind {
+                    Kind::Artist => 3,
+                    Kind::Album => 2,
+                    Kind::Track => 1,
+                },
+                false => 0,
+            };
+            (picked, named)
+        };
+        tops.iter()
+            .map(|&(kind, hit)| (key(kind, hit), std::cmp::Reverse(kind.index()), kind))
+            .max()
+            .filter(|(key, _, _)| *key != (0, 0))
+            .map(|(_, _, kind)| kind)
     }
 
     /// How many items matched in all sections together.
     pub fn total(&self) -> usize {
         self.albums.total + self.artists.total + self.tracks.total
     }
+}
+
+/// Whether the query equals the hit's own name rather than another of its fields: as
+/// typed or transliterated ([`Tier::Exact`]), or read from the other keyboard layout,
+/// uncorrected, which is a guess and so [`Tier::Loose`] with an exact [`Relevance::detail`].
+fn names_itself(hit: &NameHit) -> bool {
+    let relevance = &hit.relevance;
+    let other_layout = hit.interpretation == Interpretation::OtherLayout
+        && relevance.detail == Tier::Exact
+        && hit.correction.is_none();
+    relevance.place == Place::Name && (relevance.tier == Tier::Exact || other_layout)
 }
 
 /// Every item that matches a query, without ranking or highlights: what a filter over a

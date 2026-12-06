@@ -18,9 +18,9 @@
 //! [`Query::parse`] prepares what the user typed, once. [`SearchEngine::search_names`]
 //! returns albums, artists and tracks, [`SearchEngine::search_lyrics`] returns lyric
 //! lines; both take a [`Cancel`] handle, which a [`QueryChannel`] per search field hands
-//! out so that a newer keystroke stops an older query. Results come in sections of a fixed
-//! order with a total per section, carry the generation of the snapshot they came from,
-//! and say which parts of the original strings matched.
+//! out so that a newer keystroke stops an older query. Results come in sections (albums,
+//! artists, tracks) with a total per section, carry the generation of the snapshot they
+//! came from, and say which parts of the original strings matched.
 //!
 //! A filter over a whole list needs every match rather than the best ones:
 //! [`SearchEngine::match_names`] and [`SearchEngine::match_lyric_tracks`] return the
@@ -44,7 +44,10 @@
 //! Results come by [`Relevance`]: how precisely they match ([`Tier`]: a whole field, a
 //! whole word, a prefix, inside a word, a guess), the same for every field; within a tier
 //! the name first ([`Place`]), then the listener's picks ([`Query::with_boosts`]), then
-//! popularity, then the finer score of the match.
+//! popularity, then the finer score of the match. The sections keep a fixed order, except
+//! that [`NameResults::ranked_sections`] puts first the section of an item whose own name
+//! equals the query (the artist for the artist's whole name, not the albums found through
+//! it), or of an item the listener picked often for queries like this one.
 //! `year:`, `genre:`, `artist:` and `album:` filter the results, see [`Filter`]. Lyrics
 //! match the query's text as a substring of a line.
 

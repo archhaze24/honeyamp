@@ -39,8 +39,11 @@ pub struct SearchResponse {
     pub query: String,
     /// The generation of the index searched.
     pub generation: u64,
-    /// The sections with hits, in the order albums, artists, tracks, lyrics; for an empty
-    /// query the one section of recent listening, when there is any.
+    /// The sections with hits, in the order albums, artists, tracks, lyrics, except that
+    /// the section of an artist or track whose own name equals the query, or of a result
+    /// picked often for queries like this one, comes first (see
+    /// [`NameResults::ranked_sections`]); lyrics are always last. For an empty query the
+    /// one section of recent listening, when there is any.
     pub sections: Vec<SearchSection>,
 }
 
@@ -538,8 +541,10 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
 }
 
 fn name_sections(results: &NameResults, library: &Library, query: &Query) -> Vec<SearchSection> {
+    // The popup selects the first row, so the section that comes first decides what Enter
+    // plays.
     results
-        .sections()
+        .ranked_sections()
         .into_iter()
         .filter_map(|(kind, section)| {
             let hits: Vec<SearchHit> = section.hits.iter().filter_map(|hit| name_hit(hit, library, query)).collect();
@@ -744,6 +749,57 @@ mod tests {
         assert_eq!(own.iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), ["Echo"]);
         let title = section("harbor", SectionKind::Tracks).expect("tracks");
         assert!(title[0].fields.is_empty() && !title[0].title_ranges.is_empty());
+    }
+
+    #[test]
+    fn an_artist_or_track_named_by_the_query_comes_first() {
+        use crate::testlib::{AlbumSpec, library};
+        let catalog = library(&[
+            AlbumSpec::new("In Rainbows", "Radiohead", 2007).tracks(&["Nude", "Reckoner"]),
+            AlbumSpec::new("Pablo Honey", "Radiohead", 1993).tracks(&["Creep"]),
+            AlbumSpec::new("Weezer", "Weezer", 1994).tracks(&["Buddy Holly"]),
+            AlbumSpec::new("Pinkerton", "Weezer", 1996).tracks(&["El Scorcho"]),
+        ]);
+        let shared = SearchShared::new(Some(2)).expect("search starts");
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let first = |text: &str| {
+            let response = respond(&shared, text, &Cancel::new()).expect("not cancelled");
+            let kinds: Vec<SectionKind> = response.sections.iter().map(|section| section.kind).collect();
+            (kinds, response.sections[0].hits[0].clone())
+        };
+        let library = catalog.library();
+        let radiohead = library.artists.iter().find(|artist| artist.name == "Radiohead").expect("an artist").key;
+        // The artist's whole name: the artist, whom Enter plays, then the albums found by it.
+        let (kinds, hit) = first("radiohead");
+        assert_eq!(kinds, [SectionKind::Artists, SectionKind::Albums]);
+        assert_eq!((hit.title.as_str(), &hit.target), ("Radiohead", &Target::Artist(radiohead)));
+        assert_eq!(first("RádioHead").0, [SectionKind::Artists, SectionKind::Albums], "folded");
+        // A track's whole title.
+        let (kinds, hit) = first("creep");
+        assert_eq!((kinds[0], hit.title.as_str()), (SectionKind::Tracks, "Creep"));
+        // Less than the whole name: the albums stay first.
+        assert_eq!(first("radioh").0, [SectionKind::Albums, SectionKind::Artists]);
+        // A self-titled album: its artist first, then the album above the artist's others.
+        let (kinds, hit) = first("weezer");
+        assert_eq!(kinds, [SectionKind::Artists, SectionKind::Albums]);
+        assert_eq!(hit.title, "Weezer");
+        let response = respond(&shared, "weezer", &Cancel::new()).expect("not cancelled");
+        assert_eq!(response.sections[1].hits[0].title, "Weezer");
+
+        // An album picked once for the artist's name stays below the artist; picked twice it
+        // comes first, as what the listener wants from this query.
+        let rainbows = library.albums.iter().find(|album| album.title == "In Rainbows").expect("an album").key;
+        let mut picks = Picks::default();
+        let now = SystemTime::now();
+        picks.record("Radiohead", &Target::Album(rainbows), now);
+        shared.picks_for_test(picks.clone());
+        let (kinds, hit) = first("radiohead");
+        assert_eq!((kinds[0], hit.title.as_str()), (SectionKind::Artists, "Radiohead"));
+        picks.record("radiohead", &Target::Album(rainbows), now);
+        shared.picks_for_test(picks);
+        let (kinds, hit) = first("radiohead");
+        assert_eq!(kinds, [SectionKind::Albums, SectionKind::Artists]);
+        assert_eq!(hit.target, Target::Album(rainbows));
     }
 
     #[test]
