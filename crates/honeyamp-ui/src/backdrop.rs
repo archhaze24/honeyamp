@@ -5,12 +5,19 @@
 //! panels are translucent fills over it. Where content has to dissolve into the
 //! ground (the last row of the grid) the same image is painted again over the
 //! content in thin strips of rising opacity, aligned with the ground below.
+//!
+//! The image is small and stretched far, so every texel covers many pixels, and the
+//! GPU filters between texels. At the image's edges that filter would reach into
+//! whatever lies next to it in GPUI's texture atlas and draw a dark or light seam
+//! along the window's edges. The image is therefore drawn one texel larger on every
+//! side than the window ([`ground_bounds`]): the outermost texels lie outside the
+//! window and only the clean inside is seen.
 
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, Corners, Div, ObjectFit, Pixels, RenderImage, Rgba, Window, canvas, div,
-    fill, img, point, prelude::*, relative,
+    AnyElement, Bounds, ContentMask, Corners, Div, Pixels, RenderImage, Rgba, Size, Window, canvas, div, fill, point,
+    prelude::*, relative, size,
 };
 
 use crate::{
@@ -35,6 +42,45 @@ pub struct Backdrop {
     layers: Vec<Layer>,
 }
 
+/// Where a ground image of `texels` (width and height in texels) is drawn for a
+/// window of `window` logical pixels: stretched so that its outermost row and column
+/// of texels on every side lie just outside the window. Images of fewer than three
+/// texels a side are simply stretched over the window.
+///
+/// ```
+/// use gpui::{px, size};
+/// use honeyamp_ui::backdrop::ground_bounds;
+///
+/// // 98 texels, of which the 96 inner ones span the 960 pixels of the window.
+/// let bounds = ground_bounds(size(px(960.0), px(480.0)), (98, 98));
+/// assert_eq!(bounds.origin.x, px(-10.0));
+/// assert_eq!(bounds.size.width, px(980.0));
+/// assert_eq!(bounds.origin.y, px(-5.0));
+/// ```
+pub fn ground_bounds(window: Size<Pixels>, texels: (u32, u32)) -> Bounds<Pixels> {
+    let margin = |extent: Pixels, texels: u32| {
+        if texels < 3 { Pixels::ZERO } else { extent / (texels - 2) as f32 }
+    };
+    let (margin_x, margin_y) = (margin(window.width, texels.0), margin(window.height, texels.1));
+    Bounds {
+        origin: point(-margin_x, -margin_y),
+        size: size(window.width + margin_x * 2.0, window.height + margin_y * 2.0),
+    }
+}
+
+/// Paints a ground image as [`ground_bounds`] places it, clipped to `clip`.
+fn paint_ground(image: &Arc<RenderImage>, clip: Bounds<Pixels>, window: &mut Window) {
+    let texels = image.size(0);
+    let texels = (u32::try_from(texels.width.0).unwrap_or(0), u32::try_from(texels.height.0).unwrap_or(0));
+    let whole = ground_bounds(window.viewport_size(), texels);
+    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+        // The image bounds and the painted bounds are the same, so GPUI draws the whole
+        // texture and the mask alone cuts it; a sub-rectangle would be snapped to
+        // whole texels and no longer line up with the rest of the ground.
+        let _ = window.paint_image(whole, whole, Corners::default(), image.clone(), 0, false);
+    });
+}
+
 impl Backdrop {
     /// A backdrop that shows only the ground colour.
     pub fn new() -> Self {
@@ -42,7 +88,7 @@ impl Backdrop {
     }
 
     /// Fades to a new image, or to the plain ground colour with `None`.
-    pub fn set(&mut self, image: Option<Arc<RenderImage>>, cx: &App) {
+    pub fn set(&mut self, image: Option<Arc<RenderImage>>, cx: &gpui::App) {
         ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
         let opacity = if self.layers.is_empty() && image.is_none() {
@@ -70,21 +116,9 @@ impl Backdrop {
     /// The ground itself: an element that fills its parent, which should be the
     /// whole window.
     pub fn ground(&self, now: Time, ground: Rgba) -> Div {
-        let mut stack = div().absolute().inset_0().bg(ground);
-        for layer in &self.layers {
-            let opacity = layer.opacity.value(now);
-            stack = stack.child(match &layer.image {
-                Some(image) => img(image.clone())
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .object_fit(ObjectFit::Fill)
-                    .opacity(opacity)
-                    .into_any_element(),
-                None => div().absolute().inset_0().bg(ground).opacity(opacity).into_any_element(),
-            });
-        }
-        stack
+        let layers: Vec<(Option<Arc<RenderImage>>, f32)> =
+            self.layers.iter().map(|layer| (layer.image.clone(), layer.opacity.value(now))).collect();
+        div().absolute().inset_0().child(strip(layers, ground))
     }
 
     /// A veil that fills its parent and hides what is under it more and more
@@ -104,7 +138,8 @@ impl Backdrop {
     }
 }
 
-/// One strip of a fade: the part of the window's ground that lies behind it.
+/// The part of the window's ground that lies behind the element: the ground colour
+/// and the image layers over it, each at its opacity.
 fn strip(layers: Vec<(Option<Arc<RenderImage>>, f32)>, ground: Rgba) -> AnyElement {
     let mut stack = div().size_full().relative().child(
         canvas(|_, _, _| (), move |bounds, _, window, _| window.paint_quad(fill(bounds, ground)))
@@ -112,16 +147,13 @@ fn strip(layers: Vec<(Option<Arc<RenderImage>>, f32)>, ground: Rgba) -> AnyEleme
             .size_full(),
     );
     for (image, opacity) in layers {
+        if opacity <= 0.0 {
+            continue;
+        }
         let layer = canvas(
             |_, _, _| (),
-            move |bounds: Bounds<Pixels>, _, window: &mut Window, _| match image {
-                Some(image) => {
-                    // The image covers the window; the mask cuts this strip out of it.
-                    let whole = Bounds { origin: point(Pixels::ZERO, Pixels::ZERO), size: window.viewport_size() };
-                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                        let _ = window.paint_image(whole, whole, Corners::default(), image, 0, false);
-                    });
-                }
+            move |bounds: Bounds<Pixels>, _, window: &mut Window, _| match &image {
+                Some(image) => paint_ground(image, bounds, window),
                 None => window.paint_quad(fill(bounds, ground)),
             },
         )
@@ -130,4 +162,24 @@ fn strip(layers: Vec<(Option<Arc<RenderImage>>, f32)>, ground: Rgba) -> AnyEleme
         stack = stack.child(div().absolute().inset_0().opacity(opacity).child(layer));
     }
     stack.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::px;
+
+    use super::*;
+
+    #[test]
+    fn the_outer_texels_lie_outside_the_window() {
+        let window = size(px(1440.0), px(900.0));
+        let bounds = ground_bounds(window, (96, 96));
+        let texel = bounds.size.width / 96.0;
+        assert!((f32::from(bounds.origin.x + texel)).abs() < 1e-3, "the second texel starts at the left edge");
+        assert!((f32::from(bounds.origin.x + bounds.size.width - texel) - 1440.0).abs() < 1e-3);
+        let texel_y = bounds.size.height / 96.0;
+        assert!((f32::from(bounds.origin.y + texel_y)).abs() < 1e-3);
+        // Degenerate images are stretched as they are.
+        assert_eq!(ground_bounds(window, (2, 0)), Bounds { origin: point(px(0.0), px(0.0)), size: window });
+    }
 }

@@ -12,6 +12,7 @@
 //! Colours follow the playing cover through [`theme::Theme`], and everything that
 //! moves reads one clock, [`motion::Clock`], which can be slowed down for review and
 //! told to reduce motion. A window that shows nothing moving draws no frames.
+//! [`debug`] has the switches for looking at animations: slow motion and frame times.
 //!
 //! Three rules for the application around the components:
 //! - Views and elements of its own take the theme's colours from
@@ -35,10 +36,12 @@ pub mod album_grid;
 pub mod backdrop;
 pub mod command_line;
 pub mod controls;
+pub mod debug;
 pub mod format;
 pub mod highlight;
 pub mod icon;
 pub mod images;
+pub mod key_help;
 pub mod letter_index;
 pub mod lyrics;
 pub mod motion;

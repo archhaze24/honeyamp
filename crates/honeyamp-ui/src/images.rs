@@ -246,13 +246,25 @@ fn backdrop_pixels(width: u32, height: u32, rgba: &[u8], ground: Rgb) -> Option<
     Some(pixels)
 }
 
-/// The cover as it sits at the top of the left panel: opaque in its upper half and
-/// dissolving towards its bottom edge, so that it ends without an edge.
+/// The cover as it sits at the top of the left panel: square, opaque in its upper
+/// half and dissolving towards its bottom edge, so that it ends without an edge.
+///
+/// A cover that is not square is cut to a square here rather than by the panel, so
+/// that the dissolving part is always the bottom of what is shown: a wide cover keeps
+/// its middle, a tall one its top, where titles usually are.
 pub fn hero(width: u32, height: u32, rgba: &[u8]) -> Option<Arc<RenderImage>> {
     if rgba_len(width, height)? != rgba.len() {
         return None;
     }
-    let (width, height, mut pixels) = bounded(width, height, rgba.to_vec())?;
+    let (width, height, pixels) = bounded(width, height, rgba.to_vec())?;
+    let (width, height, mut pixels) = if width == height {
+        (width, height, pixels)
+    } else {
+        let side = width.min(height);
+        let source = RgbaImage::from_raw(width, height, pixels)?;
+        let square = imageops::crop_imm(&source, (width - side) / 2, 0, side, side).to_image();
+        (side, side, square.into_raw())
+    };
     let last_row = (height - 1).max(1) as f32;
     for (row, line) in pixels.chunks_exact_mut(width as usize * 4).enumerate() {
         let alpha = hero_alpha(row as f32 / last_row);
@@ -438,8 +450,10 @@ mod tests {
         let size = image.size(0);
         assert_eq!((i32::from(size.width), i32::from(size.height)), (MAX_IMAGE_SIDE as i32, 7));
         assert_eq!(&image.as_bytes(0).expect("one frame")[..4], &[30, 20, 10, 255], "still BGRA after scaling");
-        let tall = hero(4, 5000, &flat(4, 5000, [0, 0, 0, 255])).expect("valid");
-        assert_eq!(i32::from(tall.size(0).height), MAX_IMAGE_SIDE as i32);
+        let tall = hero(4000, 5000, &flat(4000, 5000, [0, 0, 0, 255])).expect("valid");
+        let side = tall.size(0);
+        assert_eq!(i32::from(side.height), i32::from(side.width), "a hero is square");
+        assert!(i32::from(side.height) <= MAX_IMAGE_SIDE as i32);
         // Sizes whose byte count overflows are refused instead of wrapping.
         assert!(render_image(u32::MAX, u32::MAX, vec![0; 16]).is_none());
         assert!(cover_colors(u32::MAX, u32::MAX, &[0; 16]).is_none());
@@ -518,6 +532,19 @@ mod tests {
         assert_eq!(bytes[3], 255);
         assert_eq!(bytes[bytes.len() - 1], 0);
         assert_eq!(&bytes[..3], &[50, 100, 200], "colour is kept where the image is opaque");
+    }
+
+    #[test]
+    fn hero_is_square() {
+        // A tall cover keeps its top: the first row is red, the rest blue.
+        let mut tall = flat(4, 8, [0, 0, 255, 255]);
+        tall[..16].copy_from_slice(&flat(4, 1, [255, 0, 0, 255]));
+        let image = hero(4, 8, &tall).expect("valid");
+        assert_eq!((i32::from(image.size(0).width), i32::from(image.size(0).height)), (4, 4));
+        assert_eq!(&image.as_bytes(0).expect("one frame")[..3], &[0, 0, 255], "BGRA red on top");
+        // A wide cover keeps its middle.
+        let wide = hero(9, 3, &flat(9, 3, [10, 20, 30, 255])).expect("valid");
+        assert_eq!(i32::from(wide.size(0).width), 3);
     }
 
     #[test]

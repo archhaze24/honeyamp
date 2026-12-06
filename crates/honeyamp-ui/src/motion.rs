@@ -84,8 +84,11 @@ pub struct Motion {
 impl Motion {
     /// The inline album panel opening or closing.
     pub const PANEL: Motion = Motion { seconds: 0.36, easing: Easing::OutQuint, moves: true };
-    /// A side panel sliding in or out.
-    pub const SIDEBAR: Motion = Motion { seconds: 0.32, easing: Easing::OutQuint, moves: true };
+    /// The room of a side panel opening or closing: a gentle start and a soft stop,
+    /// so that the content beside it eases over instead of jumping.
+    pub const SIDEBAR: Motion = Motion { seconds: 0.42, easing: Easing::InOutCubic, moves: true };
+    /// A side panel itself fading in or out over its room.
+    pub const SIDEBAR_FADE: Motion = Motion { seconds: 0.34, easing: Easing::InOutCubic, moves: false };
     /// A short fade of content.
     pub const FADE: Motion = Motion { seconds: 0.18, easing: Easing::OutCubic, moves: false };
     /// A cover appearing over its placeholder.

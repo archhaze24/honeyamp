@@ -6,8 +6,8 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, EventEmitter, FontWeight, ObjectFit, Pixels, RenderImage, ScrollDelta,
-    ScrollEvent, SharedString, Window, div, img, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton, ObjectFit,
+    Pixels, RenderImage, ScrollDelta, ScrollEvent, SharedString, Window, div, img, prelude::*, px,
 };
 
 use crate::{
@@ -54,8 +54,16 @@ pub struct QueueTrack {
 /// What the user did in the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
-    /// A track was clicked: play it.
+    /// A track was clicked, or chosen with [`QueueView::activate_cursor`]: play it.
     TrackActivated {
+        /// The [`QueueAlbum::id`] of the entry.
+        entry: u64,
+        /// Index of the track in the entry's tracks.
+        track: usize,
+    },
+    /// The track under the cursor is to leave the queue
+    /// ([`QueueView::remove_at_cursor`]).
+    RemoveRequested {
         /// The [`QueueAlbum::id`] of the entry.
         entry: u64,
         /// Index of the track in the entry's tracks.
@@ -146,6 +154,26 @@ impl Geometry {
         };
         Some(goal.clamp(0.0, self.max_scroll(viewport)))
     }
+
+    /// The place of a track counted across all blocks.
+    fn flat(&self, album: usize, track: usize) -> usize {
+        self.counts[..album].iter().sum::<usize>() + track
+    }
+
+    /// The block and track at a place counted across all blocks.
+    fn unflat(&self, mut place: usize) -> Option<(usize, usize)> {
+        for (album, count) in self.counts.iter().enumerate() {
+            if place < *count {
+                return Some((album, place));
+            }
+            place -= count;
+        }
+        None
+    }
+
+    fn tracks(&self) -> usize {
+        self.counts.iter().sum()
+    }
 }
 
 /// The queue view: a heading with the time left, and the albums below it.
@@ -157,9 +185,18 @@ pub struct QueueView {
     geometry: Geometry,
     scroll: Spring,
     viewport: f32,
+    focus: FocusHandle,
+    /// The track under the keyboard cursor as `(entry id, track)`.
+    cursor: Option<(u64, usize)>,
 }
 
 impl EventEmitter<QueueEvent> for QueueView {}
+
+impl Focusable for QueueView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
 
 impl QueueView {
     /// An empty queue.
@@ -172,17 +209,76 @@ impl QueueView {
             geometry: Geometry::default(),
             scroll: Spring::rest(0.0),
             viewport: 0.0,
+            focus: cx.focus_handle(),
+            cursor: None,
         }
     }
 
-    /// Replaces the albums of the queue.
+    /// Replaces the albums of the queue. The cursor stays on its track if the entry
+    /// is still there.
     pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
         for album in &albums {
             ImageStore::track_option(cx, album.cover.as_ref());
         }
         self.geometry = Geometry::new(albums.iter().map(|album| album.tracks.len()).collect());
         self.albums = albums;
+        self.cursor = self.cursor.and_then(|(entry, track)| {
+            let album = self.position_of(entry)?;
+            let last = self.albums[album].tracks.len().checked_sub(1)?;
+            Some((entry, track.min(last)))
+        });
         cx.notify();
+    }
+
+    /// Whether the queue holds no tracks.
+    pub fn is_empty(&self) -> bool {
+        self.geometry.tracks() == 0
+    }
+
+    /// The track under the keyboard cursor as `(entry id, track)`. The cursor shows
+    /// while the queue has the keyboard focus.
+    pub fn cursor(&self) -> Option<(u64, usize)> {
+        self.cursor
+    }
+
+    /// Moves the cursor by `delta` tracks across the albums (negative: up), stopping
+    /// at the first and the last track, and scrolls it into view. The first move
+    /// starts from the playing track.
+    pub fn move_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(last) = self.geometry.tracks().checked_sub(1) else { return };
+        let from = self.cursor.or(self.playing).and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
+        let target = match from {
+            Some((album, track)) => (self.geometry.flat(album, track) as isize).saturating_add(delta),
+            None => 0,
+        };
+        let Some((album, track)) = self.geometry.unflat(target.clamp(0, last as isize) as usize) else { return };
+        self.cursor = Some((self.albums[album].id, track));
+        if self.viewport > 0.0
+            && let Some(goal) = self.geometry.scroll_to_reveal(album, track, self.scroll.target(), self.viewport)
+        {
+            Clock::global(cx).spring_to(&mut self.scroll, goal, Spring::SCROLL);
+        }
+        cx.notify();
+    }
+
+    /// Half the track rows that fit the view: how far a half-page moves the cursor.
+    pub fn half_page(&self) -> isize {
+        ((self.viewport / ROW / 2.0).floor() as isize).max(1)
+    }
+
+    /// Plays the track under the cursor ([`QueueEvent::TrackActivated`]).
+    pub fn activate_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some((entry, track)) = self.cursor {
+            cx.emit(QueueEvent::TrackActivated { entry, track });
+        }
+    }
+
+    /// Asks for the track under the cursor to leave the queue
+    /// ([`QueueEvent::RemoveRequested`]).
+    pub fn remove_at_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some((entry, track)) = self.cursor {
+            cx.emit(QueueEvent::RemoveRequested { entry, track });
+        }
     }
 
     /// Sets the cover of the entry with this id.
@@ -260,6 +356,11 @@ impl QueueView {
         let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
 
         let block_width = width - 2.0 * PAD_X;
+        // The cursor shows only while the queue has the keyboard.
+        let cursor = self
+            .cursor
+            .filter(|_| self.focus.is_focused(window))
+            .and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
         let mut content: Vec<AnyElement> = Vec::new();
         for block in self.geometry.visible_blocks(scroll, height) {
             let album = &self.albums[block];
@@ -356,6 +457,9 @@ impl QueueView {
                         .rounded(px(radius::ROW))
                         .text_size(px(12.5))
                         .font_features(tabular())
+                        // Every row has the border, so that the cursor moves nothing.
+                        .border_1()
+                        .border_color(palette.white(if cursor == Some((block, row)) { 0.6 } else { 0.0 }))
                         .cursor_pointer()
                         .when(is_playing, |row| row.bg(palette.white(0.12)))
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
@@ -401,6 +505,9 @@ impl Render for QueueView {
         let palette = frame.palette;
         let entity: Entity<Self> = cx.entity();
         div()
+            .track_focus(&self.focus)
+            // A click anywhere in the queue gives it the keyboard.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -419,7 +526,8 @@ impl Render for QueueView {
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(text::TITLE.size))
                             .line_height(px(text::TITLE.line))
-                            .text_color(palette.text)
+                            // The heading takes the accent while the queue has the keyboard.
+                            .text_color(if self.focus.is_focused(window) { palette.accent_soft } else { palette.text })
                             .child("Queue"),
                     )
                     .child(
@@ -459,6 +567,17 @@ mod tests {
         assert_eq!(geometry.row_top(1, 2), geometry.tops[1] + BLOCK_TOP + BLOCK_HEAD + 2.0 * ROW);
         assert_eq!(Geometry::new(Vec::new()).max_scroll(500.0), 0.0);
         assert_eq!(Geometry::default().total(), 0.0);
+    }
+
+    #[test]
+    fn the_cursor_runs_across_albums() {
+        let geometry = Geometry::new(vec![3, 0, 2]);
+        assert_eq!(geometry.tracks(), 5);
+        assert_eq!(geometry.flat(2, 1), 4);
+        assert_eq!(geometry.unflat(2), Some((0, 2)));
+        // The empty album is skipped.
+        assert_eq!(geometry.unflat(3), Some((2, 0)));
+        assert_eq!(geometry.unflat(5), None);
     }
 
     #[test]

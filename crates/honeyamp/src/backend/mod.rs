@@ -1,0 +1,886 @@
+//! The real player behind the shell: the core player, with what it publishes shown in
+//! the main window, and the library's cover pool for the covers.
+//!
+//! The core player and the cover pool report on threads of their own. Both hand what
+//! they report to one channel, which a single task on the main thread drains; it keeps
+//! the latest state (the view and its catalog, the player state, lyrics, waveform,
+//! search results) and pushes it into the main window through its methods. The latest
+//! catalog answers the questions the window asks synchronously: the tracks of an album,
+//! the albums that match the search field. Keys of the grid are derived from the
+//! library's stable keys as [`keys`] describes.
+
+mod art;
+mod convert;
+mod keys;
+mod spectrum;
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{App, AppContext, RenderImage, WeakEntity};
+use honeyamp_core::browse::ArrangedView;
+use honeyamp_core::config::Config;
+use honeyamp_core::library::covers::{
+    CoverCache, CoverEvent, CoverOptions, CoverPool, CoverRequest, CoverSource, Variant,
+};
+use honeyamp_core::library::ids::fold_name;
+use honeyamp_core::library::{AlbumKey as LibraryKey, CoverKey, Rgb as LibraryRgb};
+use honeyamp_core::paths;
+use honeyamp_core::player::{
+    CurrentLyrics, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState, Request,
+    Target, Update, Waveform,
+};
+use honeyamp_core::queue::{EntryId, Placement};
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey};
+
+use crate::app::{self, Backend};
+use crate::covers::{Cover, CoverProvider, CoverSink};
+use crate::main_window::{Feeder, FrameFeed, MainWindow, NowPlaying};
+use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use crate::{log, nap};
+use art::{Art, Thumbnail};
+use keys::{KeyTable, grid_key};
+use spectrum::Analyser;
+
+/// Threads that make covers.
+const COVER_WORKERS: usize = 2;
+/// How long measured cover colours are collected before they go to the library.
+const COLOUR_BATCH: Duration = Duration::from_secs(5);
+
+/// How the real player starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BackendOptions {
+    /// Play into nothing at the pace of a sound card, for machines without one.
+    pub null_audio: bool,
+}
+
+/// Why the real player cannot start.
+#[derive(Debug, thiserror::Error)]
+pub enum BackendError {
+    /// The core player refused to start.
+    #[error(transparent)]
+    Player(#[from] honeyamp_core::player::PlayerError),
+    /// The cache folder for covers is unknown.
+    #[error("the cache folder cannot be determined")]
+    NoCache,
+    /// The cover workers cannot be started.
+    #[error("the cover workers cannot be started: {0}")]
+    Covers(#[from] std::io::Error),
+}
+
+/// What reaches the main thread.
+enum Event {
+    Update(Update),
+    Thumbnail(Thumbnail),
+    CoverFailed(CoverKey),
+    Colour(CoverKey, LibraryRgb),
+}
+
+/// Starts the core player and the cover pool, and the task that shows what they report.
+pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<Backend, BackendError> {
+    let started = Instant::now();
+    let (events, receiver) = async_channel::unbounded::<Event>();
+
+    let mut player_options = PlayerOptions::new(config.clone())?;
+    if options.null_audio {
+        player_options.output = OutputChoice::Null;
+    }
+    let to_main = events.clone();
+    let core = CorePlayer::start(player_options, move |update| {
+        // The app is gone when nobody listens: nothing to do.
+        let _ = to_main.try_send(Event::Update(update));
+    })?;
+
+    let cache = CoverCache::new(CoverOptions::new(paths::cache_dir().ok_or(BackendError::NoCache)?.join("covers")));
+    let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
+        let event = match event {
+            CoverEvent::Image { key, variant: Variant::Small, loaded } => match art::render(loaded.image) {
+                Some(image) => Event::Thumbnail(Thumbnail { key, image, colour: loaded.colour }),
+                None => Event::CoverFailed(key),
+            },
+            CoverEvent::Failed { key, .. } => Event::CoverFailed(key),
+            CoverEvent::Prepared { key, prepared } => match prepared.colour {
+                Some(colour) => Event::Colour(key, colour),
+                None => return,
+            },
+            CoverEvent::Image { .. } => return,
+        };
+        let _ = events.try_send(event);
+    })?;
+
+    let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, started)));
+    let drained = shared.clone();
+    cx.spawn(async move |cx| {
+        while let Ok(event) = receiver.recv().await {
+            cx.update(|cx| {
+                // Whatever else is waiting goes in the same turn.
+                let mut batch = vec![event];
+                while let Ok(event) = receiver.try_recv() {
+                    batch.push(event);
+                }
+                for event in without_stale_positions(batch) {
+                    handle(&drained, event, cx);
+                }
+                flush_colours(&drained, cx);
+            });
+        }
+    })
+    .detach();
+    Ok(Backend { player: Box::new(LivePlayer { shared: shared.clone() }), covers: Box::new(LiveCovers { shared }) })
+}
+
+/// The events of a batch without the positions that the next event replaces. While
+/// the main thread was held up (the app hidden and throttled by the system, say),
+/// hundreds of positions may have piled up; showing each one would only delay the
+/// first frames once the window is back.
+fn without_stale_positions(batch: Vec<Event>) -> Vec<Event> {
+    let is_position = |event: &Event| matches!(event, Event::Update(Update::Position { .. }));
+    let mut kept: Vec<Event> = Vec::with_capacity(batch.len());
+    for event in batch {
+        if is_position(&event) && kept.last().is_some_and(is_position) {
+            kept.pop();
+        }
+        kept.push(event);
+    }
+    kept
+}
+
+/// What the main thread knows of the player.
+struct Shared {
+    core: Option<CorePlayer>,
+    pool: CoverPool,
+    cache: CoverCache,
+    started: Instant,
+    window: Option<WeakEntity<MainWindow>>,
+    /// The current view, with the catalog that answers questions about albums.
+    view: Option<Arc<ArrangedView>>,
+    keys: KeyTable,
+    state: Option<Arc<PlayerState>>,
+    lyrics: Option<Arc<CurrentLyrics>>,
+    waveform: Option<Arc<Waveform>>,
+    /// The entry whose track the window shows, and the position in it.
+    shown_entry: Option<EntryId>,
+    position: Duration,
+    /// The images of the playing album, once loaded, and the album being loaded.
+    art: Option<(LibraryKey, Art)>,
+    art_loading: Option<LibraryKey>,
+    /// The latest search results, and what their ids stand for.
+    search: SearchResults,
+    targets: HashMap<u64, Target>,
+    /// Grid covers asked for, by cover, and where they go.
+    covers_pending: HashMap<CoverKey, Vec<AlbumKey>>,
+    /// Covers whose colour is being measured in the background, with their album.
+    colours_pending: HashMap<CoverKey, AlbumKey>,
+    sink: Option<CoverSink>,
+    /// Measured cover colours the library does not have yet.
+    colours: Vec<(CoverKey, LibraryRgb)>,
+    first_view_logged: bool,
+    first_cover_logged: bool,
+    /// Whether a batch of colours is about to be sent.
+    colour_flush_pending: bool,
+    /// The small covers of the queue and the search results, while they are shown.
+    thumbs: HashMap<CoverKey, Arc<RenderImage>>,
+    /// The covers the queue shows, with where they come from, and the queue entries
+    /// that show each.
+    queue_covers: HashMap<CoverKey, (CoverSource, Vec<u64>)>,
+    /// The covers the search results show, and which result shows which.
+    search_covers: HashMap<CoverKey, CoverSource>,
+    search_rows: HashMap<u64, CoverKey>,
+    /// The query of the latest search results.
+    search_query: String,
+    /// The grid's latest wishes to the cover pool; the thumbnails are asked for after
+    /// them.
+    grid_requests: Vec<CoverRequest>,
+    /// The spectrum of the player bar.
+    analyser: Analyser,
+    /// Whether the main window has a feeder, which it has while music plays.
+    fed: bool,
+}
+
+impl Shared {
+    fn new(core: CorePlayer, pool: CoverPool, cache: CoverCache, started: Instant) -> Self {
+        Self {
+            analyser: Analyser::new(core.spectrum_tap()),
+            core: Some(core),
+            pool,
+            cache,
+            started,
+            window: None,
+            view: None,
+            keys: KeyTable::default(),
+            state: None,
+            lyrics: None,
+            waveform: None,
+            shown_entry: None,
+            position: Duration::ZERO,
+            art: None,
+            art_loading: None,
+            search: SearchResults::default(),
+            targets: HashMap::new(),
+            covers_pending: HashMap::new(),
+            colours_pending: HashMap::new(),
+            sink: None,
+            colours: Vec::new(),
+            first_view_logged: false,
+            first_cover_logged: false,
+            colour_flush_pending: false,
+            thumbs: HashMap::new(),
+            queue_covers: HashMap::new(),
+            search_covers: HashMap::new(),
+            search_rows: HashMap::new(),
+            search_query: String::new(),
+            grid_requests: Vec::new(),
+            fed: false,
+        }
+    }
+
+    /// Where the cover of a library album comes from, if it has one.
+    fn cover_source(&self, album: &LibraryKey) -> Option<CoverSource> {
+        let view = self.view.as_ref()?;
+        CoverSource::of_album(view.catalog.library(), view.catalog.album(*album)?)
+    }
+
+    /// The queue for the queue panel with the thumbnails at hand, and the playing
+    /// track as `(block id, track)`. Notes the covers it shows.
+    fn queue_albums(
+        &mut self,
+        queue: &honeyamp_core::player::QueueView,
+    ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>) {
+        let (mut albums, playing) = convert::queue(queue);
+        self.queue_covers.clear();
+        for (album, block) in albums.iter_mut().zip(&queue.albums) {
+            let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
+            album.cover = self.thumbs.get(&source.key).cloned();
+            self.queue_covers.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
+        }
+        (albums, playing)
+    }
+
+    /// The latest search results with the thumbnails at hand.
+    fn search_results(&self) -> SearchResults {
+        let mut results = self.search.clone();
+        for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
+            row.cover = self.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)).cloned();
+        }
+        results
+    }
+
+    /// Lets go of the thumbnails nothing shows, and asks the cover pool for those
+    /// missing, after the grid's covers.
+    fn request_thumbs(&mut self) {
+        let (queue, search) = (&self.queue_covers, &self.search_covers);
+        self.thumbs.retain(|key, _| queue.contains_key(key) || search.contains_key(key));
+        let mut asked = HashSet::new();
+        let missing = queue
+            .iter()
+            .map(|(key, (source, _))| (key, source))
+            .chain(search.iter())
+            .filter(|(key, _)| !self.thumbs.contains_key(key) && asked.insert(**key))
+            .map(|(_, source)| CoverRequest::Image { source: source.clone(), variant: Variant::Small })
+            .collect::<Vec<_>>();
+        if missing.is_empty() {
+            return;
+        }
+        // The grid's covers that have not arrived yet keep their place in front.
+        let pending = &self.covers_pending;
+        let grid = self.grid_requests.iter().filter(|request| match request {
+            CoverRequest::Image { source, .. } | CoverRequest::Prepare { source, .. } => {
+                pending.contains_key(&source.key)
+            }
+        });
+        let requests: Vec<CoverRequest> = grid.cloned().chain(missing).collect();
+        self.pool.prioritize(requests);
+    }
+
+    fn send(&self, request: Request) {
+        if let Some(core) = &self.core {
+            core.send(request);
+        }
+    }
+
+    /// The library album behind a grid key, with the library it is in.
+    fn album(&self, key: AlbumKey) -> Option<(&Arc<honeyamp_core::library::Library>, honeyamp_core::library::AlbumId)> {
+        let view = self.view.as_ref()?;
+        Some((view.catalog.library(), self.keys.album(key)?))
+    }
+
+    /// What a pick stands for in the library.
+    fn target(&self, pick: Pick) -> Option<Target> {
+        match pick {
+            Pick::Album { album } => {
+                let (library, id) = self.album(album)?;
+                Some(Target::Album(library.album(id)?.key))
+            }
+            Pick::AlbumTrack { album, track } => {
+                let (library, id) = self.album(album)?;
+                Some(Target::Track(library.album_tracks(id).get(track)?.key))
+            }
+            Pick::SearchResult { id } => self.targets.get(&id).cloned(),
+            Pick::QueueTrack { .. } => None,
+        }
+    }
+
+    /// The queue entry of a track of a queue block.
+    fn entry(&self, block: u64, track: usize) -> Option<EntryId> {
+        let queue = &self.state.as_ref()?.queue;
+        let block = queue.albums.iter().find(|candidate| candidate.id.0 == block)?;
+        Some(block.tracks.get(track)?.entry)
+    }
+
+    /// The playing track as the window shows it.
+    fn now_playing(&self) -> Option<NowPlaying> {
+        let now = self.state.as_ref()?.now_playing.as_ref()?;
+        let track = self
+            .view
+            .as_ref()
+            .and_then(|view| {
+                let library = view.catalog.library();
+                let id = view.catalog.album(now.album)?;
+                library.album_tracks(id).iter().position(|track| track.key == now.track)
+            })
+            .unwrap_or(0);
+        let art = self.art.as_ref().filter(|(album, _)| *album == now.album).map(|(_, art)| art);
+        let colour = now.cover_colour.or(art.and_then(|art| art.colour));
+        let (codec, detail) = convert::split_format(&now.format);
+        let album_line = match now.year {
+            Some(year) if !now.album_title.is_empty() => format!("{} · {year}", now.album_title),
+            _ => now.album_title.clone(),
+        };
+        Some(NowPlaying {
+            album: grid_key(&now.album),
+            track,
+            title: now.title.clone().into(),
+            artist: now.artist.clone().into(),
+            album_title: now.album_title.clone().into(),
+            album_line: album_line.into(),
+            codec,
+            detail,
+            duration: now.duration.map_or(0.0, convert::seconds),
+            colors: convert::colors(colour, 0),
+            cover: art.and_then(|art| art.cover.clone()),
+            hero: art.and_then(|art| art.hero.clone()),
+            backdrop: art.and_then(|art| art.backdrop.clone()),
+        })
+    }
+}
+
+/// Runs `f` on the main window, if it is open.
+fn with_window(
+    shared: &Rc<RefCell<Shared>>,
+    cx: &mut App,
+    f: impl FnOnce(&mut MainWindow, &mut gpui::Context<MainWindow>),
+) {
+    let window = shared.borrow().window.clone();
+    if let Some(window) = window {
+        window.update(cx, f).ok();
+    }
+}
+
+fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
+    match event {
+        Event::Update(Update::View(view)) => show_view(shared, view, cx),
+        Event::Update(Update::State(state)) => show_state(shared, state, cx),
+        Event::Update(Update::Position { entry, position }) => show_position(shared, entry, position, cx),
+        Event::Update(Update::Lyrics(lyrics)) => show_lyrics(shared, lyrics, cx),
+        Event::Update(Update::Waveform(waveform)) => show_waveform(shared, waveform, cx),
+        Event::Update(Update::Search(response)) => {
+            let converted = convert::search(&response);
+            let results = {
+                let mut shared = shared.borrow_mut();
+                shared.search = converted.results;
+                shared.targets = converted.targets;
+                shared.search_query = response.query.clone();
+                shared.search_covers.clear();
+                shared.search_rows.clear();
+                for (row, album) in converted.albums {
+                    let Some(source) = shared.cover_source(&album) else { continue };
+                    shared.search_rows.insert(row, source.key);
+                    shared.search_covers.insert(source.key, source);
+                }
+                shared.request_thumbs();
+                shared.search_results()
+            };
+            app::update_search_results(&response.query, results, cx);
+        }
+        Event::Update(Update::Event(event)) => show_event(event, cx),
+        Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
+        Event::CoverFailed(key) => {
+            let mut state = shared.borrow_mut();
+            state.covers_pending.remove(&key);
+            state.colours_pending.remove(&key);
+        }
+        Event::Colour(key, colour) => colour_prepared(shared, key, colour, cx),
+    }
+}
+
+fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App) {
+    let (table, clashes) = KeyTable::new(&view.catalog);
+    if clashes > 0 {
+        log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
+    }
+    let albums = convert::grid_albums(&view);
+    {
+        let mut state = shared.borrow_mut();
+        if !state.first_view_logged && !albums.is_empty() {
+            state.first_view_logged = true;
+            log::info(format_args!("{} albums after {} ms", albums.len(), state.started.elapsed().as_millis()));
+        }
+        state.keys = table;
+        state.view = Some(view.clone());
+        prepare_colours(&mut state, &view);
+    }
+    with_window(shared, cx, |window, cx| {
+        window.set_albums(albums, cx);
+        window.show_view(&view.name, cx);
+    });
+    // The playing album may have been waiting for the catalog to find its cover.
+    load_art(shared, cx);
+}
+
+fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut App) {
+    let entry = state.now_playing.as_ref().map(|now| now.entry);
+    let playing_now = state.playback == Playback::Playing;
+    nap::set_playing(playing_now);
+    let (changed, now, peaks, lyrics, albums, feeder) = {
+        let mut shared = shared.borrow_mut();
+        shared.position = state.position;
+        shared.state = Some(state.clone());
+        let changed = shared.shown_entry != entry;
+        shared.shown_entry = entry;
+        let peaks =
+            shared.waveform.as_ref().filter(|waveform| Some(waveform.entry) == entry).map(|w| convert::peaks(w));
+        let lyrics = shared.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == entry).map(|l| convert::lyrics(l));
+        let albums = shared.queue_albums(&state.queue);
+        shared.request_thumbs();
+        // The window is fed on every frame while music plays, and only then.
+        let feeder = (shared.fed != playing_now).then_some(playing_now);
+        shared.fed = playing_now;
+        (changed, shared.now_playing(), peaks, lyrics, albums, feeder)
+    };
+    let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
+    let (albums, playing) = albums;
+    let remaining = convert::remaining(&state.queue, state.position);
+    let position = convert::seconds(state.position);
+    with_window(shared, cx, |window, cx| {
+        if let Some(feeder) = feeder {
+            window.set_feeder(feeder, cx);
+        }
+        window.set_queue(albums, playing, remaining, cx);
+        if changed {
+            window.set_now_playing(now, cx);
+            if let Some(peaks) = peaks {
+                window.set_peaks(peaks, cx);
+            }
+            window.set_lyrics(lyrics.unwrap_or_default(), position, cx);
+        }
+        window.set_playing(state.playback == Playback::Playing, cx);
+        window.set_volume(if state.muted { 0.0 } else { f32::from(state.volume) / 100.0 }, cx);
+        window.set_position(position, cx);
+        window.show_view(&state.view, cx);
+    });
+    if changed {
+        load_art(shared, cx);
+    }
+}
+
+/// What feeds the main window on every frame while music plays: the player's latest
+/// position, fresher than the updates it sends, and the spectrum while it is shown.
+fn frame_feeder(shared: &Rc<RefCell<Shared>>) -> Feeder {
+    let shared = Rc::downgrade(shared);
+    Rc::new(move |spectrum_wanted| {
+        let Some(shared) = shared.upgrade() else { return FrameFeed::default() };
+        let mut shared = shared.borrow_mut();
+        let latest = shared.core.as_ref().and_then(CorePlayer::position);
+        let position = latest.filter(|(entry, _)| Some(*entry) == shared.shown_entry).map(|(_, position)| position);
+        if let Some(position) = position {
+            shared.position = position;
+        }
+        FrameFeed {
+            position: position.map(convert::seconds),
+            spectrum: spectrum_wanted.then(|| shared.analyser.levels()),
+        }
+    })
+}
+
+fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duration, cx: &mut App) {
+    let remaining = {
+        let mut shared = shared.borrow_mut();
+        if shared.shown_entry != Some(entry) {
+            return;
+        }
+        let new_second = shared.position.as_secs() != position.as_secs();
+        shared.position = position;
+        // The time left changes once a second; nothing else needs the queue.
+        new_second.then(|| shared.state.as_ref().map(|state| convert::remaining(&state.queue, position))).flatten()
+    };
+    with_window(shared, cx, |window, cx| {
+        window.set_position(convert::seconds(position), cx);
+        if let Some(remaining) = remaining {
+            window.set_queue_remaining(remaining, cx);
+        }
+    });
+}
+
+fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>, cx: &mut App) {
+    let (lines, position) = {
+        let mut shared = shared.borrow_mut();
+        shared.lyrics = lyrics.clone();
+        let lines =
+            lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry).map(|l| convert::lyrics(l));
+        (lines.unwrap_or_default(), convert::seconds(shared.position))
+    };
+    with_window(shared, cx, |window, cx| window.set_lyrics(lines, position, cx));
+}
+
+fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut App) {
+    let peaks = {
+        let mut shared = shared.borrow_mut();
+        let current = shared.shown_entry == Some(waveform.entry);
+        let peaks = current.then(|| convert::peaks(&waveform));
+        shared.waveform = Some(waveform);
+        peaks
+    };
+    if let Some(peaks) = peaks {
+        with_window(shared, cx, |window, cx| window.set_peaks(peaks, cx));
+    }
+}
+
+fn show_event(event: PlayerEvent, cx: &mut App) {
+    let message = match event {
+        PlayerEvent::TrackFailed { path, error } => {
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            format!("cannot play {name}: {error}")
+        }
+        PlayerEvent::Notice(text) | PlayerEvent::Error(text) => text,
+        PlayerEvent::LibraryScanned(summary) => {
+            log::info(format_args!(
+                "library scanned in {} ms: {} albums added, {} changed, {} removed, {} problems",
+                summary.elapsed.as_millis(),
+                summary.albums_added,
+                summary.albums_changed,
+                summary.albums_removed,
+                summary.problems
+            ));
+            return;
+        }
+        PlayerEvent::PlayCounted { .. } | PlayerEvent::SearchReady { .. } => return,
+    };
+    log::info(&message);
+    app::notify_main_window(message, cx);
+}
+
+/// Hands a small cover to the queue entries and search results that show it, if any.
+fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &mut App) {
+    let (entries, search) = {
+        let mut state = shared.borrow_mut();
+        let entries = state.queue_covers.get(&thumbnail.key).map(|(_, entries)| entries.clone());
+        let in_search = state.search_covers.contains_key(&thumbnail.key);
+        if entries.is_none() && !in_search {
+            return;
+        }
+        state.thumbs.insert(thumbnail.key, thumbnail.image.clone());
+        (entries.unwrap_or_default(), in_search.then(|| (state.search_query.clone(), state.search_results())))
+    };
+    if !entries.is_empty() {
+        let image = thumbnail.image.clone();
+        with_window(shared, cx, move |window, cx| {
+            for entry in entries {
+                window.set_queue_cover(entry, image.clone(), cx);
+            }
+        });
+    }
+    if let Some((query, results)) = search {
+        app::update_search_results(&query, results, cx);
+    }
+}
+
+/// Hands a grid cover to the albums that asked for it, and notes a colour the library
+/// does not have yet.
+fn deliver_cover(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App) {
+    deliver_thumbnail(shared, &thumbnail, cx);
+    let (albums, sink) = {
+        let mut state = shared.borrow_mut();
+        let Some(albums) = state.covers_pending.remove(&thumbnail.key) else { return };
+        // A colour the library lacks came with the thumbnail: the background job for it
+        // has nothing left to do.
+        if let Some(colour) = thumbnail.colour
+            && state.colours_pending.remove(&thumbnail.key).is_some()
+        {
+            state.colours.push((thumbnail.key, colour));
+        }
+        if !state.first_cover_logged {
+            state.first_cover_logged = true;
+            log::info(format_args!("first cover after {} ms", state.started.elapsed().as_millis()));
+        }
+        (albums, state.sink.clone())
+    };
+    let Some(sink) = sink else { return };
+    let colors = thumbnail.colour.map(art::colors_of);
+    for album in albums {
+        sink.deliver(album, Cover { image: thumbnail.image.clone(), colors }, cx);
+    }
+}
+
+/// Sends the measured colours to the library, which keeps them, a few seconds after
+/// the first of them: each batch makes the library publish its albums anew, so on a
+/// first start, when hundreds of colours come in, they go in a few batches.
+fn flush_colours(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
+    {
+        let mut state = shared.borrow_mut();
+        if state.colours.is_empty() || state.colour_flush_pending {
+            return;
+        }
+        state.colour_flush_pending = true;
+    }
+    let shared = shared.clone();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(COLOUR_BATCH).await;
+        let mut state = shared.borrow_mut();
+        state.colour_flush_pending = false;
+        let colours = std::mem::take(&mut state.colours);
+        state.send(Request::CoverColours(colours));
+    })
+    .detach();
+}
+
+/// Loads the images of the playing album in the background, once per album, and shows
+/// them when they are ready.
+fn load_art(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
+    let job = {
+        let mut state = shared.borrow_mut();
+        let Some(album) = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album) else {
+            return;
+        };
+        let loaded = state.art.as_ref().is_some_and(|(art, _)| *art == album);
+        if loaded || state.art_loading == Some(album) {
+            return;
+        }
+        let Some(view) = state.view.clone() else { return };
+        let Some(id) = view.catalog.album(album) else { return };
+        let Some(source) = CoverSource::of_album(view.catalog.library(), id) else { return };
+        let colour = view.catalog.library().album(id).and_then(|album| album.cover.as_ref()).and_then(|c| c.colour);
+        state.art_loading = Some(album);
+        let cache = state.cache.clone();
+        let colors = convert::colors(colour, 0);
+        (album, cx.background_spawn(async move { art::load(&cache, &source, colors) }))
+    };
+    let (album, task) = job;
+    let shared = shared.clone();
+    cx.spawn(async move |cx| {
+        let art = task.await;
+        cx.update(|cx| {
+            let (now, peaks, position) = {
+                let mut state = shared.borrow_mut();
+                if state.art_loading == Some(album) {
+                    state.art_loading = None;
+                }
+                let Some(art) = art else { return };
+                state.art = Some((album, art));
+                let playing = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album);
+                if playing != Some(album) {
+                    return;
+                }
+                let peaks = state
+                    .waveform
+                    .as_ref()
+                    .filter(|waveform| Some(waveform.entry) == state.shown_entry)
+                    .map(|w| convert::peaks(w));
+                (state.now_playing(), peaks, convert::seconds(state.position))
+            };
+            // Showing the track again resets the seek bar: the waveform and the position
+            // go back in.
+            with_window(&shared, cx, |window, cx| {
+                window.set_now_playing(now, cx);
+                if let Some(peaks) = peaks {
+                    window.set_peaks(peaks, cx);
+                }
+                window.set_position(position, cx);
+            });
+        });
+    })
+    .detach();
+}
+
+/// The core player behind the [`Player`] seam.
+struct LivePlayer {
+    shared: Rc<RefCell<Shared>>,
+}
+
+impl Player for LivePlayer {
+    fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
+        let (view, state, lyrics, waveform) = {
+            let mut shared = self.shared.borrow_mut();
+            shared.window = Some(window);
+            shared.shown_entry = None;
+            // A new window has no feeder yet.
+            shared.fed = false;
+            (shared.view.clone(), shared.state.clone(), shared.lyrics.clone(), shared.waveform.clone())
+        };
+        if let Some(view) = view {
+            show_view(&self.shared, view, cx);
+        }
+        if let Some(state) = state {
+            show_state(&self.shared, state, cx);
+        }
+        show_lyrics(&self.shared, lyrics, cx);
+        if let Some(waveform) = waveform {
+            show_waveform(&self.shared, waveform, cx);
+        }
+    }
+
+    fn run(&mut self, command: PlayerCommand, _: &mut App) -> Result<(), PlayerError> {
+        if let Some(core) = &self.shared.borrow().core {
+            // The dispatcher sends only the player's commands.
+            let _ = core.command(command.command().clone());
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
+        let shared = self.shared.borrow();
+        let request = match pick {
+            Pick::QueueTrack { entry, track } => {
+                Request::JumpTo(shared.entry(entry, track).ok_or(PlayerError::Gone { what: "that track" })?)
+            }
+            pick => Request::Play(shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?),
+        };
+        shared.send(request);
+        Ok(())
+    }
+
+    fn enqueue(&mut self, pick: Pick, placement: Placement, _: &mut App) -> Result<(), PlayerError> {
+        let shared = self.shared.borrow();
+        let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
+        shared.send(Request::Enqueue(target, placement));
+        Ok(())
+    }
+
+    fn remove(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
+        let shared = self.shared.borrow();
+        if let Pick::QueueTrack { entry, track } = pick {
+            let entry = shared.entry(entry, track).ok_or(PlayerError::Gone { what: "that track" })?;
+            shared.send(Request::Remove(vec![entry]));
+        }
+        Ok(())
+    }
+
+    fn album_details(&mut self, album: AlbumKey, _: &mut App) -> Option<AlbumDetails> {
+        let shared = self.shared.borrow();
+        let (library, id) = shared.album(album)?;
+        let playing = shared
+            .state
+            .as_ref()
+            .and_then(|state| state.now_playing.as_ref())
+            .filter(|now| library.album(id).is_some_and(|album| album.key == now.album))
+            .map(|now| now.track);
+        convert::album_details(library, id, playing)
+    }
+
+    fn search(&mut self, query: &str, _: &mut App) -> SearchResults {
+        let shared = self.shared.borrow();
+        if let Some(core) = &shared.core {
+            core.search(query);
+        }
+        // The results arrive later; until then the last ones stay, without a flicker.
+        if query.trim().is_empty() { SearchResults::default() } else { shared.search_results() }
+    }
+
+    fn find_albums(&mut self, query: &str, _: &mut App) -> Vec<AlbumKey> {
+        let needle = fold_name(query);
+        let shared = self.shared.borrow();
+        let Some(view) = &shared.view else { return Vec::new() };
+        let library = view.catalog.library();
+        let mut found: Vec<AlbumKey> = view
+            .albums()
+            .filter_map(|id| library.album(id))
+            .filter(|album| fold_name(&album.title).contains(&needle) || fold_name(&album.artist).contains(&needle))
+            .map(|album| grid_key(&album.key))
+            .collect();
+        // An album listed twice in the view is shown once.
+        let mut seen = std::collections::HashSet::new();
+        found.retain(|key| seen.insert(*key));
+        found
+    }
+
+    fn config_changed(&mut self, config: &Config, _: &mut App) {
+        self.shared.borrow().send(Request::SetConfig(Box::new(config.clone())));
+    }
+
+    fn quitting(&mut self, _: &mut App) {
+        let mut shared = self.shared.borrow_mut();
+        let colours = std::mem::take(&mut shared.colours);
+        if !colours.is_empty() {
+            shared.send(Request::CoverColours(colours));
+        }
+        let core = shared.core.take();
+        drop(shared);
+        if let Some(core) = core {
+            // Saves the session and waits for the player's threads.
+            core.shutdown();
+        }
+    }
+}
+
+/// The library's cover pool behind the [`CoverProvider`] seam.
+struct LiveCovers {
+    shared: Rc<RefCell<Shared>>,
+}
+
+impl CoverProvider for LiveCovers {
+    fn request(&mut self, albums: Vec<AlbumKey>, sink: CoverSink, _: &mut App) {
+        let mut shared = self.shared.borrow_mut();
+        shared.sink = Some(sink);
+        let Some(view) = shared.view.clone() else { return };
+        let library = view.catalog.library();
+        let mut requests = Vec::new();
+        for album in albums {
+            let Some(id) = shared.keys.album(album) else { continue };
+            let Some(source) = CoverSource::of_album(library, id) else { continue };
+            let waiting = shared.covers_pending.entry(source.key).or_default();
+            if !waiting.contains(&album) {
+                waiting.push(album);
+            }
+            requests.push(CoverRequest::Image { source, variant: Variant::Small });
+        }
+        // The albums near the viewport now replace those of the last call; covers of
+        // albums scrolled past are not made before these. Missing thumbnails of the
+        // queue and the search results come after them.
+        shared.pool.prioritize(requests.clone());
+        shared.grid_requests = requests;
+        shared.request_thumbs();
+    }
+}
+
+/// Asks the cover pool, behind whatever is on screen, for the colours of the covers
+/// the library has no colour for yet: they colour the placeholders of the grid, and the
+/// library keeps them for the next start.
+fn prepare_colours(shared: &mut Shared, view: &ArrangedView) {
+    let library = view.catalog.library();
+    let mut requests = Vec::new();
+    for &id in view.catalog.albums() {
+        let Some(album) = library.album(id) else { continue };
+        if album.cover.as_ref().is_none_or(|cover| cover.colour.is_some()) {
+            continue;
+        }
+        let Some(source) = CoverSource::of_album(library, id) else { continue };
+        if let std::collections::hash_map::Entry::Vacant(slot) = shared.colours_pending.entry(source.key) {
+            slot.insert(grid_key(&album.key));
+            requests.push(CoverRequest::Prepare { source, need_colour: true });
+        }
+    }
+    shared.pool.enqueue(requests);
+}
+
+/// A colour measured in the background: it goes to the grid and to the library.
+fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryRgb, cx: &mut App) {
+    let album = {
+        let mut state = shared.borrow_mut();
+        let Some(album) = state.colours_pending.remove(&key) else { return };
+        state.colours.push((key, colour));
+        album
+    };
+    with_window(shared, cx, |window, cx| window.set_album_colors(vec![(album, art::colors_of(colour))], cx));
+}

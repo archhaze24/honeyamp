@@ -65,15 +65,18 @@ Options:
   --lyrics-fullscreen   start with full-screen lyrics
   --popup               also open the search popup window
   --query <text>        what is typed in the search popup at start
-  --time-scale <f>      slow all animations down by this factor
+  --time-scale <f>      slow all animations down by this factor, to study them
+                        (as does HONEYAMP_SLOW_MOTION=<f>; HONEYAMP_HUD=1 prints
+                        frame times)
   --reduce-motion       skip animations that move things
   --no-tint             start with a neutral palette instead of the cover's colours
   --keys \"<keys>\"       replay keystrokes after start, e.g. \"j j l enter wait:500 g g\"
 
-Keys: h j k l or arrows move, g g / G jump to start / end, ctrl-d / ctrl-u half a
-page, Enter opens or closes the album, Esc closes. / search, : command line,
-[ and ] toggle the panels, space play / pause, t play the selected album (the
-window takes its tint), f full-screen lyrics, p search popup, s slow motion,
+Keys: h j k l or arrows move (j from an open album's row enters its tracks),
+g g / G jump to start / end, ctrl-d / ctrl-u half a page, Enter opens or closes
+the album or plays the track, Esc closes. / search, : command line, [ and ]
+toggle the panels, space play / pause, t play the selected album (the window
+takes its tint), f full-screen lyrics, p search popup, shift-i format info,
 m reduce motion, c tint on / off, ctrl-q or cmd-q quit.
 ";
 
@@ -184,7 +187,7 @@ actions!(
         ToggleLeft,
         ToggleRight,
         PlaySelected,
-        SlowMotion,
+        ToggleFormatInfo,
         PlayPause,
         FocusSearch,
         OpenCommand,
@@ -207,7 +210,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("[", ToggleLeft, grid),
         KeyBinding::new("]", ToggleRight, grid),
         KeyBinding::new("t", PlaySelected, grid),
-        KeyBinding::new("s", SlowMotion, grid),
+        KeyBinding::new("shift-i", ToggleFormatInfo, grid),
         KeyBinding::new("space", PlayPause, grid),
         KeyBinding::new("/", FocusSearch, grid),
         KeyBinding::new(":", OpenCommand, grid),
@@ -218,24 +221,14 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Back, lyrics),
         KeyBinding::new("f", ToggleLyricsScreen, lyrics),
         KeyBinding::new("space", PlayPause, lyrics),
-        KeyBinding::new("s", SlowMotion, lyrics),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("ctrl-q", Quit, None),
     ]);
 }
 
 /// Commands the command line completes and understands.
-const COMMANDS: [&str; 9] = [
-    "queue random-album",
-    "queue clear",
-    "panels both",
-    "panels none",
-    "tint off",
-    "tint on",
-    "slow",
-    "lyrics",
-    "quit",
-];
+const COMMANDS: [&str; 8] =
+    ["queue random-album", "queue clear", "panels both", "panels none", "tint off", "tint on", "lyrics", "quit"];
 
 /// Side of the covers of the grid, the queue and the player bar, in pixels.
 const THUMB: u32 = 320;
@@ -286,7 +279,9 @@ struct Gallery {
     peaks: Arc<[f32]>,
     /// The lyrics of the playing track.
     lines: Vec<LyricLine>,
-    slow: bool,
+    /// The format of the playing track, and whether it is shown (hidden at first).
+    format_line: SharedString,
+    format_info: bool,
 
     /// The search popup, while its window is open, and what is typed in it.
     popup: Option<Entity<SearchPopup>>,
@@ -413,7 +408,8 @@ impl Gallery {
         })
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
-            let QueueEvent::TrackActivated { entry, track } = *event;
+            // The gallery's queue is not edited by keys.
+            let QueueEvent::TrackActivated { entry, track } = *event else { return };
             let place = this.queued.iter().enumerate().position(|(place, album)| queue_id(place, *album) == entry);
             if let Some(place) = place {
                 let queued = this.queued.split_off(place);
@@ -472,7 +468,8 @@ impl Gallery {
             ticker: None,
             peaks: Arc::from(Vec::new()),
             lines: Vec::new(),
-            slow: false,
+            format_line: SharedString::default(),
+            format_info: false,
             popup: None,
             // With a library there is no telling what it holds: start from a common word.
             query: options.query.clone().unwrap_or_else(|| if has_library { "the" } else { "harbour" }.to_string()),
@@ -682,12 +679,13 @@ impl Gallery {
                 self.play(vec![album, next], track, 0.0, cx);
                 self.set_playing(true, cx);
             }
-            GridEvent::PlayNext(album) => {
+            // The gallery queues whole albums, also for a single track.
+            GridEvent::PlayNext(album) | GridEvent::TrackPlayNext { album, .. } => {
                 let Some(album) = index(*album) else { return };
                 self.queued.insert(1.min(self.queued.len()), album);
                 self.refresh_queue(cx);
             }
-            GridEvent::Enqueue(album) => {
+            GridEvent::Enqueue(album) | GridEvent::TrackEnqueue { album, .. } => {
                 let Some(album) = index(*album) else { return };
                 self.queued.push(album);
                 self.refresh_queue(cx);
@@ -756,7 +754,8 @@ impl Gallery {
         let (title, artist): (SharedString, SharedString) = (track.title.clone().into(), album.artist.clone().into());
         let album_line: SharedString =
             if album.year > 0 { format!("{} · {}", album.title, album.year) } else { album.title.clone() }.into();
-        let format_line: SharedString = format!("Opus 48 kHz {bitrate} kbps").into();
+        self.format_line = format!("Opus 48 kHz {bitrate} kbps").into();
+        let format_line = self.shown_format();
         let colors = album.colors;
         let album_title: SharedString = album.title.clone().into();
         let duration = track.duration;
@@ -1033,7 +1032,6 @@ impl Gallery {
                 });
             }
             "tint off" | "tint on" => self.set_tint(command == "tint on", cx),
-            "slow" => self.toggle_slow(cx),
             "lyrics" => self.set_lyrics_screen(true, window, cx),
             "quit" => cx.quit(),
             _ => {}
@@ -1046,10 +1044,23 @@ impl Gallery {
         Theme::set_tint_enabled(cx, tint);
     }
 
-    fn toggle_slow(&mut self, cx: &mut Context<Self>) {
-        self.slow = !self.slow;
-        let scale = if self.slow { 8.0 } else { 1.0 };
-        cx.update_global::<Clock, _>(|clock, _| clock.set_time_scale(scale));
+    /// The format line as the panels show it: empty while the format is hidden.
+    fn shown_format(&self) -> SharedString {
+        if self.format_info { self.format_line.clone() } else { SharedString::default() }
+    }
+
+    fn toggle_format_info(&mut self, cx: &mut Context<Self>) {
+        self.format_info = !self.format_info;
+        let (shown, line) = (self.format_info, self.shown_format());
+        self.player.update(cx, |player, cx| player.set_format_shown(shown, cx));
+        self.left.update(cx, |left, cx| {
+            left.format = line.clone();
+            cx.notify();
+        });
+        self.screen.update(cx, |screen, cx| {
+            screen.format = line;
+            cx.notify();
+        });
     }
 
     fn set_lyrics_screen(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1195,38 +1206,40 @@ impl Gallery {
 
     /// Opens the second window with the search popup.
     fn open_popup(&mut self, cx: &mut Context<Self>) {
-        let gallery = cx.entity();
-        let bounds = Bounds::centered(None, size(px(768.0), px(708.0)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(gpui::TitlebarOptions { title: Some("honeyamp search".into()), ..Default::default() }),
-            app_id: Some("honeyamp-gallery-search".into()),
-            ..Default::default()
-        };
-        let query = self.query.clone();
-        let opened = cx.open_window(options, move |window, cx| {
-            let popup = cx.new(|cx| SearchPopup::new(window, cx));
-            popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(&query, window, cx)));
-            cx.subscribe(&popup, move |_, event: &SearchPopupEvent, cx| match event {
-                SearchPopupEvent::QueryChanged(query) => gallery.update(cx, |gallery, cx| {
-                    gallery.query = query.clone();
-                    gallery.refresh_popup(true, cx);
-                }),
-                SearchPopupEvent::Activated { .. }
-                | SearchPopupEvent::SelectionChanged(_)
-                | SearchPopupEvent::Dismissed => {}
-            })
-            .detach();
-            popup.read(cx).focus_handle(cx).focus(window, cx);
-            cx.new(|_| PopupWindow { popup })
-        });
-        match opened.and_then(|window| window.read_with(cx, |root, _| root.popup.clone())) {
-            Ok(popup) => {
-                self.popup = Some(popup);
-                self.refresh_popup(true, cx);
+        let mut failures = Vec::new();
+        // The same borderless overlay as the player's, a fifth of the way down the screen.
+        for (kind, options) in search_popup::window_candidates("honeyamp-gallery", cx) {
+            let gallery = cx.entity();
+            let query = self.query.clone();
+            let opened = cx.open_window(options, move |window, cx| {
+                search_popup::prepare_window(window);
+                let popup = cx.new(|cx| SearchPopup::new(window, cx));
+                popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(&query, window, cx)));
+                let handle = window.window_handle();
+                cx.subscribe(&popup, move |_, event: &SearchPopupEvent, cx| match event {
+                    SearchPopupEvent::QueryChanged(query) => gallery.update(cx, |gallery, cx| {
+                        gallery.query = query.clone();
+                        gallery.refresh_popup(true, cx);
+                    }),
+                    SearchPopupEvent::Dismissed => {
+                        handle.update(cx, |_, window, _| window.remove_window()).ok();
+                    }
+                    SearchPopupEvent::Activated { .. } | SearchPopupEvent::SelectionChanged(_) => {}
+                })
+                .detach();
+                popup.read(cx).focus_handle(cx).focus(window, cx);
+                cx.new(|_| PopupWindow { popup })
+            });
+            match opened.and_then(|window| window.read_with(cx, |root, _| root.popup.clone())) {
+                Ok(popup) => {
+                    self.popup = Some(popup);
+                    self.refresh_popup(true, cx);
+                    return;
+                }
+                Err(error) => failures.push(format!("{kind}: {error}")),
             }
-            Err(error) => eprintln!("gallery: cannot open the popup window: {error}"),
         }
+        eprintln!("gallery: cannot open the popup window: {}", failures.join("; "));
     }
 }
 
@@ -1253,7 +1266,7 @@ impl Render for Gallery {
                 let next = (selected + 1).min(this.albums.len() - 1);
                 this.play(vec![selected, next], 0, 0.0, cx);
             }))
-            .on_action(cx.listener(|this, _: &SlowMotion, _, cx| this.toggle_slow(cx)))
+            .on_action(cx.listener(|this, _: &ToggleFormatInfo, _, cx| this.toggle_format_info(cx)))
             .on_action(cx.listener(|this, _: &PlayPause, _, cx| this.set_playing(!this.playing, cx)))
             .on_action(cx.listener(|this, _: &FocusSearch, window, cx| {
                 this.search.read(cx).focus_handle(cx).focus(window, cx);
@@ -1305,6 +1318,7 @@ fn main() -> ExitCode {
             clock.set_time_scale(options.time_scale);
             clock.set_reduce_motion(options.reduce_motion);
         });
+        honeyamp_ui::debug::from_env(cx);
         let (width, height) = options.size;
         let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
         let window_options = WindowOptions {

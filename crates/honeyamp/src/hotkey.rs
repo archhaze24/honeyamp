@@ -1,0 +1,304 @@
+//! Global hotkeys: the keys of the config's `[hotkeys]` table, which work while other
+//! applications have the focus. By default Option-Space (macOS) or Alt-Space opens
+//! the search popup.
+//!
+//! - macOS and X11: the `global-hotkey` crate (Carbon hotkeys on macOS, key grabs on
+//!   X11).
+//! - Wayland: the GlobalShortcuts interface of the desktop portal, where the desktop
+//!   offers it; it may ask the user to confirm the keys. Where it does not, the user
+//!   binds `honeyamp toggle-popup` or `honeyamp cmd <command>` to keys in the
+//!   compositor instead.
+//!
+//! Registration is best effort: a hotkey that cannot be registered is logged and the
+//! app runs without it. A changed `[hotkeys]` table takes effect at the next start.
+
+use gpui::App;
+use honeyamp_core::command::Command;
+use honeyamp_core::config::Hotkeys;
+use honeyamp_core::keys::{Key, KeyStroke};
+
+use crate::app::AppEvent;
+use crate::dispatch::{Action, Origin};
+use crate::log;
+
+/// Keeps the hotkeys registered; dropping it unregisters them.
+pub(crate) struct HotkeyGuard {
+    _manager: global_hotkey::GlobalHotKeyManager,
+}
+
+/// The event a hotkey press posts.
+fn pressed(command: Command) -> AppEvent {
+    AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Hotkey }
+}
+
+/// Registers the hotkeys. Runs on the main thread: the macOS backend installs its
+/// handler there.
+pub(crate) fn register(
+    hotkeys: &Hotkeys,
+    events: async_channel::Sender<AppEvent>,
+    cx: &mut App,
+) -> Option<HotkeyGuard> {
+    let bindings: Vec<(KeyStroke, Command)> =
+        hotkeys.bindings().map(|(key, command)| (*key, command.clone())).collect();
+    if bindings.is_empty() {
+        return None;
+    }
+    #[cfg(target_os = "linux")]
+    if cx.compositor_name() == "Wayland" {
+        use gpui::AppContext as _;
+
+        let executor = cx.background_executor().clone();
+        cx.background_spawn(portal::run(bindings, events, executor)).detach();
+        return None;
+    }
+    let _ = cx;
+    match native(&bindings, events) {
+        Ok(manager) => Some(HotkeyGuard { _manager: manager }),
+        Err(error) => {
+            log::warn(format_args!("no global hotkeys: {error}"));
+            None
+        }
+    }
+}
+
+/// A key in the notation of the `global-hotkey` crate, such as `alt+space`, or `None`
+/// for a key it has no name for.
+fn native_name(stroke: &KeyStroke) -> Option<String> {
+    let key = match stroke.key {
+        Key::Char(c) if c.is_ascii_alphanumeric() || "`\\[],=-.';/".contains(c) => c.to_ascii_uppercase().to_string(),
+        Key::Char(_) => return None,
+        Key::Space => "Space".into(),
+        Key::Enter => "Enter".into(),
+        Key::Escape => "Escape".into(),
+        Key::Tab => "Tab".into(),
+        Key::Backspace => "Backspace".into(),
+        Key::Delete => "Delete".into(),
+        Key::Insert => "Insert".into(),
+        Key::Up => "ArrowUp".into(),
+        Key::Down => "ArrowDown".into(),
+        Key::Left => "ArrowLeft".into(),
+        Key::Right => "ArrowRight".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::PageUp => "PageUp".into(),
+        Key::PageDown => "PageDown".into(),
+        Key::F(n) => format!("F{n}"),
+    };
+    let held = stroke.modifiers;
+    let mut parts: Vec<String> =
+        [(held.ctrl, "control"), (held.alt, "alt"), (held.shift, "shift"), (held.cmd, "super")]
+            .into_iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, name)| name.to_string())
+            .collect();
+    parts.push(key);
+    Some(parts.join("+"))
+}
+
+fn native(
+    bindings: &[(KeyStroke, Command)],
+    events: async_channel::Sender<AppEvent>,
+) -> Result<global_hotkey::GlobalHotKeyManager, String> {
+    use global_hotkey::hotkey::HotKey;
+    use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+
+    let manager = GlobalHotKeyManager::new().map_err(|error| format!("cannot set up hotkeys: {error}"))?;
+    let mut registered: Vec<(u32, Command)> = Vec::new();
+    for (stroke, command) in bindings {
+        let Some(name) = native_name(stroke) else {
+            log::warn(format_args!("the hotkey {stroke} cannot be registered: no such key for the system"));
+            continue;
+        };
+        let hotkey: HotKey = match name.parse() {
+            Ok(hotkey) => hotkey,
+            Err(error) => {
+                log::warn(format_args!("the hotkey {stroke} cannot be registered: {error}"));
+                continue;
+            }
+        };
+        match manager.register(hotkey) {
+            Ok(()) => {
+                log::info(format_args!("global hotkey {stroke}: `{command}`"));
+                registered.push((hotkey.id(), command.clone()));
+            }
+            Err(error) => log::warn(format_args!("the hotkey {stroke} cannot be registered: {error}")),
+        }
+    }
+    // The handler runs on the thread the backend reports on (the main thread on macOS,
+    // a thread of its own on X11); the channel wakes the app's event task.
+    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+        if event.state != HotKeyState::Pressed {
+            return;
+        }
+        if let Some((_, command)) = registered.iter().find(|(id, _)| *id == event.id) {
+            let _ = events.try_send(pressed(command.clone()));
+        }
+    }));
+    Ok(manager)
+}
+
+/// A key in the trigger syntax of the XDG shortcuts specification (`ALT+space`):
+/// modifiers in capitals, then the name of the key.
+#[cfg(any(target_os = "linux", test))]
+fn xdg_trigger(stroke: &KeyStroke) -> String {
+    let held = stroke.modifiers;
+    let mut parts: Vec<String> = [(held.ctrl, "CTRL"), (held.alt, "ALT"), (held.shift, "SHIFT"), (held.cmd, "LOGO")]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, name)| name.to_string())
+        .collect();
+    parts.push(match stroke.key {
+        Key::Char(c) => c.to_string(),
+        Key::Space => "space".into(),
+        Key::Enter => "Return".into(),
+        Key::Escape => "Escape".into(),
+        Key::Tab => "Tab".into(),
+        Key::Backspace => "BackSpace".into(),
+        Key::Delete => "Delete".into(),
+        Key::Insert => "Insert".into(),
+        Key::Up => "Up".into(),
+        Key::Down => "Down".into(),
+        Key::Left => "Left".into(),
+        Key::Right => "Right".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::PageUp => "Page_Up".into(),
+        Key::PageDown => "Page_Down".into(),
+        Key::F(n) => format!("F{n}"),
+    });
+    parts.join("+")
+}
+
+#[cfg(target_os = "linux")]
+mod portal {
+    use std::time::Duration;
+
+    use ashpd::desktop::CreateSessionOptions;
+    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut};
+    use futures_util::StreamExt as _;
+    use futures_util::future::{Either, select};
+    use gpui::BackgroundExecutor;
+    use honeyamp_core::command::Command;
+    use honeyamp_core::keys::KeyStroke;
+
+    use super::{pressed, xdg_trigger};
+    use crate::app::{APP_ID, AppEvent};
+    use crate::log;
+
+    /// How long the portal may take to answer before the hotkeys are given up.
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+    /// Binds the shortcuts and posts their activations until the app ends.
+    pub(super) async fn run(
+        bindings: Vec<(KeyStroke, Command)>,
+        events: async_channel::Sender<AppEvent>,
+        executor: BackgroundExecutor,
+    ) {
+        // The portal knows an application that is not sandboxed by an id with an
+        // installed .desktop file; without one some desktops refuse to bind. Failing
+        // to register is common for a binary run from a build folder.
+        if let Ok(app_id) = APP_ID.parse()
+            && let Err(error) = ashpd::register_host_app(app_id).await
+        {
+            log::info(format_args!("the desktop portal does not know the app id {APP_ID}: {error}"));
+        }
+
+        let connect = Box::pin(async {
+            let portal = GlobalShortcuts::new().await?;
+            let session = portal.create_session(CreateSessionOptions::default()).await?;
+            Ok::<_, ashpd::Error>((portal, session))
+        });
+        let (portal, session) = match select(connect, executor.timer(CONNECT_TIMEOUT)).await {
+            Either::Left((Ok(connected), _)) => connected,
+            Either::Left((Err(error), _)) => {
+                log::warn(format_args!(
+                    "no global hotkeys: the desktop portal has no global shortcuts ({error}); \
+                     bind `honeyamp toggle-popup` to a key in the desktop settings instead"
+                ));
+                return;
+            }
+            Either::Right(_) => {
+                log::warn(format_args!(
+                    "no global hotkeys: the desktop portal did not answer in {} s",
+                    CONNECT_TIMEOUT.as_secs()
+                ));
+                return;
+            }
+        };
+
+        // Each shortcut is known to the portal by its place in the list.
+        let triggers: Vec<String> = bindings.iter().map(|(stroke, _)| xdg_trigger(stroke)).collect();
+        let shortcuts: Vec<NewShortcut> = bindings
+            .iter()
+            .enumerate()
+            .map(|(index, (_, command))| {
+                NewShortcut::new(index.to_string(), command.to_string()).preferred_trigger(triggers[index].as_str())
+            })
+            .collect();
+        let bound = async {
+            portal.bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default()).await?.response()
+        }
+        .await;
+        match bound {
+            Ok(bound) => {
+                let got: Vec<String> = bound
+                    .shortcuts()
+                    .iter()
+                    .map(|shortcut| format!("{}: {}", shortcut.description(), shortcut.trigger_description()))
+                    .collect();
+                log::info(format_args!("global hotkeys bound through the desktop portal: {}", got.join(", ")));
+            }
+            Err(error) => {
+                log::warn(format_args!("no global hotkeys: the desktop portal refused them: {error}"));
+                return;
+            }
+        }
+
+        let mut activations = match portal.receive_activated().await {
+            Ok(stream) => Box::pin(stream),
+            Err(error) => {
+                log::warn(format_args!("no global hotkeys: cannot listen to the desktop portal: {error}"));
+                return;
+            }
+        };
+        while let Some(activation) = activations.next().await {
+            let command = activation.shortcut_id().parse::<usize>().ok().and_then(|index| bindings.get(index));
+            if let Some((_, command)) = command
+                && events.send(pressed(command.clone())).await.is_err()
+            {
+                break;
+            }
+        }
+        // Closing the session unbinds the shortcuts, so it lives as long as the loop.
+        drop(session);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stroke(text: &str) -> KeyStroke {
+        text.parse().expect("valid key")
+    }
+
+    #[test]
+    fn keys_in_the_notation_of_the_system() {
+        assert_eq!(native_name(&stroke("<A-Space>")).as_deref(), Some("alt+Space"));
+        assert_eq!(native_name(&stroke("<C-A-p>")).as_deref(), Some("control+alt+P"));
+        assert_eq!(native_name(&stroke("<C-A-Right>")).as_deref(), Some("control+alt+ArrowRight"));
+        assert_eq!(native_name(&stroke("<D-S-F8>")).as_deref(), Some("shift+super+F8"));
+        assert_eq!(native_name(&stroke("<C-%>")), None, "no system name for %");
+        for name in ["alt+Space", "control+alt+P", "control+alt+ArrowRight", "shift+super+F8"] {
+            name.parse::<global_hotkey::hotkey::HotKey>().unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
+    }
+
+    #[test]
+    fn triggers_follow_the_xdg_syntax() {
+        assert_eq!(xdg_trigger(&stroke("<A-Space>")), "ALT+space");
+        assert_eq!(xdg_trigger(&stroke("<C-S-k>")), "CTRL+SHIFT+k");
+        assert_eq!(xdg_trigger(&stroke("<D-Enter>")), "LOGO+Return");
+        assert_eq!(xdg_trigger(&stroke("<C-A-PageDown>")), "CTRL+ALT+Page_Down");
+    }
+}

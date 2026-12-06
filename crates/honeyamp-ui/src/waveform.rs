@@ -88,6 +88,8 @@ pub struct Waveform {
     bars: Rc<[f32]>,
     hover: Option<f32>,
     drag: Option<f32>,
+    /// Whether the bars follow the peaks; off, the seek bar is a row of dots.
+    shape: bool,
 }
 
 impl EventEmitter<WaveformEvent> for Waveform {}
@@ -96,7 +98,14 @@ impl Waveform {
     /// A seek bar without peaks: a row of dots until they arrive.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        Self { peaks: Arc::from(Vec::new()), progress: 0.0, bars: Rc::from(Vec::new()), hover: None, drag: None }
+        Self {
+            peaks: Arc::from(Vec::new()),
+            progress: 0.0,
+            bars: Rc::from(Vec::new()),
+            hover: None,
+            drag: None,
+            shape: true,
+        }
     }
 
     /// Sets the peaks of the track, each from 0 to 1.
@@ -104,6 +113,16 @@ impl Waveform {
         self.peaks = peaks;
         self.bars = Rc::from(Vec::new());
         cx.notify();
+    }
+
+    /// Shows the loudness of the track (`true`, the default), or a plain row of dots
+    /// that seeks all the same. The peaks are kept either way.
+    pub fn set_shape_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.shape != enabled {
+            self.shape = enabled;
+            self.bars = Rc::from(Vec::new());
+            cx.notify();
+        }
     }
 
     /// Sets the played share of the track, from 0 to 1. Repaints only when the lit
@@ -161,7 +180,7 @@ impl Waveform {
         let palette = frame.palette;
         let count = bar_count(f32::from(bounds.size.width));
         if self.bars.len() != count {
-            self.bars = resample(&self.peaks, count).into();
+            self.bars = if self.shape { resample(&self.peaks, count).into() } else { vec![0.0; count].into() };
         }
         let bars = self.bars.clone();
         let progress = self.drag.unwrap_or(self.progress);

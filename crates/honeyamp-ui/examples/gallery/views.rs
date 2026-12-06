@@ -16,7 +16,7 @@ use honeyamp_ui::{
     motion::{Clock, Motion, Tween},
     now_playing::NowPlaying,
     player_bar::{PlayerBarEvent, transport_row},
-    search_popup::SearchPopup,
+    search_popup::{self, SearchPopup},
     shell::{Shell, drag_area},
     sized::sized,
     text_input::TextInput,
@@ -230,13 +230,14 @@ impl LeftView {
 impl Render for LeftView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let has_lyrics = !self.lyrics.read(cx).is_empty();
-        NowPlaying::new(self.title.clone(), self.artist.clone(), self.album.clone(), self.colors)
+        let panel = NowPlaying::new(self.title.clone(), self.artist.clone(), self.album.clone(), self.colors)
             .cover(self.cover.clone())
-            .format(self.format.clone())
             // A real player opens the user's link templates here.
             .link("artist on rateyourmusic", |_, _| {})
             .link("lyrics on genius", |_, _| {})
-            .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
+            .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())));
+        // An empty format is a hidden one.
+        if self.format.is_empty() { panel } else { panel.format(self.format.clone()) }
     }
 }
 
@@ -384,7 +385,7 @@ impl Render for LyricsScreen {
                     .child(self.waveform.clone().cached(StyleRefinement::default().size_full())),
             )
             .child(time(self.total.clone(), palette.text_3))
-            .when(width >= 900.0, |row| {
+            .when(width >= 900.0 && !self.format.is_empty(), |row| {
                 row.child(
                     div()
                         .flex_none()
@@ -448,12 +449,6 @@ pub struct PopupWindow {
 
 impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Frame::begin(window, cx).palette;
-        let viewport = window.viewport_size();
-        let margin = 24.0;
-        let height = self.popup.read(cx).content_height().min(f32::from(viewport.height) - 2.0 * margin);
-        div().size_full().bg(palette.ground).flex().justify_center().pt(px(margin)).child(
-            div().w(px((f32::from(viewport.width) - 2.0 * margin).min(720.0))).h(px(height)).child(self.popup.clone()),
-        )
+        search_popup::window_content(&self.popup, window, cx)
     }
 }

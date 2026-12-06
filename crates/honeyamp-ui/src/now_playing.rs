@@ -22,8 +22,8 @@ type LinkHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The content of the left panel.
 ///
-/// The cover should come from [`crate::images::hero`], which lets it dissolve
-/// towards its bottom edge; the title lies over that part.
+/// The cover should come from [`crate::images::hero`], which makes it square and lets
+/// it dissolve towards its bottom edge; the title lies over that part.
 #[derive(IntoElement)]
 pub struct NowPlaying {
     cover: Option<Arc<RenderImage>>,

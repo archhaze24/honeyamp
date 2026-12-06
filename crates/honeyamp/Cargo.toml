@@ -1,0 +1,49 @@
+[package]
+name = "honeyamp"
+description = "An album-centric, keyboard-first music player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "honeyamp"
+path = "src/main.rs"
+
+[features]
+# macOS: compile the Metal shaders when the app starts instead of at build
+# time, so the app builds with only the Xcode Command Line Tools.
+runtime-shaders = ["honeyamp-ui/runtime-shaders"]
+
+[dependencies]
+honeyamp-core = { path = "../honeyamp-core" }
+honeyamp-ui = { path = "../honeyamp-ui" }
+# The same pinned version as the UI crate: GPUI changes its API between minor releases.
+gpui = { package = "gpui-unofficial", version = "=1.30.2" }
+async-channel = "2"
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
+thiserror = "2"
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+global-hotkey = "0.11"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+# Keeps App Nap away while music plays; the same versions as GPUI's own.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# `ksni`: a StatusNotifierItem over D-Bus, without GTK or a GTK main loop.
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+# The desktop portal for global shortcuts on Wayland; the same version and runtime
+# feature as GPUI's own use of it.
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
+futures-util = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

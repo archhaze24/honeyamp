@@ -1,0 +1,649 @@
+//! A made-up library for trying the interface without music: `honeyamp --demo`.
+//!
+//! Forty invented albums with painted covers and invented lyrics; playback is
+//! simulated (the position advances, nothing is audible). The demo talks to the app
+//! only through [`Player`], [`CoverProvider`] and the methods of [`MainWindow`], the
+//! same way a real player does, and nothing else depends on it.
+
+mod data;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{App, AppContext, SharedString, Task, WeakEntity};
+use honeyamp_core::command::Command;
+use honeyamp_core::queue::Placement;
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, AlbumTrack, GridAlbum};
+use honeyamp_ui::format;
+use honeyamp_ui::images;
+use honeyamp_ui::queue::{QueueAlbum, QueueTrack};
+use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
+
+use crate::app::Backend;
+use crate::covers::{Cover, CoverProvider, CoverSink};
+use crate::main_window::{MainWindow, NowPlaying};
+use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use data::{Album, Art};
+
+/// How often the simulated position advances.
+const TICK: Duration = Duration::from_millis(33);
+/// "Previous" restarts the track after this many seconds.
+const RESTART_AFTER: f32 = 3.0;
+/// Side of the grid covers, in pixels.
+const COVER_SIDE: u32 = 256;
+
+/// The demo's player and covers.
+pub fn backend() -> Backend {
+    Backend {
+        player: Box::new(DemoPlayer { state: Rc::new(RefCell::new(State::new())) }),
+        covers: Box::new(DemoCovers::default()),
+    }
+}
+
+/// An entry of the queue: some tracks of an album.
+struct Entry {
+    id: u64,
+    album: usize,
+    tracks: Vec<usize>,
+}
+
+struct State {
+    albums: Vec<Album>,
+    queue: Vec<Entry>,
+    next_id: u64,
+    /// The playing entry and the place in its tracks.
+    current: Option<(usize, usize)>,
+    position: f32,
+    playing: bool,
+    volume: f32,
+    /// The current browse view, an index into the config's views.
+    view: usize,
+    /// The pictures of the playing album, once painted.
+    art: Option<(usize, Art)>,
+    window: Option<WeakEntity<MainWindow>>,
+    ticker: Option<Task<()>>,
+}
+
+impl State {
+    fn new() -> Self {
+        Self {
+            albums: data::albums(),
+            queue: Vec::new(),
+            next_id: 1,
+            current: None,
+            position: 0.0,
+            playing: false,
+            volume: 0.8,
+            view: 0,
+            art: None,
+            window: None,
+            ticker: None,
+        }
+    }
+
+    fn entry(&mut self, album: usize, tracks: Vec<usize>) -> Entry {
+        self.next_id += 1;
+        Entry { id: self.next_id, album, tracks }
+    }
+
+    fn whole(&mut self, album: usize) -> Entry {
+        let tracks = (0..self.albums[album].tracks.len()).collect();
+        self.entry(album, tracks)
+    }
+
+    /// The playing album and track.
+    fn playing_track(&self) -> Option<(usize, usize)> {
+        let (entry, place) = self.current?;
+        let entry = self.queue.get(entry)?;
+        Some((entry.album, *entry.tracks.get(place)?))
+    }
+
+    fn duration(&self) -> f32 {
+        self.playing_track().map_or(0.0, |(album, track)| self.albums[album].tracks[track].1)
+    }
+
+    /// An album or track named by a search result id.
+    fn decode(&self, id: u64) -> Option<(usize, Option<usize>)> {
+        let album = usize::try_from(id >> 16).ok().filter(|album| *album < self.albums.len())?;
+        let track = (id & 0xffff) as usize;
+        Some((album, track.checked_sub(1)))
+    }
+
+    fn time_left(&self) -> f32 {
+        let Some((entry, place)) = self.current else { return 0.0 };
+        let mut seconds = -self.position;
+        for (index, queued) in self.queue.iter().enumerate().skip(entry) {
+            let skip = if index == entry { place } else { 0 };
+            seconds +=
+                queued.tracks.iter().skip(skip).map(|track| self.albums[queued.album].tracks[*track].1).sum::<f32>();
+        }
+        seconds
+    }
+}
+
+/// The simulated player. Its state is shared with the task that advances the
+/// position.
+struct DemoPlayer {
+    state: Rc<RefCell<State>>,
+}
+
+impl DemoPlayer {
+    /// Starts the track at `place` of entry `entry`.
+    fn start(&self, entry: usize, place: usize, cx: &mut App) {
+        {
+            let mut state = self.state.borrow_mut();
+            state.current = Some((entry, place));
+            state.position = 0.0;
+            state.playing = true;
+        }
+        self.paint_art(cx);
+        self.run_ticker(cx);
+        show_track(&self.state, cx);
+        show_queue(&self.state, cx);
+    }
+
+    /// Paints the pictures of the playing album in the background, once per album.
+    fn paint_art(&self, cx: &mut App) {
+        let Some((album, _)) = self.state.borrow().playing_track() else { return };
+        if self.state.borrow().art.as_ref().is_some_and(|(painted, _)| *painted == album) {
+            return;
+        }
+        let colors = self.state.borrow().albums[album].colors;
+        let job = cx.background_spawn(async move { data::art(colors, album as u64) });
+        let state = self.state.clone();
+        cx.spawn(async move |cx| {
+            let art = job.await;
+            cx.update(|cx| {
+                if state.borrow().playing_track().map(|(playing, _)| playing) == Some(album) {
+                    state.borrow_mut().art = Some((album, art));
+                    show_track(&state, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Advances the position while playing; there is no timer while paused.
+    fn run_ticker(&self, cx: &mut App) {
+        let playing = self.state.borrow().playing;
+        let state = self.state.clone();
+        let ticker = playing.then(|| {
+            cx.spawn(async move |cx| {
+                loop {
+                    cx.background_executor().timer(TICK).await;
+                    if !cx.update(|cx| tick(&state, cx)) {
+                        break;
+                    }
+                }
+            })
+        });
+        self.state.borrow_mut().ticker = ticker;
+    }
+
+    fn next(&self, cx: &mut App) {
+        let next = {
+            let state = self.state.borrow();
+            state.current.and_then(|(entry, place)| {
+                if place + 1 < state.queue[entry].tracks.len() {
+                    Some((entry, place + 1))
+                } else {
+                    (entry + 1 < state.queue.len()).then_some((entry + 1, 0))
+                }
+            })
+        };
+        match next {
+            Some((entry, place)) => self.start(entry, place, cx),
+            None => {
+                // The queue has ended: stop.
+                self.state.borrow_mut().playing = false;
+                self.run_ticker(cx);
+                show_track(&self.state, cx);
+            }
+        }
+    }
+
+    fn previous(&self, cx: &mut App) {
+        let (current, position) = {
+            let state = self.state.borrow();
+            (state.current, state.position)
+        };
+        match current {
+            Some((entry, place)) if position < RESTART_AFTER && place > 0 => self.start(entry, place - 1, cx),
+            Some((entry, place)) => self.start(entry, place, cx),
+            None => {}
+        }
+    }
+}
+
+/// One step of the simulated playback. Returns whether to go on.
+fn tick(state: &Rc<RefCell<State>>, cx: &mut App) -> bool {
+    let (position, duration, window) = {
+        let mut state = state.borrow_mut();
+        if !state.playing {
+            return false;
+        }
+        state.position += TICK.as_secs_f32();
+        (state.position, state.duration(), state.window.clone())
+    };
+    if position >= duration {
+        // The track is over: the next one, as "next" does.
+        DemoPlayer { state: state.clone() }.next(cx);
+        return false;
+    }
+    if let Some(window) = window {
+        window.update(cx, |window, cx| window.set_position(position, cx)).ok();
+    }
+    true
+}
+
+/// Shows the playing track, its lyrics and waveform, or that nothing plays.
+fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
+    let state = state.borrow();
+    let Some(window) = state.window.clone() else { return };
+    let playing = state.playing_track();
+    let art = state.art.as_ref().filter(|(album, _)| playing.map(|(playing, _)| playing) == Some(*album));
+    let now = playing.map(|(album, track)| {
+        let record = &state.albums[album];
+        let (title, duration) = &record.tracks[track];
+        let art = art.map(|(_, art)| art.clone());
+        NowPlaying {
+            album: data::key(album),
+            track,
+            title: title.clone().into(),
+            artist: record.artist.clone().into(),
+            album_title: record.title.clone().into(),
+            album_line: format!("{} · {}", record.title, record.year).into(),
+            codec: "Opus".into(),
+            detail: "48 kHz · 160 kbps".into(),
+            duration: *duration,
+            colors: record.colors,
+            cover: art.as_ref().and_then(|art| art.cover.clone()),
+            hero: art.as_ref().and_then(|art| art.hero.clone()),
+            backdrop: art.and_then(|art| art.backdrop),
+        }
+    });
+    let lyrics = now.as_ref().map(|now| data::lyrics(now.duration)).unwrap_or_default();
+    let peaks = playing.map(|(album, track)| data::peaks((album * 131 + track) as u64));
+    let (position, is_playing, volume) = (state.position, state.playing, state.volume);
+    drop(state);
+    window
+        .update(cx, |window, cx| {
+            let new_track = now.is_some();
+            window.set_now_playing(now, cx);
+            if new_track {
+                window.set_lyrics(lyrics, position, cx);
+            }
+            if let Some(peaks) = peaks {
+                window.set_peaks(peaks, cx);
+            }
+            window.set_position(position, cx);
+            window.set_playing(is_playing, cx);
+            window.set_volume(volume, cx);
+        })
+        .ok();
+}
+
+/// Shows the queue.
+fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
+    let state = state.borrow();
+    let Some(window) = state.window.clone() else { return };
+    let albums: Vec<QueueAlbum> = state
+        .queue
+        .iter()
+        .map(|entry| {
+            let album = &state.albums[entry.album];
+            QueueAlbum {
+                id: entry.id,
+                title: album.title.clone().into(),
+                artist: album.artist.clone().into(),
+                detail: format!("{} · {}", album.year, format::duration(album.duration())).into(),
+                colors: album.colors,
+                cover: None,
+                tracks: entry
+                    .tracks
+                    .iter()
+                    .map(|track| {
+                        let (title, seconds) = &album.tracks[*track];
+                        QueueTrack {
+                            number: (track + 1).to_string().into(),
+                            title: title.clone().into(),
+                            duration: format::duration(*seconds).into(),
+                        }
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let playing = state.current.and_then(|(entry, place)| Some((state.queue.get(entry)?.id, place)));
+    let remaining =
+        if state.queue.is_empty() { String::new() } else { format!("{} left", format::duration(state.time_left())) };
+    drop(state);
+    window.update(cx, |window, cx| window.set_queue(albums, playing, remaining, cx)).ok();
+}
+
+impl Player for DemoPlayer {
+    fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
+        let albums: Vec<GridAlbum> = self
+            .state
+            .borrow()
+            .albums
+            .iter()
+            .enumerate()
+            .map(|(index, album)| GridAlbum {
+                key: data::key(index),
+                title: album.title.clone().into(),
+                artist: album.artist.clone().into(),
+                colors: album.colors,
+            })
+            .collect();
+        window.update(cx, |window, cx| window.set_albums(albums, cx)).ok();
+        self.state.borrow_mut().window = Some(window);
+        show_track(&self.state, cx);
+        show_queue(&self.state, cx);
+    }
+
+    fn run(&mut self, command: PlayerCommand, cx: &mut App) -> Result<(), PlayerError> {
+        match command.command() {
+            Command::PlayPause | Command::Play | Command::Pause | Command::Stop => {
+                let wanted = match command.command() {
+                    Command::PlayPause => !self.state.borrow().playing,
+                    Command::Play => true,
+                    _ => false,
+                };
+                let has_track = self.state.borrow().current.is_some();
+                if wanted && !has_track {
+                    // Nothing queued: start with the first album.
+                    let entry = self.state.borrow_mut().whole(0);
+                    self.state.borrow_mut().queue = vec![entry];
+                    self.start(0, 0, cx);
+                    return Ok(());
+                }
+                self.state.borrow_mut().playing = wanted && has_track;
+                self.run_ticker(cx);
+                show_track(&self.state, cx);
+            }
+            Command::Next => self.next(cx),
+            Command::Previous => self.previous(cx),
+            Command::Seek(change) => {
+                let position = {
+                    let mut state = self.state.borrow_mut();
+                    let millis = change.apply((f64::from(state.position) * 1000.0) as i64);
+                    state.position = (millis as f32 / 1000.0).clamp(0.0, state.duration());
+                    state.position
+                };
+                if let Some(window) = self.state.borrow().window.clone() {
+                    window.update(cx, |window, cx| window.set_position(position, cx)).ok();
+                }
+            }
+            Command::Volume(change) => {
+                let volume = {
+                    let mut state = self.state.borrow_mut();
+                    let percent = change.apply((f64::from(state.volume) * 100.0).round() as i64).clamp(0, 100);
+                    state.volume = percent as f32 / 100.0;
+                    state.volume
+                };
+                if let Some(window) = self.state.borrow().window.clone() {
+                    window.update(cx, |window, cx| window.set_volume(volume, cx)).ok();
+                }
+            }
+            Command::QueueRandomAlbum => {
+                let album = {
+                    let state = self.state.borrow();
+                    (state.position * 1000.0) as usize % state.albums.len()
+                };
+                let entry = self.state.borrow_mut().whole(album);
+                self.state.borrow_mut().queue.push(entry);
+                show_queue(&self.state, cx);
+            }
+            Command::QueueClear => {
+                {
+                    let mut state = self.state.borrow_mut();
+                    match state.current {
+                        Some((entry, place)) => {
+                            let kept = state.queue.swap_remove(entry);
+                            state.queue = vec![kept];
+                            state.current = Some((0, place));
+                        }
+                        None => state.queue.clear(),
+                    }
+                }
+                show_queue(&self.state, cx);
+            }
+            // The demo has one order for every view: only the tab changes.
+            Command::View(_) | Command::NextView | Command::PreviousView => {
+                let names: Vec<String> =
+                    crate::app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
+                let count = names.len().max(1);
+                let view = {
+                    let mut state = self.state.borrow_mut();
+                    state.view = match command.command() {
+                        Command::View(name) => names
+                            .iter()
+                            .position(|candidate| candidate.eq_ignore_ascii_case(name))
+                            .unwrap_or(state.view),
+                        Command::NextView => (state.view + 1) % count,
+                        _ => (state.view + count - 1) % count,
+                    };
+                    names.get(state.view).cloned().unwrap_or_default()
+                };
+                if let Some(window) = self.state.borrow().window.clone() {
+                    window.update(cx, |window, cx| window.show_view(&view, cx)).ok();
+                }
+            }
+            // Mute, shuffle and lyric offsets change nothing that the demo shows.
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn play(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        let (album, track) = match pick {
+            Pick::Album { album } => (data::index(album), 0),
+            Pick::AlbumTrack { album, track } => (data::index(album), track),
+            Pick::SearchResult { id } => match self.state.borrow().decode(id) {
+                Some((album, track)) => (Some(album), track.unwrap_or(0)),
+                None => (None, 0),
+            },
+            Pick::QueueTrack { entry, track } => {
+                let place = self.state.borrow().queue.iter().position(|queued| queued.id == entry);
+                if let Some(place) = place {
+                    self.start(place, track, cx);
+                }
+                return Ok(());
+            }
+        };
+        if let Some(album) = album {
+            let entry = self.state.borrow_mut().whole(album);
+            let track = track.min(entry.tracks.len().saturating_sub(1));
+            self.state.borrow_mut().queue = vec![entry];
+            self.start(0, track, cx);
+        }
+        Ok(())
+    }
+
+    fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError> {
+        let entry = {
+            let mut state = self.state.borrow_mut();
+            match pick {
+                Pick::Album { album } => data::index(album).map(|album| state.whole(album)),
+                Pick::AlbumTrack { album, track } => data::index(album).map(|album| state.entry(album, vec![track])),
+                Pick::SearchResult { id } => match state.decode(id) {
+                    Some((album, Some(track))) => Some(state.entry(album, vec![track])),
+                    Some((album, None)) => Some(state.whole(album)),
+                    None => None,
+                },
+                Pick::QueueTrack { .. } => None,
+            }
+        };
+        let Some(entry) = entry else { return Ok(()) };
+        {
+            let mut state = self.state.borrow_mut();
+            let at = match (placement, state.current) {
+                (Placement::Next, Some((current, _))) => current + 1,
+                _ => state.queue.len(),
+            };
+            state.queue.insert(at, entry);
+        }
+        show_queue(&self.state, cx);
+        Ok(())
+    }
+
+    fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        let Pick::QueueTrack { entry, track } = pick else { return Ok(()) };
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(place) = state.queue.iter().position(|queued| queued.id == entry) else { return Ok(()) };
+            if track >= state.queue[place].tracks.len() {
+                return Ok(());
+            }
+            state.queue[place].tracks.remove(track);
+            let emptied = state.queue[place].tracks.is_empty();
+            if emptied {
+                state.queue.remove(place);
+            }
+            // The playing track keeps playing; the marks after it move up.
+            state.current = match state.current {
+                Some((current, _)) if current == place && emptied => None,
+                Some((current, at)) if current == place && track < at => Some((current, at - 1)),
+                Some((current, at)) if current > place && emptied => Some((current - 1, at)),
+                other => other,
+            };
+        }
+        show_queue(&self.state, cx);
+        Ok(())
+    }
+
+    fn album_details(&mut self, album: AlbumKey, _: &mut App) -> Option<AlbumDetails> {
+        let state = self.state.borrow();
+        let index = data::index(album)?;
+        let record = state.albums.get(index)?;
+        let playing = state.playing_track().filter(|(playing, _)| *playing == index).map(|(_, track)| track);
+        Some(AlbumDetails {
+            meta: format!(
+                "{} · {} · {} tracks · {}",
+                record.artist,
+                record.year,
+                record.tracks.len(),
+                format::duration(record.duration())
+            )
+            .into(),
+            tracks: record
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|(number, (title, seconds))| AlbumTrack {
+                    disc: 1,
+                    number: (number + 1).to_string().into(),
+                    title: title.clone().into(),
+                    duration: format::duration(*seconds).into(),
+                })
+                .collect(),
+            playing,
+        })
+    }
+
+    fn search(&mut self, query: &str, _: &mut App) -> SearchResults {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return SearchResults::default();
+        }
+        let state = self.state.borrow();
+        // One marked range per text: where the query starts in it.
+        let found = |text: &str| {
+            text.to_lowercase().find(&needle).map(|at| std::iter::once(at..at + needle.len()).collect::<Vec<_>>())
+        };
+        let row =
+            |id: u64, album: &Album, title: &str, matches, subtitle: String, meta: String, action: &str| SearchRow {
+                id,
+                cover: None,
+                colors: album.colors,
+                round: false,
+                title: title.to_string().into(),
+                matches,
+                subtitle: subtitle.into(),
+                stacked: false,
+                meta: SearchMeta::Text(meta.into()),
+                action: action.to_string().into(),
+            };
+        let (mut albums, mut tracks) = (Vec::new(), Vec::new());
+        for (index, album) in state.albums.iter().enumerate() {
+            if let Some(matches) = found(&album.title) {
+                let meta = format!("{} tracks", album.tracks.len());
+                let subtitle = format!("{} · {}", album.artist, album.year);
+                albums.push(row((index as u64) << 16, album, &album.title, matches, subtitle, meta, "Play album"));
+            }
+            for (track, (title, seconds)) in album.tracks.iter().enumerate() {
+                if let Some(matches) = found(title) {
+                    let id = ((index as u64) << 16) | (track as u64 + 1);
+                    let subtitle = format!("{} · {}", album.artist, album.title);
+                    tracks.push(row(id, album, title, matches, subtitle, format::duration(*seconds), "Play track"));
+                }
+            }
+        }
+        let total = albums.len() + tracks.len();
+        let section = |title: &str, mut rows: Vec<SearchRow>| {
+            let found = rows.len();
+            rows.truncate(4);
+            let count = if found > rows.len() { format!("{} of {found}", rows.len()) } else { found.to_string() };
+            SearchSection { title: title.to_string().into(), count: count.into(), rows }
+        };
+        SearchResults {
+            sections: vec![section("Albums", albums), section("Tracks", tracks)],
+            summary: SharedString::from(format!("{total} matches")),
+        }
+    }
+
+    fn find_albums(&mut self, query: &str, _: &mut App) -> Vec<AlbumKey> {
+        let needle = query.trim().to_lowercase();
+        let state = self.state.borrow();
+        let matches = |text: &str| text.to_lowercase().contains(&needle);
+        state
+            .albums
+            .iter()
+            .enumerate()
+            .filter(|(_, album)| matches(&album.title) || matches(&album.artist))
+            .map(|(index, _)| data::key(index))
+            .collect()
+    }
+}
+
+/// Paints the covers of the grid in the background.
+#[derive(Default)]
+struct DemoCovers {
+    /// The covers being painted: asked for again meanwhile, they are not painted twice.
+    painting: Rc<RefCell<std::collections::HashSet<AlbumKey>>>,
+}
+
+impl CoverProvider for DemoCovers {
+    fn request(&mut self, albums: Vec<AlbumKey>, sink: CoverSink, cx: &mut App) {
+        let wanted: Vec<(AlbumKey, usize)> = albums
+            .into_iter()
+            .filter(|key| self.painting.borrow_mut().insert(*key))
+            .filter_map(|key| Some((key, data::index(key)?)))
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let painting = self.painting.clone();
+        let job = cx.background_spawn(async move {
+            wanted
+                .into_iter()
+                .filter_map(|(key, index)| {
+                    let rgba = data::paint(data::colors(index), index as u64, COVER_SIDE);
+                    Some((key, images::render_image(COVER_SIDE, COVER_SIDE, rgba)?))
+                })
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |cx| {
+            let covers = job.await;
+            cx.update(|cx| {
+                for (album, image) in covers {
+                    painting.borrow_mut().remove(&album);
+                    sink.deliver(album, Cover { image, colors: None }, cx);
+                }
+            });
+        })
+        .detach();
+    }
+}

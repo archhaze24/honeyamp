@@ -75,6 +75,8 @@ pub struct PlayerBar {
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
+    /// Whether the codec and the sample rate are shown.
+    format_shown: bool,
     obscured: Obscured,
 }
 
@@ -132,7 +134,17 @@ impl PlayerBar {
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             spectrum_enabled: true,
             spectrum_shown: false,
+            format_shown: false,
             obscured: Obscured::default(),
+        }
+    }
+
+    /// Shows or hides the format of the track (codec, sample rate, bitrate) at the
+    /// right of the bar. It is hidden at first.
+    pub fn set_format_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.format_shown != shown {
+            self.format_shown = shown;
+            cx.notify();
         }
     }
 
@@ -203,6 +215,11 @@ impl PlayerBar {
         }
     }
 
+    /// Shows the loudness of the track in the seek bar, or a plain row of dots.
+    pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
+    }
+
     /// Switches the spectrum on or off.
     pub fn set_spectrum_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if self.spectrum_enabled != enabled {
@@ -254,7 +271,7 @@ impl PlayerBar {
 
         // What fits: the seek bar keeps at least a third of the width.
         let show_spectrum = self.spectrum_enabled && width >= 1180.0;
-        let show_format = width >= 1040.0;
+        let show_format = self.format_shown && width >= 1040.0;
         let show_volume = width >= 860.0;
         let show_title = width >= 620.0;
         let show_skip = width >= 440.0;

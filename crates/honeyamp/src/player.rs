@@ -1,0 +1,211 @@
+//! The seam between the application shell and the player.
+//!
+//! The shell owns windows, keys, the popup, the tray and the socket; everything about
+//! music (the library, the queue, playback, search) is behind the [`Player`] trait.
+//! The dispatcher hands it the playback and queue commands ([`PlayerCommand`]) and the
+//! albums, tracks, queue entries and search results the user picks in the windows
+//! ([`Pick`]), and asks it for the tracks of an album that is opened and for search
+//! results. The player shows what it does through the methods of
+//! [`MainWindow`](crate::main_window::MainWindow), which it is handed whenever the
+//! window opens ([`Player::window_opened`]); covers come from a sibling,
+//! [`CoverProvider`](crate::covers::CoverProvider).
+//!
+//! [`StubPlayer`] stands in until a real player is wired in: it plays nothing, knows
+//! no albums and answers every request with [`PlayerError::NotWired`].
+
+use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
+use honeyamp_core::command::Command;
+use honeyamp_core::config::Config;
+use honeyamp_core::queue::Placement;
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey};
+use honeyamp_ui::search_popup::SearchSection;
+
+use crate::dispatch::{Route, route};
+use crate::main_window::MainWindow;
+
+/// A command for the player: one whose [`route`] is [`Route::Player`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerCommand(Command);
+
+impl PlayerCommand {
+    /// Wraps a command that belongs to the player; any other command is given back.
+    pub fn new(command: Command) -> Result<PlayerCommand, Command> {
+        if route(&command) == Route::Player { Ok(PlayerCommand(command)) } else { Err(command) }
+    }
+
+    /// The command.
+    pub fn command(&self) -> &Command {
+        &self.0
+    }
+}
+
+/// Something the user picked in a window, named by the id the player gave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    /// A whole album of the grid.
+    Album {
+        /// The album.
+        album: AlbumKey,
+    },
+    /// A track of an album of the grid (an index into the tracks of its
+    /// [`AlbumDetails`]). Played, its album plays from it; queued, the track alone
+    /// is queued.
+    AlbumTrack {
+        /// The album.
+        album: AlbumKey,
+        /// The track.
+        track: usize,
+    },
+    /// A track of a queue entry ([`honeyamp_ui::queue::QueueAlbum::id`]).
+    QueueTrack {
+        /// The entry.
+        entry: u64,
+        /// The track within the entry.
+        track: usize,
+    },
+    /// A search result ([`honeyamp_ui::search_popup::SearchRow::id`]).
+    SearchResult {
+        /// The result.
+        id: u64,
+    },
+}
+
+/// The results of a search, ready for the popup.
+#[derive(Clone, Default)]
+pub struct SearchResults {
+    /// The results in sections.
+    pub sections: Vec<SearchSection>,
+    /// The note at the right of the search field, such as `597 matches`.
+    pub summary: SharedString,
+}
+
+/// Why the player did not do what it was asked.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PlayerError {
+    /// No player is wired into the app yet.
+    #[error("{what} is not available yet")]
+    NotWired {
+        /// What was asked for, for the message.
+        what: String,
+    },
+    /// What was picked is not in the library (any more): it changed meanwhile.
+    #[error("{what} is not in the library any more")]
+    Gone {
+        /// What was picked, for the message.
+        what: &'static str,
+    },
+}
+
+/// The player behind the shell.
+///
+/// Every method runs on the main thread with the whole app at hand. The dispatcher
+/// calls [`Player::run`], [`Player::play`], [`Player::enqueue`] and
+/// [`Player::remove`] outside of any window update, so they may update the main
+/// window at once. [`Player::album_details`], [`Player::search`] and
+/// [`Player::find_albums`] are called while the main window or the popup is being
+/// updated: they only answer, and must not update those windows synchronously.
+pub trait Player: 'static {
+    /// The main window has opened (at start, or again after it was closed): the
+    /// player keeps the handle and shows its current state there through the
+    /// methods of [`MainWindow`].
+    fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App);
+
+    /// Runs a playback or queue command: play, pause, next, seek, volume, shuffle, a
+    /// random album, clearing the queue, the lyric offset.
+    fn run(&mut self, command: PlayerCommand, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Plays what was picked, replacing the queue; a queue track is jumped to.
+    fn play(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Adds what was picked to the queue, after the current track or at the end.
+    fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Removes a track from the queue ([`Pick::QueueTrack`]); an entry left without
+    /// tracks goes with it.
+    fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// The tracks and the line of facts of an album the user opens in the grid, or
+    /// `None` if it is not known.
+    fn album_details(&mut self, album: AlbumKey, cx: &mut App) -> Option<AlbumDetails>;
+
+    /// Searches the library for the popup. Results that change later (covers
+    /// arriving) are handed in with [`crate::app::update_search_results`].
+    fn search(&mut self, query: &str, cx: &mut App) -> SearchResults;
+
+    /// The albums of the grid that match what is typed in the search field of the
+    /// main window, in grid order; `n` and `N` step through them.
+    fn find_albums(&mut self, query: &str, cx: &mut App) -> Vec<AlbumKey>;
+
+    /// The config file was read again (`reload-config`): library folders, playback
+    /// settings and views may have changed.
+    fn config_changed(&mut self, _config: &Config, _cx: &mut App) {}
+
+    /// The app is about to end: save what must outlive it. The process may end without
+    /// running destructors (macOS), so this is the last chance.
+    fn quitting(&mut self, _cx: &mut App) {}
+}
+
+/// The player of an app without one: plays nothing and knows no albums.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StubPlayer;
+
+impl Player for StubPlayer {
+    fn window_opened(&mut self, _: WeakEntity<MainWindow>, _: &mut App) {}
+
+    fn run(&mut self, command: PlayerCommand, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: format!("`{}`", command.command()) })
+    }
+
+    fn play(&mut self, _: Pick, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "playback".into() })
+    }
+
+    fn enqueue(&mut self, _: Pick, _: Placement, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "the queue".into() })
+    }
+
+    fn remove(&mut self, _: Pick, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "the queue".into() })
+    }
+
+    fn album_details(&mut self, _: AlbumKey, _: &mut App) -> Option<AlbumDetails> {
+        None
+    }
+
+    fn search(&mut self, _: &str, _: &mut App) -> SearchResults {
+        SearchResults { sections: Vec::new(), summary: "no library yet".into() }
+    }
+
+    fn find_albums(&mut self, _: &str, _: &mut App) -> Vec<AlbumKey> {
+        Vec::new()
+    }
+}
+
+/// The app's player.
+struct PlayerSlot(Box<dyn Player>);
+
+impl Global for PlayerSlot {}
+
+/// Makes `player` the app's player.
+pub(crate) fn install(player: Box<dyn Player>, cx: &mut App) {
+    cx.set_global(PlayerSlot(player));
+}
+
+/// Runs `f` with the app's player. The player must have been [installed](install).
+pub(crate) fn with<R>(cx: &mut App, f: impl FnOnce(&mut dyn Player, &mut App) -> R) -> R {
+    cx.update_global::<PlayerSlot, _>(|slot, cx| f(slot.0.as_mut(), cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_core::command::{Change, Panel};
+
+    #[test]
+    fn only_player_commands_are_wrapped() {
+        assert!(PlayerCommand::new(Command::PlayPause).is_ok());
+        assert!(PlayerCommand::new(Command::Seek(Change::By(10_000))).is_ok());
+        assert_eq!(PlayerCommand::new(Command::Quit), Err(Command::Quit));
+        assert_eq!(PlayerCommand::new(Command::TogglePanel(Panel::Left)), Err(Command::TogglePanel(Panel::Left)));
+    }
+}

@@ -38,10 +38,10 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install flac opus-tools lame
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo nextest run --workspace --no-fail-fast
-      - run: cargo test --workspace --doc
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo nextest run --workspace --no-fail-fast --locked
+      - run: cargo test --workspace --doc --locked
       # The way to build on a Mac that has only the Xcode Command Line Tools.
-      - name: Build the gallery with shaders compiled at startup
+      - name: Build the app and the gallery with shaders compiled at startup
         if: runner.os == 'macOS'
-        run: cargo build -p honeyamp-ui --example gallery --features runtime-shaders
+        run: cargo build --locked -p honeyamp -p honeyamp-ui --examples --bins --features honeyamp/runtime-shaders,honeyamp-ui/runtime-shaders

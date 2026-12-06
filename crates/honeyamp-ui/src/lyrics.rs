@@ -11,8 +11,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, EventEmitter, Font, FontWeight, Hsla, Pixels, Rgba, ScrollDelta, ScrollEvent,
-    SharedString, TextRun, Window, div, font, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Font, FontWeight, Hsla,
+    MouseButton, Pixels, Rgba, ScrollDelta, ScrollEvent, SharedString, TextRun, Window, div, font, prelude::*, px,
 };
 
 use crate::{
@@ -180,15 +180,29 @@ impl Geometry {
         self.normal[index].height + emphasis * self.growth(index)
     }
 
+    /// The height of all lines with `current` emphasized.
+    fn total(&self, current: Option<usize>) -> f32 {
+        let grown = current.filter(|index| *index < self.len()).map_or(0.0, |index| self.growth(index));
+        self.prefix.last().copied().unwrap_or(0.0) + grown
+    }
+
+    /// The largest scroll offset with `current` emphasized: the last line at the
+    /// bottom of the viewport, or no scrolling at all when everything fits.
+    fn max_scroll(&self, current: Option<usize>, viewport: f32) -> f32 {
+        (self.total(current) - viewport).max(0.0)
+    }
+
     /// The scroll offset that puts the centre of `current` at `anchor` of the
-    /// viewport, with only that line emphasized. Without a current line the first
-    /// line sits just below the anchor.
+    /// viewport, with only that line emphasized, as far as the lines allow: the
+    /// first line never leaves the top of the viewport, so before the singing starts
+    /// the lyrics begin right at the top, and the list stops once the last line is in
+    /// view.
     fn scroll_for(&self, current: Option<usize>, viewport: f32, anchor: f32) -> f32 {
         let focus = match current {
             Some(index) if index < self.len() => self.prefix[index] + self.current[index].height / 2.0,
             _ => 0.0,
         };
-        focus - viewport * anchor
+        (focus - viewport * anchor).clamp(0.0, self.max_scroll(current, viewport))
     }
 
     /// The lines that may intersect a viewport at a scroll offset. `slack` bounds
@@ -217,9 +231,18 @@ pub struct LyricsView {
     measured_for: Option<(f32, SharedString, SharedString)>,
     viewport: f32,
     hovered: Option<usize>,
+    focus: FocusHandle,
+    /// The line under the keyboard cursor, while the view has the keyboard.
+    cursor: Option<usize>,
 }
 
 impl EventEmitter<LyricsEvent> for LyricsView {}
+
+impl Focusable for LyricsView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
 
 impl LyricsView {
     /// An empty lyrics view.
@@ -238,6 +261,41 @@ impl LyricsView {
             measured_for: None,
             viewport: 0.0,
             hovered: None,
+            focus: cx.focus_handle(),
+            cursor: None,
+        }
+    }
+
+    /// The line under the keyboard cursor. The cursor appears with the first move
+    /// while the view has the keyboard and goes when it loses it; meanwhile the list
+    /// stays where the cursor is instead of following the song.
+    pub fn cursor(&self) -> Option<usize> {
+        self.cursor
+    }
+
+    /// Moves the cursor by `delta` lines (negative: up), stopping at the first and
+    /// the last line. The first move starts from the current line.
+    pub fn move_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(last) = self.lines.len().checked_sub(1) else { return };
+        let target = match self.cursor.or(self.current) {
+            Some(from) => (from as isize).saturating_add(delta).clamp(0, last as isize) as usize,
+            None => 0,
+        };
+        self.cursor = Some(target);
+        // The cursor line goes where the current line would be.
+        let clock = Clock::global(cx);
+        let offset = self.geometry.scroll_for(Some(target), self.viewport, self.style.anchor) - self.scroll.target();
+        self.manual_generation += 1;
+        clock.spring_to(&mut self.manual, offset, Spring::SCROLL * 0.6);
+        cx.notify();
+    }
+
+    /// Plays from the line under the cursor ([`LyricsEvent::LineActivated`]).
+    pub fn activate_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.cursor
+            && let Some(line) = self.lines.get(index)
+        {
+            cx.emit(LyricsEvent::LineActivated { index, time: line.time });
         }
     }
 
@@ -250,6 +308,7 @@ impl LyricsView {
         self.manual = Spring::rest(0.0);
         self.measured_for = None;
         self.hovered = None;
+        self.cursor = None;
         cx.notify();
     }
 
@@ -285,7 +344,8 @@ impl LyricsView {
             self.emphasis.push((new, clock.tween_at(now, from, 1.0, Motion::LYRIC)));
         }
         self.current = current;
-        if self.measured_for.is_some() {
+        // While the cursor is out, the list stays with it.
+        if self.measured_for.is_some() && self.cursor.is_none() {
             let goal = self.geometry.scroll_for(current, self.viewport, self.style.anchor);
             clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.45);
         }
@@ -298,11 +358,11 @@ impl LyricsView {
             ScrollDelta::Pixels(delta) => f32::from(delta.y),
             ScrollDelta::Lines(delta) => delta.y * self.style.line.line * 1.5,
         };
-        // The list can be moved until its first or last line reaches the anchor.
+        // The list can be moved until its first line is at the top or its last line
+        // at the bottom.
         let base = self.scroll.target();
-        let total = self.geometry.prefix.last().copied().unwrap_or(0.0);
-        let anchor = self.viewport * self.style.anchor;
-        let offset = (self.manual.value(now) - delta).clamp(-anchor - base, total - anchor - base);
+        let most = self.geometry.max_scroll(self.current, self.viewport);
+        let offset = (self.manual.value(now) - delta).clamp(-base, most - base);
         self.manual = Spring::rest(offset);
         self.manual_generation += 1;
         let generation = self.manual_generation;
@@ -354,6 +414,15 @@ impl LyricsView {
         } else if resized {
             self.scroll = Spring::rest(self.geometry.scroll_for(self.current, height, style.anchor));
         }
+        // The cursor goes with the keyboard focus, and the list returns to the song.
+        let focused = self.focus.is_focused(window);
+        if self.cursor.is_some() && !focused {
+            self.cursor = None;
+            let clock = Clock::global(cx);
+            let goal = self.geometry.scroll_for(self.current, height, style.anchor);
+            clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.45);
+            clock.spring_to(&mut self.manual, 0.0, Spring::SCROLL * 0.5);
+        }
 
         self.emphasis.retain(|(index, tween)| !(tween.done(now) && Some(*index) != self.current));
         let mut emphasized: Vec<(usize, f32)> =
@@ -376,6 +445,11 @@ impl LyricsView {
         let scroll = self.scroll.value(now) + self.manual.value(now);
         let slack: f32 = emphasized.iter().map(|(index, _)| self.geometry.growth(*index).abs()).sum();
         let visible = self.geometry.visible(scroll, height, slack);
+        // An edge fades only where lines go on beyond it, and only as far as they do:
+        // the first line at the top of the view is as clear as the current one.
+        let total = self.geometry.top(self.geometry.len(), &emphasized);
+        let fade_top = (scroll / (style.fade_top * height).max(1.0)).clamp(0.0, 1.0);
+        let fade_bottom = ((total - scroll - height) / (style.fade_bottom * height).max(1.0)).clamp(0.0, 1.0);
         let current_family = if style.current.size >= 22.0 { frame.display_font.clone() } else { frame.font.clone() };
 
         let mut content: Vec<AnyElement> = Vec::with_capacity(visible.len());
@@ -388,8 +462,9 @@ impl LyricsView {
             }
             // Lines fade towards the top and bottom edges of the view.
             let center = (top + line_height / 2.0) / height.max(1.0);
-            let edge =
-                smoothstep(0.0, style.fade_top, center) * (1.0 - smoothstep(1.0 - style.fade_bottom, 1.0, center));
+            let top_edge = 1.0 - fade_top * (1.0 - smoothstep(0.0, style.fade_top, center));
+            let bottom_edge = 1.0 - fade_bottom * smoothstep(1.0 - style.fade_bottom, 1.0, center);
+            let edge = top_edge * bottom_edge;
             if edge <= 0.004 {
                 continue;
             }
@@ -426,6 +501,8 @@ impl LyricsView {
                 .top(px(top))
                 .w(px(text_width))
                 .h(px(line_height))
+                .rounded(px(10.0))
+                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09)))
                 .cursor_pointer()
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let target = hovered.then_some(index);
@@ -464,6 +541,9 @@ impl Render for LyricsView {
         let entity: Entity<Self> = cx.entity();
         div()
             .id("lyrics")
+            .track_focus(&self.focus)
+            // A click in the lyrics gives them the keyboard.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)))
             .size_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::on_scroll))
@@ -565,12 +645,20 @@ mod tests {
     }
 
     #[test]
-    fn current_line_is_scrolled_to_the_anchor() {
-        let geometry = geometry();
-        // Line 2 starts at 60 and is 50 high when current: its centre is at 85.
-        assert_eq!(geometry.scroll_for(Some(2), 200.0, 0.5), -15.0);
-        assert_eq!(geometry.scroll_for(None, 200.0, 0.5), -100.0);
-        assert_eq!(geometry.scroll_for(Some(99), 200.0, 0.5), -100.0);
+    fn current_line_is_scrolled_to_the_anchor_within_the_lines() {
+        let normal = vec![Extent { height: 30.0, width: 100.0 }; 20];
+        let current = vec![Extent { height: 50.0, width: 120.0 }; 20];
+        let geometry = Geometry::new(normal, current);
+        // Line 10 starts at 300 and is 50 high when current: its centre is at 325.
+        assert_eq!(geometry.scroll_for(Some(10), 200.0, 0.5), 225.0);
+        // Before the first line and early on, the lyrics start at the top.
+        assert_eq!(geometry.scroll_for(None, 200.0, 0.5), 0.0);
+        assert_eq!(geometry.scroll_for(Some(1), 200.0, 0.5), 0.0);
+        assert_eq!(geometry.scroll_for(Some(99), 200.0, 0.5), 0.0);
+        // At the end the last line rests at the bottom: 600 + 20 high, 200 shown.
+        assert_eq!(geometry.scroll_for(Some(19), 200.0, 0.5), 420.0);
+        // Lyrics shorter than the view do not scroll.
+        assert_eq!(super::tests::geometry().scroll_for(Some(4), 400.0, 0.5), 0.0);
     }
 
     #[test]

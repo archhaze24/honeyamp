@@ -2,8 +2,13 @@
 //! with the matched parts marked, and a footer of key hints.
 //!
 //! The view searches nothing. It reports the query as it is typed, is handed
-//! results, and reports which one was chosen. The window around it (a borderless
-//! popup that appears over other applications) is the owner's business.
+//! results, and reports which one was chosen.
+//!
+//! The window around it is a borderless overlay, as launchers have: no title bar, a
+//! transparent window around the rounded, shadowed popup, in the upper part of the
+//! screen. [`window_candidates`] gives the options for it on each platform, best
+//! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
+//! popup out inside it.
 
 use std::{ops::Range, sync::Arc};
 
@@ -40,7 +45,9 @@ actions!(
 pub const KEY_CONTEXT: &str = "SearchPopup";
 
 /// Binds the keys of the popup that the text field does not handle: the arrows (and
-/// `ctrl-n`, `ctrl-p`) move the selection, Shift-Return enqueues.
+/// `ctrl-n`, `ctrl-p`) move the selection, Shift-Return enqueues. An application
+/// with its own keymap calls [`SearchPopup::select_next`], [`SearchPopup::choose`]
+/// and the like instead.
 pub fn bind_default_keys(cx: &mut App) {
     let context = Some(KEY_CONTEXT);
     cx.bind_keys([
@@ -109,15 +116,26 @@ pub enum SearchPopupEvent {
     QueryChanged(String),
     /// Another result was selected: the [`SearchRow::id`] of it.
     SelectionChanged(u64),
-    /// A result was chosen with Return or a click.
+    /// A result was chosen with Return, a click or [`SearchPopup::choose`].
     Activated {
         /// The [`SearchRow::id`] of the result.
         id: u64,
-        /// Whether it was chosen for the queue (Shift-Return).
-        enqueue: bool,
+        /// What to do with it.
+        choice: SearchChoice,
     },
-    /// Escape was pressed.
+    /// Escape was pressed, or [`SearchPopup::dismiss`] called.
     Dismissed,
+}
+
+/// What a chosen result is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchChoice {
+    /// Play it now (Return, a click).
+    Play,
+    /// Play it after the current track.
+    PlayNext,
+    /// Add it to the end of the queue (Shift-Return by default).
+    Enqueue,
 }
 
 const FIELD: f32 = 66.0;
@@ -219,7 +237,7 @@ impl SearchPopup {
         let input = cx.new(|cx| TextInput::new("Search", window, cx));
         cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
             TextInputEvent::Changed => cx.emit(SearchPopupEvent::QueryChanged(input.read(cx).text().to_string())),
-            TextInputEvent::Submitted => this.activate(false, cx),
+            TextInputEvent::Submitted => this.choose(SearchChoice::Play, cx),
             TextInputEvent::Cancelled => cx.emit(SearchPopupEvent::Dismissed),
             TextInputEvent::CompletionAccepted => {}
         })
@@ -310,10 +328,28 @@ impl SearchPopup {
         }
     }
 
-    fn activate(&mut self, enqueue: bool, cx: &mut Context<Self>) {
+    /// Chooses the selected result ([`SearchPopupEvent::Activated`]).
+    pub fn choose(&mut self, choice: SearchChoice, cx: &mut Context<Self>) {
         if let Some(row) = self.row(self.selected) {
-            cx.emit(SearchPopupEvent::Activated { id: row.id, enqueue });
+            cx.emit(SearchPopupEvent::Activated { id: row.id, choice });
         }
+    }
+
+    /// Asks for the popup to close ([`SearchPopupEvent::Dismissed`]).
+    pub fn dismiss(&mut self, cx: &mut Context<Self>) {
+        cx.emit(SearchPopupEvent::Dismissed);
+    }
+
+    /// Selects the next result; the selection wraps around, as in a launcher.
+    pub fn select_next(&mut self, cx: &mut Context<Self>) {
+        let next = if self.selected + 1 >= self.layout.rows { 0 } else { self.selected + 1 };
+        self.select(next, cx);
+    }
+
+    /// Selects the previous result, wrapping around.
+    pub fn select_previous(&mut self, cx: &mut Context<Self>) {
+        let previous = if self.selected == 0 { self.layout.rows.saturating_sub(1) } else { self.selected - 1 };
+        self.select(previous, cx);
     }
 
     /// The id of the selected result, if there is one.
@@ -321,19 +357,16 @@ impl SearchPopup {
         self.row(self.selected).map(|row| row.id)
     }
 
-    fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
-        // The selection wraps around, as in a launcher.
-        let next = if self.selected + 1 >= self.layout.rows { 0 } else { self.selected + 1 };
-        self.select(next, cx);
+    fn on_select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
+        self.select_next(cx);
     }
 
-    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
-        let previous = if self.selected == 0 { self.layout.rows.saturating_sub(1) } else { self.selected - 1 };
-        self.select(previous, cx);
+    fn on_select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
+        self.select_previous(cx);
     }
 
-    fn enqueue(&mut self, _: &Enqueue, _: &mut Window, cx: &mut Context<Self>) {
-        self.activate(true, cx);
+    fn on_enqueue(&mut self, _: &Enqueue, _: &mut Window, cx: &mut Context<Self>) {
+        self.choose(SearchChoice::Enqueue, cx);
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -481,7 +514,7 @@ impl SearchPopup {
                                 // The results may have changed since this frame.
                                 if let Some(flat) = this.flat_of(id) {
                                     this.select(flat, cx);
-                                    this.activate(false, cx);
+                                    this.choose(SearchChoice::Play, cx);
                                 }
                             }))
                             .child(cover)
@@ -537,9 +570,9 @@ impl Render for SearchPopup {
         div()
             .id("search-popup")
             .key_context(KEY_CONTEXT)
-            .on_action(cx.listener(Self::select_next))
-            .on_action(cx.listener(Self::select_previous))
-            .on_action(cx.listener(Self::enqueue))
+            .on_action(cx.listener(Self::on_select_next))
+            .on_action(cx.listener(Self::on_select_previous))
+            .on_action(cx.listener(Self::on_enqueue))
             .size_full()
             .relative()
             .flex()
@@ -621,9 +654,125 @@ impl Render for SearchPopup {
     }
 }
 
+// ---- the window ------------------------------------------------------------------
+
+/// The size of the popup, in logical pixels: its width, and the most height its
+/// results may take.
+pub const POPUP_SIZE: (f32, f32) = (720.0, 480.0);
+/// Transparent room around the popup inside its window, for its shadow: left and
+/// right, above, and below (the shadow falls downwards).
+const MARGIN_X: f32 = 56.0;
+const MARGIN_TOP: f32 = 28.0;
+const MARGIN_BOTTOM: f32 = 92.0;
+/// Where the popup's top edge sits, as a share of the screen's height.
+const SCREEN_POSITION: f32 = 0.2;
+
+/// The size of the popup's window, shadow room included.
+fn window_size() -> gpui::Size<Pixels> {
+    gpui::size(px(POPUP_SIZE.0 + 2.0 * MARGIN_X), px(POPUP_SIZE.1 + MARGIN_TOP + MARGIN_BOTTOM))
+}
+
+/// Where the popup's window goes on a screen with these usable bounds: centred, with
+/// the popup's top a fifth of the way down.
+fn window_bounds_on(screen: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = window_size();
+    let x = screen.origin.x + (screen.size.width - size.width) / 2.0;
+    let y = screen.origin.y + screen.size.height * SCREEN_POSITION - px(MARGIN_TOP);
+    Bounds { origin: gpui::point(x, y.max(screen.origin.y)), size }
+}
+
+/// Window options for the popup in a window of `kind`, on the main screen.
+fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::WindowOptions {
+    let display = cx.primary_display();
+    let bounds = match &display {
+        Some(display) => window_bounds_on(display.visible_bounds()),
+        None => Bounds { origin: gpui::point(px(0.0), px(0.0)), size: window_size() },
+    };
+    gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        // No title bar: on macOS that also leaves out the window buttons.
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        display_id: display.map(|display| display.id()),
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        app_id: Some(app_id.to_string()),
+        window_decorations: Some(gpui::WindowDecorations::Client),
+        ..Default::default()
+    }
+}
+
+/// The ways to open the popup's window on this platform, best first, each with a name
+/// for messages. Try them in order until one opens.
+///
+/// - macOS: a non-activating panel ([`gpui::WindowKind::PopUp`]) that floats over
+///   other applications without bringing the rest of the application forward.
+/// - Wayland: a layer-shell overlay with the keyboard to itself, as launchers are;
+///   where the compositor has no layer shell (GNOME), an undecorated window.
+/// - X11 and elsewhere: an undecorated window. (A pop-up there is a window that the
+///   window manager never gives the keyboard.)
+pub fn window_candidates(app_id: &str, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
+    let mut candidates = Vec::new();
+    if cfg!(target_os = "macos") {
+        candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
+        return candidates;
+    }
+    if cfg!(target_os = "linux") && cx.compositor_name() == "Wayland" {
+        use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
+        // Anchored to the top edge only, the surface is centred horizontally; the
+        // margin puts it a fifth of the way down the screen.
+        let top = cx
+            .primary_display()
+            .map_or(px(120.0), |display| display.visible_bounds().size.height * SCREEN_POSITION - px(MARGIN_TOP));
+        let layer = gpui::WindowKind::LayerShell(LayerShellOptions {
+            namespace: format!("{app_id}.search"),
+            layer: Layer::Overlay,
+            anchor: Anchor::TOP,
+            margin: Some((top.max(px(0.0)), px(0.0), px(0.0), px(0.0))),
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            ..Default::default()
+        });
+        candidates.push(("layer-shell overlay", window_options(layer, app_id, cx)));
+    }
+    candidates.push(("undecorated window", window_options(gpui::WindowKind::Normal, app_id, cx)));
+    candidates
+}
+
+/// Finishes the popup's window once it is open: names it, and on macOS hides the
+/// remains of the system title bar, window buttons included.
+pub fn prepare_window(window: &mut Window) {
+    window.set_window_title("honeyamp search");
+    #[cfg(target_os = "macos")]
+    window.set_native_titlebar_visibility(false);
+}
+
+/// The root of the popup's window: the popup, as tall as its results need, with
+/// transparent room around it for its shadow.
+pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) -> gpui::Div {
+    let room = f32::from(window.viewport_size().height) - MARGIN_TOP - MARGIN_BOTTOM;
+    let height = popup.read(cx).content_height().min(room.max(FIELD + FOOTER));
+    div().size_full().pt(px(MARGIN_TOP)).px(px(MARGIN_X)).child(div().w_full().h(px(height)).child(popup.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_sits_in_the_upper_part_of_the_screen() {
+        let screen = Bounds { origin: gpui::point(px(0.0), px(25.0)), size: gpui::size(px(1440.0), px(875.0)) };
+        let bounds = window_bounds_on(screen);
+        assert_eq!(bounds.size, window_size());
+        assert_eq!(bounds.origin.x + bounds.size.width / 2.0, px(720.0), "centred");
+        assert_eq!(bounds.origin.y + px(MARGIN_TOP), px(25.0 + 875.0 * SCREEN_POSITION), "popup a fifth down");
+        // A screen too small for the room above still keeps the window on it.
+        let tiny = Bounds { origin: gpui::point(px(0.0), px(0.0)), size: gpui::size(px(800.0), px(100.0)) };
+        assert_eq!(window_bounds_on(tiny).origin.y, px(0.0));
+    }
 
     /// Three plain rows, an empty section, and two stacked rows.
     fn layout() -> ListLayout {

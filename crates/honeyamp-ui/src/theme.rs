@@ -249,8 +249,10 @@ impl Frame {
     /// Samples the clock and the theme. While the tint is changing this also asks for
     /// the next frame, so a view that calls it in `render` follows the cross-fade.
     /// It also frees the textures of images nothing uses any more
-    /// ([`crate::images::ImageStore::sweep`]).
+    /// ([`crate::images::ImageStore::sweep`]) and, when the frame-time HUD is on,
+    /// counts the frame ([`crate::debug`]).
     pub fn begin(window: &mut Window, cx: &App) -> Frame {
+        crate::debug::frame_begins(window, cx);
         crate::images::ImageStore::sweep(window, cx);
         Self::sample(window, cx)
     }

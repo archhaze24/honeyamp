@@ -2,10 +2,7 @@
 
 A desktop music player for people who listen to albums. Written in Rust, for macOS and Linux.
 
-honeyamp is in early development: there is no player to run yet. What exists are its building blocks in `crates/`
-and throwaway prototypes in `spikes/`, each with its own README.
-
-## Planned
+honeyamp is in early development: it plays and searches a library, but expect rough edges.
 
 - The album is the unit: a grid of covers, a queue of albums, no playlists and no ratings.
 - FLAC, Opus and MP3 with gapless playback and ReplayGain.
@@ -14,16 +11,30 @@ and throwaway prototypes in `spikes/`, each with its own README.
 - Full keyboard control with vim-style keys.
 - The music library is never modified.
 
-## A look at the main window
+## Build and run
 
-The gallery shows the main window with a made-up library and simulated playback:
+You need [Rust](https://rustup.rs) and CMake. On a Mac: `brew install cmake`. On Debian or Ubuntu:
 
 ```sh
-cargo run --release -p honeyamp-ui --example gallery
+sudo apt install cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev
 ```
 
-On a Mac without full Xcode, add `--features runtime-shaders`. `-- --help` lists the options and keys;
-`-- --covers <library folder>` shows your own covers.
+Then:
+
+```sh
+git clone https://github.com/archhaze24/honeyamp
+cd honeyamp
+cargo run --release -p honeyamp
+```
+
+On a Mac with only the Command Line Tools instead of full Xcode, add `--features runtime-shaders`.
+
+The first start shows an empty window. Type `:` to open the command line, then `library-add ~/Music` (with the path
+to your music folder) and Enter. Your albums appear in a grid: move with the arrow keys or `h` `j` `k` `l`, press
+Enter to open an album and Enter on a track to play it, or click. `/` searches the library; Option+Space (Alt+Space
+on Linux) opens the search from any application. `?` lists all keys. The built program is `target/release/honeyamp`: `honeyamp --help` lists the
+commands for the terminal, and `honeyamp default-config` prints a config file with every setting explained.
 
 ## Thanks
 

@@ -1,0 +1,172 @@
+//! The line protocol between a `honeyamp` command and the running instance.
+//!
+//! The client writes one request line and the instance answers with one reply, then
+//! closes the connection. A request is one of
+//!
+//! ```text
+//! show
+//! toggle-popup
+//! quit
+//! cmd <command text>
+//! ```
+//!
+//! and a reply is `ok`, `ok <message>` or `error <message>`. The message runs to the
+//! end of the connection, so it may span several lines (help text, for one).
+
+use std::fmt;
+
+/// What a client asks the running instance to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// Bring the main window to the front, opening it if it is closed.
+    Show,
+    /// Show the search popup, or hide it if it is shown.
+    TogglePopup,
+    /// Quit.
+    Quit,
+    /// Run a command as typed on the `:` command line, such as `seek +10`.
+    Command(String),
+}
+
+/// The answer to a [`Request`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    /// Done, with an optional note for the user.
+    Ok(Option<String>),
+    /// Not done, and why.
+    Error(String),
+}
+
+/// A request or reply that does not follow the protocol.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ProtocolError {
+    /// An empty request line.
+    #[error("empty request")]
+    EmptyRequest,
+    /// A request that is none of the known ones.
+    #[error("unknown request `{0}`")]
+    UnknownRequest(String),
+    /// `cmd` without a command after it.
+    #[error("`cmd` needs a command after it")]
+    MissingCommand,
+    /// A reply that starts with neither `ok` nor `error`.
+    #[error("unexpected reply {0:?}")]
+    UnknownReply(String),
+}
+
+impl Request {
+    /// Reads a request line, without its line break.
+    ///
+    /// ```
+    /// use honeyamp::instance::Request;
+    ///
+    /// let request = Request::Command("seek +10".into());
+    /// assert_eq!(request.to_string(), "cmd seek +10");
+    /// assert_eq!(Request::decode("cmd seek +10"), Ok(request));
+    /// ```
+    pub fn decode(line: &str) -> Result<Request, ProtocolError> {
+        let line = line.trim();
+        let (verb, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let rest = rest.trim();
+        match verb {
+            "" => Err(ProtocolError::EmptyRequest),
+            "show" | "toggle-popup" | "quit" if !rest.is_empty() => {
+                Err(ProtocolError::UnknownRequest(line.to_string()))
+            }
+            "show" => Ok(Request::Show),
+            "toggle-popup" => Ok(Request::TogglePopup),
+            "quit" => Ok(Request::Quit),
+            "cmd" if rest.is_empty() => Err(ProtocolError::MissingCommand),
+            "cmd" => Ok(Request::Command(rest.to_string())),
+            other => Err(ProtocolError::UnknownRequest(other.to_string())),
+        }
+    }
+}
+
+impl fmt::Display for Request {
+    /// Writes the request line, without its line break. Line breaks inside a command
+    /// become spaces, so that the request stays one line.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Request::Show => f.write_str("show"),
+            Request::TogglePopup => f.write_str("toggle-popup"),
+            Request::Quit => f.write_str("quit"),
+            Request::Command(text) => write!(f, "cmd {}", text.replace(['\n', '\r'], " ")),
+        }
+    }
+}
+
+impl Reply {
+    /// Reads a reply, everything the instance wrote before closing the connection.
+    pub fn decode(text: &str) -> Result<Reply, ProtocolError> {
+        let text = text.trim_end_matches(['\n', '\r']);
+        let (status, message) = match text.split_once(' ') {
+            Some((status, message)) => (status, Some(message.to_string())),
+            None => (text, None),
+        };
+        match status {
+            "ok" => Ok(Reply::Ok(message)),
+            "error" => Ok(Reply::Error(message.unwrap_or_default())),
+            _ => Err(ProtocolError::UnknownReply(text.chars().take(80).collect())),
+        }
+    }
+}
+
+impl fmt::Display for Reply {
+    /// Writes the reply, without a final line break.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Reply::Ok(None) => f.write_str("ok"),
+            Reply::Ok(Some(message)) => write!(f, "ok {message}"),
+            Reply::Error(message) => write!(f, "error {message}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_round_trip() {
+        for request in [
+            Request::Show,
+            Request::TogglePopup,
+            Request::Quit,
+            Request::Command("seek +10".into()),
+            Request::Command("view Recently added".into()),
+        ] {
+            assert_eq!(Request::decode(&request.to_string()), Ok(request));
+        }
+    }
+
+    #[test]
+    fn a_command_stays_on_one_line() {
+        let line = Request::Command("search a\nb".into()).to_string();
+        assert!(!line.contains('\n'));
+        assert_eq!(Request::decode(&line), Ok(Request::Command("search a b".into())));
+    }
+
+    #[test]
+    fn bad_requests_are_named() {
+        assert_eq!(Request::decode("  "), Err(ProtocolError::EmptyRequest));
+        assert_eq!(Request::decode("cmd"), Err(ProtocolError::MissingCommand));
+        assert_eq!(Request::decode("cmd   "), Err(ProtocolError::MissingCommand));
+        assert_eq!(Request::decode("dance"), Err(ProtocolError::UnknownRequest("dance".into())));
+        assert_eq!(Request::decode("show now"), Err(ProtocolError::UnknownRequest("show now".into())));
+    }
+
+    #[test]
+    fn replies_round_trip() {
+        for reply in [
+            Reply::Ok(None),
+            Reply::Ok(Some("popup shown".into())),
+            Reply::Ok(Some("Playback\n  play-pause".into())),
+            Reply::Error("unknown command `dance`".into()),
+        ] {
+            assert_eq!(Reply::decode(&format!("{reply}\n")), Ok(reply));
+        }
+        assert!(matches!(Reply::decode("maybe"), Err(ProtocolError::UnknownReply(_))));
+        assert!(matches!(Reply::decode(""), Err(ProtocolError::UnknownReply(_))));
+    }
+}

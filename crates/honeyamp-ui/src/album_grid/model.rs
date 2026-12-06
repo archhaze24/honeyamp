@@ -11,7 +11,7 @@ use std::{collections::HashMap, ops::Range, sync::Arc};
 use gpui::{RenderImage, ScrollDelta};
 
 use super::{
-    AlbumKey, GridAlbum, GridEvent,
+    AlbumKey, GridAlbum, GridEvent, GridStep,
     layout::{self, GridLayout, GridMetrics, PanelSlot},
     panel::{self, AlbumDetails, PanelGeometry, PanelLine},
 };
@@ -75,6 +75,8 @@ pub(super) struct Panel {
     pub closing: bool,
     /// When the current content was put in: its lines appear one after the other.
     pub shown_at: Time,
+    /// The track under the keyboard cursor, an index into the tracks.
+    pub cursor: usize,
 }
 
 impl Panel {
@@ -121,6 +123,9 @@ pub(super) struct Model {
     reveal_pending: bool,
     /// Whether the selected row was on screen in the last frame.
     selection_on_screen: bool,
+    /// Whether the keyboard cursor is in the track list of the open album rather than
+    /// on the selected cover.
+    in_tracks: bool,
     /// The visible and nearby albums last reported.
     ranges: Option<(Range<usize>, Range<usize>)>,
     events: Vec<GridEvent>,
@@ -153,6 +158,7 @@ impl Model {
             cols: 0,
             reveal_pending: true,
             selection_on_screen: false,
+            in_tracks: false,
             ranges: None,
             events: Vec::new(),
         }
@@ -195,6 +201,14 @@ impl Model {
     /// selection (or, when it is not on screen, of the first visible album). An open
     /// album that is gone is closed.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, now: Time) {
+        // The same albums in the same order with new titles or colours: nothing moves,
+        // not even a scroll that is under way.
+        let same_order =
+            self.albums.len() == albums.len() && self.albums.iter().zip(&albums).all(|(old, new)| old.key == new.key);
+        if same_order {
+            self.albums = albums;
+            return;
+        }
         let anchor = self.anchor(now);
         let selected_key = self.selected_key();
         self.albums = albums;
@@ -380,8 +394,207 @@ impl Model {
     }
 
     pub fn half_page(&self) -> isize {
+        (self.page() / 2).max(1)
+    }
+
+    /// The rows a page moves: as many as fit the viewport.
+    pub fn page(&self) -> isize {
         let pitch = self.layout(Time(0.0)).map_or(1.0, |layout| layout.row_pitch());
-        ((self.viewport.1 / pitch / 2.0).floor() as isize).max(1)
+        ((self.viewport.1 / pitch).floor() as isize).max(1)
+    }
+
+    // ---- the track cursor of the open album ------------------------------------------
+
+    fn open_panel(&self) -> Option<&Panel> {
+        self.panels.iter().find(|panel| !panel.closing)
+    }
+
+    /// The open album and the track under the cursor, if the album has tracks.
+    pub fn track_cursor(&self) -> Option<(AlbumKey, usize)> {
+        let panel = self.open_panel()?;
+        (!panel.details.tracks.is_empty()).then_some((panel.key, panel.cursor))
+    }
+
+    /// Half the track lines that fit the viewport, for paging through a long album.
+    pub fn half_track_page(&self) -> isize {
+        ((self.viewport.1 / panel::LINE / 2.0).floor() as isize).max(1)
+    }
+
+    /// Moves the cursor of the open album by `delta` tracks, stopping at the first
+    /// and the last, and scrolls it into view.
+    pub fn move_track_cursor(&mut self, delta: isize, clock: &Clock, now: Time) -> bool {
+        let Some(panel) = self.panels.iter_mut().find(|panel| !panel.closing) else { return false };
+        let Some(last) = panel.details.tracks.len().checked_sub(1) else { return false };
+        let target = (panel.cursor as isize).saturating_add(delta).clamp(0, last as isize) as usize;
+        if target == panel.cursor {
+            return false;
+        }
+        panel.cursor = target;
+        self.reveal_track_cursor(clock, now);
+        true
+    }
+
+    /// Scrolls so that the cursor line of the open album is in view, with a line of
+    /// room around it.
+    fn reveal_track_cursor(&mut self, clock: &Clock, now: Time) {
+        let (Some(layout), Some(panel)) = (self.layout(now), self.open_panel()) else { return };
+        let geometry = PanelGeometry::new(self.panel_width(), panel.lines.len());
+        let Some(line) = panel.lines.iter().position(|line| *line == PanelLine::Track(panel.cursor)) else { return };
+        let row = line % geometry.rows.max(1);
+        let top = layout.panel_top(layout.row_of(panel.album), true) + geometry.list_top() + row as f32 * panel::LINE;
+        let (current, clear) = (self.scroll.target(), layout.clear_height());
+        let goal = if top - panel::LINE < current {
+            top - panel::LINE
+        } else if top + 2.0 * panel::LINE > current + clear {
+            top + 2.0 * panel::LINE - clear
+        } else {
+            return;
+        };
+        self.spring_scroll_to(goal.clamp(0.0, layout.max_scroll(true)), clock, now);
+    }
+
+    // ---- moving the cursor in space ------------------------------------------------
+
+    /// Whether the keyboard cursor is in the track list of the open album.
+    pub fn in_tracks(&self) -> bool {
+        self.in_tracks && self.track_cursor().is_some()
+    }
+
+    /// Moves the keyboard cursor one step, across the covers and into and out of the
+    /// open album's track list as they lie on screen. Returns whether it moved:
+    /// `false` means it stands at the edge of the grid in that direction.
+    pub fn step(&mut self, step: GridStep, clock: &Clock, now: Time) -> bool {
+        match step {
+            GridStep::Down => self.step_down(clock, now),
+            GridStep::Up => self.step_up(clock, now),
+            GridStep::Left => self.step_sideways(-1, clock, now),
+            GridStep::Right => self.step_sideways(1, clock, now),
+        }
+    }
+
+    /// The open album's place, track count and playing track, if it has tracks.
+    fn open_tracks(&self) -> Option<(usize, usize, Option<usize>)> {
+        let panel = self.open_panel()?;
+        let count = panel.details.tracks.len();
+        (count > 0).then_some((panel.album, count, panel.details.playing))
+    }
+
+    /// Puts the cursor in the open album's track list, on `track`.
+    fn enter_tracks(&mut self, track: usize, clock: &Clock, now: Time) -> bool {
+        let Some(panel) = self.panels.iter_mut().find(|panel| !panel.closing) else { return false };
+        panel.cursor = track.min(panel.details.tracks.len().saturating_sub(1));
+        self.in_tracks = true;
+        self.reveal_track_cursor(clock, now);
+        true
+    }
+
+    /// Takes the cursor out of the track list, back to the selected cover.
+    fn leave_tracks(&mut self, clock: &Clock, now: Time) {
+        self.in_tracks = false;
+        if let Some(layout) = self.layout(now)
+            && let Some(goal) = layout.scroll_to_reveal(layout.row_of(self.selected), self.scroll.target())
+        {
+            self.spring_scroll_to(goal, clock, now);
+        }
+    }
+
+    fn step_down(&mut self, clock: &Clock, now: Time) -> bool {
+        let cols = self.cols.max(1);
+        let open = self.open_tracks();
+        if self.in_tracks() {
+            let Some((album, count, _)) = open else { return false };
+            let cursor = self.track_cursor().map_or(0, |(_, cursor)| cursor);
+            if cursor + 1 < count {
+                return self.move_track_cursor(1, clock, now);
+            }
+            // From the last track to the cover below the selected one.
+            let below = (album / cols + 1) * cols;
+            if below >= self.albums.len() {
+                return false;
+            }
+            self.in_tracks = false;
+            let target = (below + self.selected % cols).min(self.albums.len() - 1);
+            self.select(target, clock, now);
+            return true;
+        }
+        match open {
+            // From the open album's row into its tracks: the playing one, or the first.
+            Some((album, _, playing)) if self.selected / cols == album / cols => {
+                self.enter_tracks(playing.unwrap_or(0), clock, now)
+            }
+            _ => self.move_by_rows(1, clock, now),
+        }
+    }
+
+    fn step_up(&mut self, clock: &Clock, now: Time) -> bool {
+        let cols = self.cols.max(1);
+        let open = self.open_tracks();
+        if self.in_tracks() {
+            let cursor = self.track_cursor().map_or(0, |(_, cursor)| cursor);
+            if cursor > 0 {
+                return self.move_track_cursor(-1, clock, now);
+            }
+            self.leave_tracks(clock, now);
+            return true;
+        }
+        match open {
+            // From the row below the open album into its last track.
+            Some((album, count, _)) if self.selected / cols == album / cols + 1 => {
+                self.enter_tracks(count - 1, clock, now)
+            }
+            _ => self.move_by_rows(-1, clock, now),
+        }
+    }
+
+    /// One step left (`-1`) or right (`1`): to the next cover in the row, or to the
+    /// track in the next column of the track list.
+    fn step_sideways(&mut self, delta: isize, clock: &Clock, now: Time) -> bool {
+        if self.in_tracks() {
+            return self.step_track_column(delta, clock, now);
+        }
+        let Some(last) = self.albums.len().checked_sub(1) else { return false };
+        let column = self.selected % self.cols.max(1);
+        let at_edge = if delta < 0 { column == 0 } else { column + 1 == self.cols.max(1) || self.selected == last };
+        if at_edge {
+            return false;
+        }
+        let target = if delta < 0 { self.selected - 1 } else { self.selected + 1 };
+        self.select(target, clock, now)
+    }
+
+    /// Moves the track cursor to the nearest track in the column of the track list
+    /// to the left (`-1`) or right (`1`). Returns `false` when there is none.
+    fn step_track_column(&mut self, delta: isize, clock: &Clock, now: Time) -> bool {
+        let width = self.panel_width();
+        let Some(panel) = self.panels.iter_mut().find(|panel| !panel.closing) else { return false };
+        let geometry = PanelGeometry::new(width, panel.lines.len());
+        let rows = geometry.rows.max(1);
+        let Some(line) = panel.lines.iter().position(|line| *line == PanelLine::Track(panel.cursor)) else {
+            return false;
+        };
+        let column = (line / rows) as isize + delta;
+        if column < 0 || column as usize >= geometry.columns {
+            return false;
+        }
+        let start = column as usize * rows;
+        let end = (start + rows).min(panel.lines.len());
+        if start >= end {
+            return false;
+        }
+        // The track on the same row, or the nearest one below it, or above it.
+        let wanted = (start + line % rows).min(end - 1);
+        let track_at = |line: &PanelLine| match line {
+            PanelLine::Track(track) => Some(*track),
+            PanelLine::Disc(_) => None,
+        };
+        let found = panel.lines[wanted..end]
+            .iter()
+            .find_map(track_at)
+            .or_else(|| panel.lines[start..wanted].iter().rev().find_map(track_at));
+        let Some(track) = found else { return false };
+        panel.cursor = track;
+        self.reveal_track_cursor(clock, now);
+        true
     }
 
     fn spring_scroll_to(&mut self, goal: f32, clock: &Clock, now: Time) {
@@ -414,8 +627,14 @@ impl Model {
     /// closing turns back from wherever it is. Panels of other rows close meanwhile.
     pub fn open(&mut self, key: AlbumKey, details: AlbumDetails, clock: &Clock, now: Time) -> bool {
         let Some(album) = self.index_of(key) else { return false };
+        // The keyboard stays in the tracks only when the same album opens again.
+        if self.open_album() != Some(key) {
+            self.in_tracks = false;
+        }
         let progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
         let lines = panel::lines(&details.tracks);
+        // The cursor starts on the playing track, or else on the first.
+        let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
         let Some(before) = self.layout(now) else {
             // Not laid out yet: the panel is simply there on the first frame.
             let gone: Vec<AlbumKey> = self
@@ -434,6 +653,7 @@ impl Model {
                 progress: Tween::fixed(1.0),
                 closing: false,
                 shown_at: Time(f64::MIN),
+                cursor,
             });
             self.reveal_pending = true;
             return true;
@@ -456,6 +676,9 @@ impl Model {
                         self.events.push(GridEvent::Closed(panel.key));
                     }
                     panel.shown_at = now;
+                    panel.cursor = cursor;
+                } else {
+                    panel.cursor = panel.cursor.min(details.tracks.len().saturating_sub(1));
                 }
                 // The same album keeps its lines on screen: they do not appear again.
                 panel.key = key;
@@ -477,6 +700,7 @@ impl Model {
                     progress,
                     closing: false,
                     shown_at: now,
+                    cursor,
                 });
             }
         }
@@ -509,6 +733,7 @@ impl Model {
 
     /// Closes the open panel.
     pub fn close(&mut self, clock: &Clock, now: Time) -> bool {
+        self.in_tracks = false;
         let Some(before) = self.layout(now) else {
             let gone: Vec<AlbumKey> =
                 self.panels.drain(..).filter(|panel| !panel.closing).map(|panel| panel.key).collect();
@@ -879,5 +1104,130 @@ mod tests {
         let layout = model.layout(Time(2.1)).expect("laid out");
         assert!(model.scroll.target() <= layout.max_scroll(true) + 1e-3);
         assert!(model.scroll.target() < bottom);
+    }
+
+    #[test]
+    fn the_track_cursor_moves_within_the_open_album() {
+        let (mut model, clock) = grid();
+        assert_eq!(model.track_cursor(), None, "no album is open");
+        assert!(!model.move_track_cursor(1, &clock, Time(0.0)));
+        let mut playing = details(40);
+        playing.playing = Some(3);
+        model.open(AlbumKey(1), playing, &clock, Time(1.0));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(1), 3)), "it starts on the playing track");
+        assert!(model.move_track_cursor(-10, &clock, Time(2.0)));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(1), 0)), "it stops at the first track");
+        assert!(!model.move_track_cursor(-1, &clock, Time(2.0)));
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        let before = model.scroll.target();
+        // The panel lists 20 rows in two columns; row 18 lies below the viewport.
+        assert!(model.move_track_cursor(18, &clock, Time(3.0)));
+        assert!(model.scroll.target() > before, "the cursor is scrolled into view");
+        assert!(model.move_track_cursor(isize::MAX, &clock, Time(3.0)));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(1), 39)));
+
+        // Another album starts afresh; the same album keeps its place.
+        model.open(AlbumKey(2), details(5), &clock, Time(4.0));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 0)));
+        model.move_track_cursor(2, &clock, Time(4.0));
+        model.open(AlbumKey(2), details(5), &clock, Time(4.5));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 2)));
+        model.close(&clock, Time(5.0));
+        assert_eq!(model.track_cursor(), None);
+    }
+
+    #[test]
+    fn steps_go_into_the_open_album_and_out_again() {
+        let (mut model, clock) = grid();
+        let at = Time(1.0);
+        // Album 7 (row 1, column 2) is open with 6 tracks, track 4 playing.
+        model.select(7, &clock, at);
+        let mut playing = details(6);
+        playing.playing = Some(4);
+        model.open(AlbumKey(7), playing, &clock, at);
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(!model.in_tracks());
+
+        // Down from the open row enters the tracks on the playing one.
+        assert!(model.step(GridStep::Down, &clock, at));
+        assert!(model.in_tracks());
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 4)));
+        assert!(model.step(GridStep::Down, &clock, at));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 5)));
+        // Down from the last track goes to the cover below the selected one.
+        assert!(model.step(GridStep::Down, &clock, at));
+        assert!(!model.in_tracks());
+        assert_eq!(model.selected, 12);
+        // Up from the row below comes back into the last track.
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert!(model.in_tracks());
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 5)));
+        assert!(model.move_track_cursor(isize::MIN, &clock, at));
+        // Up from the first track returns to the album's row, and on above it.
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert!(!model.in_tracks());
+        assert_eq!(model.selected, 12, "the selection stayed where it was");
+        model.select(6, &clock, at);
+        assert!(model.step(GridStep::Down, &clock, at), "a neighbour in the open row also leads into the tracks");
+        assert!(model.in_tracks());
+        model.move_track_cursor(isize::MIN, &clock, at);
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert_eq!(model.selected, 6);
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert_eq!(model.selected, 1);
+        // Closing the album takes the cursor out of the tracks for good.
+        model.select(7, &clock, at);
+        model.step(GridStep::Down, &clock, at);
+        model.close(&clock, Time(3.0));
+        assert!(!model.in_tracks());
+    }
+
+    #[test]
+    fn sideways_steps_stop_at_the_edges() {
+        let (mut model, clock) = grid();
+        let at = Time(1.0);
+        model.select(5, &clock, at);
+        assert!(!model.step(GridStep::Left, &clock, at), "column 0 is the left edge");
+        assert!(model.step(GridStep::Right, &clock, at));
+        assert_eq!(model.selected, 6);
+        model.select(9, &clock, at);
+        assert!(!model.step(GridStep::Right, &clock, at), "the last column is the right edge");
+        model.select(49, &clock, at);
+        assert!(!model.step(GridStep::Right, &clock, at), "so is the last album");
+
+        // In the tracks, sideways steps change columns: 30 tracks list 15 per column.
+        model.select(2, &clock, at);
+        model.open(AlbumKey(2), details(30), &clock, at);
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.step(GridStep::Down, &clock, at);
+        model.move_track_cursor(3, &clock, at);
+        assert!(!model.step(GridStep::Left, &clock, at));
+        assert!(model.step(GridStep::Right, &clock, at));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 18)));
+        assert!(!model.step(GridStep::Right, &clock, at), "two columns only");
+        assert!(model.step(GridStep::Left, &clock, at));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 3)));
+    }
+
+    #[test]
+    fn new_colours_for_the_same_albums_leave_a_scroll_alone() {
+        let (mut model, clock) = grid();
+        model.select(49, &clock, Time(0.0));
+        let target = model.scroll.target();
+        assert!(model.scroll.moving(Time(0.01)), "the scroll is under way");
+        let mut recoloured = albums(0..50);
+        recoloured[3].colors = CoverColors::single(Rgb::hex(0x2040a0));
+        model.set_albums(recoloured, Time(0.01));
+        assert_eq!(model.scroll.target(), target, "still heading for the selection");
+        assert_eq!(model.albums[3].colors, CoverColors::single(Rgb::hex(0x2040a0)));
+        assert_eq!(model.selected, 49);
+    }
+
+    #[test]
+    fn a_page_is_the_rows_that_fit() {
+        let (model, _) = grid();
+        let pitch = model.layout(Time(0.0)).expect("laid out").row_pitch();
+        assert_eq!(model.page(), (HEIGHT / pitch).floor() as isize);
+        assert_eq!(model.half_page(), (model.page() / 2).max(1));
     }
 }

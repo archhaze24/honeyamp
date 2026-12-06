@@ -45,23 +45,28 @@ use crate::{
 actions!(
     album_grid,
     [
-        /// Move the selection one album to the left.
+        /// Move the keyboard cursor one step left ([`GridStep::Left`]).
         MoveLeft,
-        /// Move the selection one row down.
+        /// Move the keyboard cursor one step down ([`GridStep::Down`]).
         MoveDown,
-        /// Move the selection one row up.
+        /// Move the keyboard cursor one step up ([`GridStep::Up`]).
         MoveUp,
-        /// Move the selection one album to the right.
+        /// Move the keyboard cursor one step right ([`GridStep::Right`]).
         MoveRight,
         /// Move the selection half a page down.
         HalfPageDown,
         /// Move the selection half a page up.
         HalfPageUp,
+        /// Move the selection a page down.
+        PageDown,
+        /// Move the selection a page up.
+        PageUp,
         /// Select the first album.
         JumpToStart,
         /// Select the last album.
         JumpToEnd,
-        /// Open the selected album, or close it if it is open.
+        /// Open the selected album, or close it if it is open; in the open album's
+        /// tracks, play from the track under the cursor.
         ToggleAlbum,
         /// Close the open album.
         CloseAlbum,
@@ -72,8 +77,9 @@ actions!(
 pub const KEY_CONTEXT: &str = "AlbumGrid";
 
 /// Binds the default keys of the grid: `h j k l` and the arrows, `g g` and `G`,
-/// `ctrl-d` and `ctrl-u`, Enter and Escape. An application with its own keymap binds
-/// the actions of this module instead.
+/// `ctrl-d` and `ctrl-u`, `ctrl-f` and `ctrl-b`, Enter and Escape. An application
+/// with its own keymap calls [`AlbumGrid::step`], [`AlbumGrid::move_track`] and the
+/// like instead, or dispatches the actions of this module.
 pub fn bind_default_keys(cx: &mut App) {
     let grid = Some(KEY_CONTEXT);
     cx.bind_keys([
@@ -89,6 +95,8 @@ pub fn bind_default_keys(cx: &mut App) {
         KeyBinding::new("pagedown", HalfPageDown, grid),
         KeyBinding::new("ctrl-u", HalfPageUp, grid),
         KeyBinding::new("pageup", HalfPageUp, grid),
+        KeyBinding::new("ctrl-f", PageDown, grid),
+        KeyBinding::new("ctrl-b", PageUp, grid),
         KeyBinding::new("g g", JumpToStart, grid),
         KeyBinding::new("home", JumpToStart, grid),
         KeyBinding::new("shift-g", JumpToEnd, grid),
@@ -96,6 +104,24 @@ pub fn bind_default_keys(cx: &mut App) {
         KeyBinding::new("enter", ToggleAlbum, grid),
         KeyBinding::new("escape", CloseAlbum, grid),
     ]);
+}
+
+/// A step of the keyboard cursor, as the arrow keys or `h j k l` give it.
+///
+/// The cursor moves over the grid as things lie on screen: from the row of an open
+/// album down into its track list (onto the playing track, or the first), through the
+/// tracks and their columns, and out again to the row below or the album's own row.
+/// See [`AlbumGrid::step`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridStep {
+    /// One cover left, or one column of tracks left.
+    Left,
+    /// One cover right, or one column of tracks right.
+    Right,
+    /// One row or one track up.
+    Up,
+    /// One row or one track down.
+    Down,
 }
 
 /// Identifies an album of the grid, whatever its place: the owner's own id for it.
@@ -133,8 +159,23 @@ pub enum GridEvent {
     PlayNext(AlbumKey),
     /// Add this album to the end of the queue.
     Enqueue(AlbumKey),
-    /// A track of the open album was clicked.
+    /// A track of the open album was clicked, or chosen with [`AlbumGrid::play_track`]:
+    /// play the album from it.
     TrackActivated {
+        /// The album.
+        album: AlbumKey,
+        /// The index of the track in the album's details.
+        track: usize,
+    },
+    /// Play this track after the current one ([`AlbumGrid::play_track_next`]).
+    TrackPlayNext {
+        /// The album.
+        album: AlbumKey,
+        /// The index of the track in the album's details.
+        track: usize,
+    },
+    /// Add this track to the end of the queue ([`AlbumGrid::enqueue_track`]).
+    TrackEnqueue {
         /// The album.
         album: AlbumKey,
         /// The index of the track in the album's details.
@@ -149,6 +190,19 @@ pub enum GridEvent {
         /// loading: those on screen first.
         nearby: Vec<AlbumKey>,
     },
+}
+
+/// Where a panel is drawn in a frame.
+#[derive(Clone, Copy)]
+struct PanelPlace {
+    /// The panel's index among the model's panels.
+    slot: usize,
+    /// Its top edge from the top of the viewport.
+    top: f32,
+    /// How much of its height is unfolded.
+    shown: f32,
+    /// Whether the grid has the keyboard, so that the track cursor shows.
+    focused: bool,
 }
 
 /// Space between a cover and the selection ring, and the ring's width.
@@ -333,6 +387,67 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.close(clock, clock.now()));
     }
 
+    // ---- the track cursor ----------------------------------------------------------
+
+    /// The open album and the track under the keyboard cursor in its panel. The
+    /// cursor starts on the playing track, or on the first one. It is shown, and
+    /// the keys act on it, while [`AlbumGrid::in_tracks`] says so.
+    pub fn track_cursor(&self) -> Option<(AlbumKey, usize)> {
+        self.model.track_cursor()
+    }
+
+    /// Whether the keyboard cursor is in the open album's track list rather than on
+    /// the selected cover.
+    pub fn in_tracks(&self) -> bool {
+        self.model.in_tracks()
+    }
+
+    /// Moves the keyboard cursor one step over the covers and the open album's
+    /// tracks ([`GridStep`]). Returns whether it moved: `false` means it stands at the
+    /// grid's edge in that direction, where the owner may take the cursor elsewhere
+    /// (a side panel).
+    pub fn step(&mut self, step: GridStep, cx: &mut Context<Self>) -> bool {
+        let mut moved = false;
+        self.apply(cx, |model, clock| {
+            moved = model.step(step, clock, clock.now());
+            moved
+        });
+        moved
+    }
+
+    /// Moves the track cursor of the open album by `delta` tracks (negative: up),
+    /// stopping at the first and the last track, and scrolls it into view.
+    pub fn move_track(&mut self, delta: isize, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.move_track_cursor(delta, clock, clock.now()));
+    }
+
+    /// Half the track lines that fit the grid: how far a half-page moves the cursor.
+    pub fn half_track_page(&self) -> isize {
+        self.model.half_track_page()
+    }
+
+    /// Plays the open album from the track under the cursor
+    /// ([`GridEvent::TrackActivated`]).
+    pub fn play_track(&mut self, cx: &mut Context<Self>) {
+        if let Some((album, track)) = self.track_cursor() {
+            cx.emit(GridEvent::TrackActivated { album, track });
+        }
+    }
+
+    /// Asks for the track under the cursor to play next ([`GridEvent::TrackPlayNext`]).
+    pub fn play_track_next(&mut self, cx: &mut Context<Self>) {
+        if let Some((album, track)) = self.track_cursor() {
+            cx.emit(GridEvent::TrackPlayNext { album, track });
+        }
+    }
+
+    /// Asks for the track under the cursor to be queued ([`GridEvent::TrackEnqueue`]).
+    pub fn enqueue_track(&mut self, cx: &mut Context<Self>) {
+        if let Some((album, track)) = self.track_cursor() {
+            cx.emit(GridEvent::TrackEnqueue { album, track });
+        }
+    }
+
     // ---- input ---------------------------------------------------------------------
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -344,19 +459,19 @@ impl AlbumGrid {
     }
 
     fn move_left(&mut self, _: &MoveLeft, _: &mut Window, cx: &mut Context<Self>) {
-        self.select(self.model.selected.saturating_sub(1), cx);
+        self.step(GridStep::Left, cx);
     }
 
     fn move_right(&mut self, _: &MoveRight, _: &mut Window, cx: &mut Context<Self>) {
-        self.select(self.model.selected + 1, cx);
+        self.step(GridStep::Right, cx);
     }
 
     fn move_down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_by_rows(1, cx);
+        self.step(GridStep::Down, cx);
     }
 
     fn move_up(&mut self, _: &MoveUp, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_by_rows(-1, cx);
+        self.step(GridStep::Up, cx);
     }
 
     fn half_page_down(&mut self, _: &HalfPageDown, _: &mut Window, cx: &mut Context<Self>) {
@@ -365,6 +480,14 @@ impl AlbumGrid {
 
     fn half_page_up(&mut self, _: &HalfPageUp, _: &mut Window, cx: &mut Context<Self>) {
         self.move_by_rows(-self.model.half_page(), cx);
+    }
+
+    fn page_down(&mut self, _: &PageDown, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_by_rows(self.model.page(), cx);
+    }
+
+    fn page_up(&mut self, _: &PageUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_by_rows(-self.model.page(), cx);
     }
 
     fn jump_to_start(&mut self, _: &JumpToStart, _: &mut Window, cx: &mut Context<Self>) {
@@ -376,6 +499,10 @@ impl AlbumGrid {
     }
 
     fn toggle_album(&mut self, _: &ToggleAlbum, _: &mut Window, cx: &mut Context<Self>) {
+        if self.in_tracks() {
+            self.play_track(cx);
+            return;
+        }
         let selected = self.model.selected;
         self.apply(cx, |model, clock| model.activate(selected, clock, clock.now()));
     }
@@ -425,7 +552,8 @@ impl AlbumGrid {
             let top = layout.row_top(layout.row_of(model.selected), false) + offset_y - scroll - outset;
             let side = layout.cover + 2.0 * outset;
             if top + side > 0.0 && top < height {
-                let visible = if self.focus.is_focused(window) { 1.0 } else { 0.55 };
+                // Bright while the keyboard is on the cover, dim while it is elsewhere.
+                let visible = if self.focus.is_focused(window) && !model.in_tracks() { 1.0 } else { 0.55 };
                 content.push(
                     div()
                         .absolute()
@@ -441,6 +569,9 @@ impl AlbumGrid {
             }
         }
 
+        // The track cursor shows only while the grid has the keyboard and it is in
+        // the tracks.
+        let focused = self.focus.is_focused(window) && model.in_tracks();
         for slot in &layout.panels {
             let Some(panel) = model.panels.get(slot.panel) else { continue };
             let top = layout.panel_top(slot.row, false) - scroll;
@@ -448,7 +579,8 @@ impl AlbumGrid {
             if shown < 1.0 || top > height || top + shown < 0.0 {
                 continue;
             }
-            let (element, settling) = self.render_panel(slot.panel, panel, layout, snap(top), shown, &frame, cx);
+            let place = PanelPlace { slot: slot.panel, top: snap(top), shown, focused };
+            let (element, settling) = self.render_panel(place, panel, layout, &frame, cx);
             animating |= settling;
             content.push(element);
         }
@@ -548,17 +680,15 @@ impl AlbumGrid {
     }
 
     /// The panel of an album. The flag says whether its lines are still appearing.
-    #[allow(clippy::too_many_arguments)]
     fn render_panel(
         &self,
-        slot: usize,
+        place: PanelPlace,
         panel: &Panel,
         layout: &GridLayout,
-        top: f32,
-        shown: f32,
         frame: &Frame,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
+        let PanelPlace { slot, top, shown, focused } = place;
         let palette = &frame.palette;
         let key = panel.key;
         let album_index = panel.album;
@@ -713,8 +843,12 @@ impl AlbumGrid {
                         if playing {
                             title = title.font_weight(FontWeight::SEMIBOLD);
                         }
+                        let cursor = focused && !panel.closing && panel.cursor == track_index;
                         line.id(("track", slot * 100_000 + track_index))
                             .cursor_pointer()
+                            // Every line has the border, so that the cursor moves nothing.
+                            .border_1()
+                            .border_color(white(if cursor { 0.72 } else { 0.0 }))
                             .when(playing, |line| line.bg(white(0.17)))
                             .when(!playing, |line| {
                                 line.hover(|style| style.bg(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 }))
@@ -807,6 +941,8 @@ impl Render for AlbumGrid {
             .on_action(cx.listener(Self::move_up))
             .on_action(cx.listener(Self::half_page_down))
             .on_action(cx.listener(Self::half_page_up))
+            .on_action(cx.listener(Self::page_down))
+            .on_action(cx.listener(Self::page_up))
             .on_action(cx.listener(Self::jump_to_start))
             .on_action(cx.listener(Self::jump_to_end))
             .on_action(cx.listener(Self::toggle_album))

@@ -17,7 +17,7 @@ use crate::{
     controls::IconButton,
     icon::Icon,
     images::ImageStore,
-    motion::{Clock, Motion, Tween},
+    motion::{Clock, Motion, Time, Tween},
     sized::WidthHint,
     theme::{self, Frame, Theme, radius, size as sizes},
 };
@@ -83,23 +83,39 @@ pub enum ShellEvent {
     RightToggled(bool),
 }
 
+/// How far a side panel travels while it fades in or out, in logical pixels: enough
+/// to show where it comes from, too little to sweep across the window.
+const PANEL_SLIDE: f32 = 14.0;
+/// How long an opening panel waits for its room to open before it fades in.
+const PANEL_FADE_DELAY: f32 = 0.08;
+
 struct Side {
     /// Whether the user wants the panel.
     open: bool,
     /// Whether the window is wide enough for it.
     fits: bool,
-    /// From 0 (hidden) to 1 (shown).
+    /// The room the panel takes, from 0 (none) to 1 (all of it). The content beside
+    /// the panel eases over as it changes.
+    room: Tween,
+    /// The panel's own opacity, from 0 (hidden) to 1 (shown). The panel stays at the
+    /// window's edge and only fades and moves a few pixels, while its room opens.
     shown: Tween,
 }
 
 impl Side {
     fn new(open: bool) -> Self {
-        Self { open, fits: true, shown: Tween::fixed(if open { 1.0 } else { 0.0 }) }
+        let value = if open { 1.0 } else { 0.0 };
+        Self { open, fits: true, room: Tween::fixed(value), shown: Tween::fixed(value) }
     }
 
     /// Where the panel is heading: 1 when it is wanted and fits.
     fn target(&self) -> f32 {
         if self.open && self.fits { 1.0 } else { 0.0 }
+    }
+
+    /// Whether the room or the fade is still changing.
+    fn moving(&self, now: Time) -> bool {
+        !self.room.done(now) || !self.shown.done(now)
     }
 
     /// Changes what the user wants or what fits. Returns whether the wish changed.
@@ -108,14 +124,20 @@ impl Side {
         let before = self.target();
         self.open = open;
         self.fits = fits;
-        if self.target() != before {
+        let target = self.target();
+        if target != before {
             let clock = Clock::global(cx);
             let now = clock.now();
-            self.shown = if animate {
-                clock.tween_at(now, self.shown.value(now), self.target(), Motion::SIDEBAR)
+            if animate {
+                self.room = clock.tween_at(now, self.room.value(now), target, Motion::SIDEBAR);
+                // An opening panel appears once its room has started to open; a
+                // closing one starts to fade at once.
+                let start = if target > 0.0 { now.after(PANEL_FADE_DELAY) } else { now };
+                self.shown = clock.tween_at(start, self.shown.value(now), target, Motion::SIDEBAR_FADE);
             } else {
-                Tween::fixed(self.target())
-            };
+                self.room = Tween::fixed(target);
+                self.shown = Tween::fixed(target);
+            }
         }
         changed
     }
@@ -242,6 +264,17 @@ impl Shell {
         self.right.open
     }
 
+    /// Whether the left panel is open and the window has room for it: whether it is
+    /// on screen once its animation is over.
+    pub fn left_visible(&self) -> bool {
+        self.left.target() > 0.0
+    }
+
+    /// Whether the right panel is open and the window has room for it.
+    pub fn right_visible(&self) -> bool {
+        self.right.target() > 0.0
+    }
+
     /// Shows or hides the left panel. A panel the window is too narrow for stays
     /// hidden until there is room.
     pub fn set_left_open(&mut self, open: bool, cx: &mut Context<Self>) {
@@ -314,12 +347,14 @@ impl Render for Shell {
         self.left.set(left_open, left_fits, animate, cx);
         self.right.set(right_open, right_fits, animate, cx);
 
-        let (left, right) = (self.left.shown.value(now), self.right.shown.value(now));
+        let (left, right) = (self.left.room.value(now), self.right.room.value(now));
+        let (left_shown, right_shown) = (self.left.shown.value(now), self.right.shown.value(now));
         // What the centre will have gained when the panels have arrived.
         self.width_hint.set((left - self.left.target()) * left_room + (right - self.right.target()) * right_room);
+        let slide = if Clock::global(cx).reduce_motion() { 0.0 } else { PANEL_SLIDE };
 
-        let animating = !self.left.shown.done(now)
-            || !self.right.shown.done(now)
+        let animating = self.left.moving(now)
+            || self.right.moving(now)
             || self.backdrop.is_animating(now)
             || !self.overlay_shown.done(now);
         if animating {
@@ -372,17 +407,12 @@ impl Render for Shell {
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
         };
         let mut body = div().flex_1().min_h_0().flex().px(px(sizes::GAP));
-        // A hidden panel is not built at all.
+        // A hidden panel is not built at all. A panel keeps to the window's edge and
+        // its room clips it while it opens or closes.
         if left > 0.0 {
-            body = body.child(
-                div()
-                    .w(px(left * left_room))
-                    .h_full()
-                    .flex_none()
-                    .relative()
-                    .overflow_hidden()
-                    .child(card(&self.slots.left, sizes::LEFT_PANEL).right(px(sizes::GAP)).opacity(left)),
-            );
+            body = body.child(div().w(px(left * left_room)).h_full().flex_none().relative().overflow_hidden().child(
+                card(&self.slots.left, sizes::LEFT_PANEL).left(px(slide * (1.0 - left_shown))).opacity(left_shown),
+            ));
         }
         body = body.child(
             div()
@@ -393,15 +423,9 @@ impl Render for Shell {
                 .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
         );
         if right > 0.0 {
-            body = body.child(
-                div()
-                    .w(px(right * right_room))
-                    .h_full()
-                    .flex_none()
-                    .relative()
-                    .overflow_hidden()
-                    .child(card(&self.slots.right, sizes::RIGHT_PANEL).left(px(sizes::GAP)).opacity(right)),
-            );
+            body = body.child(div().w(px(right * right_room)).h_full().flex_none().relative().overflow_hidden().child(
+                card(&self.slots.right, sizes::RIGHT_PANEL).right(px(slide * (1.0 - right_shown))).opacity(right_shown),
+            ));
         }
 
         let bar = div().flex_none().h(px(sizes::PLAYER_BAR + sizes::GAP)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(
