@@ -344,6 +344,9 @@ pub(super) struct Model {
     /// at the top, as last reported.
     ranges: Option<Ranges>,
     events: Vec<GridEvent>,
+    /// The tile whose tag notes are open. They belong to the selected tile: they close
+    /// when the selection moves on.
+    notes_open: Option<AlbumKey>,
 }
 
 /// Where each key is; of albums that share a key the first one counts.
@@ -389,6 +392,43 @@ impl Model {
             focus: GridFocus::Tiles,
             ranges: None,
             events: Vec::new(),
+            notes_open: None,
+        }
+    }
+
+    /// Opens the tag notes of tile `index`, or closes them if they are open. A tile
+    /// without notes has nothing to open. Returns whether anything changed.
+    pub fn toggle_notes(&mut self, index: usize) -> bool {
+        let Some(album) = self.albums.get(index) else { return false };
+        if self.notes_open == Some(album.key) {
+            self.notes_open = None;
+            return true;
+        }
+        if album.notes.is_empty() {
+            return false;
+        }
+        self.notes_open = Some(album.key);
+        true
+    }
+
+    /// Closes the open tag notes. Returns whether they were open.
+    pub fn close_notes(&mut self) -> bool {
+        self.notes_open.take().is_some()
+    }
+
+    /// The tile whose tag notes are open: the selected one, while the cursor is on the
+    /// tiles. Moving the selection or the cursor into a panel closes them (see
+    /// [`Model::follow_notes`]).
+    pub fn notes_open(&self) -> Option<usize> {
+        let key = self.notes_open?;
+        (self.selected_key() == Some(key) && self.focus == GridFocus::Tiles).then_some(self.selected)
+    }
+
+    /// Lets go of tag notes whose tile is no longer the selected one under the cursor,
+    /// so that they do not open again when the selection comes back.
+    fn follow_notes(&mut self) {
+        if self.notes_open.is_some() && self.notes_open().is_none() {
+            self.notes_open = None;
         }
     }
 
@@ -1623,6 +1663,7 @@ impl Model {
     /// Brings the state up to date for a frame of the given size and returns its
     /// geometry. `hint` is the width the grid is about to gain or lose.
     pub fn prepare(&mut self, now: Time, width: f32, height: f32, hint: f32, clock: &Clock) -> Prepared {
+        self.follow_notes();
         // While the container's width animates, the grid keeps one arrangement: the
         // one for the narrower end, so that nothing is hidden under what slides in and
         // the cells stay put while room opens beside them. It takes the final width
@@ -1839,6 +1880,7 @@ mod tests {
             artist: "Artist".into(),
             colors: CoverColors::single(Rgb::hex(0x804020)),
             collage: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -1895,6 +1937,40 @@ mod tests {
 
     fn panel_height(model: &Model, now: Time) -> f32 {
         model.layout(now).expect("laid out").panels.iter().map(|slot| slot.height_now).sum()
+    }
+
+    #[test]
+    fn tag_notes_open_on_their_tile_and_close_when_it_is_left() {
+        let clock = Clock::new();
+        let mut tiles = albums(0..10);
+        tiles[2].notes = vec!["No MusicBrainz release ID".into()];
+        let mut model = Model::new(tiles);
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+
+        // A tile without notes has nothing to open.
+        assert!(!model.toggle_notes(0));
+        assert_eq!(model.notes_open(), None);
+
+        // On the tile with notes: they open, and the same key closes them.
+        model.select(2, &clock, Time(1.0));
+        assert!(model.toggle_notes(2));
+        assert_eq!(model.notes_open(), Some(2));
+        assert!(model.toggle_notes(2));
+        assert_eq!(model.notes_open(), None);
+
+        // Moving away closes them, and coming back does not open them again.
+        model.toggle_notes(2);
+        model.select(3, &clock, Time(2.0));
+        assert_eq!(model.notes_open(), None);
+        model.prepare(Time(2.1), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(2, &clock, Time(3.0));
+        model.prepare(Time(3.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.notes_open(), None);
+
+        // Esc closes them.
+        model.toggle_notes(2);
+        assert!(model.close_notes());
+        assert!(!model.close_notes(), "nothing left to close");
     }
 
     #[test]

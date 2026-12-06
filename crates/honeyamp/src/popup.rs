@@ -17,10 +17,11 @@ use gpui::{
     App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Subscription, Task, Window, WindowHandle,
     prelude::*,
 };
-use honeyamp_core::command::{Command, Direction};
+use honeyamp_core::command::{Command, Direction, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
+use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::search_popup::{self, SearchChoice, SearchPopup, SearchPopupEvent};
+use honeyamp_ui::search_popup::{self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent};
 
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
@@ -83,6 +84,7 @@ impl PopupWindow {
     pub(crate) fn update_results(&mut self, query: &str, results: SearchResults, cx: &mut Context<Self>) {
         if self.query == query {
             self.popup.update(cx, |popup, cx| popup.update_results(results.sections, results.summary, cx));
+            self.refresh_related(cx);
         }
     }
 
@@ -90,6 +92,7 @@ impl PopupWindow {
         self.query = query.to_string();
         let results = player::with(cx, |player, cx| player.search(query, cx));
         self.popup.update(cx, |popup, cx| popup.set_results(results.sections, results.summary, cx));
+        self.refresh_related(cx);
     }
 
     fn on_popup_event(
@@ -108,20 +111,56 @@ impl PopupWindow {
                     SearchChoice::PlayNext => Action::Enqueue(pick, Placement::Next),
                     SearchChoice::Enqueue => Action::Enqueue(pick, Placement::End),
                     SearchChoice::PlayFromLine => Action::PlayFromLine(pick),
-                    SearchChoice::ShowInWindow => Action::ShowInWindow(pick),
+                    SearchChoice::ShowInWindow => show_action(*id, None),
                 };
                 dispatch::post(action, Origin::Window, cx);
                 window.remove_window();
             }
             SearchPopupEvent::Dismissed => window.remove_window(),
-            SearchPopupEvent::SelectionChanged(_) => {}
+            SearchPopupEvent::SelectionChanged(_) => self.refresh_related(cx),
         }
+    }
+
+    /// Tells the popup what the keys that show the selected result's album, artist,
+    /// year and genre would show, for its footer while Command is held: their keys
+    /// from the keymap, and which of them the result has.
+    fn refresh_related(&mut self, cx: &mut Context<Self>) {
+        let selected = self.popup.read(cx).selected_id();
+        let keymap = app::state(cx).config.keymap.clone();
+        let related = RELATED
+            .iter()
+            .filter_map(|(facet, label)| {
+                let wanted = Command::ShowInWindow(Some(*facet));
+                let (keys, _) = keymap.bindings(KeyContext::Search).find(|(_, command)| **command == wanted)?;
+                let available = selected.is_some_and(|id| {
+                    player::with(cx, |player, cx| player.locate_related(Pick::SearchResult { id }, *facet, cx))
+                        .is_some()
+                });
+                Some(RelatedHint { keys: key_caps(keys.strokes()), label: (*label).into(), available })
+            })
+            .collect();
+        self.popup.update(cx, |popup, cx| popup.set_related(related, cx));
+    }
+
+    /// `show-in-window` with a facet: the main window shows what the selected result
+    /// belongs to, and the popup goes. A result without it (an album has no other
+    /// album; a result without a year) leaves the key doing nothing.
+    fn show_related(&mut self, facet: Facet, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.popup.read(cx).selected_id() else { return };
+        let pick = Pick::SearchResult { id };
+        if player::with(cx, |player, cx| player.locate_related(pick, facet, cx)).is_none() {
+            return;
+        }
+        // The same way as Command-O: the popup goes, the window comes forward (opened
+        // if it was closed) and shows the place, scrolled to with the cursor on it.
+        dispatch::post(show_action(id, Some(facet)), Origin::Window, cx);
+        window.remove_window();
     }
 
     /// Reads a keystroke with the `search` context of the keymap. Returns whether it
     /// was taken; one that was not is typed into the field.
     fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(stroke) = keyseq::key_stroke(keystroke) else { return false };
+        let Some(stroke) = option_digit(keystroke).or_else(|| keyseq::key_stroke(keystroke)) else { return false };
         let alternate = keyseq::alternate_stroke(keystroke);
         let step = self.keys.feed(&app::state(cx).config.keymap, KeyContext::Search, stroke, alternate);
         let taken = match step {
@@ -159,12 +198,17 @@ impl PopupWindow {
             Command::PlayNext => popup.update(cx, |popup, cx| popup.choose(SearchChoice::PlayNext, cx)),
             Command::QueueAdd => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Enqueue, cx)),
             Command::PlayFromLine => popup.update(cx, |popup, cx| popup.choose(SearchChoice::PlayFromLine, cx)),
+            Command::ShowInWindow(Some(facet)) => self.show_related(facet, window, cx),
+            Command::PickResult { row, queue } => {
+                let choice = if queue { SearchChoice::Enqueue } else { SearchChoice::Play };
+                popup.update(cx, |popup, cx| popup.choose_at(usize::from(row.saturating_sub(1)), choice, cx));
+            }
             // Without a result, the window simply comes forward.
-            Command::ShowInWindow if popup.read(cx).selected_id().is_none() => {
+            Command::ShowInWindow(None) if popup.read(cx).selected_id().is_none() => {
                 dispatch::post(Action::Command(Command::ShowWindow), Origin::Keymap, cx);
                 window.remove_window();
             }
-            Command::ShowInWindow => popup.update(cx, |popup, cx| popup.choose(SearchChoice::ShowInWindow, cx)),
+            Command::ShowInWindow(None) => popup.update(cx, |popup, cx| popup.choose(SearchChoice::ShowInWindow, cx)),
             Command::Close => window.remove_window(),
             other => dispatch::post(Action::Command(other), Origin::Keymap, cx),
         }
@@ -182,6 +226,68 @@ impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         search_popup::window_content(&self.popup, window, cx)
     }
+}
+
+/// The facets `show-in-window` shows of a result, in the order the footer lists them,
+/// with their labels.
+const RELATED: [(Facet, &str); 4] =
+    [(Facet::Album, "Album"), (Facet::Artist, "Artist"), (Facet::Year, "Year"), (Facet::Genre, "Genre")];
+
+/// The key caps of a key sequence for the popup's footer, in its style: a cap per
+/// modifier (`⌘`, or `ctrl` where Command bindings are read with Control) and one
+/// for the key, letters as capitals (`⌘` `1`, `⌘` `O`).
+fn key_caps(strokes: &[KeyStroke]) -> Vec<gpui::SharedString> {
+    let mac = cfg!(target_os = "macos");
+    let mut caps = Vec::new();
+    for stroke in strokes {
+        let held = stroke.modifiers;
+        let names = [
+            (held.ctrl, if mac { "⌃" } else { "ctrl" }),
+            (held.alt, if mac { "⌥" } else { "alt" }),
+            (held.shift, if mac { "⇧" } else { "shift" }),
+            (held.cmd, if mac { "⌘" } else { "ctrl" }),
+        ];
+        caps.extend(names.into_iter().filter(|(on, _)| *on).map(|(_, name)| gpui::SharedString::from(name)));
+        let key = match stroke.key {
+            Key::Char(c) => c.to_uppercase().collect(),
+            _ => stroke.key_name().into_owned(),
+        };
+        caps.push(key.into());
+    }
+    caps
+}
+
+/// What showing result `id` in the main window asks the dispatcher for: the result
+/// itself (Command-O) or what it belongs to (Command-1 to 4) take one path.
+fn show_action(id: u64, facet: Option<Facet>) -> Action {
+    Action::ShowInWindow(Pick::SearchResult { id }, facet)
+}
+
+/// Option (Alt) with a digit, read as the digit whatever the keyboard makes of it:
+/// with Shift a layout reports the symbol over the digit (`!` for 1), and on macOS
+/// Option types a character of its own (`¡`). The keys that pick a result by its row
+/// are bound to the digits.
+fn option_digit(keystroke: &Keystroke) -> Option<KeyStroke> {
+    let held = &keystroke.modifiers;
+    if !held.alt || held.control || held.platform {
+        return None;
+    }
+    let mut chars = keystroke.key.chars();
+    let key = match (chars.next(), chars.next()) {
+        (Some(key), None) => key,
+        _ => return None,
+    };
+    let digit = if key.is_ascii_digit() {
+        key
+    } else {
+        // The symbols over the digits on a US keyboard, as reported with Shift.
+        let at = "!@#$%^&*(".chars().position(|symbol| symbol == key)?;
+        char::from(b'1' + u8::try_from(at).ok()?)
+    };
+    Some(KeyStroke::new(
+        honeyamp_core::keys::Modifiers { alt: true, shift: held.shift, ..honeyamp_core::keys::Modifiers::NONE },
+        Key::Char(digit),
+    ))
 }
 
 /// Reads a keystroke of the popup window with the keymap before anything else sees
@@ -211,4 +317,61 @@ pub(crate) fn open(query: Option<String>, autohide: bool, cx: &mut App) -> Resul
         }
     }
     Err(failures.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_core::keymap::{KeyMatch, Keymap};
+
+    fn keystroke(key: &str, alt: bool, shift: bool, platform: bool) -> Keystroke {
+        Keystroke {
+            modifiers: gpui::Modifiers { alt, shift, platform, ..gpui::Modifiers::default() },
+            key: key.to_string(),
+            key_char: None,
+        }
+    }
+
+    #[test]
+    fn command_digits_take_the_way_of_command_o() {
+        // Every key that shows a result in the window asks for the same action, the
+        // facet aside: the popup goes, the window comes forward and reveals it.
+        assert_eq!(show_action(7, None), Action::ShowInWindow(Pick::SearchResult { id: 7 }, None));
+        assert_eq!(
+            show_action(7, Some(Facet::Artist)),
+            Action::ShowInWindow(Pick::SearchResult { id: 7 }, Some(Facet::Artist))
+        );
+        // In the popup, Command-2 is the artist of the result, not the second view of
+        // the main window: the popup's keys hide the global ones.
+        let keymap = Keymap::default();
+        let stroke = keyseq::key_stroke(&keystroke("2", false, false, true)).expect("a key");
+        assert_eq!(
+            keymap.lookup(KeyContext::Search, &[stroke]),
+            KeyMatch::Command(&Command::ShowInWindow(Some(Facet::Artist)))
+        );
+    }
+
+    #[test]
+    fn option_digits_pick_rows_whatever_the_layout_reports() {
+        let keymap = Keymap::default();
+        let picked = |keystroke: Keystroke| match keymap.lookup(KeyContext::Search, &[option_digit(&keystroke)?]) {
+            KeyMatch::Command(command) => Some(command.clone()),
+            _ => None,
+        };
+        assert_eq!(picked(keystroke("3", true, false, false)), Some(Command::PickResult { row: 3, queue: false }));
+        // With Shift a layout reports the symbol over the digit.
+        assert_eq!(picked(keystroke("#", true, true, false)), Some(Command::PickResult { row: 3, queue: true }));
+        assert_eq!(picked(keystroke("1", true, true, false)), Some(Command::PickResult { row: 1, queue: true }));
+        // Not Option: left to the keymap as usual.
+        assert_eq!(option_digit(&keystroke("3", false, false, false)), None);
+        assert_eq!(option_digit(&keystroke("3", true, false, true)), None);
+        assert_eq!(option_digit(&keystroke("a", true, false, false)), None);
+    }
+
+    #[test]
+    fn key_caps_follow_the_footer() {
+        let stroke = KeyStroke::new(honeyamp_core::keys::Modifiers { cmd: true, ..Default::default() }, Key::Char('o'));
+        let command = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
+        assert_eq!(key_caps(&[stroke]), [command, "O"]);
+    }
 }

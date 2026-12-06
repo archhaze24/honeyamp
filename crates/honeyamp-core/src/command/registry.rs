@@ -233,6 +233,10 @@ const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", opt
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
 const FILTER_ARG: &[ArgSpec] = &[ArgSpec { name: "text", forms: "TEXT", optional: true }];
 const FACET_ARG: &[ArgSpec] = &[ArgSpec { name: "facet", forms: "artist|year|genre|album", optional: true }];
+const PICK_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "row", forms: "ROW", optional: false },
+    ArgSpec { name: "queue", forms: "queue", optional: true },
+];
 const ZOOM_ARG: &[ArgSpec] = &[ArgSpec { name: "zoom", forms: "in|out|reset", optional: false }];
 const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
 const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
@@ -355,6 +359,9 @@ static COMMANDS: &[CommandSpec] = &[
         "Select the playing album in the view, or go to its artist, year, genre or album",
         |a| Ok(a.optional(Facet::from_name)?.map_or(Command::GotoPlaying, Command::GotoPlayingIn)),
     ),
+    spec("tag-notes", &[], Layout, NO_ARGS, "Show or hide the notes about the tags of the selected album", |_| {
+        Ok(Command::TagNotes)
+    }),
     spec("toggle-panel", &["panel"], Layout, PANEL_ARG, "Show or hide a side panel", |a| {
         a.choice(args::PANELS).map(Command::TogglePanel)
     }),
@@ -436,9 +443,21 @@ static COMMANDS: &[CommandSpec] = &[
         "show-in-window",
         &[],
         App,
-        NO_ARGS,
-        "Close the search popup and show the selected result in the main window",
-        |_| Ok(Command::ShowInWindow),
+        FACET_ARG,
+        "Close the search popup and show the selected result, or its artist, year, genre or album, in the main window",
+        |a| Ok(Command::ShowInWindow(a.optional(Facet::from_name)?)),
+    ),
+    spec(
+        "pick-result",
+        &[],
+        App,
+        PICK_ARGS,
+        "Choose the search result in this row of the popup, or add it to the queue",
+        |a| {
+            let row = a.required(|text| text.parse::<u8>().ok().filter(|row| *row >= 1))?;
+            let queue = a.optional(|text| text.eq_ignore_ascii_case("queue").then_some(()))?.is_some();
+            Ok(Command::PickResult { row, queue })
+        },
     ),
     spec("close-window", &[], App, NO_ARGS, "Close the main window; the music goes on", |_| Ok(Command::CloseWindow)),
     spec("minimize", &[], App, NO_ARGS, "Minimize the main window", |_| Ok(Command::Minimize)),
@@ -649,7 +668,13 @@ mod tests {
         assert_eq!(ok("goto-playing Artist"), Command::GotoPlayingIn(Facet::Artist));
         assert_eq!(ok("goto-playing genre"), Command::GotoPlayingIn(Facet::Genre));
         assert!(matches!(parse("goto-playing label"), Err(ParseError::InvalidArgument { argument: "facet", .. })));
-        assert_eq!(ok("show-in-window"), Command::ShowInWindow);
+        assert_eq!(ok("show-in-window"), Command::ShowInWindow(None));
+        assert_eq!(ok("show-in-window album"), Command::ShowInWindow(Some(Facet::Album)));
+        assert_eq!(ok("show-in-window Genre"), Command::ShowInWindow(Some(Facet::Genre)));
+        assert_eq!(ok("pick-result 3"), Command::PickResult { row: 3, queue: false });
+        assert_eq!(ok("pick-result 9 queue"), Command::PickResult { row: 9, queue: true });
+        assert!(parse("pick-result 0").is_err());
+        assert!(parse("pick-result 2 later").is_err());
         assert_eq!(ok("rescan"), Command::Rescan);
         assert_eq!(ok("filter-order"), Command::FilterOrder(None));
         assert_eq!(ok("filter-order View"), Command::FilterOrder(Some(FilterOrder::View)));
@@ -720,7 +745,10 @@ mod tests {
             Command::GotoPlaying,
             Command::GotoPlayingIn(Facet::Year),
             Command::GotoPlayingIn(Facet::Album),
-            Command::ShowInWindow,
+            Command::ShowInWindow(None),
+            Command::ShowInWindow(Some(Facet::Artist)),
+            Command::PickResult { row: 2, queue: false },
+            Command::PickResult { row: 5, queue: true },
             Command::FilterOrder(None),
             Command::FilterOrder(Some(FilterOrder::Relevance)),
             Command::TogglePanel(Panel::Right),

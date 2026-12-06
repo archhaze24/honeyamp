@@ -10,7 +10,7 @@ use gpui::SharedString;
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{GroupBy, View};
 use honeyamp_core::library::{
-    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, Library, Rgb as LibraryRgb, Track, TrackKey,
+    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, Library, Rgb as LibraryRgb, TagNote, Track, TrackKey,
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_ui::album_grid::{
@@ -49,23 +49,35 @@ pub(crate) fn seconds(duration: Duration) -> f32 {
 
 /// The albums of a view for the grid, in order. An album that a view lists more than
 /// once (in two genres) is shown at its first place: the grid needs unique keys.
-pub(crate) fn grid_albums(view: &ArrangedView) -> Vec<GridAlbum> {
+pub(crate) fn grid_albums(view: &ArrangedView, without_loudness: bool) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     let mut seen = HashSet::new();
     view.albums()
-        .filter_map(|id| library.album(id))
-        .filter_map(|album| {
+        .filter_map(|id| Some((id, library.album(id)?)))
+        .filter_map(|(id, album)| {
             let key = grid_key(&album.key);
-            seen.insert(key).then_some((key, album))
+            seen.insert(key).then_some((key, id, album))
         })
         .enumerate()
-        .map(|(place, (key, album))| GridAlbum {
+        .map(|(place, (key, id, album))| GridAlbum {
             key,
             title: album_title(album).into(),
             artist: album.artist.clone().into(),
             colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
             collage: Vec::new(),
+            notes: tag_notes(library.album_notes(id), without_loudness),
         })
+        .collect()
+}
+
+/// The tag notes of an album as lines to read. Missing loudness tags matter only
+/// while loudness is normalised: with `without_loudness` (the gain setting off) that
+/// note is left out.
+pub(crate) fn tag_notes(notes: &[TagNote], without_loudness: bool) -> Vec<SharedString> {
+    notes
+        .iter()
+        .filter(|note| !(without_loudness && matches!(note, TagNote::MissingLoudness { .. })))
+        .map(|note| SharedString::from(note.to_string()))
         .collect()
 }
 
@@ -80,10 +92,10 @@ pub(crate) fn group_key(key: &GroupKey) -> AlbumKey {
 
 /// The tiles of a view, in its order: its albums, or its groups with collages of their
 /// covers.
-pub(crate) fn tiles(view: &ArrangedView) -> Vec<GridAlbum> {
+pub(crate) fn tiles(view: &ArrangedView, without_loudness: bool) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     match view.units() {
-        Units::Albums(_) => grid_albums(view),
+        Units::Albums(_) => grid_albums(view, without_loudness),
         Units::Groups(groups) => groups
             .iter()
             .enumerate()
@@ -105,6 +117,8 @@ pub(crate) fn tiles(view: &ArrangedView) -> Vec<GridAlbum> {
                     artist: count_text(group.album_count(), "album", "albums").into(),
                     colors: colors(colour, place),
                     collage,
+                    // A group's tile is no album: its albums carry their own notes.
+                    notes: Vec::new(),
                 }
             })
             .collect(),
@@ -588,6 +602,17 @@ mod tests {
     use super::*;
     use honeyamp_core::player::{QueueAlbum as CoreBlock, QueueTrack as CoreTrack};
     use honeyamp_core::queue::EntryId;
+
+    #[test]
+    fn tag_notes_read_as_lines_and_loudness_only_counts_with_gain() {
+        let notes = [TagNote::NoAlbumMbid, TagNote::MissingLoudness { tracks: 2, total: 9 }];
+        let lines = tag_notes(&notes, false);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].as_ref(), TagNote::NoAlbumMbid.to_string());
+        let without = tag_notes(&notes, true);
+        assert_eq!(without, vec![SharedString::from(TagNote::NoAlbumMbid.to_string())]);
+        assert!(tag_notes(&[], false).is_empty());
+    }
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {
         CoreTrack {

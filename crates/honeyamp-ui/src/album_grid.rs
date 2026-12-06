@@ -163,6 +163,9 @@ pub struct GridAlbum {
     /// For a group, the albums whose covers make up its tile (up to four); empty for
     /// an album, which shows its own cover.
     pub collage: Vec<AlbumKey>,
+    /// Notes about the album's tags, a line each (`No MusicBrainz release ID`): a small
+    /// warning in the corner of the cover opens them. Empty for none, and for a group.
+    pub notes: Vec<SharedString>,
 }
 
 /// What the user did in the grid.
@@ -248,6 +251,14 @@ struct PanelPlace {
     /// Where the keyboard cursor is, while the grid has the keyboard.
     focus: Option<GridFocus>,
 }
+
+/// The warning of an album with tag notes: its side, how far it sits from the cover's
+/// corner, and its colour, a calm amber (a note, not an alarm).
+const NOTES_BADGE: f32 = 20.0;
+const NOTES_INSET: f32 = 7.0;
+const NOTES_AMBER: Rgba = Rgba { r: 0.94, g: 0.78, b: 0.47, a: 1.0 };
+/// The widest the list of notes gets.
+const NOTES_WIDTH: f32 = 300.0;
 
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
@@ -494,7 +505,9 @@ impl AlbumGrid {
     pub fn close_innermost(&mut self, cx: &mut Context<Self>) -> bool {
         let mut closed = false;
         self.apply(cx, |model, clock| {
-            closed = if model.group_album_open() {
+            closed = if model.notes_open().is_some() {
+                model.close_notes()
+            } else if model.group_album_open() {
                 model.close_group_album(clock, clock.now())
             } else {
                 model.close(clock, clock.now())
@@ -502,6 +515,17 @@ impl AlbumGrid {
             closed
         });
         closed
+    }
+
+    /// Opens the tag notes of the selected tile, or closes them. Returns `false` when
+    /// the tile has no notes (nor are any open).
+    pub fn toggle_notes(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut changed = false;
+        self.apply(cx, |model, _| {
+            changed = model.toggle_notes(model.selected);
+            changed
+        });
+        changed
     }
 
     // ---- the keyboard cursor -------------------------------------------------------
@@ -574,7 +598,11 @@ impl AlbumGrid {
             }
             GridFocus::Tiles => {
                 let selected = self.model.selected;
-                self.apply(cx, |model, clock| model.activate(selected, clock, clock.now()));
+                // Opening the album puts its panel where the notes would lie.
+                self.apply(cx, |model, clock| {
+                    model.close_notes();
+                    model.activate(selected, clock, clock.now())
+                });
             }
         }
     }
@@ -764,6 +792,50 @@ impl AlbumGrid {
             }
         }
 
+        // The open tag notes, over the covers below their tile: drawn after every cell
+        // and panel, so that nothing hides them.
+        let mut notes_card = None;
+        if let (Some(index), Some(place)) = (model.notes_open(), selected_place) {
+            let notes = model.albums[index].notes.clone();
+            let card_width = NOTES_WIDTH.min(width - 16.0).max(120.0);
+            let left = place.left.min(width - card_width - 8.0).max(8.0);
+            let top = place.top + NOTES_INSET + NOTES_BADGE + 6.0;
+            notes_card = Some(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .w(px(card_width))
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.0))
+                    .px(px(12.0))
+                    .py(px(10.0))
+                    .rounded(px(radius::ROW + 4.0))
+                    .bg(Rgba { a: 0.96, ..palette.overlay })
+                    .border_1()
+                    .border_color(palette.white(0.14))
+                    .shadow(theme::drop_shadow(12.0, 28.0, -10.0, 0.7))
+                    .occlude()
+                    .text_size(px(text::SMALL.size))
+                    .line_height(px(text::SMALL.line))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_size(px(text::TINY.size))
+                            .line_height(px(text::TINY.line))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(palette.text_3)
+                            .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
+                            .child("TAG NOTES"),
+                    )
+                    .children(notes.into_iter().map(|note| div().text_color(palette.text_2).child(note)))
+                    .into_any_element(),
+            );
+        }
+
         // The cursor inside a panel shows only while the grid has the keyboard.
         let focus = grid_focused.then(|| model.focus());
         for slot in &layout.panels {
@@ -780,6 +852,7 @@ impl AlbumGrid {
             animating |= settling;
             content.push(element);
         }
+        content.extend(notes_card);
 
         if animating {
             window.request_animation_frame();
@@ -885,6 +958,38 @@ impl AlbumGrid {
         // A hairline that keeps dark covers apart from the dark ground.
         let art = art
             .child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(palette.white(0.07)));
+        // A small warning in the top left corner of an album whose tags have notes; a
+        // click opens them (as `!` does for the selected tile).
+        let open = self.model.notes_open() == Some(index);
+        let art = art.when(!album.notes.is_empty(), |art| {
+            art.child(
+                div()
+                    .id(("notes", index))
+                    .absolute()
+                    .top(px(NOTES_INSET))
+                    .left(px(NOTES_INSET))
+                    .size(px(NOTES_BADGE))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    // A dark backing reads on a white cover as on a black one.
+                    .bg(palette.black(if open { 0.78 } else { 0.58 }))
+                    .border_1()
+                    .border_color(palette.white(if open { 0.3 } else { 0.16 }))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        window.focus(&this.focus, cx);
+                        let Some(index) = this.model.index_of(key) else { return };
+                        this.apply(cx, |model, clock| {
+                            model.select(index, clock, clock.now());
+                            model.toggle_notes(index)
+                        });
+                    }))
+                    .child(icon(Icon::Warning, 11.0, NOTES_AMBER)),
+            )
+        });
 
         let playing = self.model.playing == Some(key) || self.model.playing_group == Some(key);
         let title_color = if playing { palette.accent_soft } else { palette.text };
@@ -916,8 +1021,7 @@ impl AlbumGrid {
                     .line_height(px(text::BODY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(title_color)
-                    .when(marquee, |title| title.child(marquee::marquee("cell-title", album.title.clone())))
-                    .when(!marquee, |title| title.truncate().child(album.title.clone())),
+                    .child(marquee::marquee_when("cell-title", album.title.clone(), marquee)),
             )
             .child(
                 div()
@@ -1462,8 +1566,7 @@ impl AlbumGrid {
                             .line_height(px(text::BODY.line))
                             .font_weight(FontWeight::SEMIBOLD)
                             .when(playing, |title| title.text_color(palette.accent_soft))
-                            .when(selected, |title| title.child(marquee::marquee("group-title", album.title.clone())))
-                            .when(!selected, |title| title.truncate().child(album.title.clone())),
+                            .child(marquee::marquee_when("group-title", album.title.clone(), selected)),
                     )
                     .child(
                         div()

@@ -22,6 +22,10 @@
 //! Following a link of an album (its artist, year or genre) switches to the view of
 //! that kind with the group opened; Esc steps back to where the link was followed.
 //!
+//! A toast at the bottom says what a key changed when nothing else shows it
+//! (`Shuffle tracks`, `Volume 45%`), and carries the window's notes and errors; it
+//! gives way to the which-key panel and the command line.
+//!
 //! # Integration
 //!
 //! The player shows its state with [`MainWindow::set_filtered`] (the tiles of the
@@ -34,12 +38,13 @@
 //! and click comes back to it through the [dispatcher](crate::dispatch).
 
 mod command_line;
+mod feedback;
 mod key_sheet;
 mod surface;
 mod views;
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString, Task, Window,
@@ -59,6 +64,7 @@ use honeyamp_ui::queue::{QueueEvent, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 use honeyamp_ui::theme::size as sizes;
+use honeyamp_ui::toast::{Toast, ToastText};
 use honeyamp_ui::which_key::WhichKey;
 
 use crate::app::{self, APP_ID};
@@ -67,6 +73,8 @@ use crate::dispatch::{self, Action, DispatchError, Origin, Outcome};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::log;
 use crate::player::{self, BrowsePlace, LinkTarget, Pick};
+use feedback::{Feedback, NOTE_TIME, STATE_TIME};
+pub(crate) use feedback::{Topic, Watched, queued, scanned};
 pub use surface::{Feeder, Filtered, FrameFeed, NowPlaying};
 use views::{CenterEvent, CenterView, Hint, NowPlayingEvent, NowPlayingView, TitleView};
 
@@ -104,6 +112,14 @@ struct WhichKeyPanel {
     shown: Tween,
     /// Whether it is fading out, the sequence over.
     closing: bool,
+}
+
+/// The toast at the bottom of the window: what it says, and its fade.
+struct ToastSlot {
+    text: ToastText,
+    shown: Tween,
+    /// Fades it out when its time is up; replaced with every new toast.
+    _timer: Task<()>,
 }
 
 /// The root view of the main window.
@@ -152,6 +168,19 @@ pub struct MainWindow {
     /// The suggestions of the command line and the one selected.
     suggestions: Vec<command::Suggestion>,
     suggestion: Option<usize>,
+    /// Whether the command line is open, and the keymap context it was opened from:
+    /// the keys its suggestions show are those of that context.
+    command_open: bool,
+    command_context: KeyContext,
+    /// The toast at the bottom, while there is one.
+    toast: Option<ToastSlot>,
+    /// How far the toast is let show: it gives way to the which-key panel and the
+    /// command line, which take its place.
+    toast_room: Tween,
+    /// The keys waiting for their toasts, and the task that looks again when one has
+    /// waited long enough for the player's answer.
+    feedback: Feedback,
+    feedback_timer: Option<Task<()>>,
     /// Whether the sheet of keys lies over the window, and its fade.
     key_help: bool,
     key_help_shown: Tween,
@@ -298,6 +327,12 @@ impl MainWindow {
             back: Vec::new(),
             suggestions: Vec::new(),
             suggestion: None,
+            command_open: false,
+            command_context: KeyContext::Grid,
+            toast: None,
+            toast_room: Tween::fixed(1.0),
+            feedback: Feedback::default(),
+            feedback_timer: None,
             key_help: false,
             key_help_shown: Tween::fixed(0.0),
             feeder: None,
@@ -552,6 +587,14 @@ impl MainWindow {
                 self.sync_focus(window, cx);
             }
             Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.lyrics_fullscreen, window, cx)?,
+            Command::TagNotes => {
+                if area != Area::Grid || in_tracks {
+                    return Err(DispatchError::NotHere("tag notes open on an album of the grid"));
+                }
+                if !self.grid.update(cx, |grid, cx| grid.toggle_notes(cx)) {
+                    return Ok(Some("This album has no tag notes".into()));
+                }
+            }
             Command::GotoQueueCurrent => {
                 self.focus_area(Area::Queue, window, cx)?;
                 self.queue.update(cx, |queue, cx| queue.cursor_to_playing(cx));
@@ -630,8 +673,80 @@ impl MainWindow {
     }
 
     /// Shows a message in the window for a few seconds.
-    pub(crate) fn notify_user(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.center.update(cx, |center, cx| center.show_notice(text.into(), window, cx));
+    pub(crate) fn notify_user(&mut self, text: String, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
+    }
+
+    /// Shows why something did not work for a few seconds, in the colour of errors.
+    pub(crate) fn notify_error(&mut self, text: String, cx: &mut Context<Self>) {
+        self.show_toast(ToastText::Error(text.into()), NOTE_TIME, cx);
+    }
+
+    /// Shows what a key changed for a moment, while the window has the keyboard: a
+    /// key read elsewhere (the search popup, a global hotkey, the tray) is answered
+    /// where it was pressed, not in a window behind.
+    pub(crate) fn show_feedback(&mut self, text: ToastText, cx: &mut Context<Self>) {
+        if cx.active_window() == Some(self.window_handle) {
+            self.show_toast(text, STATE_TIME, cx);
+        }
+    }
+
+    /// A key asked for a change whose toast follows the player's answer: shown once
+    /// the state changes, or as it is after a short wait.
+    pub(crate) fn expect_feedback(&mut self, topic: Topic, cx: &mut Context<Self>) {
+        if let Some(text) = self.feedback.arm(topic, Instant::now()) {
+            self.show_feedback(text, cx);
+        }
+        self.schedule_feedback_tick(cx);
+    }
+
+    /// Takes the state the toasts speak of, as the player published it: the toast of
+    /// a key it answers shows.
+    pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
+        if let Some(text) = self.feedback.observe(watched, Instant::now()) {
+            self.show_feedback(text, cx);
+        }
+    }
+
+    /// Looks again when a key has waited long enough for the player's answer.
+    fn schedule_feedback_tick(&mut self, cx: &mut Context<Self>) {
+        let Some(at) = self.feedback.next_tick() else {
+            self.feedback_timer = None;
+            return;
+        };
+        self.feedback_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
+            this.update(cx, |this, cx| {
+                if let Some(text) = this.feedback.tick(Instant::now()) {
+                    this.show_feedback(text, cx);
+                }
+                this.schedule_feedback_tick(cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// Shows a toast for `time`, in place of the one shown: it fades in (or stays, if
+    /// one is up), and out when its time is up.
+    fn show_toast(&mut self, text: ToastText, time: Duration, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let from = self.toast.as_ref().map_or(0.0, |toast| toast.shown.value(now));
+        let shown = clock.tween_at(now, from, 1.0, Motion::FADE);
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(time).await;
+            this.update(cx, |this, cx| {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                if let Some(toast) = &mut this.toast {
+                    toast.shown = clock.tween_at(now, toast.shown.value(now), 0.0, Motion::FADE);
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        self.toast = Some(ToastSlot { text, shown, _timer: timer });
+        cx.notify();
     }
 
     /// Takes up a changed config: the views and the library folders.
@@ -1228,6 +1343,13 @@ impl MainWindow {
     // ---- the command line ----------------------------------------------------------
 
     fn open_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Opened again while open, it keeps the context it was first opened from.
+        if !self.command_open {
+            self.command_context = self.key_context(window, cx);
+        }
+        self.command_open = true;
+        // The toast gives way.
+        cx.notify();
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
         self.center.update(cx, |center, cx| {
             center.set_hint(None, cx);
@@ -1238,6 +1360,8 @@ impl MainWindow {
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.command_open = false;
+        cx.notify();
         self.suggestions.clear();
         self.suggestion = None;
         self.center.update(cx, |center, cx| {
@@ -1261,7 +1385,13 @@ impl MainWindow {
     fn show_suggestions(&mut self, text: &str, cx: &mut Context<Self>) {
         let assist = command_line::assist(text, &self.suggestions, self.suggestion);
         self.command.update(cx, |input, cx| input.set_completion(assist.completion, cx));
-        let items = self.suggestions.iter().map(command_line::item).collect();
+        let keymap = &app::state(cx).config.keymap;
+        let context = self.command_context;
+        let items = self
+            .suggestions
+            .iter()
+            .map(|suggestion| command_line::item(suggestion, command_line::shortcuts(keymap, context, suggestion)))
+            .collect();
         let selected = self.suggestion;
         self.center.update(cx, |center, cx| {
             center.set_suggestions(items, selected, cx);
@@ -1340,6 +1470,45 @@ impl MainWindow {
     }
 }
 
+impl MainWindow {
+    /// The toast where the which-key panel and the command line float, while there
+    /// is one. It gives way to them: it fades while either is up, and comes back
+    /// when they go if its time is not over yet.
+    fn toast_element(
+        &mut self,
+        now: honeyamp_ui::motion::Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let which_key_up = self.which_key.as_ref().is_some_and(|panel| !panel.closing);
+        let room = if which_key_up || self.command_open { 0.0 } else { 1.0 };
+        if self.toast_room.target() != room {
+            let clock = Clock::global(cx);
+            self.toast_room = clock.tween_at(now, self.toast_room.value(now), room, Motion::FADE);
+        }
+        // A toast that has faded out goes.
+        if self.toast.as_ref().is_some_and(|toast| toast.shown.target() == 0.0 && toast.shown.done(now)) {
+            self.toast = None;
+        }
+        let toast = self.toast.as_ref()?;
+        if !toast.shown.done(now) || !self.toast_room.done(now) {
+            window.request_animation_frame();
+        }
+        let shown = toast.shown.value(now) * self.toast_room.value(now);
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                .px(px(16.0))
+                .flex()
+                .justify_center()
+                .child(Toast::new(toast.text.clone()).shown(shown)),
+        )
+    }
+}
+
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
@@ -1373,11 +1542,13 @@ impl Render for MainWindow {
                 .justify_center()
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
+        let toast = self.toast_element(now, window, cx);
         div()
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
             .child(self.shell.clone())
+            .children(toast)
             .children(which_key)
             .children(sheet)
     }

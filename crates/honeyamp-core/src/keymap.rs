@@ -28,7 +28,9 @@
 //!   `k` back to the grid (Control on every platform), `<Esc>` in a panel goes back to the
 //!   grid, and `<Tab>` goes round them all.
 //! - On a lyric line found by search or the filter, Enter plays its track from the
-//!   start and `<D-Enter>` from the line.
+//!   start and `<D-Enter>` from the line. In the search popup `<D-o>` shows the selected
+//!   result in the main window, `<D-1>` to `<D-4>` its album, artist, year and genre, and
+//!   `<A-1>` to `<A-9>` choose the result in that row (with Shift, add it to the queue).
 //! - The usual macOS shortcuts work with Command (`<D-…>`): `<D-w>`, `<D-q>`, `<D-,>`,
 //!   `<D-f>`, `<D-1>` to `<D-6>`, `<D-=>` and `<D-->`. An interface on another platform
 //!   reads Command bindings with Control where that is the platform's habit.
@@ -224,6 +226,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Grid, "<S-Enter>", "play-album"),
     (Context::Grid, "i", "play-next"),
     (Context::Grid, "a", "queue-add"),
+    (Context::Grid, "!", "tag-notes"),
     // An open album: Enter plays from the track, Command+Enter from the lyric line the
     // filter found in it.
     (Context::Album, "<S-Enter>", "play-album"),
@@ -253,6 +256,30 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Search, "<C-Enter>", "play-next"),
     (Context::Search, "<D-Enter>", "play-from-line"),
     (Context::Search, "<D-o>", "show-in-window"),
+    // What the selected result belongs to, in the main window.
+    (Context::Search, "<D-1>", "show-in-window album"),
+    (Context::Search, "<D-2>", "show-in-window artist"),
+    (Context::Search, "<D-3>", "show-in-window year"),
+    (Context::Search, "<D-4>", "show-in-window genre"),
+    // Option and a digit: the result in that row, without moving to it first.
+    (Context::Search, "<A-1>", "pick-result 1"),
+    (Context::Search, "<A-2>", "pick-result 2"),
+    (Context::Search, "<A-3>", "pick-result 3"),
+    (Context::Search, "<A-4>", "pick-result 4"),
+    (Context::Search, "<A-5>", "pick-result 5"),
+    (Context::Search, "<A-6>", "pick-result 6"),
+    (Context::Search, "<A-7>", "pick-result 7"),
+    (Context::Search, "<A-8>", "pick-result 8"),
+    (Context::Search, "<A-9>", "pick-result 9"),
+    (Context::Search, "<A-S-1>", "pick-result 1 queue"),
+    (Context::Search, "<A-S-2>", "pick-result 2 queue"),
+    (Context::Search, "<A-S-3>", "pick-result 3 queue"),
+    (Context::Search, "<A-S-4>", "pick-result 4 queue"),
+    (Context::Search, "<A-S-5>", "pick-result 5 queue"),
+    (Context::Search, "<A-S-6>", "pick-result 6 queue"),
+    (Context::Search, "<A-S-7>", "pick-result 7 queue"),
+    (Context::Search, "<A-S-8>", "pick-result 8 queue"),
+    (Context::Search, "<A-S-9>", "pick-result 9 queue"),
     (Context::Search, "<Down>", "move down"),
     (Context::Search, "<Up>", "move up"),
     (Context::Search, "<C-n>", "move down"),
@@ -580,6 +607,12 @@ mod tests {
             assert_eq!(command(context, "="), "volume +5", "{context:?}");
         }
         assert_eq!(command(Context::Search, "<D-o>"), "show-in-window");
+        assert_eq!(command(Context::Search, "<D-1>"), "show-in-window album");
+        assert_eq!(command(Context::Search, "<D-2>"), "show-in-window artist");
+        assert_eq!(command(Context::Search, "<D-3>"), "show-in-window year");
+        assert_eq!(command(Context::Search, "<D-4>"), "show-in-window genre");
+        assert_eq!(command(Context::Search, "<A-1>"), "pick-result 1");
+        assert_eq!(command(Context::Search, "<A-S-9>"), "pick-result 9 queue");
         assert_eq!(keymap.lookup(Context::Grid, &keys("<D-o>")), KeyMatch::None, "only in the popup");
         assert_eq!(command(Context::Grid, "I"), "toggle-format-info");
         assert_eq!(command(Context::Grid, "f"), "toggle-lyrics-fullscreen");

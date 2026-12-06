@@ -61,6 +61,7 @@ pub mod spectrum;
 pub mod text_input;
 pub mod theme;
 pub mod tint;
+pub mod toast;
 pub mod waveform;
 pub mod which_key;
 

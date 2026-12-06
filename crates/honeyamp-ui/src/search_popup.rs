@@ -144,6 +144,45 @@ pub enum SearchChoice {
     ShowInWindow,
 }
 
+/// A key of the footer while Command is held that shows something the selected result
+/// belongs to in the main window, such as its album (Command-1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelatedHint {
+    /// The caps of its keys, such as `⌘` and `1`.
+    pub keys: Vec<SharedString>,
+    /// What it shows: `Album`.
+    pub label: SharedString,
+    /// Whether the selected result has it; the hint of one it lacks is dimmed, and its
+    /// key does nothing.
+    pub available: bool,
+}
+
+/// Where the selection goes when the results of the same query are shown again:
+/// `chosen` is the result the user moved the selection to for this query, if they did.
+/// It stays on that result if it is still among `ids`; otherwise, or if the user chose
+/// nothing, it goes to the first row. Returns the row and whether it is still the
+/// user's choice.
+fn selection_after_refresh(chosen: Option<u64>, ids: &[u64]) -> (usize, bool) {
+    match chosen.and_then(|id| ids.iter().position(|candidate| *candidate == id)) {
+        Some(row) => (row, true),
+        None => (0, false),
+    }
+}
+
+/// How many rows Option and a digit pick.
+pub const QUICK_PICKS: usize = 9;
+
+/// The digit that picks row `flat` with Option, for the first [`QUICK_PICKS`] rows.
+fn quick_pick_digit(flat: usize) -> Option<SharedString> {
+    (flat < QUICK_PICKS).then(|| (flat + 1).to_string().into())
+}
+
+/// Whether the modifier of the platform's shortcuts is held: Command on macOS, Control
+/// elsewhere.
+fn command_held(modifiers: &gpui::Modifiers) -> bool {
+    if cfg!(target_os = "macos") { modifiers.platform } else { modifiers.control }
+}
+
 const FIELD: f32 = 66.0;
 const FOOTER: f32 = 40.0;
 const LIST_PAD_TOP: f32 = 4.0;
@@ -218,10 +257,10 @@ impl ListLayout {
 }
 
 /// Bars of the small equalizer in the footer.
-pub const EQUALIZER_BARS: usize = 3;
-/// The heights of the equalizer's bars at rest, as shares of its height: the shape of
-/// the bars icon.
-const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.41, 0.69, 0.52];
+pub const EQUALIZER_BARS: usize = 5;
+/// The heights of the equalizer's bars at rest, as shares of its height: an uneven
+/// skyline, as of the bars icon.
+const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.38, 0.66, 0.5, 0.78, 0.44];
 /// How often the equalizer follows the music, and how often it looks whether music
 /// plays again while it stands still.
 const EQUALIZER_TICK: Duration = Duration::from_millis(33);
@@ -259,6 +298,15 @@ pub struct SearchPopup {
     /// The heights of the equalizer's bars, as shares of its height.
     equalizer: [f32; EQUALIZER_BARS],
     _equalizer_task: Task<()>,
+    /// The keys that show what the selected result belongs to, and whether Command is
+    /// held: the footer then lists them instead of its usual hints.
+    related: Vec<RelatedHint>,
+    command_held: bool,
+    /// Whether Option (Alt) is held: the first rows show the digits that pick them.
+    option_held: bool,
+    /// Whether the user moved the selection (keys, a click) since the query changed:
+    /// only then does it stay on its result when the results are shown again.
+    moved: bool,
 }
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
@@ -298,6 +346,19 @@ impl SearchPopup {
             glow: None,
             equalizer: EQUALIZER_REST,
             _equalizer_task: equalizer_task,
+            related: Vec::new(),
+            command_held: false,
+            option_held: false,
+            moved: false,
+        }
+    }
+
+    /// Sets the keys the footer lists while Command is held, for the selected result:
+    /// what each shows of it in the main window and whether it has that.
+    pub fn set_related(&mut self, related: Vec<RelatedHint>, cx: &mut Context<Self>) {
+        if self.related != related {
+            self.related = related;
+            cx.notify();
         }
     }
 
@@ -345,13 +406,17 @@ impl SearchPopup {
         summary: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        // A new query: whatever was chosen for the old one means nothing now.
+        self.moved = false;
         self.update_results(sections, summary, cx);
         self.selected = 0;
         self.scroll = 0.0;
     }
 
-    /// Shows the results of the same query again with more detail, such as covers
-    /// that have arrived. The selection stays on the result with the same id.
+    /// Shows the results of the same query again: covers that arrived, sections that
+    /// came late, a ranking that changed. The selection stays on the result the user
+    /// moved it to, as long as that is still there; otherwise it is on the first row,
+    /// the best match of the results as they are now.
     pub fn update_results(
         &mut self,
         sections: Vec<SearchSection>,
@@ -367,10 +432,13 @@ impl SearchPopup {
         self.layout = ListLayout::new(&stacked);
         self.sections = sections;
         self.summary = summary.into();
-        // The selection follows its result if it is still there.
-        self.selected = selected_id
-            .and_then(|id| self.flat_of(id))
-            .unwrap_or_else(|| self.selected.min(self.layout.rows.saturating_sub(1)));
+        let ids: Vec<u64> = self.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id)).collect();
+        let (selected, moved) = selection_after_refresh(selected_id.filter(|_| self.moved), &ids);
+        if selected != self.selected || !moved {
+            self.scroll = if moved { self.layout.scroll_to_reveal(selected, self.scroll, self.viewport) } else { 0.0 };
+        }
+        self.selected = selected;
+        self.moved = moved;
         cx.notify();
     }
 
@@ -397,6 +465,8 @@ impl SearchPopup {
             return;
         }
         let flat = flat.min(self.layout.rows - 1);
+        // The user chose this row: it stays chosen while the results of the query change.
+        self.moved = true;
         if flat != self.selected {
             self.selected = flat;
             self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
@@ -404,6 +474,15 @@ impl SearchPopup {
                 cx.emit(SearchPopupEvent::SelectionChanged(row.id));
             }
             cx.notify();
+        }
+    }
+
+    /// Chooses the result in row `flat`, counted across the sections from the top
+    /// ([`SearchPopupEvent::Activated`]); nothing when there is no such row.
+    pub fn choose_at(&mut self, flat: usize, choice: SearchChoice, cx: &mut Context<Self>) {
+        if flat < self.layout.rows {
+            self.select(flat, cx);
+            self.choose(choice, cx);
         }
     }
 
@@ -599,7 +678,14 @@ impl SearchPopup {
                             .child(cover)
                             .child(main)
                             .children(meta)
-                            .when(selected, |row| row.child(Kbd::icon(Icon::Enter)))
+                            // While Option is held, the first nine rows show the digit that
+                            // picks them, in place of the Return of the selected one.
+                            .map(|row| match (self.option_held, quick_pick_digit(flat)) {
+                                (true, Some(digit)) => row.child(Kbd::new(digit)),
+                                (true, None) => row,
+                                (false, _) if selected => row.child(Kbd::icon(Icon::Enter)),
+                                (false, _) => row,
+                            })
                             .into_any_element(),
                     );
                 }
@@ -661,6 +747,14 @@ impl Render for SearchPopup {
 
         let equalizer = self.equalizer;
         let accent = palette.accent;
+        let dim = palette.text_4;
+        let hints = if self.command_held {
+            command_hints(&self.related, from_line)
+        } else if self.option_held {
+            option_hints()
+        } else {
+            usual_hints(action, from_line)
+        };
 
         div()
             .id("search-popup")
@@ -668,6 +762,15 @@ impl Render for SearchPopup {
             .on_action(cx.listener(Self::on_select_next))
             .on_action(cx.listener(Self::on_select_previous))
             .on_action(cx.listener(Self::on_enqueue))
+            .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, cx| {
+                let held = command_held(&event.modifiers);
+                let option = event.modifiers.alt && !held && !event.modifiers.control;
+                if held != this.command_held || option != this.option_held {
+                    this.command_held = held;
+                    this.option_held = option;
+                    cx.notify();
+                }
+            }))
             .size_full()
             .relative()
             .flex()
@@ -734,17 +837,17 @@ impl Render for SearchPopup {
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
                     .child(sized(move |bounds, window, _| {
-                        footer_row(f32::from(bounds.size.width), action, from_line, equalizer, accent, window)
+                        footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
                     })),
             )
     }
 }
 
 /// A key cap of a footer hint.
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, PartialEq)]
 enum HintKey {
     Icon(Icon),
-    Text(&'static str),
+    Text(SharedString),
 }
 
 impl HintKey {
@@ -756,6 +859,114 @@ impl HintKey {
     }
 }
 
+/// A hint of the footer: its keys and what they do, with its rank: the lower, the
+/// longer it stays when the footer is short of room. A rank of 0 always stays.
+#[derive(Clone, Debug, PartialEq)]
+struct FooterHint {
+    rank: u8,
+    keys: Vec<HintKey>,
+    label: SharedString,
+    /// Whether it is dimmed, for a key that does nothing for the selected result.
+    dimmed: bool,
+}
+
+impl FooterHint {
+    fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
+        Self { rank, keys, label: label.into(), dimmed: false }
+    }
+}
+
+/// The hints of the footer in the order shown, and the rank of the app's name.
+#[derive(Clone, Debug, PartialEq)]
+struct FooterHints {
+    hints: Vec<FooterHint>,
+    name_rank: u8,
+}
+
+/// The name of the platform's shortcut modifier on a key cap.
+fn command_cap() -> HintKey {
+    HintKey::Text(if cfg!(target_os = "macos") { "⌘" } else { "ctrl" }.into())
+}
+
+/// The usual hints: what Return does with the selected result, the queue, the main
+/// window, closing and selecting.
+fn usual_hints(action: SharedString, from_line: bool) -> FooterHints {
+    let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], action)];
+    if from_line {
+        hints.push(FooterHint::new(1, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
+    }
+    hints.extend([
+        FooterHint::new(2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue"),
+        FooterHint::new(3, vec![command_cap(), HintKey::Text("O".into())], "Open in honeyamp"),
+        FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"),
+        FooterHint::new(4, vec![HintKey::Text("esc".into())], "Close"),
+    ]);
+    FooterHints { hints, name_rank: 5 }
+}
+
+/// The hints while Command is held: the keys with Command, those that show what the
+/// selected result belongs to first. The name of the app gives way first, the hints
+/// with Return and O next; what the result lacks stays in its place, dimmed, so that
+/// the keys do not move as the selection does.
+fn command_hints(related: &[RelatedHint], from_line: bool) -> FooterHints {
+    let mut hints = Vec::new();
+    if from_line {
+        hints.push(FooterHint::new(5, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
+    }
+    for (index, hint) in related.iter().enumerate() {
+        let keys = hint.keys.iter().cloned().map(HintKey::Text).collect();
+        let rank = u8::try_from(index).unwrap_or(u8::MAX).saturating_add(1);
+        hints.push(FooterHint { dimmed: !hint.available, ..FooterHint::new(rank, keys, hint.label.clone()) });
+    }
+    hints.push(FooterHint::new(6, vec![command_cap(), HintKey::Text("O".into())], "Open"));
+    FooterHints { hints, name_rank: 7 }
+}
+
+/// The hints while Option is held: a digit picks the row it stands at, with Shift it
+/// adds that row to the queue.
+fn option_hints() -> FooterHints {
+    let option = HintKey::Text(if cfg!(target_os = "macos") { "⌥" } else { "alt" }.into());
+    let digits = HintKey::Text(format!("1–{QUICK_PICKS}").into());
+    FooterHints {
+        hints: vec![
+            FooterHint::new(0, vec![option.clone(), digits.clone()], "Pick that row"),
+            FooterHint::new(1, vec![option, HintKey::Icon(Icon::Shift), digits], "Add it to the queue"),
+        ],
+        name_rank: 2,
+    }
+}
+
+/// Which hints of these widths fit in `width` with the equalizer, taken by rank (a
+/// rank of 0 always), and whether the name of `name_width` does too at `name_rank`.
+fn fit(hints: &[(u8, f32)], name: (u8, f32), width: f32) -> (Vec<bool>, bool) {
+    let mut used = EQUALIZER_SIDE;
+    let mut shown = vec![false; hints.len()];
+    let mut with_name = false;
+    let mut ranks: Vec<(u8, Option<usize>)> =
+        hints.iter().enumerate().map(|(index, (rank, _))| (*rank, Some(index))).collect();
+    ranks.push((name.0, None));
+    // A stable sort: of equal ranks, the one shown first is taken first.
+    ranks.sort_by_key(|(rank, _)| *rank);
+    for (_, item) in ranks {
+        match item {
+            Some(index) => {
+                let (rank, hint_width) = hints[index];
+                if used + HINT_GAP + hint_width <= width || rank == 0 {
+                    used += HINT_GAP + hint_width;
+                    shown[index] = true;
+                }
+            }
+            None => {
+                if used + name.1 <= width {
+                    used += name.1;
+                    with_name = true;
+                }
+            }
+        }
+    }
+    (shown, with_name)
+}
+
 /// Space between the hints of the footer, and between a hint's keys and its label.
 const HINT_GAP: f32 = 18.0;
 const HINT_INNER_GAP: f32 = 6.0;
@@ -764,31 +975,18 @@ const EQUALIZER_SIDE: f32 = 12.0;
 const EQUALIZER_GAP: f32 = 7.0;
 
 /// The footer's content `width` wide: the equalizer with the name of the app at the
-/// left, the key hints at the right. What does not fit is left out, least needed
-/// first: the arrows, then the name, then the other hints; the action of Return
-/// always stays. Nothing ever overlaps.
+/// left, the key hints at the right. What does not fit is left out by rank (the
+/// usual hints: the arrows, then the name, then the others; the action of Return
+/// always stays). Nothing ever overlaps.
 fn footer_row(
     width: f32,
-    action: SharedString,
-    from_line: bool,
+    hints: &FooterHints,
     equalizer: [f32; EQUALIZER_BARS],
     accent: Rgba,
+    dim: Rgba,
     window: &mut Window,
 ) -> AnyElement {
-    let command_key = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
-    // In the order shown, each with its rank: the lower, the longer it stays.
-    let mut hints: Vec<(u8, Vec<HintKey>, SharedString)> = vec![(0, vec![HintKey::Icon(Icon::Enter)], action)];
-    if from_line {
-        hints.push((1, vec![HintKey::Text(command_key), HintKey::Icon(Icon::Enter)], "From the line".into()));
-    }
-    hints.extend([
-        (2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue".into()),
-        (3, vec![HintKey::Text(command_key), HintKey::Text("O")], "Open in honeyamp".into()),
-        (6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select".into()),
-        (4, vec![HintKey::Text("esc")], "Close".into()),
-    ]);
     const NAME: &str = "honeyamp";
-    const NAME_RANK: u8 = 5;
 
     let style = window.text_style();
     let measure = |text: &str, size: f32| {
@@ -797,46 +995,23 @@ fn footer_row(
         f32::from(line.width).ceil() + 1.0
     };
     // A cap is at least 20 wide: an icon of 11 or a label of 11 with 5 on each side.
-    let cap = |key: HintKey| match key {
+    let cap = |key: &HintKey| match key {
         HintKey::Icon(_) => 21.0,
         HintKey::Text(label) => (measure(label, 11.0) + 10.0).max(20.0),
     };
-    let widths: Vec<f32> = hints
+    let measured: Vec<(u8, f32)> = hints
+        .hints
         .iter()
-        .map(|(_, keys, label)| {
-            let keys: f32 = keys.iter().map(|key| cap(*key) + HINT_INNER_GAP).sum();
-            keys + measure(label, text::SMALL.size)
+        .map(|hint| {
+            let keys: f32 = hint.keys.iter().map(|key| cap(key) + HINT_INNER_GAP).sum();
+            (hint.rank, keys + measure(&hint.label, text::SMALL.size))
         })
         .collect();
     let name_width = measure(NAME, text::SMALL.size) + EQUALIZER_GAP;
-
-    // Take what fits, by rank.
-    let mut used = EQUALIZER_SIDE;
-    let mut shown = vec![false; hints.len()];
-    let mut with_name = false;
-    let mut ranks: Vec<(u8, Option<usize>)> =
-        hints.iter().enumerate().map(|(index, hint)| (hint.0, Some(index))).collect();
-    ranks.push((NAME_RANK, None));
-    ranks.sort_by_key(|(rank, _)| *rank);
-    for (_, item) in ranks {
-        match item {
-            Some(index) => {
-                if used + HINT_GAP + widths[index] <= width || hints[index].0 == 0 {
-                    used += HINT_GAP + widths[index];
-                    shown[index] = true;
-                }
-            }
-            None => {
-                if used + name_width <= width {
-                    used += name_width;
-                    with_name = true;
-                }
-            }
-        }
-    }
+    let (shown, with_name) = fit(&measured, (hints.name_rank, name_width), width);
 
     let bars = equalizer.map(|share| {
-        div().w(px(2.4)).h(px((share * (EQUALIZER_SIDE - 1.0)).max(1.5))).flex_none().rounded(px(0.7)).bg(accent)
+        div().w(px(1.8)).h(px((share * (EQUALIZER_SIDE - 1.0)).max(1.5))).flex_none().rounded(px(0.6)).bg(accent)
     });
     let left = div()
         .flex()
@@ -852,19 +1027,27 @@ fn footer_row(
                 .flex_none()
                 .items_end()
                 .justify_center()
-                .gap(px(1.4))
+                .gap(px(0.75))
                 .pb(px(1.0))
                 .children(bars),
         )
         .when(with_name, |left| left.child(div().flex_none().child(NAME)));
-    let hints = hints.into_iter().zip(shown).filter(|(_, shown)| *shown).map(|((_, keys, label), _)| {
+    let hints = hints.hints.iter().zip(shown).filter(|(_, shown)| *shown).map(|(hint, _)| {
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(HINT_INNER_GAP))
-            .children(keys.into_iter().map(HintKey::kbd))
-            .child(label)
+            .when(hint.dimmed, |hint| hint.text_color(dim))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(HINT_INNER_GAP))
+                    .when(hint.dimmed, |keys| keys.opacity(0.4))
+                    .children(hint.keys.iter().cloned().map(HintKey::kbd)),
+            )
+            .child(hint.label.clone())
     });
     div()
         .w(px(width))
@@ -1026,6 +1209,88 @@ mod tests {
         // A screen too small for the room above still keeps the window on it.
         let tiny = Bounds { origin: gpui::point(px(0.0), px(0.0)), size: gpui::size(px(800.0), px(100.0)) };
         assert_eq!(window_bounds_on(tiny).origin.y, px(0.0));
+    }
+
+    fn related(available: [bool; 4]) -> Vec<RelatedHint> {
+        ["Album", "Artist", "Year", "Genre"]
+            .iter()
+            .zip(available)
+            .enumerate()
+            .map(|(index, (label, available))| RelatedHint {
+                keys: vec!["⌘".into(), (index + 1).to_string().into()],
+                label: (*label).into(),
+                available,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_refresh_keeps_only_a_row_the_user_chose() {
+        // `radioh`, In Rainbows (3) first; `radiohead` puts the artist (1) first. The
+        // user had not moved: the first row, the artist, is selected.
+        assert_eq!(selection_after_refresh(None, &[1, 3, 4]), (0, false));
+        // The user moved to In Rainbows for this query: it stays selected where it went.
+        assert_eq!(selection_after_refresh(Some(3), &[1, 3, 4]), (1, true));
+        // The row they chose is gone: the first row, and the choice is forgotten.
+        assert_eq!(selection_after_refresh(Some(9), &[1, 3, 4]), (0, false));
+        // No results at all.
+        assert_eq!(selection_after_refresh(Some(3), &[]), (0, false));
+    }
+
+    #[test]
+    fn option_lists_the_rows_digits() {
+        assert_eq!(quick_pick_digit(0).as_deref(), Some("1"));
+        assert_eq!(quick_pick_digit(8).as_deref(), Some("9"));
+        assert_eq!(quick_pick_digit(9), None, "rows past the ninth have no digit");
+        let hints = option_hints();
+        assert_eq!(hints.hints.len(), 2);
+        assert_eq!(hints.hints[0].rank, 0, "it always stays");
+    }
+
+    #[test]
+    fn holding_command_lists_what_the_result_belongs_to() {
+        // An artist's result: only Command-2 shows something.
+        let hints = command_hints(&related([false, true, false, false]), false);
+        let labels: Vec<&str> = hints.hints.iter().map(|hint| hint.label.as_ref()).collect();
+        assert_eq!(labels, ["Album", "Artist", "Year", "Genre", "Open"]);
+        let dimmed: Vec<bool> = hints.hints.iter().map(|hint| hint.dimmed).collect();
+        assert_eq!(dimmed, [true, false, true, true, false], "what it lacks stays in place, dimmed");
+        assert_eq!(hints.hints[1].keys, [HintKey::Text("⌘".into()), HintKey::Text("2".into())]);
+        // A lyric line also plays from the line with Command.
+        let line = command_hints(&related([true; 4]), true);
+        assert_eq!(line.hints[0].label.as_ref(), "From the line");
+        // Without Command, the usual hints.
+        let usual = usual_hints("Play album".into(), false);
+        assert!(usual.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
+    }
+
+    #[test]
+    fn the_footer_never_overlaps() {
+        let hints = command_hints(&related([true; 4]), true);
+        // Every hint 90 wide, the name 70: what fits is taken by rank.
+        let sized: Vec<(u8, f32)> = hints.hints.iter().map(|hint| (hint.rank, 90.0)).collect();
+        let used = |shown: &[bool], name: bool| {
+            EQUALIZER_SIDE
+                + shown.iter().filter(|shown| **shown).count() as f32 * (HINT_GAP + 90.0)
+                + if name { 70.0 } else { 0.0 }
+        };
+        for width in [300.0, 520.0, 684.0, 900.0] {
+            let (shown, name) = fit(&sized, (hints.name_rank, 70.0), width);
+            assert!(used(&shown, name) <= width, "{width}");
+        }
+        // Short of room, the name goes first, then the hints with Return and O; the
+        // keys of what the result belongs to stay longest.
+        let (shown, name) = fit(&sized, (hints.name_rank, 70.0), 684.0);
+        assert!(!name);
+        assert_eq!(shown, [true; 6]);
+        let (shown, _) = fit(&sized, (hints.name_rank, 70.0), 600.0);
+        assert_eq!(shown, [true, true, true, true, true, false]);
+        let (shown, _) = fit(&sized, (hints.name_rank, 70.0), 520.0);
+        assert_eq!(shown, [false, true, true, true, true, false]);
+        // The action of Return always stays among the usual hints.
+        let usual = usual_hints("Play album".into(), false);
+        let sized: Vec<(u8, f32)> = usual.hints.iter().map(|hint| (hint.rank, 200.0)).collect();
+        assert!(fit(&sized, (usual.name_rank, 70.0), 100.0).0[0]);
     }
 
     /// Three plain rows, an empty section, and two stacked rows.

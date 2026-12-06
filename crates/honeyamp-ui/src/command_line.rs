@@ -158,6 +158,9 @@ pub struct Suggestion {
     pub arguments: SharedString,
     /// What it does.
     pub description: SharedString,
+    /// The keys bound to it, as the keyboard names them (`s`, `Shift-→`): shown as key
+    /// caps at the right end. Empty for none.
+    pub keys: Vec<SharedString>,
 }
 
 /// Suggestions shown at a time; the list scrolls to keep the selected one in view.
@@ -276,6 +279,17 @@ impl RenderOnce for Suggestions {
                             .text_color(palette.text_3)
                             .child(div().truncate().child(item.description.clone())),
                     )
+                    // The keys stay whole; the description gives way to them.
+                    .when(!item.keys.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.0))
+                                .children(item.keys.iter().cloned().map(Kbd::new)),
+                        )
+                    })
             }))
             .when(below > 0, |list| list.child(more(below)))
     }

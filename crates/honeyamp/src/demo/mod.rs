@@ -81,6 +81,7 @@ impl State {
                 artist: album.artist.clone().into(),
                 colors: album.colors,
                 collage: Vec::new(),
+                notes: Vec::new(),
             })
             .collect()
     }

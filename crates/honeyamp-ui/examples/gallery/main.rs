@@ -367,6 +367,12 @@ impl Gallery {
                     artist: album.artist.clone().into(),
                     colors: album.colors,
                     collage: Vec::new(),
+                    // One album with tag notes, for the warning in its corner.
+                    notes: if index == 1 {
+                        vec!["No MusicBrainz release ID".into(), "2 of 9 tracks have no loudness tags".into()]
+                    } else {
+                        Vec::new()
+                    },
                 })
                 .collect();
             AlbumGrid::new(grid_albums, cx)

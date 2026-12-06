@@ -42,6 +42,8 @@ pub enum Icon {
     ChevronDown,
     /// Something folded shut: a chevron pointing right.
     ChevronRight,
+    /// A triangle with an exclamation mark: something worth a look.
+    Warning,
 }
 
 impl Icon {
@@ -65,6 +67,7 @@ impl Icon {
             Icon::Close => include_bytes!("../assets/icons/lucide/x.svg"),
             Icon::ChevronDown => include_bytes!("../assets/icons/lucide/chevron-down.svg"),
             Icon::ChevronRight => include_bytes!("../assets/icons/lucide/chevron-right.svg"),
+            Icon::Warning => include_bytes!("../assets/icons/lucide/triangle-alert.svg"),
         }
     }
 }

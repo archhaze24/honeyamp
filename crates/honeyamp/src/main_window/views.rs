@@ -3,11 +3,10 @@
 //! the command line, and the left panel.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui::{
     AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, Rgba, SharedString,
-    StyleRefinement, Task, Window, div, prelude::*, px,
+    StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
@@ -26,8 +25,6 @@ use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 
 use crate::dispatch::{self, Action, Origin};
 
-/// How long a notice stays.
-const NOTICE_TIME: Duration = Duration::from_secs(5);
 /// The colour of error messages.
 const ERROR_TEXT: Rgba = Rgba { r: 1.0, g: 0.56, b: 0.52, a: 1.0 };
 
@@ -218,8 +215,8 @@ impl LetterMark {
 }
 
 /// The album grid with the letter index beside it, a message while there is no
-/// library, the command line floating at the bottom with its suggestions, and notices
-/// above it.
+/// library, and the command line floating at the bottom with its suggestions. (Notes
+/// and errors are toasts of the whole window, over the full-screen lyrics too.)
 pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
     command: Entity<TextInput>,
@@ -227,11 +224,6 @@ pub(crate) struct CenterView {
     hint: Option<Hint>,
     suggestions: Vec<Suggestion>,
     suggestion: Option<usize>,
-    notice: Option<SharedString>,
-    /// The notice fading in or out.
-    notice_shown: Tween,
-    /// Clears the notice; replaced by every new notice.
-    notice_timer: Option<Task<()>>,
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
@@ -262,9 +254,6 @@ impl CenterView {
             hint: None,
             suggestions: Vec::new(),
             suggestion: None,
-            notice: None,
-            notice_shown: Tween::fixed(0.0),
-            notice_timer: None,
             index_visible: false,
             index_shown: Tween::fixed(0.0),
             config_path,
@@ -335,26 +324,6 @@ impl CenterView {
         }
     }
 
-    /// Shows a message for a few seconds.
-    /// It fades in, and out at the end; a new message takes the place of the one shown.
-    pub(crate) fn show_notice(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let clock = Clock::global(cx);
-        let now = clock.now();
-        self.notice = Some(text);
-        self.notice_shown = clock.tween_at(now, self.notice_shown.value(now), 1.0, Motion::FADE);
-        self.notice_timer = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(NOTICE_TIME).await;
-            this.update(cx, |this, cx| {
-                let clock = Clock::global(cx);
-                let now = clock.now();
-                this.notice_shown = clock.tween_at(now, this.notice_shown.value(now), 0.0, Motion::FADE);
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }
-
     fn chip(text: SharedString, color: Rgba, palette: &Palette) -> gpui::Div {
         div()
             .max_w(px(560.0))
@@ -400,17 +369,6 @@ impl Render for CenterView {
             Hint::Info(text) => Self::chip(text, palette.text_2, &palette),
             Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
         });
-        let notice_shown = self.notice_shown.value(frame.now);
-        if !self.notice_shown.done(frame.now) {
-            window.request_animation_frame();
-        } else if notice_shown == 0.0 {
-            self.notice = None;
-        }
-        let notice = self
-            .notice
-            .clone()
-            .filter(|_| notice_shown > 0.0)
-            .map(|text| Self::chip(text, palette.text_2, &palette).opacity(notice_shown));
         let entity = cx.entity();
         let suggestions = (command_shown > 0.0 && !self.suggestions.is_empty()).then(|| {
             Suggestions::new(self.suggestions.clone(), self.suggestion)
@@ -486,7 +444,7 @@ impl Render for CenterView {
                         .child(div().text_color(palette.text_4).child("Type : for commands, ? for help")),
                 )
             })
-            .when(command_shown > 0.0 || notice.is_some() || hint.is_some(), |center| {
+            .when(command_shown > 0.0 || hint.is_some(), |center| {
                 center.child(
                     div()
                         .absolute()
@@ -498,7 +456,6 @@ impl Render for CenterView {
                         .flex_col()
                         .items_center()
                         .gap(px(8.0))
-                        .children(notice)
                         .children(suggestions)
                         .children(hint)
                         .when(command_shown > 0.0, |column| {

@@ -1,0 +1,456 @@
+//! What a key changed, when the window does not plainly show it: a toast at the bottom
+//! says `Shuffle tracks`, `Volume 45%`, `Lyrics visual glow`.
+//!
+//! The player carries out its commands on a thread of its own and publishes its state
+//! when something changed, so the toast is not made from the command but from the
+//! state that answers it: a key [arms](Feedback::arm) its [`Topic`], and the next
+//! state in which that part changed is [shown](Feedback::observe). A command that
+//! changes nothing (the volume already at its top, shuffle set to the mode it is in)
+//! gets no answer; after a short wait the toast shows the state as it is
+//! ([`Feedback::tick`]), so that every key is seen to have been taken. Changes nobody
+//! asked for here (the tray, the socket, a slider dragged) arm nothing and show
+//! nothing.
+
+use std::time::{Duration, Instant};
+
+use honeyamp_core::command::{Command, FilterOrder};
+use honeyamp_core::player::UiSettings;
+use honeyamp_core::queue::{Placement, Shuffle};
+use honeyamp_ui::toast::ToastText;
+
+/// How long a toast about a change stays before it fades.
+pub(crate) const STATE_TIME: Duration = Duration::from_millis(1400);
+/// How long a note or an error stays: they are sentences to read.
+pub(crate) const NOTE_TIME: Duration = Duration::from_secs(5);
+/// How long a key waits for the player's answer before the toast shows the state as
+/// it is.
+const ANSWER_WAIT: Duration = Duration::from_millis(250);
+/// How long after its key a change still answers it: later changes of the same part
+/// (another track's lyric offset, say) are not the key's doing.
+const ARMED_FOR: Duration = Duration::from_secs(1);
+
+/// A part of the player's state that a key changes without a visible sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Topic {
+    /// `shuffle`: no control shows the mode.
+    Shuffle,
+    /// `volume`: the slider shows the level, not the number.
+    Volume,
+    /// `mute`.
+    Mute,
+    /// `lyrics-visual`: the glow is subtle, and off over a quiet passage.
+    LyricsVisual,
+    /// `toggle-waveform`.
+    Waveform,
+    /// `toggle-spectrum`.
+    Spectrum,
+    /// `toggle-format-info`: the chip shows only while something plays.
+    FormatInfo,
+    /// `zoom`: the covers grow, the level is not shown.
+    Zoom,
+    /// `filter-order`: shows only while the filter keeps something.
+    FilterOrder,
+    /// `lyrics-offset`: the lines move by a tenth of a second.
+    LyricsOffset,
+    /// `queue-random-album`: which album was queued.
+    RandomAlbum,
+    /// `queue-clear`: the queue may be hidden.
+    QueueClear,
+    /// `rescan`: runs in the background.
+    Rescan,
+}
+
+impl Topic {
+    /// The topic of a command's toast, or `None` for a command whose effect shows on
+    /// its own: moving, opening, playing, switching views or panels.
+    pub(crate) fn of(command: &Command) -> Option<Topic> {
+        Some(match command {
+            Command::Shuffle(_) => Topic::Shuffle,
+            Command::Volume(_) => Topic::Volume,
+            Command::ToggleMute => Topic::Mute,
+            Command::LyricsVisual(_) => Topic::LyricsVisual,
+            Command::ToggleWaveform => Topic::Waveform,
+            Command::ToggleSpectrum => Topic::Spectrum,
+            Command::ToggleFormatInfo => Topic::FormatInfo,
+            Command::Zoom(_) => Topic::Zoom,
+            Command::FilterOrder(_) => Topic::FilterOrder,
+            Command::LyricsOffset(_) => Topic::LyricsOffset,
+            Command::QueueRandomAlbum => Topic::RandomAlbum,
+            Command::QueueClear => Topic::QueueClear,
+            Command::Rescan => Topic::Rescan,
+            _ => return None,
+        })
+    }
+
+    /// Whether the toast needs no answer from the player and shows at once.
+    fn at_once(self) -> bool {
+        self == Topic::Rescan
+    }
+
+    /// Whether this topic's part of the state differs between `old` and `new`.
+    fn changed(self, old: &Watched, new: &Watched) -> bool {
+        match self {
+            Topic::Shuffle => old.shuffle != new.shuffle,
+            Topic::Volume => old.volume != new.volume || old.muted != new.muted,
+            Topic::Mute => old.muted != new.muted,
+            Topic::LyricsVisual => old.ui.lyrics_visual != new.ui.lyrics_visual,
+            Topic::Waveform => old.ui.waveform != new.ui.waveform,
+            Topic::Spectrum => old.ui.spectrum != new.ui.spectrum,
+            Topic::FormatInfo => old.ui.format_info != new.ui.format_info,
+            Topic::Zoom => old.ui.zoom != new.ui.zoom,
+            Topic::FilterOrder => old.ui.filter_order != new.ui.filter_order,
+            Topic::LyricsOffset => old.lyrics_offset != new.lyrics_offset,
+            Topic::RandomAlbum => {
+                new.last_queued.is_some()
+                    && old.last_queued.as_ref().map(|(id, _)| id) != new.last_queued.as_ref().map(|(id, _)| id)
+            }
+            Topic::QueueClear => old.queue_tracks != new.queue_tracks && new.queue_tracks == 0,
+            Topic::Rescan => false,
+        }
+    }
+
+    /// What the toast says of this topic in `state`, or nothing to say.
+    pub(crate) fn message(self, state: &Watched) -> Option<ToastText> {
+        let on_off = |on: bool| if on { "on" } else { "off" };
+        Some(match self {
+            Topic::Shuffle => value("Shuffle", state.shuffle.name()),
+            Topic::Volume => value("Volume", format!("{}%", state.volume)),
+            Topic::Mute if state.muted => value("Muted", ""),
+            Topic::Mute => value("Volume", format!("{}%", state.volume)),
+            Topic::LyricsVisual => value("Lyrics visual", state.ui.lyrics_visual.name()),
+            Topic::Waveform => value("Waveform", on_off(state.ui.waveform)),
+            Topic::Spectrum => value("Spectrum", on_off(state.ui.spectrum)),
+            Topic::FormatInfo => value("Format info", on_off(state.ui.format_info)),
+            Topic::Zoom => value("Zoom", format!("{}%", state.ui.zoom)),
+            Topic::FilterOrder => value(
+                "Filter order",
+                match state.ui.filter_order {
+                    FilterOrder::Relevance => "by relevance",
+                    FilterOrder::View => "as in the view",
+                },
+            ),
+            Topic::LyricsOffset => match state.lyrics_offset {
+                Some(offset) => value("Lyrics offset", seconds(offset)),
+                None => value("No lyrics to shift", ""),
+            },
+            Topic::RandomAlbum => value("Queued", state.last_queued.as_ref()?.1.clone()),
+            Topic::QueueClear if state.queue_tracks == 0 => value("Queue", "cleared"),
+            Topic::QueueClear => return None,
+            Topic::Rescan => value("Rescanning the library", ""),
+        })
+    }
+}
+
+/// A toast of a setting and its value.
+fn value(label: &str, value: impl Into<String>) -> ToastText {
+    ToastText::Value { label: label.to_string().into(), value: value.into().into() }
+}
+
+/// A lyric offset as the toast says it: `+0.3 s`, `−1.25 s`, `0 s`.
+fn seconds(milliseconds: i64) -> String {
+    if milliseconds == 0 {
+        return "0 s".to_string();
+    }
+    let sign = if milliseconds > 0 { '+' } else { '−' };
+    let magnitude = milliseconds.unsigned_abs();
+    let fraction = format!("{:03}", magnitude % 1000);
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        format!("{sign}{} s", magnitude / 1000)
+    } else {
+        format!("{sign}{}.{fraction} s", magnitude / 1000)
+    }
+}
+
+/// What was queued, by `name` (`Album — Artist`), after the current track or at the
+/// end; without a name the toast only says that something was.
+pub(crate) fn queued(placement: Placement, name: Option<String>) -> ToastText {
+    let label = match placement {
+        Placement::Next => "Plays next",
+        Placement::End => "Queued",
+    };
+    match name {
+        Some(name) => value(label, name),
+        None => value(if placement == Placement::Next { "Plays next" } else { "Added to the queue" }, ""),
+    }
+}
+
+/// What a rescan the user asked for found: the albums added, changed and removed.
+pub(crate) fn scanned(added: usize, changed: usize, removed: usize) -> ToastText {
+    let counts = [(added, "added"), (changed, "changed"), (removed, "removed")];
+    let parts: Vec<String> = counts
+        .iter()
+        .filter(|(count, _)| *count > 0)
+        .enumerate()
+        .map(|(index, (count, what))| match (index, count) {
+            // The first says what is counted: `2 albums added · 1 changed`.
+            (0, 1) => format!("1 album {what}"),
+            (0, count) => format!("{count} albums {what}"),
+            (_, count) => format!("{count} {what}"),
+        })
+        .collect();
+    if parts.is_empty() { value("Library scanned", "no changes") } else { value("Library scanned", parts.join(" · ")) }
+}
+
+/// The parts of the player's state the toasts speak of, as last published.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Watched {
+    pub shuffle: Shuffle,
+    /// The volume in percent.
+    pub volume: u8,
+    pub muted: bool,
+    pub ui: UiSettings,
+    /// The user's lyric offset of the playing track in milliseconds; `None` while it
+    /// has no lyrics.
+    pub lyrics_offset: Option<i64>,
+    /// How many tracks the queue holds.
+    pub queue_tracks: usize,
+    /// The last album of the queue: the id of its block, and its name (`Album —
+    /// Artist`).
+    pub last_queued: Option<(u64, String)>,
+}
+
+/// A key that waits for its toast.
+#[derive(Clone, Copy, Debug)]
+struct Armed {
+    topic: Topic,
+    at: Instant,
+    /// Whether a toast has answered it yet.
+    told: bool,
+}
+
+/// The keys waiting for their toasts and the state they compare.
+#[derive(Debug, Default)]
+pub(crate) struct Feedback {
+    state: Option<Watched>,
+    armed: Vec<Armed>,
+}
+
+impl Feedback {
+    /// A key asked for `topic` at `now`. Returns the toast of a topic that shows at
+    /// once; the others wait for the player's answer.
+    pub(crate) fn arm(&mut self, topic: Topic, now: Instant) -> Option<ToastText> {
+        if topic.at_once() {
+            return topic.message(&self.state.clone().unwrap_or_default());
+        }
+        self.armed.retain(|armed| armed.topic != topic);
+        self.armed.push(Armed { topic, at: now, told: false });
+        None
+    }
+
+    /// The player published `state` at `now`. Returns the toast of the latest key
+    /// whose part of the state it changed.
+    pub(crate) fn observe(&mut self, state: Watched, now: Instant) -> Option<ToastText> {
+        self.forget_old(now);
+        let old = self.state.replace(state.clone())?;
+        let armed = self.armed.iter_mut().rev().find(|armed| armed.topic.changed(&old, &state))?;
+        armed.told = true;
+        armed.topic.message(&state)
+    }
+
+    /// Time passed: a key that got no answer within the wait gets the toast of the
+    /// state as it is (the latest such key, if there are several).
+    pub(crate) fn tick(&mut self, now: Instant) -> Option<ToastText> {
+        let state = self.state.clone().unwrap_or_default();
+        let mut toast = None;
+        for armed in self.armed.iter_mut().filter(|armed| !armed.told && now >= armed.at + ANSWER_WAIT) {
+            armed.told = true;
+            toast = armed.topic.message(&state).or(toast);
+        }
+        self.forget_old(now);
+        toast
+    }
+
+    /// When [`Feedback::tick`] has something to do next, if ever.
+    pub(crate) fn next_tick(&self) -> Option<Instant> {
+        self.armed.iter().filter(|armed| !armed.told).map(|armed| armed.at + ANSWER_WAIT).min()
+    }
+
+    fn forget_old(&mut self, now: Instant) {
+        self.armed.retain(|armed| now < armed.at + ARMED_FOR);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_core::command::{Change, LyricsVisual, Zoom};
+
+    fn text(toast: Option<ToastText>) -> Option<String> {
+        toast.map(|toast| match toast {
+            ToastText::Value { label, value } if value.is_empty() => label.to_string(),
+            ToastText::Value { label, value } => format!("{label} {value}"),
+            ToastText::Note(text) | ToastText::Error(text) => text.to_string(),
+        })
+    }
+
+    fn state() -> Watched {
+        Watched { volume: 40, ..Watched::default() }
+    }
+
+    fn ms(milliseconds: u64) -> Duration {
+        Duration::from_millis(milliseconds)
+    }
+
+    #[test]
+    fn the_toast_says_the_state_that_answers_the_key() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(state(), start);
+        assert_eq!(feedback.arm(Topic::Shuffle, start), None, "waits for the player");
+        let answered = Watched { shuffle: Shuffle::Tracks, ..state() };
+        assert_eq!(text(feedback.observe(answered, start + ms(5))).as_deref(), Some("Shuffle tracks"));
+        // Answered: the wait ends without a second toast.
+        assert_eq!(feedback.tick(start + ms(300)), None);
+        assert_eq!(feedback.next_tick(), None);
+    }
+
+    #[test]
+    fn a_key_that_changes_nothing_still_shows_the_state() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        let top = Watched { volume: 100, ..state() };
+        feedback.observe(top.clone(), start);
+        feedback.arm(Topic::Volume, start);
+        assert_eq!(feedback.next_tick(), Some(start + ANSWER_WAIT));
+        assert_eq!(feedback.tick(start + ms(100)), None, "still waiting");
+        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Volume 100%"));
+        assert_eq!(feedback.tick(start + ms(600)), None, "once");
+    }
+
+    #[test]
+    fn a_late_answer_corrects_the_toast() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(state(), start);
+        feedback.arm(Topic::LyricsVisual, start);
+        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Lyrics visual glow"));
+        let late = Watched { ui: UiSettings { lyrics_visual: LyricsVisual::Off, ..UiSettings::default() }, ..state() };
+        assert_eq!(text(feedback.observe(late, start + ms(400))).as_deref(), Some("Lyrics visual off"));
+    }
+
+    #[test]
+    fn changes_nobody_asked_for_show_nothing() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(state(), start);
+        // The tray changed the volume.
+        assert_eq!(feedback.observe(Watched { volume: 70, ..state() }, start + ms(10)), None);
+        // A key asked for shuffle; the volume changing meanwhile is not its answer.
+        feedback.arm(Topic::Shuffle, start + ms(20));
+        assert_eq!(feedback.observe(Watched { volume: 75, ..state() }, start + ms(30)), None);
+        // Long after a key, its part changing is not its doing.
+        feedback.arm(Topic::LyricsOffset, start + ms(40));
+        let other_track = Watched { lyrics_offset: Some(300), ..state() };
+        assert_eq!(feedback.observe(other_track, start + ms(40) + ARMED_FOR), None);
+    }
+
+    #[test]
+    fn steps_in_a_row_show_the_last_level() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(state(), start);
+        // `3+`: three steps, each answered.
+        for (step, volume) in [(0, 45), (1, 50), (2, 55)] {
+            feedback.arm(Topic::Volume, start + ms(step));
+            let shown = text(feedback.observe(Watched { volume, ..state() }, start + ms(step + 2)));
+            assert_eq!(shown, Some(format!("Volume {volume}%")));
+        }
+    }
+
+    #[test]
+    fn a_rescan_shows_at_once() {
+        let mut feedback = Feedback::default();
+        assert_eq!(text(feedback.arm(Topic::Rescan, Instant::now())).as_deref(), Some("Rescanning the library"));
+        assert_eq!(feedback.next_tick(), None);
+    }
+
+    #[test]
+    fn the_first_state_is_only_kept() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.arm(Topic::Zoom, start);
+        assert_eq!(feedback.observe(state(), start + ms(1)), None, "nothing to compare with");
+        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Zoom 100%"));
+    }
+
+    #[test]
+    fn commands_whose_effect_shows_get_no_toast() {
+        for command in [
+            Command::Next,
+            Command::PlayPause,
+            Command::Seek(Change::By(10_000)),
+            Command::NextView,
+            Command::TogglePanel(honeyamp_core::command::Panel::Left),
+            Command::ToggleLyricsFullscreen,
+            Command::GotoPlaying,
+        ] {
+            assert_eq!(Topic::of(&command), None, "{command}");
+        }
+        assert_eq!(Topic::of(&Command::Shuffle(None)), Some(Topic::Shuffle));
+        assert_eq!(Topic::of(&Command::Volume(Change::By(-5))), Some(Topic::Volume));
+        assert_eq!(Topic::of(&Command::Zoom(Zoom::Reset)), Some(Topic::Zoom));
+        assert_eq!(Topic::of(&Command::LyricsVisual(None)), Some(Topic::LyricsVisual));
+    }
+
+    #[test]
+    fn every_toast_says_its_value() {
+        let state = Watched {
+            shuffle: Shuffle::Albums,
+            volume: 35,
+            muted: true,
+            ui: UiSettings {
+                waveform: false,
+                format_info: true,
+                zoom: 120,
+                filter_order: FilterOrder::View,
+                ..UiSettings::default()
+            },
+            lyrics_offset: Some(-1250),
+            queue_tracks: 0,
+            last_queued: Some((7, "Loveless — My Bloody Valentine".into())),
+        };
+        let says = |topic: Topic| text(topic.message(&state));
+        assert_eq!(says(Topic::Shuffle).as_deref(), Some("Shuffle albums"));
+        assert_eq!(says(Topic::Volume).as_deref(), Some("Volume 35%"));
+        assert_eq!(says(Topic::Mute).as_deref(), Some("Muted"));
+        assert_eq!(
+            text(Topic::Mute.message(&Watched { muted: false, ..state.clone() })).as_deref(),
+            Some("Volume 35%")
+        );
+        assert_eq!(says(Topic::LyricsVisual).as_deref(), Some("Lyrics visual glow"));
+        assert_eq!(says(Topic::Waveform).as_deref(), Some("Waveform off"));
+        assert_eq!(says(Topic::Spectrum).as_deref(), Some("Spectrum on"));
+        assert_eq!(says(Topic::FormatInfo).as_deref(), Some("Format info on"));
+        assert_eq!(says(Topic::Zoom).as_deref(), Some("Zoom 120%"));
+        assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Filter order as in the view"));
+        assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));
+        assert_eq!(says(Topic::RandomAlbum).as_deref(), Some("Queued Loveless — My Bloody Valentine"));
+        assert_eq!(says(Topic::QueueClear).as_deref(), Some("Queue cleared"));
+        let no_lyrics = Watched { lyrics_offset: None, ..state.clone() };
+        assert_eq!(text(Topic::LyricsOffset.message(&no_lyrics)).as_deref(), Some("No lyrics to shift"));
+    }
+
+    #[test]
+    fn offsets_read_as_seconds() {
+        assert_eq!(seconds(0), "0 s");
+        assert_eq!(seconds(300), "+0.3 s");
+        assert_eq!(seconds(-100), "−0.1 s");
+        assert_eq!(seconds(2000), "+2 s");
+        assert_eq!(seconds(-1250), "−1.25 s");
+    }
+
+    #[test]
+    fn queueing_and_scanning_say_what_happened() {
+        assert_eq!(
+            text(Some(queued(Placement::Next, Some("Ok Computer — Radiohead".into())))).as_deref(),
+            Some("Plays next Ok Computer — Radiohead")
+        );
+        assert_eq!(text(Some(queued(Placement::End, Some("Airbag".into())))).as_deref(), Some("Queued Airbag"));
+        assert_eq!(text(Some(queued(Placement::End, None))).as_deref(), Some("Added to the queue"));
+        assert_eq!(text(Some(scanned(0, 0, 0))).as_deref(), Some("Library scanned no changes"));
+        assert_eq!(text(Some(scanned(1, 0, 0))).as_deref(), Some("Library scanned 1 album added"));
+        assert_eq!(text(Some(scanned(2, 1, 0))).as_deref(), Some("Library scanned 2 albums added · 1 changed"));
+        assert_eq!(text(Some(scanned(0, 0, 3))).as_deref(), Some("Library scanned 3 albums removed"));
+    }
+}

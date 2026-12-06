@@ -42,14 +42,14 @@ pub(crate) struct Analyser {
     measured: Option<Instant>,
 }
 
-/// The levels of the bass, the middle and the treble, for the small equalizer of
-/// the search popup: the mean of each third of the bars.
-pub(crate) fn thirds(levels: &[f32; SPECTRUM_BARS]) -> [f32; EQUALIZER_BARS] {
-    let size = SPECTRUM_BARS / EQUALIZER_BARS;
-    std::array::from_fn(|third| {
-        let start = third * size;
-        let end = if third + 1 == EQUALIZER_BARS { SPECTRUM_BARS } else { start + size };
-        levels[start..end].iter().sum::<f32>() / (end - start).max(1) as f32
+/// The levels of a few bands from the bass to the treble, for the small equalizer of
+/// the search popup: the bars of the spectrum shared out evenly, each band as loud as
+/// its loudest bar. A mean of several bars would hardly move.
+pub(crate) fn bands(levels: &[f32; SPECTRUM_BARS]) -> [f32; EQUALIZER_BARS] {
+    std::array::from_fn(|band| {
+        let start = band * SPECTRUM_BARS / EQUALIZER_BARS;
+        let end = ((band + 1) * SPECTRUM_BARS / EQUALIZER_BARS).max(start + 1);
+        levels[start..end].iter().copied().fold(0.0, f32::max)
     })
 }
 

@@ -179,8 +179,8 @@ impl FilterOrder {
     }
 }
 
-/// What of the playing album `goto-playing` goes to: the group of a view that groups by
-/// it, or the album itself.
+/// What of the playing album `goto-playing` goes to, or of the selected search result
+/// `show-in-window` shows: the group of a view that groups by it, or the album itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Facet {
     /// The album artist, in the view that groups by artist.
@@ -326,6 +326,9 @@ pub enum Command {
     TogglePanel(Panel),
     /// Show or hide the format of the playing track in the player bar.
     ToggleFormatInfo,
+    /// Show or hide the notes about the tags of the selected album (an artist matched
+    /// by name, no MusicBrainz ID, no loudness tags), when it has any.
+    TagNotes,
     /// Show the lyrics over the whole window, or go back.
     ToggleLyricsFullscreen,
     /// Set the visualization behind the full-screen lyrics, or go to the next one when
@@ -367,8 +370,19 @@ pub enum Command {
     /// Bring the main window to the front.
     ShowWindow,
     /// From the search popup: close it, bring the main window to the front and show the
-    /// selected result there (its album open, a track under the cursor).
-    ShowInWindow,
+    /// selected result there (its album open, a track under the cursor), or with a facet
+    /// what the result belongs to: its album with the track under the cursor, its
+    /// artist's, year's or first genre's group (`show-in-window artist`).
+    ShowInWindow(Option<Facet>),
+    /// From the search popup: choose the result in this row, counted from 1 across the
+    /// sections from the top, as Enter would; with `queue`, add it to the queue as
+    /// Shift+Enter would (`pick-result 3`, `pick-result 3 queue`).
+    PickResult {
+        /// The row, from 1.
+        row: u8,
+        /// Whether it goes to the queue instead.
+        queue: bool,
+    },
     /// Close the main window; the player goes on.
     CloseWindow,
     /// Minimize the main window.
@@ -434,6 +448,7 @@ impl Command {
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",
+            Command::TagNotes => "tag-notes",
             Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
             Command::LyricsVisual(_) => "lyrics-visual",
             Command::ToggleWaveform => "toggle-waveform",
@@ -451,7 +466,8 @@ impl Command {
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
-            Command::ShowInWindow => "show-in-window",
+            Command::ShowInWindow(_) => "show-in-window",
+            Command::PickResult { .. } => "pick-result",
             Command::CloseWindow => "close-window",
             Command::Minimize => "minimize",
             Command::Hide => "hide",
@@ -490,9 +506,12 @@ impl Command {
             Command::GotoLyricsCurrent => "lyrics: current line",
             Command::GotoPlaying => "grid: playing album",
             Command::GotoPlayingIn(facet) => return format!("playing: {}", facet.name()),
+            Command::ShowInWindow(Some(facet)) => return format!("open its {}", facet.name()),
+            Command::ShowInWindow(None) => "open in the window",
             Command::Back => "back",
             Command::Filter(None) => "filter the view",
             Command::ToggleLyricsFullscreen => "full-screen lyrics",
+            Command::TagNotes => "tag notes of the album",
             Command::NextAlbum => "next album",
             Command::PreviousAlbum => "previous album",
             Command::Top => "first item",
@@ -519,7 +538,8 @@ impl fmt::Display for Command {
             Command::TogglePanel(panel) | Command::FocusPanel(panel) => write!(f, " {}", args::panel_name(*panel)),
             Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
-            Command::GotoPlayingIn(facet) => write!(f, " {}", facet.name()),
+            Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
+            Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {

@@ -37,7 +37,7 @@ use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink};
-use crate::main_window::{Feeder, Filtered, FrameFeed, MainWindow, NowPlaying};
+use crate::main_window::{Feeder, Filtered, FrameFeed, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{BrowsePlace, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
 use crate::{log, nap};
@@ -124,7 +124,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     honeyamp_ui::search_popup::set_level_source(cx, move |_| {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
-        shared.fed.then(|| spectrum::thirds(&shared.analyser.levels()))
+        shared.fed.then(|| spectrum::bands(&shared.analyser.levels()))
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
@@ -222,6 +222,8 @@ struct Shared {
     analyser: Analyser,
     /// Whether the main window has a feeder, which it has while music plays.
     fed: bool,
+    /// Whether the user asked for a rescan that has not finished yet: its end is told.
+    rescan_asked: bool,
 }
 
 impl Shared {
@@ -263,6 +265,42 @@ impl Shared {
             search_query: String::new(),
             grid_requests: Vec::new(),
             fed: false,
+            rescan_asked: false,
+        }
+    }
+
+    /// The parts of the state the window's toasts speak of: the settings, the volume,
+    /// the playing track's lyric offset and the end of the queue.
+    fn watched(&self) -> Option<Watched> {
+        let state = self.state.as_ref()?;
+        let lyrics_offset =
+            self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry).map(|lyrics| lyrics.offset_ms);
+        Some(Watched {
+            shuffle: state.shuffle,
+            volume: state.volume,
+            muted: state.muted,
+            ui: state.ui,
+            lyrics_offset,
+            queue_tracks: state.queue.track_count,
+            last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist))),
+        })
+    }
+
+    /// The library's album or track of a target, with the track's place in the album.
+    fn album_of(
+        &self,
+        target: &Target,
+    ) -> Option<(honeyamp_core::library::AlbumId, Option<(usize, &honeyamp_core::library::Track)>)> {
+        let view = self.view.as_ref()?;
+        let library = view.catalog.library();
+        match target {
+            Target::Album(key) => Some((view.catalog.album(*key)?, None)),
+            Target::Track(key) | Target::LyricLine { track: key, .. } => {
+                let track = library.tracks.iter().find(|track| track.key == *key)?;
+                let place = library.album_tracks(track.album).iter().position(|candidate| candidate.key == *key)?;
+                Some((track.album, Some((place, track))))
+            }
+            Target::Artist(_) | Target::Year(_) | Target::Genre(_) => None,
         }
     }
 
@@ -539,6 +577,17 @@ impl Shared {
     }
 }
 
+/// Whether loudness is not normalised (the gain setting is off): missing gain tags
+/// are then nothing to note.
+fn without_loudness(cx: &App) -> bool {
+    app::state(cx).config.playback.gain == honeyamp_core::gain::GainSetting::Off
+}
+
+/// A name with the artist after it, `Loveless — My Bloody Valentine`, or the name alone.
+fn named(name: &str, artist: &str) -> String {
+    if artist.is_empty() { name.to_string() } else { format!("{name} — {artist}") }
+}
+
 /// Runs `f` on the main window, if it is open.
 fn with_window(
     shared: &Rc<RefCell<Shared>>,
@@ -578,7 +627,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
             };
             app::update_search_results(&response.query, results, cx);
         }
-        Event::Update(Update::Event(event)) => show_event(event, cx),
+        Event::Update(Update::Event(event)) => show_event(shared, event, cx),
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
@@ -594,7 +643,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     if clashes > 0 {
         log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
     }
-    let tiles = convert::tiles(&view);
+    let tiles = convert::tiles(&view, without_loudness(cx));
     let shown = {
         let mut state = shared.borrow_mut();
         if !state.first_view_logged && !tiles.is_empty() {
@@ -642,7 +691,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             // A filter of a view that has been replaced: the new one's is on its way.
             return;
         }
-        let all = convert::tiles(&view);
+        let all = convert::tiles(&view, without_loudness(cx));
         if filter.active {
             let places: Vec<usize> = filter.units.iter().map(|unit| unit.index).filter(|i| *i < all.len()).collect();
             // Units by relevance follow no letters: the index hides meanwhile.
@@ -706,6 +755,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let views = link_views(cx);
         (changed, shared.now_playing(&views), peaks, lyrics, albums, feeder)
     };
+    let watched = shared.borrow().watched();
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let (albums, playing) = albums;
     let remaining = convert::remaining(&state.queue, state.position);
@@ -727,6 +777,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         window.set_volume(if state.muted { 0.0 } else { f32::from(state.volume) / 100.0 }, cx);
         window.set_position(position, cx);
         window.show_view(&state.view, cx);
+        if let Some(watched) = watched {
+            window.set_watched(watched, cx);
+        }
     });
     if changed {
         load_art(shared, cx);
@@ -780,7 +833,14 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
             lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry).map(|l| convert::lyrics(l));
         (lines.unwrap_or_default(), convert::seconds(shared.position))
     };
-    with_window(shared, cx, |window, cx| window.set_lyrics(lines, position, cx));
+    // A changed lyric offset comes with the lyrics.
+    let watched = shared.borrow().watched();
+    with_window(shared, cx, |window, cx| {
+        window.set_lyrics(lines, position, cx);
+        if let Some(watched) = watched {
+            window.set_watched(watched, cx);
+        }
+    });
 }
 
 fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut App) {
@@ -799,13 +859,14 @@ fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut
     }
 }
 
-fn show_event(event: PlayerEvent, cx: &mut App) {
-    let message = match event {
+fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
+    let (message, error) = match event {
         PlayerEvent::TrackFailed { path, error } => {
             let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            format!("cannot play {name}: {error}")
+            (format!("cannot play {name}: {error}"), true)
         }
-        PlayerEvent::Notice(text) | PlayerEvent::Error(text) => text,
+        PlayerEvent::Notice(text) => (text, false),
+        PlayerEvent::Error(text) => (text, true),
         PlayerEvent::LibraryScanned(summary) => {
             log::info(format_args!(
                 "library scanned in {} ms: {} albums added, {} changed, {} removed, {} problems",
@@ -815,12 +876,21 @@ fn show_event(event: PlayerEvent, cx: &mut App) {
                 summary.albums_removed,
                 summary.problems
             ));
+            // A rescan the user asked for says what it found; the watcher's do not.
+            if std::mem::take(&mut shared.borrow_mut().rescan_asked) {
+                let found = scanned(summary.albums_added, summary.albums_changed, summary.albums_removed);
+                with_window(shared, cx, |window, cx| window.show_feedback(found, cx));
+            }
             return;
         }
         PlayerEvent::PlayCounted { .. } | PlayerEvent::SearchReady { .. } => return,
     };
     log::info(&message);
-    app::notify_main_window(message, cx);
+    if error {
+        with_window(shared, cx, |window, cx| window.notify_error(message, cx));
+    } else {
+        app::notify_main_window(message, cx);
+    }
 }
 
 /// Hands a small cover to the queue entries and search results that show it, if any.
@@ -1004,7 +1074,11 @@ impl Player for LivePlayer {
     }
 
     fn run(&mut self, command: PlayerCommand, _: &mut App) -> Result<(), PlayerError> {
-        if let Some(core) = &self.shared.borrow().core {
+        let mut shared = self.shared.borrow_mut();
+        if *command.command() == honeyamp_core::command::Command::Rescan {
+            shared.rescan_asked = true;
+        }
+        if let Some(core) = &shared.core {
             // The dispatcher sends only the player's commands.
             let _ = core.command(command.command().clone());
         }
@@ -1130,22 +1204,79 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let library = shared.view.as_ref()?.catalog.library().clone();
         let views = &app::state(cx).config.views;
-        let albums_view = views.iter().find(|view| view.group == GroupBy::None)?.name.clone();
-        // A track's album, with the track's place in it.
-        let track_place = |key: &honeyamp_core::library::TrackKey| {
-            let track = library.tracks.iter().find(|track| track.key == *key)?;
-            let place = library.album_tracks(track.album).iter().position(|candidate| candidate.key == *key)?;
-            Some((library.album(track.album)?.key, place))
-        };
         let group = |by: GroupBy, key: GroupKey| convert::link_target(&convert::Link::Group { by, key }, views);
-        let (album, track) = match shared.target(pick)? {
-            Target::Album(key) => (key, 0),
-            Target::Track(key) | Target::LyricLine { track: key, .. } => track_place(&key)?,
-            Target::Artist(key) => return group(GroupBy::Artist, GroupKey::Artist(key)),
-            Target::Year(year) => return group(GroupBy::Year, GroupKey::Year(year)),
-            Target::Genre(genre) => return group(GroupBy::Genre, GroupKey::Genre(genre)),
-        };
-        Some(LinkTarget::Album { view: albums_view, album: grid_key(&album), track })
+        let target = shared.target(pick)?;
+        match &target {
+            Target::Artist(key) => return group(GroupBy::Artist, GroupKey::Artist(*key)),
+            Target::Year(year) => return group(GroupBy::Year, GroupKey::Year(*year)),
+            Target::Genre(genre) => return group(GroupBy::Genre, GroupKey::Genre(genre.clone())),
+            Target::Album(_) | Target::Track(_) | Target::LyricLine { .. } => {}
+        }
+        let (album, track) = shared.album_of(&target)?;
+        let link =
+            convert::Link::Album { album: library.album(album)?.key, track: track.map_or(0, |(place, _)| place) };
+        convert::link_target(&link, views)
+    }
+
+    fn locate_related(&mut self, pick: Pick, facet: Facet, cx: &mut App) -> Option<LinkTarget> {
+        let shared = self.shared.borrow();
+        let library = shared.view.as_ref()?.catalog.library().clone();
+        let views = &app::state(cx).config.views;
+        let group = |by: GroupBy, key: GroupKey| convert::link_target(&convert::Link::Group { by, key }, views);
+        let target = shared.target(pick)?;
+        // An artist, a year or a genre has only itself.
+        match (&target, facet) {
+            (Target::Artist(key), Facet::Artist) => return group(GroupBy::Artist, GroupKey::Artist(*key)),
+            (Target::Year(year), Facet::Year) => return group(GroupBy::Year, GroupKey::Year(*year)),
+            (Target::Genre(genre), Facet::Genre) => return group(GroupBy::Genre, GroupKey::Genre(genre.clone())),
+            (Target::Artist(_) | Target::Year(_) | Target::Genre(_), _) => return None,
+            (Target::Album(_) | Target::Track(_) | Target::LyricLine { .. }, _) => {}
+        }
+        let (id, track) = shared.album_of(&target)?;
+        let album = library.album(id)?;
+        let first = |by: GroupBy| GroupKey::of_album(by, album, &library).into_iter().next();
+        match facet {
+            Facet::Album => {
+                let track = track.map_or(0, |(place, _)| place);
+                convert::link_target(&convert::Link::Album { album: album.key, track }, views)
+            }
+            Facet::Artist => {
+                // A track's own artist when they have albums of their own (and so a group):
+                // the first credited of a duet, the guest of a compilation who has an album.
+                // Anyone else (a featured guest) leads to the album's artist.
+                let own = track.and_then(|(_, track)| {
+                    track
+                        .artists
+                        .iter()
+                        .copied()
+                        .find(|id| library.albums.iter().any(|album| album.artists.contains(id)))
+                });
+                let key = match own.and_then(|id| library.artist(id)) {
+                    Some(artist) => GroupKey::Artist(artist.key),
+                    None => first(GroupBy::Artist)?,
+                };
+                group(GroupBy::Artist, key)
+            }
+            Facet::Year => group(GroupBy::Year, GroupKey::Year(album.year?)),
+            Facet::Genre => group(GroupBy::Genre, first(GroupBy::Genre)?),
+        }
+    }
+
+    fn describe(&mut self, pick: Pick, _: &mut App) -> Option<String> {
+        let shared = self.shared.borrow();
+        let library = shared.view.as_ref()?.catalog.library().clone();
+        let target = shared.target(pick)?;
+        match &target {
+            Target::Artist(key) => {
+                library.artists.iter().find(|artist| artist.key == *key).map(|artist| artist.name.clone())
+            }
+            Target::Year(year) => Some(year.to_string()),
+            Target::Genre(genre) => Some(genre.clone()),
+            Target::Album(_) | Target::Track(_) | Target::LyricLine { .. } => match shared.album_of(&target)? {
+                (_, Some((_, track))) => Some(named(&track.title, &track.artist)),
+                (album, None) => library.album(album).map(|album| named(&album.title, &album.artist)),
+            },
+        }
     }
 
     fn follow_link(&mut self, link: u64, cx: &mut App) -> Option<LinkTarget> {

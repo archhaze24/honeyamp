@@ -181,9 +181,13 @@ const BASE_GROUND: Rgb = Rgb::hex(0x0f0f11);
 const BASE_GLASS: Rgb = Rgb::hex(0x121214);
 /// Text: a warm white.
 const TEXT: Rgb = Rgb::hex(0xfbf7f4);
-/// The accent of the untinted window: honey.
+/// The accent of the untinted window: honey. A window tinted by a cover never shows it.
 const HONEY: Rgb = Rgb::hex(0xf4b84a);
 const HONEY_SOFT: Rgb = Rgb::hex(0xfadfa8);
+/// The brightness (relative luminance) of the accent of a tinted window, and of its
+/// light version, whatever the cover's hue, grey included.
+const ACCENT_LUMINANCE: f32 = 0.40;
+const SOFT_LUMINANCE: f32 = 0.62;
 
 /// The brightest the blurred backdrop may get, as relative luminance. Dim text is
 /// laid directly on the backdrop, so this bounds its contrast from below.
@@ -237,8 +241,9 @@ impl Palette {
     /// much as the cover has: a cover without colour (grey, black, white) leaves them
     /// neutral grey, with no hue made up for it. The accent takes the hue at a fixed
     /// brightness, so that a dark cover still gives a visible accent and a pale one
-    /// does not wash out; a cover without colour leaves the neutral honey accent in
-    /// place instead of a grey one.
+    /// does not wash out. A cover without colour gets a light grey accent of the same
+    /// brightness, and one with little colour an accent between the two: the honey of
+    /// the untinted window never shows next to a cover.
     ///
     /// ```
     /// use honeyamp_ui::tint::{CoverColors, Palette, Rgb, contrast, over};
@@ -246,9 +251,9 @@ impl Palette {
     /// let palette = Palette::tinted(CoverColors::single(Rgb::hex(0xec4224)));
     /// // Secondary text on the window's ground is comfortably readable.
     /// assert!(contrast(over(palette.text_2, palette.ground), palette.ground) > 4.5);
-    /// // A grey cover leaves the accent of the untinted window in place.
-    /// let grey = Palette::tinted(CoverColors::single(Rgb::hex(0x808080)));
-    /// assert_eq!(grey.accent, Palette::neutral().accent);
+    /// // A grey cover gets a grey accent.
+    /// let grey = Palette::tinted(CoverColors::single(Rgb::hex(0x808080))).accent;
+    /// assert!(grey.r == grey.g && grey.g == grey.b);
     /// ```
     pub fn tinted(colors: CoverColors) -> Self {
         let (hue, _, _) = colors.primary.hsl();
@@ -256,8 +261,11 @@ impl Palette {
         let surface = |base: Rgb, lightness: f32| mix_rgb(base, Rgb::from_hsl(hue, 0.35, lightness), 0.4 * colourful);
         let ground = surface(BASE_GROUND, 0.07);
         let glass = surface(BASE_GLASS, 0.075);
-        let accent = mix_rgb(HONEY, with_luminance(hue, 1.0, 0.40), colourful);
-        let accent_soft = mix_rgb(HONEY_SOFT, with_luminance(hue, 1.0, 0.62), colourful);
+        // The grey and the hue at the same brightness: mixed, the brightness stays.
+        let accent =
+            mix_rgb(with_luminance(0.0, 0.0, ACCENT_LUMINANCE), with_luminance(hue, 1.0, ACCENT_LUMINANCE), colourful);
+        let accent_soft =
+            mix_rgb(with_luminance(0.0, 0.0, SOFT_LUMINANCE), with_luminance(hue, 1.0, SOFT_LUMINANCE), colourful);
         let (ink_hue, _, _) = colors.secondary.hsl();
         let ink = mix_rgb(Rgb::hex(0x17171c), Rgb::from_hsl(ink_hue, 0.3, 0.12), colourful);
         let light = mix_rgb(WHITE_LIGHT, with_luminance(hue, 1.0, 0.5), colourful);
@@ -523,13 +531,52 @@ mod tests {
     }
 
     #[test]
-    fn colourless_covers_keep_the_honey_accent() {
-        let honey = Palette::neutral().accent;
+    fn colourless_covers_get_a_grey_accent() {
+        let achromatic = |color: Rgba| color.r == color.g && color.g == color.b;
         for grey in [0x000000, 0xffffff, 0x808080, 0x2a2a2a] {
-            assert_eq!(Palette::tinted(CoverColors::single(Rgb::hex(grey))).accent, honey);
+            let palette = Palette::tinted(CoverColors::single(Rgb::hex(grey)));
+            assert!(achromatic(palette.accent) && achromatic(palette.accent_soft), "{grey:06x}: {palette:?}");
+            // The glow is white light, a touch cool like the surfaces.
+            not_warm(palette.light, "the light");
+            // As bright as any hue's accent, and the soft one lighter still.
+            assert!((0.36..0.45).contains(&luminance(palette.accent)), "{grey:06x}");
+            assert!(luminance(palette.accent_soft) > luminance(palette.accent));
         }
         let red = Palette::tinted(CoverColors::single(Rgb::hex(0xec4224))).accent;
         assert!(red.r > 0.95 && red.b < 0.6 && red.g < 0.65, "{red:?}");
+        // The untinted window keeps its honey.
+        let honey = Palette::neutral().accent;
+        assert!(honey.r > honey.b + 0.3, "{honey:?}");
+    }
+
+    #[test]
+    fn a_black_and_white_cover_has_no_honey_anywhere() {
+        // Black and white, with a touch of warm paper: what With the Lights Out is.
+        let colors = CoverColors { primary: Rgb::hex(0x141414), secondary: Rgb::hex(0xe9e6df) };
+        let palette = Palette::tinted(colors);
+        for (color, what) in
+            [(palette.accent, "accent"), (palette.accent_soft, "soft accent"), (palette.light, "light")]
+        {
+            not_warm(color, what);
+        }
+        // Marks in the accent stay visible on the ground, and the ink on a light button.
+        assert!(contrast(palette.accent, palette.ground) > 4.5);
+        assert!(contrast(palette.accent_soft, palette.ground) > 7.0);
+        assert!(contrast(palette.ink, palette.accent_soft) > 7.0);
+    }
+
+    #[test]
+    fn low_chroma_covers_fade_between_grey_and_their_hue() {
+        // A desaturated blue: from grey towards blue as the chroma grows, never warm.
+        let mut previous_blueness = -1.0;
+        for saturation in [0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5] {
+            let cover = Rgb::from_hsl(220.0, saturation, 0.45);
+            let accent = Palette::tinted(CoverColors::single(cover)).accent;
+            not_warm(accent, "the accent of a bluish cover");
+            let blueness = accent.b - accent.r;
+            assert!(blueness >= previous_blueness - 1e-3, "{saturation}: {accent:?}");
+            previous_blueness = blueness;
+        }
     }
 
     #[test]

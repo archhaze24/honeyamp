@@ -12,9 +12,10 @@
 //! input, which GPUI allows only once that handling is over.
 
 use gpui::App;
-use honeyamp_core::command::{self, Change, Command};
+use honeyamp_core::command::{self, Change, Command, Facet};
 use honeyamp_core::queue::Placement;
 
+use crate::main_window::{MainWindow, Topic, queued};
 use crate::platform::window_actions;
 use crate::player::{self, Pick, PlayerCommand, PlayerError};
 use crate::{app, log};
@@ -30,8 +31,9 @@ pub enum Action {
     /// filter found in its lyrics) from that line.
     PlayFromLine(Pick),
     /// Bring the main window forward and show a search result there: its album open,
-    /// its track under the cursor.
-    ShowInWindow(Pick),
+    /// its track under the cursor; or with a facet what it belongs to, its album, its
+    /// artist, its year or its genre.
+    ShowInWindow(Pick, Option<Facet>),
     /// Add an album, a track or a search result to the queue.
     Enqueue(Pick, Placement),
     /// Take a track out of the queue.
@@ -92,7 +94,8 @@ pub fn route(command: &Command) -> Route {
     match command {
         Command::ShowWindow
         // From the popup, which shows its selection there: the popup resolves it.
-        | Command::ShowInWindow
+        | Command::ShowInWindow(_)
+        | Command::PickResult { .. }
         | Command::ReloadConfig
         | Command::Quit
         | Command::Help(_)
@@ -130,6 +133,7 @@ pub fn route(command: &Command) -> Route {
         | Command::Back
         | Command::TogglePanel(_)
         | Command::ToggleLyricsFullscreen
+        | Command::TagNotes
         // These act on what is selected in the window, which the window resolves.
         | Command::PlayAlbum
         | Command::PlayNext
@@ -244,27 +248,53 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
         Action::PlayFromLine(pick) => {
             player::with(cx, |player, cx| player.play_from_line(pick, cx)).map(|()| None).map_err(Into::into)
         }
-        Action::ShowInWindow(pick) => {
+        Action::ShowInWindow(pick, facet) => {
             app::show_main_window(cx)?;
-            let target = player::with(cx, |player, cx| player.locate(pick, cx));
+            let target = player::with(cx, |player, cx| match facet {
+                None => player.locate(pick, cx),
+                Some(facet) => player.locate_related(pick, facet, cx),
+            });
             if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
                 window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
             }
             Ok(None)
         }
         Action::Enqueue(pick, placement) => {
-            player::with(cx, |player, cx| player.enqueue(pick, placement, cx)).map(|()| None).map_err(Into::into)
+            player::with(cx, |player, cx| player.enqueue(pick, placement, cx))?;
+            // The queue may be hidden, or what was added far down in it.
+            if origin.in_main_window() {
+                let name = player::with(cx, |player, cx| player.describe(pick, cx));
+                with_main_window(cx, |main, cx| main.show_feedback(queued(placement, name), cx));
+            }
+            Ok(None)
         }
         Action::Remove(pick) => {
             player::with(cx, |player, cx| player.remove(pick, cx)).map(|()| None).map_err(Into::into)
         }
-        Action::Command(command) => match PlayerCommand::new(command) {
-            Ok(command) => player::with(cx, |player, cx| player.run(command, cx)).map(|()| None).map_err(Into::into),
-            Err(command) => match route(&command) {
-                Route::Window => app::run_in_main_window(command, cx),
-                Route::App | Route::Player => run_app_command(command, origin, cx),
-            },
-        },
+        Action::Command(command) => {
+            // A click shows its own effect where it was made (the volume slider moves);
+            // a key, the command line or a menu gets a toast for what the window does not
+            // plainly show.
+            if let Some(topic) = Topic::of(&command).filter(|_| origin != Origin::Window) {
+                with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
+            }
+            match PlayerCommand::new(command) {
+                Ok(command) => {
+                    player::with(cx, |player, cx| player.run(command, cx)).map(|()| None).map_err(Into::into)
+                }
+                Err(command) => match route(&command) {
+                    Route::Window => app::run_in_main_window(command, cx),
+                    Route::App | Route::Player => run_app_command(command, origin, cx),
+                },
+            }
+        }
+    }
+}
+
+/// Runs `f` on the main window, if it is open.
+fn with_main_window(cx: &mut App, f: impl FnOnce(&mut MainWindow, &mut gpui::Context<MainWindow>)) {
+    if let Some(main) = app::main_window(cx) {
+        main.update(cx, |main, _, cx| f(main, cx)).ok();
     }
 }
 
@@ -273,7 +303,9 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
     match command {
         Command::ShowWindow => app::show_main_window(cx).map(|()| None),
         // Without a popup to name a result, the window comes forward as it is.
-        Command::ShowInWindow => app::show_main_window(cx).map(|()| None),
+        Command::ShowInWindow(_) => app::show_main_window(cx).map(|()| None),
+        // The popup picks its rows itself; anywhere else there are none.
+        Command::PickResult { .. } => Err(DispatchError::NotHere("picking a result works in the search popup")),
         Command::ReloadConfig => app::reload_config(cx),
         Command::Quit => {
             app::quit(cx);
@@ -342,7 +374,7 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
         Err(error) => {
             log::info(&error);
             if origin.in_main_window() {
-                app::notify_main_window(error.to_string(), cx);
+                with_main_window(cx, |main, cx| main.notify_error(error.to_string(), cx));
             }
         }
         Ok(Some(message)) if origin.in_main_window() => app::notify_main_window(message, cx),

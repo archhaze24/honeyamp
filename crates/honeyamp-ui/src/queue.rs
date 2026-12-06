@@ -17,7 +17,7 @@ use gpui::{
 use crate::{
     icon::{Icon, icon},
     images::ImageStore,
-    marquee::marquee,
+    marquee::marquee_when,
     motion::{Clock, Spring, Time},
     scrollbar,
     sized::sized,
@@ -722,11 +722,7 @@ impl QueueView {
             // when it does not fit.
             let title_moves = current || cursor.is_some_and(|(album, _)| album == block);
             let title = div().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD);
-            let title = if title_moves {
-                title.child(marquee(("queue-title", block), album.title.clone()))
-            } else {
-                title.truncate().child(album.title.clone())
-            };
+            let title = title.child(marquee_when(("queue-title", block), album.title.clone(), title_moves));
             let chevron = foldable.then(|| {
                 let shape = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
                 icon(shape, 14.0, palette.text_3)

@@ -214,6 +214,20 @@ pub trait Player: 'static {
         None
     }
 
+    /// Where what a search result belongs to is in the views (`show-in-window` with a
+    /// facet): its album with its track, or the group of its artist, year or first
+    /// genre. An artist's, a year's or a genre's result has only itself. `None` when the
+    /// result has no such thing, or no view shows it.
+    fn locate_related(&mut self, _pick: Pick, _facet: Facet, _cx: &mut App) -> Option<LinkTarget> {
+        None
+    }
+
+    /// The name of what was picked, for a toast: `Album — Artist`, `Track — Artist`.
+    /// `None` when there is none to give.
+    fn describe(&mut self, _pick: Pick, _cx: &mut App) -> Option<String> {
+        None
+    }
+
     /// Where a link in the line under an album's title leads
     /// ([`honeyamp_ui::album_grid::MetaPart::link`]), or `None` if nowhere any more.
     fn follow_link(&mut self, _link: u64, _cx: &mut App) -> Option<LinkTarget> {
