@@ -12,6 +12,9 @@
 //!   it up to date with [`rescan`](LibraryStore::rescan), which reads only new and changed
 //!   files and reports what changed ([`Changes`]) and what could not be used
 //!   ([`Problem`]).
+//! - [`notes`]: warnings about an album's tags ([`TagNote`]), worked out while the model
+//!   is built: missing MusicBrainz IDs, loudness tags, year or cover, numbering that does
+//!   not add up, an artist matched by name.
 //! - [`watch`](mod@watch): optional file system watching that says which folders to
 //!   rescan.
 //! - [`lyrics`]: the synced lyrics of all tracks, loaded apart from the model; [`lrc`] is
@@ -62,6 +65,7 @@ pub mod lrc;
 pub mod lyrics;
 pub mod model;
 pub mod names;
+pub mod notes;
 pub mod problem;
 mod scan;
 mod snapshot;
@@ -79,6 +83,7 @@ pub use model::{
     FileStamp, GenreId, Library, LibraryGeneration, Loudness, PartialDate, Rgb, Sidecar, Track, TrackId,
     UnreadableFile,
 };
+pub use notes::{AlbumNotes, TagNote, TrackPosition};
 pub use problem::{Problem, ProblemKind};
 pub use scan::{ScanOptions, ScanProgress, ScanStats};
 pub use store::{LibraryStore, OpenReport, OpenSource, ScanOutcome};

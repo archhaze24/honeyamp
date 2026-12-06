@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AlbumKey, ArtistKey, Mbid, TrackKey};
+use crate::notes::{AlbumNotes, TagNote};
 
 macro_rules! index_type {
     ($(#[$meta:meta])* $name:ident) => {
@@ -538,6 +539,10 @@ pub struct Library {
     pub tracks: Vec<Track>,
     /// Audio files that could not be read.
     pub unreadable: Vec<UnreadableFile>,
+    /// Warnings about the tags of albums: one entry per album that has any, ordered by
+    /// album. Read them through [`Library::album_notes`] and
+    /// [`Library::albums_with_notes`].
+    pub tag_notes: Vec<AlbumNotes>,
     #[serde(skip, default = "LibraryGeneration::next")]
     generation: LibraryGeneration,
     #[serde(skip)]
@@ -546,7 +551,7 @@ pub struct Library {
 
 impl Default for Library {
     fn default() -> Library {
-        Library::from_parts(Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+        Library::from_parts(Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
     }
 }
 
@@ -561,6 +566,7 @@ impl Clone for Library {
             albums: self.albums.clone(),
             tracks: self.tracks.clone(),
             unreadable: self.unreadable.clone(),
+            tag_notes: self.tag_notes.clone(),
             generation: self.generation,
             key_index: OnceLock::new(),
         }
@@ -576,6 +582,7 @@ impl fmt::Debug for Library {
             .field("albums", &self.albums)
             .field("tracks", &self.tracks)
             .field("unreadable", &self.unreadable)
+            .field("tag_notes", &self.tag_notes)
             .finish_non_exhaustive()
     }
 }
@@ -588,6 +595,7 @@ impl PartialEq for Library {
             && self.albums == other.albums
             && self.tracks == other.tracks
             && self.unreadable == other.unreadable
+            && self.tag_notes == other.tag_notes
     }
 }
 
@@ -627,6 +635,7 @@ impl Library {
         albums: Vec<Album>,
         tracks: Vec<Track>,
         unreadable: Vec<UnreadableFile>,
+        tag_notes: Vec<AlbumNotes>,
     ) -> Library {
         Library {
             roots,
@@ -635,6 +644,7 @@ impl Library {
             albums,
             tracks,
             unreadable,
+            tag_notes,
             generation: LibraryGeneration::next(),
             key_index: OnceLock::new(),
         }
@@ -643,6 +653,21 @@ impl Library {
     /// The generation of this library value.
     pub fn generation(&self) -> LibraryGeneration {
         self.generation
+    }
+
+    /// The tag notes of an album; empty when its tags look fine or the ID does not
+    /// belong to this library.
+    pub fn album_notes(&self, id: AlbumId) -> &[TagNote] {
+        match self.tag_notes.binary_search_by_key(&id, |entry| entry.album) {
+            Ok(position) => &self.tag_notes[position].notes,
+            Err(_) => &[],
+        }
+    }
+
+    /// Every album that has tag notes, in album order, with its notes: the list behind a
+    /// "tag warnings" view.
+    pub fn albums_with_notes(&self) -> impl Iterator<Item = (AlbumId, &[TagNote])> {
+        self.tag_notes.iter().map(|entry| (entry.album, entry.notes.as_slice()))
     }
 
     /// Whether the library has no tracks.

@@ -36,7 +36,7 @@ const SNAPSHOT_FILE: &str = "library.snapshot";
 
 /// Layout of the library snapshot: raised with every change to the model's types. A test
 /// pins the encoding so that such a change cannot go unnoticed.
-const SNAPSHOT_LAYOUT: u32 = 2;
+const SNAPSHOT_LAYOUT: u32 = 3;
 
 /// The library snapshot's format. Its version combines the layout with the versions of
 /// the rules that build the model and of the tag reader (each below 256), so that a
@@ -666,12 +666,13 @@ mod tests {
         let library = assemble(vec![PathBuf::from("/music")], vec![full, with_lyrics, broken], &covers, &colours);
         assert_eq!((library.albums.len(), library.tracks.len(), library.unreadable.len()), (2, 2, 1));
         assert!(library.albums.iter().any(|album| album.cover.as_ref().is_some_and(|cover| cover.colour.is_some())));
+        assert!(!library.tag_notes.is_empty(), "the loose track has tag notes");
 
         let bytes = postcard::to_stdvec(&library).expect("encode");
         assert_eq!(postcard::from_bytes::<Library>(&bytes).expect("decode"), library);
         assert_eq!(
             (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
-            (2, 5_000_888_807_534_848_572),
+            (3, 9_146_758_479_165_015_463),
             "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
         );
     }

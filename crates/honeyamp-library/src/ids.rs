@@ -206,11 +206,12 @@ macro_rules! key_type {
 key_type! {
     /// Stable key of an artist: the MusicBrainz artist ID, or a hash of the folded name.
     ///
-    /// A credit without an ID takes the ID only when a file of the same folder pairs that
-    /// name with exactly one ID; otherwise it is keyed by its name. The key of a credit
-    /// therefore depends on its own folder and never on the rest of the library. The
-    /// limit: an artist credited with an ID in one folder and by name only in another is
-    /// two artists, one under each key.
+    /// A credit without an ID takes the ID when a file of the same folder pairs that name
+    /// with exactly one ID, or else when exactly one ID carries the name anywhere in the
+    /// library; otherwise it is keyed by its name. The limit: the key of such a credit
+    /// depends on the rest of the library. It turns into the ID when an album of the
+    /// artist with IDs is added, and back into the name hash when that album goes or a
+    /// second artist with an ID and the same name turns up.
     ArtistKey
 }
 

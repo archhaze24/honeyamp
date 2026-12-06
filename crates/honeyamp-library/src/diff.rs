@@ -154,12 +154,15 @@ pub(crate) fn diff(old: &Library, new: &Library) -> Changes {
         match old_albums.remove(&(root_of(new, album.root), album.dir.as_str(), album.key)) {
             None => changes.albums_added.push(AlbumId(position)),
             Some(old_position) => {
+                // The notes count too: an album elsewhere can make an artist name
+                // ambiguous without changing anything in this folder.
                 let same = !touched_new.contains(&position)
                     && !touched_old.contains(&old_position)
                     && old
                         .albums
                         .get(old_position as usize)
-                        .is_some_and(|old_album| same_album(old, old_album, new, album));
+                        .is_some_and(|old_album| same_album(old, old_album, new, album))
+                    && old.album_notes(AlbumId(old_position)) == new.album_notes(AlbumId(position));
                 if !same {
                     changes.albums_changed.push((AlbumId(old_position), AlbumId(position)));
                 }

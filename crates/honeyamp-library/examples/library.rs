@@ -10,7 +10,7 @@
 //! - `scan <folder>...`: forget the cache and scan the folders from scratch, with timings.
 //! - `open`: load the library from the cache, as a player does at startup, then bring it
 //!   up to date and load the lyrics; with timings.
-//! - `stats`: what the cached library holds.
+//! - `stats`: what the cached library holds, with a count of tag notes by kind.
 //! - `problems`: every file and folder the library could not use.
 //! - `covers`: make the thumbnails of all covers and store their colours.
 //!
@@ -276,6 +276,19 @@ fn stats(cache_dir: PathBuf) -> Result<(), String> {
         albums.iter().filter(|album| album.kind == AlbumKind::NonAlbumTracks).count()
     );
     println!("albums without a year: {}", albums.iter().filter(|album| album.year.is_none()).count());
+    // Tag notes by kind: the name of the variant, without its fields.
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, notes) in library.albums_with_notes() {
+        for note in notes {
+            let debug = format!("{note:?}");
+            let kind = debug.split([' ', '{', '(']).next().unwrap_or_default().to_string();
+            *by_kind.entry(kind).or_default() += 1;
+        }
+    }
+    println!("albums with tag notes: {}", library.albums_with_notes().count());
+    for (kind, count) in &by_kind {
+        println!("  {kind}: {count}");
+    }
     let artist_mbids = library.artists.iter().filter(|artist| artist.mbid.is_some()).count();
     let spellings = library.artists.iter().filter(|artist| !artist.other_names.is_empty()).count();
     println!(

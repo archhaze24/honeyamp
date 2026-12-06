@@ -693,6 +693,58 @@ fn a_rescan_of_some_folders_leaves_the_rest_alone() {
 }
 
 #[test]
+fn an_album_without_ids_joins_its_artist_through_partial_rescans() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let (water, live) = ("The Tin Foxes/1997 - Quiet Water", "The Tin Foxes/2003 - Live");
+    fixture.opus_album(water, "Quiet Water", RELEASE_1, 1);
+    let mut store = fixture.store();
+    rescan(&mut store);
+
+    // An album that is not on MusicBrainz: no IDs at all, the name in other letter case.
+    let untagged = [
+        ("TITLE", "Live Track"),
+        ("ARTIST", "the tin foxes"),
+        ("ALBUM", "Live"),
+        ("ALBUMARTIST", "the tin foxes"),
+        ("TRACKNUMBER", "1"),
+    ]
+    .map(|(key, value)| (key.to_string(), value.to_string()));
+    fixture.opus(&format!("{live}/1-01. Live Track.opus"), &untagged);
+    let added = store.rescan_dirs(&[fixture.root.join(live)], &options(), &|_| {});
+    let library = &added.library;
+    assert_eq!(library.artists.len(), 1, "one artist, not two");
+    assert_eq!(library.artists[0].mbid, Some(id(ARTIST_A)));
+    assert_eq!(library.artists[0].name, "The Tin Foxes");
+    let (live_id, live_album) = album(library, "Live");
+    assert_eq!(live_album.artists, library.album(album(library, "Quiet Water").0).expect("album").artists);
+    assert!(
+        library
+            .album_notes(live_id)
+            .contains(&honeyamp_library::TagNote::ArtistMergedByName { name: "the tin foxes".to_string() })
+    );
+    assert!(library.albums_with_notes().any(|(id, _)| id == live_id));
+    assert!(rescan(&mut store).stats.unchanged, "a full rescan agrees with the partial one");
+
+    // The notes come back with the cache.
+    drop(store);
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    assert_eq!(store.library().album_notes(album(store.library(), "Live").0), library.album_notes(live_id));
+
+    // The tagged album goes: the album without IDs is an artist of its own again, and
+    // its track is reported as changed.
+    fs::remove_dir_all(fixture.root.join(water)).expect("remove");
+    let gone = store.rescan_dirs(&[fixture.root.join(water)], &options(), &|_| {});
+    assert_eq!(gone.library.artists.len(), 1);
+    assert_eq!(gone.library.artists[0].mbid, None);
+    assert_eq!(gone.library.artists[0].name, "the tin foxes");
+    assert_eq!(gone.changes.tracks_changed.len(), 1);
+    assert_eq!(gone.changes.albums_removed.len(), 1);
+    assert!(rescan(&mut store).stats.unchanged);
+}
+
+#[test]
 fn a_partial_rescan_without_a_database_does_not_lose_the_rest() {
     require_tools!("opusenc");
     let fixture = Fixture::new();
