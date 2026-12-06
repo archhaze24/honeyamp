@@ -1335,7 +1335,7 @@ impl Core {
                 };
                 (vec![album], Some(start), position)
             }
-            Target::Artist(key) => (self.catalog.artist_albums(*key), None, Duration::ZERO),
+            Target::Artist(_) | Target::Year(_) | Target::Genre(_) => (self.albums_of(&target), None, Duration::ZERO),
         };
         let Some((&first, rest)) = albums.split_first() else {
             self.notice("nothing to play: it is not in the library".to_string());
@@ -1349,6 +1349,20 @@ impl Core {
         }
         self.carried = None;
         self.start_current(position, false);
+    }
+
+    /// The albums a target of several albums stands for, in the order they play; one
+    /// album for an album, a track or a lyric line.
+    fn albums_of(&self, target: &Target) -> Vec<AlbumId> {
+        match target {
+            Target::Album(key) => self.catalog.album(*key).into_iter().collect(),
+            Target::Track(key) | Target::LyricLine { track: key, .. } => {
+                self.track_in_album(*key).map(|(album, _)| album).into_iter().collect()
+            }
+            Target::Artist(key) => self.catalog.artist_albums(*key),
+            Target::Year(year) => self.catalog.year_albums(*year),
+            Target::Genre(genre) => self.catalog.genre_albums(genre),
+        }
     }
 
     /// The album of a track and the track's index in it.
@@ -1375,8 +1389,8 @@ impl Core {
                     None => false,
                 }
             }
-            Target::Artist(key) => {
-                let mut albums = self.catalog.artist_albums(key);
+            Target::Artist(_) | Target::Year(_) | Target::Genre(_) => {
+                let mut albums = self.albums_of(&target);
                 if placement == Placement::Next {
                     // Each goes right after the current track: the last first keeps the order.
                     albums.reverse();

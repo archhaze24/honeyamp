@@ -6,13 +6,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::decode::TrackDecoder;
 use crate::error::AnalysisError;
 
-/// Minimum and maximum sample value of each bucket, over all channels.
+/// Minimum and maximum sample value and the loudness of each bucket, over all channels.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Peaks {
     /// The lowest sample of each bucket.
     pub min: Vec<f32>,
     /// The highest sample of each bucket.
     pub max: Vec<f32>,
+    /// The root mean square of the samples of each bucket, linear, 0 to 1 (full scale):
+    /// how loud the bucket sounds on average, where the peaks only show its loudest
+    /// sample. `20 * log10(rms)` is its level in dBFS.
+    pub rms: Vec<f32>,
     /// Frames in the track.
     pub frames: u64,
     /// Sample rate of the track.
@@ -23,7 +27,30 @@ pub struct Peaks {
 /// any track longer than a few seconds, large enough that the first stage is tiny.
 const STAGE_FRAMES: usize = 256;
 
-/// Compute `buckets` min/max pairs that cover a whole track evenly.
+/// The extremes and the energy of a stretch of samples.
+#[derive(Clone, Copy, Debug)]
+struct Stage {
+    min: f32,
+    max: f32,
+    /// The sum of the squares of the samples, and how many there are.
+    squares: f64,
+    samples: u32,
+}
+
+impl Stage {
+    fn of(samples: &[f32]) -> Stage {
+        let (mut min, mut max, mut squares) = (f32::INFINITY, f32::NEG_INFINITY, 0.0_f32);
+        for &s in samples {
+            min = min.min(s);
+            max = max.max(s);
+            squares += s * s;
+        }
+        Stage { min, max, squares: f64::from(squares), samples: u32::try_from(samples.len()).unwrap_or(u32::MAX) }
+    }
+}
+
+/// Compute `buckets` min/max pairs, with the RMS of each bucket, that cover a whole track
+/// evenly.
 ///
 /// The file is decoded once, on the calling thread: run it on a worker. Set `cancel` from
 /// another thread to give up; the function then returns [`AnalysisError::Cancelled`] within one
@@ -37,7 +64,7 @@ const STAGE_FRAMES: usize = 256;
 ///
 /// let cancel = AtomicBool::new(false);
 /// let peaks = honeyamp_audio::waveform_peaks("track.opus".as_ref(), 2000, &cancel)?;
-/// assert_eq!(peaks.max.len(), 2000);
+/// assert_eq!((peaks.max.len(), peaks.rms.len()), (2000, 2000));
 /// # Ok::<(), honeyamp_audio::AnalysisError>(())
 /// ```
 pub fn waveform_peaks(path: &Path, buckets: usize, cancel: &AtomicBool) -> Result<Peaks, AnalysisError> {
@@ -46,22 +73,11 @@ pub fn waveform_peaks(path: &Path, buckets: usize, cancel: &AtomicBool) -> Resul
     let stage = STAGE_FRAMES * channels;
 
     // The track length is not trusted up front: the first stage reduces the audio to one
-    // min/max pair per 256 frames while decoding, the second stage folds those into the
-    // requested number of buckets once the real length is known.
-    let mut mins: Vec<f32> = Vec::new();
-    let mut maxs: Vec<f32> = Vec::new();
+    // min/max pair and sum of squares per 256 frames while decoding, the second stage folds
+    // those into the requested number of buckets once the real length is known.
+    let mut stages: Vec<Stage> = Vec::new();
     let mut carry: Vec<f32> = Vec::with_capacity(stage);
     let mut block = Vec::new();
-
-    let fold = |samples: &[f32], mins: &mut Vec<f32>, maxs: &mut Vec<f32>| {
-        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-        for &s in samples {
-            lo = lo.min(s);
-            hi = hi.max(s);
-        }
-        mins.push(lo);
-        maxs.push(hi);
-    };
 
     while decoder.next_block(&mut block)? {
         if cancel.load(Ordering::Relaxed) {
@@ -73,41 +89,48 @@ pub fn waveform_peaks(path: &Path, buckets: usize, cancel: &AtomicBool) -> Resul
             carry.extend_from_slice(&rest[..need]);
             rest = &rest[need..];
             if carry.len() == stage {
-                fold(&carry, &mut mins, &mut maxs);
+                stages.push(Stage::of(&carry));
                 carry.clear();
             }
         }
         let mut chunks = rest.chunks_exact(stage);
         for chunk in &mut chunks {
-            fold(chunk, &mut mins, &mut maxs);
+            stages.push(Stage::of(chunk));
         }
         carry.extend_from_slice(chunks.remainder());
     }
     if !carry.is_empty() {
-        fold(&carry, &mut mins, &mut maxs);
+        stages.push(Stage::of(&carry));
     }
 
-    let stages = mins.len();
+    let count = stages.len();
     let mut peaks = Peaks {
         min: Vec::with_capacity(buckets),
         max: Vec::with_capacity(buckets),
+        rms: Vec::with_capacity(buckets),
         frames: decoder.position(),
         sample_rate: decoder.info().sample_rate,
     };
     for b in 0..buckets {
         // A bucket narrower than a stage shares the stage it falls into.
-        let from = b * stages / buckets;
-        let to = ((b + 1) * stages / buckets).max(from + 1).min(stages);
-        let (lo, hi) = if from < to {
+        let from = b * count / buckets;
+        let to = ((b + 1) * count / buckets).max(from + 1).min(count);
+        let (lo, hi, rms) = if from < to {
+            let span = &stages[from..to];
+            let squares: f64 = span.iter().map(|stage| stage.squares).sum();
+            let samples: u64 = span.iter().map(|stage| u64::from(stage.samples)).sum();
+            let rms = if samples > 0 { (squares / samples as f64).sqrt() as f32 } else { 0.0 };
             (
-                mins[from..to].iter().copied().fold(f32::INFINITY, f32::min),
-                maxs[from..to].iter().copied().fold(f32::NEG_INFINITY, f32::max),
+                span.iter().map(|stage| stage.min).fold(f32::INFINITY, f32::min),
+                span.iter().map(|stage| stage.max).fold(f32::NEG_INFINITY, f32::max),
+                rms,
             )
         } else {
-            (0.0, 0.0)
+            (0.0, 0.0, 0.0)
         };
         peaks.min.push(lo);
         peaks.max.push(hi);
+        peaks.rms.push(rms);
     }
     Ok(peaks)
 }

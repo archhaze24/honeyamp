@@ -97,16 +97,25 @@ impl Motion {
     pub const COVER: Motion = Motion { seconds: 0.24, easing: Easing::OutCubic, moves: false };
     /// The window colours following a new cover.
     pub const TINT: Motion = Motion { seconds: 0.8, easing: Easing::InOutCubic, moves: false };
-    /// The colours of an open group's panel following the album the cursor is on.
-    pub const PANEL_TINT: Motion = Motion { seconds: 0.3, easing: Easing::InOutCubic, moves: false };
+    /// Colours following a selection: an open group's panel following the album the
+    /// cursor is on, the search popup's glow following the selected result. They wait
+    /// [`FOLLOW_DELAY`] after each change before they set off.
+    pub const PANEL_TINT: Motion = Motion { seconds: 0.55, easing: Easing::InOutCubic, moves: false };
     /// What shows one track giving way to the next: covers, titles and lyrics
     /// cross-fading.
     pub const TRACK_CHANGE: Motion = Motion { seconds: 0.3, easing: Easing::InOutCubic, moves: false };
     /// A lyric line taking or losing the emphasis, and the list following it.
     pub const LYRIC: Motion = Motion { seconds: 0.5, easing: Easing::OutCubic, moves: true };
+    /// A quiet message taking its place, such as `No lyrics`: a soft, slow fade.
+    pub const NOTE: Motion = Motion { seconds: 0.45, easing: Easing::InOutCubic, moves: false };
     /// A small floating piece (the command line) popping in.
     pub const POP: Motion = Motion { seconds: 0.26, easing: Easing::OutBack, moves: true };
 }
+
+/// Seconds colours that follow a selection ([`Motion::PANEL_TINT`]) wait after it
+/// changed: a cursor running over many covers leaves the colours where they are
+/// until it stops.
+pub const FOLLOW_DELAY: f32 = 0.15;
 
 /// The animation clock, stored as a GPUI global by [`crate::init`].
 pub struct Clock {

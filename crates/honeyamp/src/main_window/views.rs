@@ -16,7 +16,7 @@ use honeyamp_ui::controls::Tabs;
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
-use honeyamp_ui::motion::{Clock, Motion, Tween};
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::now_playing::{NowPlaying, PanelTrack};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
@@ -160,6 +160,63 @@ pub(crate) enum CenterEvent {
     SuggestionPicked(usize),
 }
 
+/// How long a clicked letter stays marked while the grid has not yet scrolled to it
+/// (a jump the wheel interrupted, say), in seconds of the animation clock.
+const PICK_HOLD: f32 = 1.5;
+
+/// Which entry of the letter index is marked: the letter of the first tile of the
+/// row at the top of the grid, or, right after a click, the letter clicked. That
+/// letter's first tile may sit in the middle of the row at the top, after tiles of
+/// the letter before, and the index would otherwise mark that one. The click's letter
+/// stays until the row at the top no longer holds its first tile.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct LetterMark {
+    /// The places of the tiles of the row at the top.
+    top: std::ops::Range<usize>,
+    picked: Option<Picked>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Picked {
+    entry: usize,
+    /// When it was clicked.
+    at: Time,
+    /// Whether the row at the top has held the entry's first tile yet.
+    arrived: bool,
+}
+
+impl LetterMark {
+    /// The marked entry, given the place of each entry's first tile.
+    fn current(&self, starts: &[usize]) -> Option<usize> {
+        if let Some(picked) = self.picked.filter(|picked| picked.entry < starts.len()) {
+            return Some(picked.entry);
+        }
+        starts.iter().rposition(|start| *start <= self.top.start)
+    }
+
+    /// An entry was clicked.
+    fn pick(&mut self, entry: usize, now: Time) {
+        self.picked = Some(Picked { entry, at: now, arrived: false });
+    }
+
+    /// The row at the top changed to the tiles at `top`.
+    fn follow(&mut self, top: std::ops::Range<usize>, starts: &[usize], now: Time) {
+        if let Some(picked) = &mut self.picked {
+            match starts.get(picked.entry) {
+                Some(start) if top.contains(start) => picked.arrived = true,
+                Some(_) if !picked.arrived && now.since(picked.at) < PICK_HOLD => {}
+                _ => self.picked = None,
+            }
+        }
+        self.top = top;
+    }
+
+    /// Forgets the click, as when the entries change.
+    fn forget(&mut self) {
+        self.picked = None;
+    }
+}
+
 /// The album grid with the letter index beside it, a message while there is no
 /// library, the command line floating at the bottom with its suggestions, and notices
 /// above it.
@@ -171,16 +228,21 @@ pub(crate) struct CenterView {
     suggestions: Vec<Suggestion>,
     suggestion: Option<usize>,
     notice: Option<SharedString>,
+    /// The notice fading in or out.
+    notice_shown: Tween,
     /// Clears the notice; replaced by every new notice.
     notice_timer: Option<Task<()>>,
+    /// Whether the letter index shows, and its fade.
+    index_visible: bool,
+    index_shown: Tween,
     /// Where the config file is, for the message of an empty library.
     config_path: SharedString,
     /// How many library folders the config lists.
     folders: usize,
     /// The letter index: each entry with the place of its first tile.
     letters: Vec<(SharedString, usize)>,
-    /// The place of the first tile on screen.
-    first_visible: usize,
+    /// Which of its entries is marked.
+    mark: LetterMark,
 }
 
 impl EventEmitter<CenterEvent> for CenterView {}
@@ -201,11 +263,14 @@ impl CenterView {
             suggestions: Vec::new(),
             suggestion: None,
             notice: None,
+            notice_shown: Tween::fixed(0.0),
             notice_timer: None,
+            index_visible: false,
+            index_shown: Tween::fixed(0.0),
             config_path,
             folders: 0,
             letters: Vec::new(),
-            first_visible: 0,
+            mark: LetterMark::default(),
         }
     }
 
@@ -222,17 +287,24 @@ impl CenterView {
     pub(crate) fn set_letters(&mut self, letters: Vec<(SharedString, usize)>, cx: &mut Context<Self>) {
         if self.letters != letters {
             self.letters = letters;
+            self.mark.forget();
             cx.notify();
         }
     }
 
-    /// Follows the first tile on screen, which marks the current letter.
-    pub(crate) fn set_first_visible(&mut self, first: usize, cx: &mut Context<Self>) {
-        let letter = |first| self.letters.iter().rposition(|(_, start)| *start <= first);
-        if letter(first) != letter(self.first_visible) {
+    fn starts(&self) -> Vec<usize> {
+        self.letters.iter().map(|(_, start)| *start).collect()
+    }
+
+    /// Follows the row at the top of the grid (the places of its tiles), which marks
+    /// the current letter.
+    pub(crate) fn set_top_row(&mut self, top: std::ops::Range<usize>, cx: &mut Context<Self>) {
+        let starts = self.starts();
+        let before = self.mark.current(&starts);
+        self.mark.follow(top, &starts, Clock::global(cx).now());
+        if self.mark.current(&starts) != before {
             cx.notify();
         }
-        self.first_visible = first;
     }
 
     /// Shows or hides the command line; it pops up and fades away.
@@ -264,12 +336,18 @@ impl CenterView {
     }
 
     /// Shows a message for a few seconds.
+    /// It fades in, and out at the end; a new message takes the place of the one shown.
     pub(crate) fn show_notice(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
         self.notice = Some(text);
+        self.notice_shown = clock.tween_at(now, self.notice_shown.value(now), 1.0, Motion::FADE);
         self.notice_timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(NOTICE_TIME).await;
             this.update(cx, |this, cx| {
-                this.notice = None;
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                this.notice_shown = clock.tween_at(now, this.notice_shown.value(now), 0.0, Motion::FADE);
                 cx.notify();
             })
             .ok();
@@ -322,7 +400,17 @@ impl Render for CenterView {
             Hint::Info(text) => Self::chip(text, palette.text_2, &palette),
             Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
         });
-        let notice = self.notice.clone().map(|text| Self::chip(text, palette.text_2, &palette));
+        let notice_shown = self.notice_shown.value(frame.now);
+        if !self.notice_shown.done(frame.now) {
+            window.request_animation_frame();
+        } else if notice_shown == 0.0 {
+            self.notice = None;
+        }
+        let notice = self
+            .notice
+            .clone()
+            .filter(|_| notice_shown > 0.0)
+            .map(|text| Self::chip(text, palette.text_2, &palette).opacity(notice_shown));
         let entity = cx.entity();
         let suggestions = (command_shown > 0.0 && !self.suggestions.is_empty()).then(|| {
             Suggestions::new(self.suggestions.clone(), self.suggestion)
@@ -330,17 +418,33 @@ impl Render for CenterView {
                 .on_pick(move |index, _, cx| entity.update(cx, |_, cx| cx.emit(CenterEvent::SuggestionPicked(index))))
         });
 
-        let letter = self.letters.iter().rposition(|(_, start)| *start <= self.first_visible);
-        let starts: Vec<usize> = self.letters.iter().map(|(_, start)| *start).collect();
+        let starts = self.starts();
+        let letter = self.mark.current(&starts);
         let entity = cx.entity();
-        let index = (self.letters.len() > 1 && !empty).then(|| {
-            div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).child(
+        // The index fades in when it appears (its entries are gone when it goes).
+        let index_visible = self.letters.len() > 1 && !empty;
+        if index_visible != self.index_visible {
+            self.index_visible = index_visible;
+            let clock = Clock::global(cx);
+            self.index_shown =
+                if index_visible { clock.tween_at(frame.now, 0.0, 1.0, Motion::FADE) } else { Tween::fixed(0.0) };
+        }
+        let index_shown = self.index_shown.value(frame.now);
+        if !self.index_shown.done(frame.now) {
+            window.request_animation_frame();
+        }
+        let index = index_visible.then(|| {
+            div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
                 LetterIndex::new(self.letters.iter().map(|(letter, _)| letter.clone()))
                     .current(letter)
                     .height(f32::from(window.viewport_size().height) - 200.0)
                     .on_select(move |entry, _, cx| {
                         if let Some(start) = starts.get(entry).copied() {
-                            entity.update(cx, |_, cx| cx.emit(CenterEvent::LetterPicked(start)));
+                            entity.update(cx, |this, cx| {
+                                this.mark.pick(entry, Clock::global(cx).now());
+                                cx.emit(CenterEvent::LetterPicked(start));
+                                cx.notify();
+                            });
                         }
                     }),
             )
@@ -584,5 +688,59 @@ impl Render for NowPlayingView {
                 .link_cursor(focused.then_some(self.link_cursor))
                 .on_link(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(NowPlayingEvent::Link(link)))),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Entries `#`, A, B, I, K, L whose first tiles are at these places, in rows of 9.
+    /// Letters without albums (C to H, J) have no entry at all.
+    const STARTS: [usize; 6] = [0, 3, 12, 20, 22, 31];
+    const K: usize = 4;
+
+    #[test]
+    fn the_letter_of_the_first_tile_of_the_top_row_is_marked() {
+        let mut mark = LetterMark::default();
+        assert_eq!(mark.current(&STARTS), Some(0));
+        mark.follow(9..18, &STARTS, Time(1.0));
+        assert_eq!(mark.current(&STARTS), Some(1), "A: tile 9 comes after A's first tile at 3");
+        mark.follow(18..27, &STARTS, Time(2.0));
+        assert_eq!(mark.current(&STARTS), Some(2), "B: the row starts with B, then I and K");
+        mark.follow(27..36, &STARTS, Time(3.0));
+        assert_eq!(mark.current(&STARTS), Some(K));
+    }
+
+    #[test]
+    fn a_clicked_letter_stays_marked_while_its_first_tile_is_in_the_top_row() {
+        let mut mark = LetterMark::default();
+        mark.pick(K, Time(1.0));
+        assert_eq!(mark.current(&STARTS), Some(K), "at once, while the grid scrolls there");
+        // On the way there.
+        mark.follow(9..18, &STARTS, Time(1.1));
+        assert_eq!(mark.current(&STARTS), Some(K));
+        // K's first tile (22) is in the middle of the row at the top, after B and I.
+        mark.follow(18..27, &STARTS, Time(1.3));
+        assert_eq!(mark.current(&STARTS), Some(K), "not I, nor B");
+        // Scrolled on by the user: the row at the top decides again.
+        mark.follow(27..36, &STARTS, Time(5.0));
+        assert_eq!(mark.current(&STARTS), Some(K));
+        mark.follow(18..27, &STARTS, Time(6.0));
+        assert_eq!(mark.current(&STARTS), Some(2));
+    }
+
+    #[test]
+    fn a_click_the_grid_never_reached_is_forgotten() {
+        let mut mark = LetterMark::default();
+        mark.pick(K, Time(1.0));
+        mark.follow(9..18, &STARTS, Time(1.0).after(PICK_HOLD + 0.1));
+        assert_eq!(mark.current(&STARTS), Some(1));
+        mark.pick(5, Time(10.0));
+        mark.forget();
+        assert_eq!(mark.current(&STARTS), Some(1));
+        // An entry that is gone is not marked.
+        mark.pick(40, Time(11.0));
+        assert_eq!(mark.current(&STARTS), Some(1));
     }
 }

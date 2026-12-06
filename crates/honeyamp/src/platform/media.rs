@@ -2,7 +2,7 @@
 //! keys and the Now Playing widget of macOS, MPRIS on Linux, and the menu bar panel.
 //!
 //! The backend reports the player's state here ([`player_state`], [`position`],
-//! [`artwork`]). The [`Media`] global keeps the latest of it, sends what changed to
+//! [`artwork`], [`waveform`]). The [`Media`] global keeps the latest of it, sends what changed to
 //! the system's media controls, and notifies its observers (the panel) when something
 //! they show changes; the position, which moves all the time, reaches the controls
 //! only when it jumps. What the user asks of the controls is posted to the app's
@@ -56,6 +56,10 @@ struct State {
     /// The cover of an album, as an image for the panel; the image file for the
     /// system's controls is in the snapshot.
     cover: Option<(AlbumKey, Arc<RenderImage>)>,
+    /// The waveform of a queue entry, as the bars of a seek bar from 0 to 1.
+    waveform: Option<(EntryId, Arc<[f32]>)>,
+    /// Whether seek bars show the waveform (`toggle-waveform`).
+    waveform_shown: bool,
 }
 
 impl State {
@@ -102,6 +106,10 @@ pub(crate) struct NowShowing {
     pub cover: Option<Arc<RenderImage>>,
     /// The colours of the cover, once known.
     pub colors: Option<CoverColors>,
+    /// The waveform of the current track, once known: bar heights from 0 to 1.
+    pub peaks: Option<Arc<[f32]>>,
+    /// Whether the seek bar shows the waveform, or a plain row of dots.
+    pub waveform_shown: bool,
 }
 
 /// Starts following the player and takes the system's media controls; their commands
@@ -168,8 +176,14 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
         let seeked = same_track
             && held.snapshot.status == status
             && held.position_now().abs_diff(state.position) > SEEK_TOLERANCE;
-        let changed =
-            !same_track || held.snapshot.status != status || held.next != next || held.colors != colors || seeked;
+        let waveform_shown = state.ui.waveform;
+        let changed = !same_track
+            || held.snapshot.status != status
+            || held.next != next
+            || held.colors != colors
+            || held.waveform_shown != waveform_shown
+            || seeked;
+        held.waveform_shown = waveform_shown;
         if held.album != album {
             // Another album: its cover comes with `artwork`.
             held.snapshot.artwork = None;
@@ -231,6 +245,8 @@ pub(crate) fn artwork(album: AlbumKey, image: Option<Arc<RenderImage>>, file: Op
 pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     let held = cx.try_global::<Media>()?.state.borrow();
     let cover = held.cover.as_ref().filter(|(album, _)| Some(*album) == held.album).map(|(_, image)| image.clone());
+    let current = held.snapshot.track.as_ref().map(|track| track.id);
+    let peaks = held.waveform.as_ref().filter(|(entry, _)| Some(entry.0) == current).map(|(_, peaks)| peaks.clone());
     Some(NowShowing {
         status: held.snapshot.status,
         track: held.snapshot.track.clone(),
@@ -238,7 +254,29 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
         next: held.next.clone(),
         cover,
         colors: held.colors,
+        peaks,
+        waveform_shown: held.waveform_shown,
     })
+}
+
+/// The waveform of the track of queue entry `entry` is known: `peaks`, the heights of
+/// the bars of a seek bar from 0 to 1, the same as the main window's seek bar shows. The
+/// panel shows it while that entry plays. Call it with every waveform the player
+/// publishes.
+pub(crate) fn waveform(entry: EntryId, peaks: Arc<[f32]>, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let current = {
+        let mut held = media.state.borrow_mut();
+        if held.waveform.as_ref().is_some_and(|(known, shown)| *known == entry && **shown == *peaks) {
+            return;
+        }
+        held.waveform = Some((entry, peaks));
+        held.snapshot.track.as_ref().is_some_and(|track| track.id == entry.0)
+    };
+    if current {
+        // Asking for the global mutably is what notifies its observers (the panel).
+        cx.global_mut::<Media>();
+    }
 }
 
 /// Sends the current state to the system's controls and tells the observers of

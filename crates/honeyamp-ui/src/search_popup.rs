@@ -10,12 +10,12 @@
 //! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
 //! popup out inside it.
 
-use std::{ops::Range, sync::Arc};
+use std::{ops::Range, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ObjectFit,
-    Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions, div, img, linear_color_stop,
-    linear_gradient, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, KeyBinding,
+    ObjectFit, Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window, actions, div, img,
+    linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -23,10 +23,11 @@ use crate::{
     highlight::highlighted,
     icon::{Icon, icon},
     images::ImageStore,
+    motion::Clock,
     sized::sized,
     text_input::{TextInput, TextInputEvent},
     theme::{self, Frame, Theme, radius, tabular, text},
-    tint::{CoverColors, PanelColors, placeholder},
+    tint::{CoverColors, CoverGlide, PanelColors, placeholder},
 };
 
 actions!(
@@ -216,6 +217,34 @@ impl ListLayout {
     }
 }
 
+/// Bars of the small equalizer in the footer.
+pub const EQUALIZER_BARS: usize = 3;
+/// The heights of the equalizer's bars at rest, as shares of its height: the shape of
+/// the bars icon.
+const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.41, 0.69, 0.52];
+/// How often the equalizer follows the music, and how often it looks whether music
+/// plays again while it stands still.
+const EQUALIZER_TICK: Duration = Duration::from_millis(33);
+const EQUALIZER_IDLE: Duration = Duration::from_millis(250);
+
+type LevelFn = Rc<dyn Fn(&mut App) -> Option<[f32; EQUALIZER_BARS]>>;
+
+/// What the small equalizer in the popup's footer follows: the loudness of the bass,
+/// the middle and the treble from 0 to 1 while music plays, `None` while it does not.
+/// Installed by the application with [`set_level_source`]; without one the bars stand
+/// still. It is asked only while a popup is open.
+struct LevelSource(LevelFn);
+
+impl Global for LevelSource {}
+
+/// Gives the popups the music's levels for the equalizer in their footer (see
+/// [`EQUALIZER_BARS`]): `source` returns them while music plays and `None` while it
+/// does not. An open popup asks about thirty times a second while music plays and four
+/// times a second while it does not; a closed one never asks.
+pub fn set_level_source(cx: &mut App, source: impl Fn(&mut App) -> Option<[f32; EQUALIZER_BARS]> + 'static) {
+    cx.set_global(LevelSource(Rc::new(source)));
+}
+
 /// The search popup view.
 pub struct SearchPopup {
     input: Entity<TextInput>,
@@ -225,6 +254,11 @@ pub struct SearchPopup {
     summary: SharedString,
     scroll: f32,
     viewport: f32,
+    /// The colours glowing behind the field, following the selected result.
+    glow: Option<CoverGlide>,
+    /// The heights of the equalizer's bars, as shares of its height.
+    equalizer: [f32; EQUALIZER_BARS],
+    _equalizer_task: Task<()>,
 }
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
@@ -247,6 +281,12 @@ impl SearchPopup {
             TextInputEvent::CompletionAccepted => {}
         })
         .detach();
+        // The task ends with the popup: a closed popup asks for nothing.
+        let equalizer_task = cx.spawn(async move |this, cx| {
+            while let Ok(wait) = this.update(cx, |this, cx| this.follow_music(cx)) {
+                cx.background_executor().timer(wait).await;
+            }
+        });
         Self {
             input,
             sections: Vec::new(),
@@ -255,7 +295,41 @@ impl SearchPopup {
             summary: SharedString::default(),
             scroll: 0.0,
             viewport: 0.0,
+            glow: None,
+            equalizer: EQUALIZER_REST,
+            _equalizer_task: equalizer_task,
         }
+    }
+
+    /// Moves the equalizer's bars one step towards the music's levels, or back to the
+    /// bars icon when nothing plays, and says when to look again. Redraws only when a
+    /// bar moved visibly.
+    fn follow_music(&mut self, cx: &mut Context<Self>) -> Duration {
+        let source = cx.try_global::<LevelSource>().map(|source| source.0.clone());
+        let levels = source.and_then(|source| source(cx));
+        let reduce = Clock::global(cx).reduce_motion();
+        let targets = match levels {
+            Some(levels) if !reduce => levels.map(|level| {
+                let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
+                // Lifted a little: the mean of a band is rarely near full.
+                0.2 + 0.8 * level.powf(0.6)
+            }),
+            _ => EQUALIZER_REST,
+        };
+        let mut moved = false;
+        let mut resting = true;
+        for (bar, target) in self.equalizer.iter_mut().zip(targets) {
+            // Bars rise quickly and settle slowly, as meters do.
+            let rate = if target > *bar { 0.55 } else { 0.2 };
+            let next = if (target - *bar).abs() < 0.01 { target } else { *bar + (target - *bar) * rate };
+            moved |= (next - *bar).abs() > 0.004;
+            resting &= next == target;
+            *bar = next;
+        }
+        if moved {
+            cx.notify();
+        }
+        if levels.is_some() && !reduce || !resting { EQUALIZER_TICK } else { EQUALIZER_IDLE }
     }
 
     /// The text field, for setting the query or focusing it.
@@ -546,12 +620,26 @@ impl Render for SearchPopup {
         let action = selected.map_or_else(|| SharedString::from("Play"), |row| row.action.clone());
         // A lyric line plays its track from the start; with Command, from the line.
         let from_line = selected.is_some_and(|row| matches!(row.meta, SearchMeta::Timestamp(_)));
-        let command_key = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
 
         // A breath of the selected cover's colours behind the field: its two
-        // colours side by side, fading out downwards.
-        let glow = selected.map(|row| {
-            let colors = PanelColors::of(row.colors);
+        // colours side by side, fading out downwards. They follow the selection a
+        // moment late, so that running through the results does not flash them.
+        let wanted = selected.map(|row| row.colors);
+        if let Some(colors) = wanted {
+            let clock = Clock::global(cx);
+            match &mut self.glow {
+                Some(glow) => glow.head_for(colors, clock, frame.now),
+                None => self.glow = Some(CoverGlide::new(colors)),
+            }
+        }
+        let glow_colors = self.glow.filter(|_| wanted.is_some()).map(|glow| {
+            if glow.moving(frame.now) {
+                window.request_animation_frame();
+            }
+            glow.at(frame.now)
+        });
+        let glow = glow_colors.map(|colors| {
+            let colors = PanelColors::of(colors);
             div()
                 .absolute()
                 .top_0()
@@ -571,9 +659,8 @@ impl Render for SearchPopup {
                 )))
         });
 
-        let hint = |keys: Vec<Kbd>, label: SharedString| {
-            div().flex().flex_none().items_center().gap(px(6.0)).children(keys).child(label)
-        };
+        let equalizer = self.equalizer;
+        let accent = palette.accent;
 
         div()
             .id("search-popup")
@@ -646,26 +733,149 @@ impl Render for SearchPopup {
                     .rounded_b(px(radius::BAR - 1.0))
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .items_center()
-                            .gap(px(7.0))
-                            .child(icon(Icon::Playing, 12.0, palette.accent))
-                            .child("honeyamp"),
-                    )
-                    .child(hint(vec![Kbd::icon(Icon::Enter)], action))
-                    .when(from_line, |footer| {
-                        footer.child(hint(vec![Kbd::new(command_key), Kbd::icon(Icon::Enter)], "From the line".into()))
-                    })
-                    .child(hint(vec![Kbd::icon(Icon::Shift), Kbd::icon(Icon::Enter)], "Add to queue".into()))
-                    .child(hint(vec![Kbd::new(command_key), Kbd::new("O")], "Open in honeyamp".into()))
-                    .child(hint(vec![Kbd::icon(Icon::ArrowUp), Kbd::icon(Icon::ArrowDown)], "Select".into()))
-                    .child(hint(vec![Kbd::new("esc")], "Close".into())),
+                    .child(sized(move |bounds, window, _| {
+                        footer_row(f32::from(bounds.size.width), action, from_line, equalizer, accent, window)
+                    })),
             )
     }
+}
+
+/// A key cap of a footer hint.
+#[derive(Clone, Copy)]
+enum HintKey {
+    Icon(Icon),
+    Text(&'static str),
+}
+
+impl HintKey {
+    fn kbd(self) -> Kbd {
+        match self {
+            HintKey::Icon(glyph) => Kbd::icon(glyph),
+            HintKey::Text(label) => Kbd::new(label),
+        }
+    }
+}
+
+/// Space between the hints of the footer, and between a hint's keys and its label.
+const HINT_GAP: f32 = 18.0;
+const HINT_INNER_GAP: f32 = 6.0;
+/// The equalizer's side, and the space between it and the name beside it.
+const EQUALIZER_SIDE: f32 = 12.0;
+const EQUALIZER_GAP: f32 = 7.0;
+
+/// The footer's content `width` wide: the equalizer with the name of the app at the
+/// left, the key hints at the right. What does not fit is left out, least needed
+/// first: the arrows, then the name, then the other hints; the action of Return
+/// always stays. Nothing ever overlaps.
+fn footer_row(
+    width: f32,
+    action: SharedString,
+    from_line: bool,
+    equalizer: [f32; EQUALIZER_BARS],
+    accent: Rgba,
+    window: &mut Window,
+) -> AnyElement {
+    let command_key = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
+    // In the order shown, each with its rank: the lower, the longer it stays.
+    let mut hints: Vec<(u8, Vec<HintKey>, SharedString)> = vec![(0, vec![HintKey::Icon(Icon::Enter)], action)];
+    if from_line {
+        hints.push((1, vec![HintKey::Text(command_key), HintKey::Icon(Icon::Enter)], "From the line".into()));
+    }
+    hints.extend([
+        (2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue".into()),
+        (3, vec![HintKey::Text(command_key), HintKey::Text("O")], "Open in honeyamp".into()),
+        (6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select".into()),
+        (4, vec![HintKey::Text("esc")], "Close".into()),
+    ]);
+    const NAME: &str = "honeyamp";
+    const NAME_RANK: u8 = 5;
+
+    let style = window.text_style();
+    let measure = |text: &str, size: f32| {
+        let run = style.to_run(text.len());
+        let line = window.text_system().shape_line(SharedString::from(text.to_string()), px(size), &[run], None);
+        f32::from(line.width).ceil() + 1.0
+    };
+    // A cap is at least 20 wide: an icon of 11 or a label of 11 with 5 on each side.
+    let cap = |key: HintKey| match key {
+        HintKey::Icon(_) => 21.0,
+        HintKey::Text(label) => (measure(label, 11.0) + 10.0).max(20.0),
+    };
+    let widths: Vec<f32> = hints
+        .iter()
+        .map(|(_, keys, label)| {
+            let keys: f32 = keys.iter().map(|key| cap(*key) + HINT_INNER_GAP).sum();
+            keys + measure(label, text::SMALL.size)
+        })
+        .collect();
+    let name_width = measure(NAME, text::SMALL.size) + EQUALIZER_GAP;
+
+    // Take what fits, by rank.
+    let mut used = EQUALIZER_SIDE;
+    let mut shown = vec![false; hints.len()];
+    let mut with_name = false;
+    let mut ranks: Vec<(u8, Option<usize>)> =
+        hints.iter().enumerate().map(|(index, hint)| (hint.0, Some(index))).collect();
+    ranks.push((NAME_RANK, None));
+    ranks.sort_by_key(|(rank, _)| *rank);
+    for (_, item) in ranks {
+        match item {
+            Some(index) => {
+                if used + HINT_GAP + widths[index] <= width || hints[index].0 == 0 {
+                    used += HINT_GAP + widths[index];
+                    shown[index] = true;
+                }
+            }
+            None => {
+                if used + name_width <= width {
+                    used += name_width;
+                    with_name = true;
+                }
+            }
+        }
+    }
+
+    let bars = equalizer.map(|share| {
+        div().w(px(2.4)).h(px((share * (EQUALIZER_SIDE - 1.0)).max(1.5))).flex_none().rounded(px(0.7)).bg(accent)
+    });
+    let left = div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .items_center()
+        .gap(px(EQUALIZER_GAP))
+        .child(
+            div()
+                .size(px(EQUALIZER_SIDE))
+                .flex()
+                .flex_none()
+                .items_end()
+                .justify_center()
+                .gap(px(1.4))
+                .pb(px(1.0))
+                .children(bars),
+        )
+        .when(with_name, |left| left.child(div().flex_none().child(NAME)));
+    let hints = hints.into_iter().zip(shown).filter(|(_, shown)| *shown).map(|((_, keys, label), _)| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(HINT_INNER_GAP))
+            .children(keys.into_iter().map(HintKey::kbd))
+            .child(label)
+    });
+    div()
+        .w(px(width))
+        .h_full()
+        .flex()
+        .items_center()
+        .gap(px(HINT_GAP))
+        .overflow_hidden()
+        .child(left)
+        .children(hints)
+        .into_any_element()
 }
 
 // ---- the window ------------------------------------------------------------------

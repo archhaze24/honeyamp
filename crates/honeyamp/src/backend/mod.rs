@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext, RenderImage, WeakEntity};
-use honeyamp_core::browse::{ArrangedView, Units, ViewGroup};
+use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
 use honeyamp_core::library::covers::{
     CoverCache, CoverEvent, CoverOptions, CoverPool, CoverRequest, CoverSource, Variant,
@@ -43,7 +43,7 @@ use crate::player::{BrowsePlace, LinkTarget, Pick, Player, PlayerCommand, Player
 use crate::{log, nap};
 use art::{Art, Thumbnail};
 use honeyamp_core::browse::UnitKey;
-use honeyamp_core::command::{Area, FilterOrder};
+use honeyamp_core::command::{Area, Facet, FilterOrder};
 use honeyamp_core::store::BrowseState;
 use keys::{KeyTable, grid_key};
 use spectrum::Analyser;
@@ -119,6 +119,13 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     })?;
 
     let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, started)));
+    // The small equalizer of the search popup follows the music while it plays.
+    let levels = Rc::downgrade(&shared);
+    honeyamp_ui::search_popup::set_level_source(cx, move |_| {
+        let shared = levels.upgrade()?;
+        let mut shared = shared.try_borrow_mut().ok()?;
+        shared.fed.then(|| spectrum::thirds(&shared.analyser.levels()))
+    });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
         while let Ok(event) = receiver.recv().await {
@@ -348,9 +355,17 @@ impl Shared {
                 Some(Target::Album(library.album(id)?.key))
             }
             Pick::Group { group } => {
-                let library = self.view.as_ref()?.catalog.library();
-                let first = *self.group(group)?.albums.first()?;
-                Some(Target::Album(library.album(first)?.key))
+                let group = self.group(group)?;
+                match &group.key {
+                    GroupKey::Artist(artist) => Some(Target::Artist(*artist)),
+                    GroupKey::Year(year) => Some(Target::Year(*year)),
+                    GroupKey::Genre(genre) => Some(Target::Genre(genre.clone())),
+                    // No target holds these: their first album stands for them.
+                    GroupKey::All | GroupKey::Unknown | GroupKey::Decade(_) => {
+                        let library = self.view.as_ref()?.catalog.library();
+                        Some(Target::Album(library.album(*group.albums.first()?)?.key))
+                    }
+                }
             }
             Pick::AlbumTrack { album, track } => {
                 let (library, id) = self.album(album)?;
@@ -769,14 +784,17 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 }
 
 fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut App) {
-    let peaks = {
+    let entry = waveform.entry;
+    let peaks = convert::peaks(&waveform);
+    let current = {
         let mut shared = shared.borrow_mut();
-        let current = shared.shown_entry == Some(waveform.entry);
-        let peaks = current.then(|| convert::peaks(&waveform));
+        let current = shared.shown_entry == Some(entry);
         shared.waveform = Some(waveform);
-        peaks
+        current
     };
-    if let Some(peaks) = peaks {
+    // The menu bar panel shows it too, while that entry plays.
+    media::waveform(entry, peaks.clone(), cx);
+    if current {
         with_window(shared, cx, |window, cx| window.set_peaks(peaks, cx));
     }
 }
@@ -1119,14 +1137,13 @@ impl Player for LivePlayer {
             let place = library.album_tracks(track.album).iter().position(|candidate| candidate.key == *key)?;
             Some((library.album(track.album)?.key, place))
         };
+        let group = |by: GroupBy, key: GroupKey| convert::link_target(&convert::Link::Group { by, key }, views);
         let (album, track) = match shared.target(pick)? {
             Target::Album(key) => (key, 0),
             Target::Track(key) | Target::LyricLine { track: key, .. } => track_place(&key)?,
-            Target::Artist(key) => {
-                let view = views.iter().find(|view| view.group == GroupBy::Artist)?;
-                let unit = convert::group_key(&honeyamp_core::browse::GroupKey::Artist(key));
-                return Some(LinkTarget::Unit { view: view.name.clone(), unit });
-            }
+            Target::Artist(key) => return group(GroupBy::Artist, GroupKey::Artist(key)),
+            Target::Year(year) => return group(GroupBy::Year, GroupKey::Year(year)),
+            Target::Genre(genre) => return group(GroupBy::Genre, GroupKey::Genre(genre)),
         };
         Some(LinkTarget::Album { view: albums_view, album: grid_key(&album), track })
     }
@@ -1134,6 +1151,26 @@ impl Player for LivePlayer {
     fn follow_link(&mut self, link: u64, cx: &mut App) -> Option<LinkTarget> {
         let target = self.shared.borrow().links.get(&link).cloned()?;
         convert::link_target(&target, &app::state(cx).config.views)
+    }
+
+    fn playing_target(&mut self, facet: Facet, cx: &mut App) -> Option<LinkTarget> {
+        let shared = self.shared.borrow();
+        let now = shared.state.as_ref()?.now_playing.as_ref()?;
+        let view = shared.view.as_ref()?;
+        let library = view.catalog.library();
+        let id = view.catalog.album(now.album)?;
+        let album = library.album(id)?;
+        let first = |by: GroupBy| GroupKey::of_album(by, album, library).into_iter().next();
+        let link = match facet {
+            Facet::Artist => convert::Link::Group { by: GroupBy::Artist, key: first(GroupBy::Artist)? },
+            Facet::Year => convert::Link::Group { by: GroupBy::Year, key: GroupKey::Year(album.year?) },
+            Facet::Genre => convert::Link::Group { by: GroupBy::Genre, key: first(GroupBy::Genre)? },
+            Facet::Album => {
+                let track = library.album_tracks(id).iter().position(|track| track.key == now.track).unwrap_or(0);
+                convert::Link::Album { album: album.key, track }
+            }
+        };
+        convert::link_target(&link, &app::state(cx).config.views)
     }
 
     fn search(&mut self, query: &str, _: &mut App) -> SearchResults {

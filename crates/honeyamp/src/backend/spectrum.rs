@@ -6,8 +6,11 @@
 //! multiplications per sample and bar, cheap enough for every frame. Bars rise at once
 //! and fall back gently.
 
+use std::time::{Duration, Instant};
+
 use honeyamp_core::audio::SpectrumTap;
 use honeyamp_ui::player_bar::SPECTRUM_BARS;
+use honeyamp_ui::search_popup::EQUALIZER_BARS;
 
 /// Samples analysed per frame: about 46 ms at 44.1 kHz.
 const WINDOW: usize = 2048;
@@ -25,12 +28,29 @@ const TILT_DB_PER_OCTAVE: f32 = 3.0;
 /// How much of its height a bar keeps from one frame to the next as it falls.
 const FALL: f32 = 0.86;
 
+/// Asked again within this long, the analyser answers with the levels it measured
+/// last: the main window and the search popup may both ask for the same frame, and
+/// bars that fell twice per frame would fall too fast.
+const FRESH: Duration = Duration::from_millis(20);
+
 /// Turns the output's samples into bar levels.
 pub(crate) struct Analyser {
     tap: SpectrumTap,
     samples: Vec<f32>,
     window: Vec<f32>,
     levels: [f32; SPECTRUM_BARS],
+    measured: Option<Instant>,
+}
+
+/// The levels of the bass, the middle and the treble, for the small equalizer of
+/// the search popup: the mean of each third of the bars.
+pub(crate) fn thirds(levels: &[f32; SPECTRUM_BARS]) -> [f32; EQUALIZER_BARS] {
+    let size = SPECTRUM_BARS / EQUALIZER_BARS;
+    std::array::from_fn(|third| {
+        let start = third * size;
+        let end = if third + 1 == EQUALIZER_BARS { SPECTRUM_BARS } else { start + size };
+        levels[start..end].iter().sum::<f32>() / (end - start).max(1) as f32
+    })
 }
 
 impl Analyser {
@@ -42,11 +62,16 @@ impl Analyser {
                 0.5 - 0.5 * phase.cos()
             })
             .collect();
-        Self { tap, samples: vec![0.0; WINDOW], window, levels: [0.0; SPECTRUM_BARS] }
+        Self { tap, samples: vec![0.0; WINDOW], window, levels: [0.0; SPECTRUM_BARS], measured: None }
     }
 
     /// The levels for this frame, from 0 to 1, low frequencies first.
     pub(crate) fn levels(&mut self) -> [f32; SPECTRUM_BARS] {
+        let now = Instant::now();
+        if self.measured.is_some_and(|measured| now.duration_since(measured) < FRESH) {
+            return self.levels;
+        }
+        self.measured = Some(now);
         let read = self.tap.read(&mut self.samples);
         let rate = self.tap.sample_rate();
         let fresh = if read == WINDOW && rate > 0 {

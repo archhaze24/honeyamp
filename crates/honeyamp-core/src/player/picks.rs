@@ -38,6 +38,9 @@ pub(crate) fn target_text(target: &Target) -> String {
         Target::Album(key) => format!("album:{key}"),
         Target::Track(key) | Target::LyricLine { track: key, .. } => format!("track:{key}"),
         Target::Artist(key) => format!("artist:{key}"),
+        // Not found by a search: kept under a name no item of the index has.
+        Target::Year(year) => format!("year:{year}"),
+        Target::Genre(genre) => format!("genre:{genre}"),
     }
 }
 

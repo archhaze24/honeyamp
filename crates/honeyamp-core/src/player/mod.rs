@@ -100,7 +100,7 @@ pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
 pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings};
-pub use self::waveform::Waveform;
+pub use self::waveform::{LEVEL_RANGE_DB, Waveform};
 pub use honeyamp_search::{Place, Relevance, Tier};
 
 /// What to play or queue.
@@ -123,6 +123,13 @@ pub enum Target {
     },
     /// The albums of an artist, oldest first.
     Artist(ArtistKey),
+    /// Every album of a release year, by release date, then album artist and title
+    /// ([`Catalog::year_albums`](crate::catalog::Catalog::year_albums)).
+    Year(u16),
+    /// Every album of a genre, chronologically: by release date, then album artist and
+    /// title ([`Catalog::genre_albums`](crate::catalog::Catalog::genre_albums)). The genre
+    /// is its folded name, as in [`GroupKey::Genre`](crate::browse::GroupKey::Genre).
+    Genre(String),
 }
 
 /// A request to the player. See [`Player::send`].

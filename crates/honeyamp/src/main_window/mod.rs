@@ -102,6 +102,8 @@ struct WhichKeyPanel {
     context: KeyContext,
     typed: Vec<KeyStroke>,
     shown: Tween,
+    /// Whether it is fading out, the sequence over.
+    closing: bool,
 }
 
 /// The root view of the main window.
@@ -150,8 +152,9 @@ pub struct MainWindow {
     /// The suggestions of the command line and the one selected.
     suggestions: Vec<command::Suggestion>,
     suggestion: Option<usize>,
-    /// Whether the sheet of keys lies over the window.
+    /// Whether the sheet of keys lies over the window, and its fade.
     key_help: bool,
+    key_help_shown: Tween,
     /// What feeds the window while music plays, and the task that takes the feeds.
     feeder: Option<Feeder>,
     feed_task: Option<Task<()>>,
@@ -161,6 +164,8 @@ pub struct MainWindow {
     lyrics_note_timer: Option<Task<()>>,
     /// Tells the player where the listener is a moment after the last change.
     save_timer: Option<Task<()>>,
+    /// Tells the player at once when the app quits within that moment.
+    _quit_flush: Option<gpui::Subscription>,
     /// The area that had the keyboard last.
     focused_area: Area,
     /// The window, for what needs it after an update.
@@ -294,15 +299,28 @@ impl MainWindow {
             suggestions: Vec::new(),
             suggestion: None,
             key_help: false,
+            key_help_shown: Tween::fixed(0.0),
             feeder: None,
             feed_task: None,
             shown_track: None,
             lyrics_note_timer: None,
             save_timer: None,
+            _quit_flush: None,
             focused_area: Area::Grid,
             window_handle: window.window_handle(),
         };
         this.config_changed(cx);
+        // A place changed just before quitting is kept too.
+        let flushed = cx.entity().downgrade();
+        this._quit_flush = Some(app::before_quit(cx, move |cx| {
+            if let Some(view) = flushed.upgrade() {
+                view.update(cx, |this, cx| {
+                    if this.save_timer.is_some() && this.pending_place.is_none() {
+                        this.save_now(cx);
+                    }
+                });
+            }
+        }));
         // A window that closes keeps its place at once, not after the usual pause.
         cx.on_release(|this, cx| {
             if this.save_timer.is_some() && this.pending_place.is_none() {
@@ -506,6 +524,11 @@ impl MainWindow {
                 self.end_takeover(window, cx);
                 self.focus_grid(window, cx);
                 self.grid.update(cx, |grid, cx| grid.select_key(tile, cx));
+            }
+            Command::GotoPlayingIn(facet) => {
+                let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
+                    .ok_or(DispatchError::NotHere("nothing plays, or no view shows that"))?;
+                self.show_target(target, window, cx);
             }
             Command::TogglePanel(panel) => {
                 let side = match panel {
@@ -771,6 +794,11 @@ impl MainWindow {
     /// Lays the sheet of keys over the window, or takes it away.
     pub(crate) fn toggle_key_help(&mut self, cx: &mut Context<Self>) {
         self.key_help = !self.key_help;
+        // The sheet fades in and out.
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let target = if self.key_help { 1.0 } else { 0.0 };
+        self.key_help_shown = clock.tween_at(now, self.key_help_shown.value(now), target, Motion::FADE);
         cx.notify();
     }
 
@@ -840,10 +868,17 @@ impl MainWindow {
     /// its delay has passed (at once when it is shown already), or hides it.
     fn update_which_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let pending = self.keys.pending().map(|(context, typed)| (context, typed.to_vec()));
+        let clock = Clock::global(cx);
+        let now = clock.now();
         match (pending, self.which_key.as_mut()) {
             (Some((context, typed)), Some(panel)) => {
                 panel.context = context;
                 panel.typed = typed;
+                if panel.closing {
+                    // Fading out, it comes back from where it is.
+                    panel.closing = false;
+                    panel.shown = clock.tween_at(now, panel.shown.value(now), 1.0, Motion::FADE);
+                }
                 cx.notify();
             }
             (Some(_), None) => {
@@ -852,7 +887,8 @@ impl MainWindow {
                     this.update(cx, |this, cx| {
                         if let Some((context, typed)) = this.keys.pending() {
                             let shown = Clock::global(cx).tween(0.0, 1.0, Motion::FADE);
-                            this.which_key = Some(WhichKeyPanel { context, typed: typed.to_vec(), shown });
+                            this.which_key =
+                                Some(WhichKeyPanel { context, typed: typed.to_vec(), shown, closing: false });
                             cx.notify();
                         }
                     })
@@ -861,8 +897,10 @@ impl MainWindow {
             }
             (None, panel) => {
                 self.which_key_timer = None;
-                if panel.is_some() {
-                    self.which_key = None;
+                // The panel fades out with the keys it showed.
+                if let Some(panel) = panel.filter(|panel| !panel.closing) {
+                    panel.closing = true;
+                    panel.shown = clock.tween_at(now, panel.shown.value(now), 0.0, Motion::FADE);
                     cx.notify();
                 }
             }
@@ -898,9 +936,9 @@ impl MainWindow {
                 }
             }
             &GridEvent::LinkActivated { link, .. } => self.follow_link(link, window, cx),
-            GridEvent::RangeChanged { visible, nearby } => {
-                let first = visible.start;
-                self.center.update(cx, |center, cx| center.set_first_visible(first, cx));
+            GridEvent::RangeChanged { top, nearby, .. } => {
+                let top = top.clone();
+                self.center.update(cx, |center, cx| center.set_top_row(top, cx));
                 self.load_covers(nearby, cx);
             }
             GridEvent::Selected(_) | GridEvent::Closed(_) => {}
@@ -1304,13 +1342,22 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sheet = self.key_help.then(|| {
+        let now = Clock::global(cx).now();
+        let sheet_shown = self.key_help_shown.value(now);
+        if !self.key_help_shown.done(now) {
+            window.request_animation_frame();
+        }
+        let sheet = (sheet_shown > 0.0).then(|| {
             let entity = cx.entity();
-            KeyHelp::new(key_sheet::sections(&app::state(cx).config.keymap), key_sheet::FOOTER)
-                .on_close(move |_, cx| entity.update(cx, |this, cx| this.toggle_key_help(cx)))
+            let sheet = KeyHelp::new(key_sheet::sections(&app::state(cx).config.keymap), key_sheet::FOOTER)
+                .on_close(move |_, cx| entity.update(cx, |this, cx| this.toggle_key_help(cx)));
+            div().absolute().inset_0().opacity(sheet_shown).child(sheet)
         });
+        // A which-key panel that has faded out goes.
+        if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
+            self.which_key = None;
+        }
         let which_key = self.which_key.as_ref().map(|panel| {
-            let now = Clock::global(cx).now();
             if !panel.shown.done(now) {
                 window.request_animation_frame();
             }

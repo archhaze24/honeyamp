@@ -2,7 +2,8 @@
 //! in the cache folder.
 //!
 //! A waveform is cached under a hash of the file's path, size and modification time, so a
-//! changed file gets a new one. Asking for another track cancels the one being computed.
+//! changed file gets a new one; a file written in an older format is computed again.
+//! Asking for another track cancels the one being computed.
 
 use std::fs;
 use std::io;
@@ -19,7 +20,7 @@ use crate::queue::EntryId;
 
 use super::Update;
 
-/// The min/max peaks of a whole track, evenly spaced over its length.
+/// The min/max peaks and the loudness of a whole track, evenly spaced over its length.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waveform {
     /// The queue entry it was made for.
@@ -30,9 +31,52 @@ pub struct Waveform {
     pub min: Vec<f32>,
     /// The highest sample of each bucket, -1 to 1.
     pub max: Vec<f32>,
+    /// The root mean square of each bucket, linear, 0 to 1: how loud it sounds on average.
+    /// On a loudly mastered track the peaks touch full scale almost everywhere while this
+    /// still follows the quiet and loud parts. [`Waveform::levels`] makes bar heights of it.
+    pub rms: Vec<f32>,
 }
 
-const MAGIC: &[u8; 8] = b"HNYWAVE1";
+/// How far below the loudest bucket of a track [`Waveform::levels`] reaches before a
+/// bucket counts as silent, in dB.
+pub const LEVEL_RANGE_DB: f32 = 24.0;
+
+impl Waveform {
+    /// The loudness of each bucket as a bar height from 0 to 1, for the track on its own:
+    /// the RMS level in dB, 1 at the loudest bucket of the track and 0 at
+    /// [`LEVEL_RANGE_DB`] below it or quieter, linear in dB in between, which is closer to
+    /// what the ear hears than linear amplitude. Quiet and loud tracks both reach full
+    /// height; a track's quiet parts stay low even when its peaks are always at full scale.
+    /// Empty when the waveform has no loudness (it never has one from an older cache).
+    ///
+    /// ```
+    /// use honeyamp_core::player::Waveform;
+    /// use honeyamp_core::queue::EntryId;
+    ///
+    /// let rms = vec![0.5, 0.25, 0.0, 0.5 / 15.85];
+    /// let waveform = Waveform { entry: EntryId(1), path: "a.flac".into(), min: vec![0.0; 4], max: vec![0.0; 4], rms };
+    /// let levels = waveform.levels();
+    /// assert_eq!(levels[0], 1.0, "the loudest bucket");
+    /// assert!((levels[1] - 0.75).abs() < 0.01, "6 dB down of 24");
+    /// assert_eq!(levels[2], 0.0, "silence");
+    /// assert!(levels[3].abs() < 0.01, "24 dB down");
+    /// ```
+    pub fn levels(&self) -> Vec<f32> {
+        let decibels: Vec<f32> = self
+            .rms
+            .iter()
+            .map(|&rms| if rms.is_finite() && rms > 0.0 { 20.0 * rms.log10() } else { f32::MIN })
+            .collect();
+        let loudest = decibels.iter().copied().fold(f32::MIN, f32::max);
+        if loudest == f32::MIN {
+            return vec![0.0; decibels.len()];
+        }
+        decibels.into_iter().map(|db| (1.0 - (loudest - db) / LEVEL_RANGE_DB).clamp(0.0, 1.0)).collect()
+    }
+}
+
+/// The cache files of the first format held min and max only: they are computed again.
+const MAGIC: &[u8; 8] = b"HNYWAVE2";
 
 struct Job {
     entry: EntryId,
@@ -102,23 +146,24 @@ fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update
         }
         let cache_file = cache_file(dir, &job.path);
         let cached = cache_file.as_deref().and_then(|file| read_cache(file, buckets));
-        let peaks = match cached {
-            Some(peaks) => peaks,
+        let columns = match cached {
+            Some(columns) => columns,
             None => match waveform_peaks(&job.path, buckets, &job.cancel) {
                 Ok(peaks) => {
+                    let columns = Columns { min: peaks.min, max: peaks.max, rms: peaks.rms };
                     if let Some(file) = &cache_file {
                         // A cache that cannot be written only costs computing it again.
-                        let _ = write_cache(file, &peaks.min, &peaks.max);
+                        let _ = write_cache(file, &columns);
                     }
-                    (peaks.min, peaks.max)
+                    columns
                 }
                 // Cancelled, or a file that cannot be decoded (the engine reports that).
                 Err(_) => continue,
             },
         };
         if !job.cancel.load(Ordering::Relaxed) {
-            let (min, max) = peaks;
-            publish(Update::Waveform(Arc::new(Waveform { entry: job.entry, path: job.path, min, max })));
+            let Columns { min, max, rms } = columns;
+            publish(Update::Waveform(Arc::new(Waveform { entry: job.entry, path: job.path, min, max, rms })));
         }
     }
 }
@@ -134,25 +179,40 @@ fn cache_file(dir: &Path, path: &Path) -> Option<PathBuf> {
     Some(dir.join(format!("{:016x}.peaks", hash.0)))
 }
 
-fn read_cache(file: &Path, buckets: usize) -> Option<(Vec<f32>, Vec<f32>)> {
+/// What a cache file holds: the values of every bucket, column by column.
+#[derive(Clone, Debug, PartialEq)]
+struct Columns {
+    min: Vec<f32>,
+    max: Vec<f32>,
+    rms: Vec<f32>,
+}
+
+/// Reads a cache file: the magic, the bucket count, then the minima, the maxima and the
+/// RMS values of the buckets as little-endian `f32`s.
+fn read_cache(file: &Path, buckets: usize) -> Option<Columns> {
     let bytes = fs::read(file).ok()?;
     let rest = bytes.strip_prefix(MAGIC)?;
     let (count, rest) = rest.split_first_chunk::<4>()?;
     let count = u32::from_le_bytes(*count) as usize;
-    if count != buckets || rest.len() != count * 8 {
+    if count != buckets || rest.len() != count * 12 {
         return None;
     }
     let values: Vec<f32> = rest.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect();
-    let (min, max) = values.split_at(count);
-    Some((min.to_vec(), max.to_vec()))
+    let (min, rest) = values.split_at(count);
+    let (max, rms) = rest.split_at(count);
+    Some(Columns { min: min.to_vec(), max: max.to_vec(), rms: rms.to_vec() })
 }
 
-fn write_cache(file: &Path, min: &[f32], max: &[f32]) -> io::Result<()> {
+fn write_cache(file: &Path, columns: &Columns) -> io::Result<()> {
+    let Columns { min, max, rms } = columns;
+    if max.len() != min.len() || rms.len() != min.len() {
+        return Err(io::Error::other("columns of different lengths"));
+    }
     let count = u32::try_from(min.len()).map_err(|_| io::Error::other("too many buckets"))?;
-    let mut bytes = Vec::with_capacity(12 + (min.len() + max.len()) * 4);
+    let mut bytes = Vec::with_capacity(12 + min.len() * 12);
     bytes.extend_from_slice(MAGIC);
     bytes.extend_from_slice(&count.to_le_bytes());
-    for value in min.iter().chain(max) {
+    for value in min.iter().chain(max).chain(rms) {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     if let Some(dir) = file.parent() {
@@ -189,11 +249,21 @@ mod tests {
     fn cache_round_trip_and_checks() {
         let dir = tempfile::tempdir().expect("temp dir");
         let file = dir.path().join("sub").join("x.peaks");
-        write_cache(&file, &[-0.5, -1.0], &[0.25, 1.0]).expect("written");
-        assert_eq!(read_cache(&file, 2), Some((vec![-0.5, -1.0], vec![0.25, 1.0])));
+        let columns = Columns { min: vec![-0.5, -1.0], max: vec![0.25, 1.0], rms: vec![0.1, 0.6] };
+        write_cache(&file, &columns).expect("written");
+        assert_eq!(read_cache(&file, 2), Some(columns));
         assert_eq!(read_cache(&file, 3), None, "another bucket count");
-        fs::write(&file, b"HNYWAVE1\x02\x00\x00\x00short").expect("written");
+        fs::write(&file, b"HNYWAVE2\x02\x00\x00\x00short").expect("written");
         assert_eq!(read_cache(&file, 2), None);
+        // A file of the first format, without the loudness, is computed again.
+        let mut old = b"HNYWAVE1\x02\x00\x00\x00".to_vec();
+        for value in [-0.5_f32, -1.0, 0.25, 1.0] {
+            old.extend_from_slice(&value.to_le_bytes());
+        }
+        fs::write(&file, &old).expect("written");
+        assert_eq!(read_cache(&file, 2), None, "an old cache file");
+        let uneven = Columns { min: vec![0.0; 2], max: vec![0.0; 2], rms: vec![0.0] };
+        assert!(write_cache(&file, &uneven).is_err());
         assert_eq!(cache_file(dir.path(), &dir.path().join("missing.flac")), None);
         let audio = dir.path().join("a.flac");
         fs::write(&audio, b"x").expect("written");

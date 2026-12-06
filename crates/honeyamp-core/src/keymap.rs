@@ -167,6 +167,11 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g t", "next-view"),
     (Context::Global, "g T", "previous-view"),
     (Context::Global, "g p", "goto-playing"),
+    // The capital of a view's letter: that view at the playing album.
+    (Context::Global, "g A", "goto-playing album"),
+    (Context::Global, "g R", "goto-playing artist"),
+    (Context::Global, "g Y", "goto-playing year"),
+    (Context::Global, "g N", "goto-playing genre"),
     (Context::Global, "g q", "goto-queue-current"),
     (Context::Global, "g l", "goto-lyrics-current"),
     (Context::Global, "g w", "focus grid"),
@@ -668,7 +673,11 @@ mod tests {
                 ("t", "next-view"),
                 ("w", "focus grid"),
                 ("y", "view Years"),
+                ("A", "goto-playing album"),
+                ("N", "goto-playing genre"),
+                ("R", "goto-playing artist"),
                 ("T", "previous-view"),
+                ("Y", "goto-playing year"),
             ]
         );
         // Each with a short label for the which-key popup.
@@ -704,7 +713,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 16));
+        assert_eq!((g.command, g.longer), (None, 20));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Focus(crate::command::Area::Grid)), "the context's own binding");
         // A text input has only its own keys.

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{Command, FilterOrder};
+use super::{Command, Facet, FilterOrder};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -232,6 +232,7 @@ const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", op
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
 const FILTER_ARG: &[ArgSpec] = &[ArgSpec { name: "text", forms: "TEXT", optional: true }];
+const FACET_ARG: &[ArgSpec] = &[ArgSpec { name: "facet", forms: "artist|year|genre|album", optional: true }];
 const ZOOM_ARG: &[ArgSpec] = &[ArgSpec { name: "zoom", forms: "in|out|reset", optional: false }];
 const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
 const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
@@ -346,9 +347,14 @@ static COMMANDS: &[CommandSpec] = &[
         "Move the keyboard focus to the previous area",
         |_| Ok(Command::FocusPrevious),
     ),
-    spec("goto-playing", &[], Navigation, NO_ARGS, "Select the playing album in the view", |_| {
-        Ok(Command::GotoPlaying)
-    }),
+    spec(
+        "goto-playing",
+        &[],
+        Navigation,
+        FACET_ARG,
+        "Select the playing album in the view, or go to its artist, year, genre or album",
+        |a| Ok(a.optional(Facet::from_name)?.map_or(Command::GotoPlaying, Command::GotoPlayingIn)),
+    ),
     spec("toggle-panel", &["panel"], Layout, PANEL_ARG, "Show or hide a side panel", |a| {
         a.choice(args::PANELS).map(Command::TogglePanel)
     }),
@@ -639,6 +645,10 @@ mod tests {
         assert_eq!(ok("goto-queue-current"), Command::GotoQueueCurrent);
         assert_eq!(ok("goto-lyrics-current"), Command::GotoLyricsCurrent);
         assert_eq!(ok("back"), Command::Back);
+        assert_eq!(ok("goto-playing"), Command::GotoPlaying);
+        assert_eq!(ok("goto-playing Artist"), Command::GotoPlayingIn(Facet::Artist));
+        assert_eq!(ok("goto-playing genre"), Command::GotoPlayingIn(Facet::Genre));
+        assert!(matches!(parse("goto-playing label"), Err(ParseError::InvalidArgument { argument: "facet", .. })));
         assert_eq!(ok("show-in-window"), Command::ShowInWindow);
         assert_eq!(ok("rescan"), Command::Rescan);
         assert_eq!(ok("filter-order"), Command::FilterOrder(None));
@@ -707,6 +717,9 @@ mod tests {
             Command::GotoQueueCurrent,
             Command::GotoLyricsCurrent,
             Command::Back,
+            Command::GotoPlaying,
+            Command::GotoPlayingIn(Facet::Year),
+            Command::GotoPlayingIn(Facet::Album),
             Command::ShowInWindow,
             Command::FilterOrder(None),
             Command::FilterOrder(Some(FilterOrder::Relevance)),

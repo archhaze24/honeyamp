@@ -70,6 +70,7 @@ fn group_of(command: &Command) -> &'static str {
         Command::Focus(_)
         | Command::FocusPanel(_)
         | Command::GotoPlaying
+        | Command::GotoPlayingIn(_)
         | Command::GotoQueueCurrent
         | Command::GotoLyricsCurrent
         | Command::Back

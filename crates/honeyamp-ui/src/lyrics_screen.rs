@@ -19,10 +19,10 @@ use crate::{
     controls::Kbd,
     format,
     images::ImageStore,
-    lyrics::LyricsView,
+    lyrics::{LyricsStyle, LyricsView, lyrics_note},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
-    motion::{Clock, Motion, Tween},
+    motion::{Clock, Motion, Time, Tween},
     player_bar::{PlayerBarEvent, seek_position, transport_row},
     theme::{self, Frame, Theme, tabular, text},
     tint::{CoverColors, placeholder},
@@ -82,6 +82,8 @@ pub struct LyricsScreen {
     up_next: Vec<UpNextTrack>,
     /// The quiet line shown where the lyrics would be, such as `No lyrics`.
     lyrics_note: Option<SharedString>,
+    /// When that line appeared: it fades in from then.
+    note_since: Time,
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
 }
@@ -127,6 +129,7 @@ impl LyricsScreen {
             format_shown: false,
             up_next: Vec::new(),
             lyrics_note: None,
+            note_since: Time(0.0),
             note: SharedString::default(),
         }
     }
@@ -182,6 +185,9 @@ impl LyricsScreen {
     /// Shows a quiet line where the lyrics would be, such as `No lyrics`, or none.
     pub fn set_lyrics_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
         if self.lyrics_note != note {
+            if self.lyrics_note.is_none() {
+                self.note_since = Clock::global(cx).now();
+            }
             self.lyrics_note = note;
             cx.notify();
         }
@@ -459,17 +465,17 @@ impl Render for LyricsScreen {
             .relative()
             .pr(px(if with_side && !with_up_next { 110.0 } else { 20.0 }))
             .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()))
+            // Set like the current line of the lyrics it stands for, in the middle of
+            // their column, fading in softly.
             .when_some(self.lyrics_note.clone(), |column, note| {
+                let shown = (frame.now.since(self.note_since) / Motion::NOTE.seconds).min(1.0);
+                if shown < 1.0 {
+                    window.request_animation_frame();
+                }
+                let fonts = (frame.font.clone(), frame.display_font.clone());
                 column.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .items_center()
-                        .pl(px(30.0))
-                        .text_size(px(24.0))
-                        .text_color(palette.text_4)
-                        .child(note),
+                    lyrics_note(note, LyricsStyle::full_screen(), width, palette.text, fonts)
+                        .opacity(Motion::NOTE.easing.apply(shown)),
                 )
             });
 

@@ -1,9 +1,13 @@
 //! The waveform seek bar: the track's loudness as a row of rounded bars, the played
 //! part lit.
 //!
-//! Peaks are supplied as data, any number of them; the view maps them to as many
-//! bars as fit its width ([`resample`]). It repaints only when the picture changes:
-//! a steady playback position moves the lit edge a quarter of a bar at a time.
+//! The loudness of the track is supplied as levels from 0 to 1, any number of them,
+//! already on a perceptual scale fitted to the track (decibels, normalized per track;
+//! [`levels_from_peaks`] makes them of plain peaks), so that its quiet and loud parts
+//! differ visibly even when it is mastered loud. The view maps them to as many bars as
+//! fit its width ([`resample`]), the quietest a short bar and the loudest the full
+//! height ([`bar_height`]). It repaints only when the picture changes: a steady
+//! playback position moves the lit edge a quarter of a bar at a time.
 
 use std::{rc::Rc, sync::Arc};
 
@@ -23,10 +27,22 @@ use crate::{
 /// Distance from one bar to the next, and the width of a bar.
 const PITCH: f32 = 6.0;
 const BAR: f32 = 4.0;
-/// The shortest bar, as a share of the height: silence still shows as a dot.
+/// The bars of a track whose loudness is not known yet, as a share of the height: a
+/// row of dots.
 const FLOOR: f32 = 0.1;
-/// Quiet passages are pushed down so that loud ones stand out.
-const GAMMA: f32 = 2.2;
+/// The height of level 0, the track's quiet end, as a share of the height; level 1
+/// fills it.
+const LOW: f32 = 0.15;
+/// [`levels_from_peaks`]: the percentiles of the peaks that give levels 0 and 1.
+const LOW_PERCENTILE: f32 = 0.05;
+const HIGH_PERCENTILE: f32 = 0.99;
+/// The narrowest and the widest range of loudness spread over the bars, in decibels:
+/// a track that hardly changes is not blown up into a jagged picture, and one with
+/// long near-silences does not flatten the rest.
+const MIN_RANGE_DB: f32 = 9.0;
+const MAX_RANGE_DB: f32 = 36.0;
+/// Quieter than this counts as silence, in decibels below full scale.
+const SILENCE_DB: f32 = -70.0;
 /// The lit edge moves in steps of a bar divided by this.
 const STEPS_PER_BAR: f32 = 4.0;
 
@@ -71,9 +87,44 @@ pub fn resample(peaks: &[f32], count: usize) -> Vec<f32> {
         .collect()
 }
 
-/// The height of a bar for a peak, as a share of the full height.
-pub fn bar_height(peak: f32) -> f32 {
-    peak.clamp(0.0, 1.0).powf(GAMMA).max(FLOOR)
+/// The height of a bar for a level from 0 (the track's quiet end) to 1 (its loud
+/// end), as a share of the full height.
+pub fn bar_height(level: f32) -> f32 {
+    LOW + (1.0 - LOW) * level.clamp(0.0, 1.0)
+}
+
+/// Levels for the seek bar from the peaks of a track, each linear from 0 to 1, for
+/// waveforms that know no better (no loudness was measured). The peaks are taken in
+/// decibels and fitted to the track: its 5th percentile gives level 0 and its 99th
+/// level 1, so a loudly mastered track still shows its quiet and loud parts. Silence
+/// is level 0.
+///
+/// ```
+/// use honeyamp_ui::waveform::levels_from_peaks;
+///
+/// // A track mastered loud: everything between -12 and -3 dB.
+/// let loud: Vec<f32> = (0..100).map(|i| 10f32.powf((-12.0 + 9.0 * i as f32 / 99.0) / 20.0)).collect();
+/// let levels = levels_from_peaks(&loud);
+/// assert!(levels[0] < 0.05 && levels[99] > 0.99, "{} .. {}", levels[0], levels[99]);
+/// ```
+pub fn levels_from_peaks(peaks: &[f32]) -> Vec<f32> {
+    let decibels: Vec<Option<f32>> = peaks
+        .iter()
+        .map(|value| {
+            let value = if value.is_finite() { value.abs().min(1.0) } else { 0.0 };
+            let db = 20.0 * value.max(1e-9).log10();
+            (db > SILENCE_DB).then_some(db)
+        })
+        .collect();
+    let mut sorted: Vec<f32> = decibels.iter().flatten().copied().collect();
+    if sorted.is_empty() {
+        return vec![0.0; peaks.len()];
+    }
+    sorted.sort_by(f32::total_cmp);
+    let at = |share: f32| sorted[((sorted.len() - 1) as f32 * share).round() as usize];
+    let high = at(HIGH_PERCENTILE);
+    let low = at(LOW_PERCENTILE).clamp(high - MAX_RANGE_DB, high - MIN_RANGE_DB);
+    decibels.into_iter().map(|db| db.map_or(0.0, |db| ((db - low) / (high - low)).clamp(0.0, 1.0))).collect()
 }
 
 /// How much of bar `index` of `count` lies in the played part, from 0 to 1.
@@ -130,6 +181,8 @@ fn retarget(motions: &mut [BarMotion], targets: &[f32], now: Time, seconds: f32)
 /// The waveform seek bar view.
 pub struct Waveform {
     peaks: Arc<[f32]>,
+    /// The bar height for each level in `peaks` ([`bar_height`]).
+    heights: Vec<f32>,
     progress: f32,
     /// Each bar's height for the width of the last frame, on its way to the height
     /// of its peak: bars grow out of the row of dots as peaks arrive, and shrink back
@@ -151,6 +204,7 @@ impl Waveform {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             peaks: Arc::from(Vec::new()),
+            heights: Vec::new(),
             progress: 0.0,
             bars: Vec::new(),
             stale: false,
@@ -160,10 +214,13 @@ impl Waveform {
         }
     }
 
-    /// Sets the peaks of the track, each from 0 to 1. The bars grow to them, or shrink
-    /// back to dots when there are none (a new track until its peaks are known).
+    /// Sets the loudness of the track over its length: levels from 0 (its quiet end)
+    /// to 1 (its loud end) on a perceptual scale fitted to the track (see the module's
+    /// introduction). The bars grow to it, or shrink back to dots when there is none (a
+    /// new track until it is known).
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
         if !Arc::ptr_eq(&self.peaks, &peaks) && *self.peaks != *peaks {
+            self.heights = peaks.iter().map(|level| bar_height(if level.is_finite() { *level } else { 0.0 })).collect();
             self.peaks = peaks;
             self.stale = true;
             cx.notify();
@@ -182,7 +239,11 @@ impl Waveform {
 
     /// The height of each bar for the peaks and the shape, as shares of the height.
     fn targets(&self, count: usize) -> Vec<f32> {
-        if self.shape { resample(&self.peaks, count).into_iter().map(bar_height).collect() } else { vec![FLOOR; count] }
+        if self.shape {
+            resample(&self.heights, count).into_iter().map(|height| height.max(FLOOR)).collect()
+        } else {
+            vec![FLOOR; count]
+        }
     }
 
     /// Sets the played share of the track, from 0 to 1. Repaints only when the lit
@@ -353,11 +414,59 @@ mod tests {
     }
 
     #[test]
-    fn quiet_bars_stay_visible() {
-        assert_eq!(bar_height(0.0), FLOOR);
+    fn levels_map_to_heights_above_the_dots() {
+        assert_eq!(bar_height(0.0), LOW);
         assert_eq!(bar_height(1.0), 1.0);
-        assert!(bar_height(0.5) < 0.5, "quiet passages are pushed down");
+        assert!((bar_height(0.5) - (LOW + 1.0) / 2.0).abs() < 1e-6, "linear in level");
         assert_eq!(bar_height(7.0), 1.0);
+        assert!(bar_height(-1.0) > FLOOR, "the quietest sound stands above the dots of no data");
+    }
+
+    fn amplitude(db: f32) -> f32 {
+        10f32.powf(db / 20.0)
+    }
+
+    #[test]
+    fn a_track_mastered_loud_still_shows_its_quiet_parts() {
+        // Verses at -14 dB, choruses at -6 dB, a quiet bridge at -24 dB.
+        let mut peaks = vec![amplitude(-14.0); 40];
+        peaks.extend(vec![amplitude(-6.0); 40]);
+        peaks.extend(vec![amplitude(-24.0); 20]);
+        let bars: Vec<f32> = levels_from_peaks(&peaks).into_iter().map(bar_height).collect();
+        let (verse, chorus, bridge) = (bars[0], bars[50], bars[90]);
+        assert!(chorus > 0.99, "the loudest part fills the height: {chorus}");
+        assert!(bridge < 0.2, "the quietest part sits at the bottom: {bridge}");
+        assert!(verse > bridge + 0.3 && verse < chorus - 0.2, "{bridge} < {verse} < {chorus}");
+    }
+
+    #[test]
+    fn levels_are_fitted_to_the_track_not_to_full_scale() {
+        // The same shape 20 dB quieter gives the same levels.
+        let shape = [-20.0, -12.0, -8.0, -3.0, -15.0];
+        let loud = levels_from_peaks(&shape.map(amplitude));
+        let quiet = levels_from_peaks(&shape.map(|db| amplitude(db - 20.0)));
+        for (a, b) in loud.iter().zip(&quiet) {
+            assert!((a - b).abs() < 1e-3, "{loud:?} vs {quiet:?}");
+        }
+    }
+
+    #[test]
+    fn a_flat_track_is_not_blown_up() {
+        // Peaks that hardly change (0.5 dB) stay close together near the top.
+        let peaks: Vec<f32> = (0..50).map(|i| amplitude(-1.0 + 0.5 * (i % 2) as f32)).collect();
+        let levels = levels_from_peaks(&peaks);
+        let (low, high) = levels.iter().fold((1.0_f32, 0.0_f32), |(lo, hi), level| (lo.min(*level), hi.max(*level)));
+        assert!(high - low < 0.1 && low > 0.85, "{low} .. {high}");
+    }
+
+    #[test]
+    fn silence_and_odd_peaks_are_level_zero() {
+        assert_eq!(levels_from_peaks(&[0.0, 0.0]), vec![0.0, 0.0]);
+        assert_eq!(levels_from_peaks(&[]), Vec::<f32>::new());
+        let levels = levels_from_peaks(&[f32::NAN, 0.5, -0.5, 4.0]);
+        assert_eq!(levels[0], 0.0);
+        assert_eq!(levels[1], levels[2], "the sign does not matter");
+        assert_eq!(levels[3], 1.0);
     }
 
     #[test]

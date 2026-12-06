@@ -96,6 +96,9 @@ const WHEEL_LINE: f32 = 40.0;
 /// How long an album the user unfolded stays unfolded after their attention left it,
 /// in seconds.
 const AUTO_FOLD: f32 = 30.0;
+/// How long the pointer stays on an unfolded album before that counts as attention,
+/// in seconds: less is the pointer passing by.
+const HOVER_ATTENTION: f32 = 0.3;
 
 /// Where blocks and rows are, from the track counts of the albums and which of them
 /// are folded.
@@ -260,8 +263,11 @@ pub struct QueueView {
     /// attention (the pointer over them, a click, the cursor in them): each folds
     /// again by itself [`AUTO_FOLD`] after that.
     unfolded: HashMap<u64, Time>,
-    /// The album the pointer is over: it does not fold meanwhile.
-    hovered: Option<u64>,
+    /// The album the pointer is over, and whether it has stayed there long enough
+    /// ([`HOVER_ATTENTION`]) to count as attention.
+    hovered: Option<(u64, bool)>,
+    /// Marks the hovered album as attended once the pointer has stayed on it.
+    hover_timer: Option<Task<()>>,
     /// The one timer that folds the albums whose time is up, set for the earliest.
     fold_timer: Option<(Time, Task<()>)>,
     geometry: Geometry,
@@ -297,6 +303,7 @@ impl QueueView {
             remaining: SharedString::default(),
             unfolded: HashMap::new(),
             hovered: None,
+            hover_timer: None,
             fold_timer: None,
             geometry: Geometry::default(),
             scroll: Spring::rest(0.0),
@@ -406,12 +413,46 @@ impl QueueView {
         self.schedule_fold(cx);
     }
 
-    /// Whether an unfolded album may fold by itself now: it does not play, and neither
-    /// the cursor nor the pointer is on it.
+    /// Whether an unfolded album may fold by itself now: it does not play, and the
+    /// cursor is not on it. The pointer resting on it does not keep it open: a hover
+    /// only starts its time again ([`QueueView::on_block_hover`]).
     fn may_fold(&self, entry: u64) -> bool {
         self.playing.is_none_or(|(playing, _)| playing != entry)
             && self.cursor.is_none_or(|(cursor, _)| cursor != entry)
-            && self.hovered != Some(entry)
+    }
+
+    /// The pointer entered or left the block of an album. Once it has stayed on an
+    /// unfolded album for [`HOVER_ATTENTION`], the album's time to fold starts again,
+    /// and starts once more when the pointer leaves; passing over it changes nothing.
+    fn on_block_hover(&mut self, entry: u64, hovered: bool, cx: &mut Context<Self>) {
+        if hovered {
+            if self.hovered.is_some_and(|(current, _)| current == entry) {
+                return;
+            }
+            self.hovered = Some((entry, false));
+            let clock = Clock::global(cx);
+            let wait = Duration::from_secs_f32(HOVER_ATTENTION * clock.time_scale());
+            self.hover_timer = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                this.update(cx, |this, cx| {
+                    if let Some((current, attended)) = &mut this.hovered
+                        && *current == entry
+                    {
+                        *attended = true;
+                        this.attend(entry, cx);
+                    }
+                })
+                .ok();
+            }));
+        } else if let Some((current, attended)) = self.hovered
+            && current == entry
+        {
+            self.hovered = None;
+            self.hover_timer = None;
+            if attended {
+                self.attend(entry, cx);
+            }
+        }
     }
 
     /// Sets the one timer for the earliest unfolded album that may fold; none when no
@@ -735,16 +776,9 @@ impl QueueView {
                 .w(px(block_width))
                 .h(px(self.geometry.height_of(block)))
                 .rounded(px(14.0))
-                // An unfolded album does not fold by itself while the pointer is on it,
-                // and waits its full time again once the pointer leaves.
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    if *hovered {
-                        this.hovered = Some(entry);
-                    } else if this.hovered == Some(entry) {
-                        this.hovered = None;
-                        this.attend(entry, cx);
-                    }
-                }))
+                // A pointer that stays on an unfolded album starts its time to fold
+                // again, and so does leaving it.
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx)))
                 .when(current, |element| element.bg(palette.white(0.055)))
                 .when(folded, |element| {
                     element

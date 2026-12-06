@@ -464,9 +464,17 @@ pub(crate) fn lyrics(lyrics: &CurrentLyrics) -> Vec<LyricLine> {
     lyrics.lines.iter().map(|line| LyricLine { time: seconds(line.time), text: line.text.clone().into() }).collect()
 }
 
-/// The peaks of the seek bar: the louder of the two sides of every bucket.
+/// The levels of the seek bar, 0 to 1 on a decibel scale fitted to the track: from the
+/// loudness of each bucket ([`Waveform::levels`]), which follows what the ear hears, or,
+/// in a waveform without it (an older cache), from the louder of its two peaks.
 pub(crate) fn peaks(waveform: &Waveform) -> Arc<[f32]> {
-    waveform.min.iter().zip(&waveform.max).map(|(low, high)| high.max(-low).clamp(0.0, 1.0)).collect()
+    let levels = waveform.levels();
+    if !levels.is_empty() {
+        return levels.into();
+    }
+    let peaks: Vec<f32> =
+        waveform.min.iter().zip(&waveform.max).map(|(low, high)| high.max(-low).clamp(0.0, 1.0)).collect();
+    honeyamp_ui::waveform::levels_from_peaks(&peaks).into()
 }
 
 /// The codec and the rest of a format line: `FLAC 44.1 kHz 16 bit` gives `FLAC` and
@@ -650,7 +658,24 @@ mod tests {
             path: Default::default(),
             min: vec![-0.5, -0.1, -2.0],
             max: vec![0.2, 0.3, 0.1],
+            rms: vec![],
         };
-        assert_eq!(&*peaks(&waveform), &[0.5, 0.3, 1.0]);
+        // Without loudness the peaks give the levels: the loudest is 1.
+        let levels = peaks(&waveform);
+        assert_eq!(levels[2], 1.0);
+        assert!(levels[0] > levels[1], "{levels:?}");
+    }
+
+    #[test]
+    fn loudness_is_preferred_to_peaks() {
+        let waveform = Waveform {
+            entry: EntryId(1),
+            path: Default::default(),
+            min: vec![-1.0, -1.0],
+            max: vec![1.0, 1.0],
+            rms: vec![0.5, 0.25],
+        };
+        assert_eq!(&*peaks(&waveform), &waveform.levels()[..]);
+        assert!(peaks(&waveform)[1] < 1.0, "loud peaks everywhere, but not loud everywhere");
     }
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use honeyamp_library::{
     Album, AlbumId, AlbumKey, AlbumKind, AlbumLoudness, Artist, ArtistId, ArtistKey, AudioInfo, Codec, Cover, CoverKey,
-    EmbeddedPicture, FileStamp, GenreId, Library, Loudness, Track, TrackKey,
+    EmbeddedPicture, FileStamp, GenreId, Library, Loudness, PartialDate, Track, TrackKey,
 };
 
 use crate::catalog::Catalog;
@@ -24,6 +24,7 @@ pub(crate) struct AlbumSpec {
     /// Tracks, by position, with a guest artist.
     guests: Vec<(usize, String)>,
     cover: bool,
+    date: Option<PartialDate>,
 }
 
 impl AlbumSpec {
@@ -40,7 +41,14 @@ impl AlbumSpec {
             tracks: vec![format!("{title} One"), format!("{title} Two")],
             guests: Vec::new(),
             cover: false,
+            date: None,
         }
+    }
+
+    /// The release date (`DATE`), `YYYY`, `YYYY-MM` or `YYYY-MM-DD`.
+    pub(crate) fn date(mut self, date: &str) -> AlbumSpec {
+        self.date = PartialDate::parse(date);
+        self
     }
 
     /// A guest on the track at `track` (from 0): its artist is the album's "feat." the
@@ -166,7 +174,7 @@ pub(crate) fn library(specs: &[AlbumSpec]) -> Arc<Catalog> {
             artist: spec.artist.clone(),
             artist_sort: spec.sort.clone(),
             artists: credited,
-            date: None,
+            date: spec.date,
             original_date: None,
             year: spec.year,
             genres,

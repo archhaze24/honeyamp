@@ -38,7 +38,7 @@ fn peaks_cover_the_whole_track_evenly() {
         eprintln!("{encoder:?}: 80 buckets of {seconds} s in {:.1?}", begun.elapsed());
         assert_eq!(peaks.frames, (rate as usize * seconds) as u64);
         assert_eq!(peaks.sample_rate, rate);
-        assert_eq!((peaks.min.len(), peaks.max.len()), (80, 80));
+        assert_eq!((peaks.min.len(), peaks.max.len(), peaks.rms.len()), (80, 80, 80));
         // Ten buckets per second: away from the steps, each shows the level of its second.
         let tolerance = if encoder == Encoder::Flac { 0.005 } else { 0.03 };
         for second in 0..seconds {
@@ -53,6 +53,14 @@ fn peaks_cover_the_whole_track_evenly() {
                     (peaks.min[bucket] + level).abs() < tolerance,
                     "{encoder:?} bucket {bucket}: {}",
                     peaks.min[bucket]
+                );
+                // A sine of the level on the left, half of it on the right: the mean square
+                // is (1/2 + 1/8) / 2 of the level squared.
+                let rms = level * (5.0_f32 / 16.0).sqrt();
+                assert!(
+                    (peaks.rms[bucket] - rms).abs() < tolerance,
+                    "{encoder:?} bucket {bucket}: rms {} instead of {rms}",
+                    peaks.rms[bucket]
                 );
             }
         }
@@ -72,13 +80,14 @@ fn peaks_of_odd_bucket_counts_and_short_files() {
     assert_eq!(peaks.frames, 1000);
     assert_eq!(peaks.max.len(), 5000);
     assert!(peaks.max.iter().all(|v| v.is_finite()) && peaks.min.iter().all(|v| v.is_finite()));
+    assert!(peaks.rms.iter().all(|v| v.is_finite() && *v >= 0.0) && peaks.rms.len() == 5000);
     assert!(peaks.max.iter().any(|v| (*v - 20_000.0 / 32_768.0).abs() < 1e-6), "the single peak was lost");
 
     let one = waveform_peaks(&file, 1, &no_cancel).unwrap();
     assert!((one.max[0] - 20_000.0 / 32_768.0).abs() < 1e-6);
     assert!((one.min[0] + 100.0 / 32_768.0).abs() < 1e-6);
     let none = waveform_peaks(&file, 0, &no_cancel).unwrap();
-    assert!(none.max.is_empty() && none.frames == 1000);
+    assert!(none.max.is_empty() && none.rms.is_empty() && none.frames == 1000);
 }
 
 #[test]

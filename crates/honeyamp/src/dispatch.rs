@@ -124,6 +124,7 @@ pub fn route(command: &Command) -> Route {
         | Command::FocusNext
         | Command::FocusPrevious
         | Command::GotoPlaying
+        | Command::GotoPlayingIn(_)
         | Command::GotoQueueCurrent
         | Command::GotoLyricsCurrent
         | Command::Back
@@ -388,6 +389,7 @@ mod tests {
             Command::FilterClear,
             Command::FocusPrevious,
             Command::GotoPlaying,
+            Command::GotoPlayingIn(honeyamp_core::command::Facet::Genre),
             Command::ToggleLyricsFullscreen,
             Command::FocusPanel(Panel::Left),
             Command::RevealCursor,

@@ -192,6 +192,16 @@ impl GridLayout {
         low
     }
 
+    /// The row at the top of the view at a scroll offset: the first whose covers show
+    /// at least half below the padding at the top. A row scrolled mostly out of view,
+    /// or only the panel under it, does not count; after a jump that put a row at the
+    /// top ([`GridLayout::row_top`] minus the padding), it is that row.
+    pub fn top_row(&self, scroll: f32) -> usize {
+        let line = scroll + self.metrics.pad_top;
+        let row = self.first_row_ending_after(line);
+        if row + 1 < self.rows && self.row_top(row, false) + self.cover / 2.0 < line { row + 1 } else { row }
+    }
+
     /// The first row that starts at or below `y`.
     pub fn first_row_starting_at(&self, y: f32) -> usize {
         let row = self.first_row_ending_after(y);
@@ -346,6 +356,22 @@ mod tests {
         assert_eq!(open.first_row_ending_after(6.0 + pitch + 200.0), 0);
         assert_eq!(open.first_row_starting_at(6.0 + pitch + 200.0), 1);
         assert_eq!(open.first_row_starting_at(open.row_top(1, false)), 1);
+    }
+
+    #[test]
+    fn the_top_row_is_the_one_mostly_in_view() {
+        let closed = layout(&[]);
+        let pad = closed.metrics.pad_top;
+        assert_eq!(closed.top_row(0.0), 0);
+        // A jump puts row 3 at the top: the row above still ends just inside the
+        // padding, but row 3 is the one at the top.
+        assert_eq!(closed.top_row(closed.row_top(3, false) - pad), 3);
+        // Scrolled a little further, row 3 still counts while half its cover shows.
+        assert_eq!(closed.top_row(closed.row_top(3, false) - pad + closed.cover * 0.4), 3);
+        assert_eq!(closed.top_row(closed.row_top(3, false) - pad + closed.cover * 0.6), 4);
+        // Scrolled into the panel under row 0, the next row is at the top.
+        let open = layout(&[(0, 400.0, 400.0)]);
+        assert_eq!(open.top_row(open.row_top(0, false) + open.row_pitch() + 200.0 - pad), 1);
     }
 
     #[test]

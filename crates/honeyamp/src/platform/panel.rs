@@ -1,7 +1,8 @@
 //! The panel that a left click on the menu bar icon (macOS) or the tray icon (Linux)
-//! opens: the cover, the track, play/pause, previous and next, a thin line of
-//! progress (a click or a drag on it seeks) and the track that comes next, on a dark
-//! rounded panel tinted by the cover.
+//! opens: the cover, the track, play/pause, previous and next, the seek bar (the
+//! track's waveform with the played part lit, as in the main window; a click or a drag
+//! on it seeks) and the track that comes next, on a dark rounded panel tinted by the
+//! cover.
 //!
 //! Like the search popup it is a window of its own, created when shown and removed
 //! when hidden: a frameless panel under the menu bar icon on macOS, a layer-shell
@@ -9,14 +10,13 @@
 //! It goes away on Escape, when it loses the keyboard, or with another click on the
 //! icon. What it shows comes from [`media`]; what it does goes to the dispatcher.
 
-use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, DisplayId, FocusHandle, Focusable, FontWeight, Hitbox,
-    HitboxBehavior, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point,
-    Rgba, SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle,
-    WindowKind, WindowOptions, canvas, div, fill, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    App, Bounds, Context, DisplayId, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, ObjectFit, Pixels, Rgba,
+    SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowKind,
+    WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use honeyamp_core::command::{Change, Command};
 use honeyamp_ui::format;
@@ -24,6 +24,7 @@ use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
 use honeyamp_ui::tint::PanelColors;
+use honeyamp_ui::waveform::{Waveform, WaveformEvent};
 
 use crate::app::APP_ID;
 use crate::dispatch::{self, Action, Origin};
@@ -33,7 +34,9 @@ use crate::platform::remote::Status;
 
 /// The panel's size in logical pixels.
 const PANEL_WIDTH: f32 = 320.0;
-const PANEL_HEIGHT: f32 = 244.0;
+const PANEL_HEIGHT: f32 = 262.0;
+/// The panel's padding left and right.
+const PADDING_X: f32 = 18.0;
 /// The gap between the menu bar icon and the panel, and between the panel and the
 /// edges of the screen.
 const GAP: f32 = 6.0;
@@ -56,14 +59,12 @@ const MARGIN_X: f32 = SHADOW_REACH;
 const MARGIN_TOP: f32 = GAP;
 const MARGIN_BOTTOM: f32 = SHADOW_REACH + SHADOW_Y;
 const _: () = assert!(SHADOW_REACH - SHADOW_Y <= MARGIN_TOP, "the shadow must not reach above the window");
-/// The progress line: how thick it is drawn, and how tall the strip is that takes
-/// clicks on it.
-const LINE: f32 = 3.0;
-const LINE_HIT: f32 = 13.0;
+/// The height of the seek bar: its tallest bar.
+const SEEK_BAR: f32 = 28.0;
 /// The cover's side.
 const COVER: f32 = 64.0;
-/// How often the progress line may move at most, and how long it may stand still at
-/// most while playing.
+/// How often the seek bar may move at most, and how long it may stand still at most
+/// while playing.
 const TICK_MIN: Duration = Duration::from_millis(250);
 const TICK_MAX: Duration = Duration::from_secs(2);
 
@@ -83,22 +84,27 @@ pub(crate) struct TrayPanel {
     /// Whether the window has had the keyboard yet: it only hides on losing it once it
     /// has had it.
     was_active: bool,
-    /// Redraws the moving progress line, while playing.
+    /// Moves the played part of the seek bar on, while playing.
     tick: Option<Task<()>>,
-    /// Where the progress line is dragged to, as a share of the track, while the
-    /// button is held down on it.
+    /// The seek bar.
+    seek_bar: Entity<Waveform>,
+    /// Where the seek bar is dragged to, as a share of the track, while the button is
+    /// held down on it: the times show it.
     seeking: Option<f32>,
-    _subscriptions: [gpui::Subscription; 2],
+    _subscriptions: [gpui::Subscription; 3],
 }
 
 impl TrayPanel {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title("honeyamp");
         super::make_frameless(window);
+        let seek_bar = cx.new(Waveform::new);
+        sync_seek_bar(&seek_bar, cx);
         let subscriptions = [
             cx.observe_global::<Media>(|this, cx| {
-                // A new state: the progress line is timed anew.
+                // A new state: the seek bar is timed anew.
                 this.tick = None;
+                sync_seek_bar(&this.seek_bar, cx);
                 cx.notify();
             }),
             cx.observe_window_activation(window, |this, window, _| {
@@ -108,11 +114,13 @@ impl TrayPanel {
                     window.remove_window();
                 }
             }),
+            cx.subscribe(&seek_bar, |this, _, event: &WaveformEvent, cx| this.on_seek_bar(*event, cx)),
         ];
         Self {
             focus: cx.focus_handle(),
             was_active: window.is_window_active(),
             tick: None,
+            seek_bar,
             seeking: None,
             _subscriptions: subscriptions,
         }
@@ -133,87 +141,69 @@ impl TrayPanel {
         cx.stop_propagation();
     }
 
-    /// Asks for a redraw when the progress line has moved by a pixel, while playing.
-    fn schedule_tick(&mut self, now: &NowShowing, line_width: f32, cx: &mut Context<Self>) {
+    /// Moves the seek bar on when its played part has grown by about a pixel, while
+    /// playing.
+    fn schedule_tick(&mut self, now: &NowShowing, cx: &mut Context<Self>) {
         let duration = now.track.as_ref().and_then(|track| track.duration).unwrap_or_default();
         if now.status != Status::Playing || duration.is_zero() || self.tick.is_some() {
             return;
         }
-        let per_pixel = duration.div_f32(line_width.max(1.0)).clamp(TICK_MIN, TICK_MAX);
+        let per_pixel = duration.div_f32(seek_bar_width()).clamp(TICK_MIN, TICK_MAX);
         self.tick = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(per_pixel).await;
             this.update(cx, |this, cx| {
                 this.tick = None;
+                sync_seek_bar(&this.seek_bar, cx);
                 cx.notify();
             })
             .ok();
         }));
     }
 
-    /// Follows the pointer on the progress line: a press starts a seek, moves while
-    /// the button is held show where it would go, and the release seeks there.
-    fn seek_pointer(&mut self, pointer: SeekPointer, duration: Duration, cx: &mut Context<Self>) {
-        match pointer {
-            SeekPointer::Down(at) => self.seeking = Some(at),
-            SeekPointer::Move(at) if self.seeking.is_some() => self.seeking = Some(at),
-            SeekPointer::Up(at) if self.seeking.take().is_some() => {
-                let millis = (duration.as_secs_f64() * f64::from(at) * 1000.0).round() as i64;
-                post(Command::Seek(Change::To(millis)), cx);
+    /// Follows the seek bar: while it is dragged the times show where the seek goes,
+    /// and a click or the end of a drag seeks there.
+    fn on_seek_bar(&mut self, event: WaveformEvent, cx: &mut Context<Self>) {
+        match event {
+            WaveformEvent::Scrub(at) => self.seeking = Some(at),
+            WaveformEvent::Seek(at) => {
+                self.seeking = None;
+                let duration = media::now_showing(cx).and_then(|now| now.track?.duration);
+                if let Some(duration) = duration.filter(|duration| !duration.is_zero()) {
+                    let millis = (duration.as_secs_f64() * f64::from(at) * 1000.0).round() as i64;
+                    post(Command::Seek(Change::To(millis)), cx);
+                }
             }
-            _ => return,
+            WaveformEvent::Hover(_) => return,
         }
         cx.notify();
     }
 }
 
-/// What the pointer does on the progress line, with its position along the line
-/// from 0 to 1.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum SeekPointer {
-    /// The left button went down on the line.
-    Down(f32),
-    /// The pointer moved, anywhere in the window.
-    Move(f32),
-    /// The left button was released, anywhere in the window.
-    Up(f32),
+/// The width of the seek bar: the panel's, inside its padding.
+fn seek_bar_width() -> f32 {
+    PANEL_WIDTH - 2.0 * PADDING_X
 }
 
-/// The position of `point` along `bounds`, from 0 to 1.
-fn fraction_along(bounds: Bounds<Pixels>, point: Point<Pixels>) -> f32 {
-    let width = f32::from(bounds.size.width);
-    if width <= 0.0 {
-        return 0.0;
+/// Shows what plays now on the seek bar: the waveform (or a row of dots until it is
+/// known, or while waveforms are turned off) and the played part.
+fn sync_seek_bar(seek_bar: &Entity<Waveform>, cx: &mut App) {
+    let now = media::now_showing(cx);
+    let peaks = now.as_ref().and_then(|now| now.peaks.clone()).unwrap_or_else(|| Arc::from(Vec::new()));
+    let shape = now.as_ref().is_none_or(|now| now.waveform_shown);
+    let progress = now.as_ref().map_or(0.0, played_share);
+    seek_bar.update(cx, |seek_bar, cx| {
+        seek_bar.set_peaks(peaks, cx);
+        seek_bar.set_shape_enabled(shape, cx);
+        seek_bar.set_progress(progress, cx);
+    });
+}
+
+/// How much of the current track has played, from 0 to 1; 0 without a length.
+fn played_share(now: &NowShowing) -> f32 {
+    match now.track.as_ref().and_then(|track| track.duration).filter(|duration| !duration.is_zero()) {
+        Some(duration) => (now.position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0),
+        None => 0.0,
     }
-    (f32::from(point.x - bounds.origin.x) / width).clamp(0.0, 1.0)
-}
-
-/// Reports the pointer on the progress line's hitbox until the next frame; call it
-/// while painting the line. A press counts only on the line; moves and the release
-/// count anywhere in the window, so that a drag past the line's ends goes on.
-fn track_seek(hitbox: &Hitbox, window: &mut Window, handler: impl Fn(SeekPointer, &mut App) + 'static) {
-    let handler = Rc::new(handler);
-    let bounds = hitbox.bounds;
-    let (on_down, line) = (handler.clone(), hitbox.clone());
-    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if phase == DispatchPhase::Bubble
-            && event.button == MouseButton::Left
-            && line.is_hovered_at(event.position, window)
-        {
-            on_down(SeekPointer::Down(fraction_along(bounds, event.position)), cx);
-            cx.stop_propagation();
-        }
-    });
-    let on_move = handler.clone();
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-        if phase == DispatchPhase::Bubble {
-            on_move(SeekPointer::Move(fraction_along(bounds, event.position)), cx);
-        }
-    });
-    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-        if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
-            handler(SeekPointer::Up(fraction_along(bounds, event.position)), cx);
-        }
-    });
 }
 
 impl Focusable for TrayPanel {
@@ -227,9 +217,8 @@ impl Render for TrayPanel {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let now = media::now_showing(cx);
-        let line_width = PANEL_WIDTH - 2.0 * 18.0;
         if let Some(now) = &now {
-            self.schedule_tick(now, line_width, cx);
+            self.schedule_tick(now, cx);
         }
         let surface = Rgba { a: 1.0, ..palette.overlay };
         let playing = now.as_ref().is_some_and(|now| now.status == Status::Playing);
@@ -329,36 +318,11 @@ impl Render for TrayPanel {
         if seekable.is_none() {
             self.seeking = None;
         }
-        // While the line is dragged, it and the times show where the seek goes.
+        // While the seek bar is dragged, the times show where the seek goes.
         if let (Some(at), Some(duration)) = (self.seeking, seekable) {
             position = duration.mul_f32(at);
         }
-        let fraction =
-            seekable.map_or(0.0, |duration| (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0));
-        let (empty, filled) = (palette.white(0.14), palette.accent);
-        let panel = cx.entity();
-        let progress = canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, window, _| {
-                // A thin line in the middle of a taller strip that is easier to hit.
-                let line = Bounds {
-                    origin: point(bounds.origin.x, bounds.origin.y + (bounds.size.height - px(LINE)) / 2.0),
-                    size: size(bounds.size.width, px(LINE)),
-                };
-                window.paint_quad(fill(line, empty).corner_radii(px(LINE / 2.0)));
-                if fraction > 0.0 {
-                    let played = Bounds { size: size(line.size.width * fraction, line.size.height), ..line };
-                    window.paint_quad(fill(played, filled).corner_radii(px(LINE / 2.0)));
-                }
-                let Some(duration) = seekable else { return };
-                window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
-                track_seek(&hitbox, window, move |pointer, cx| {
-                    panel.update(cx, |panel, cx| panel.seek_pointer(pointer, duration, cx));
-                });
-            },
-        )
-        .w(px(line_width))
-        .h(px(LINE_HIT));
+        let seek_bar = div().w(px(seek_bar_width())).h(px(SEEK_BAR)).child(self.seek_bar.clone());
         let remaining = duration.map(|duration| duration.saturating_sub(position));
         let times = div()
             .flex()
@@ -418,7 +382,7 @@ impl Render for TrayPanel {
             .h(px(PANEL_HEIGHT))
             .flex()
             .flex_col()
-            .px(px(18.0))
+            .px(px(PADDING_X))
             .pt(px(16.0))
             .pb(px(14.0))
             .rounded(px(radius::CARD))
@@ -437,17 +401,7 @@ impl Render for TrayPanel {
                     .flex_col()
                     .size_full()
                     .child(heading)
-                    // The line's strip is taller than the line: less margin keeps the
-                    // line where it was.
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .mt(px(14.0 - (LINE_HIT - LINE) / 2.0))
-                            .gap(px(6.0 - (LINE_HIT - LINE) / 2.0))
-                            .child(progress)
-                            .child(times),
-                    )
+                    .child(div().flex().flex_col().mt(px(10.0)).gap(px(4.0)).child(seek_bar).child(times))
                     .child(div().mt(px(8.0)).child(controls))
                     .child(div().mt_auto().child(up_next)),
             );
@@ -614,12 +568,22 @@ mod tests {
     }
 
     #[test]
-    fn a_point_on_the_progress_line_is_a_share_of_it() {
-        let line = bounds(100.0, 50.0, 200.0, 13.0);
-        assert_eq!(fraction_along(line, point(px(150.0), px(55.0))), 0.25);
-        assert_eq!(fraction_along(line, point(px(20.0), px(0.0))), 0.0, "before the start");
-        assert_eq!(fraction_along(line, point(px(900.0), px(0.0))), 1.0, "past the end");
-        assert_eq!(fraction_along(bounds(0.0, 0.0, 0.0, 13.0), point(px(5.0), px(0.0))), 0.0);
+    fn the_seek_bar_shows_the_played_share_of_the_track() {
+        use crate::platform::remote::Track;
+        let showing = |position: u64, duration: Option<u64>| NowShowing {
+            status: Status::Playing,
+            track: Some(Track { duration: duration.map(Duration::from_secs), ..Track::default() }),
+            position: Duration::from_secs(position),
+            next: None,
+            cover: None,
+            colors: None,
+            peaks: None,
+            waveform_shown: true,
+        };
+        assert_eq!(played_share(&showing(30, Some(120))), 0.25);
+        assert_eq!(played_share(&showing(500, Some(120))), 1.0, "past the end");
+        assert_eq!(played_share(&showing(30, None)), 0.0, "without a length");
+        assert_eq!(played_share(&showing(30, Some(0))), 0.0);
     }
 
     #[test]

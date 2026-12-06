@@ -221,9 +221,12 @@ pub enum GridEvent {
     },
     /// The tiles on screen changed.
     RangeChanged {
-        /// The places of the tiles on screen now, for things that follow the
-        /// position in the list (a letter index).
+        /// The places of the tiles on screen now.
         visible: Range<usize>,
+        /// The places of the tiles of the row at the top of the view: the first row
+        /// whose covers show at least half. For things that follow the position in the
+        /// list (a letter index).
+        top: Range<usize>,
         /// The albums whose covers are worth loading: those of the tiles on screen
         /// first, then those of the albums of an open group, then those of the tiles
         /// in the rows just outside.
@@ -350,7 +353,7 @@ impl AlbumGrid {
         self.model.open_album()
     }
 
-    /// The place of the first tile on screen.
+    /// The place of the first tile of the row at the top of the view.
     pub fn first_visible(&self) -> usize {
         self.model.first_visible()
     }
@@ -740,10 +743,12 @@ impl AlbumGrid {
             let left = snap_x(place.left + offset_x) - outset;
             let top = snap_y(place.top + offset_y) - outset;
             let side = place.side + 2.0 * outset;
-            if top + side > 0.0 && top < height {
-                // Bright while the keyboard is on the tile, dim while it is elsewhere.
+            // Bright while the keyboard is on the tile, dim while it is elsewhere, and
+            // gone while the cursor is inside a panel: one cursor on screen.
+            let shown = model.ring_shown(now);
+            if top + side > 0.0 && top < height && shown > 0.0 {
                 let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
-                let visible = if on_tile { 1.0 } else { 0.55 };
+                let visible = if on_tile { 1.0 } else { 0.55 } * shown;
                 content.push(
                     div()
                         .absolute()
@@ -1373,7 +1378,6 @@ impl AlbumGrid {
         // The albums in rows: only the rows on screen are built, however many albums
         // the group has.
         let in_strip = place.focus == Some(GridFocus::Strip);
-        let open_index = group.open.as_ref().map(|(index, _)| *index);
         let strip_opacity = appear(LINES_DELAY);
         let side = geometry.cover;
         let rows = geometry.visible_rows(place.top, place.shown, self.model.viewport.1, 0);
@@ -1405,14 +1409,10 @@ impl AlbumGrid {
             // The hairline that keeps dark covers apart from the panel, as in the grid.
             let cover =
                 cover.child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(white(0.08)));
+            // The cursor's ring, the only one on screen: an album opened here shows
+            // that it is open by the notch of its panel, not by a second ring.
             let selected = in_strip && group.selected == index;
-            let ring = if selected {
-                Some(white(0.95))
-            } else if open_index == Some(index) {
-                Some(white(0.5))
-            } else {
-                None
-            };
+            let ring = selected.then(|| white(0.95 * self.model.inner_shown(now)));
             let cover = cover.when_some(ring, |cover, color| {
                 cover.child(
                     div()
@@ -1480,8 +1480,31 @@ impl AlbumGrid {
         }
 
         // The card of the opened album, as an album's own panel without the cover.
-        if let (Some((_, body)), Some(album_geometry)) = (&group.open, geometry.album) {
+        if let (Some((open_index, body)), Some(album_geometry)) = (&group.open, geometry.album) {
             let card_width = GroupGeometry::card_width(width);
+            // A small notch joins the card to its album, as the panel's joins it to its
+            // tile: the album shows that it is open without a ring of its own.
+            let notch_x = geometry.cell_left(*open_index) + side / 2.0 - panel::PAD;
+            let notch_color = palette.black(0.16);
+            let notch = canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    let base = bounds.origin.y;
+                    let center = bounds.origin.x + px(notch_x);
+                    let mut path = PathBuilder::fill();
+                    path.move_to(point(center, base - px(7.0)));
+                    path.line_to(point(center + px(8.0), base + px(1.0)));
+                    path.line_to(point(center - px(8.0), base + px(1.0)));
+                    path.close();
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, notch_color);
+                    }
+                },
+            )
+            .absolute()
+            .left_0()
+            .top_0()
+            .size_full();
             children.push(
                 div()
                     .absolute()
@@ -1493,6 +1516,7 @@ impl AlbumGrid {
                     .bg(palette.black(0.16))
                     .border_1()
                     .border_color(white(0.1))
+                    .child(notch)
                     .into_any_element(),
             );
             let at = AlbumFrame {
@@ -1644,8 +1668,8 @@ impl Render for AlbumGrid {
     }
 }
 
-/// A colour for an album whose cover is unknown, derived from its position so that
-/// neighbours differ.
+/// Colours for an album whose cover is unknown: a neutral grey, no hue made up,
+/// a little lighter or darker by its position so that neighbours differ.
 pub fn fallback_colors(index: usize) -> CoverColors {
-    CoverColors::single(Rgb::from_hsl((index as f32 * 47.0) % 360.0, 0.35, 0.3))
+    CoverColors::single(Rgb::from_hsl(0.0, 0.0, 0.24 + 0.03 * (index % 3) as f32))
 }

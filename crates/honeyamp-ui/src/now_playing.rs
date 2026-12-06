@@ -21,6 +21,7 @@ use crate::{
     album_grid::MetaPart,
     controls::{Chip, palette},
     images::ImageStore,
+    lyrics::{LyricsStyle, lyrics_note},
     marquee::marquee,
     motion::{Clock, Motion, Time},
     sized::sized,
@@ -268,18 +269,24 @@ impl RenderOnce for NowPlaying {
                 .chain(std::iter::once((&self.track, change, true)))
                 .collect();
 
+            // A note in place of the lyrics fades in softly from when it first shows.
+            let note_shown = self.note.as_ref().map(|_| {
+                let state = window.use_keyed_state("now-playing-note", cx, |_, _| now);
+                let since = *state.read(cx);
+                let shown = (now.since(since) / Motion::NOTE.seconds).min(1.0);
+                if shown < 1.0 {
+                    window.request_animation_frame();
+                }
+                Motion::NOTE.easing.apply(shown)
+            });
             let lyrics = |area: Div| match (self.lyrics.clone(), self.note.clone()) {
                 (Some(lyrics), _) => Some(area.child(lyrics.cached(StyleRefinement::default().size_full()))),
+                // Set like the current line of the lyrics it stands for, in the middle
+                // of their place.
                 (None, Some(note)) => Some(
-                    area.child(
-                        div()
-                            .pt(px(if shape == Shape::Panel { 18.0 } else { 28.0 }))
-                            .flex()
-                            .justify_center()
-                            .text_size(px(if shape == Shape::Panel { text::BODY.size } else { text::TITLE.size }))
-                            .text_color(palette.text_4)
-                            .opacity(change)
-                            .child(note),
+                    area.relative().child(
+                        lyrics_note(note, LyricsStyle::panel(), width, palette.text, (font.clone(), display.clone()))
+                            .opacity(change * note_shown.unwrap_or(1.0)),
                     ),
                 ),
                 (None, None) => None,

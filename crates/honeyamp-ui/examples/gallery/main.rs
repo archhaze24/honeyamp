@@ -638,7 +638,7 @@ impl Gallery {
         // Keys are places in the gallery's list; anything else is not ours.
         let index = |key: AlbumKey| usize::try_from(key.0).ok().filter(|index| *index < self.albums.len());
         match event {
-            GridEvent::RangeChanged { visible, nearby } => {
+            GridEvent::RangeChanged { top: visible, nearby, .. } => {
                 let nearby: Vec<usize> = nearby.iter().filter_map(|key| index(*key)).collect();
                 for album in &nearby {
                     self.want_cover(*album, cx);

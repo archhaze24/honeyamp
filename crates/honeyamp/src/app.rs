@@ -11,8 +11,10 @@
 //! post [`AppEvent`]s into one channel, drained by a single task on the main thread
 //! that hands them to the [dispatcher](crate::dispatch).
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -195,7 +197,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         cx.on_window_closed(window_closed).detach();
         // Quitting from the Dock or by logging out does not pass through `quit`.
         cx.on_app_quit(|cx| {
-            remember_main_window(cx);
+            save_before_quitting(cx);
             async {}
         })
         .detach();
@@ -486,14 +488,61 @@ pub fn update_search_results(query: &str, results: SearchResults, cx: &mut App) 
     }
 }
 
+/// What runs when the app quits, before the player saves its state ([`before_quit`]).
+#[derive(Default)]
+struct QuitHooks {
+    next: u64,
+    hooks: Rc<RefCell<Vec<(u64, QuitHook)>>>,
+    /// Whether they have run: quitting runs them once, however the app quits.
+    done: bool,
+}
+
+type QuitHook = Box<dyn FnMut(&mut App)>;
+
+impl Global for QuitHooks {}
+
+/// Runs `hook` when the app is about to quit, however it quits (`quit`, the menu, the
+/// Dock, logging out), before the player saves its session and stops: the last moment
+/// to hand the player what must outlive the app. Requests sent to the player from the
+/// hook (such as `Request::SaveBrowseState`) are still carried out and saved. Each hook
+/// runs once, on the main thread, in the order they were added; dropping the
+/// subscription removes it.
+pub(crate) fn before_quit(cx: &mut App, hook: impl FnMut(&mut App) + 'static) -> Subscription {
+    let quit = cx.default_global::<QuitHooks>();
+    let id = quit.next;
+    quit.next += 1;
+    quit.hooks.borrow_mut().push((id, Box::new(hook)));
+    let hooks = Rc::downgrade(&quit.hooks);
+    Subscription::new(move || {
+        if let Some(hooks) = hooks.upgrade() {
+            hooks.borrow_mut().retain(|(known, _)| *known != id);
+        }
+    })
+}
+
+/// Saves what must outlive the app, once: runs the hooks of [`before_quit`], notes where
+/// the main window is, and stops the player, which saves its session. On macOS the
+/// process ends without unwinding, so nothing is saved later.
+fn save_before_quitting(cx: &mut App) {
+    let quit = cx.default_global::<QuitHooks>();
+    if std::mem::replace(&mut quit.done, true) {
+        return;
+    }
+    let hooks = quit.hooks.clone();
+    let mut running = std::mem::take(&mut *hooks.borrow_mut());
+    for (_, hook) in &mut running {
+        hook(cx);
+    }
+    remember_main_window(cx);
+    player::with(cx, |player, cx| player.quitting(cx));
+}
+
 /// Quits: no new client reaches the socket, and the app ends once a pending reply
 /// has had time to get out.
 pub(crate) fn quit(cx: &mut App) {
     log::info("quitting");
     state(cx).instance.release();
-    remember_main_window(cx);
-    // On macOS the process ends without unwinding: the player saves its state now.
-    player::with(cx, |player, cx| player.quitting(cx));
+    save_before_quitting(cx);
     cx.spawn(async move |cx: &mut AsyncApp| {
         cx.background_executor().timer(QUIT_DELAY).await;
         cx.update(|cx| cx.quit());

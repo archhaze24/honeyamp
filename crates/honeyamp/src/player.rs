@@ -14,7 +14,7 @@
 //! no albums and answers every request with [`PlayerError::NotWired`].
 
 use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
-use honeyamp_core::command::Command;
+use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
@@ -47,7 +47,9 @@ pub enum Pick {
         /// The album.
         album: AlbumKey,
     },
-    /// A group tile of the grid (an artist, a year, a genre): its first album.
+    /// A group tile of the grid. Played, an artist's tile plays their albums oldest
+    /// first, a year's or a genre's tile its albums by release date; another group
+    /// (a decade) plays its first album.
     Group {
         /// The group's tile.
         group: AlbumKey,
@@ -215,6 +217,13 @@ pub trait Player: 'static {
     /// Where a link in the line under an album's title leads
     /// ([`honeyamp_ui::album_grid::MetaPart::link`]), or `None` if nowhere any more.
     fn follow_link(&mut self, _link: u64, _cx: &mut App) -> Option<LinkTarget> {
+        None
+    }
+
+    /// Where `goto-playing` with a facet leads: the group of the playing album's artist,
+    /// year or first genre in a view that groups by it, or the playing album with its
+    /// track. `None` when nothing plays or no view shows it.
+    fn playing_target(&mut self, _facet: Facet, _cx: &mut App) -> Option<LinkTarget> {
         None
     }
 

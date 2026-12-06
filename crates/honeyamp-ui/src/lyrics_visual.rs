@@ -7,10 +7,7 @@
 
 use gpui::{Context, Rgba, Window, div, prelude::*, px};
 
-use crate::{
-    theme::{self, Frame, Theme},
-    tint::mix,
-};
+use crate::theme::{self, Frame, Theme};
 
 /// The variants of the visual behind the full-screen lyrics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,8 +86,9 @@ impl Render for LyricsVisualView {
                 // the music. Only the blurred shadow of the shape shows: a light
                 // without an edge.
                 let energy = self.energy.clamp(0.0, 1.0);
-                let color = mix(palette.accent, palette.accent_soft, 0.4);
-                let alpha = 0.08 + 0.3 * energy;
+                // The cover's own light: white for a cover without colour.
+                let color = palette.light;
+                let alpha = 0.06 + 0.24 * energy;
                 let spread = 30.0 + 110.0 * energy;
                 root.child(div().absolute().inset_0().flex().items_center().justify_center().child(
                     div().w(px(640.0)).h(px(200.0)).rounded_full().shadow(theme::glow(

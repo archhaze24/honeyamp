@@ -2,15 +2,19 @@
 //! Help, with the app's commands.
 //!
 //! Every item that runs a core command goes through the dispatcher, like a key of the
-//! keymap ([`RunCommand`]). An item shows the key the keymap binds to its command:
+//! keymap ([`RunCommand`]). An item shows the key the keymap binds to its command when
+//! that is a single key with Command or Control: it becomes the item's shortcut. It is
+//! bound, for the menu to show, in a key context no element has, so GPUI never runs it
+//! itself: the keymap of the window takes the key where it is bound, and AppKit runs
+//! the menu item where nothing took the key (another window, a text field).
 //!
-//! - A single key with Command or Control becomes the item's shortcut. It is bound,
-//!   for the menu to show, in a key context no element has, so GPUI never runs it
-//!   itself: the keymap of the window takes the key where it is bound, and AppKit runs
-//!   the menu item where nothing took the key (another window, a text field).
-//! - Any other binding (a plain key, Option or Shift alone, a sequence such as `g q`)
-//!   is written after the item's name. As a shortcut AppKit would take a plain key
-//!   from the text fields, and Option keys type characters there.
+//! Other bindings (a plain key, Option or Shift alone, a sequence such as `g q`) are not
+//! shown: as a shortcut AppKit would take a plain key from the text fields, Option keys
+//! type characters there, and a menu has no place for a sequence of keys. The sheet of
+//! keys (Help > Keyboard Shortcuts) lists them.
+//!
+//! The View menu has no full-screen item of its own: macOS adds one to the menu named
+//! "View".
 //!
 //! The menus follow the config: [`rebuild`] builds them again after `reload-config`.
 //! GPUI shows no application menu elsewhere; the actions are registered everywhere.
@@ -24,7 +28,7 @@ use gpui::{
 };
 use honeyamp_core::command::{Change, Command, LyricsVisual, Panel, Zoom};
 use honeyamp_core::keymap::{Context, Keymap};
-use honeyamp_core::keys::{Key, KeySequence, KeyStroke};
+use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Shuffle;
 use honeyamp_ui::text_input;
 
@@ -73,8 +77,6 @@ const MENU_BINDING: KeyBindingMetaIndex = KeyBindingMetaIndex(0x4d45_4e55);
 /// fields have no menu commands.
 const SHORTCUT_CONTEXTS: [Context; 6] =
     [Context::Global, Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen];
-/// Between an item's name and a key that is not its shortcut.
-const HINT_GAP: &str = "\u{2003}\u{2003}";
 /// How far the seek and volume items go.
 const SEEK_STEP_MS: i64 = 10_000;
 const VOLUME_STEP: i64 = 5;
@@ -168,50 +170,26 @@ impl<'a> Builder<'a> {
         self.item(name, action, found)
     }
 
-    /// An item that runs `action`, showing `found`.
-    fn item(&mut self, name: &str, action: impl gpui::Action, found: Shortcut) -> MenuItem {
-        match found {
-            Shortcut::Chord(keys) => {
-                self.shortcuts.push((keys, action.boxed_clone()));
-                MenuItem::action(name.to_string(), action)
-            }
-            Shortcut::Hint(hint) => MenuItem::action(format!("{name}{HINT_GAP}{hint}"), action),
-            Shortcut::None => MenuItem::action(name.to_string(), action),
+    /// An item that runs `action`, with `shortcut` (keys in GPUI's notation, `cmd-q`).
+    fn item(&mut self, name: &str, action: impl gpui::Action, shortcut: Option<String>) -> MenuItem {
+        if let Some(keys) = shortcut {
+            self.shortcuts.push((keys, action.boxed_clone()));
         }
+        MenuItem::action(name.to_string(), action)
     }
 }
 
-/// What an item shows of the keymap.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Shortcut {
-    /// A shortcut, in GPUI's notation (`cmd-q`).
-    Chord(String),
-    /// A key written after the name (`g q`, `Space`).
-    Hint(String),
-    /// Nothing is bound.
-    None,
-}
-
-/// What an item for `commands` shows: the first single key with Command or Control
-/// bound to one of them as its shortcut, else the shortest binding as a hint.
-fn shortcut(keymap: &Keymap, commands: &[Command]) -> Shortcut {
-    let bound: Vec<&KeySequence> = SHORTCUT_CONTEXTS
+/// The shortcut of an item for `commands`, in GPUI's notation (`cmd-q`): the first
+/// single key with Command or Control bound to one of them, if any.
+fn shortcut(keymap: &Keymap, commands: &[Command]) -> Option<String> {
+    SHORTCUT_CONTEXTS
         .iter()
         .flat_map(|&context| keymap.bindings(context))
         .filter(|(_, command)| commands.contains(command))
-        .map(|(keys, _)| keys)
-        .collect();
-    let chord = bound.iter().find_map(|keys| match keys.strokes() {
-        [stroke] => gpui_keystroke(stroke),
-        _ => None,
-    });
-    if let Some(chord) = chord {
-        return Shortcut::Chord(chord);
-    }
-    match bound.iter().min_by_key(|keys| keys.strokes().len()) {
-        Some(keys) => Shortcut::Hint(keys.strokes().iter().map(key_label).collect::<Vec<_>>().join(" ")),
-        None => Shortcut::None,
-    }
+        .find_map(|(keys, _)| match keys.strokes() {
+            [stroke] => gpui_keystroke(stroke),
+            _ => None,
+        })
 }
 
 /// A key stroke in GPUI's notation, or `None` for one without Control or Command:
@@ -249,41 +227,6 @@ fn gpui_keystroke(stroke: &KeyStroke) -> Option<String> {
     Some(parts.join("-"))
 }
 
-/// A key stroke as macOS writes keys in menus: `⇧→`, `Space`, `G`, `?`.
-fn key_label(stroke: &KeyStroke) -> String {
-    let held = stroke.modifiers;
-    let mut label = String::new();
-    // A letter shows Shift by its case.
-    let cased = matches!(stroke.key, Key::Char(c) if c.to_uppercase().ne(c.to_lowercase()));
-    for (on, symbol) in [(held.ctrl, "⌃"), (held.alt, "⌥"), (held.shift && !cased, "⇧"), (held.cmd, "⌘")] {
-        if on {
-            label.push_str(symbol);
-        }
-    }
-    let key = match stroke.key {
-        Key::Char(c) if held.shift && cased => c.to_uppercase().collect(),
-        Key::Char(c) => c.to_string(),
-        Key::Space => "Space".into(),
-        Key::Enter => "↩".into(),
-        Key::Escape => "Esc".into(),
-        Key::Tab => "⇥".into(),
-        Key::Backspace => "⌫".into(),
-        Key::Delete => "⌦".into(),
-        Key::Insert => "Ins".into(),
-        Key::Up => "↑".into(),
-        Key::Down => "↓".into(),
-        Key::Left => "←".into(),
-        Key::Right => "→".into(),
-        Key::Home => "↖".into(),
-        Key::End => "↘".into(),
-        Key::PageUp => "⇞".into(),
-        Key::PageDown => "⇟".into(),
-        Key::F(n) => format!("F{n}"),
-    };
-    label.push_str(&key);
-    label
-}
-
 /// A command's argument as a menu item's name: `glow` as `Glow`.
 fn title_case(name: &str) -> String {
     let mut chars = name.chars();
@@ -318,7 +261,7 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String]) -> Vec<Menu> {
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
             b.command("Hide honeyamp", Command::Hide),
-            b.item("Hide Others", HideOtherApps, Shortcut::Chord("alt-cmd-h".into())),
+            b.item("Hide Others", HideOtherApps, Some("alt-cmd-h".into())),
             b.action("Show All", ShowAllApps, &[]),
             MenuItem::separator(),
             b.command("Quit honeyamp", Command::Quit),
@@ -371,7 +314,7 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String]) -> Vec<Menu> {
                     b.command("Scroll to Selection", Command::RevealCursor),
                     b.command("Back", Command::Back),
                     MenuItem::separator(),
-                    b.command("Enter Full Screen", Command::ToggleFullscreen),
+                    // macOS adds "Enter Full Screen" after these.
                     b.action("Keyboard Shortcuts", ShowKeys, &[Command::Help(None)]),
                 ])
                 .collect::<Vec<_>>(),
@@ -528,20 +471,10 @@ mod tests {
     }
 
     #[test]
-    fn keys_as_menus_write_them() {
-        assert_eq!(key_label(&stroke("<Space>")), "Space");
-        assert_eq!(key_label(&stroke("<S-Right>")), "⇧→");
-        assert_eq!(key_label(&stroke("G")), "G");
-        assert_eq!(key_label(&stroke("?")), "?");
-        assert_eq!(key_label(&stroke("<A-x>")), "⌥x");
-    }
-
-    #[test]
     fn items_show_the_keys_of_the_default_keymap() {
         let keymap = Keymap::with_defaults(stroke("<Space>"));
         let shown = |command: Command| shortcut(&keymap, &[command]);
-        let chord = |keys: &str| Shortcut::Chord(keys.into());
-        let hint = |keys: &str| Shortcut::Hint(keys.into());
+        let chord = |keys: &str| Some(keys.to_string());
         assert_eq!(shown(Command::Quit), chord("cmd-q"));
         assert_eq!(shown(Command::CloseWindow), chord("cmd-w"));
         assert_eq!(shown(Command::Minimize), chord("cmd-m"));
@@ -551,13 +484,13 @@ mod tests {
         assert_eq!(shown(Command::Filter(None)), chord("cmd-f"));
         assert_eq!(shown(Command::Next), chord("cmd-right"));
         assert_eq!(shown(Command::NextAlbum), chord("shift-cmd-right"));
-        assert_eq!(shown(Command::PlayPause), hint("Space"));
-        assert_eq!(shown(Command::GotoQueueCurrent), hint("g q"));
-        assert_eq!(shown(Command::Seek(Change::By(SEEK_STEP_MS))), hint("⇧→"));
-        assert_eq!(shown(Command::TogglePanel(Panel::Left)), hint("Space h"));
-        assert_eq!(shown(Command::PlayNext), hint("i"), "from the grid");
-        assert_eq!(shown(Command::Help(None)), hint("?"));
-        assert_eq!(shown(Command::LibraryAdd("x".into())), Shortcut::None);
+        // Plain keys, Shift or Option alone and sequences are not shown.
+        assert_eq!(shown(Command::PlayPause), None);
+        assert_eq!(shown(Command::GotoQueueCurrent), None);
+        assert_eq!(shown(Command::Seek(Change::By(SEEK_STEP_MS))), None);
+        assert_eq!(shown(Command::TogglePanel(Panel::Left)), None);
+        assert_eq!(shown(Command::Help(None)), None);
+        assert_eq!(shown(Command::LibraryAdd("x".into())), None);
         // A view by its number or its name.
         assert_eq!(shortcut(&keymap, &[Command::View("Albums".into()), Command::View("1".into())]), chord("cmd-1"));
     }

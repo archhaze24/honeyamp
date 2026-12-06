@@ -16,7 +16,6 @@ use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::player_bar::{PlayerTrack, SPECTRUM_BARS};
 use honeyamp_ui::queue::QueueAlbum;
-use honeyamp_ui::shell::ShellSide;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
 
@@ -409,31 +408,16 @@ impl MainWindow {
     /// analyse audio for [`MainWindow::set_spectrum`].
     pub fn spectrum_visible(&self, cx: &gpui::App) -> bool {
         let screen = self.lyrics_fullscreen && self.screen.read(cx).visual(cx).wants_spectrum();
-        screen || self.gap_shown(cx) || self.player_bar.read(cx).spectrum_visible()
-    }
-
-    /// Whether an instrumental gap is the current line of lyrics on screen: its dots
-    /// breathe with the music.
-    fn gap_shown(&self, cx: &gpui::App) -> bool {
-        let shell = self.shell.read(cx);
-        let panel = shell.left_visible() || shell.takeover() == Some(ShellSide::Left);
-        (self.lyrics_fullscreen && self.screen_lyrics.read(cx).in_gap())
-            || (panel && !self.lyrics_fullscreen && self.lyrics.read(cx).in_gap())
+        screen || self.player_bar.read(cx).spectrum_visible()
     }
 
     /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first
-    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar, to the
-    /// visual of the full-screen lyrics while they are shown, and as energy to the
-    /// lyrics while a gap counts down there.
+    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar and to
+    /// the visual of the full-screen lyrics while they are shown.
     pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_spectrum(levels, cx));
         if self.lyrics_fullscreen {
             self.screen.update(cx, |screen, cx| screen.set_spectrum(levels, cx));
-        }
-        if self.gap_shown(cx) {
-            let energy = if levels.is_empty() { 0.0 } else { levels.iter().sum::<f32>() / levels.len() as f32 };
-            let lyrics = if self.lyrics_fullscreen { &self.screen_lyrics } else { &self.lyrics };
-            lyrics.update(cx, |lyrics, cx| lyrics.set_energy(energy, cx));
         }
     }
 

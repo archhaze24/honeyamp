@@ -20,7 +20,7 @@ use std::{
 use gpui::{App, Global, ImageId, RenderImage, Window, WindowId};
 use image::{Frame, RgbaImage, imageops};
 
-use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance, warmth_for_chroma};
+use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance};
 
 /// Side of the square backdrop image, in pixels.
 const BACKDROP_SIZE: usize = 96;
@@ -201,17 +201,6 @@ fn backdrop_pixels(width: u32, height: u32, rgba: &[u8], ground: Rgb) -> Option<
     for _ in 0..3 {
         box_blur(&mut pixels, BACKDROP_SIZE, radius);
     }
-    // A grey cover gets the warmth of honey rather than a dead grey glow.
-    let chroma =
-        pixels.iter().map(|[r, g, b]| r.max(*g).max(*b) - r.min(*g).min(*b)).sum::<f32>() / pixels.len().max(1) as f32;
-    let warmth = warmth_for_chroma(chroma);
-    if warmth > 0.0 {
-        for pixel in &mut pixels {
-            pixel[0] = (pixel[0] * (1.0 + 0.24 * warmth)).min(1.0);
-            pixel[1] = (pixel[1] * (1.0 + 0.05 * warmth)).min(1.0);
-            pixel[2] *= 1.0 - 0.26 * warmth;
-        }
-    }
 
     let ground = [f32::from(ground.r) / 255.0, f32::from(ground.g) / 255.0, f32::from(ground.b) / 255.0];
     let last = (BACKDROP_SIZE - 1) as f32;
@@ -306,8 +295,7 @@ fn hero_alpha(y: f32) -> f32 {
 /// colour, while a small saturated logo on a pale cover does not. The second is the
 /// next such cluster that looks clearly different and covers a fair share; without
 /// one, a darker neighbour of the first. Colours are never made more saturated than
-/// the cover is: a mostly neutral cover stays neutral, kept just warm enough not to
-/// look dead.
+/// the cover is, and no hue is made up: a neutral cover gives neutral colours.
 pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors> {
     /// Clusters looked for, and rounds of refining them.
     const CLUSTERS: usize = 5;
@@ -318,9 +306,6 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
     /// first in OKLab.
     const MIN_AREA: f32 = 0.08;
     const MIN_DISTANCE: f32 = 0.1;
-    /// The least chroma of a colour, given a warm hue: a neutral cover's panel is a
-    /// warm grey rather than a dead one.
-    const WARM_MINIMUM: f32 = 0.012;
 
     let pixels: Vec<[f32; 3]> = downsample(width, height, rgba, COLOR_SAMPLES)?.into_iter().map(oklab).collect();
     if pixels.is_empty() {
@@ -376,17 +361,12 @@ pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors>
             area(*cluster) >= MIN_AREA && distance(&centres[*cluster], &centres[first]) >= MIN_DISTANCE
         });
 
-    // No colour is more saturated than the cover as a whole allows, give or take,
-    // and none is quite grey.
+    // No colour is more saturated than the cover as a whole allows, give or take.
     let tame = |lab: [f32; 3]| {
-        let limit = (colourfulness * 2.5).max(WARM_MINIMUM);
+        let limit = colourfulness * 2.5;
         let current = chroma(&lab);
         let [lightness, a, b] = lab;
-        if current < WARM_MINIMUM {
-            // A warm hue, a little over 60°, for what has next to none.
-            return srgb([lightness, WARM_MINIMUM * 0.45, WARM_MINIMUM * 0.9]);
-        }
-        let scale = (limit / current).min(1.0);
+        let scale = if current > 0.0 { (limit / current).min(1.0) } else { 1.0 };
         srgb([lightness, a * scale, b * scale])
     };
     let primary = tame(centres[first]);
@@ -683,12 +663,31 @@ mod tests {
     }
 
     #[test]
-    fn a_grey_cover_stays_a_warm_grey() {
+    fn a_grey_cover_stays_grey() {
         let colors = cover_colors(10, 10, &flat(10, 10, [128, 128, 128, 255])).expect("valid");
-        let primary = colors.primary;
-        assert!(primary.chroma() < 0.08, "{colors:?}");
-        assert!(primary.r >= primary.b, "a touch warm: {colors:?}");
-        assert!((i32::from(primary.g) - 128).abs() < 12, "{colors:?}");
+        for color in [colors.primary, colors.secondary] {
+            assert!(color.r.abs_diff(color.b) <= 2 && color.r.abs_diff(color.g) <= 2, "no hue made up: {colors:?}");
+        }
+        assert!((i32::from(colors.primary.g) - 128).abs() < 12, "{colors:?}");
+    }
+
+    #[test]
+    fn a_white_cover_with_a_navy_block_gives_navy_and_a_neutral_white() {
+        // Paper white above, a deep navy block below.
+        let mut pixels = Vec::new();
+        for row in 0..40 {
+            for _ in 0..40 {
+                pixels.extend_from_slice(if row < 24 { &[242, 239, 232, 255] } else { &[31, 47, 110, 255] });
+            }
+        }
+        let colors = cover_colors(40, 40, &pixels).expect("valid");
+        assert!(colors.primary.b > colors.primary.r + 40, "the navy leads: {colors:?}");
+        // The white is taken as it is, no warmer...
+        let white = colors.secondary;
+        assert!(white.r.abs_diff(242) <= 3 && white.b.abs_diff(232) <= 3, "the white as it is: {colors:?}");
+        // ...and the panel's end of it is a neutral grey, not beige or brown.
+        let start = crate::tint::PanelColors::of(colors).start;
+        assert!(start.r - start.b < 0.02, "{start:?}");
     }
 
     #[test]

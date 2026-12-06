@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::{
-    motion::{Clock, Motion, Spring, Time, Tween},
+    motion::{Clock, Easing, Motion, Spring, Time, Tween},
     sized::sized,
     theme::{Frame, TextSize, Theme, text},
     tint::mix,
@@ -61,6 +61,12 @@ pub struct LyricsStyle {
     pub fade_top: f32,
     /// The share of the view's height over which lines fade out at the bottom.
     pub fade_bottom: f32,
+    /// Room above and below the column of lines, in logical pixels: the first line
+    /// starts below the room at the top, the last one ends above the room at the
+    /// bottom, and lines passing through the room fade out towards the view's edge.
+    pub pad_top: f32,
+    /// See [`LyricsStyle::pad_top`].
+    pub pad_bottom: f32,
     /// Whether the lines grow when the view is much wider than a side panel: the
     /// panel's lyrics on the main screen of a narrow window.
     pub grow: bool,
@@ -104,6 +110,8 @@ impl LyricsStyle {
             anchor: 0.46,
             fade_top: 0.24,
             fade_bottom: 0.28,
+            pad_top: 0.0,
+            pad_bottom: 0.0,
             grow: true,
         }
     }
@@ -118,8 +126,10 @@ impl LyricsStyle {
             align: LyricsAlign::Left,
             pad_x: 30.0,
             anchor: 0.48,
-            fade_top: 0.3,
-            fade_bottom: 0.32,
+            fade_top: 0.26,
+            fade_bottom: 0.28,
+            pad_top: 84.0,
+            pad_bottom: 56.0,
             grow: false,
         }
     }
@@ -153,6 +163,39 @@ pub enum LyricsEvent {
 /// ```
 pub fn line_at(lines: &[LyricLine], position: f32) -> Option<usize> {
     lines.partition_point(|line| line.time <= position).checked_sub(1)
+}
+
+/// A line in place of the lyrics, such as `No lyrics`, set like the current line of a
+/// lyrics view of `style` that is `width` wide, centred in the area it fills: give it
+/// the area of the view. `fonts` are the text and the heading family.
+pub fn lyrics_note(
+    note: SharedString,
+    style: LyricsStyle,
+    width: f32,
+    color: Rgba,
+    fonts: (SharedString, SharedString),
+) -> Div {
+    let style = style.for_width(width);
+    let family = if style.current.size >= 22.0 { fonts.1 } else { fonts.0 };
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .px(px(style.pad_x))
+        .pt(px(style.pad_top))
+        .pb(px(style.pad_bottom))
+        .child(
+            div()
+                .text_size(px(style.current.size))
+                .line_height(px(style.current.line))
+                .font_family(family)
+                .font_weight(FontWeight::BOLD)
+                .text_color(color)
+                .text_center()
+                .child(note),
+        )
 }
 
 /// The text shown for an instrumental stretch.
@@ -273,8 +316,6 @@ pub struct LyricsView {
     /// The playback position last told and when, to count down an instrumental gap
     /// between feeds.
     position: (f32, Time),
-    /// The music's energy from 0 to 1, smoothed, for the dots of a gap to breathe with.
-    energy: f32,
 }
 
 /// The lines of the track before, frozen where they were when the track changed.
@@ -320,26 +361,13 @@ impl LyricsView {
             outgoing: None,
             change: Tween::fixed(1.0),
             position: (0.0, Time(0.0)),
-            energy: 0.0,
         }
     }
 
     /// Whether the current line is an instrumental gap (or the intro before the first
-    /// line), whose dots count down to the next line and breathe with the music: only
-    /// then is the music's energy wanted ([`LyricsView::set_energy`]).
+    /// line), whose dots count down to the next line.
     pub fn in_gap(&self) -> bool {
         self.current.and_then(|index| self.lines.get(index)).is_some_and(is_gap)
-    }
-
-    /// Feeds the music's energy, from 0 to 1 (the mean of the spectrum's levels). It is
-    /// smoothed; the view repaints with it only while the current line is a gap.
-    pub fn set_energy(&mut self, energy: f32, cx: &mut Context<Self>) {
-        let energy = if energy.is_finite() { energy.clamp(0.0, 1.0) } else { 0.0 };
-        let rate = if energy > self.energy { 0.4 } else { 0.12 };
-        self.energy += (energy - self.energy) * rate;
-        if self.in_gap() {
-            cx.notify();
-        }
     }
 
     /// The line under the keyboard cursor. The cursor appears with the first move
@@ -515,9 +543,11 @@ impl LyricsView {
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
-        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (width, full_height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let style = self.style.for_width(width);
         let text_width = (width - 2.0 * style.pad_x).max(40.0);
+        // The column of lines, inside the room above and below it.
+        let height = (full_height - style.pad_top - style.pad_bottom).max(40.0);
 
         // New lines are measured here, before the frame that first shows them: no
         // frame ever shows a line where it does not belong.
@@ -607,7 +637,6 @@ impl LyricsView {
         if gap.is_some() {
             window.request_animation_frame();
         }
-        let breathe = if Clock::global(cx).reduce_motion() { 0.0 } else { self.energy };
         for placed in placed {
             let index = placed.index;
             let past = self.current.is_some_and(|current| index < current);
@@ -624,7 +653,7 @@ impl LyricsView {
                 bright: palette.text,
                 opacity: placed.edge * change,
                 current_family: current_family(style),
-                gap: gap_progress.filter(|_| gap == Some(index)).map(|progress| (progress, breathe)),
+                gap: gap_progress.filter(|_| gap == Some(index)),
             };
             let line = line_element(&self.geometry, &placed, style, text_width, looks)
                 .id(("lyric", index))
@@ -645,7 +674,13 @@ impl LyricsView {
             content.push(line.into_any_element());
         }
 
-        div().w(px(width)).h(px(height)).relative().font_family(frame.font.clone()).children(content).into_any_element()
+        div()
+            .w(px(width))
+            .h(px(full_height))
+            .relative()
+            .font_family(frame.font.clone())
+            .children(content)
+            .into_any_element()
     }
 }
 
@@ -675,8 +710,9 @@ struct Placed {
 }
 
 impl Placed {
-    /// The lines of `geometry` that show in a view `height` high at `scroll`, with
-    /// the lines in `emphasized` emphasized as far as they are.
+    /// The lines of `geometry` that show in a column `height` high at `scroll`, with
+    /// the lines in `emphasized` emphasized as far as they are. Their tops are counted
+    /// from the top of the view, above the column's room ([`LyricsStyle::pad_top`]).
     fn all(
         geometry: &Geometry,
         emphasized: &[(usize, f32)],
@@ -692,21 +728,28 @@ impl Placed {
         let total = geometry.top(geometry.len(), emphasized);
         let fade_top = (scroll / (style.fade_top * height).max(1.0)).clamp(0.0, 1.0);
         let fade_bottom = ((total - scroll - height) / (style.fade_bottom * height).max(1.0)).clamp(0.0, 1.0);
+        // Lines also show in the room above and below the column, fading out
+        // completely towards the view's edges.
+        let (pad_top, pad_bottom) = (style.pad_top, style.pad_bottom);
         geometry
-            .visible(scroll, height, slack)
+            .visible(scroll - pad_top, height + pad_top + pad_bottom, slack)
             .filter_map(|index| {
                 let emphasis = emphasis_of(index);
                 let top = geometry.top(index, emphasized) - scroll;
                 let line_height = geometry.height(index, emphasis);
-                if top > height || top + line_height < 0.0 {
+                if top > height + pad_bottom || top + line_height < -pad_top {
                     return None;
                 }
-                // Lines fade towards the top and bottom edges of the view.
-                let center = (top + line_height / 2.0) / height.max(1.0);
+                // Lines fade towards the top and bottom edges of the column.
+                let middle = top + line_height / 2.0;
+                let center = middle / height.max(1.0);
                 let top_edge = 1.0 - fade_top * (1.0 - smoothstep(0.0, style.fade_top, center));
                 let bottom_edge = 1.0 - fade_bottom * smoothstep(1.0 - style.fade_bottom, 1.0, center);
-                let edge = top_edge * bottom_edge;
-                (edge > 0.004).then_some(Placed { index, top, height: line_height, emphasis, edge })
+                // And out in the room around it.
+                let above = if pad_top > 0.0 { smoothstep(-pad_top, 0.0, middle) } else { 1.0 };
+                let below = if pad_bottom > 0.0 { 1.0 - smoothstep(height, height + pad_bottom, middle) } else { 1.0 };
+                let edge = top_edge * bottom_edge * above * below;
+                (edge > 0.004).then_some(Placed { index, top: top + pad_top, height: line_height, emphasis, edge })
             })
             .collect()
     }
@@ -720,21 +763,19 @@ struct LineLooks {
     bright: Rgba,
     opacity: f32,
     current_family: SharedString,
-    /// For a gap that is the current line: how far it has counted down (0 to 1) and
-    /// how strongly its dots breathe (the music's energy, zero with reduced motion).
-    gap: Option<(f32, f32)>,
+    /// For a gap that is the current line: how far it has counted down, 0 to 1.
+    gap: Option<f32>,
 }
 
 /// The dots of a gap that is the current line: one after another they fill as the
-/// gap counts down to the next line, each a little larger with the music's energy,
-/// and all shrink away as the next line takes over (`emphasis` falls).
-fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, energy: f32, emphasis: f32) -> Div {
+/// gap counts down to the next line. They grow in softly as the gap takes over and
+/// shrink away as the next line does (`emphasis`); otherwise they keep their size.
+fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> Div {
     let diameter = style.current.size * 0.36;
+    let shown = Easing::InOutCubic.apply(emphasis);
     let dots = (0..3).map(|dot| {
         let fill = (progress * 3.0 - dot as f32).clamp(0.0, 1.0);
-        // The dot filling now breathes most; the full ones less, the empty ones least.
-        let lively = if fill > 0.0 && fill < 1.0 { 1.0 } else { 0.5 };
-        let side = diameter * emphasis.sqrt() * (1.0 + 0.4 * energy * lively);
+        let side = diameter * (0.55 + 0.45 * shown);
         // An empty dot is faint, a full one as bright as a current line.
         let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
         let color = mix(empty, looks.bright, fill);
@@ -743,7 +784,7 @@ fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, energy: f32, e
             .flex()
             .items_center()
             .justify_center()
-            .child(div().size(px(side)).rounded_full().bg(Rgba { a: color.a * looks.opacity, ..color }))
+            .child(div().size(px(side)).rounded_full().bg(Rgba { a: color.a * looks.opacity * shown, ..color }))
     });
     let row = div().absolute().inset_0().flex().items_center().gap(px(diameter * 0.5));
     match style.align {
@@ -788,7 +829,7 @@ fn line_element(geometry: &Geometry, placed: &Placed, style: LyricsStyle, text_w
     }
     if emphasis > 0.0 {
         line = match looks.gap {
-            Some((progress, energy)) => line.child(gap_dots(style, &looks, progress, energy, emphasis)),
+            Some(progress) => line.child(gap_dots(style, &looks, progress, emphasis)),
             None => line.child(
                 variant(geometry.current[placed.index], style.current, looks.bright, emphasis.powi(2) * looks.opacity)
                     .font_family(looks.current_family.clone())

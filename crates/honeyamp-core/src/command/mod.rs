@@ -179,6 +179,40 @@ impl FilterOrder {
     }
 }
 
+/// What of the playing album `goto-playing` goes to: the group of a view that groups by
+/// it, or the album itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Facet {
+    /// The album artist, in the view that groups by artist.
+    Artist,
+    /// The release year, in the view that groups by year.
+    Year,
+    /// The first genre, in the view that groups by genre.
+    Genre,
+    /// The album, in the view that groups nothing, with the playing track under the cursor.
+    Album,
+}
+
+impl Facet {
+    /// Every facet, in the order of the `goto-playing` argument's forms.
+    pub const ALL: [Facet; 4] = [Facet::Artist, Facet::Year, Facet::Genre, Facet::Album];
+
+    /// The name used by the `goto-playing` command.
+    pub fn name(self) -> &'static str {
+        match self {
+            Facet::Artist => "artist",
+            Facet::Year => "year",
+            Facet::Genre => "genre",
+            Facet::Album => "album",
+        }
+    }
+
+    /// The facet with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<Facet> {
+        Facet::ALL.into_iter().find(|facet| facet.name().eq_ignore_ascii_case(name))
+    }
+}
+
 /// A change of the interface's zoom level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zoom {
@@ -281,6 +315,11 @@ pub enum Command {
     FocusPrevious,
     /// Select the playing album in the view (or the group that holds it).
     GotoPlaying,
+    /// Switch to the view that arranges by `facet` and go to the playing album there:
+    /// its album artist's, year's or first genre's group open in a view that groups by
+    /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
+    /// playing track under the cursor (`goto-playing artist`).
+    GotoPlayingIn(Facet),
 
     // Panels and views.
     /// Show or hide a side panel.
@@ -392,7 +431,7 @@ impl Command {
             Command::Back => "back",
             Command::FocusNext => "focus-next",
             Command::FocusPrevious => "focus-previous",
-            Command::GotoPlaying => "goto-playing",
+            Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",
             Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
@@ -437,6 +476,7 @@ impl Command {
     ///
     /// assert_eq!(parse("view Artists")?.label(), "view: Artists");
     /// assert_eq!(parse("goto-queue-current")?.label(), "queue: playing track");
+    /// assert_eq!(parse("goto-playing year")?.label(), "playing: year");
     /// assert_eq!(parse("next")?.label(), "Go to the next track");
     /// # Ok::<(), honeyamp_core::command::ParseError>(())
     /// ```
@@ -449,6 +489,7 @@ impl Command {
             Command::GotoQueueCurrent => "queue: playing track",
             Command::GotoLyricsCurrent => "lyrics: current line",
             Command::GotoPlaying => "grid: playing album",
+            Command::GotoPlayingIn(facet) => return format!("playing: {}", facet.name()),
             Command::Back => "back",
             Command::Filter(None) => "filter the view",
             Command::ToggleLyricsFullscreen => "full-screen lyrics",
@@ -478,6 +519,7 @@ impl fmt::Display for Command {
             Command::TogglePanel(panel) | Command::FocusPanel(panel) => write!(f, " {}", args::panel_name(*panel)),
             Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
+            Command::GotoPlayingIn(facet) => write!(f, " {}", facet.name()),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {

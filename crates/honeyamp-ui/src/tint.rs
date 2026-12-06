@@ -4,9 +4,12 @@
 //! cover's main colour, and an open album's panel gets a gradient of that album's two
 //! colours. Everything here is plain arithmetic on sRGB values, so that it can be
 //! tested without a window: the rules below keep text readable whether the cover is
-//! black, white, grey or loud.
+//! black, white, grey or loud. [`CoverGlide`] carries colours that follow a selection
+//! from one cover to the next.
 
 use gpui::Rgba;
+
+use crate::motion::{Clock, FOLLOW_DELAY, Motion, Time, Tween};
 
 /// An opaque sRGB colour with 8 bits per channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -106,8 +109,13 @@ impl CoverColors {
     /// Colours for a cover of which only one colour is known: the second one is a
     /// darker neighbour on the colour wheel.
     pub fn single(primary: Rgb) -> Self {
-        let (hue, saturation, lightness) = primary.hsl();
-        Self { primary, secondary: Rgb::from_hsl(hue - 40.0, saturation, lightness * 0.8) }
+        let (hue, _, lightness) = primary.hsl();
+        // As colourful as the first, no more: a darker paper white stays grey rather
+        // than turning into a made-up colour.
+        let lightness = lightness * 0.8;
+        let room = (1.0 - (2.0 * lightness - 1.0).abs()).max(1e-3);
+        let saturation = (primary.chroma() / room).min(1.0);
+        Self { primary, secondary: Rgb::from_hsl(hue - 40.0, saturation, lightness) }
     }
 
     /// The colours `t` of the way from these to `to`, channel by channel.
@@ -119,26 +127,63 @@ impl CoverColors {
     }
 }
 
+/// Cover colours that follow a selection: after each change they wait
+/// [`FOLLOW_DELAY`], so that a cursor running over many covers does not flash all of
+/// their colours, then glide to the last one ([`Motion::PANEL_TINT`]) without
+/// overshooting it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoverGlide {
+    from: CoverColors,
+    to: CoverColors,
+    progress: Tween,
+}
+
+impl CoverGlide {
+    /// Colours at rest.
+    pub fn new(colors: CoverColors) -> Self {
+        Self { from: colors, to: colors, progress: Tween::fixed(1.0) }
+    }
+
+    /// The colours at `now`.
+    pub fn at(&self, now: Time) -> CoverColors {
+        self.from.lerp(self.to, self.progress.value(now))
+    }
+
+    /// Whether the colours are waiting to change or changing.
+    pub fn moving(&self, now: Time) -> bool {
+        !self.progress.done(now)
+    }
+
+    /// The colours it is heading for.
+    pub fn target(&self) -> CoverColors {
+        self.to
+    }
+
+    /// Heads for `colors` from wherever the colours are at `now`, after the delay.
+    pub fn head_for(&mut self, colors: CoverColors, clock: &Clock, now: Time) {
+        if colors == self.to {
+            return;
+        }
+        let current = self.at(now);
+        self.from = current;
+        self.to = colors;
+        self.progress = if current == colors {
+            Tween::fixed(1.0)
+        } else {
+            clock.tween_at(now.after(FOLLOW_DELAY), 0.0, 1.0, Motion::PANEL_TINT)
+        };
+    }
+}
+
 /// The base surface under everything when nothing tints the window.
-const BASE_GROUND: Rgb = Rgb::hex(0x0e0c14);
+const BASE_GROUND: Rgb = Rgb::hex(0x0f0f11);
 /// The base colour of glass panels.
-const BASE_GLASS: Rgb = Rgb::hex(0x100d18);
+const BASE_GLASS: Rgb = Rgb::hex(0x121214);
 /// Text: a warm white.
 const TEXT: Rgb = Rgb::hex(0xfbf7f4);
 /// The accent of the untinted window: honey.
 const HONEY: Rgb = Rgb::hex(0xf4b84a);
 const HONEY_SOFT: Rgb = Rgb::hex(0xfadfa8);
-/// The hue of honey, in degrees: the warmth given to colourless covers.
-pub const HONEY_HUE: f32 = 38.0;
-/// How much of the honey hue the surfaces of a window tinted by a colourless cover
-/// take: as much as a colourful cover gives of its own hue.
-const WARM_MINIMUM: f32 = 0.4;
-
-/// How strongly to warm the backdrop of a cover whose colours have a chroma of
-/// `chroma` (see [`Rgb::chroma`]): fully for greys, not at all for colourful covers.
-pub fn warmth_for_chroma(chroma: f32) -> f32 {
-    1.0 - smoothstep(0.03, 0.14, chroma)
-}
 
 /// The brightest the blurred backdrop may get, as relative luminance. Dim text is
 /// laid directly on the backdrop, so this bounds its contrast from below.
@@ -172,20 +217,28 @@ pub struct Palette {
     pub accent_soft: Rgba,
     /// Text and icons on light surfaces (the play button, the primary action).
     pub ink: Rgba,
+    /// Light cast over a surface, such as the glow behind full-screen lyrics: the
+    /// cover's hue, or a plain white light for a cover without colour.
+    pub light: Rgba,
 }
+
+/// The light of a window without colour: white, a touch cool like the surfaces.
+const WHITE_LIGHT: Rgb = Rgb::hex(0xe8e8ee);
 
 impl Palette {
     /// The palette of an untinted window: neutral dark surfaces and a honey accent.
     pub fn neutral() -> Self {
-        Self::build(Rgb::hex(0x0f0f12), Rgb::hex(0x121216), HONEY, HONEY_SOFT, Rgb::hex(0x17171c))
+        Self::build(BASE_GROUND, BASE_GLASS, HONEY, HONEY_SOFT, Rgb::hex(0x17171c), WHITE_LIGHT)
     }
 
     /// The palette of a window tinted by a cover.
     ///
-    /// Surfaces keep their darkness and take a little of the cover's hue. The accent
-    /// takes the hue at a fixed brightness, so that a dark cover still gives a visible
-    /// accent and a pale one does not wash out. A cover without colour (grey, black,
-    /// white) leaves the neutral honey accent in place instead of a grey one.
+    /// Surfaces keep their darkness and take a little of the cover's hue, and only as
+    /// much as the cover has: a cover without colour (grey, black, white) leaves them
+    /// neutral grey, with no hue made up for it. The accent takes the hue at a fixed
+    /// brightness, so that a dark cover still gives a visible accent and a pale one
+    /// does not wash out; a cover without colour leaves the neutral honey accent in
+    /// place instead of a grey one.
     ///
     /// ```
     /// use honeyamp_ui::tint::{CoverColors, Palette, Rgb, contrast, over};
@@ -200,28 +253,23 @@ impl Palette {
     pub fn tinted(colors: CoverColors) -> Self {
         let (hue, _, _) = colors.primary.hsl();
         let colourful = smoothstep(0.05, 0.2, colors.primary.chroma());
-        // A cover without colour still gives the window a little warmth: the honey
-        // of the untinted accent, instead of a dead grey.
-        let warmth = WARM_MINIMUM * (1.0 - colourful);
-        let surface = |base: Rgb, lightness: f32| {
-            let tinted = mix_rgb(base, Rgb::from_hsl(hue, 0.35, lightness), 0.4 * colourful);
-            mix_rgb(tinted, Rgb::from_hsl(HONEY_HUE, 0.35, lightness), warmth)
-        };
+        let surface = |base: Rgb, lightness: f32| mix_rgb(base, Rgb::from_hsl(hue, 0.35, lightness), 0.4 * colourful);
         let ground = surface(BASE_GROUND, 0.07);
         let glass = surface(BASE_GLASS, 0.075);
         let accent = mix_rgb(HONEY, with_luminance(hue, 1.0, 0.40), colourful);
         let accent_soft = mix_rgb(HONEY_SOFT, with_luminance(hue, 1.0, 0.62), colourful);
         let (ink_hue, _, _) = colors.secondary.hsl();
         let ink = mix_rgb(Rgb::hex(0x17171c), Rgb::from_hsl(ink_hue, 0.3, 0.12), colourful);
-        Self::build(ground, glass, accent, accent_soft, ink)
+        let light = mix_rgb(WHITE_LIGHT, with_luminance(hue, 1.0, 0.5), colourful);
+        Self::build(ground, glass, accent, accent_soft, ink, light)
     }
 
-    fn build(ground: Rgb, glass: Rgb, accent: Rgb, accent_soft: Rgb, ink: Rgb) -> Self {
+    fn build(ground: Rgb, glass: Rgb, accent: Rgb, accent_soft: Rgb, ink: Rgb, light: Rgb) -> Self {
         Self {
             ground: ground.opaque(),
             glass: glass.alpha(0.52),
             glass_dense: glass.alpha(0.62),
-            overlay: mix_rgb(glass, Rgb::new(24, 20, 34), 0.5).alpha(0.9),
+            overlay: mix_rgb(glass, Rgb::new(24, 24, 28), 0.5).alpha(0.9),
             line: Rgb::new(255, 255, 255).alpha(0.09),
             text: TEXT.opaque(),
             text_2: TEXT.alpha(0.68),
@@ -230,6 +278,7 @@ impl Palette {
             accent: accent.opaque(),
             accent_soft: accent_soft.opaque(),
             ink: ink.opaque(),
+            light: light.opaque(),
         }
     }
 
@@ -249,6 +298,7 @@ impl Palette {
             accent: mix(self.accent, other.accent, t),
             accent_soft: mix(self.accent_soft, other.accent_soft, t),
             ink: mix(self.ink, other.ink, t),
+            light: mix(self.light, other.light, t),
         }
     }
 
@@ -296,10 +346,12 @@ fn panel_color(color: Rgb) -> Rgb {
     const MAX_LUMINANCE: f32 = 0.18;
     let (hue, saturation, lightness) = color.hsl();
     // Muted colours get some of their colour back, or the panel of a dull cover
-    // would be grey. What has no colour to speak of (greys, near-white, near-black,
-    // where a trace of hue would otherwise be blown up) is toned down instead.
-    let colourful = smoothstep(0.03, 0.12, color.chroma());
-    let saturation = (saturation * (0.35 + 1.35 * colourful)).min(0.85);
+    // would be grey. What has no colour to speak of (greys, near-white such as paper,
+    // near-black, where a trace of hue would otherwise be blown up into beige or
+    // brown) stays grey.
+    let chroma = color.chroma();
+    let colourful = smoothstep(0.03, 0.12, chroma);
+    let saturation = (saturation * (0.35 + 1.35 * colourful) * smoothstep(0.03, 0.08, chroma)).min(0.85);
     let mut lightness = lightness.clamp(0.26, 0.5);
     // Yellows and greens are bright at a lightness where blues are still dark.
     while lightness > 0.1 && Rgb::from_hsl(hue, saturation, lightness).luminance() > MAX_LUMINANCE {
@@ -311,7 +363,9 @@ fn panel_color(color: Rgb) -> Rgb {
 /// The flat colour shown in place of a cover that has not arrived yet.
 pub fn placeholder(color: Rgb) -> Rgba {
     let (hue, saturation, lightness) = color.hsl();
-    Rgb::from_hsl(hue, saturation.min(0.55), lightness.clamp(0.14, 0.36)).opaque()
+    // A colour with next to no chroma (paper white, a grey) gives a grey, not beige.
+    let saturation = saturation.min(0.55) * smoothstep(0.03, 0.08, color.chroma());
+    Rgb::from_hsl(hue, saturation, lightness.clamp(0.14, 0.36)).opaque()
 }
 
 /// The colour of hue `hue` whose relative luminance is `target`, found by adjusting
@@ -479,10 +533,37 @@ mod tests {
     }
 
     #[test]
-    fn colourless_covers_leave_a_warm_window() {
-        let ground = Palette::tinted(CoverColors::single(Rgb::hex(0x808080))).ground;
-        assert!(ground.r > ground.b, "warm, not grey or violet: {ground:?}");
-        assert!(warmth_for_chroma(0.0) == 1.0 && warmth_for_chroma(0.3) == 0.0);
+    fn colourless_covers_leave_a_neutral_window() {
+        for grey in [0x000000, 0x808080, 0xffffff, 0xf4f1ea] {
+            let palette = Palette::tinted(CoverColors::single(Rgb::hex(grey)));
+            for surface in [palette.ground, palette.glass] {
+                let spread = surface.r.max(surface.g).max(surface.b) - surface.r.min(surface.g).min(surface.b);
+                assert!(spread < 0.015, "{grey:06x}: grey, not warm: {surface:?}");
+            }
+        }
+    }
+
+    /// No colour made up: `color` (opaque) shows no more red over blue than this.
+    fn not_warm(color: Rgba, what: &str) {
+        assert!(color.r - color.b < 0.02, "{what} is warm: {color:?}");
+    }
+
+    #[test]
+    fn a_white_cover_with_navy_gives_no_warm_colour_anywhere() {
+        let (white, navy) = (Rgb::hex(0xf2efe8), Rgb::hex(0x1f2f6e));
+        for colors in [
+            CoverColors { primary: navy, secondary: white },
+            CoverColors { primary: white, secondary: navy },
+            CoverColors::single(white),
+        ] {
+            let palette = Palette::tinted(colors);
+            not_warm(palette.ground, "the ground");
+            not_warm(Rgba { a: 1.0, ..palette.glass }, "the glass");
+            let panel = PanelColors::of(colors);
+            not_warm(Rgba { a: 1.0, ..panel.start }, "the left of the panel");
+            not_warm(Rgba { a: 1.0, ..panel.end }, "the right of the panel");
+            not_warm(placeholder(colors.primary), "the placeholder");
+        }
     }
 
     #[test]
@@ -515,7 +596,7 @@ mod tests {
         let indigo = Rgb::new(74, 68, 103);
         assert!(saturation(indigo) > indigo.hsl().1 * 1.4);
         // A warm white does not turn into a brown panel.
-        assert!(saturation(Rgb::hex(0xf4f1ea)) < 0.15);
+        assert!(saturation(Rgb::hex(0xf4f1ea)) < 0.03);
         assert!(saturation(Rgb::hex(0x808080)) < 0.01);
         // A loud colour stays loud.
         assert!(saturation(Rgb::hex(0xec4224)) > 0.8);
@@ -530,6 +611,35 @@ mod tests {
         let middle = from.lerp(&to, 0.5);
         assert!((middle.accent.g - (from.accent.g + to.accent.g) / 2.0).abs() < 1e-6);
         assert_eq!(from.lerp(&to, 9.0), to);
+    }
+
+    #[test]
+    fn followed_colours_wait_then_glide_without_overshoot() {
+        let clock = Clock::new();
+        let (red, green, blue) = (Rgb::hex(0xc02020), Rgb::hex(0x20c020), Rgb::hex(0x2020c0));
+        let mut glide = CoverGlide::new(CoverColors::single(red));
+        let start = Time(1.0);
+        glide.head_for(CoverColors::single(green), &clock, start);
+        assert_eq!(glide.at(start.after(FOLLOW_DELAY * 0.9)).primary, red, "it waits first");
+        assert!(glide.moving(start));
+        // A cursor running on: the colours stay where they are until it stops.
+        let later = start.after(FOLLOW_DELAY * 0.5);
+        glide.head_for(CoverColors::single(blue), &clock, later);
+        assert_eq!(glide.at(later.after(FOLLOW_DELAY * 0.9)).primary, red);
+        let mut previous = red.b;
+        let set_off = later.after(FOLLOW_DELAY);
+        for step in 0..=50 {
+            let colour = glide.at(set_off.after(step as f32 * Motion::PANEL_TINT.seconds / 50.0)).primary;
+            assert!(colour.b >= previous && colour.b <= blue.b, "steadily towards blue, never past it");
+            previous = colour.b;
+        }
+        let end = set_off.after(Motion::PANEL_TINT.seconds);
+        assert_eq!(glide.at(end).primary, blue);
+        assert!(!glide.moving(end));
+        assert_eq!(glide.target().primary, blue);
+        // Back to where the colours already are: nothing to wait for.
+        glide.head_for(CoverColors::single(blue), &clock, end);
+        assert!(!glide.moving(end));
     }
 
     #[test]
