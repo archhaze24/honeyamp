@@ -1,0 +1,305 @@
+//! What plays, for what shows it or controls it outside the main window: the media
+//! keys and the Now Playing widget of macOS, MPRIS on Linux, and the menu bar panel.
+//!
+//! The backend reports the player's state here ([`player_state`], [`position`],
+//! [`artwork`]). The [`Media`] global keeps the latest of it, sends what changed to
+//! the system's media controls, and notifies its observers (the panel) when something
+//! they show changes; the position, which moves all the time, reaches the controls
+//! only when it jumps. What the user asks of the controls is posted to the app's
+//! events like a click in the tray menu, and ends in the dispatcher.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{App, Global, RenderImage, SharedString};
+use honeyamp_core::command::{Change, Command};
+use honeyamp_core::library::AlbumKey;
+use honeyamp_core::player::{Playback, PlayerState};
+use honeyamp_core::queue::EntryId;
+use honeyamp_ui::tint::{CoverColors, Rgb};
+
+use crate::app::AppEvent;
+use crate::dispatch::{Action, Origin};
+use crate::platform::remote::{RemoteCommand, Snapshot, Status, Track};
+
+/// A position that differs from where the clock says it should be by more than this
+/// is a seek, which the media controls are told of.
+const SEEK_TOLERANCE: Duration = Duration::from_millis(1500);
+
+/// What plays, and the system's media controls that show it.
+pub(crate) struct Media {
+    state: RefCell<State>,
+    #[cfg(target_os = "macos")]
+    now_playing: super::macos::now_playing::NowPlaying,
+    #[cfg(target_os = "linux")]
+    mpris: super::mpris::Mpris,
+}
+
+impl Global for Media {}
+
+/// The latest state, as reported.
+#[derive(Default)]
+struct State {
+    /// What the system's controls show; its position is the one at `at`.
+    snapshot: Snapshot,
+    /// When the snapshot's position was the position.
+    at: Option<Instant>,
+    /// The album of the current track.
+    album: Option<AlbumKey>,
+    /// The colours of its cover, once the library knows them.
+    colors: Option<CoverColors>,
+    /// The track after the current one.
+    next: Option<NextTrack>,
+    /// The cover of an album, as an image for the panel; the image file for the
+    /// system's controls is in the snapshot.
+    cover: Option<(AlbumKey, Arc<RenderImage>)>,
+}
+
+impl State {
+    /// The position now, moved on by the time since it was reported while playing.
+    fn position_now(&self) -> Duration {
+        let elapsed = match (self.snapshot.status, self.at) {
+            (Status::Playing, Some(at)) => at.elapsed(),
+            _ => Duration::ZERO,
+        };
+        let position = self.snapshot.position + elapsed;
+        match self.snapshot.track.as_ref().and_then(|track| track.duration) {
+            Some(duration) => position.min(duration),
+            None => position,
+        }
+    }
+
+    /// The snapshot with the position of this moment.
+    fn snapshot_now(&self) -> Snapshot {
+        Snapshot { position: self.position_now(), ..self.snapshot.clone() }
+    }
+}
+
+/// The track after the current one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NextTrack {
+    /// The title.
+    pub title: SharedString,
+    /// The artist.
+    pub artist: SharedString,
+}
+
+/// What the menu bar panel shows.
+#[derive(Clone)]
+pub(crate) struct NowShowing {
+    /// Playing, paused or stopped.
+    pub status: Status,
+    /// The current track, if any.
+    pub track: Option<Track>,
+    /// The position now.
+    pub position: Duration,
+    /// The track after it.
+    pub next: Option<NextTrack>,
+    /// The cover, once loaded.
+    pub cover: Option<Arc<RenderImage>>,
+    /// The colours of the cover, once known.
+    pub colors: Option<CoverColors>,
+}
+
+/// Starts following the player and takes the system's media controls; their commands
+/// are posted to `events`.
+pub(crate) fn install(events: async_channel::Sender<AppEvent>, cx: &mut App) {
+    let handler: Rc<dyn Fn(RemoteCommand)> = Rc::new(move |command| {
+        let action = Action::Command(command_for(command));
+        let _ = events.try_send(AppEvent::Dispatch { action, origin: Origin::System });
+    });
+    #[cfg(target_os = "macos")]
+    let media = Media {
+        state: RefCell::default(),
+        now_playing: super::macos::now_playing::NowPlaying::new(move |command| handler(command)),
+    };
+    #[cfg(target_os = "linux")]
+    let media = Media { state: RefCell::default(), mpris: super::mpris::Mpris::start(handler, cx) };
+    cx.set_global(media);
+}
+
+/// The core command for what a media control asks.
+fn command_for(command: RemoteCommand) -> Command {
+    let millis = |duration: Duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX);
+    match command {
+        RemoteCommand::Play => Command::Play,
+        RemoteCommand::Pause => Command::Pause,
+        RemoteCommand::PlayPause => Command::PlayPause,
+        RemoteCommand::Stop => Command::Stop,
+        RemoteCommand::Next => Command::Next,
+        RemoteCommand::Previous => Command::Previous,
+        RemoteCommand::SeekBy(offset) => Command::Seek(Change::By(offset)),
+        RemoteCommand::SeekTo(position) => Command::Seek(Change::To(millis(position))),
+        RemoteCommand::Raise => Command::ShowWindow,
+        RemoteCommand::Quit => Command::Quit,
+    }
+}
+
+/// The player published its state: playback, track, queue. Call it with every state
+/// the core player publishes.
+pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let now = Instant::now();
+    let status = match state.playback {
+        Playback::Playing => Status::Playing,
+        Playback::Paused => Status::Paused,
+        Playback::Stopped => Status::Stopped,
+    };
+    let current = state.now_playing.as_ref();
+    let track = current.map(|now| Track {
+        id: now.entry.0,
+        title: now.title.clone(),
+        artist: now.artist.clone(),
+        album: now.album_title.clone(),
+        album_artist: now.album_artist.clone(),
+        number: now.number,
+        duration: now.duration,
+    });
+    let album = current.map(|now| now.album);
+    let colors = current.and_then(|now| now.cover_colour).map(|c| CoverColors::single(Rgb::new(c.r, c.g, c.b)));
+    let next = next_track(state);
+
+    let (changed, seeked) = {
+        let mut held = media.state.borrow_mut();
+        let same_track = held.snapshot.track == track;
+        let seeked = same_track
+            && held.snapshot.status == status
+            && held.position_now().abs_diff(state.position) > SEEK_TOLERANCE;
+        let changed =
+            !same_track || held.snapshot.status != status || held.next != next || held.colors != colors || seeked;
+        if held.album != album {
+            // Another album: its cover comes with `artwork`.
+            held.snapshot.artwork = None;
+            if held.cover.as_ref().is_some_and(|(cover, _)| Some(*cover) != album) {
+                held.cover = None;
+            }
+        }
+        held.snapshot.status = status;
+        held.snapshot.track = track;
+        held.snapshot.position = state.position;
+        held.at = Some(now);
+        held.album = album;
+        held.colors = colors;
+        held.next = next;
+        (changed, seeked)
+    };
+    if changed {
+        publish(seeked, cx);
+    }
+}
+
+/// The player reported where it is in the current track (`entry`). Only a jump (a
+/// seek) is passed on to the system's controls and the panel.
+pub(crate) fn position(entry: EntryId, position: Duration, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let seeked = {
+        let mut held = media.state.borrow_mut();
+        if held.snapshot.track.as_ref().is_none_or(|track| track.id != entry.0) {
+            return;
+        }
+        let seeked = held.position_now().abs_diff(position) > SEEK_TOLERANCE;
+        held.snapshot.position = position;
+        held.at = Some(Instant::now());
+        seeked
+    };
+    #[cfg(target_os = "linux")]
+    media.mpris.set_position(position);
+    if seeked {
+        publish(true, cx);
+    }
+}
+
+/// The cover of `album` is loaded: `image` for the panel, `file` (an image file) for
+/// the system's controls. A cover of an album that no longer plays is dropped.
+pub(crate) fn artwork(album: AlbumKey, image: Option<Arc<RenderImage>>, file: Option<PathBuf>, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    {
+        let mut held = media.state.borrow_mut();
+        if held.album != Some(album) {
+            return;
+        }
+        held.cover = image.map(|image| (album, image));
+        held.snapshot.artwork = file;
+    }
+    publish(false, cx);
+}
+
+/// What the panel shows now, or `None` before the media controls are installed.
+pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
+    let held = cx.try_global::<Media>()?.state.borrow();
+    let cover = held.cover.as_ref().filter(|(album, _)| Some(*album) == held.album).map(|(_, image)| image.clone());
+    Some(NowShowing {
+        status: held.snapshot.status,
+        track: held.snapshot.track.clone(),
+        position: held.position_now(),
+        next: held.next.clone(),
+        cover,
+        colors: held.colors,
+    })
+}
+
+/// Sends the current state to the system's controls and tells the observers of
+/// [`Media`] that it changed.
+fn publish(seeked: bool, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let snapshot = media.state.borrow().snapshot_now();
+    #[cfg(target_os = "macos")]
+    {
+        let _ = seeked;
+        media.now_playing.update(&snapshot);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mpris = media.mpris.clone();
+        mpris.update(&snapshot, seeked, cx);
+    }
+    // Asking for the global mutably is what notifies its observers.
+    cx.global_mut::<Media>();
+}
+
+/// The first track still to play after the current one, if any.
+fn next_track(state: &PlayerState) -> Option<NextTrack> {
+    let current = state.now_playing.as_ref().map(|now| now.entry);
+    let entry = state.up_next.iter().find(|entry| Some(**entry) != current)?;
+    let track = state.queue.albums.iter().flat_map(|album| album.tracks.iter()).find(|track| track.entry == *entry)?;
+    Some(NextTrack { title: track.title.clone().into(), artist: track.artist.clone().into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_controls_map_to_core_commands() {
+        assert_eq!(command_for(RemoteCommand::PlayPause), Command::PlayPause);
+        assert_eq!(command_for(RemoteCommand::SeekBy(-5000)), Command::Seek(Change::By(-5000)));
+        assert_eq!(
+            command_for(RemoteCommand::SeekTo(Duration::from_millis(61_500))),
+            Command::Seek(Change::To(61_500))
+        );
+        assert_eq!(command_for(RemoteCommand::Raise), Command::ShowWindow);
+        assert_eq!(command_for(RemoteCommand::Quit), Command::Quit);
+    }
+
+    #[test]
+    fn the_position_moves_on_only_while_playing_and_stops_at_the_end() {
+        let mut state = State {
+            snapshot: Snapshot {
+                status: Status::Paused,
+                track: Some(Track { duration: Some(Duration::from_secs(10)), ..Track::default() }),
+                position: Duration::from_secs(4),
+                artwork: None,
+            },
+            at: Some(Instant::now() - Duration::from_secs(3)),
+            ..State::default()
+        };
+        assert_eq!(state.position_now(), Duration::from_secs(4));
+        state.snapshot.status = Status::Playing;
+        assert!(state.position_now() >= Duration::from_secs(7));
+        state.at = Some(Instant::now() - Duration::from_secs(60));
+        assert_eq!(state.position_now(), Duration::from_secs(10));
+    }
+}

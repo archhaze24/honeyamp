@@ -17,7 +17,7 @@ use honeyamp_audio::output::NullSink;
 use honeyamp_core::browse::ArrangedView;
 use honeyamp_core::config::Config;
 use honeyamp_core::player::{
-    CurrentLyrics, OutputChoice, Player, PlayerEvent, PlayerOptions, PlayerState, SearchResponse, Update,
+    CurrentLyrics, OutputChoice, Player, PlayerEvent, PlayerOptions, PlayerState, SearchResponse, Update, ViewFilter,
 };
 use honeyamp_core::queue::EntryId;
 use honeyamp_library::{AlbumKey, TrackKey};
@@ -233,6 +233,7 @@ pub struct Harness {
     pub view: Option<Arc<ArrangedView>>,
     pub events: Vec<PlayerEvent>,
     pub search: Option<Arc<SearchResponse>>,
+    pub filter: Option<Arc<ViewFilter>>,
     pub lyrics: Option<Arc<CurrentLyrics>>,
     pub position: Option<(EntryId, Duration)>,
     pub waveforms: usize,
@@ -251,6 +252,7 @@ impl Harness {
             view: None,
             events: Vec::new(),
             search: None,
+            filter: None,
             lyrics: None,
             position: None,
             waveforms: 0,
@@ -265,6 +267,7 @@ impl Harness {
             Update::Lyrics(lyrics) => self.lyrics = lyrics,
             Update::Waveform(_) => self.waveforms += 1,
             Update::Search(response) => self.search = Some(response),
+            Update::Filter(filter) => self.filter = Some(filter),
             Update::Event(event) => self.events.push(event),
         }
     }

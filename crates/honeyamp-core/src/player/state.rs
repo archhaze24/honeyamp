@@ -49,6 +49,43 @@ pub struct PlayerState {
     pub gain: Option<GainInfo>,
     /// The name of the current browse view.
     pub view: String,
+    /// The interface settings the player keeps, so that they survive restarts.
+    pub ui: UiSettings,
+}
+
+/// Settings of the interface that the player keeps in the user data, changed by the
+/// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum` and `zoom`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UiSettings {
+    /// Whether the player bar shows the format of the playing track.
+    pub format_info: bool,
+    /// Whether the seek bar shows the waveform. Until it is toggled, the config's
+    /// `appearance.waveform`.
+    pub waveform: bool,
+    /// Whether the spectrum visualiser is shown. Until it is toggled, the config's
+    /// `appearance.spectrum`.
+    pub spectrum: bool,
+    /// The zoom level of the interface in percent, from [`UiSettings::MIN_ZOOM`] to
+    /// [`UiSettings::MAX_ZOOM`] in steps of [`UiSettings::ZOOM_STEP`].
+    pub zoom: u16,
+}
+
+impl UiSettings {
+    /// The smallest zoom level.
+    pub const MIN_ZOOM: u16 = 50;
+    /// The largest zoom level.
+    pub const MAX_ZOOM: u16 = 200;
+    /// What `zoom in` and `zoom out` change the level by.
+    pub const ZOOM_STEP: u16 = 10;
+    /// The level of `zoom reset`.
+    pub const DEFAULT_ZOOM: u16 = 100;
+}
+
+impl Default for UiSettings {
+    /// No format info, waveform and spectrum shown, 100 %.
+    fn default() -> UiSettings {
+        UiSettings { format_info: false, waveform: true, spectrum: true, zoom: UiSettings::DEFAULT_ZOOM }
+    }
 }
 
 /// The current track with what the interface shows about it.
@@ -130,6 +167,9 @@ pub struct QueueAlbum {
     pub cover: Option<CoverKey>,
     /// The tracks in list order.
     pub tracks: Vec<QueueTrack>,
+    /// Whether the block is the whole album: all its tracks, in album order. Such a block
+    /// can be shown collapsed to one line.
+    pub whole: bool,
 }
 
 /// A track of a [`QueueAlbum`].
@@ -195,10 +235,42 @@ impl QueueView {
                     cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
                     cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),
                     tracks: vec![queue_track],
+                    whole: false,
                 }),
             }
             previous_group = Some(group);
         }
+        for block in &mut view.albums {
+            block.whole = block.album.and_then(|key| catalog.album(key)).is_some_and(|id| {
+                let tracks = library.album_tracks(id);
+                tracks.len() == block.tracks.len()
+                    && tracks.iter().zip(&block.tracks).all(|(track, queued)| track.key.to_string() == queued.key)
+            });
+        }
         view
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::queue::Placement;
+    use crate::testlib::{AlbumSpec, library};
+
+    #[test]
+    fn blocks_say_whether_they_hold_the_whole_album() {
+        let catalog = library(&[
+            AlbumSpec::new("Whole", "A", 2000).tracks(&["1", "2", "3"]),
+            AlbumSpec::new("Part", "B", 2001).tracks(&["1", "2", "3"]),
+        ]);
+        let ids = catalog.albums().to_vec();
+        let mut queue = Queue::new();
+        queue.play_album(catalog.queue_tracks(ids[0]), None).expect("queued");
+        let part = catalog.queue_tracks(ids[1]);
+        queue.insert_track(part[2].clone(), Placement::End);
+        queue.insert_track(part[0].clone(), Placement::End);
+        let view = QueueView::new(&queue, &catalog, Some(0));
+        let whole: Vec<(String, bool)> = view.albums.iter().map(|block| (block.title.clone(), block.whole)).collect();
+        assert_eq!(whole, [("Whole".to_string(), true), ("Part".to_string(), false)]);
     }
 }

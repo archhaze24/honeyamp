@@ -4,9 +4,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use crate::error::{Cancelled, Error};
-use crate::lyrics::{LyricIndex, LyricResults, LyricSource};
-use crate::names::{Item, NameIndex, NameResults};
+use crate::lyrics::{LyricIndex, LyricMatches, LyricResults, LyricSource};
+use crate::names::{Item, NameIndex, NameMatches, NameResults};
 use crate::query::Query;
+
+/// The stack of a worker thread. A worker that waits for a part of a scan runs other
+/// parts meanwhile, on top of its own stack; over a large library, and with the bigger
+/// frames of an unoptimized build, that nests deeper than the default 2 MiB allow. The
+/// memory is only reserved, and used as the nesting needs it.
+const STACK_SIZE: usize = 8 * 1024 * 1024;
 
 /// A handle that cancels a running search.
 ///
@@ -170,10 +176,12 @@ impl SearchEngine {
         };
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
+            .stack_size(STACK_SIZE)
             .thread_name(|number| format!("honeyamp-search-{number}"))
             .build()?;
         let build_pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads.div_ceil(2))
+            .stack_size(STACK_SIZE)
             .thread_name(|number| format!("honeyamp-search-build-{number}"))
             .build()?;
         Ok(SearchEngine { pool, build_pool, current: RwLock::default() })
@@ -261,6 +269,51 @@ impl SearchEngine {
         let names = self.names_in(&snapshot, query, options, cancel)?;
         let lyrics = self.lyrics_in(&snapshot, query, options, cancel)?;
         Ok(SearchResults { names, lyrics })
+    }
+
+    /// Every album, artist and track that matches the query, as identifiers without
+    /// ranking or highlights: for filtering a whole list on every keystroke. The same
+    /// items match as for [`SearchEngine::search_names`] with an unlimited limit, typo
+    /// correction included.
+    ///
+    /// ```
+    /// use honeyamp_search::{Cancel, Item, Kind, LyricIndex, Query, SearchEngine};
+    ///
+    /// let engine = SearchEngine::new(1)?;
+    /// let names = engine.build_names(&[
+    ///     Item { artist: Some("The Tin Foxes"), ..Item::new(Kind::Album, 1, "Quiet Water") },
+    ///     Item { artist: Some("The Tin Foxes"), ..Item::new(Kind::Album, 2, "Loud Fire") },
+    ///     Item { artist: Some("The Tin Foxes"), album: Some("Loud Fire"), ..Item::new(Kind::Track, 7, "Water Song") },
+    /// ])?;
+    /// engine.set_snapshot(names, LyricIndex::default());
+    /// let matches = engine.match_names(&Query::parse("water"), &Cancel::new())?;
+    /// assert_eq!((matches.albums, matches.tracks), (vec![1], vec![7]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn match_names(&self, query: &Query, cancel: &Cancel) -> Result<NameMatches, Cancelled> {
+        let snapshot = self.snapshot();
+        let mut matches = self.pool.install(|| snapshot.names.matching(query, cancel))?;
+        matches.generation = snapshot.generation;
+        Ok(matches)
+    }
+
+    /// Every track with a lyric line that contains the query's text, as identifiers: the
+    /// tracks of the lines [`SearchEngine::search_lyrics`] would count. When the query has
+    /// filters, only tracks that pass them.
+    pub fn match_lyric_tracks(&self, query: &Query, cancel: &Cancel) -> Result<LyricMatches, Cancelled> {
+        let snapshot = self.snapshot();
+        let tracks = if !query.has_text() || snapshot.lyrics.is_empty() {
+            if cancel.is_cancelled() {
+                return Err(Cancelled);
+            }
+            Vec::new()
+        } else {
+            self.pool.install(|| {
+                let allowed = snapshot.names.tracks_passing(query);
+                snapshot.lyrics.matching_tracks(query, allowed.as_deref(), cancel)
+            })?
+        };
+        Ok(LyricMatches { generation: snapshot.generation, tracks })
     }
 
     fn names_in(

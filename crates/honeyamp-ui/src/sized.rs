@@ -2,7 +2,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{AnyElement, App, Bounds, Canvas, Pixels, Styled, Window, canvas};
+use gpui::{AnyElement, App, Bounds, Canvas, ContentMask, Pixels, Styled, Window, canvas, point, size};
 
 /// How much wider a view will be once its container has finished animating.
 ///
@@ -46,4 +46,40 @@ pub fn sized(build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyEle
         |_, mut element, window, cx| element.paint(window, cx),
     )
     .size_full()
+}
+
+/// Like [`sized`], and the content is cut off above and below the bounds but not
+/// beside them: shadows and glows that reach past the left and right edges stay
+/// whole, so that no edge of the element shows where they would be cut.
+///
+/// For a list that scrolls vertically inside a region with open space beside it,
+/// such as the grid between the side panels. The parent must not clip either.
+pub fn sized_rows(
+    build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
+) -> Canvas<AnyElement> {
+    canvas(
+        move |bounds, window, cx| {
+            let mut element = build(bounds, window, cx);
+            window.with_content_mask(Some(rows_mask(bounds)), |window| {
+                element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+            });
+            element
+        },
+        |bounds, mut element, window, cx| {
+            window.with_content_mask(Some(rows_mask(bounds)), |window| element.paint(window, cx));
+        },
+    )
+    .size_full()
+}
+
+/// A mask as high as `bounds` and as wide as anything can be: GPUI intersects it with
+/// the window's own.
+fn rows_mask(bounds: Bounds<Pixels>) -> ContentMask<Pixels> {
+    let reach = Pixels::from(100_000.0);
+    ContentMask {
+        bounds: Bounds {
+            origin: point(bounds.origin.x - reach, bounds.origin.y),
+            size: size(bounds.size.width + reach * 2.0, bounds.size.height),
+        },
+    }
 }

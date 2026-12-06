@@ -120,6 +120,17 @@ const TEXT: Rgb = Rgb::hex(0xfbf7f4);
 /// The accent of the untinted window: honey.
 const HONEY: Rgb = Rgb::hex(0xf4b84a);
 const HONEY_SOFT: Rgb = Rgb::hex(0xfadfa8);
+/// The hue of honey, in degrees: the warmth given to colourless covers.
+pub const HONEY_HUE: f32 = 38.0;
+/// How much of the honey hue the surfaces of a window tinted by a colourless cover
+/// take: as much as a colourful cover gives of its own hue.
+const WARM_MINIMUM: f32 = 0.4;
+
+/// How strongly to warm the backdrop of a cover whose colours have a chroma of
+/// `chroma` (see [`Rgb::chroma`]): fully for greys, not at all for colourful covers.
+pub fn warmth_for_chroma(chroma: f32) -> f32 {
+    1.0 - smoothstep(0.03, 0.14, chroma)
+}
 
 /// The brightest the blurred backdrop may get, as relative luminance. Dim text is
 /// laid directly on the backdrop, so this bounds its contrast from below.
@@ -181,8 +192,15 @@ impl Palette {
     pub fn tinted(colors: CoverColors) -> Self {
         let (hue, _, _) = colors.primary.hsl();
         let colourful = smoothstep(0.05, 0.2, colors.primary.chroma());
-        let ground = mix_rgb(BASE_GROUND, Rgb::from_hsl(hue, 0.35, 0.07), 0.4 * colourful);
-        let glass = mix_rgb(BASE_GLASS, Rgb::from_hsl(hue, 0.35, 0.075), 0.4 * colourful);
+        // A cover without colour still gives the window a little warmth: the honey
+        // of the untinted accent, instead of a dead grey.
+        let warmth = WARM_MINIMUM * (1.0 - colourful);
+        let surface = |base: Rgb, lightness: f32| {
+            let tinted = mix_rgb(base, Rgb::from_hsl(hue, 0.35, lightness), 0.4 * colourful);
+            mix_rgb(tinted, Rgb::from_hsl(HONEY_HUE, 0.35, lightness), warmth)
+        };
+        let ground = surface(BASE_GROUND, 0.07);
+        let glass = surface(BASE_GLASS, 0.075);
         let accent = mix_rgb(HONEY, with_luminance(hue, 1.0, 0.40), colourful);
         let accent_soft = mix_rgb(HONEY_SOFT, with_luminance(hue, 1.0, 0.62), colourful);
         let (ink_hue, _, _) = colors.secondary.hsl();
@@ -450,6 +468,13 @@ mod tests {
         }
         let red = Palette::tinted(CoverColors::single(Rgb::hex(0xec4224))).accent;
         assert!(red.r > 0.95 && red.b < 0.6 && red.g < 0.65, "{red:?}");
+    }
+
+    #[test]
+    fn colourless_covers_leave_a_warm_window() {
+        let ground = Palette::tinted(CoverColors::single(Rgb::hex(0x808080))).ground;
+        assert!(ground.r > ground.b, "warm, not grey or violet: {ground:?}");
+        assert!(warmth_for_chroma(0.0) == 1.0 && warmth_for_chroma(0.3) == 0.0);
     }
 
     #[test]

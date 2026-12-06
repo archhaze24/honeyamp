@@ -4,25 +4,23 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ObjectFit, RenderImage,
-    SharedString, StyleRefinement, WeakEntity, Window, div, img, prelude::*, px,
+    AnyView, Context, Entity, EventEmitter, RenderImage, SharedString, StyleRefinement, WeakEntity, Window, div,
+    prelude::*, px,
 };
 use honeyamp_ui::{
     album_grid::AlbumGrid,
     command_line::{CommandLine, SearchField},
-    controls::{Kbd, Tabs},
+    controls::Tabs,
     letter_index::LetterIndex,
     lyrics::LyricsView,
     motion::{Clock, Motion, Tween},
     now_playing::NowPlaying,
-    player_bar::{PlayerBarEvent, transport_row},
     search_popup::{self, SearchPopup},
     shell::{Shell, drag_area},
     sized::sized,
     text_input::TextInput,
-    theme::{self, Frame, Theme, tabular, text},
-    tint::{CoverColors, placeholder},
-    waveform::Waveform,
+    theme::{Frame, Theme, text},
+    tint::CoverColors,
 };
 
 // ---- title strip ------------------------------------------------------------------
@@ -238,204 +236,6 @@ impl Render for LeftView {
             .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())));
         // An empty format is a hidden one.
         if self.format.is_empty() { panel } else { panel.format(self.format.clone()) }
-    }
-}
-
-// ---- full-screen lyrics -----------------------------------------------------------
-
-/// The cover on the left, the song as a column of large lines on the right, and a
-/// thin transport row.
-pub struct LyricsScreen {
-    focus: FocusHandle,
-    pub title: SharedString,
-    pub artist: SharedString,
-    pub album: SharedString,
-    pub format: SharedString,
-    pub colors: CoverColors,
-    pub cover: Option<Arc<RenderImage>>,
-    pub lyrics: Entity<LyricsView>,
-    pub waveform: Entity<Waveform>,
-    pub playing: bool,
-    pub elapsed: SharedString,
-    pub total: SharedString,
-}
-
-impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
-
-impl Focusable for LyricsScreen {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl LyricsScreen {
-    pub const KEY_CONTEXT: &'static str = "LyricsScreen";
-
-    pub fn new(
-        lyrics: Entity<LyricsView>,
-        waveform: Entity<Waveform>,
-        colors: CoverColors,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        Self {
-            focus: cx.focus_handle(),
-            title: SharedString::default(),
-            artist: SharedString::default(),
-            album: SharedString::default(),
-            format: SharedString::default(),
-            colors,
-            cover: None,
-            lyrics,
-            waveform,
-            playing: false,
-            elapsed: SharedString::default(),
-            total: SharedString::default(),
-        }
-    }
-}
-
-impl Render for LyricsScreen {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let frame = Frame::begin(window, cx);
-        let palette = frame.palette;
-        let width = f32::from(window.viewport_size().width);
-        // The cover column gives way when the window is narrow.
-        let with_side = width >= 980.0;
-        let pad = if width >= 1200.0 { 96.0 } else { 40.0 };
-        let entity = cx.entity();
-
-        let mut cover = div()
-            .size(px(380.0))
-            .flex_none()
-            .rounded(px(18.0))
-            .bg(placeholder(self.colors.primary))
-            .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9));
-        if let Some(image) = &self.cover {
-            cover = cover.child(img(image.clone()).size(px(380.0)).rounded(px(18.0)).object_fit(ObjectFit::Cover));
-        }
-        let side = div()
-            .w(px(464.0 + pad))
-            .flex_none()
-            .h_full()
-            .pl(px(pad))
-            .flex()
-            .flex_col()
-            .justify_center()
-            .child(cover)
-            .child(
-                div()
-                    .mt(px(30.0))
-                    .font_family(frame.display_font.clone())
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(32.0))
-                    .line_height(px(38.0))
-                    .line_clamp(2)
-                    .child(self.title.clone()),
-            )
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .text_size(px(16.0))
-                    .line_height(px(22.0))
-                    .text_color(palette.text_2)
-                    .truncate()
-                    .child(self.artist.clone()),
-            )
-            .child(
-                div()
-                    .mt(px(2.0))
-                    .text_size(px(16.0))
-                    .line_height(px(22.0))
-                    .text_color(palette.text_3)
-                    .truncate()
-                    .child(self.album.clone()),
-            );
-
-        let time = |label: SharedString, color: gpui::Rgba| {
-            div()
-                .flex_none()
-                .text_size(px(text::SMALL.size))
-                .font_weight(FontWeight::SEMIBOLD)
-                .font_features(tabular())
-                .text_color(color)
-                .child(label)
-        };
-        let row = div()
-            .h(px(84.0))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(16.0))
-            .pl(px(pad))
-            .pr(px(40.0))
-            .pb(px(6.0))
-            .child(transport_row(
-                self.playing,
-                move |event, _, cx| entity.update(cx, |_, cx| cx.emit(event)),
-                window,
-                cx,
-            ))
-            .child(time(self.elapsed.clone(), palette.text))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(40.0))
-                    .child(self.waveform.clone().cached(StyleRefinement::default().size_full())),
-            )
-            .child(time(self.total.clone(), palette.text_3))
-            .when(width >= 900.0 && !self.format.is_empty(), |row| {
-                row.child(
-                    div()
-                        .flex_none()
-                        .ml(px(14.0))
-                        .text_size(px(10.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(palette.text_3)
-                        .child(SharedString::from(self.format.to_uppercase())),
-                )
-            });
-
-        div()
-            .key_context(Self::KEY_CONTEXT)
-            .track_focus(&self.focus)
-            .size_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .font_family(frame.font.clone())
-            .text_color(palette.text)
-            // A veil over the ground, darker to the right where the text is.
-            .bg(gpui::linear_gradient(
-                100.0,
-                gpui::linear_color_stop(palette.black(0.0), 0.0),
-                gpui::linear_color_stop(palette.black(0.3), 1.0),
-            ))
-            .child(
-                div().flex_1().min_h_0().flex().when(with_side, |stage| stage.child(side)).child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .pr(px(if with_side { 110.0 } else { 20.0 }))
-                        .child(self.lyrics.clone().cached(StyleRefinement::default().size_full())),
-                ),
-            )
-            .child(row)
-            .child(
-                div()
-                    .absolute()
-                    .right(px(40.0))
-                    .top(px(30.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(18.0))
-                    .text_size(px(text::SMALL.size))
-                    .text_color(palette.text_3)
-                    .child("offset 0 ms")
-                    .child(div().flex().items_center().gap(px(6.0)).child(Kbd::new("esc")).child("back")),
-            )
     }
 }
 

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="576" viewBox="261 235 576 576">
+  <title>honeyamp menu bar icon</title>
+  <!--
+    The menu bar icon of macOS: the bee-note of honeyamp.svg as a template image,
+    black on transparent, which macOS draws in the colour of the menu bar. The
+    coordinates are those of honeyamp.svg; the view box is the square around the
+    glyph.
+
+    Construction: the shapes of the glyph, filled, with what the colours told apart
+    cut out as gaps: the bee's stripes and eye, a gap between the two wings and one
+    between the wings and the stem. The wings are filled a little lighter.
+  -->
+  <defs>
+    <clipPath id="bee-clip"><ellipse rx="158" ry="118"/></clipPath>
+    <mask id="back-wing-gaps" maskUnits="userSpaceOnUse" x="261" y="235" width="576" height="576">
+      <rect x="261" y="235" width="576" height="576" fill="#fff"/>
+      <ellipse transform="translate(650.2 433.9) rotate(44)" rx="97" ry="57" stroke="#000" stroke-width="36"/>
+      <rect x="533" y="235" width="76" height="420"/>
+    </mask>
+    <mask id="front-wing-gap" maskUnits="userSpaceOnUse" x="261" y="235" width="576" height="576">
+      <rect x="261" y="235" width="576" height="576" fill="#fff"/>
+      <rect x="533" y="235" width="76" height="420"/>
+    </mask>
+    <mask id="bee-marks" maskUnits="userSpaceOnUse" x="261" y="235" width="576" height="576">
+      <rect x="261" y="235" width="576" height="576" fill="#fff"/>
+      <g transform="translate(440 672) rotate(-22)">
+        <g clip-path="url(#bee-clip)">
+          <path d="M-24 -130Q0 0 -24 130H20Q44 0 20 -130Z"/>
+          <path d="M58 -130Q82 0 58 130H102Q126 0 102 -130Z"/>
+        </g>
+        <circle cx="-88" cy="-22" r="20"/>
+      </g>
+    </mask>
+  </defs>
+  <g fill="#000">
+    <g id="wings" opacity="0.78">
+      <g mask="url(#back-wing-gaps)">
+        <ellipse transform="translate(694.9 356) rotate(30)" rx="133" ry="75"/>
+      </g>
+      <g mask="url(#front-wing-gap)">
+        <ellipse transform="translate(650.2 433.9) rotate(44)" rx="97" ry="57"/>
+      </g>
+    </g>
+    <g id="note" mask="url(#bee-marks)">
+      <path id="note-stem" d="M549 646.9V272a22 22 0 0 1 44 0V646.9Z"/>
+      <ellipse id="bee" transform="translate(440 672) rotate(-22)" rx="158" ry="118"/>
+    </g>
+  </g>
+</svg>

@@ -1,17 +1,25 @@
-//! The menu bar icon (macOS) or tray icon (Linux), with a small menu.
+//! The menu bar icon (macOS) or tray icon (Linux).
+//!
+//! A left click opens the [panel](crate::platform::panel) with the playing track and
+//! the transport buttons, a middle click plays or pauses, and a right click (or a
+//! Control-click on macOS) opens the menu: Show honeyamp, Play/Pause, Next, Previous,
+//! Quit. On macOS the icon is the bee-note as a template image, which the system
+//! draws in the colour of the menu bar; on Linux it is the colour app icon.
 //!
 //! `tray-icon` draws an `NSStatusItem` on macOS and, with its `ksni` feature, offers a
 //! StatusNotifierItem over D-Bus on Linux, without GTK. The icon shows only where the
 //! desktop has a tray: KDE has one, GNOME needs an extension for it.
 
+use std::io::Cursor;
 use std::sync::Arc;
 
 use honeyamp_core::command::Command;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::app::AppEvent;
 use crate::dispatch::{Action, Origin};
+use crate::platform::panel::Anchor;
 
 /// The menu entries: id, label and the command they run.
 const ENTRIES: [(&str, &str, Command); 4] = [
@@ -22,12 +30,53 @@ const ENTRIES: [(&str, &str, Command); 4] = [
 ];
 const QUIT: &str = "quit";
 
+/// The menu bar icon: the template image at 36 px, drawn at 18 pt on a Retina display.
+#[cfg(target_os = "macos")]
+const ICON: &[u8] = include_bytes!("../../../assets/icon/menu-bar-template.png");
+#[cfg(target_os = "macos")]
+const ICON_SCALE: f64 = 2.0;
+/// The tray icon: the app icon at 48 px; the tray scales it to its size.
+#[cfg(not(target_os = "macos"))]
+const ICON: &[u8] =
+    include_bytes!("../../../packaging/linux/icons/hicolor/48x48/apps/io.github.archhaze24.honeyamp.png");
+#[cfg(not(target_os = "macos"))]
+const ICON_SCALE: f64 = 1.0;
+
+/// The mouse button state on which a left click opens the panel: macOS reports both
+/// and status items react as the button goes down; the StatusNotifierItem host only
+/// reports a click once it is over.
+#[cfg(target_os = "macos")]
+const CLICK_STATE: MouseButtonState = MouseButtonState::Down;
+#[cfg(not(target_os = "macos"))]
+const CLICK_STATE: MouseButtonState = MouseButtonState::Up;
+
 /// Keeps the icon; dropping it removes the icon.
 pub(crate) struct Tray {
-    _icon: TrayIcon,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "only macOS can tell where the icon is"))]
+    icon: TrayIcon,
 }
 
-/// Creates the icon and its menu; menu choices are posted to `events`.
+impl Tray {
+    /// Where the icon is on the screen, for hanging the panel under it; `None` where
+    /// the system does not tell (Linux).
+    pub(crate) fn anchor(&self) -> Option<Anchor> {
+        #[cfg(target_os = "macos")]
+        {
+            use gpui::{Bounds, DisplayId, point, px, size};
+
+            let frame = crate::platform::macos::status_item::frame(&self.icon)?;
+            let bounds = Bounds {
+                origin: point(px(frame.x as f32), px(frame.y as f32)),
+                size: size(px(frame.width as f32), px(frame.height as f32)),
+            };
+            Some(Anchor { display: DisplayId::new(u64::from(frame.display)), bounds })
+        }
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+}
+
+/// Creates the icon and its menu; clicks and menu choices are posted to `events`.
 ///
 /// Runs on the main thread while the app's event loop runs: on macOS the menu and the
 /// status item are AppKit objects. GPUI calls the app's start-up code there.
@@ -39,9 +88,10 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
     menu.append_items(&[&PredefinedMenuItem::separator(), &MenuItem::with_id(QUIT, "Quit honeyamp", true, None)])
         .map_err(|error| error.to_string())?;
 
-    let (rgba, side) = icon_pixels();
-    let icon = Icon::from_rgba(rgba, side, side).map_err(|error| error.to_string())?;
-    let builder = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("honeyamp");
+    let (rgba, width, height) = decode_png(ICON)?;
+    let icon = Icon::from_rgba_with_scale(rgba, width, height, ICON_SCALE).map_err(|error| error.to_string())?;
+    let builder =
+        TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip("honeyamp");
     // A template image is drawn in the colour of the menu bar, light or dark.
     #[cfg(target_os = "macos")]
     let builder = builder.with_icon_templated(icon);
@@ -49,6 +99,7 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
     let builder = builder.with_icon(icon);
     let icon = builder.build().map_err(|error| error.to_string())?;
 
+    let menu_events = events.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let id = event.id.0.as_str();
         let command = match ENTRIES.iter().find(|(entry, ..)| *entry == id) {
@@ -56,29 +107,47 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
             None if id == QUIT => Command::Quit,
             None => return,
         };
-        let _ = events.try_send(AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Tray });
+        let _ = menu_events.try_send(AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Tray });
     })));
-    Ok(Tray { _icon: icon })
+    TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
+        let TrayIconEvent::Click { button, button_state, .. } = event else { return };
+        let posted = match (button, button_state) {
+            (MouseButton::Left, state) if state == CLICK_STATE => AppEvent::TogglePanel,
+            (MouseButton::Middle, MouseButtonState::Up) => {
+                AppEvent::Dispatch { action: Action::Command(Command::PlayPause), origin: Origin::Tray }
+            }
+            _ => return,
+        };
+        let _ = events.try_send(posted);
+    }));
+    Ok(Tray { icon })
 }
 
-/// The icon: a hexagon of honeycomb with a dot in its middle, honey-coloured (macOS
-/// uses only its shape).
-fn icon_pixels() -> (Vec<u8>, u32) {
-    const SIDE: u32 = 44;
-    let center = (SIDE as f32 - 1.0) / 2.0;
-    // A hexagon with flat top and bottom edges and the given outer radius.
-    let inside = |x: f32, y: f32, radius: f32| {
-        let (x, y) = (x.abs(), y.abs());
-        let half_height = radius * 3f32.sqrt() / 2.0;
-        y <= half_height && 3f32.sqrt() * x + y <= 3f32.sqrt() * radius
-    };
-    let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
-    for row in 0..SIDE {
-        for column in 0..SIDE {
-            let (x, y) = (column as f32 - center, row as f32 - center);
-            let filled = (inside(x, y, 21.0) && !inside(x, y, 15.0)) || inside(x, y, 7.0);
-            rgba.extend_from_slice(&[244, 184, 74, if filled { 255 } else { 0 }]);
-        }
+/// Decodes an 8-bit RGBA PNG into its pixels, width and height.
+fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().map_err(|error| format!("the icon cannot be read: {error}"))?;
+    let size = reader.output_buffer_size().ok_or("the icon is too large")?;
+    let mut pixels = vec![0; size];
+    let frame = reader.next_frame(&mut pixels).map_err(|error| format!("the icon cannot be read: {error}"))?;
+    if (frame.color_type, frame.bit_depth) != (png::ColorType::Rgba, png::BitDepth::Eight) {
+        return Err(format!("the icon is {:?} {:?}, not 8-bit RGBA", frame.color_type, frame.bit_depth));
     }
-    (rgba, SIDE)
+    pixels.truncate(frame.buffer_size());
+    Ok((pixels, frame.width, frame.height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_icon_is_square_rgba() {
+        let (pixels, width, height) = decode_png(ICON).expect("the bundled icon decodes");
+        assert_eq!(width, height);
+        assert_eq!(pixels.len(), (width * height * 4) as usize);
+        assert!(pixels.chunks(4).any(|pixel| pixel[3] == 0), "a transparent ground");
+        assert!(pixels.chunks(4).any(|pixel| pixel[3] == 255), "an opaque glyph");
+    }
 }

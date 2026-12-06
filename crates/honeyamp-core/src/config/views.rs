@@ -1,7 +1,9 @@
-//! Browse views: ways to arrange the album grid, defined as data in the config file.
+//! Browse views: ways to arrange the grid, defined as data in the config file.
 //!
-//! A view groups albums by a tag (or not at all) and sorts them by a key. The UI computes
-//! the groups and the order from the library; this module only describes them.
+//! A view groups albums by a tag (or not at all) and sorts them by a key. A view that
+//! groups shows one tile per group (an artist, a year, a genre), which opens to its
+//! albums; one that does not shows the albums themselves. [`crate::browse`] computes the
+//! groups and the order from the library; this module only describes them.
 
 use serde::Deserialize;
 
@@ -119,7 +121,7 @@ pub fn default_views() -> Vec<View> {
     vec![
         View::new("Albums", GroupBy::None, SortKey::Title, Ascending, Ascending),
         View::new("Artists", GroupBy::Artist, SortKey::Year, Ascending, Ascending),
-        View::new("Years", GroupBy::Year, SortKey::Title, Ascending, Descending),
+        View::new("Years", GroupBy::Year, SortKey::Artist, Ascending, Descending),
         View::new("Genres", GroupBy::Genre, SortKey::Artist, Ascending, Ascending),
         View::new("Recently added", GroupBy::None, SortKey::DateAdded, Descending, Ascending),
         View::new("Recently played", GroupBy::None, SortKey::LastPlayed, Descending, Ascending),

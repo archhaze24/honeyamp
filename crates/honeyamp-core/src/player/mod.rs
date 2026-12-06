@@ -13,7 +13,9 @@
 //! - [`Player::send`] takes the requests that name albums, tracks and queue entries:
 //!   [`Request::Play`], [`Request::Enqueue`], [`Request::JumpTo`], [`Request::Remove`];
 //! - [`Player::search`] runs a query on every keystroke and answers with
-//!   [`Update::Search`];
+//!   [`Update::Search`]; an empty query is answered with the recent listening;
+//! - [`Player::filter`] filters the current browse view on every keystroke and answers
+//!   with [`Update::Filter`];
 //! - [`Player::position`] and [`Player::spectrum_tap`] are cheap reads for every frame an
 //!   interface draws.
 //!
@@ -28,7 +30,8 @@
 //! - The **library thread** opens the library from its cache, rescans it (at start, on
 //!   request, and when the optional watcher reports changes), loads the lyrics and builds
 //!   the search index.
-//! - The **search thread** answers queries; a newer query cancels the one running.
+//! - The **search thread** answers queries and filters; a newer query cancels the one
+//!   running of the same field (the search popup or the filter).
 //! - The **waveform thread** computes the waveform of the playing track, cancelled when
 //!   the track changes.
 //! - The audio engine's own threads decode and play; nothing here ever waits for them.
@@ -58,8 +61,10 @@
 //!   a session most of whose tracks are missing (a drive not mounted) is kept as it is
 //!   until a scan finds them.
 //! - After a rescan, queue entries are matched to the new library by their stable keys.
+//! - The interface settings of [`UiSettings`] are kept in the user data.
 
 mod core;
+mod filter;
 mod library;
 mod listen;
 mod loudness;
@@ -86,10 +91,11 @@ use crate::config::Config;
 use crate::paths;
 use crate::queue::{EntryId, Placement};
 
+pub use self::filter::{AlbumMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
-pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView};
+pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings};
 pub use self::waveform::Waveform;
 
 /// What to play or queue.
@@ -192,6 +198,8 @@ pub enum Update {
     Waveform(Arc<Waveform>),
     /// The results of a query.
     Search(Arc<SearchResponse>),
+    /// The units of the current view that match the filter.
+    Filter(Arc<ViewFilter>),
     /// Something happened.
     Event(PlayerEvent),
 }
@@ -306,8 +314,10 @@ pub enum PlayerError {
 }
 
 /// Whether a command of the registry is carried out by the player: playback, the queue as
-/// a whole, the lyric offset and the browse views. The others (navigation, panels, the
-/// selection, search popups, help, quitting) belong to the interface.
+/// a whole, the lyric offset, the browse views and the interface settings it keeps
+/// ([`UiSettings`]: format info, waveform, spectrum, zoom). The others (navigation, panels,
+/// the selection, the filter, search popups, windows, help, quitting) belong to the
+/// interface.
 pub fn is_player_command(command: &Command) -> bool {
     matches!(
         command,
@@ -329,6 +339,10 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::PreviousView
             | Command::LibraryAdd(_)
             | Command::LibraryRemove(_)
+            | Command::ToggleFormatInfo
+            | Command::ToggleWaveform
+            | Command::ToggleSpectrum
+            | Command::Zoom(_)
     )
 }
 
@@ -419,6 +433,7 @@ impl Player {
         let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
 
         let core_setup = core::CoreSetup {
+            search: search.handle().clone(),
             config: options.config,
             config_file: options.config_file,
             user_store: options.user_store,
@@ -476,7 +491,16 @@ impl Player {
     /// [`Update::Search`] with the same `query`; a newer query cancels an older one that
     /// is still running. An empty query clears the results.
     pub fn search(&self, query: &str) {
-        self.search.query(query);
+        self.search.handle().query(query);
+    }
+
+    /// Filters the current browse view: call it on every keystroke. The units that match
+    /// arrive as [`Update::Filter`], by name within milliseconds and with the matches in
+    /// lyrics in a second update; a newer text cancels an older one that is still being
+    /// matched. Empty text removes the filter. While a filter is set, a new view (another
+    /// view chosen, a rescan) is filtered too.
+    pub fn filter(&self, text: &str) {
+        self.search.handle().filter(text);
     }
 
     /// The track shown as playing and the position in it, as of the player's last look

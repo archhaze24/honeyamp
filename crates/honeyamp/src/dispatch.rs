@@ -15,6 +15,7 @@ use gpui::App;
 use honeyamp_core::command::{self, Change, Command};
 use honeyamp_core::queue::Placement;
 
+use crate::platform::window_actions;
 use crate::player::{self, Pick, PlayerCommand, PlayerError};
 use crate::{app, log};
 
@@ -88,7 +89,13 @@ pub fn route(command: &Command) -> Route {
         | Command::Quit
         | Command::Help(_)
         | Command::Search(_)
-        | Command::ToggleSearchPopup => Route::App,
+        | Command::ToggleSearchPopup
+        // The windows of the platform: the window with the keyboard, the app.
+        | Command::CloseWindow
+        | Command::Minimize
+        | Command::Hide
+        | Command::ToggleFullscreen
+        | Command::OpenConfig => Route::App,
         Command::CommandLine
         | Command::Move(_)
         | Command::Top
@@ -100,9 +107,16 @@ pub fn route(command: &Command) -> Route {
         | Command::Activate
         | Command::SearchNext
         | Command::SearchPrevious
+        | Command::Filter(_)
+        | Command::FilterClear
         | Command::Focus(_)
         | Command::FocusNext
+        | Command::FocusPrevious
+        | Command::GotoPlaying
         | Command::TogglePanel(_)
+        | Command::ToggleLyricsFullscreen
+        // These act on what is selected in the window, which the window resolves.
+        | Command::PlayAlbum
         | Command::PlayNext
         | Command::QueueAdd
         | Command::QueueRemove => Route::Window,
@@ -125,7 +139,12 @@ pub fn route(command: &Command) -> Route {
         | Command::PreviousView
         // The player owns the library folders and rescans them.
         | Command::LibraryAdd(_)
-        | Command::LibraryRemove(_) => Route::Player,
+        | Command::LibraryRemove(_)
+        // The player keeps these settings of the window, which follows what it publishes.
+        | Command::ToggleFormatInfo
+        | Command::ToggleWaveform
+        | Command::ToggleSpectrum
+        | Command::Zoom(_) => Route::Player,
     }
 }
 
@@ -134,6 +153,7 @@ pub fn route(command: &Command) -> Route {
 pub fn takes_count(command: &Command) -> bool {
     match command {
         Command::Move(_) | Command::Page(_) | Command::HalfPage(_) | Command::Next | Command::Previous => true,
+        Command::Zoom(zoom) => *zoom != command::Zoom::Reset,
         Command::Seek(change) | Command::Volume(change) | Command::LyricsOffset(change) => {
             matches!(change, Change::By(_))
         }
@@ -235,7 +255,14 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
             })?;
             Ok(Some(format!("{}: {}", spec.usage(), spec.description)))
         }
+        // The popup speaks for itself in the window; the message is for the terminal.
+        Command::ToggleSearchPopup if origin.in_main_window() => app::toggle_popup(None, cx).map(|_| None),
         Command::ToggleSearchPopup => app::toggle_popup(None, cx),
+        Command::CloseWindow => window_actions::close_window(cx),
+        Command::Minimize => window_actions::minimize_window(cx),
+        Command::Hide => window_actions::hide_app(cx),
+        Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
+        Command::OpenConfig => window_actions::open_config(cx),
         Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
             SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
             SearchTarget::Popup => app::show_popup(query, cx),
@@ -302,6 +329,11 @@ mod tests {
             Command::Help(None),
             Command::Search(None),
             Command::ToggleSearchPopup,
+            Command::CloseWindow,
+            Command::Minimize,
+            Command::Hide,
+            Command::ToggleFullscreen,
+            Command::OpenConfig,
         ];
         for command in app {
             assert_eq!(route(&command), Route::App, "{command}");
@@ -314,9 +346,15 @@ mod tests {
             Command::Close,
             Command::Focus(Area::Queue),
             Command::TogglePanel(Panel::Right),
+            Command::PlayAlbum,
             Command::PlayNext,
             Command::QueueAdd,
             Command::QueueRemove,
+            Command::Filter(Some("kino".into())),
+            Command::FilterClear,
+            Command::FocusPrevious,
+            Command::GotoPlaying,
+            Command::ToggleLyricsFullscreen,
         ];
         for command in window {
             assert_eq!(route(&command), Route::Window, "{command}");
@@ -333,6 +371,10 @@ mod tests {
             Command::LyricsOffset(Change::To(0)),
             Command::View("Albums".into()),
             Command::NextView,
+            Command::ToggleFormatInfo,
+            Command::ToggleWaveform,
+            Command::ToggleSpectrum,
+            Command::Zoom(command::Zoom::In),
         ];
         for command in player {
             // The core player takes exactly these.
@@ -351,6 +393,8 @@ mod tests {
         assert!(!takes_count(&Command::PlayPause));
         assert!(!takes_count(&Command::Top));
         assert!(!takes_count(&Command::QueueRandomAlbum));
+        assert!(takes_count(&Command::Zoom(command::Zoom::In)));
+        assert!(!takes_count(&Command::Zoom(command::Zoom::Reset)));
     }
 
     #[test]

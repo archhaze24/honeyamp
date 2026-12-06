@@ -227,8 +227,10 @@ const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|do
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics", optional: false }];
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
-const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME", optional: false }];
+const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
+const FILTER_ARG: &[ArgSpec] = &[ArgSpec { name: "text", forms: "TEXT", optional: true }];
+const ZOOM_ARG: &[ArgSpec] = &[ArgSpec { name: "zoom", forms: "in|out|reset", optional: false }];
 const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
 const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
 const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
@@ -272,6 +274,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set the shuffle mode, or cycle off, tracks, albums", |a| {
         a.optional(Shuffle::from_name).map(Command::Shuffle)
     }),
+    spec("play-album", &[], Queue, NO_ARGS, "Play the selected album now, replacing the queue", |_| {
+        Ok(Command::PlayAlbum)
+    }),
     spec("play-next", &[], Queue, NO_ARGS, "Play the selected album or track after the current track", |_| {
         Ok(Command::PlayNext)
     }),
@@ -297,8 +302,8 @@ static COMMANDS: &[CommandSpec] = &[
     spec("open", &[], Navigation, NO_ARGS, "Open the selected album", |_| Ok(Command::Open)),
     spec("close", &[], Navigation, NO_ARGS, "Close the open album, popup or command line", |_| Ok(Command::Close)),
     spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
-    spec("search-next", &[], Navigation, NO_ARGS, "Select the next search match", |_| Ok(Command::SearchNext)),
-    spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous search match", |_| {
+    spec("search-next", &[], Navigation, NO_ARGS, "Select the next match of the filter", |_| Ok(Command::SearchNext)),
+    spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous match of the filter", |_| {
         Ok(Command::SearchPrevious)
     }),
     spec("focus", &[], Navigation, AREA_ARG, "Move the keyboard focus to an area", |a| {
@@ -307,10 +312,41 @@ static COMMANDS: &[CommandSpec] = &[
     spec("focus-next", &[], Navigation, NO_ARGS, "Move the keyboard focus to the next area", |_| {
         Ok(Command::FocusNext)
     }),
+    spec(
+        "focus-previous",
+        &["focus-prev"],
+        Navigation,
+        NO_ARGS,
+        "Move the keyboard focus to the previous area",
+        |_| Ok(Command::FocusPrevious),
+    ),
+    spec("goto-playing", &[], Navigation, NO_ARGS, "Select the playing album in the view", |_| {
+        Ok(Command::GotoPlaying)
+    }),
     spec("toggle-panel", &["panel"], Layout, PANEL_ARG, "Show or hide a side panel", |a| {
         a.choice(args::PANELS).map(Command::TogglePanel)
     }),
-    spec("view", &[], Layout, VIEW_ARG, "Switch to the browse view with this name", |a| {
+    spec(
+        "toggle-format-info",
+        &[],
+        Layout,
+        NO_ARGS,
+        "Show or hide the format of the playing track in the player bar",
+        |_| Ok(Command::ToggleFormatInfo),
+    ),
+    spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Show the lyrics over the whole window, or go back", |_| {
+        Ok(Command::ToggleLyricsFullscreen)
+    }),
+    spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
+        Ok(Command::ToggleWaveform)
+    }),
+    spec("toggle-spectrum", &["spectrum"], Layout, NO_ARGS, "Show or hide the spectrum visualiser", |_| {
+        Ok(Command::ToggleSpectrum)
+    }),
+    spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
+        a.choice(args::ZOOMS).map(Command::Zoom)
+    }),
+    spec("view", &[], Layout, VIEW_ARG, "Switch to the browse view with this name or number", |a| {
         a.required_text().map(Command::View)
     }),
     spec("next-view", &[], Layout, NO_ARGS, "Switch to the next browse view", |_| Ok(Command::NextView)),
@@ -329,6 +365,15 @@ static COMMANDS: &[CommandSpec] = &[
         |_| Ok(Command::ToggleSearchPopup),
     ),
     spec(
+        "filter",
+        &[],
+        SearchAndLyrics,
+        FILTER_ARG,
+        "Filter the view as you type, optionally starting with a text",
+        |a| Ok(Command::Filter(a.text())),
+    ),
+    spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Remove the filter of the view", |_| Ok(Command::FilterClear)),
+    spec(
         "lyrics-offset",
         &[],
         SearchAndLyrics,
@@ -339,6 +384,15 @@ static COMMANDS: &[CommandSpec] = &[
     spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
     spec("help", &[], App, HELP_ARG, "Show the commands, or the usage of one", |a| Ok(Command::Help(a.text()))),
     spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
+    spec("close-window", &[], App, NO_ARGS, "Close the main window; the music goes on", |_| Ok(Command::CloseWindow)),
+    spec("minimize", &[], App, NO_ARGS, "Minimize the main window", |_| Ok(Command::Minimize)),
+    spec("hide", &[], App, NO_ARGS, "Hide the application", |_| Ok(Command::Hide)),
+    spec("toggle-fullscreen", &["fullscreen"], App, NO_ARGS, "Switch the main window to full screen and back", |_| {
+        Ok(Command::ToggleFullscreen)
+    }),
+    spec("open-config", &["config"], App, NO_ARGS, "Open the config file in the system's editor", |_| {
+        Ok(Command::OpenConfig)
+    }),
     spec("reload-config", &["reload"], App, NO_ARGS, "Read the config file again", |_| Ok(Command::ReloadConfig)),
     spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
         a.required_text().map(Command::LibraryAdd)
@@ -553,6 +607,9 @@ mod tests {
             Command::LyricsOffset(Change::To(-300)),
             Command::LyricsOffset(Change::By(100)),
             Command::Help(None),
+            Command::Zoom(crate::command::Zoom::Out),
+            Command::Filter(Some("year:1997 water".into())),
+            Command::Filter(None),
         ];
         for command in samples {
             assert_eq!(parse(&command.to_string()), Ok(command.clone()), "{command}");
@@ -561,7 +618,7 @@ mod tests {
 
     #[test]
     fn every_command_parses_and_names_itself() {
-        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "Albums", "query", "0", "seek"];
+        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek"];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {
             for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {

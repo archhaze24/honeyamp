@@ -6,7 +6,8 @@
 //! `lyrics-offset +0.5`. [`parse`] turns such text into a typed [`Command`];
 //! [`Command`]'s `Display` writes it back in the same form. [`commands`] lists every
 //! command with its aliases, arguments and a one-line description, which is what help
-//! screens and [`complete`] work from.
+//! screens, [`complete`] and the ranked suggestions of the `:` command line ([`suggest`])
+//! work from.
 //!
 //! Numbers with a sign are relative and numbers without one are absolute: `seek +10`
 //! skips ten seconds ahead, `seek 10` goes to 0:10. A leading `=` also makes a number
@@ -26,12 +27,14 @@
 
 mod args;
 mod registry;
+mod suggest;
 
 use std::fmt;
 
 use crate::queue::Shuffle;
 
 pub use registry::{ArgSpec, Category, CommandSpec, ParseError, commands, complete, find, help_text, parse};
+pub use suggest::{Suggestion, SuggestionKind, suggest};
 
 /// A value to set or a step to change it by.
 ///
@@ -97,6 +100,17 @@ pub enum Area {
     Lyrics,
 }
 
+/// A change of the interface's zoom level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zoom {
+    /// One step larger.
+    In,
+    /// One step smaller.
+    Out,
+    /// Back to 100 %.
+    Reset,
+}
+
 /// A command with its arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -123,6 +137,8 @@ pub enum Command {
     Shuffle(Option<Shuffle>),
 
     // Queue.
+    /// Play the selected album at once, replacing the queue.
+    PlayAlbum,
     /// Queue the selected album or track to play after the current track.
     PlayNext,
     /// Add the selected album or track to the end of the queue.
@@ -159,11 +175,26 @@ pub enum Command {
     Focus(Area),
     /// Move the keyboard focus to the next area.
     FocusNext,
+    /// Move the keyboard focus to the previous area.
+    FocusPrevious,
+    /// Select the playing album in the view (or the group that holds it).
+    GotoPlaying,
 
     // Panels and views.
     /// Show or hide a side panel.
     TogglePanel(Panel),
-    /// Switch to the browse view with this name.
+    /// Show or hide the format of the playing track in the player bar.
+    ToggleFormatInfo,
+    /// Show the lyrics over the whole window, or go back.
+    ToggleLyricsFullscreen,
+    /// Show or hide the waveform in the seek bar.
+    ToggleWaveform,
+    /// Show or hide the spectrum visualiser.
+    ToggleSpectrum,
+    /// Make the interface larger or smaller.
+    Zoom(Zoom),
+    /// Switch to the browse view with this name, or with this number (`1` is the first)
+    /// when no view has the name.
     View(String),
     /// Switch to the next browse view.
     NextView,
@@ -175,6 +206,10 @@ pub enum Command {
     Search(Option<String>),
     /// Open the search popup, or close it when it is open: what the global hotkey does.
     ToggleSearchPopup,
+    /// Filter the current view as the user types, optionally starting with a text.
+    Filter(Option<String>),
+    /// Remove the filter of the current view.
+    FilterClear,
     /// Set or change the current track's lyric offset, in milliseconds.
     LyricsOffset(Change),
 
@@ -185,6 +220,16 @@ pub enum Command {
     Help(Option<String>),
     /// Bring the main window to the front.
     ShowWindow,
+    /// Close the main window; the player goes on.
+    CloseWindow,
+    /// Minimize the main window.
+    Minimize,
+    /// Hide the application.
+    Hide,
+    /// Switch the main window to full screen and back.
+    ToggleFullscreen,
+    /// Open the config file in the system's editor.
+    OpenConfig,
     /// Read the config file again.
     ReloadConfig,
     /// Add a folder to the library folders in the config file and scan it.
@@ -209,6 +254,7 @@ impl Command {
             Command::Volume(_) => "volume",
             Command::ToggleMute => "mute",
             Command::Shuffle(_) => "shuffle",
+            Command::PlayAlbum => "play-album",
             Command::PlayNext => "play-next",
             Command::QueueAdd => "queue-add",
             Command::QueueRandomAlbum => "queue-random-album",
@@ -226,16 +272,30 @@ impl Command {
             Command::SearchPrevious => "search-previous",
             Command::Focus(_) => "focus",
             Command::FocusNext => "focus-next",
+            Command::FocusPrevious => "focus-previous",
+            Command::GotoPlaying => "goto-playing",
             Command::TogglePanel(_) => "toggle-panel",
+            Command::ToggleFormatInfo => "toggle-format-info",
+            Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
+            Command::ToggleWaveform => "toggle-waveform",
+            Command::ToggleSpectrum => "toggle-spectrum",
+            Command::Zoom(_) => "zoom",
             Command::View(_) => "view",
             Command::NextView => "next-view",
             Command::PreviousView => "previous-view",
             Command::Search(_) => "search",
             Command::ToggleSearchPopup => "toggle-search-popup",
+            Command::Filter(_) => "filter",
+            Command::FilterClear => "filter-clear",
             Command::LyricsOffset(_) => "lyrics-offset",
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
+            Command::CloseWindow => "close-window",
+            Command::Minimize => "minimize",
+            Command::Hide => "hide",
+            Command::ToggleFullscreen => "toggle-fullscreen",
+            Command::OpenConfig => "open-config",
             Command::ReloadConfig => "reload-config",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
@@ -257,8 +317,11 @@ impl fmt::Display for Command {
             Command::Page(vertical) | Command::HalfPage(vertical) => write!(f, " {}", args::vertical_name(*vertical)),
             Command::Focus(area) => write!(f, " {}", args::area_name(*area)),
             Command::TogglePanel(panel) => write!(f, " {}", args::panel_name(*panel)),
+            Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
-            Command::Search(Some(text)) | Command::Help(Some(text)) => write!(f, " {text}"),
+            Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {
+                write!(f, " {text}")
+            }
             _ => Ok(()),
         }
     }

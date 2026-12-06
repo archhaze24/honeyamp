@@ -14,7 +14,7 @@ use std::time::Duration;
 use gpui::{App, AppContext, SharedString, Task, WeakEntity};
 use honeyamp_core::command::Command;
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, AlbumTrack, GridAlbum};
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, MetaPart, TrackMark};
 use honeyamp_ui::format;
 use honeyamp_ui::images;
 use honeyamp_ui::queue::{QueueAlbum, QueueTrack};
@@ -22,7 +22,7 @@ use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
 
 use crate::app::Backend;
 use crate::covers::{Cover, CoverProvider, CoverSink};
-use crate::main_window::{MainWindow, NowPlaying};
+use crate::main_window::{Filtered, MainWindow, NowPlaying};
 use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults};
 use data::{Album, Art};
 
@@ -66,6 +66,25 @@ struct State {
 }
 
 impl State {
+    /// The tiles of the grid: the albums whose title or artist contains `filter`, all
+    /// of them for an empty one.
+    fn tiles(&self, filter: &str) -> Vec<GridAlbum> {
+        let needle = filter.trim().to_lowercase();
+        let matches = |text: &str| text.to_lowercase().contains(&needle);
+        self.albums
+            .iter()
+            .enumerate()
+            .filter(|(_, album)| matches(&album.title) || matches(&album.artist))
+            .map(|(index, album)| GridAlbum {
+                key: data::key(index),
+                title: album.title.clone().into(),
+                artist: album.artist.clone().into(),
+                colors: album.colors,
+                collage: Vec::new(),
+            })
+            .collect()
+    }
+
     fn new() -> Self {
         Self {
             albums: data::albums(),
@@ -261,6 +280,9 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             cover: art.as_ref().and_then(|art| art.cover.clone()),
             hero: art.as_ref().and_then(|art| art.hero.clone()),
             backdrop: art.and_then(|art| art.backdrop),
+            // Every fifth made-up album lacks loudness tags, so that the mark shows.
+            no_gain: album % 5 == 2,
+            group: None,
         }
     });
     let lyrics = now.as_ref().map(|now| data::lyrics(now.duration)).unwrap_or_default();
@@ -312,6 +334,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
                         }
                     })
                     .collect(),
+                whole: entry.tracks.len() == album.tracks.len(),
             }
         })
         .collect();
@@ -324,19 +347,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
 
 impl Player for DemoPlayer {
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
-        let albums: Vec<GridAlbum> = self
-            .state
-            .borrow()
-            .albums
-            .iter()
-            .enumerate()
-            .map(|(index, album)| GridAlbum {
-                key: data::key(index),
-                title: album.title.clone().into(),
-                artist: album.artist.clone().into(),
-                colors: album.colors,
-            })
-            .collect();
+        let albums = self.state.borrow().tiles("");
         window.update(cx, |window, cx| window.set_albums(albums, cx)).ok();
         self.state.borrow_mut().window = Some(window);
         show_track(&self.state, cx);
@@ -440,12 +451,15 @@ impl Player for DemoPlayer {
     fn play(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
         let (album, track) = match pick {
             Pick::Album { album } => (data::index(album), 0),
+            // The demo shows no groups.
+            Pick::Group { .. } => (None, 0),
             Pick::AlbumTrack { album, track } => (data::index(album), track),
             Pick::SearchResult { id } => match self.state.borrow().decode(id) {
                 Some((album, track)) => (Some(album), track.unwrap_or(0)),
                 None => (None, 0),
             },
-            Pick::QueueTrack { entry, track } => {
+            Pick::QueueAlbum { entry } | Pick::QueueTrack { entry, .. } => {
+                let track = if let Pick::QueueTrack { track, .. } = pick { track } else { 0 };
                 let place = self.state.borrow().queue.iter().position(|queued| queued.id == entry);
                 if let Some(place) = place {
                     self.start(place, track, cx);
@@ -473,7 +487,7 @@ impl Player for DemoPlayer {
                     Some((album, None)) => Some(state.whole(album)),
                     None => None,
                 },
-                Pick::QueueTrack { .. } => None,
+                Pick::Group { .. } | Pick::QueueAlbum { .. } | Pick::QueueTrack { .. } => None,
             }
         };
         let Some(entry) = entry else { return Ok(()) };
@@ -490,6 +504,20 @@ impl Player for DemoPlayer {
     }
 
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        if let Pick::QueueAlbum { entry } = pick {
+            let mut state = self.state.borrow_mut();
+            if let Some(place) = state.queue.iter().position(|queued| queued.id == entry) {
+                state.queue.remove(place);
+                state.current = match state.current {
+                    Some((current, _)) if current == place => None,
+                    Some((current, at)) if current > place => Some((current - 1, at)),
+                    other => other,
+                };
+            }
+            drop(state);
+            show_queue(&self.state, cx);
+            return Ok(());
+        }
         let Pick::QueueTrack { entry, track } = pick else { return Ok(()) };
         {
             let mut state = self.state.borrow_mut();
@@ -520,14 +548,12 @@ impl Player for DemoPlayer {
         let record = state.albums.get(index)?;
         let playing = state.playing_track().filter(|(playing, _)| *playing == index).map(|(_, track)| track);
         Some(AlbumDetails {
-            meta: format!(
-                "{} · {} · {} tracks · {}",
-                record.artist,
-                record.year,
-                record.tracks.len(),
-                format::duration(record.duration())
-            )
-            .into(),
+            meta: vec![
+                MetaPart::text(record.artist.clone()),
+                MetaPart::text(record.year.to_string()),
+                MetaPart::text(format!("{} tracks", record.tracks.len())),
+                MetaPart::text(format::duration(record.duration())),
+            ],
             tracks: record
                 .tracks
                 .iter()
@@ -537,6 +563,7 @@ impl Player for DemoPlayer {
                     number: (number + 1).to_string().into(),
                     title: title.clone().into(),
                     duration: format::duration(*seconds).into(),
+                    mark: TrackMark::None,
                 })
                 .collect(),
             playing,
@@ -594,17 +621,18 @@ impl Player for DemoPlayer {
         }
     }
 
-    fn find_albums(&mut self, query: &str, _: &mut App) -> Vec<AlbumKey> {
-        let needle = query.trim().to_lowercase();
-        let state = self.state.borrow();
-        let matches = |text: &str| text.to_lowercase().contains(&needle);
-        state
-            .albums
-            .iter()
-            .enumerate()
-            .filter(|(_, album)| matches(&album.title) || matches(&album.artist))
-            .map(|(index, _)| data::key(index))
-            .collect()
+    fn filter(&mut self, text: &str, cx: &mut App) {
+        let state = self.state.clone();
+        let text = text.to_string();
+        // The window is being updated while it asks; it hears back right after.
+        cx.defer(move |cx| {
+            let state = state.borrow();
+            let Some(window) = state.window.clone() else { return };
+            let tiles = state.tiles(&text);
+            let count = (!text.trim().is_empty()).then_some(tiles.len());
+            let filtered = Filtered { text, tiles, groups: false, letters: Vec::new(), count, correction: None };
+            window.update(cx, |window, cx| window.set_filtered(filtered, cx)).ok();
+        });
     }
 }
 

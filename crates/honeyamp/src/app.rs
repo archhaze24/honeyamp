@@ -3,20 +3,22 @@
 //!
 //! The app keeps running without windows ([`QuitMode::Explicit`]): closing the main
 //! window leaves it in the menu bar or the tray, and it ends only on `quit`. On macOS
-//! it is an ordinary app with a Dock icon all along; a click on the Dock icon brings
-//! the main window back.
+//! it is an ordinary app with a Dock icon while the main window is open, and an
+//! accessory without one (out of the Dock and the app switcher) while it is closed;
+//! the search popup and the menu bar panel work either way.
 //!
-//! The socket thread, the tray menu, the global hotkey and the Dock post [`AppEvent`]s
-//! into one channel, drained by a single task on the main thread that hands them to
-//! the [dispatcher](crate::dispatch).
+//! The socket thread, the tray, the global hotkey, the media controls and the Dock
+//! post [`AppEvent`]s into one channel, drained by a single task on the main thread
+//! that hands them to the [dispatcher](crate::dispatch).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, AsyncApp, BorrowAppContext, Global, Menu, MenuItem, QuitMode, SharedString, WindowHandle, WindowId, actions,
+    ActivationPolicy, AnyWindowHandle, App, AsyncApp, BorrowAppContext, Global, QuitMode, SharedString, WindowHandle,
+    WindowId,
 };
 use honeyamp_core::command::{self, Command};
 use honeyamp_core::config::Config;
@@ -30,6 +32,8 @@ use crate::hotkey::{self, HotkeyGuard};
 use crate::instance::{Claim, Endpoint, Guard, Primary, Reply, Request, SendError};
 use crate::log;
 use crate::main_window::MainWindow;
+use crate::platform::panel::{self, TrayPanel};
+use crate::platform::{media, menu};
 use crate::player::{self, Player, SearchResults, StubPlayer};
 use crate::popup::{self, PopupWindow};
 use crate::tray::{self, Tray};
@@ -47,6 +51,9 @@ const QUIT_DELAY: Duration = Duration::from_millis(100);
 /// lock but does not answer yet (it is starting or quitting).
 const CLAIM_ATTEMPTS: u32 = 30;
 const CLAIM_PAUSE: Duration = Duration::from_millis(100);
+/// A click on the menu bar icon this soon after the panel closed is the click that
+/// closed it (by taking the keyboard from it), not one to open it again.
+const PANEL_REOPEN_DELAY: Duration = Duration::from_millis(300);
 
 /// How the app starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +64,9 @@ pub struct StartOptions {
 
 /// What other threads ask of the main thread.
 pub(crate) enum AppEvent {
-    /// An action from the tray, the hotkey or the Dock.
+    /// A left click on the menu bar or tray icon: show the panel, or hide it.
+    TogglePanel,
+    /// An action from the tray, the hotkey, the media controls or the Dock.
     Dispatch {
         /// The action.
         action: Action,
@@ -82,8 +91,11 @@ pub(crate) struct AppState {
     config_path: Option<PathBuf>,
     main: Option<WindowHandle<MainWindow>>,
     popup: Option<WindowHandle<PopupWindow>>,
+    /// The panel of the menu bar icon, while it is shown, and when it last closed.
+    panel: Option<WindowHandle<TrayPanel>>,
+    panel_closed: Option<Instant>,
     instance: Guard,
-    _tray: Option<Tray>,
+    tray: Option<Tray>,
     _hotkey: Option<HotkeyGuard>,
 }
 
@@ -93,16 +105,6 @@ impl Global for AppState {}
 pub(crate) fn state(cx: &App) -> &AppState {
     cx.global::<AppState>()
 }
-
-actions!(
-    honeyamp,
-    [
-        /// Bring the main window to the front (the application menu).
-        ShowMainWindow,
-        /// Quit (the application menu).
-        QuitApp,
-    ]
-);
 
 /// What plays music behind the shell: the player and the provider of covers.
 pub struct Backend {
@@ -162,6 +164,8 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         honeyamp_ui::init(cx);
         // Slow motion and frame times, for looking at animations; see the UI crate.
         honeyamp_ui::debug::from_env(cx);
+        // Before the backend, which reports what plays to it from the start.
+        media::install(events.clone(), cx);
         let backend = make_backend(&config, cx);
         player::install(backend.player, cx);
         covers::install(backend.covers, cx);
@@ -176,12 +180,15 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             config_path,
             main: None,
             popup: None,
+            panel: None,
+            panel_closed: None,
             instance,
-            _tray: tray,
+            tray,
             _hotkey: hotkey,
         });
         apply_appearance(cx);
-        install_menu(cx);
+        let keymap = state(cx).config.keymap.clone();
+        menu::install(&keymap, cx);
         cx.on_window_closed(window_closed).detach();
         if let Err(error) = show_main_window(cx) {
             log::warn(&error);
@@ -227,6 +234,7 @@ fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request) -> Reply 
 
 fn handle_event(event: AppEvent, cx: &mut App) {
     match event {
+        AppEvent::TogglePanel => toggle_panel(cx),
         AppEvent::Dispatch { action, origin } => {
             let outcome = dispatch::dispatch(action, origin, cx);
             dispatch::report(outcome, origin, cx);
@@ -278,6 +286,11 @@ fn load_config() -> (Config, Option<PathBuf>) {
     }
 }
 
+/// The config file, if a home folder is known.
+pub(crate) fn config_path(cx: &App) -> Option<PathBuf> {
+    state(cx).config_path.clone()
+}
+
 /// The config file as shown to the user, with the home folder as `~`.
 pub(crate) fn config_path_text(cx: &App) -> SharedString {
     let Some(path) = state(cx).config_path.as_ref() else { return "the config file".into() };
@@ -316,27 +329,23 @@ fn apply_appearance(cx: &mut App) {
     cx.update_global::<Clock, _>(|clock, _| clock.set_reduce_motion(appearance.reduce_motion));
 }
 
-/// The application menu of macOS; elsewhere GPUI ignores it.
-fn install_menu(cx: &mut App) {
-    cx.on_action(|_: &ShowMainWindow, cx| {
-        dispatch::post(Action::Command(Command::ShowWindow), Origin::System, cx);
-    });
-    cx.on_action(|_: &QuitApp, cx| dispatch::post(Action::Command(Command::Quit), Origin::System, cx));
-    cx.set_menus([Menu::new("honeyamp").items([
-        MenuItem::action("Show Window", ShowMainWindow),
-        MenuItem::separator(),
-        MenuItem::action("Quit honeyamp", QuitApp),
-    ])]);
-}
-
 fn window_closed(cx: &mut App, id: WindowId) {
     let state = cx.global_mut::<AppState>();
-    if state.main.is_some_and(|main| main.window_id() == id) {
+    let main_closed = state.main.is_some_and(|main| main.window_id() == id);
+    if main_closed {
         state.main = None;
-        log::info("the main window is closed; honeyamp keeps running until `quit`");
     }
     if state.popup.is_some_and(|popup| popup.window_id() == id) {
         state.popup = None;
+    }
+    if state.panel.is_some_and(|panel| panel.window_id() == id) {
+        state.panel = None;
+        state.panel_closed = Some(Instant::now());
+    }
+    if main_closed {
+        log::info("the main window is closed; honeyamp keeps running until `quit`");
+        // Out of the Dock and the app switcher until the window opens again (macOS).
+        cx.set_activation_policy(ActivationPolicy::Accessory);
     }
 }
 
@@ -345,10 +354,28 @@ pub(crate) fn main_window_open(cx: &App) -> bool {
     state(cx).main.is_some()
 }
 
+/// The main window, if it is open.
+pub(crate) fn main_window(cx: &App) -> Option<WindowHandle<MainWindow>> {
+    state(cx).main
+}
+
+/// The search popup's window, if it is shown.
+pub(crate) fn popup_window(cx: &App) -> Option<AnyWindowHandle> {
+    state(cx).popup.map(Into::into)
+}
+
+/// The menu bar panel's window, if it is shown.
+pub(crate) fn panel_window(cx: &App) -> Option<AnyWindowHandle> {
+    state(cx).panel.map(Into::into)
+}
+
 /// Brings the main window to the front, opening it if it is closed.
 pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
     let shown = state(cx).main.is_some_and(|main| main.update(cx, |_, window, _| window.activate_window()).is_ok());
     if !shown {
+        // Back in the Dock and the app switcher (macOS); `activate` below brings the
+        // menu bar back with it.
+        cx.set_activation_policy(ActivationPolicy::Regular);
         let main = MainWindow::open(cx).map_err(DispatchError::Window)?;
         cx.global_mut::<AppState>().main = Some(main);
         // A new window knows nothing yet: the player fills it.
@@ -410,6 +437,22 @@ pub(crate) fn show_popup(query: Option<String>, cx: &mut App) -> Outcome {
     let popup = popup::open(query, autohide, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
     Ok(Some("popup shown".into()))
+}
+
+/// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.
+fn toggle_panel(cx: &mut App) {
+    let open = cx.global_mut::<AppState>().panel.take();
+    if open.is_some_and(|panel| panel.update(cx, |_, window, _| window.remove_window()).is_ok()) {
+        return;
+    }
+    if state(cx).panel_closed.is_some_and(|closed| closed.elapsed() < PANEL_REOPEN_DELAY) {
+        return;
+    }
+    let anchor = state(cx).tray.as_ref().and_then(Tray::anchor);
+    match panel::open(anchor, cx) {
+        Ok(panel) => cx.global_mut::<AppState>().panel = Some(panel),
+        Err(error) => log::warn(format_args!("cannot open the menu bar panel: {error}")),
+    }
 }
 
 /// Shows new results in the search popup, if it is open and still shows `query`:

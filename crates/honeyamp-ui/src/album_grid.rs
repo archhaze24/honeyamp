@@ -1,19 +1,24 @@
-//! The album grid: covers in rows, and an album that opens in place.
+//! The album grid: tiles in rows, and a tile that opens in place.
 //!
-//! The grid is virtualized by hand. Rows have one height, an open album adds a panel
+//! A tile is an album, or a group of albums (an artist, a year, a genre) shown as a
+//! collage of some of its covers. An album opens into a panel with its track list; a
+//! group opens into a panel with its albums in a row, and an album of that row opens
+//! under it with its track list.
+//!
+//! The grid is virtualized by hand. Rows have one height, an open tile adds a panel
 //! of known height under its row, and every frame only the rows, panel lines and
 //! covers that intersect the viewport become elements at absolute positions (see
-//! [`layout`]). Scrolling, the panel's height and the selection ring are values
-//! interpolated here, per frame, because the positions of everything below a panel
-//! depend on them.
+//! [`layout`]); the row of a group is virtualized sideways the same way. Scrolling,
+//! the panel's height and the selection ring are values interpolated here, per frame,
+//! because the positions of everything below a panel depend on them.
 //!
-//! The grid owns no library data. It is given albums under keys the owner chooses
-//! ([`AlbumKey`]), titles, colours and, when they arrive, covers; it says which
-//! albums are near the viewport ([`GridEvent::RangeChanged`]) so that the owner can
-//! load and release covers, and it asks for the tracks of an album the user opens
-//! ([`GridEvent::OpenRequested`]). Everything that names an album, in either
-//! direction, names it by its key: an answer that arrives after the albums have
-//! changed can never reach the wrong one.
+//! The grid owns no library data. It is given tiles under keys the owner chooses
+//! ([`AlbumKey`]), titles, colours and, when they arrive, covers; it says which covers
+//! are wanted near the viewport ([`GridEvent::RangeChanged`]) so that the owner can
+//! load and release them, and it asks for the content of a tile the user opens
+//! ([`GridEvent::OpenRequested`], [`GridEvent::GroupAlbumOpenRequested`]). Everything
+//! that names an album, in either direction, names it by its key: an answer that
+//! arrives after the tiles have changed can never reach the wrong one.
 
 pub mod layout;
 mod model;
@@ -22,24 +27,24 @@ mod panel;
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    KeyBinding, ObjectFit, PathBuilder, Pixels, RenderImage, ScrollEvent, SharedString, Window, actions, canvas, div,
-    img, linear_color_stop, linear_gradient, point, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    FontWeight, KeyBinding, ObjectFit, PathBuilder, Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString,
+    Window, actions, canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 
 pub use layout::{GridLayout, GridMetrics, PanelSlot};
-use model::{Model, Panel};
-pub use panel::{AlbumDetails, AlbumTrack};
-use panel::{PanelGeometry, PanelLine, ink};
+use model::{AlbumBody, Content, GroupBody, Model, Panel, Place};
+pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, TrackMark};
+use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
 
 use crate::{
     controls::{Button, ButtonStyle},
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Motion},
-    sized::{WidthHint, sized},
+    motion::{Clock, Motion, Time},
+    sized::{WidthHint, sized_rows},
     theme::{self, Frame, radius, tabular, text},
-    tint::{CoverColors, PanelColors, Rgb, placeholder},
+    tint::{CoverColors, Palette, PanelColors, Rgb, placeholder},
 };
 
 actions!(
@@ -65,10 +70,9 @@ actions!(
         JumpToStart,
         /// Select the last album.
         JumpToEnd,
-        /// Open the selected album, or close it if it is open; in the open album's
-        /// tracks, play from the track under the cursor.
+        /// Act on what the keyboard cursor is on ([`AlbumGrid::activate`]).
         ToggleAlbum,
-        /// Close the open album.
+        /// Close the innermost open panel ([`AlbumGrid::close_innermost`]).
         CloseAlbum,
     ]
 );
@@ -109,49 +113,75 @@ pub fn bind_default_keys(cx: &mut App) {
 /// A step of the keyboard cursor, as the arrow keys or `h j k l` give it.
 ///
 /// The cursor moves over the grid as things lie on screen: from the row of an open
-/// album down into its track list (onto the playing track, or the first), through the
-/// tracks and their columns, and out again to the row below or the album's own row.
-/// See [`AlbumGrid::step`].
+/// tile down into its panel (the row of a group's albums, the track list of an album),
+/// through the panel and out again to the row below or the tile's own row. See
+/// [`AlbumGrid::step`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridStep {
-    /// One cover left, or one column of tracks left.
+    /// One tile, album, link or column of tracks left.
     Left,
-    /// One cover right, or one column of tracks right.
+    /// One tile, album, link or column of tracks right.
     Right,
-    /// One row or one track up.
+    /// One row, line or track up.
     Up,
-    /// One row or one track down.
+    /// One row, line or track down.
     Down,
 }
 
-/// Identifies an album of the grid, whatever its place: the owner's own id for it.
-/// Keys must be unique within the grid; of albums that share one, the first counts.
+/// Where the keyboard cursor of the grid is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridFocus {
+    /// On the selected tile.
+    Tiles,
+    /// On the row of albums of an open group.
+    Strip,
+    /// On the links under the title of an open album.
+    Meta,
+    /// In the track list of an open album.
+    Tracks,
+}
+
+/// Identifies a tile or an album of the grid, whatever its place: the owner's own id
+/// for it. Keys must be unique within the grid; of tiles that share one, the first
+/// counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AlbumKey(pub u64);
 
-/// An album as the grid shows it.
+/// A tile as the grid shows it: an album, or a group of albums.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GridAlbum {
-    /// The album's key.
+    /// The tile's key.
     pub key: AlbumKey,
-    /// The title under the cover.
+    /// The title under the cover: the album's, or the group's name.
     pub title: SharedString,
-    /// The artist under the title.
+    /// The line under the title: the artist, or how many albums the group has.
     pub artist: SharedString,
     /// The cover's colours: the placeholder until the cover arrives, and the tint of
-    /// the album's panel.
+    /// the tile's panel.
     pub colors: CoverColors,
+    /// For a group, the albums whose covers make up its tile (up to four); empty for
+    /// an album, which shows its own cover.
+    pub collage: Vec<AlbumKey>,
 }
 
 /// What the user did in the grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GridEvent {
-    /// The selection moved to this album.
+    /// The selection moved to this tile.
     Selected(AlbumKey),
-    /// The user asked to open this album. Answer with [`AlbumGrid::open`].
+    /// The user asked to open this tile. Answer with [`AlbumGrid::open`] for an
+    /// album or [`AlbumGrid::open_group`] for a group.
     OpenRequested(AlbumKey),
-    /// The panel of this album was closed, by the user or because another album
-    /// took its place or the album left the grid.
+    /// The user asked to open an album of an open group. Answer with
+    /// [`AlbumGrid::open_group_album`].
+    GroupAlbumOpenRequested {
+        /// The group's tile.
+        group: AlbumKey,
+        /// The album.
+        album: AlbumKey,
+    },
+    /// The panel of this tile was closed, by the user or because another tile took
+    /// its place or the tile left the grid.
     Closed(AlbumKey),
     /// Play this album now (the main action button, or a double click on a cover).
     Play(AlbumKey),
@@ -159,7 +189,14 @@ pub enum GridEvent {
     PlayNext(AlbumKey),
     /// Add this album to the end of the queue.
     Enqueue(AlbumKey),
-    /// A track of the open album was clicked, or chosen with [`AlbumGrid::play_track`]:
+    /// A link in the line under an open album's title was followed.
+    LinkActivated {
+        /// The album.
+        album: AlbumKey,
+        /// The owner's id of the link ([`MetaPart::link`]).
+        link: u64,
+    },
+    /// A track of an open album was clicked, or chosen with [`AlbumGrid::play_track`]:
     /// play the album from it.
     TrackActivated {
         /// The album.
@@ -181,13 +218,14 @@ pub enum GridEvent {
         /// The index of the track in the album's details.
         track: usize,
     },
-    /// The albums on screen changed.
+    /// The tiles on screen changed.
     RangeChanged {
-        /// The places of the albums on screen now, for things that follow the
+        /// The places of the tiles on screen now, for things that follow the
         /// position in the list (a letter index).
         visible: Range<usize>,
-        /// The albums on screen and in the rows just outside, whose covers are worth
-        /// loading: those on screen first.
+        /// The albums whose covers are worth loading: those of the tiles on screen
+        /// first, then those of the albums of an open group, then those of the tiles
+        /// in the rows just outside.
         nearby: Vec<AlbumKey>,
     },
 }
@@ -201,8 +239,8 @@ struct PanelPlace {
     top: f32,
     /// How much of its height is unfolded.
     shown: f32,
-    /// Whether the grid has the keyboard, so that the track cursor shows.
-    focused: bool,
+    /// Where the keyboard cursor is, while the grid has the keyboard.
+    focus: Option<GridFocus>,
 }
 
 /// Space between a cover and the selection ring, and the ring's width.
@@ -230,7 +268,7 @@ impl Focusable for AlbumGrid {
 }
 
 impl AlbumGrid {
-    /// A grid of the given albums, with the first one selected.
+    /// A grid of the given tiles, with the first one selected.
     pub fn new(albums: Vec<GridAlbum>, cx: &mut Context<Self>) -> Self {
         Self { model: Model::new(albums), focus: cx.focus_handle(), width_hint: WidthHint::new() }
     }
@@ -246,11 +284,11 @@ impl AlbumGrid {
         }
     }
 
-    /// Replaces the albums. Whatever belongs to albums that are still there, found by
+    /// Replaces the tiles. Whatever belongs to tiles that are still there, found by
     /// their keys, stays: the selection, the open panel, the covers, and where the
-    /// selection (or else the first visible album) is on screen. An open album that
-    /// is gone is closed ([`GridEvent::Closed`]); a selection whose album is gone
-    /// moves to the album now at its place ([`GridEvent::Selected`]).
+    /// selection (or else the first visible tile) is on screen. An open tile that is
+    /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
+    /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| {
             model.set_albums(albums, clock.now());
@@ -258,10 +296,22 @@ impl AlbumGrid {
         });
     }
 
-    /// Changes the sizes of the grid, for example the cover size.
+    /// Selects the first tile and shows the top of the grid at once, for tiles that
+    /// replace a different list (a new filter, another view).
+    pub fn jump_to_first(&mut self, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.jump_to_first(clock.now()));
+    }
+
+    /// Changes the sizes of the grid, for example the cover size. The selection stays
+    /// in view.
     pub fn set_metrics(&mut self, metrics: GridMetrics, cx: &mut Context<Self>) {
         self.model.set_metrics(metrics);
         cx.notify();
+    }
+
+    /// The sizes of the grid.
+    pub fn metrics(&self) -> GridMetrics {
+        self.model.metrics
     }
 
     /// Connects the grid to a container that animates its width.
@@ -269,49 +319,50 @@ impl AlbumGrid {
         self.width_hint = hint;
     }
 
-    /// Number of albums.
+    /// Number of tiles.
     pub fn len(&self) -> usize {
         self.model.albums.len()
     }
 
-    /// Whether the grid has no albums.
+    /// Whether the grid has no tiles.
     pub fn is_empty(&self) -> bool {
         self.model.albums.is_empty()
     }
 
-    /// The place of the selected album.
+    /// The place of the selected tile.
     pub fn selected(&self) -> usize {
         self.model.selected
     }
 
-    /// The selected album.
+    /// The selected tile.
     pub fn selected_key(&self) -> Option<AlbumKey> {
         self.model.selected_key()
     }
 
-    /// The album whose panel is open, if any.
+    /// The tile whose panel is open, if any.
     pub fn open_album(&self) -> Option<AlbumKey> {
         self.model.open_album()
     }
 
-    /// The place of the first album on screen.
+    /// The place of the first tile on screen.
     pub fn first_visible(&self) -> usize {
         self.model.first_visible()
     }
 
-    /// Where the album with this key is in the grid.
+    /// Where the tile with this key is in the grid.
     pub fn index_of(&self, key: AlbumKey) -> Option<usize> {
         self.model.index_of(key)
     }
 
-    /// The key of the album at this place.
+    /// The key of the tile at this place.
     pub fn key_at(&self, index: usize) -> Option<AlbumKey> {
         self.model.key_at(index)
     }
 
-    /// Marks an album as the playing one: its title takes the accent colour.
-    pub fn set_playing(&mut self, album: Option<AlbumKey>, cx: &mut Context<Self>) {
-        self.apply(cx, |model, _| model.set_playing(album));
+    /// Marks the playing album, and the tile of the group it belongs to in a view of
+    /// groups: their titles take the accent colour.
+    pub fn set_playing(&mut self, album: Option<AlbumKey>, group: Option<AlbumKey>, cx: &mut Context<Self>) {
+        self.apply(cx, |model, _| model.set_playing(album, group));
     }
 
     /// Marks the playing track in the open panel of `album`, if that panel is open.
@@ -319,15 +370,15 @@ impl AlbumGrid {
         self.apply(cx, |model, _| model.set_playing_track(album, track));
     }
 
-    /// Changes the colours of an album, for instance once they have been taken from
-    /// its cover.
+    /// Changes the colours of a tile or an album of an open group, for instance once
+    /// they have been taken from its cover.
     pub fn set_colors(&mut self, album: AlbumKey, colors: CoverColors, cx: &mut Context<Self>) {
         self.apply(cx, |model, _| model.set_colors(album, colors));
     }
 
-    /// Gives the grid the cover of an album; it fades in over the placeholder. A new
-    /// image replaces the previous one; see [`ImageStore`] for when textures are
-    /// freed.
+    /// Gives the grid the cover of an album; it fades in over the placeholder. A
+    /// cover nothing in the grid shows is ignored. A new image replaces the previous
+    /// one; see [`ImageStore`] for when textures are freed.
     pub fn set_cover(&mut self, album: AlbumKey, image: Arc<RenderImage>, cx: &mut Context<Self>) {
         ImageStore::track(cx, &image);
         self.apply(cx, |model, clock| model.set_cover(album, image, clock.now()));
@@ -356,30 +407,54 @@ impl AlbumGrid {
         self.apply(cx, |model, _| model.set_large_cover(album, image));
     }
 
-    /// Selects the album at a place and brings it into view.
+    /// Selects the tile at a place and brings it into view.
     pub fn select(&mut self, album: usize, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.select(album, clock, clock.now()));
     }
 
-    /// Selects an album by its key and brings it into view.
+    /// Selects a tile by its key and brings it into view.
     pub fn select_key(&mut self, album: AlbumKey, cx: &mut Context<Self>) {
         if let Some(index) = self.model.index_of(album) {
             self.select(index, cx);
         }
     }
 
-    /// Scrolls so that the row of the album at a place is at the top, without
+    /// Scrolls so that the row of the tile at a place is at the top, without
     /// selecting it.
     pub fn scroll_to(&mut self, album: usize, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.scroll_to(album, clock, clock.now()));
     }
 
-    /// Opens the panel of an album with its tracks. If another album of the same row
+    /// Opens the panel of an album with its tracks. If another tile of the same row
     /// is open, its panel changes content and glides to the new height; a panel
-    /// elsewhere closes while this one opens. An album that is not in the grid (any
+    /// elsewhere closes while this one opens. A tile that is not in the grid (any
     /// more) is ignored.
     pub fn open(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.open(album, details, clock, clock.now()));
+    }
+
+    /// Opens the panel of a group with its albums in a row, as [`AlbumGrid::open`]
+    /// does for an album.
+    pub fn open_group(&mut self, group: AlbumKey, details: GroupDetails, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.open_group(group, details, clock, clock.now()));
+    }
+
+    /// Opens an album of the open group `group` under its row of albums, with its
+    /// tracks. Ignored when that group is not open or has no such album.
+    pub fn open_group_album(
+        &mut self,
+        group: AlbumKey,
+        album: AlbumKey,
+        details: AlbumDetails,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply(cx, |model, clock| model.open_group_album(group, album, details, clock, clock.now()));
+    }
+
+    /// Gives an open album new details without opening it again, for instance other
+    /// tracks marked by a new filter.
+    pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
+        self.apply(cx, |model, _| model.refresh(album, details));
     }
 
     /// Closes the open panel.
@@ -387,23 +462,66 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.close(clock, clock.now()));
     }
 
-    // ---- the track cursor ----------------------------------------------------------
+    /// Closes what was opened last: the album opened in a group, or else the open
+    /// panel. Returns whether there was something to close.
+    pub fn close_innermost(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut closed = false;
+        self.apply(cx, |model, clock| {
+            closed = if model.group_album_open() {
+                model.close_group_album(clock, clock.now())
+            } else {
+                model.close(clock, clock.now())
+            };
+            closed
+        });
+        closed
+    }
 
-    /// The open album and the track under the keyboard cursor in its panel. The
-    /// cursor starts on the playing track, or on the first one. It is shown, and
-    /// the keys act on it, while [`AlbumGrid::in_tracks`] says so.
+    // ---- the keyboard cursor -------------------------------------------------------
+
+    /// Where the keyboard cursor is: on the tiles, or inside the open panel.
+    pub fn focus(&self) -> GridFocus {
+        self.model.focus()
+    }
+
+    /// The open album and the track under the keyboard cursor in its track list. The
+    /// cursor starts on the playing track, or on the first one. It is shown, and the
+    /// keys act on it, while [`AlbumGrid::in_tracks`] says so.
     pub fn track_cursor(&self) -> Option<(AlbumKey, usize)> {
         self.model.track_cursor()
     }
 
-    /// Whether the keyboard cursor is in the open album's track list rather than on
-    /// the selected cover.
+    /// Whether the keyboard cursor is in an open album's track list rather than on
+    /// the selected tile.
     pub fn in_tracks(&self) -> bool {
         self.model.in_tracks()
     }
 
-    /// Moves the keyboard cursor one step over the covers and the open album's
-    /// tracks ([`GridStep`]). Returns whether it moved: `false` means it stands at the
+    /// The album of an open group under the cursor of its row.
+    pub fn strip_selection(&self) -> Option<AlbumKey> {
+        self.model.strip_selection()
+    }
+
+    /// The album opened under the row of an open group, if one is.
+    pub fn group_album(&self) -> Option<AlbumKey> {
+        self.model.open_panel().and_then(|panel| panel.group()?.open.as_ref().map(|(_, body)| body.key))
+    }
+
+    /// The album the keyboard cursor stands for: the selected album of a group's row
+    /// or the open album when the cursor is inside a panel, the selected tile on the
+    /// tiles (an album, or a group).
+    pub fn cursor_album(&self) -> Option<AlbumKey> {
+        match self.focus() {
+            GridFocus::Tiles => self.selected_key(),
+            GridFocus::Strip => self.strip_selection(),
+            GridFocus::Meta | GridFocus::Tracks => {
+                self.track_cursor().map(|(album, _)| album).or_else(|| self.strip_selection())
+            }
+        }
+    }
+
+    /// Moves the keyboard cursor one step over the tiles and the open panel
+    /// ([`GridStep`]). Returns whether it moved: `false` means it stands at the
     /// grid's edge in that direction, where the owner may take the cursor elsewhere
     /// (a side panel).
     pub fn step(&mut self, step: GridStep, cx: &mut Context<Self>) -> bool {
@@ -413,6 +531,25 @@ impl AlbumGrid {
             moved
         });
         moved
+    }
+
+    /// Acts on what the keyboard cursor is on: opens or closes the selected tile or
+    /// the selected album of a group's row, follows a link, or plays from the track.
+    pub fn activate(&mut self, cx: &mut Context<Self>) {
+        match self.focus() {
+            GridFocus::Tracks => self.play_track(cx),
+            GridFocus::Meta => self.apply(cx, |model, _| model.activate_meta()),
+            GridFocus::Strip => {
+                let index = self.model.open_panel().and_then(Panel::group).map(|group| group.selected);
+                if let Some(index) = index {
+                    self.apply(cx, |model, clock| model.activate_strip(index, clock, clock.now()));
+                }
+            }
+            GridFocus::Tiles => {
+                let selected = self.model.selected;
+                self.apply(cx, |model, clock| model.activate(selected, clock, clock.now()));
+            }
+        }
     }
 
     /// Moves the track cursor of the open album by `delta` tracks (negative: up),
@@ -499,16 +636,11 @@ impl AlbumGrid {
     }
 
     fn toggle_album(&mut self, _: &ToggleAlbum, _: &mut Window, cx: &mut Context<Self>) {
-        if self.in_tracks() {
-            self.play_track(cx);
-            return;
-        }
-        let selected = self.model.selected;
-        self.apply(cx, |model, clock| model.activate(selected, clock, clock.now()));
+        self.activate(cx);
     }
 
     fn close_album(&mut self, _: &CloseAlbum, _: &mut Window, cx: &mut Context<Self>) {
-        self.close(cx);
+        self.close_innermost(cx);
     }
 
     // ---- per-frame work ------------------------------------------------------------
@@ -530,30 +662,35 @@ impl AlbumGrid {
         // Positions land on device pixels, so text and covers stay crisp mid-scroll.
         let scale = window.scale_factor();
         let snap = move |value: f32| (value * scale).round() / scale;
-        let reflow = self.model.reflow.value(now);
         let mut animating = prepared.moving;
         let mut content: Vec<AnyElement> = Vec::new();
 
         for row in prepared.visible.clone() {
-            let top = snap(layout.row_top(row, false) - scroll);
+            let top = layout.row_top(row, false) - scroll;
             for album in layout.albums_in(row..row + 1) {
-                let (cell, fading) = self.render_cell(album, layout, top, reflow, &frame, cx);
+                let target = Place { left: layout.column_left(album % cols), top, side: layout.cover };
+                let (place, opacity) = self.model.reflow_place(album, target, now);
+                let place = Place { left: snap(place.left), top: snap(place.top), side: place.side };
+                let (cell, fading) = self.render_cell(album, place, opacity, layout, &frame, cx);
                 animating |= fading;
                 content.push(cell);
             }
         }
 
-        // The selection ring, above the covers.
+        // The selection ring, above the covers; it waits for the cells to settle
+        // after the columns change.
         let model = &self.model;
-        if !model.albums.is_empty() {
+        let settled = model.reflow.done(now);
+        if !model.albums.is_empty() && settled {
             let (offset_x, offset_y) = (model.ring.0.value(now), model.ring.1.value(now));
             let outset = RING_GAP + RING_WIDTH;
             let left = layout.column_left(model.selected % cols) + offset_x - outset;
             let top = layout.row_top(layout.row_of(model.selected), false) + offset_y - scroll - outset;
             let side = layout.cover + 2.0 * outset;
             if top + side > 0.0 && top < height {
-                // Bright while the keyboard is on the cover, dim while it is elsewhere.
-                let visible = if self.focus.is_focused(window) && !model.in_tracks() { 1.0 } else { 0.55 };
+                // Bright while the keyboard is on the tile, dim while it is elsewhere.
+                let on_tile = self.focus.is_focused(window) && model.focus() == GridFocus::Tiles;
+                let visible = if on_tile { 1.0 } else { 0.55 };
                 content.push(
                     div()
                         .absolute()
@@ -562,16 +699,15 @@ impl AlbumGrid {
                         .size(px(side))
                         .rounded(px(radius::COVER + outset))
                         .border(px(RING_WIDTH))
-                        .border_color(gpui::Rgba { a: visible * reflow, ..palette.text })
-                        .shadow(theme::glow(palette.white(0.3 * visible * reflow), 30.0, 0.0))
+                        .border_color(Rgba { a: visible, ..palette.text })
+                        .shadow(theme::glow(palette.white(0.3 * visible), 30.0, 0.0))
                         .into_any_element(),
                 );
             }
         }
 
-        // The track cursor shows only while the grid has the keyboard and it is in
-        // the tracks.
-        let focused = self.focus.is_focused(window) && model.in_tracks();
+        // The cursor inside a panel shows only while the grid has the keyboard.
+        let focus = self.focus.is_focused(window).then(|| model.focus());
         for slot in &layout.panels {
             let Some(panel) = model.panels.get(slot.panel) else { continue };
             let top = layout.panel_top(slot.row, false) - scroll;
@@ -579,7 +715,8 @@ impl AlbumGrid {
             if shown < 1.0 || top > height || top + shown < 0.0 {
                 continue;
             }
-            let place = PanelPlace { slot: slot.panel, top: snap(top), shown, focused };
+            let focus = focus.filter(|_| !panel.closing);
+            let place = PanelPlace { slot: slot.panel, top: snap(top), shown, focus };
             let (element, settling) = self.render_panel(place, panel, layout, &frame, cx);
             animating |= settling;
             content.push(element);
@@ -599,55 +736,107 @@ impl AlbumGrid {
             .into_any_element()
     }
 
-    /// One cell. The flag says whether its cover is still fading in.
+    /// The picture of a tile `side` wide: the album's cover, or the collage of a
+    /// group. The flag says whether a cover is still fading in.
+    fn tile_art(&self, album: &GridAlbum, side: f32, now: Time) -> (Div, bool) {
+        let mut fading = false;
+        let mut piece = |key: AlbumKey, left: f32, top: f32, width: f32, height: f32, corners: [bool; 4]| {
+            let rounded = |element: Div| {
+                let r = px(radius::COVER);
+                let element = if corners[0] { element.rounded_tl(r) } else { element };
+                let element = if corners[1] { element.rounded_tr(r) } else { element };
+                let element = if corners[2] { element.rounded_br(r) } else { element };
+                if corners[3] { element.rounded_bl(r) } else { element }
+            };
+            let mut cell = rounded(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .w(px(width))
+                    .h(px(height))
+                    .bg(placeholder(album.colors.primary)),
+            );
+            if let Some(loaded) = self.model.covers.get(&key) {
+                let opacity = (now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
+                fading |= opacity < 1.0;
+                let r = px(radius::COVER);
+                let image = img(loaded.image.clone())
+                    .w(px(width))
+                    .h(px(height))
+                    .object_fit(ObjectFit::Cover)
+                    .opacity(Motion::COVER.easing.apply(opacity));
+                let image = if corners[0] { image.rounded_tl(r) } else { image };
+                let image = if corners[1] { image.rounded_tr(r) } else { image };
+                let image = if corners[2] { image.rounded_br(r) } else { image };
+                let image = if corners[3] { image.rounded_bl(r) } else { image };
+                cell = cell.child(image);
+            }
+            cell
+        };
+        let half = side / 2.0;
+        // Corners: top left, top right, bottom right, bottom left.
+        let pieces: Vec<Div> = match album.collage.as_slice() {
+            [] => vec![piece(album.key, 0.0, 0.0, side, side, [true; 4])],
+            [one] => vec![piece(*one, 0.0, 0.0, side, side, [true; 4])],
+            [a, b] => vec![
+                piece(*a, 0.0, 0.0, half, side, [true, false, false, true]),
+                piece(*b, half, 0.0, half, side, [false, true, true, false]),
+            ],
+            [a, b, c] => vec![
+                piece(*a, 0.0, 0.0, half, side, [true, false, false, true]),
+                piece(*b, half, 0.0, half, half, [false, true, false, false]),
+                piece(*c, half, half, half, half, [false, false, true, false]),
+            ],
+            [a, b, c, d, ..] => vec![
+                piece(*a, 0.0, 0.0, half, half, [true, false, false, false]),
+                piece(*b, half, 0.0, half, half, [false, true, false, false]),
+                piece(*c, 0.0, half, half, half, [false, false, false, true]),
+                piece(*d, half, half, half, half, [false, false, true, false]),
+            ],
+        };
+        let art = div()
+            .size(px(side))
+            .relative()
+            .rounded(px(radius::COVER))
+            .shadow(theme::drop_shadow(10.0, 26.0, -12.0, 0.75))
+            .children(pieces);
+        (art, fading)
+    }
+
+    /// One cell at its place. The flag says whether its cover is still fading in.
     fn render_cell(
         &self,
         index: usize,
+        place: Place,
+        opacity: f32,
         layout: &GridLayout,
-        top: f32,
-        reflow: f32,
         frame: &Frame,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
         let album = &self.model.albums[index];
         let key = album.key;
         let palette = &frame.palette;
-        let side = layout.cover;
-        let mut fading = false;
-
-        let mut cover = div()
-            .size(px(side))
-            .rounded(px(radius::COVER))
-            .bg(placeholder(album.colors.primary))
-            .shadow(theme::drop_shadow(10.0, 26.0, -12.0, 0.75));
-        if let Some(loaded) = self.model.covers.get(&key) {
-            let opacity = (frame.now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
-            fading = opacity < 1.0;
-            cover = cover.child(
-                img(loaded.image.clone())
-                    .size(px(side))
-                    .rounded(px(radius::COVER))
-                    .object_fit(ObjectFit::Cover)
-                    .opacity(Motion::COVER.easing.apply(opacity)),
-            );
-        }
+        let side = place.side;
+        let (art, fading) = self.tile_art(album, side, frame.now);
         // A hairline that keeps dark covers apart from the dark ground.
-        let cover = cover
+        let art = art
             .child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(palette.white(0.07)));
 
-        let title_color = if self.model.playing == Some(key) { palette.accent_soft } else { palette.text };
+        let playing = self.model.playing == Some(key) || self.model.playing_group == Some(key);
+        let title_color = if playing { palette.accent_soft } else { palette.text };
         let cell = div()
             .id(("album", index))
             .absolute()
-            .left(px(layout.column_left(index % layout.cols)))
-            .top(px(top))
+            .left(px(place.left))
+            .top(px(place.top))
             .w(px(side))
-            .h(px(layout.cell_height()))
-            .opacity(reflow)
+            .h(px(side + layout.metrics.caption))
+            .opacity(opacity)
             .cursor_pointer()
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 window.focus(&this.focus, cx);
-                // The albums may have changed since this frame: go by the key.
+                // The tiles may have changed since this frame: go by the key.
                 let Some(index) = this.model.index_of(key) else { return };
                 if event.click_count() >= 2 {
                     cx.emit(GridEvent::Play(key));
@@ -655,7 +844,7 @@ impl AlbumGrid {
                     this.apply(cx, |model, clock| model.activate(index, clock, clock.now()));
                 }
             }))
-            .child(cover.relative())
+            .child(art)
             .child(
                 div()
                     .mt(px(9.0))
@@ -679,7 +868,7 @@ impl AlbumGrid {
         (cell.into_any_element(), fading)
     }
 
-    /// The panel of an album. The flag says whether its lines are still appearing.
+    /// The panel of a tile. The flag says whether its content is still appearing.
     fn render_panel(
         &self,
         place: PanelPlace,
@@ -688,196 +877,34 @@ impl AlbumGrid {
         frame: &Frame,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
-        let PanelPlace { slot, top, shown, focused } = place;
+        let PanelPlace { top, shown, .. } = place;
         let palette = &frame.palette;
-        let key = panel.key;
         let album_index = panel.album;
         let album = &self.model.albums[album_index];
         let colors = PanelColors::of(album.colors);
         let width = layout.width - 2.0 * self.model.metrics.pad_x;
-        let geometry = PanelGeometry::new(width, panel.lines.len());
-        let white = |alpha: f32| palette.white(alpha);
-        let age = frame.now.since(panel.shown_at);
         let reduce = Clock::global(cx).reduce_motion();
-        // How far the content has appeared: the header first, then line after line.
-        let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
-        let stagger = LINES_STAGGER.min(0.3 / geometry.rows.max(1) as f32);
-        let settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
+        let viewport = layout.height;
 
-        let mut children: Vec<AnyElement> = Vec::new();
-
-        if geometry.cover > 0.0 {
-            let image = self
-                .model
-                .large_cover
-                .as_ref()
-                .filter(|(owner, _)| *owner == key)
-                .map(|(_, image)| image.clone())
-                .or_else(|| self.model.covers.get(&key).map(|cover| cover.image.clone()));
-            let mut cover = div()
-                .absolute()
-                .left(px(panel::PAD))
-                .top(px(panel::PAD))
-                .size(px(geometry.cover))
-                .rounded(px(radius::COVER))
-                .bg(placeholder(album.colors.primary))
-                .shadow(theme::drop_shadow(16.0, 36.0, -10.0, 0.65));
-            if let Some(image) = image {
-                cover = cover
-                    .child(img(image).size(px(geometry.cover)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover));
+        let (children, settling) = match &panel.content {
+            Content::Album(body) => {
+                let geometry = PanelGeometry::new(width, &body.lines, true);
+                let mut children = Vec::new();
+                if geometry.cover > 0.0 {
+                    children.push(self.large_cover(panel.key, album.colors, geometry.cover).into_any_element());
+                }
+                let frame_in = AlbumFrame { left: 0.0, top: 0.0, width, screen_top: top, shown, viewport };
+                let settling = self.album_content(body, &geometry, frame_in, place, reduce, frame, &mut children, cx);
+                (children, settling)
             }
-            children.push(cover.into_any_element());
-        }
-
-        let text_left = geometry.text_left();
-        let header_opacity = appear(0.0);
-        let mut actions = div().flex().flex_none().gap(px(6.0)).child(
-            Button::new(("play", album_index), "Play")
-                .icon(Icon::Play)
-                .style(ButtonStyle::Primary)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
-        );
-        if geometry.all_actions {
-            actions = actions
-                .child(
-                    Button::new(("next", album_index), "Next")
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::PlayNext(key)))),
-                )
-                .child(
-                    Button::new(("queue", album_index), "Queue")
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
-                );
-        }
-        children.push(
-            div()
-                .absolute()
-                .left(px(text_left))
-                .right(px(panel::PAD))
-                .top(px(panel::PAD))
-                .opacity(header_opacity)
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(px(12.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h(px(panel::TITLE))
-                                .font_family(frame.display_font.clone())
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(text::HEADING.size))
-                                .line_height(px(text::HEADING.line))
-                                .truncate()
-                                .child(album.title.clone()),
-                        )
-                        .child(actions),
-                )
-                .child(
-                    div()
-                        .mt(px(3.0))
-                        .h(px(panel::META - 3.0))
-                        .text_size(px(12.5))
-                        .line_height(px(panel::META - 3.0))
-                        .text_color(white(ink::META))
-                        .truncate()
-                        .child(panel.details.meta.clone()),
-                )
-                .into_any_element(),
-        );
-
-        // Only the lines on screen are built, whatever the length of the album.
-        let rows = geometry.visible_rows(top, shown, layout.height);
-        let list_width = width - text_left - panel::PAD;
-        let column_width = (list_width - (geometry.columns - 1) as f32 * panel::COLUMN_GAP) / geometry.columns as f32;
-        for column in 0..geometry.columns {
-            let lines = geometry.lines_in(column, rows.clone(), panel.lines.len());
-            let left = text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
-            for line_index in lines {
-                let row = line_index - column * geometry.rows;
-                let opacity = appear(LINES_DELAY + row as f32 * stagger);
-                let line_top = geometry.list_top() + row as f32 * panel::LINE + (1.0 - opacity) * 6.0;
-                let line = div()
-                    .absolute()
-                    .left(px(left))
-                    .top(px(line_top))
-                    .w(px(column_width + 16.0))
-                    .h(px(panel::LINE))
-                    .opacity(opacity)
-                    .px(px(9.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(9.0))
-                    .rounded(px(radius::ROW))
-                    .text_size(px(text::BODY.size))
-                    .line_height(px(text::BODY.line));
-                let line = match &panel.lines[line_index] {
-                    PanelLine::Disc(label) => line
-                        .text_size(px(text::TINY.size))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(white(ink::DISC))
-                        .child(label.clone())
-                        .child(div().flex_1().h(px(1.0)).bg(white(0.16)))
-                        .into_any_element(),
-                    PanelLine::Track(track_index) => {
-                        let track_index = *track_index;
-                        let track = &panel.details.tracks[track_index];
-                        let playing = panel.details.playing == Some(track_index);
-                        let number = div()
-                            .w(px(16.0))
-                            .flex_none()
-                            .flex()
-                            .justify_end()
-                            .text_size(px(text::SMALL.size))
-                            .font_features(tabular())
-                            .text_color(white(ink::NUMBER));
-                        let number = if playing {
-                            number.child(icon(Icon::Playing, 12.0, white(1.0)))
-                        } else {
-                            number.child(track.number.clone())
-                        };
-                        let mut title = div().flex_1().min_w_0().truncate().child(track.title.clone());
-                        if playing {
-                            title = title.font_weight(FontWeight::SEMIBOLD);
-                        }
-                        let cursor = focused && !panel.closing && panel.cursor == track_index;
-                        line.id(("track", slot * 100_000 + track_index))
-                            .cursor_pointer()
-                            // Every line has the border, so that the cursor moves nothing.
-                            .border_1()
-                            .border_color(white(if cursor { 0.72 } else { 0.0 }))
-                            .when(playing, |line| line.bg(white(0.17)))
-                            .when(!playing, |line| {
-                                line.hover(|style| style.bg(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 }))
-                            })
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
-                            }))
-                            .child(number)
-                            .child(title)
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(text::SMALL.size))
-                                    .font_features(tabular())
-                                    .text_color(white(ink::DURATION))
-                                    .child(track.duration.clone()),
-                            )
-                            .into_any_element()
-                    }
-                };
-                children.push(line);
-            }
-        }
+            Content::Group(group) => self.group_content(panel, group, width, place, reduce, frame, cx),
+        };
 
         let background =
             linear_gradient(105.0, linear_color_stop(colors.start, 0.0), linear_color_stop(colors.end, 1.0))
                 .color_space(ColorSpace::Oklab);
         let left = self.model.metrics.pad_x;
-        // The notch that joins the panel to the cover it belongs to.
+        // The notch that joins the panel to the tile it belongs to.
         let notch_x = layout.cell_center_x(album_index) - left;
         let notch_color = colors.at(notch_x / width.max(1.0));
         let notch_shown = (shown / 40.0).min(1.0);
@@ -892,7 +919,7 @@ impl AlbumGrid {
                 path.line_to(point(center - px(12.0), base + px(1.0)));
                 path.close();
                 if let Ok(path) = path.build() {
-                    window.paint_path(path, gpui::Rgba { a: notch_color.a + 0.15, ..notch_color });
+                    window.paint_path(path, Rgba { a: notch_color.a + 0.15, ..notch_color });
                 }
             },
         )
@@ -915,26 +942,501 @@ impl AlbumGrid {
                     .overflow_hidden()
                     .bg(background)
                     .border_1()
-                    .border_color(white(0.14))
+                    .border_color(palette.white(0.14))
                     .shadow(theme::drop_shadow(24.0, 50.0, -24.0, 0.8))
                     // Clicks on the panel do not reach the grid below it.
                     .occlude()
-                    .child(div().relative().w_full().h(px(geometry.height)).children(children)),
+                    .child(div().relative().w_full().h(px(panel.rest_height(width))).children(children)),
             )
             .into_any_element();
         (element, settling)
     }
+
+    /// The large cover at the left of an album's panel.
+    fn large_cover(&self, key: AlbumKey, colors: CoverColors, side: f32) -> Div {
+        let image = self
+            .model
+            .large_cover
+            .as_ref()
+            .filter(|(owner, _)| *owner == key)
+            .map(|(_, image)| image.clone())
+            .or_else(|| self.model.covers.get(&key).map(|cover| cover.image.clone()));
+        let mut cover = div()
+            .absolute()
+            .left(px(panel::PAD))
+            .top(px(panel::PAD))
+            .size(px(side))
+            .rounded(px(radius::COVER))
+            .bg(placeholder(colors.primary))
+            .shadow(theme::drop_shadow(16.0, 36.0, -10.0, 0.65));
+        if let Some(image) = image {
+            cover = cover.child(img(image).size(px(side)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover));
+        }
+        cover
+    }
+
+    /// The title, the line of links and the track list of an album, laid out by
+    /// `geometry` from the place `at` within the panel. Pushes the elements to
+    /// `children` and returns whether lines are still appearing.
+    #[allow(clippy::too_many_arguments)]
+    fn album_content(
+        &self,
+        body: &AlbumBody,
+        geometry: &PanelGeometry,
+        at: AlbumFrame,
+        place: PanelPlace,
+        reduce: bool,
+        frame: &Frame,
+        children: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let palette = &frame.palette;
+        let white = |alpha: f32| palette.white(alpha);
+        let key = body.key;
+        let age = frame.now.since(body.shown_at);
+        // How far the content has appeared: the header first, then line after line.
+        let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
+        let stagger = LINES_STAGGER.min(0.3 / geometry.rows.max(1) as f32);
+        let settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
+        let in_meta = place.focus == Some(GridFocus::Meta);
+        let in_tracks = place.focus == Some(GridFocus::Tracks);
+        let id_base = place.slot * 100_000;
+
+        let text_left = at.left + geometry.text_left();
+        let title = self.album_title(key, place.slot);
+        let mut actions = div().flex().flex_none().gap(px(6.0)).child(
+            Button::new(("play", id_base + key.0 as usize % 100_000), "Play")
+                .icon(Icon::Play)
+                .style(ButtonStyle::Primary)
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
+        );
+        if geometry.all_actions {
+            actions = actions
+                .child(
+                    Button::new(("next", id_base), "Next")
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::PlayNext(key)))),
+                )
+                .child(
+                    Button::new(("queue", id_base), "Queue")
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
+                );
+        }
+
+        // The line under the title: text and links between dots.
+        let mut meta = div()
+            .mt(px(3.0))
+            .h(px(panel::META - 3.0))
+            .flex()
+            .items_center()
+            .overflow_hidden()
+            .text_size(px(12.5))
+            .line_height(px(panel::META - 3.0))
+            .text_color(white(ink::META));
+        let mut link_index = 0;
+        for (part_index, part) in body.details.meta.iter().enumerate() {
+            if part_index > 0 {
+                meta = meta.child(div().flex_none().px(px(5.0)).child("·"));
+            }
+            meta = meta.child(match part.link {
+                Some(link) => {
+                    let under_cursor = in_meta && body.link == link_index;
+                    link_index += 1;
+                    let hover = white(0.12);
+                    div()
+                        .id(("meta-link", id_base + part_index))
+                        .flex_none()
+                        .px(px(4.0))
+                        .mx(px(-4.0))
+                        .rounded(px(5.0))
+                        .cursor_pointer()
+                        .when(under_cursor, |link| link.bg(white(0.22)).text_color(white(1.0)))
+                        .hover(move |style| style.bg(hover))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            window.focus(&this.focus, cx);
+                            this.apply(cx, |model, _| {
+                                model.click_meta(key, link);
+                                false
+                            });
+                        }))
+                        .child(part.text.clone())
+                        .into_any_element()
+                }
+                None => div().flex_none().child(part.text.clone()).into_any_element(),
+            });
+        }
+        children.push(
+            div()
+                .absolute()
+                .left(px(text_left))
+                .w(px((at.width - geometry.text_left() - panel::PAD).max(0.0)))
+                .top(px(at.top + panel::PAD))
+                .opacity(appear(0.0))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(12.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(panel::TITLE))
+                                .font_family(frame.display_font.clone())
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(text::HEADING.size))
+                                .line_height(px(text::HEADING.line))
+                                .truncate()
+                                .child(title),
+                        )
+                        .child(actions),
+                )
+                .child(meta)
+                .into_any_element(),
+        );
+
+        // Only the lines on screen are built, whatever the length of the album.
+        let rows = geometry.visible_rows(at.screen_top + at.top, at.shown - at.top, at.viewport);
+        let list_width = at.width - geometry.text_left() - panel::PAD;
+        let columns = geometry.columns as f32;
+        let column_width = (list_width - (columns - 1.0) * panel::COLUMN_GAP) / columns;
+        for column in 0..geometry.columns {
+            let left = text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
+            let first = geometry.column(column).start;
+            for line_index in geometry.lines_in(column, rows.clone()) {
+                let row = line_index - first;
+                let opacity = appear(LINES_DELAY + row as f32 * stagger);
+                let line_top = at.top + geometry.list_top() + row as f32 * panel::LINE + (1.0 - opacity) * 6.0;
+                let line = div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(line_top))
+                    .w(px(column_width + 16.0))
+                    .h(px(panel::LINE))
+                    .opacity(opacity)
+                    .px(px(9.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(9.0))
+                    .rounded(px(radius::ROW))
+                    .text_size(px(text::BODY.size))
+                    .line_height(px(text::BODY.line));
+                let line = match &body.lines[line_index] {
+                    PanelLine::Disc(label) => line
+                        .text_size(px(text::TINY.size))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(white(ink::DISC))
+                        .child(label.clone())
+                        .child(div().flex_1().h(px(1.0)).bg(white(0.16)))
+                        .into_any_element(),
+                    PanelLine::Track(track_index) => {
+                        let track_index = *track_index;
+                        let cursor = in_tracks && body.cursor == track_index;
+                        track_line(line, body, track_index, cursor, palette)
+                            .id(("track", id_base + track_index))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
+                            }))
+                            .into_any_element()
+                    }
+                };
+                children.push(line);
+            }
+        }
+        settling
+    }
+
+    /// The title of an album shown in a panel: its tile's, or its title in the row of
+    /// the open group.
+    fn album_title(&self, key: AlbumKey, slot: usize) -> SharedString {
+        if let Some(index) = self.model.index_of(key) {
+            return self.model.albums[index].title.clone();
+        }
+        self.model
+            .panels
+            .get(slot)
+            .and_then(Panel::group)
+            .and_then(|group| group.details.albums.iter().find(|album| album.key == key))
+            .map(|album| album.title.clone())
+            .unwrap_or_default()
+    }
+
+    /// The content of a group's panel: its name and line, the row of its albums, and
+    /// the card of the album opened among them.
+    #[allow(clippy::too_many_arguments)]
+    fn group_content(
+        &self,
+        panel: &Panel,
+        group: &GroupBody,
+        width: f32,
+        place: PanelPlace,
+        reduce: bool,
+        frame: &Frame,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, bool) {
+        let palette = &frame.palette;
+        let white = |alpha: f32| palette.white(alpha);
+        let now = frame.now;
+        let geometry = GroupGeometry::new(width, group.open.as_ref().map(|(_, body)| body.lines.as_slice()));
+        let tile = &self.model.albums[panel.album];
+        let age = now.since(panel.shown_at);
+        let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
+        let mut settling = !reduce && age < LINES_DELAY + LINE_FADE * 2.0;
+        let mut children: Vec<AnyElement> = Vec::new();
+
+        children.push(
+            div()
+                .absolute()
+                .left(px(panel::PAD))
+                .right(px(panel::PAD))
+                .top(px(panel::PAD))
+                .opacity(appear(0.0))
+                .child(
+                    div()
+                        .h(px(panel::TITLE))
+                        .font_family(frame.display_font.clone())
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(text::HEADING.size))
+                        .line_height(px(text::HEADING.line))
+                        .truncate()
+                        .child(tile.title.clone()),
+                )
+                .child(
+                    div()
+                        .mt(px(3.0))
+                        .h(px(panel::META - 3.0))
+                        .text_size(px(12.5))
+                        .line_height(px(panel::META - 3.0))
+                        .text_color(white(ink::META))
+                        .truncate()
+                        .child(group.details.meta.clone()),
+                )
+                .into_any_element(),
+        );
+
+        // The row of albums: only those on screen are built.
+        let strip = GroupGeometry::strip_width(width);
+        let count = group.details.albums.len();
+        let scroll = group.scroll.value(now).clamp(0.0, GroupGeometry::strip_max_scroll(count, strip));
+        let in_strip = place.focus == Some(GridFocus::Strip);
+        let open_index = group.open.as_ref().map(|(index, _)| *index);
+        let strip_opacity = appear(LINES_DELAY);
+        let mut covers: Vec<AnyElement> = Vec::new();
+        for index in GroupGeometry::strip_visible(count, strip, scroll, 0) {
+            let album = &group.details.albums[index];
+            let key = album.key;
+            let left = GroupGeometry::strip_left(index) - scroll;
+            let side = panel::STRIP_COVER;
+            let mut cover =
+                div().size(px(side)).relative().rounded(px(radius::COVER)).bg(placeholder(album.colors.primary));
+            if let Some(loaded) = self.model.covers.get(&key) {
+                let opacity = (now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
+                settling |= opacity < 1.0;
+                cover = cover.child(
+                    img(loaded.image.clone())
+                        .size(px(side))
+                        .rounded(px(radius::COVER))
+                        .object_fit(ObjectFit::Cover)
+                        .opacity(Motion::COVER.easing.apply(opacity)),
+                );
+            }
+            let ring = if in_strip && group.selected == index {
+                Some(white(0.95))
+            } else if open_index == Some(index) {
+                Some(white(0.5))
+            } else {
+                None
+            };
+            let cover = cover.when_some(ring, |cover, color| {
+                cover.child(
+                    div()
+                        .absolute()
+                        .top(px(-RING_GAP - RING_WIDTH))
+                        .left(px(-RING_GAP - RING_WIDTH))
+                        .size(px(side + 2.0 * (RING_GAP + RING_WIDTH)))
+                        .rounded(px(radius::COVER + RING_GAP + RING_WIDTH))
+                        .border(px(RING_WIDTH))
+                        .border_color(color),
+                )
+            });
+            let playing = self.model.playing == Some(key);
+            covers.push(
+                div()
+                    .id(("group-album", place.slot * 100_000 + index))
+                    .absolute()
+                    .left(px(left))
+                    .top_0()
+                    .w(px(side))
+                    .h(px(side + panel::STRIP_CAPTION))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        window.focus(&this.focus, cx);
+                        if event.click_count() >= 2 {
+                            cx.emit(GridEvent::Play(key));
+                        } else {
+                            this.apply(cx, |model, clock| model.activate_strip(index, clock, clock.now()));
+                        }
+                    }))
+                    .child(cover)
+                    .child(
+                        div()
+                            .mt(px(8.0))
+                            .h(px(text::BODY.line))
+                            .text_size(px(text::BODY.size))
+                            .line_height(px(text::BODY.line))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .when(playing, |title| title.text_color(palette.accent_soft))
+                            .truncate()
+                            .child(album.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .h(px(text::SMALL.line))
+                            .text_size(px(text::SMALL.size))
+                            .line_height(px(text::SMALL.line))
+                            .text_color(white(ink::META))
+                            .truncate()
+                            .child(album.detail.clone()),
+                    )
+                    .into_any_element(),
+            );
+        }
+        children.push(
+            div()
+                .id(("group-strip", place.slot))
+                .absolute()
+                .left(px(panel::PAD))
+                .top(px(geometry.strip_top))
+                .w(px(strip))
+                .h(px(panel::STRIP_COVER + panel::STRIP_CAPTION))
+                .opacity(strip_opacity)
+                // Sideways scrolling moves the row; vertical scrolling the grid.
+                .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                    let sideways = match event.delta {
+                        ScrollDelta::Pixels(delta) => delta.x.abs() > delta.y.abs(),
+                        ScrollDelta::Lines(delta) => delta.x.abs() > delta.y.abs(),
+                    };
+                    if sideways {
+                        cx.stop_propagation();
+                        this.apply(cx, |model, clock| model.scroll_strip_by(event.delta, clock, clock.now()));
+                    }
+                }))
+                .children(covers)
+                .into_any_element(),
+        );
+
+        // The card of the opened album, as an album's own panel without the cover.
+        if let (Some((_, body)), Some(album_geometry)) = (&group.open, geometry.album) {
+            let card_width = width - 2.0 * panel::PAD;
+            children.push(
+                div()
+                    .absolute()
+                    .left(px(panel::PAD))
+                    .top(px(geometry.album_top))
+                    .w(px(card_width))
+                    .h(px(album_geometry.height))
+                    .rounded(px(radius::CARD - 4.0))
+                    .bg(palette.black(0.16))
+                    .border_1()
+                    .border_color(white(0.1))
+                    .into_any_element(),
+            );
+            let at = AlbumFrame {
+                left: panel::PAD,
+                top: geometry.album_top,
+                width: card_width,
+                screen_top: place.top,
+                shown: place.shown,
+                viewport: self.model.viewport.1,
+            };
+            settling |= self.album_content(body, &album_geometry, at, place, reduce, frame, &mut children, cx);
+        }
+        (children, settling)
+    }
+}
+
+/// Where an album's content sits in its panel: its left and top edges within the
+/// panel and its width, and for the panel as a whole its top on screen, how much of
+/// it is unfolded and the height of the viewport.
+#[derive(Clone, Copy)]
+struct AlbumFrame {
+    left: f32,
+    top: f32,
+    width: f32,
+    screen_top: f32,
+    shown: f32,
+    viewport: f32,
+}
+
+/// A line of the track list showing a track: number or playing mark, title with the
+/// filter's mark, duration.
+fn track_line(line: Div, body: &AlbumBody, track_index: usize, cursor: bool, palette: &Palette) -> Div {
+    let white = |alpha: f32| palette.white(alpha);
+    let track = &body.details.tracks[track_index];
+    let playing = body.details.playing == Some(track_index);
+    let number = div()
+        .w(px(16.0))
+        .flex_none()
+        .flex()
+        .justify_end()
+        .text_size(px(text::SMALL.size))
+        .font_features(tabular())
+        .text_color(white(ink::NUMBER));
+    let number =
+        if playing { number.child(icon(Icon::Playing, 12.0, white(1.0))) } else { number.child(track.number.clone()) };
+    let mut title = div().flex_1().min_w_0().truncate().child(track.title.clone());
+    if playing || track.mark != TrackMark::None {
+        title = title.font_weight(FontWeight::SEMIBOLD);
+    }
+    // What the filter matched: a dot for the title, a quotation mark for the lyrics.
+    let mark = match track.mark {
+        TrackMark::None => None,
+        TrackMark::Match => {
+            Some(div().flex_none().size(px(6.0)).rounded_full().bg(palette.accent_soft).into_any_element())
+        }
+        TrackMark::Lyrics => Some(
+            div()
+                .flex_none()
+                .text_size(px(15.0))
+                .line_height(px(12.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(palette.accent_soft)
+                .child("“")
+                .into_any_element(),
+        ),
+    };
+    line.cursor_pointer()
+        // Every line has the border, so that the cursor moves nothing.
+        .border_1()
+        .border_color(white(if cursor { 0.72 } else { 0.0 }))
+        .when(playing, |line| line.bg(white(0.17)))
+        .when(!playing && track.mark != TrackMark::None, |line| line.bg(white(0.07)))
+        .when(!playing, |line| line.hover(|style| style.bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 })))
+        .child(number)
+        .children(mark)
+        .child(title)
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(text::SMALL.size))
+                .font_features(tabular())
+                .text_color(white(ink::DURATION))
+                .child(track.duration.clone()),
+        )
 }
 
 impl Render for AlbumGrid {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity: Entity<Self> = cx.entity();
+        // The grid clips only at its top and bottom: the glow of the selection and the
+        // shadows of covers and panels at its sides fade out over the ground beside it
+        // instead of ending at an edge.
         div()
             .id("album-grid")
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
-            .overflow_hidden()
             .on_action(cx.listener(Self::move_left))
             .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(Self::move_down))
@@ -948,7 +1450,7 @@ impl Render for AlbumGrid {
             .on_action(cx.listener(Self::toggle_album))
             .on_action(cx.listener(Self::close_album))
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
+            .child(sized_rows(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
     }
 }
 

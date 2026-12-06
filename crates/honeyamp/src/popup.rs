@@ -9,8 +9,9 @@
 //! GPUI cannot hide a single window, so the popup window is created each time it is
 //! shown and removed each time it is hidden. It is a borderless overlay in the upper
 //! part of the screen, of the kind [`search_popup::window_candidates`] picks for the
-//! platform: a non-activating panel without a title bar on macOS, a layer-shell
-//! overlay on Wayland, an undecorated window on X11.
+//! platform: a frameless non-activating panel without the system's shadow on macOS,
+//! a layer-shell overlay on Wayland, an undecorated window on X11. A click on the
+//! transparent room around the popup closes it.
 
 use gpui::{
     App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Subscription, Task, Window, WindowHandle,
@@ -24,8 +25,8 @@ use honeyamp_ui::search_popup::{self, SearchChoice, SearchPopup, SearchPopupEven
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
-use crate::log;
 use crate::player::{self, Pick, SearchResults};
+use crate::{log, platform};
 
 /// The root view of the popup window.
 pub struct PopupWindow {
@@ -46,6 +47,8 @@ pub struct PopupWindow {
 impl PopupWindow {
     fn new(query: Option<String>, autohide: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         search_popup::prepare_window(window);
+        // Only the rounded popup and its own shadow show, not the window around them.
+        platform::make_frameless(window);
         let popup = cx.new(|cx| SearchPopup::new(window, cx));
         let subscriptions = [
             cx.subscribe_in(&popup, window, Self::on_popup_event),

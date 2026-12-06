@@ -75,8 +75,10 @@ spectrum = {spectrum}
 
 # Browse views, shown as tabs; the first is the main view. Each groups albums by
 # "none", "artist", "year", "decade" or "genre", and sorts them within a group by
-# "title", "artist", "year", "date-added" or "last-played". "order" and "group_order" are
-# "ascending" or "descending". Defining any view replaces all of these.
+# "title", "artist", "year", "date-added" or "last-played". A view that groups shows one
+# tile per artist, year, decade or genre, which opens to its albums; "none" shows the
+# albums. "order" and "group_order" are "ascending" or "descending". Defining any view
+# replaces all of these.
 "#,
         gain = quoted(playback.gain.name()),
         preamp = playback.preamp_db,
@@ -110,9 +112,10 @@ spectrum = {spectrum}
 # Key bindings, vim style. Keys are written like j, gg, G, <C-f> (Control), <S-Enter> (Shift),
 # <A-x> (Alt/Option), <D-q> (Command/Super), <Space>, <Esc>, <Tab>, <lt> (the < key) and
 # <leader>. Each context has a table: [keymap.global] applies everywhere except in the search
-# popup and the command line; the others are grid, album, queue, lyrics, search and
-# command-line. A binding replaces the default for the same keys; "" removes it. The value
-# is a command as typed on the : command line (see :help). Counts such as 5j repeat a command.
+# popup, the command line and the filter field; the others are grid, album, queue, lyrics,
+# search, command-line and filter. A binding replaces the default for the same keys; ""
+# removes it. The value is a command as typed on the : command line (see :help). Counts such
+# as 5j repeat a command.
 [keymap]
 leader = {leader}
 

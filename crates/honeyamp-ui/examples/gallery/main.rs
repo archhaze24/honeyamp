@@ -22,10 +22,13 @@ use gpui::{
     Rgba, SharedString, Task, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, size,
 };
 use honeyamp_ui::{
-    album_grid::{self, AlbumDetails, AlbumGrid, AlbumKey, AlbumTrack, GridAlbum, GridEvent, GridMetrics},
+    album_grid::{
+        self, AlbumDetails, AlbumGrid, AlbumKey, AlbumTrack, GridAlbum, GridEvent, GridMetrics, MetaPart, TrackMark,
+    },
     format,
     images::{self, ImageStore},
     lyrics::{LyricLine, LyricsEvent, LyricsStyle, LyricsView},
+    lyrics_screen::{LyricsScreen, ScreenTrack},
     motion::Clock,
     player_bar::{PlayerBar, PlayerBarEvent, PlayerTrack, SPECTRUM_BARS},
     queue::{QueueAlbum, QueueEvent, QueueTrack, QueueView},
@@ -34,11 +37,10 @@ use honeyamp_ui::{
     text_input::{TextInput, TextInputEvent},
     theme::Theme,
     tint::{CoverColors, Palette, Rgb},
-    waveform::{Waveform, WaveformEvent},
 };
 
 use data::Album;
-use views::{CenterView, LeftView, LetterPicked, LyricsScreen, PopupWindow, TitleView};
+use views::{CenterView, LeftView, LetterPicked, PopupWindow, TitleView};
 
 const USAGE: &str = "\
 Usage: cargo run --release -p honeyamp-ui --example gallery -- [options]
@@ -261,7 +263,8 @@ struct Gallery {
     panel_lyrics: Entity<LyricsView>,
     screen_lyrics: Entity<LyricsView>,
     screen: Entity<LyricsScreen>,
-    screen_waveform: Entity<Waveform>,
+    /// The position shown in whole seconds, to follow the time left once a second.
+    shown_second: String,
     search: Entity<TextInput>,
     command: Entity<TextInput>,
 
@@ -363,6 +366,7 @@ impl Gallery {
                     title: album.title.clone().into(),
                     artist: album.artist.clone().into(),
                     colors: album.colors,
+                    collage: Vec::new(),
                 })
                 .collect();
             AlbumGrid::new(grid_albums, cx)
@@ -371,9 +375,8 @@ impl Gallery {
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let panel_lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::panel(), cx));
         let screen_lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx));
-        let screen_waveform = cx.new(Waveform::new);
         let colors = albums[playing].colors;
-        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics.clone(), screen_waveform.clone(), colors, cx));
+        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics.clone(), cx));
         let queue = cx.new(QueueView::new);
         let player = cx.new(PlayerBar::new);
         let title = cx.new(|cx| TitleView::new(search.clone(), cx));
@@ -419,12 +422,6 @@ impl Gallery {
         .detach();
         cx.subscribe(&player, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
-        cx.subscribe(&screen_waveform, |this, _, event: &WaveformEvent, cx| {
-            if let WaveformEvent::Seek(at) = event {
-                this.seek(at * this.track_duration(), cx);
-            }
-        })
-        .detach();
         for lyrics in [&panel_lyrics, &screen_lyrics] {
             cx.subscribe(lyrics, |this, _, event: &LyricsEvent, cx| {
                 let LyricsEvent::LineActivated { time, .. } = *event;
@@ -454,7 +451,7 @@ impl Gallery {
             panel_lyrics,
             screen_lyrics,
             screen,
-            screen_waveform,
+            shown_second: String::new(),
             search,
             command,
             covers: HashMap::new(),
@@ -617,11 +614,7 @@ impl Gallery {
                         left.colors = art.colors;
                         cx.notify();
                     });
-                    this.screen.update(cx, |screen, cx| {
-                        screen.cover = art.large.clone();
-                        screen.colors = art.colors;
-                        cx.notify();
-                    });
+                    this.screen.update(cx, |screen, cx| screen.set_cover(art.large.clone(), art.colors, cx));
                 }
                 if let Some(large) = art.large
                     && this.grid.read(cx).open_album() == Some(key(index))
@@ -690,23 +683,28 @@ impl Gallery {
                 self.queued.push(album);
                 self.refresh_queue(cx);
             }
-            GridEvent::Selected(_) | GridEvent::Closed(_) => {}
+            // The gallery shows albums only: it has no groups and nowhere to link to.
+            GridEvent::Selected(_)
+            | GridEvent::Closed(_)
+            | GridEvent::GroupAlbumOpenRequested { .. }
+            | GridEvent::LinkActivated { .. } => {}
         }
     }
 
     fn open_album(&mut self, index: usize, cx: &mut Context<Self>) {
         let album = &self.albums[index];
-        let mut meta = vec![album.artist.clone()];
+        // The gallery has no other views to lead to: the links lead nowhere.
+        let mut meta = vec![MetaPart::link(album.artist.clone(), 0)];
         if album.year > 0 {
-            meta.push(album.year.to_string());
+            meta.push(MetaPart::link(album.year.to_string(), 1));
         }
         if !album.genre.is_empty() {
-            meta.push(album.genre.clone());
+            meta.push(MetaPart::link(album.genre.clone(), 2));
         }
-        meta.push(format!("{} tracks", album.tracks.len()));
-        meta.push(format::duration(album.duration()));
+        meta.push(MetaPart::text(format!("{} tracks", album.tracks.len())));
+        meta.push(MetaPart::text(format::duration(album.duration())));
         let details = AlbumDetails {
-            meta: meta.join(" · ").into(),
+            meta,
             tracks: album
                 .tracks
                 .iter()
@@ -715,6 +713,7 @@ impl Gallery {
                     number: track.number.to_string().into(),
                     title: track.title.clone().into(),
                     duration: format::duration(track.duration).into(),
+                    mark: TrackMark::None,
                 })
                 .collect(),
             playing: (self.queued.first() == Some(&index)).then_some(self.playing_track),
@@ -773,15 +772,12 @@ impl Gallery {
                     codec: "Opus".into(),
                     detail: format!("48 kHz · {bitrate} kbps").into(),
                     duration,
+                    no_gain: false,
                 }),
                 cx,
             );
             player.set_peaks(peaks.clone(), cx);
             player.set_position(position, cx);
-        });
-        self.screen_waveform.update(cx, |waveform, cx| {
-            waveform.set_peaks(peaks, cx);
-            waveform.set_progress(if duration > 0.0 { position / duration } else { 0.0 }, cx);
         });
         for lyrics in [&self.panel_lyrics, &self.screen_lyrics] {
             lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
@@ -798,21 +794,15 @@ impl Gallery {
             cx.notify();
         });
         self.screen.update(cx, |screen, cx| {
-            screen.title = title;
-            screen.artist = artist;
-            screen.album = album_line;
-            screen.format = format_line;
-            screen.total = format::duration(duration).into();
-            screen.elapsed = format::position(position).into();
-            if album_changed {
-                screen.cover = None;
-                screen.colors = colors;
-            }
-            cx.notify();
+            let cover = if album_changed { None } else { screen.cover() };
+            let track = ScreenTrack { title, artist, album: album_line, format: format_line, colors, cover, duration };
+            screen.set_track(Some(track), cx);
+            screen.set_peaks(peaks, cx);
+            screen.set_position(position, cx);
         });
         let playing_track = self.playing_track;
         self.grid.update(cx, |grid, cx| {
-            grid.set_playing(Some(key(index)), cx);
+            grid.set_playing(Some(key(index)), None, cx);
             grid.set_playing_track(key(index), Some(playing_track), cx);
         });
         self.refresh_queue(cx);
@@ -851,6 +841,7 @@ impl Gallery {
                             duration: format::duration(track.duration).into(),
                         })
                         .collect(),
+                    whole: true,
                 }
             })
             .collect();
@@ -881,10 +872,7 @@ impl Gallery {
         self.playing = playing;
         self.last_tick = Instant::now();
         self.player.update(cx, |player, cx| player.set_playing(playing, cx));
-        self.screen.update(cx, |screen, cx| {
-            screen.playing = playing;
-            cx.notify();
-        });
+        self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
         // The clock of the simulated player exists only while it plays: a paused
         // gallery has no timer at all.
         self.ticker = playing.then(|| {
@@ -958,14 +946,11 @@ impl Gallery {
         });
         self.panel_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
         self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-        self.screen_waveform.update(cx, |waveform, cx| waveform.set_progress(progress, cx));
-        if force || self.screen.read(cx).elapsed.as_ref() != second {
+        self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
+        if force || self.shown_second != second {
             let remaining = self.remaining();
             self.queue.update(cx, |queue, cx| queue.set_remaining(remaining, cx));
-            self.screen.update(cx, |screen, cx| {
-                screen.elapsed = second.into();
-                cx.notify();
-            });
+            self.shown_second = second;
         }
     }
 
@@ -1057,10 +1042,7 @@ impl Gallery {
             left.format = line.clone();
             cx.notify();
         });
-        self.screen.update(cx, |screen, cx| {
-            screen.format = line;
-            cx.notify();
-        });
+        self.screen.update(cx, |screen, cx| screen.set_format(line, cx));
     }
 
     fn set_lyrics_screen(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {

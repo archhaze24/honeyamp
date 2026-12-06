@@ -28,13 +28,19 @@ cd honeyamp
 cargo run --release -p honeyamp
 ```
 
-On a Mac with only the Command Line Tools instead of full Xcode, add `--features runtime-shaders`.
+On a Mac with only the Command Line Tools instead of full Xcode, run `cargo run --release -p honeyamp --features
+runtime-shaders` instead. To get a real `honeyamp.app` with its icon, run `sh packaging/macos/bundle.sh` (it adds
+that feature itself); see [packaging](packaging/README.md).
 
-The first start shows an empty window. Type `:` to open the command line, then `library-add ~/Music` (with the path
+The first start shows an empty window. In the window, type `:` to open its command line, then `library-add ~/Music` (with the path
 to your music folder) and Enter. Your albums appear in a grid: move with the arrow keys or `h` `j` `k` `l`, press
-Enter to open an album and Enter on a track to play it, or click. `/` searches the library; Option+Space (Alt+Space
-on Linux) opens the search from any application. `?` lists all keys. The built program is `target/release/honeyamp`: `honeyamp --help` lists the
-commands for the terminal, and `honeyamp default-config` prints a config file with every setting explained.
+Enter to open an album, Shift+Enter to play it, Enter on a track to play from it, or click. Space pauses, `]` and
+`[` skip. `/` filters the current view as you type: only the albums (or artists, years, genres) whose title,
+artist, tracks or lyrics match stay. Option+Space (Alt+Space on Linux) opens the search from any application. `?`
+lists all keys.
+
+The built program is `target/release/honeyamp`: `honeyamp --help` lists the commands for the terminal, and
+`honeyamp default-config` prints a config file with every setting explained.
 
 ## Thanks
 

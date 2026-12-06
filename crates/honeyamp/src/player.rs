@@ -17,7 +17,7 @@ use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
 use honeyamp_core::command::Command;
 use honeyamp_core::config::Config;
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey};
+use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 use honeyamp_ui::search_popup::SearchSection;
 
 use crate::dispatch::{Route, route};
@@ -47,6 +47,11 @@ pub enum Pick {
         /// The album.
         album: AlbumKey,
     },
+    /// A group tile of the grid (an artist, a year, a genre): its first album.
+    Group {
+        /// The group's tile.
+        group: AlbumKey,
+    },
     /// A track of an album of the grid (an index into the tracks of its
     /// [`AlbumDetails`]). Played, its album plays from it; queued, the track alone
     /// is queued.
@@ -55,6 +60,12 @@ pub enum Pick {
         album: AlbumKey,
         /// The track.
         track: usize,
+    },
+    /// A whole queue entry ([`honeyamp_ui::queue::QueueAlbum::id`]): played, it plays
+    /// from its first track; removed, all its tracks go.
+    QueueAlbum {
+        /// The entry.
+        entry: u64,
     },
     /// A track of a queue entry ([`honeyamp_ui::queue::QueueAlbum::id`]).
     QueueTrack {
@@ -68,6 +79,15 @@ pub enum Pick {
         /// The result.
         id: u64,
     },
+}
+
+/// Where a followed link leads: a tile of another view, to be selected and opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkTarget {
+    /// The name of the view.
+    pub view: String,
+    /// The tile in that view.
+    pub unit: AlbumKey,
 }
 
 /// The results of a search, ready for the popup.
@@ -101,9 +121,10 @@ pub enum PlayerError {
 /// Every method runs on the main thread with the whole app at hand. The dispatcher
 /// calls [`Player::run`], [`Player::play`], [`Player::enqueue`] and
 /// [`Player::remove`] outside of any window update, so they may update the main
-/// window at once. [`Player::album_details`], [`Player::search`] and
-/// [`Player::find_albums`] are called while the main window or the popup is being
-/// updated: they only answer, and must not update those windows synchronously.
+/// window at once. [`Player::album_details`], [`Player::group_details`],
+/// [`Player::follow_link`], [`Player::search`] and [`Player::filter`] are called while
+/// the main window or the popup is being updated: they only answer or start work, and
+/// must not update those windows synchronously.
 pub trait Player: 'static {
     /// The main window has opened (at start, or again after it was closed): the
     /// player keeps the handle and shows its current state there through the
@@ -124,17 +145,31 @@ pub trait Player: 'static {
     /// tracks goes with it.
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
 
-    /// The tracks and the line of facts of an album the user opens in the grid, or
-    /// `None` if it is not known.
+    /// The tracks and the line of facts of an album the user opens in the grid (a tile,
+    /// or an album of an open group), or `None` if it is not an album. Tracks that the
+    /// live filter matched are marked.
     fn album_details(&mut self, album: AlbumKey, cx: &mut App) -> Option<AlbumDetails>;
+
+    /// The albums of a group the user opens in the grid, or `None` if the key is not a
+    /// group of the current view.
+    fn group_details(&mut self, _group: AlbumKey, _cx: &mut App) -> Option<GroupDetails> {
+        None
+    }
+
+    /// Where a link in the line under an album's title leads
+    /// ([`honeyamp_ui::album_grid::MetaPart::link`]), or `None` if nowhere any more.
+    fn follow_link(&mut self, _link: u64, _cx: &mut App) -> Option<LinkTarget> {
+        None
+    }
 
     /// Searches the library for the popup. Results that change later (covers
     /// arriving) are handed in with [`crate::app::update_search_results`].
     fn search(&mut self, query: &str, cx: &mut App) -> SearchResults;
 
-    /// The albums of the grid that match what is typed in the search field of the
-    /// main window, in grid order; `n` and `N` step through them.
-    fn find_albums(&mut self, query: &str, cx: &mut App) -> Vec<AlbumKey>;
+    /// Filters the current view by what is typed in the filter field of the main
+    /// window, on every keystroke; empty text shows the whole view. The matching tiles
+    /// arrive later through [`MainWindow::set_filtered`].
+    fn filter(&mut self, _text: &str, _cx: &mut App) {}
 
     /// The config file was read again (`reload-config`): library folders, playback
     /// settings and views may have changed.
@@ -174,10 +209,6 @@ impl Player for StubPlayer {
 
     fn search(&mut self, _: &str, _: &mut App) -> SearchResults {
         SearchResults { sections: Vec::new(), summary: "no library yet".into() }
-    }
-
-    fn find_albums(&mut self, _: &str, _: &mut App) -> Vec<AlbumKey> {
-        Vec::new()
     }
 }
 

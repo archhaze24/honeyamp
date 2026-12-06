@@ -1,0 +1,489 @@
+//! The panel that a left click on the menu bar icon (macOS) or the tray icon (Linux)
+//! opens: the cover, the track, play/pause, previous and next, a thin line of
+//! progress and the track that comes next, on a dark rounded panel tinted by the
+//! cover.
+//!
+//! Like the search popup it is a window of its own, created when shown and removed
+//! when hidden: a frameless panel under the menu bar icon on macOS, a layer-shell
+//! overlay in the top-right corner on Wayland, an undecorated window there on X11.
+//! It goes away on Escape, when it loses the keyboard, or with another click on the
+//! icon. What it shows comes from [`media`]; what it does goes to the dispatcher.
+
+use std::time::Duration;
+
+use gpui::{
+    App, Bounds, Context, DisplayId, FocusHandle, Focusable, FontWeight, KeyDownEvent, ObjectFit, Pixels, Rgba,
+    SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowKind,
+    WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+};
+use honeyamp_core::command::Command;
+use honeyamp_ui::format;
+use honeyamp_ui::icon::{Icon, icon};
+use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
+use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
+use honeyamp_ui::tint::PanelColors;
+
+use crate::app::APP_ID;
+use crate::dispatch::{self, Action, Origin};
+use crate::log;
+use crate::platform::media::{self, Media, NowShowing};
+use crate::platform::remote::Status;
+
+/// The panel's size in logical pixels.
+const PANEL_WIDTH: f32 = 320.0;
+const PANEL_HEIGHT: f32 = 244.0;
+/// Transparent room around the panel inside its window, for its shadow: left and
+/// right, above, below.
+const MARGIN_X: f32 = 28.0;
+const MARGIN_TOP: f32 = 8.0;
+const MARGIN_BOTTOM: f32 = 44.0;
+/// The gap between the menu bar icon and the panel, and between the panel and the
+/// edges of the screen.
+const GAP: f32 = 6.0;
+const SCREEN_EDGE: f32 = 8.0;
+/// The cover's side.
+const COVER: f32 = 64.0;
+/// How often the progress line may move at most, and how long it may stand still at
+/// most while playing.
+const TICK_MIN: Duration = Duration::from_millis(250);
+const TICK_MAX: Duration = Duration::from_secs(2);
+
+/// Where the icon that opened the panel is: its rectangle relative to the top-left
+/// corner of its display, and the display.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Anchor {
+    /// The display the icon is on.
+    pub display: DisplayId,
+    /// The icon's rectangle.
+    pub bounds: Bounds<Pixels>,
+}
+
+/// The root view of the panel window.
+pub(crate) struct TrayPanel {
+    focus: FocusHandle,
+    /// Whether the window has had the keyboard yet: it only hides on losing it once it
+    /// has had it.
+    was_active: bool,
+    /// Redraws the moving progress line, while playing.
+    tick: Option<Task<()>>,
+    _subscriptions: [gpui::Subscription; 2],
+}
+
+impl TrayPanel {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        window.set_window_title("honeyamp");
+        super::make_frameless(window);
+        let subscriptions = [
+            cx.observe_global::<Media>(|this, cx| {
+                // A new state: the progress line is timed anew.
+                this.tick = None;
+                cx.notify();
+            }),
+            cx.observe_window_activation(window, |this, window, _| {
+                if window.is_window_active() {
+                    this.was_active = true;
+                } else if this.was_active {
+                    window.remove_window();
+                }
+            }),
+        ];
+        Self {
+            focus: cx.focus_handle(),
+            was_active: window.is_window_active(),
+            tick: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = &event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "escape" => window.remove_window(),
+            "space" => post(Command::PlayPause, cx),
+            "left" => post(Command::Previous, cx),
+            "right" => post(Command::Next, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// Asks for a redraw when the progress line has moved by a pixel, while playing.
+    fn schedule_tick(&mut self, now: &NowShowing, line_width: f32, cx: &mut Context<Self>) {
+        let duration = now.track.as_ref().and_then(|track| track.duration).unwrap_or_default();
+        if now.status != Status::Playing || duration.is_zero() || self.tick.is_some() {
+            return;
+        }
+        let per_pixel = duration.div_f32(line_width.max(1.0)).clamp(TICK_MIN, TICK_MAX);
+        self.tick = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(per_pixel).await;
+            this.update(cx, |this, cx| {
+                this.tick = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+}
+
+impl Focusable for TrayPanel {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for TrayPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame = Frame::begin(window, cx);
+        let palette = frame.palette;
+        let now = media::now_showing(cx);
+        let line_width = PANEL_WIDTH - 2.0 * 18.0;
+        if let Some(now) = &now {
+            self.schedule_tick(now, line_width, cx);
+        }
+        let surface = Rgba { a: 1.0, ..palette.overlay };
+        let playing = now.as_ref().is_some_and(|now| now.status == Status::Playing);
+        let track = now.as_ref().and_then(|now| now.track.clone());
+
+        // The glow of the cover's colours at the top, fading into the panel.
+        let glow = now.as_ref().and_then(|now| now.colors).map(|colors| {
+            let colors = PanelColors::of(colors);
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(150.0))
+                .rounded_t(px(radius::CARD))
+                .bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(Rgba { a: 0.5, ..colors.start }, 0.0),
+                    linear_color_stop(Rgba { a: 0.42, ..colors.end }, 1.0),
+                ))
+                .child(div().size_full().bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(Rgba { a: 0.0, ..surface }, 0.0),
+                    linear_color_stop(surface, 1.0),
+                )))
+        });
+
+        let cover = match now.as_ref().and_then(|now| now.cover.clone()) {
+            Some(image) => {
+                img(image).size(px(COVER)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover).into_any_element()
+            }
+            None => div()
+                .size(px(COVER))
+                .rounded(px(radius::COVER))
+                .bg(palette.white(0.08))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(Icon::Playing, 22.0, palette.text_3))
+                .into_any_element(),
+        };
+        let (title, subtitle, album): (SharedString, SharedString, SharedString) = match &track {
+            Some(track) => (track.title.clone().into(), track.artist.clone().into(), track.album.clone().into()),
+            None => ("Nothing is playing".into(), "Pick an album in honeyamp".into(), SharedString::default()),
+        };
+        let heading = div()
+            .id("panel-track")
+            .flex()
+            .items_center()
+            .gap(px(14.0))
+            .cursor_pointer()
+            .on_click(|_, window, cx| {
+                post(Command::ShowWindow, cx);
+                window.remove_window();
+            })
+            .child(div().flex_none().shadow(theme::drop_shadow(6.0, 16.0, 0.0, 0.4)).child(cover))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family(frame.display_font.clone())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(text::TITLE.size))
+                            .line_height(px(text::TITLE.line))
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(text::SMALL.size))
+                            .line_height(px(text::SMALL.line))
+                            .text_color(palette.text_2)
+                            .child(subtitle),
+                    )
+                    .when(!album.is_empty(), |column| {
+                        column.child(
+                            div()
+                                .truncate()
+                                .text_size(px(text::SMALL.size))
+                                .line_height(px(text::SMALL.line))
+                                .text_color(palette.text_3)
+                                .child(album),
+                        )
+                    }),
+            );
+
+        let (position, duration) = match (&now, &track) {
+            (Some(now), Some(track)) => (now.position, track.duration),
+            _ => (Duration::ZERO, None),
+        };
+        let fraction = duration
+            .filter(|duration| !duration.is_zero())
+            .map_or(0.0, |duration| (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0));
+        let progress = div()
+            .w(px(line_width))
+            .h(px(3.0))
+            .rounded_full()
+            .bg(palette.white(0.14))
+            .child(div().h_full().w(px(line_width * fraction)).rounded_full().bg(palette.accent));
+        let remaining = duration.map(|duration| duration.saturating_sub(position));
+        let times = div()
+            .flex()
+            .justify_between()
+            .text_size(px(text::TINY.size))
+            .line_height(px(text::TINY.line))
+            .font_features(tabular())
+            .text_color(palette.text_3)
+            .child(if track.is_some() { format::position(position.as_secs_f32()) } else { String::new() })
+            .child(remaining.map(|left| format!("-{}", format::duration(left.as_secs_f32()))).unwrap_or_default());
+
+        let controls = div().flex().justify_center().child(transport_row(
+            playing,
+            |event, _, cx| match event {
+                PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
+                PlayerBarEvent::Previous => post(Command::Previous, cx),
+                PlayerBarEvent::Next => post(Command::Next, cx),
+                PlayerBarEvent::Seek(_) | PlayerBarEvent::Volume(_) => {}
+            },
+            window,
+            cx,
+        ));
+
+        let next = now.as_ref().and_then(|now| now.next.clone());
+        let up_next = div()
+            .flex()
+            .flex_col()
+            .pt(px(10.0))
+            .border_t_1()
+            .border_color(palette.white(0.09))
+            .child(
+                div()
+                    .text_size(px(text::TINY.size))
+                    .line_height(px(text::TINY.line))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.text_3)
+                    .child("UP NEXT"),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(text::BODY.size))
+                    .line_height(px(text::BODY.line))
+                    .text_color(if next.is_some() { palette.text_2 } else { palette.text_3 })
+                    .child(match next {
+                        Some(next) if next.artist.is_empty() => next.title,
+                        Some(next) => format!("{} · {}", next.title, next.artist).into(),
+                        None => SharedString::from("Nothing after this track"),
+                    }),
+            );
+
+        let panel = div()
+            .id("tray-panel")
+            .occlude()
+            .relative()
+            .w(px(PANEL_WIDTH))
+            .h(px(PANEL_HEIGHT))
+            .flex()
+            .flex_col()
+            .px(px(18.0))
+            .pt(px(16.0))
+            .pb(px(14.0))
+            .rounded(px(radius::CARD))
+            .bg(surface)
+            .border_1()
+            .border_color(palette.white(0.12))
+            .overflow_hidden()
+            .shadow(theme::drop_shadow(16.0, 40.0, -8.0, 0.55))
+            .font_family(frame.font.clone())
+            .text_color(palette.text)
+            .children(glow)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .child(heading)
+                    .child(div().flex().flex_col().mt(px(14.0)).gap(px(6.0)).child(progress).child(times))
+                    .child(div().mt(px(8.0)).child(controls))
+                    .child(div().mt_auto().child(up_next)),
+            );
+
+        div()
+            .id("tray-panel-window")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key_down))
+            // A click beside the panel closes it, as one outside the window would.
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.remove_window())
+            .size_full()
+            .pt(px(MARGIN_TOP))
+            .px(px(MARGIN_X))
+            .child(panel)
+    }
+}
+
+/// Posts a command to the dispatcher, from the panel.
+fn post(command: Command, cx: &mut App) {
+    dispatch::post(Action::Command(command), Origin::Tray, cx);
+}
+
+/// The size of the panel's window, shadow room included.
+fn window_size() -> gpui::Size<Pixels> {
+    size(px(PANEL_WIDTH + 2.0 * MARGIN_X), px(PANEL_HEIGHT + MARGIN_TOP + MARGIN_BOTTOM))
+}
+
+/// Where the panel's window goes for an icon at `icon` on a display of
+/// `display_width`: centred under the icon, kept on the display.
+fn window_bounds_under(icon: Bounds<Pixels>, display_width: Pixels) -> Bounds<Pixels> {
+    let size = window_size();
+    let centre = icon.origin.x + icon.size.width / 2.0;
+    let highest = display_width - px(PANEL_WIDTH + SCREEN_EDGE);
+    let left = (centre - px(PANEL_WIDTH / 2.0)).min(highest).max(px(SCREEN_EDGE));
+    let top = icon.origin.y + icon.size.height + px(GAP);
+    Bounds { origin: point(left - px(MARGIN_X), top - px(MARGIN_TOP)), size }
+}
+
+/// Where the panel's window goes without an icon to hang under: the top-right corner
+/// of the usable part of a display.
+fn window_bounds_in_corner(visible: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = window_size();
+    let right = visible.origin.x + visible.size.width;
+    Bounds { origin: point(right - size.width, visible.origin.y), size }
+}
+
+/// Window options for the panel in a window of `kind` with these bounds.
+fn options(kind: WindowKind, bounds: Bounds<Pixels>, display: Option<DisplayId>) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        display_id: display,
+        window_background: WindowBackgroundAppearance::Transparent,
+        app_id: Some(APP_ID.to_string()),
+        window_decorations: Some(WindowDecorations::Client),
+        ..Default::default()
+    }
+}
+
+/// The ways to open the panel's window, best first, with a name for messages.
+fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOptions)> {
+    let display = anchor
+        .and_then(|anchor| cx.displays().into_iter().find(|display| display.id() == anchor.display))
+        .or_else(|| cx.primary_display());
+    let corner = || {
+        let visible = display
+            .as_ref()
+            .map_or(Bounds::new(point(px(0.0), px(0.0)), window_size()), |display| display.visible_bounds());
+        window_bounds_in_corner(visible)
+    };
+    let bounds = match (&anchor, &display) {
+        (Some(anchor), Some(display)) => window_bounds_under(anchor.bounds, display.bounds().size.width),
+        _ => corner(),
+    };
+    let display_id = display.as_ref().map(|display| display.id());
+    let mut candidates = Vec::new();
+    if cfg!(target_os = "macos") {
+        candidates.push(("pop-up panel", options(WindowKind::PopUp, bounds, display_id)));
+        return candidates;
+    }
+    #[cfg(target_os = "linux")]
+    if cx.compositor_name() == "Wayland" {
+        use gpui::layer_shell::{Anchor as Edge, KeyboardInteractivity, Layer, LayerShellOptions};
+        let layer = WindowKind::LayerShell(LayerShellOptions {
+            namespace: format!("{APP_ID}.panel"),
+            layer: Layer::Overlay,
+            // The window's own transparent margins keep the panel off the edges.
+            anchor: Edge::TOP | Edge::RIGHT,
+            // Like the search popup: a surface that may take the keyboard only on
+            // demand loses it again at once on some compositors.
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            ..Default::default()
+        });
+        candidates.push(("layer-shell overlay", options(layer, bounds, display_id)));
+    }
+    candidates.push(("undecorated window", options(WindowKind::Normal, bounds, display_id)));
+    candidates
+}
+
+/// Opens the panel under `anchor` (or in the corner of the screen without one) and
+/// gives it the keyboard.
+pub(crate) fn open(anchor: Option<Anchor>, cx: &mut App) -> Result<WindowHandle<TrayPanel>, String> {
+    let mut failures = Vec::new();
+    for (kind, options) in candidates(anchor, cx) {
+        match cx.open_window(options, |window, cx| cx.new(|cx| TrayPanel::new(window, cx))) {
+            Ok(handle) => {
+                if !failures.is_empty() {
+                    log::info(format_args!("menu bar panel opened as {kind}; {}", failures.join("; ")));
+                }
+                handle
+                    .update(cx, |panel, window, cx| {
+                        window.focus(&panel.focus, cx);
+                        window.activate_window();
+                    })
+                    .ok();
+                return Ok(handle);
+            }
+            Err(error) => failures.push(format!("{kind}: {error:#}")),
+        }
+    }
+    Err(failures.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }
+    }
+
+    #[test]
+    fn the_panel_hangs_centred_under_its_icon() {
+        let icon = bounds(1000.0, 0.0, 24.0, 24.0);
+        let window = window_bounds_under(icon, px(1440.0));
+        let panel_left = window.origin.x + px(MARGIN_X);
+        assert_eq!(panel_left + px(PANEL_WIDTH / 2.0), px(1012.0), "centred");
+        assert_eq!(window.origin.y + px(MARGIN_TOP), px(24.0 + GAP), "just under the menu bar");
+        assert_eq!(window.size, window_size());
+    }
+
+    #[test]
+    fn the_panel_stays_on_the_display() {
+        let near_right = window_bounds_under(bounds(1420.0, 0.0, 20.0, 24.0), px(1440.0));
+        assert_eq!(near_right.origin.x + px(MARGIN_X + PANEL_WIDTH), px(1440.0 - SCREEN_EDGE));
+        let near_left = window_bounds_under(bounds(0.0, 0.0, 20.0, 24.0), px(1440.0));
+        assert_eq!(near_left.origin.x + px(MARGIN_X), px(SCREEN_EDGE));
+    }
+
+    #[test]
+    fn without_an_icon_the_panel_takes_the_top_right_corner() {
+        let window = window_bounds_in_corner(bounds(0.0, 30.0, 1920.0, 1050.0));
+        assert_eq!(window.origin.x + window.size.width, px(1920.0), "at the right edge");
+        assert_eq!(window.origin.y, px(30.0), "under the top bar");
+    }
+}

@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use crate::{
+    controls::Tooltip,
     format,
     icon::{Icon, icon},
     images::ImageStore,
@@ -46,7 +47,13 @@ pub struct PlayerTrack {
     pub detail: SharedString,
     /// The duration in seconds.
     pub duration: f32,
+    /// Whether the track has no loudness (ReplayGain) tags and plays as it is: a
+    /// small mark beside the title says so.
+    pub no_gain: bool,
 }
+
+/// The tooltip of the mark of a track without loudness tags.
+const NO_GAIN_TIP: &str = "No loudness tags: this track plays at its own volume";
 
 /// What the user asked for in the player bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -329,11 +336,19 @@ impl PlayerBar {
                         .min_w_0()
                         .child(
                             div()
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(text::TITLE.size))
-                                .line_height(px(text::TITLE.line))
-                                .truncate()
-                                .child(track.title.clone()),
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_size(px(text::TITLE.size))
+                                        .line_height(px(text::TITLE.line))
+                                        .truncate()
+                                        .child(track.title.clone()),
+                                )
+                                .when(track.no_gain, |row| row.child(no_gain_mark(palette.text_3))),
                         )
                         .child(
                             div()
@@ -509,6 +524,27 @@ impl Render for PlayerBar {
         let entity: Entity<Self> = cx.entity();
         sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
     }
+}
+
+/// The small mark beside the title of a track without loudness tags, with a tooltip
+/// that explains it.
+fn no_gain_mark(color: Rgba) -> impl IntoElement {
+    div()
+        .id("no-gain")
+        .flex_none()
+        .size(px(14.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(color)
+        .text_size(px(9.5))
+        .line_height(px(10.0))
+        .font_weight(FontWeight::BOLD)
+        .text_color(color)
+        .child("!")
+        .tooltip(|_, cx| Tooltip::view(NO_GAIN_TIP, cx))
 }
 
 /// A slim transport row for views that show little else, such as full-screen

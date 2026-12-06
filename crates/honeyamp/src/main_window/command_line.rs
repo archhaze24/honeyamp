@@ -1,75 +1,56 @@
-//! Help while a `:` command is typed: the completion Tab takes, and a line about the
-//! command.
+//! Help while a `:` command is typed: the list of suggestions from the core, the
+//! completion Tab takes, and a line about the command.
 
-use honeyamp_core::command;
+use honeyamp_core::command::{self, Suggestion, SuggestionKind};
+use honeyamp_ui::command_line::Suggestion as Item;
 
-/// The most command names listed while a name is typed.
-const LISTED: usize = 6;
+/// The most suggestions listed.
+const LISTED: usize = 40;
 
 /// What the command line offers for the text typed so far.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Assist {
-    /// The rest of the command name, shown dimmed after the text; Tab takes it.
+    /// The rest of the selected (or the best) suggestion, shown dimmed after the text.
     pub completion: String,
-    /// A line above the command line: the names that fit what is typed, or the usage
-    /// of the command.
+    /// A line above the list: the usage of the command.
     pub hint: Option<String>,
 }
 
-/// The help for `text`, the whole content of the command line.
-///
-/// While the command name is typed, the completion runs to the longest prefix all
-/// fitting names share, or else to the first of them, and the hint lists them. Once
-/// the name is complete, the hint shows its usage and description.
-pub(crate) fn assist(text: &str) -> Assist {
+/// The suggestions for `text`, the whole content of the command line, best first;
+/// `views` are the names of the views, for `view`.
+pub(crate) fn suggestions(text: &str, views: &[&str]) -> Vec<Suggestion> {
+    let mut found = command::suggest(text, views);
+    found.truncate(LISTED);
+    found
+}
+
+/// A suggestion as the list shows it.
+pub(crate) fn item(suggestion: &Suggestion) -> Item {
+    let arguments = match suggestion.kind {
+        // The usage without the name: what the command takes.
+        SuggestionKind::Command => {
+            suggestion.usage.strip_prefix(&suggestion.label).unwrap_or_default().trim().to_string()
+        }
+        SuggestionKind::Argument => String::new(),
+    };
+    Item {
+        name: suggestion.label.clone().into(),
+        arguments: arguments.into(),
+        description: suggestion.description.into(),
+    }
+}
+
+/// The completion and the hint for `text` with `suggestions`, of which `selected` is
+/// chosen: the dimmed rest is that of the chosen one, or of the best one while none is
+/// chosen, when it continues what is typed.
+pub(crate) fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> Assist {
     let typed = text.trim_start();
-    if typed.is_empty() {
-        return Assist::default();
-    }
-    let (name, arguments) = match typed.split_once(char::is_whitespace) {
-        Some((name, _)) => (name, true),
-        None => (typed, false),
-    };
-    if arguments {
-        return Assist { completion: String::new(), hint: command::find(name).map(usage) };
-    }
-    let names = command::complete(name);
-    let completion = match names.as_slice() {
-        [] => String::new(),
-        [first, ..] => {
-            let shared = names.iter().fold(*first, |shared, name| common_prefix(shared, name));
-            let target = if shared.len() > name.len() { shared } else { first };
-            target.get(name.len()..).unwrap_or_default().to_string()
-        }
-    };
-    let hint = match names.as_slice() {
-        [] => None,
-        [only] => command::find(only).map(usage),
-        // A complete name that also starts longer ones: say what it does.
-        [first, ..] if *first == name => command::find(name).map(usage),
-        many => {
-            let mut listed = many.iter().take(LISTED).copied().collect::<Vec<_>>().join("   ");
-            if many.len() > LISTED {
-                listed.push_str("   …");
-            }
-            Some(listed)
-        }
-    };
+    let chosen = selected.and_then(|index| suggestions.get(index)).or_else(|| suggestions.first());
+    let Some(chosen) = chosen.filter(|_| !typed.is_empty()) else { return Assist::default() };
+    let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
+    let hint = (chosen.kind == SuggestionKind::Command || typed.contains(' '))
+        .then(|| format!("{}   {}", chosen.usage, chosen.description));
     Assist { completion, hint }
-}
-
-fn usage(spec: &command::CommandSpec) -> String {
-    format!("{}   {}", spec.usage(), spec.description)
-}
-
-/// The longest prefix of `a` that `b` starts with, ending on a character boundary.
-fn common_prefix<'a>(a: &'a str, b: &str) -> &'a str {
-    let end = a
-        .char_indices()
-        .zip(b.chars())
-        .find(|((_, x), y)| x != y)
-        .map_or_else(|| a.len().min(b.len()), |((index, _), _)| index);
-    &a[..end]
 }
 
 #[cfg(test)]
@@ -77,58 +58,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nothing_typed_offers_nothing() {
-        assert_eq!(assist(""), Assist::default());
-        assert_eq!(assist("   "), Assist::default());
+    fn nothing_typed_lists_every_command_without_a_completion() {
+        let found = suggestions("", &[]);
+        assert!(found.len() > 10);
+        assert_eq!(assist("", &found, None), Assist::default());
     }
 
     #[test]
-    fn a_unique_prefix_completes_to_the_command() {
-        let help = assist("reload-c");
+    fn the_best_suggestion_completes_what_is_typed() {
+        let found = suggestions("reload-c", &[]);
+        let help = assist("reload-c", &found, None);
         assert_eq!(help.completion, "onfig");
         assert!(help.hint.is_some_and(|hint| hint.starts_with("reload-config")));
     }
 
     #[test]
-    fn a_shared_prefix_completes_as_far_as_the_names_agree() {
-        // `reload` is an alias of `reload-config`.
-        assert_eq!(assist("reloa").completion, "d");
-        let help = assist("que");
-        assert_eq!(help.completion, "ue-");
-        let hint = help.hint.expect("names listed");
-        assert!(hint.contains("queue-add") && hint.contains("queue-clear"), "{hint}");
+    fn a_chosen_suggestion_completes_instead() {
+        let found = suggestions("queue", &[]);
+        let at = found.iter().position(|suggestion| suggestion.label == "queue-clear").expect("listed");
+        assert_eq!(assist("queue", &found, Some(at)).completion, "-clear");
     }
 
     #[test]
-    fn an_ambiguous_prefix_completes_to_the_first_name() {
-        // `queue-random-album` and `queue-remove` share only `queue-r`.
-        let help = assist("queue-r");
-        assert_eq!(help.completion, "andom-album");
-        assert!(help.hint.is_some_and(|hint| hint.contains("queue-random-album") && hint.contains("queue-remove")));
-        let help = assist("se");
-        assert_eq!(help.completion, "arch");
-    }
-
-    #[test]
-    fn a_complete_name_shows_its_usage() {
-        let help = assist("seek ");
-        assert_eq!(help.completion, "");
-        assert!(help.hint.is_some_and(|hint| hint.starts_with("seek <")));
-        let help = assist("q");
-        assert_eq!(help.completion, "");
-        assert!(help.hint.is_some_and(|hint| hint.starts_with("quit")), "the alias `q` is quit");
-    }
-
-    #[test]
-    fn unknown_names_offer_nothing() {
-        assert_eq!(assist("zz"), Assist::default());
-        assert_eq!(assist("zz top"), Assist::default());
-    }
-
-    #[test]
-    fn prefixes_respect_characters() {
-        assert_eq!(common_prefix("queue-add", "queue-clear"), "queue-");
-        assert_eq!(common_prefix("ab", "abc"), "ab");
-        assert_eq!(common_prefix("é", "è"), "");
+    fn arguments_are_suggested_after_the_name() {
+        let found = suggestions("view re", &["Albums", "Recently added"]);
+        assert_eq!(found.first().map(|suggestion| suggestion.line.as_str()), Some("view Recently added"));
+        assert_eq!(item(&found[0]).arguments.as_ref(), "");
+        let seek = suggestions("seek", &[]);
+        assert!(item(&seek[0]).arguments.starts_with('<'), "{:?}", item(&seek[0]));
     }
 }

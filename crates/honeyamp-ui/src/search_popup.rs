@@ -752,11 +752,19 @@ pub fn prepare_window(window: &mut Window) {
 }
 
 /// The root of the popup's window: the popup, as tall as its results need, with
-/// transparent room around it for its shadow.
+/// transparent room around it for its shadow. A click in that room dismisses the
+/// popup ([`SearchPopupEvent::Dismissed`]), as a click outside the window would.
 pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) -> gpui::Div {
     let room = f32::from(window.viewport_size().height) - MARGIN_TOP - MARGIN_BOTTOM;
     let height = popup.read(cx).content_height().min(room.max(FIELD + FOOTER));
-    div().size_full().pt(px(MARGIN_TOP)).px(px(MARGIN_X)).child(div().w_full().h(px(height)).child(popup.clone()))
+    let dismissed = popup.clone();
+    div()
+        .size_full()
+        .pt(px(MARGIN_TOP))
+        .px(px(MARGIN_X))
+        .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
+        // The popup itself takes its own clicks.
+        .child(div().occlude().w_full().h(px(height)).child(popup.clone()))
 }
 
 #[cfg(test)]

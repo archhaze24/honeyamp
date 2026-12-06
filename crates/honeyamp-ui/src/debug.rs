@@ -10,8 +10,9 @@
 //!   example in the first seconds after returning to the window, can be measured.
 //!
 //! [`from_env`] reads both. The frame times are taken where the views of this crate
-//! begin a frame ([`crate::theme::Frame::begin`]), once per frame and window; a
-//! window that draws nothing is not woken up for it.
+//! begin a frame ([`crate::theme::Frame::begin`]), once per frame and window, of the
+//! windows that have the keyboard (the system draws the others at a lower rate on
+//! purpose); a window that draws nothing is not woken up for it.
 
 use std::{
     cell::RefCell,
@@ -105,7 +106,9 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
         if interval > REPORT_EVERY {
             eprintln!("hud: {id:?} draws again after {:.1} s", interval.as_secs_f32());
         }
-    } else {
+    } else if active {
+        // The system draws a window without the keyboard at a lower rate on purpose
+        // (GPUI caps it near 30 frames a second): its intervals say nothing of speed.
         frames.intervals.push(interval.as_secs_f32() * 1000.0);
     }
     if now.saturating_duration_since(frames.reported) >= REPORT_EVERY || interval > PAUSE {

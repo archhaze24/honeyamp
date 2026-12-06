@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Area, Change, Direction, Panel, Vertical};
+use super::{Area, Change, Direction, Panel, Vertical, Zoom};
 
 /// The largest number of whole seconds accepted anywhere (a bit over 31 years), which keeps
 /// every millisecond value far from overflowing.
@@ -201,6 +201,7 @@ pub(super) const DIRECTIONS: Choices<Direction> =
 pub(super) const VERTICALS: Choices<Vertical> = &[("up", Vertical::Up), ("down", Vertical::Down)];
 pub(super) const PANELS: Choices<Panel> = &[("left", Panel::Left), ("right", Panel::Right)];
 pub(super) const AREAS: Choices<Area> = &[("grid", Area::Grid), ("queue", Area::Queue), ("lyrics", Area::Lyrics)];
+pub(super) const ZOOMS: Choices<Zoom> = &[("in", Zoom::In), ("out", Zoom::Out), ("reset", Zoom::Reset)];
 
 /// The value of `name` among `choices`, ignoring case.
 pub(super) fn choice<T: Copy>(choices: Choices<T>, name: &str) -> Option<T> {
@@ -225,6 +226,10 @@ pub(super) fn panel_name(panel: Panel) -> &'static str {
 
 pub(super) fn area_name(area: Area) -> &'static str {
     name_of(AREAS, area)
+}
+
+pub(super) fn zoom_name(zoom: Zoom) -> &'static str {
+    name_of(ZOOMS, zoom)
 }
 
 #[cfg(test)]

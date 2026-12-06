@@ -94,6 +94,16 @@ pub struct LyricResults {
     pub hits: Vec<LyricHit>,
 }
 
+/// Every track with a lyric line that contains a query, see
+/// [`SearchEngine::match_lyric_tracks`](crate::SearchEngine::match_lyric_tracks).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LyricMatches {
+    /// The generation of the snapshot searched.
+    pub generation: u64,
+    /// The identifiers of the tracks, ascending, each once.
+    pub tracks: Vec<u64>,
+}
+
 /// Tracks folded per parallel unit when building.
 const BUILD_CHUNK: usize = 32;
 /// Bytes scanned per parallel unit when searching.
@@ -504,8 +514,16 @@ impl LyricIndex {
     }
 
     /// Calls `found` with every line of `chunk` that `scan` matches, in order, and the best
-    /// match in it; lines of tracks that `allowed` rules out are skipped.
-    fn matching_lines(&self, chunk: usize, scan: &Scan<'_>, allowed: Option<&[bool]>, mut found: impl FnMut(Accepted)) {
+    /// match in it; lines of tracks that `allowed` rules out are skipped. With `per_track`,
+    /// only the first matching line of each track is reported.
+    fn matching_lines(
+        &self,
+        chunk: usize,
+        scan: &Scan<'_>,
+        allowed: Option<&[bool]>,
+        per_track: bool,
+        mut found: impl FnMut(Accepted),
+    ) {
         let first_line = self.chunks[chunk] as usize;
         let end_line = self.chunks[chunk + 1] as usize;
         let end = self.line_start[end_line] as usize;
@@ -541,6 +559,14 @@ impl LyricIndex {
                     score: quality * scan.weight / 1000,
                     track: track as u32,
                 });
+                if per_track {
+                    // Go on with the first line of the next track.
+                    let next_track = (self.track_first[track + 1] as usize).min(end_line);
+                    if next_track > line {
+                        line = next_track;
+                        at = at.max(self.line_start[line] as usize);
+                    }
+                }
             }
         }
     }
@@ -560,7 +586,7 @@ impl LyricIndex {
             candidates.add(Hit { rank, line: found.line, at: found.at, needle: number }, limit);
         };
         if let [scan] = scans {
-            self.matching_lines(chunk, scan, allowed, |found| keep(&found, scan.number));
+            self.matching_lines(chunk, scan, allowed, false, |found| keep(&found, scan.number));
             return;
         }
         // Several readings: collect the lines of each (the chunk stays in the cache between
@@ -575,7 +601,7 @@ impl LyricIndex {
             accepted.resize_with(scans.len().max(accepted.len()), Vec::new);
             for (lines, scan) in accepted.iter_mut().zip(scans) {
                 lines.clear();
-                self.matching_lines(chunk, scan, allowed, |found| lines.push(found));
+                self.matching_lines(chunk, scan, allowed, false, |found| lines.push(found));
             }
             let accepted = &accepted[..scans.len()];
             let mut heads = [0usize; MAX_SCANS];
@@ -617,22 +643,7 @@ impl LyricIndex {
             return Err(Cancelled);
         }
         let mut results = LyricResults::default();
-        let scans: Vec<Scan<'_>> = query
-            .needles
-            .iter()
-            .enumerate()
-            .filter_map(|(number, needle)| Scan::new(number, needle, &self.pairs))
-            .take(MAX_SCANS)
-            .collect();
-        if self.is_empty() || scans.is_empty() {
-            return Ok(results);
-        }
-        // Per track of this index: whether the filters let it through.
-        let allowed: Option<Vec<bool>> =
-            allowed.map(|allowed| self.track_ids.par_iter().map(|id| allowed.binary_search(id).is_ok()).collect());
-        if allowed.as_ref().is_some_and(|allowed| !allowed.contains(&true)) {
-            return Ok(results);
-        }
+        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(results) };
         let limit = options.limit;
         let (total, mut best) = (0..self.chunks.len() - 1)
             .into_par_iter()
@@ -661,6 +672,64 @@ impl LyricIndex {
         results.hits =
             best.iter().map(|hit| self.explain(hit, &query.needles[hit.needle as usize], &mut mapped)).collect();
         Ok(results)
+    }
+
+    /// The readings of the query to scan for and, with `allowed`, which tracks of this
+    /// index the filters let through. `None` when nothing can match.
+    fn prepare<'q>(&self, query: &'q Query, allowed: Option<&[u64]>) -> Option<(Vec<Scan<'q>>, Option<Vec<bool>>)> {
+        let scans: Vec<Scan<'_>> = query
+            .needles
+            .iter()
+            .enumerate()
+            .filter_map(|(number, needle)| Scan::new(number, needle, &self.pairs))
+            .take(MAX_SCANS)
+            .collect();
+        if self.is_empty() || scans.is_empty() {
+            return None;
+        }
+        let allowed: Option<Vec<bool>> =
+            allowed.map(|allowed| self.track_ids.par_iter().map(|id| allowed.binary_search(id).is_ok()).collect());
+        if allowed.as_ref().is_some_and(|allowed| !allowed.contains(&true)) {
+            return None;
+        }
+        Some((scans, allowed))
+    }
+
+    /// The identifiers of every track with a line that contains the query's text,
+    /// ascending: the lines [`LyricIndex::search`] would count, by track. Runs on the
+    /// current thread pool.
+    pub(crate) fn matching_tracks(
+        &self,
+        query: &Query,
+        allowed: Option<&[u64]>,
+        cancel: &Cancel,
+    ) -> Result<Vec<u64>, Cancelled> {
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(Vec::new()) };
+        let found = (0..self.chunks.len() - 1)
+            .into_par_iter()
+            .fold(Vec::new, |mut found: Vec<u32>, chunk| {
+                for scan in &scans {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
+                    self.matching_lines(chunk, scan, allowed.as_deref(), true, |line| found.push(line.track));
+                }
+                found
+            })
+            .reduce(Vec::new, |mut a, b| {
+                a.extend(b);
+                a
+            });
+        if cancel.is_cancelled() {
+            return Err(Cancelled);
+        }
+        let mut tracks: Vec<u64> = found.into_iter().map(|track| self.track_ids[track as usize]).collect();
+        tracks.par_sort_unstable();
+        tracks.dedup();
+        Ok(tracks)
     }
 
     /// Turns a candidate into a result with the original line and the matched range in it.

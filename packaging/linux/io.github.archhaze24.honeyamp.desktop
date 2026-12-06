@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=honeyamp
+GenericName=Music Player
+Comment=An album-centric, keyboard-first music player
+Exec=honeyamp
+Icon=io.github.archhaze24.honeyamp
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;player;album;audio;
+StartupNotify=true
+StartupWMClass=io.github.archhaze24.honeyamp
+SingleMainWindow=true

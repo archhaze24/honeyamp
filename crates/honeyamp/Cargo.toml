@@ -26,6 +26,8 @@ honeyamp-ui = { path = "../honeyamp-ui" }
 gpui = { package = "gpui-unofficial", version = "=1.30.2" }
 async-channel = "2"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
+# Decodes the tray icon; the same version as GPUI's image decoding.
+png = "0.18"
 thiserror = "2"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
@@ -33,9 +35,16 @@ global-hotkey = "0.11"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tray-icon = { version = "0.28", default-features = false }
-# Keeps App Nap away while music plays; the same versions as GPUI's own.
+# AppKit and the MediaPlayer framework: App Nap, frameless panels, where the menu
+# bar icon is, the media keys and Now Playing. The same versions as GPUI's own.
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-media-player = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "MPRemoteCommandCenter", "MPRemoteCommand", "MPRemoteCommandEvent", "MPNowPlayingInfoCenter", "MPMediaItem"] }
+block2 = "0.6"
+# The AppKit view behind a GPUI window.
+raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # `ksni`: a StatusNotifierItem over D-Bus, without GTK or a GTK main loop.
@@ -44,6 +53,8 @@ tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 # feature as GPUI's own use of it.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
 futures-util = { version = "0.3", default-features = false }
+# MPRIS on the session bus; its zbus is the one GPUI's notifications use.
+mpris-server = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

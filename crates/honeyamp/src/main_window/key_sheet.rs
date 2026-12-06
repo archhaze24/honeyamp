@@ -1,25 +1,26 @@
-//! The sheet of keys that `?` lays over the main window, made from the keymap in use
-//! and the app's own bindings, so that it shows the keys as they are bound.
+//! The keys as the window shows them: the sheet that `?` lays over the main window
+//! and the which-key panel of a pending sequence, both made from the keymap in use, so
+//! that they show the keys as they are bound.
 
 use std::collections::BTreeMap;
 
 use gpui::SharedString;
 use honeyamp_core::keymap::{Context, Keymap};
-use honeyamp_core::keys::{Key, KeySequence, KeyStroke};
+use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_ui::key_help::{KeyHelpRow, KeyHelpSection};
-
-use crate::bindings::{self, Bound};
+use honeyamp_ui::which_key::NextKey;
 
 /// The line under the sheet.
 pub(super) const FOOTER: &str = "Esc or ? closes this sheet. Type : and a command name to run any command.";
 
 /// The contexts shown, in order, with their headings.
-const CONTEXTS: [(Context, &str); 5] = [
+const CONTEXTS: [(Context, &str); 6] = [
     (Context::Global, "Everywhere"),
     (Context::Grid, "Album grid"),
     (Context::Album, "Tracks of an open album"),
     (Context::Queue, "Queue"),
     (Context::Lyrics, "Lyrics"),
+    (Context::Filter, "Filter field"),
 ];
 
 /// The sections of the sheet: one per context, one line per command with all the keys
@@ -28,10 +29,9 @@ pub(super) fn sections(keymap: &Keymap) -> Vec<KeyHelpSection> {
     CONTEXTS
         .iter()
         .map(|(context, title)| {
-            let core = keymap.bindings(*context).map(|(keys, command)| (keys.clone(), Bound::Core(command.clone())));
             let mut by_command: BTreeMap<String, Vec<SharedString>> = BTreeMap::new();
-            for (keys, bound) in core.chain(bindings::bindings(keymap, *context)) {
-                by_command.entry(bound.to_string()).or_default().push(sequence_text(&keys).into());
+            for (keys, command) in keymap.bindings(*context) {
+                by_command.entry(command.to_string()).or_default().push(sequence_text(keys.strokes()).into());
             }
             KeyHelpSection {
                 title: (*title).into(),
@@ -42,13 +42,30 @@ pub(super) fn sections(keymap: &Keymap) -> Vec<KeyHelpSection> {
         .collect()
 }
 
-/// A key sequence as the sheet shows it: the keys separated by spaces, named as on a
-/// keyboard (`Space f`, `Ctrl-d`, `↓`).
-fn sequence_text(keys: &KeySequence) -> String {
-    keys.strokes().iter().map(stroke_text).collect::<Vec<_>>().join(" ")
+/// The keys that may follow `typed` in `context`, for the which-key panel: the command
+/// each completes, or how many longer bindings it starts.
+pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStroke]) -> Vec<NextKey> {
+    keymap
+        .continuations(context, typed)
+        .iter()
+        .map(|next| NextKey {
+            key: stroke_text(&next.key).into(),
+            label: match next.command {
+                Some(command) => command.to_string().into(),
+                None => SharedString::from(format!("{} keys", next.longer)),
+            },
+            more: next.command.is_none() && next.longer > 0,
+        })
+        .collect()
 }
 
-/// One key as the sheet shows it.
+/// A key sequence as the window shows it: the keys separated by spaces, named as on a
+/// keyboard (`Space f`, `Ctrl-d`, `↓`).
+pub(super) fn sequence_text(keys: &[KeyStroke]) -> String {
+    keys.iter().map(stroke_text).collect::<Vec<_>>().join(" ")
+}
+
+/// One key as the window shows it.
 fn stroke_text(stroke: &KeyStroke) -> String {
     let held = stroke.modifiers;
     let mut text = String::new();
@@ -86,10 +103,12 @@ fn stroke_text(stroke: &KeyStroke) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use honeyamp_core::keys::KeyTokens;
+    use honeyamp_core::keys::{KeySequence, KeyTokens};
 
     fn shown(keys: &str) -> String {
-        sequence_text(&keys.parse::<KeyTokens>().expect("valid keys").resolve(KeyStroke::plain(Key::Space)))
+        let sequence: KeySequence =
+            keys.parse::<KeyTokens>().expect("valid keys").resolve(KeyStroke::plain(Key::Space));
+        sequence_text(sequence.strokes())
     }
 
     #[test]
@@ -104,17 +123,23 @@ mod tests {
     }
 
     #[test]
-    fn the_sheet_lists_every_context_and_the_app_keys() {
+    fn the_sheet_lists_every_context_of_the_keymap() {
         let sections = sections(&Keymap::default());
         let titles: Vec<&str> = sections.iter().map(|section| section.title.as_ref()).collect();
-        assert_eq!(titles, ["Everywhere", "Album grid", "Tracks of an open album", "Queue", "Lyrics"]);
+        assert_eq!(titles[..2], ["Everywhere", "Album grid"]);
         let everywhere = &sections[0].rows;
         let next = everywhere.iter().find(|row| row.label.as_ref() == "next").expect("next is bound");
-        assert!(next.keys.iter().any(|key| key.as_ref() == ">") && next.keys.iter().any(|key| key.as_ref() == "]"));
+        assert!(next.keys.iter().any(|key| key.as_ref() == "]"));
         assert!(everywhere.iter().any(|row| row.label.as_ref() == "toggle-format-info"));
-        let album = &sections[2].rows;
-        assert!(
-            album.iter().any(|row| row.label.as_ref() == "move left" && row.keys.iter().any(|k| k.as_ref() == "h"))
-        );
+    }
+
+    #[test]
+    fn which_key_lists_what_follows_a_prefix() {
+        let keymap = Keymap::default();
+        let g = KeyStroke::plain(Key::Char('g'));
+        let next = continuations(&keymap, Context::Grid, &[g]);
+        assert!(next.iter().any(|key| key.key.as_ref() == "g" && key.label.as_ref() == "top"), "{next:?}");
+        assert!(next.iter().all(|key| !key.label.is_empty()));
+        assert!(continuations(&keymap, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
     }
 }

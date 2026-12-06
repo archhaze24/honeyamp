@@ -1,8 +1,24 @@
-//! The content of an open album's panel and its geometry.
+//! The content of an open tile's panel and its geometry: the track list of an album,
+//! or the albums of a group with the track list of the one opened among them.
 
 use std::ops::Range;
 
 use gpui::SharedString;
+
+use super::AlbumKey;
+use crate::tint::CoverColors;
+
+/// How a track of an open album relates to what the live filter matched.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrackMark {
+    /// Nothing to mark: no filter, or the track did not match.
+    #[default]
+    None,
+    /// The track's title or artist matched.
+    Match,
+    /// A line of the track's lyrics matched.
+    Lyrics,
+}
 
 /// A track of an open album, as text ready to show.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,17 +32,66 @@ pub struct AlbumTrack {
     pub title: SharedString,
     /// The duration as shown, or empty.
     pub duration: SharedString,
+    /// Whether the live filter matched this track.
+    pub mark: TrackMark,
+}
+
+/// A piece of the line under an album's title: plain text, or a link the user can
+/// follow with a click or the keyboard, such as the artist, the year or a genre.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MetaPart {
+    /// The text.
+    pub text: SharedString,
+    /// The owner's id of where the link leads; [`super::GridEvent::LinkActivated`]
+    /// names it. `None` for plain text.
+    pub link: Option<u64>,
+}
+
+impl MetaPart {
+    /// Plain text.
+    pub fn text(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into(), link: None }
+    }
+
+    /// A link with the owner's id for it.
+    pub fn link(text: impl Into<SharedString>, link: u64) -> Self {
+        Self { text: text.into(), link: Some(link) }
+    }
 }
 
 /// What the panel of an open album shows besides the album's title and cover.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlbumDetails {
-    /// The line under the title: artist, year, genre, track count, duration.
-    pub meta: SharedString,
+    /// The line under the title, in pieces shown with ` · ` between them: artist,
+    /// year, genres, track count, duration.
+    pub meta: Vec<MetaPart>,
     /// The tracks in playing order.
     pub tracks: Vec<AlbumTrack>,
     /// The index in `tracks` of the track that is playing, if one of them is.
     pub playing: Option<usize>,
+}
+
+/// An album among those of an open group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupAlbum {
+    /// The album's key; its cover is asked for and given under it, and events about
+    /// it name it.
+    pub key: AlbumKey,
+    /// The title under the cover.
+    pub title: SharedString,
+    /// The small line under the title, such as the year.
+    pub detail: SharedString,
+    /// The cover's colours, shown until the cover arrives.
+    pub colors: CoverColors,
+}
+
+/// What the panel of an open group (an artist, a year, a genre) shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupDetails {
+    /// The line under the group's name, such as `9 albums · 1993–2016`.
+    pub meta: SharedString,
+    /// The albums of the group in order.
+    pub albums: Vec<GroupAlbum>,
 }
 
 /// One line of the track list.
@@ -66,8 +131,22 @@ pub(crate) const META: f32 = 20.0;
 pub(crate) const LIST_GAP: f32 = 12.0;
 /// Height of a line of the track list.
 pub(crate) const LINE: f32 = 28.0;
-/// Space between the two columns of the track list.
+/// Space between the columns of the track list.
 pub(crate) const COLUMN_GAP: f32 = 18.0;
+/// The narrowest list that is split into two columns.
+const TWO_COLUMNS: f32 = 360.0;
+/// The narrowest a column of a three-column list may get.
+const THIRD_COLUMN: f32 = 190.0;
+/// Albums with more lines than this get a third column where it fits.
+const LONG_ALBUM: usize = 20;
+/// Side of a cover among the albums of a group.
+pub(crate) const STRIP_COVER: f32 = 128.0;
+/// Space between those covers.
+pub(crate) const STRIP_GAP: f32 = 16.0;
+/// Height of the title and the detail under such a cover, with the space above them.
+pub(crate) const STRIP_CAPTION: f32 = 42.0;
+/// Space between the albums of a group and the card of the one opened among them.
+pub(crate) const INNER_GAP: f32 = 12.0;
 
 /// Opacities of the white text on the panel. Each keeps its contrast whatever the
 /// cover's colours (see the tests): 4.5 for the line under the title, 3 for the
@@ -83,14 +162,18 @@ pub(crate) mod ink {
     pub const DURATION: f32 = 0.66;
 }
 
-/// How a panel of a given width is laid out.
+/// How the track list of an album panel of a given width is laid out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PanelGeometry {
-    /// Columns of the track list: two where there is room, otherwise one.
+    /// Columns of the track list: one, two where there is room, three for a long
+    /// album where there is room for that.
     pub columns: usize,
-    /// Lines per column.
+    /// Lines in the longest column.
     pub rows: usize,
-    /// Side of the large cover; zero when the panel is too narrow for one.
+    /// The first line of each column, and the number of lines after the last one.
+    starts: [usize; 4],
+    /// Side of the large cover; zero when the panel is too narrow for one or shows
+    /// none.
     pub cover: f32,
     /// Height of the panel.
     pub height: f32,
@@ -99,18 +182,27 @@ pub(crate) struct PanelGeometry {
 }
 
 impl PanelGeometry {
-    /// The geometry of a panel `width` wide that lists `lines` lines.
-    pub fn new(width: f32, lines: usize) -> Self {
-        let (columns, cover) = if width >= 640.0 {
-            (2, 200.0)
-        } else if width >= 440.0 {
-            (1, 132.0)
-        } else {
-            (1, 0.0)
+    /// The geometry of a panel `width` wide that lists `lines`, with its large cover
+    /// beside the list where it fits (`with_cover`) or without one.
+    pub fn new(width: f32, lines: &[PanelLine], with_cover: bool) -> Self {
+        let cover = match width {
+            _ if !with_cover => 0.0,
+            width if width >= 640.0 => 200.0,
+            width if width >= 440.0 => 132.0,
+            _ => 0.0,
         };
-        let rows = lines.div_ceil(columns);
+        let text_left = if cover > 0.0 { PAD + cover + COVER_GAP } else { PAD };
+        let list = width - text_left - PAD;
+        let columns = if lines.len() > LONG_ALBUM && list >= 3.0 * THIRD_COLUMN + 2.0 * COLUMN_GAP {
+            3
+        } else if list >= TWO_COLUMNS {
+            2
+        } else {
+            1
+        };
+        let (rows, starts) = column_breaks(lines, columns);
         let text = TITLE + META + LIST_GAP + rows as f32 * LINE;
-        Self { columns, rows, cover, height: 2.0 * PAD + text.max(cover), all_actions: width >= 520.0 }
+        Self { columns, rows, starts, cover, height: 2.0 * PAD + text.max(cover), all_actions: width >= 520.0 }
     }
 
     /// Left edge of the text block, from the left edge of the panel.
@@ -121,6 +213,18 @@ impl PanelGeometry {
     /// Top edge of the track list, from the top edge of the panel.
     pub fn list_top(&self) -> f32 {
         PAD + TITLE + META + LIST_GAP
+    }
+
+    /// The lines of a column, as indices into the list of lines.
+    pub fn column(&self, column: usize) -> Range<usize> {
+        let column = column.min(self.columns - 1);
+        self.starts[column]..self.starts[column + 1]
+    }
+
+    /// The column and the row a line is in.
+    pub fn place(&self, line: usize) -> (usize, usize) {
+        let column = (0..self.columns).rfind(|column| self.starts[*column] <= line).unwrap_or(0);
+        (column, line - self.starts[column])
     }
 
     /// The rows of the track list that are on screen. `panel_top` is the top edge of
@@ -135,11 +239,108 @@ impl PanelGeometry {
     }
 
     /// The lines of a column that fall into a range of rows, as indices into the
-    /// list of lines. Columns are filled one after the other.
-    pub fn lines_in(&self, column: usize, rows: Range<usize>, lines: usize) -> Range<usize> {
-        let start = (column * self.rows + rows.start).min(lines);
-        let end = (column * self.rows + rows.end).min((column + 1) * self.rows).min(lines);
+    /// list of lines.
+    pub fn lines_in(&self, column: usize, rows: Range<usize>) -> Range<usize> {
+        let lines = self.column(column);
+        let start = (lines.start + rows.start).min(lines.end);
+        let end = (lines.start + rows.end).min(lines.end);
         start..end.max(start)
+    }
+}
+
+/// Where the columns of a track list start, filled one after the other: the rows of
+/// the longest column and the first line of each column (with the end after them).
+///
+/// A column never ends on a disc separator: the separator moves to the top of the
+/// next column, with its tracks.
+fn column_breaks(lines: &[PanelLine], columns: usize) -> (usize, [usize; 4]) {
+    let count = lines.len();
+    let columns = columns.clamp(1, 3);
+    let mut rows = count.div_ceil(columns).max(1);
+    loop {
+        let mut starts = [count; 4];
+        starts[0] = 0;
+        let mut at = 0;
+        for start in &mut starts[1..columns] {
+            let mut end = (at + rows).min(count);
+            if end < count && end > at + 1 && matches!(lines[end - 1], PanelLine::Disc(_)) {
+                end -= 1;
+            }
+            *start = end;
+            at = end;
+        }
+        if count - at <= rows {
+            let longest = (0..columns).map(|column| starts[column + 1] - starts[column]).max().unwrap_or(0);
+            return (longest, starts);
+        }
+        rows += 1;
+    }
+}
+
+/// How the panel of an open group is laid out: the header, a row of the group's
+/// albums, and the card of the album opened among them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct GroupGeometry {
+    /// Top edge of the row of albums, from the top edge of the panel.
+    pub strip_top: f32,
+    /// Top edge of the card of the opened album.
+    pub album_top: f32,
+    /// The layout of that card, `width - 2 * PAD` wide, when an album is open.
+    pub album: Option<PanelGeometry>,
+    /// Height of the panel.
+    pub height: f32,
+}
+
+impl GroupGeometry {
+    /// The geometry of a group panel `width` wide, with the lines of the opened album
+    /// if one is open.
+    pub fn new(width: f32, open: Option<&[PanelLine]>) -> Self {
+        let strip_top = PAD + TITLE + META + LIST_GAP;
+        let strip_bottom = strip_top + STRIP_COVER + STRIP_CAPTION;
+        let album = open.map(|lines| PanelGeometry::new(width - 2.0 * PAD, lines, false));
+        let album_top = strip_bottom + INNER_GAP;
+        let height = album.map_or(strip_bottom + PAD, |album| album_top + album.height + PAD);
+        Self { strip_top, album_top, album, height }
+    }
+
+    /// The width of the row of albums in a panel `width` wide.
+    pub fn strip_width(width: f32) -> f32 {
+        (width - 2.0 * PAD).max(0.0)
+    }
+
+    /// Left edge of an album of the row, from the row's left edge before scrolling.
+    pub fn strip_left(index: usize) -> f32 {
+        index as f32 * (STRIP_COVER + STRIP_GAP)
+    }
+
+    /// How far the row of `count` albums can scroll in a row `strip` wide.
+    pub fn strip_max_scroll(count: usize, strip: f32) -> f32 {
+        let content = (count as f32 * (STRIP_COVER + STRIP_GAP) - STRIP_GAP).max(0.0);
+        (content - strip).max(0.0)
+    }
+
+    /// The albums of the row that are on screen at a scroll offset, and `extra` on
+    /// either side.
+    pub fn strip_visible(count: usize, strip: f32, scroll: f32, extra: usize) -> Range<usize> {
+        let pitch = STRIP_COVER + STRIP_GAP;
+        let first = ((scroll / pitch).floor().max(0.0) as usize).saturating_sub(extra);
+        let end = (((scroll + strip) / pitch).ceil().max(0.0) as usize + extra).min(count);
+        first.min(end)..end
+    }
+
+    /// The scroll offset that brings album `index` of the row into view with the
+    /// space of half a cover around it, or `None` if it is in view.
+    pub fn strip_reveal(index: usize, count: usize, strip: f32, scroll: f32) -> Option<f32> {
+        let left = Self::strip_left(index);
+        let margin = STRIP_COVER / 2.0;
+        let goal = if left - margin < scroll {
+            left - margin
+        } else if left + STRIP_COVER + margin > scroll + strip {
+            left + STRIP_COVER + margin - strip
+        } else {
+            return None;
+        };
+        Some(goal.clamp(0.0, Self::strip_max_scroll(count, strip)))
     }
 }
 
@@ -148,7 +349,17 @@ mod tests {
     use super::*;
 
     fn track(disc: u32, number: u32) -> AlbumTrack {
-        AlbumTrack { disc, number: number.to_string().into(), title: "Title".into(), duration: "3:00".into() }
+        AlbumTrack {
+            disc,
+            number: number.to_string().into(),
+            title: "Title".into(),
+            duration: "3:00".into(),
+            mark: TrackMark::None,
+        }
+    }
+
+    fn plain(count: usize) -> Vec<PanelLine> {
+        (0..count).map(PanelLine::Track).collect()
     }
 
     #[test]
@@ -166,29 +377,56 @@ mod tests {
 
     #[test]
     fn panel_is_never_shorter_than_its_cover() {
-        let empty = PanelGeometry::new(764.0, 0);
+        let empty = PanelGeometry::new(764.0, &[], true);
         assert_eq!(empty.height, 240.0);
         // Ten tracks in two columns are as high as the cover beside them.
-        let ten = PanelGeometry::new(764.0, 10);
+        let ten = PanelGeometry::new(764.0, &plain(10), true);
         assert_eq!((ten.columns, ten.rows), (2, 5));
         assert!((ten.height - 242.0).abs() < 1.0);
-        assert!(PanelGeometry::new(764.0, 60).height > ten.height);
+        assert!(PanelGeometry::new(764.0, &plain(60), true).height > ten.height);
     }
 
     #[test]
     fn narrow_panels_use_one_column_and_drop_the_cover() {
-        let medium = PanelGeometry::new(500.0, 9);
+        let medium = PanelGeometry::new(500.0, &plain(9), true);
         assert_eq!((medium.columns, medium.rows, medium.cover), (1, 9, 132.0));
         assert!(!medium.all_actions);
-        let narrow = PanelGeometry::new(300.0, 9);
+        let narrow = PanelGeometry::new(300.0, &plain(9), true);
         assert_eq!(narrow.cover, 0.0);
         assert_eq!(narrow.text_left(), PAD);
+        // Without a cover the list takes the room.
+        assert_eq!(PanelGeometry::new(500.0, &plain(9), false).columns, 2);
+    }
+
+    #[test]
+    fn long_albums_get_three_columns_where_they_fit() {
+        let wide = PanelGeometry::new(1000.0, &plain(30), true);
+        assert_eq!((wide.columns, wide.rows), (3, 10));
+        // Short albums keep two, and so do panels without the room.
+        assert_eq!(PanelGeometry::new(1000.0, &plain(18), true).columns, 2);
+        assert_eq!(PanelGeometry::new(780.0, &plain(30), true).columns, 2);
+    }
+
+    #[test]
+    fn a_column_never_ends_on_a_disc_separator() {
+        // Disc 1 with 4 tracks, disc 2 with 5: 11 lines in two columns of 6 would
+        // leave "Disc 2" at the bottom of the first column.
+        let tracks: Vec<AlbumTrack> = (1..=4).map(|n| track(1, n)).chain((1..=5).map(|n| track(2, n))).collect();
+        let lines = lines(&tracks);
+        assert_eq!(lines.len(), 11);
+        let geometry = PanelGeometry::new(764.0, &lines, true);
+        assert_eq!(geometry.columns, 2);
+        let second = geometry.column(1);
+        assert_eq!(lines[second.start], PanelLine::Disc("Disc 2".into()), "the separator opens the column");
+        assert_eq!(geometry.rows, 6);
+        assert_eq!(geometry.column(0), 0..5);
+        assert_eq!(geometry.place(7), (1, 2));
     }
 
     #[test]
     fn only_rows_on_screen_are_listed() {
         // 176 lines in two columns: 88 rows, 2464 px of list.
-        let geometry = PanelGeometry::new(764.0, 176);
+        let geometry = PanelGeometry::new(764.0, &plain(176), true);
         assert_eq!(geometry.rows, 88);
         let list_top = geometry.list_top();
         // Panel starts 100 px below the top of a 600 px viewport.
@@ -241,12 +479,33 @@ mod tests {
     #[test]
     fn columns_are_filled_one_after_the_other() {
         // Nine lines in two columns: five and four.
-        let geometry = PanelGeometry::new(764.0, 9);
+        let geometry = PanelGeometry::new(764.0, &plain(9), true);
         assert_eq!(geometry.rows, 5);
-        assert_eq!(geometry.lines_in(0, 0..5, 9), 0..5);
-        assert_eq!(geometry.lines_in(1, 0..5, 9), 5..9);
-        assert_eq!(geometry.lines_in(1, 2..4, 9), 7..9);
-        assert_eq!(geometry.lines_in(1, 4..5, 9), 9..9);
-        assert_eq!(geometry.lines_in(0, 3..5, 9), 3..5);
+        assert_eq!(geometry.lines_in(0, 0..5), 0..5);
+        assert_eq!(geometry.lines_in(1, 0..5), 5..9);
+        assert_eq!(geometry.lines_in(1, 2..4), 7..9);
+        assert_eq!(geometry.lines_in(1, 4..5), 9..9);
+        assert_eq!(geometry.lines_in(0, 3..5), 3..5);
+    }
+
+    #[test]
+    fn the_row_of_a_group_scrolls_to_show_its_selection() {
+        let strip = 600.0;
+        assert_eq!(GroupGeometry::strip_max_scroll(3, strip), 0.0);
+        let max = GroupGeometry::strip_max_scroll(20, strip);
+        assert!(max > 2000.0);
+        assert_eq!(GroupGeometry::strip_reveal(1, 20, strip, 0.0), None);
+        let goal = GroupGeometry::strip_reveal(10, 20, strip, 0.0).expect("album 10 is off to the right");
+        let left = GroupGeometry::strip_left(10);
+        assert!(left >= goal && left + STRIP_COVER <= goal + strip);
+        assert_eq!(GroupGeometry::strip_reveal(19, 20, strip, 0.0), Some(max));
+        // Only the covers on screen, and a few around them, are built.
+        let visible = GroupGeometry::strip_visible(500, strip, 1440.0, 1);
+        assert!(visible.len() <= 7, "{visible:?}");
+        assert!(GroupGeometry::strip_visible(0, strip, 0.0, 2).is_empty());
+        // An open album makes the panel taller.
+        let closed = GroupGeometry::new(900.0, None);
+        let open = GroupGeometry::new(900.0, Some(&plain(12)));
+        assert!(open.height > closed.height + 6.0 * LINE);
     }
 }

@@ -5,8 +5,9 @@
 //! entity or through callbacks.
 //!
 //! Call [`init`] once at startup. Views that hold state ([`album_grid::AlbumGrid`],
-//! [`lyrics::LyricsView`], [`queue::QueueView`], [`player_bar::PlayerBar`],
-//! [`shell::Shell`], [`search_popup::SearchPopup`], [`text_input::TextInput`]) are
+//! [`lyrics::LyricsView`], [`lyrics_screen::LyricsScreen`], [`queue::QueueView`],
+//! [`player_bar::PlayerBar`], [`shell::Shell`], [`search_popup::SearchPopup`],
+//! [`text_input::TextInput`]) are
 //! GPUI entities; the smaller pieces are elements built on the spot.
 //!
 //! Colours follow the playing cover through [`theme::Theme`], and everything that
@@ -44,6 +45,7 @@ pub mod images;
 pub mod key_help;
 pub mod letter_index;
 pub mod lyrics;
+pub mod lyrics_screen;
 pub mod motion;
 pub mod now_playing;
 pub mod player_bar;
@@ -58,6 +60,7 @@ pub mod text_input;
 pub mod theme;
 pub mod tint;
 pub mod waveform;
+pub mod which_key;
 
 /// Prepares an application for the components of this crate: registers the bundled
 /// fonts, installs the [`theme::Theme`] and the [`motion::Clock`], and binds the

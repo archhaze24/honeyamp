@@ -18,7 +18,7 @@ use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
 use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
-use crate::command::{Change, Command};
+use crate::command::{Change, Command, Zoom};
 use crate::config::{Config, RootChange, change_library_roots, find_view};
 use crate::gain::GainMode;
 use crate::history::Play;
@@ -29,8 +29,8 @@ use crate::store::Session;
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
 use super::listen::Listen;
 use super::lyrics::{CurrentLyrics, apply_user_offset};
-use super::search::IndexJob;
-use super::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueView};
+use super::search::{self, IndexJob, SearchHandle, SearchHit};
+use super::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueView, UiSettings};
 use super::userdata::{UserData, Write};
 use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
@@ -56,12 +56,17 @@ const KEEP_PLAYED: usize = 500;
 /// The keys of the settings kept in the user data.
 const VOLUME_SETTING: &str = "volume";
 const MUTED_SETTING: &str = "muted";
+const FORMAT_INFO_SETTING: &str = "ui.format_info";
+const WAVEFORM_SETTING: &str = "ui.waveform";
+const SPECTRUM_SETTING: &str = "ui.spectrum";
+const ZOOM_SETTING: &str = "ui.zoom";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
+    pub(crate) search: SearchHandle,
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
     pub(crate) user_store: PathBuf,
@@ -154,6 +159,14 @@ struct Core {
     failed: HashSet<EntryId>,
     volume: u8,
     muted: bool,
+    ui: UiSettings,
+
+    search: SearchHandle,
+    /// What the recent listening was last built from: the track shown, the plays counted
+    /// and the library.
+    recent_for: Option<(Option<String>, u64, honeyamp_library::LibraryGeneration)>,
+    /// Plays counted in this run.
+    plays: u64,
 
     waveforms: WaveformWorker,
     jobs: Sender<LibraryJob>,
@@ -201,6 +214,8 @@ impl Core {
         let volume =
             data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
         let muted = data.setting(MUTED_SETTING).is_some_and(|value| value == "true");
+        let ui = load_ui(&mut data, &config);
+        setup.search.set_view(view.clone());
         let now = Instant::now();
         let mut core = Core {
             config,
@@ -224,6 +239,10 @@ impl Core {
             failed: HashSet::new(),
             volume,
             muted,
+            ui,
+            search: setup.search,
+            recent_for: None,
+            plays: 0,
             waveforms: setup.waveforms,
             jobs: setup.jobs,
             library_thread: Some(setup.library_thread),
@@ -319,6 +338,7 @@ impl Core {
             return;
         }
         self.state_dirty = false;
+        self.update_recent();
         let state = self.build_state();
         if self.published.as_deref() != Some(&state) {
             let state = Arc::new(state);
@@ -343,7 +363,36 @@ impl Core {
                 GainInfo { mode, db: loudness.db, missing_tags: loudness.missing }
             }),
             view: self.view.name.clone(),
+            ui: self.ui,
         }
+    }
+
+    /// Hands the search thread the recent listening when what it is built from changed:
+    /// the playing track, then the albums last played, the most recent first.
+    fn update_recent(&mut self) {
+        let shown = self.shown_index().and_then(|index| self.queue.track(index)).map(|track| track.key.clone());
+        let basis = (shown, self.plays, self.catalog.library().generation());
+        if self.recent_for.as_ref() == Some(&basis) {
+            return;
+        }
+        let library = self.catalog.library();
+        let mut hits: Vec<SearchHit> = Vec::with_capacity(search::LIMIT + 1);
+        if let Some((_, track)) = basis.0.as_deref().and_then(|key| self.catalog.track_by_text(key))
+            && let Some(album) = library.album(track.album)
+        {
+            hits.push(search::track_hit(track, album));
+        }
+        let mut played: Vec<(&AlbumKey, &SystemTime)> = self.last_played.iter().collect();
+        played.sort_unstable_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        hits.extend(
+            played
+                .into_iter()
+                .filter_map(|(key, _)| library.album(self.catalog.album(*key)?))
+                .take(search::LIMIT)
+                .map(search::album_hit),
+        );
+        self.search.set_recent(hits);
+        self.recent_for = Some(basis);
     }
 
     fn playback(&self) -> Playback {
@@ -394,6 +443,7 @@ impl Core {
             self.order_view = self.view.clone();
         }
         self.send(Update::View(self.view.clone()));
+        self.search.set_view(self.view.clone());
         self.state_dirty = true;
     }
 
@@ -779,6 +829,8 @@ impl Core {
         }
         let (Ok(track), Ok(album)) = parsed else { return };
         self.last_played.insert(album, started_at);
+        self.plays += 1;
+        self.state_dirty = true;
         self.send(Update::Event(PlayerEvent::PlayCounted { track, album }));
         if self.config.views.get(self.view_index).is_some_and(|v| v.sort == crate::config::SortKey::LastPlayed) {
             self.publish_view(false);
@@ -954,9 +1006,13 @@ impl Core {
             }
             Command::LyricsOffset(change) => self.lyrics_offset(change),
             Command::View(name) => {
-                if let Some(index) =
-                    self.config.views.iter().position(|v| find_view(std::slice::from_ref(v), &name).is_some())
-                {
+                let by_name =
+                    self.config.views.iter().position(|v| find_view(std::slice::from_ref(v), &name).is_some());
+                let by_number = || {
+                    let number: usize = name.trim().parse().ok()?;
+                    (1..=self.config.views.len()).contains(&number).then(|| number - 1)
+                };
+                if let Some(index) = by_name.or_else(by_number) {
                     self.view_index = index;
                     self.publish_view(true);
                 } else {
@@ -979,8 +1035,34 @@ impl Core {
                 self.change_roots(RootChange::Add(folder));
             }
             Command::LibraryRemove(folder) => self.change_roots(RootChange::Remove(PathBuf::from(folder))),
+            Command::ToggleFormatInfo => {
+                self.ui.format_info = !self.ui.format_info;
+                self.save_setting(FORMAT_INFO_SETTING, self.ui.format_info.to_string());
+            }
+            Command::ToggleWaveform => {
+                self.ui.waveform = !self.ui.waveform;
+                self.save_setting(WAVEFORM_SETTING, self.ui.waveform.to_string());
+            }
+            Command::ToggleSpectrum => {
+                self.ui.spectrum = !self.ui.spectrum;
+                self.save_setting(SPECTRUM_SETTING, self.ui.spectrum.to_string());
+            }
+            Command::Zoom(zoom) => {
+                self.ui.zoom = match zoom {
+                    Zoom::In => self.ui.zoom.saturating_add(UiSettings::ZOOM_STEP).min(UiSettings::MAX_ZOOM),
+                    Zoom::Out => self.ui.zoom.saturating_sub(UiSettings::ZOOM_STEP).max(UiSettings::MIN_ZOOM),
+                    Zoom::Reset => UiSettings::DEFAULT_ZOOM,
+                };
+                self.save_setting(ZOOM_SETTING, self.ui.zoom.to_string());
+            }
             // Commands of the interface.
             _ => {}
+        }
+    }
+
+    fn save_setting(&mut self, key: &str, value: String) {
+        if let Err(error) = self.data.write(Write::Setting { key: key.to_string(), value }) {
+            self.error(format!("the setting {key} was not saved: {error}"));
         }
     }
 
@@ -1283,6 +1365,8 @@ impl Core {
         let views_changed = config.views != self.config.views;
         let view_name = self.view.name.clone();
         self.config = config;
+        // The config gives the waveform and spectrum until they are toggled.
+        self.ui = load_ui(&mut self.data, &self.config);
         if views_changed {
             self.view_index = find_view(&self.config.views, &view_name)
                 .and_then(|view| self.config.views.iter().position(|v| v == view))
@@ -1330,6 +1414,7 @@ impl Core {
             }
             LibraryMessage::Indexed { generation } => {
                 self.send(Update::Event(PlayerEvent::SearchReady { generation }));
+                self.search.refilter();
             }
             LibraryMessage::Notice(text) => self.notice(text),
         }
@@ -1496,6 +1581,20 @@ impl Drop for Core {
             let _ = self.jobs.send(LibraryJob::Shutdown);
         }
     }
+}
+
+/// The interface settings: as stored, or the defaults with the config's waveform and
+/// spectrum.
+fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
+    let mut flag = |key: &str, default: bool| data.setting(key).map_or(default, |value| value == "true");
+    let format_info = flag(FORMAT_INFO_SETTING, false);
+    let waveform = flag(WAVEFORM_SETTING, config.appearance.waveform);
+    let spectrum = flag(SPECTRUM_SETTING, config.appearance.spectrum);
+    let zoom = data
+        .setting(ZOOM_SETTING)
+        .and_then(|value| value.parse::<u16>().ok())
+        .map_or(UiSettings::DEFAULT_ZOOM, |zoom| zoom.clamp(UiSettings::MIN_ZOOM, UiSettings::MAX_ZOOM));
+    UiSettings { format_info, waveform, spectrum, zoom }
 }
 
 /// Brings a queued track up to date with the catalog; `false` when it is gone.

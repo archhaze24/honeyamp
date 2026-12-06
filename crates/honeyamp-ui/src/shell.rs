@@ -83,6 +83,18 @@ pub enum ShellEvent {
     RightToggled(bool),
 }
 
+/// A side of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellSide {
+    /// The left panel.
+    Left,
+    /// The right panel.
+    Right,
+}
+
+/// The widest a side panel gets while it takes the place of the content.
+const TAKEOVER_WIDTH: f32 = 640.0;
+
 /// How far a side panel travels while it fades in or out, in logical pixels: enough
 /// to show where it comes from, too little to sweep across the window.
 const PANEL_SLIDE: f32 = 14.0;
@@ -173,6 +185,10 @@ pub struct Shell {
     /// A view laid over the whole window (full-screen lyrics), with its fade.
     overlay: Option<AnyView>,
     overlay_shown: Tween,
+    /// The side panel shown in place of the content because the window is too narrow
+    /// for it beside the content, with its fade.
+    takeover: Option<ShellSide>,
+    takeover_shown: Tween,
     width_hint: WidthHint,
     /// Whether a frame has been drawn: what does not fit the first one is hidden
     /// without an animation.
@@ -220,6 +236,8 @@ impl Shell {
             obscured: Obscured::default(),
             overlay: None,
             overlay_shown: Tween::fixed(0.0),
+            takeover: None,
+            takeover_shown: Tween::fixed(0.0),
             width_hint: WidthHint::new(),
             laid_out: false,
         }
@@ -275,24 +293,72 @@ impl Shell {
         self.right.target() > 0.0
     }
 
-    /// Shows or hides the left panel. A panel the window is too narrow for stays
-    /// hidden until there is room.
+    /// Shows or hides the left panel. A panel the window is too narrow for takes the
+    /// place of the content instead, until it is hidden again or there is room.
     pub fn set_left_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        let fits = self.left.fits;
-        if self.left.set(open, fits, true, cx) {
-            cx.emit(ShellEvent::LeftToggled(open));
-            cx.notify();
-        }
+        self.set_open(ShellSide::Left, open, cx);
     }
 
-    /// Shows or hides the right panel. A panel the window is too narrow for stays
-    /// hidden until there is room.
+    /// Shows or hides the right panel, as [`Shell::set_left_open`] does the left one.
     pub fn set_right_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        let fits = self.right.fits;
-        if self.right.set(open, fits, true, cx) {
-            cx.emit(ShellEvent::RightToggled(open));
-            cx.notify();
+        self.set_open(ShellSide::Right, open, cx);
+    }
+
+    /// Shows a side panel that is not on screen, or hides one that is (beside the
+    /// content or in its place).
+    pub fn toggle(&mut self, side: ShellSide, cx: &mut Context<Self>) {
+        let shown = match side {
+            ShellSide::Left => self.left_visible(),
+            ShellSide::Right => self.right_visible(),
+        } || self.takeover() == Some(side);
+        self.set_open(side, !shown, cx);
+    }
+
+    /// The side panel shown in place of the content, if one is.
+    pub fn takeover(&self) -> Option<ShellSide> {
+        self.takeover.filter(|side| {
+            let panel = match side {
+                ShellSide::Left => &self.left,
+                ShellSide::Right => &self.right,
+            };
+            panel.open && !panel.fits
+        })
+    }
+
+    /// Hides the side panel shown in place of the content, which comes back.
+    /// Returns whether there was one.
+    pub fn end_takeover(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(side) = self.takeover() else { return false };
+        self.set_open(side, false, cx);
+        true
+    }
+
+    fn set_open(&mut self, side: ShellSide, open: bool, cx: &mut Context<Self>) {
+        let panel = match side {
+            ShellSide::Left => &mut self.left,
+            ShellSide::Right => &mut self.right,
+        };
+        let fits = panel.fits;
+        let changed = panel.set(open, fits, true, cx);
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if open && !fits {
+            // No room beside the content: the panel takes its place.
+            if self.takeover != Some(side) {
+                self.takeover = Some(side);
+                self.takeover_shown = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
+            }
+        } else if !open && self.takeover == Some(side) {
+            self.takeover = None;
+            self.takeover_shown = Tween::fixed(0.0);
         }
+        if changed {
+            cx.emit(match side {
+                ShellSide::Left => ShellEvent::LeftToggled(open),
+                ShellSide::Right => ShellEvent::RightToggled(open),
+            });
+        }
+        cx.notify();
     }
 
     /// Shows or hides the panels at once, without animation: for the state a
@@ -346,6 +412,12 @@ impl Render for Shell {
         let (left_open, right_open) = (self.left.open, self.right.open);
         self.left.set(left_open, left_fits, animate, cx);
         self.right.set(right_open, right_fits, animate, cx);
+        // A panel that now fits beside the content gives the content its place back.
+        if self.takeover.is_some() && self.takeover().is_none() {
+            self.takeover = None;
+            self.takeover_shown = Tween::fixed(0.0);
+        }
+        let takeover = self.takeover();
 
         let (left, right) = (self.left.room.value(now), self.right.room.value(now));
         let (left_shown, right_shown) = (self.left.shown.value(now), self.right.shown.value(now));
@@ -356,7 +428,8 @@ impl Render for Shell {
         let animating = self.left.moving(now)
             || self.right.moving(now)
             || self.backdrop.is_animating(now)
-            || !self.overlay_shown.done(now);
+            || !self.overlay_shown.done(now)
+            || !self.takeover_shown.done(now);
         if animating {
             window.request_animation_frame();
         }
@@ -378,19 +451,18 @@ impl Render for Shell {
             .px(px(sizes::GAP + 6.0))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
-                IconButton::new("toggle-left", Icon::PanelLeft).active(self.left.open).tooltip("Left panel").on_click(
-                    move |_, _, cx| toggle_left.update(cx, |shell, cx| shell.set_left_open(!shell.left.open, cx)),
-                ),
+                IconButton::new("toggle-left", Icon::PanelLeft)
+                    .active(self.left_visible() || takeover == Some(ShellSide::Left))
+                    .tooltip("Left panel")
+                    .on_click(move |_, _, cx| toggle_left.update(cx, |shell, cx| shell.toggle(ShellSide::Left, cx))),
             )
             .child(drag_area().w(px(title_left - toolbar_end)).flex_none())
             .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
             .child(
                 IconButton::new("toggle-right", Icon::PanelRight)
-                    .active(self.right.open)
+                    .active(self.right_visible() || takeover == Some(ShellSide::Right))
                     .tooltip("Right panel")
-                    .on_click(move |_, _, cx| {
-                        toggle_right.update(cx, |shell, cx| shell.set_right_open(!shell.right.open, cx))
-                    }),
+                    .on_click(move |_, _, cx| toggle_right.update(cx, |shell, cx| shell.toggle(ShellSide::Right, cx))),
             );
 
         let card = |view: &AnyView, width: f32| {
@@ -414,14 +486,24 @@ impl Render for Shell {
                 card(&self.slots.left, sizes::LEFT_PANEL).left(px(slide * (1.0 - left_shown))).opacity(left_shown),
             ));
         }
-        body = body.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .pb(px(sizes::GAP))
-                .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
-        );
+        // A panel taking the content's place stands in the middle, no wider than reads
+        // well; the content is not built meanwhile.
+        let middle = match takeover {
+            Some(side) => {
+                let view = match side {
+                    ShellSide::Left => &self.slots.left,
+                    ShellSide::Right => &self.slots.right,
+                };
+                let room = f32::from(window.viewport_size().width) - 2.0 * sizes::GAP;
+                div().flex().justify_center().pb(px(BAR_GAP)).child(
+                    card(view, room.min(TAKEOVER_WIDTH)).relative().h_full().opacity(self.takeover_shown.value(now)),
+                )
+            }
+            None => {
+                div().pb(px(sizes::GAP)).child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
+            }
+        };
+        body = body.child(middle.flex_1().min_w_0().h_full());
         if right > 0.0 {
             body = body.child(div().w(px(right * right_room)).h_full().flex_none().relative().overflow_hidden().child(
                 card(&self.slots.right, sizes::RIGHT_PANEL).right(px(slide * (1.0 - right_shown))).opacity(right_shown),

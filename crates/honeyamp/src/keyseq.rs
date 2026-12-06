@@ -7,14 +7,16 @@
 //! - Digits typed while no sequence is pending form a count (`5j`), unless the
 //!   context binds a sequence that starts with that digit; `0` starts a count only
 //!   after another digit. Text-input contexts take no counts.
-//! - Keys that start a longer binding wait for the next key ([`Step::Pending`]), for
-//!   [`SEQUENCE_TIMEOUT`] at most ([`KeySequencer::timeout`]).
+//! - Keys that start a longer binding wait for the next key ([`Step::Pending`]).
 //! - Keys that are bound and also start a longer binding run their command when the
-//!   next key does not continue a binding, or when the timeout runs out.
+//!   next key does not continue a binding, or when [`SEQUENCE_TIMEOUT`] runs out
+//!   ([`KeySequencer::timeout`]).
 //! - Escape cancels a pending sequence or count.
 //! - On a keyboard layout without Latin letters, a key that means nothing as typed is
 //!   tried as the Latin letter on the same key, so that `j` works under a Cyrillic
 //!   layout too.
+//! - Away from macOS, a key with Control that means nothing is tried with Command
+//!   instead: the keymap's Command shortcuts (`<D-q>`) are Control shortcuts there.
 
 use honeyamp_core::command::Command;
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
@@ -111,11 +113,12 @@ impl KeySequencer {
         }
     }
 
-    /// Whether keys of a sequence are waiting: the caller then calls
-    /// [`KeySequencer::timeout`] after [`SEQUENCE_TIMEOUT`] unless another key comes.
-    /// A count alone waits as long as it takes.
+    /// Whether keys of a sequence are waiting that are bound themselves: the caller
+    /// then calls [`KeySequencer::timeout`] after [`SEQUENCE_TIMEOUT`] unless another
+    /// key comes. Keys that only start longer bindings, and a count alone, wait as long
+    /// as it takes (the which-key panel lists what may follow; Escape cancels).
     pub fn wants_timeout(&self) -> bool {
-        !self.pending.is_empty()
+        self.fallback.is_some()
     }
 
     /// The timeout of a pending sequence ran out: runs the command bound to its
@@ -129,6 +132,13 @@ impl KeySequencer {
     /// Whether keys or a count are waiting.
     pub fn is_pending(&self) -> bool {
         !self.pending.is_empty() || self.count.is_some()
+    }
+
+    /// The keys of a sequence typed so far, with the context they were typed in: what
+    /// a which-key popup lists the continuations of.
+    pub fn pending(&self) -> Option<(Context, &[KeyStroke])> {
+        let context = self.context?;
+        (!self.pending.is_empty()).then_some((context, self.pending.as_slice()))
     }
 
     fn resolve(&mut self, command: Command) -> Resolved {
@@ -232,10 +242,18 @@ pub fn key_stroke(keystroke: &gpui::Keystroke) -> Option<KeyStroke> {
     named_key(&keystroke.key).map(|key| KeyStroke::new(modifiers, key))
 }
 
-/// The same key read as the Latin letter on it, when the layout typed a character
-/// that is not ASCII (`о` on a Cyrillic layout for the `j` key).
+/// The same key read another way, tried when it means nothing as typed: the Latin
+/// letter on it when the layout typed a character that is not ASCII (`о` on a
+/// Cyrillic layout for the `j` key), or, away from macOS, with Command in place of
+/// Control, so that the Command shortcuts of the keymap work with Control there.
 pub fn alternate_stroke(keystroke: &gpui::Keystroke) -> Option<KeyStroke> {
     let held = &keystroke.modifiers;
+    // Away from macOS, Control does what Command does there: `<D-q>` is Control-q.
+    if cfg!(not(target_os = "macos")) && held.control && !held.platform {
+        let stroke = key_stroke(keystroke)?;
+        let modifiers = Modifiers { ctrl: false, cmd: true, ..stroke.modifiers };
+        return Some(KeyStroke::new(modifiers, stroke.key));
+    }
     if held.control || held.alt || held.platform {
         return None;
     }
@@ -337,7 +355,7 @@ mod tests {
             Step::Run(vec![once(Command::Move(Direction::Down))])
         );
         assert_eq!(keys.feed(&keymap, Context::Grid, stroke("g"), None), Step::Pending);
-        assert!(keys.wants_timeout());
+        assert!(!keys.wants_timeout(), "`g` alone is bound to nothing: it waits");
         assert_eq!(keys.feed(&keymap, Context::Grid, stroke("g"), None), Step::Run(vec![once(Command::Top)]));
         assert!(!keys.wants_timeout());
         assert_eq!(type_keys(&mut keys, &keymap, Context::Grid, "G"), vec![once(Command::Bottom)]);
@@ -399,13 +417,12 @@ mod tests {
     fn leader_sequences() {
         let keymap = Keymap::default();
         let mut keys = KeySequencer::new();
-        assert_eq!(keys.feed(&keymap, Context::Grid, stroke("<Space>"), None), Step::Pending);
-        assert_eq!(
-            keys.feed(&keymap, Context::Grid, stroke("r"), None),
-            Step::Run(vec![once(Command::QueueRandomAlbum)])
-        );
-        let keymap = keymap_with("[keymap]\nleader = \",\"\n");
-        assert_eq!(type_keys(&mut keys, &keymap, Context::Album, ",x"), vec![once(Command::Stop)]);
+        assert_eq!(keys.feed(&keymap, Context::Grid, stroke(","), None), Step::Pending);
+        assert_eq!(keys.pending().map(|(context, typed)| (context, typed.len())), Some((Context::Grid, 1)));
+        assert_eq!(keys.feed(&keymap, Context::Grid, stroke("x"), None), Step::Run(vec![once(Command::Stop)]));
+        assert_eq!(keys.pending(), None);
+        let keymap = keymap_with("[keymap]\nleader = \";\"\n");
+        assert_eq!(type_keys(&mut keys, &keymap, Context::Album, ";x"), vec![once(Command::Stop)]);
     }
 
     #[test]

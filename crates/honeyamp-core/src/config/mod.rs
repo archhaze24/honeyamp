@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(config.appearance.font_family, "Inter");
         assert!(config.links.is_empty());
         assert_eq!(config.views[0].name, "Albums");
-        assert_eq!(config.keymap.leader().to_string(), "<Space>");
+        assert_eq!(config.keymap.leader().to_string(), ",");
     }
 
     #[test]

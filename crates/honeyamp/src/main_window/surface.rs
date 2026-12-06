@@ -1,14 +1,17 @@
 //! What the player shows in the main window: the methods it calls to push its state
 //! into the views. Each takes plain data; none does work beyond handing it on, so
-//! [`MainWindow::set_position`] may be called on every frame.
+//! [`MainWindow::set_position`] may be called many times a second.
 
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui::{Context, RenderImage, SharedString, Window};
-use honeyamp_ui::album_grid::{AlbumKey, GridAlbum};
+use gpui::{Context, RenderImage, SharedString};
+use honeyamp_core::player::UiSettings;
+use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::LyricLine;
+use honeyamp_ui::lyrics_screen::ScreenTrack;
 use honeyamp_ui::player_bar::{PlayerTrack, SPECTRUM_BARS};
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
@@ -18,7 +21,24 @@ use super::MainWindow;
 use super::views::Shown;
 use crate::covers::Cover;
 
-/// What the player has for one frame of the window while it plays.
+/// The cover size the grid aims for at 100 % zoom, and the smallest and largest it
+/// takes at any zoom.
+const COVER_AT_100: f32 = 150.0;
+const COVER_RANGE: (f32, f32) = (96.0, 300.0);
+
+/// The cover size the grid aims for at a zoom level in percent.
+fn zoomed_cover(zoom: u16) -> f32 {
+    (COVER_AT_100 * f32::from(zoom) / 100.0).clamp(COVER_RANGE.0, COVER_RANGE.1)
+}
+
+/// How often the window takes a feed while the spectrum is on screen: 30 times a
+/// second, smooth for bars that jump with the beat.
+pub const SPECTRUM_FEED: Duration = Duration::from_millis(33);
+/// How often the window takes a feed while it shows only the position: enough for
+/// the lit edge of the waveform and the lyrics to move smoothly.
+pub const POSITION_FEED: Duration = Duration::from_millis(66);
+
+/// What the player has for one feed of the window while it plays.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FrameFeed {
     /// The playback position in seconds, if it is known for the shown track.
@@ -27,8 +47,8 @@ pub struct FrameFeed {
     pub spectrum: Option<[f32; SPECTRUM_BARS]>,
 }
 
-/// Gives the window a [`FrameFeed`] on every frame. It is told whether the spectrum is
-/// on screen: only then are levels wanted, and worth computing.
+/// Gives the window a [`FrameFeed`] each time it asks. It is told whether the spectrum
+/// is on screen: only then are levels wanted, and worth computing.
 pub type Feeder = Rc<dyn Fn(bool) -> FrameFeed>;
 
 /// The track that plays, as the window shows it.
@@ -61,15 +81,93 @@ pub struct NowPlaying {
     pub hero: Option<Arc<RenderImage>>,
     /// The ground of the window, made with [`honeyamp_ui::images::backdrop`].
     pub backdrop: Option<Arc<RenderImage>>,
+    /// Whether the track has no loudness tags and plays as it is.
+    pub no_gain: bool,
+    /// The tile of the playing album's group in the current view, when the view shows
+    /// groups.
+    pub group: Option<AlbumKey>,
+}
+
+/// The tiles of the current view as the grid shows them: all of them, or those that
+/// match the live filter.
+#[derive(Clone, Debug, Default)]
+pub struct Filtered {
+    /// The filter text these tiles answer; empty for the whole view.
+    pub text: String,
+    /// The tiles in order: albums, or groups of albums.
+    pub tiles: Vec<GridAlbum>,
+    /// Whether the tiles are groups (artists, years, genres) rather than albums.
+    pub groups: bool,
+    /// The entries of the letter index, each with the place of its first tile.
+    pub letters: Vec<(SharedString, usize)>,
+    /// How many tiles match the filter; `None` when nothing filters.
+    pub count: Option<usize>,
+    /// The spelling the filter corrected the text to, if it did.
+    pub correction: Option<String>,
 }
 
 impl MainWindow {
-    /// Shows the albums of the current view in the grid, in order. Whatever belongs
-    /// to albums that stay (selection, open album, covers) stays with them.
+    /// Shows albums in the grid, in order, without a filter or a letter index.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
-        self.grid.update(cx, |grid, cx| grid.set_albums(albums, cx));
+        self.set_filtered(Filtered { tiles: albums, ..Filtered::default() }, cx);
+    }
+
+    /// Shows the tiles of the current view, filtered or not. Whatever belongs to tiles
+    /// that stay (selection, open panel, covers) stays with them; tiles of a new filter
+    /// text are shown from the top.
+    pub fn set_filtered(&mut self, filtered: Filtered, cx: &mut Context<Self>) {
+        let new_text = filtered.text != self.filter_shown;
+        self.filter_shown = filtered.text.clone();
+        self.filtered = filtered.count.is_some();
+        self.view_groups = filtered.groups;
+        let jump = new_text && self.filtered;
+        self.grid.update(cx, |grid, cx| {
+            grid.set_albums(filtered.tiles, cx);
+            if jump {
+                grid.jump_to_first(cx);
+            }
+        });
+        let letters = filtered.letters;
         // The message of an empty library comes and goes with the albums.
-        self.center.update(cx, |_, cx| cx.notify());
+        self.center.update(cx, |center, cx| {
+            center.set_letters(letters, cx);
+            cx.notify();
+        });
+        let (count, correction) = (filtered.count, filtered.correction);
+        self.title.update(cx, |title, cx| title.set_filter_info(count, correction, cx));
+        self.refresh_open(cx);
+        self.arrive(cx);
+    }
+
+    /// Gives the open album (or the album open in a group) its details anew: the tracks
+    /// the filter matches have changed.
+    fn refresh_open(&mut self, cx: &mut Context<Self>) {
+        let (open, inner) = {
+            let grid = self.grid.read(cx);
+            (grid.open_album(), grid.group_album())
+        };
+        for album in [open, inner].into_iter().flatten() {
+            if let Some(details) = crate::player::with(cx, |player, cx| player.album_details(album, cx)) {
+                self.grid.update(cx, |grid, cx| grid.refresh(album, details, cx));
+            }
+        }
+    }
+
+    /// Follows the settings of the window the player keeps: the format info, the
+    /// waveform, the spectrum and the size of the covers.
+    pub fn set_ui_settings(&mut self, ui: UiSettings, cx: &mut Context<Self>) {
+        self.player_bar.update(cx, |bar, cx| {
+            bar.set_format_shown(ui.format_info, cx);
+            bar.set_waveform_enabled(ui.waveform, cx);
+            bar.set_spectrum_enabled(ui.spectrum, cx);
+        });
+        self.now_playing.update(cx, |view, cx| view.set_format_shown(ui.format_info, cx));
+        self.screen.update(cx, |screen, cx| screen.set_waveform_enabled(ui.waveform, cx));
+        let cover = zoomed_cover(ui.zoom);
+        let metrics = self.grid.read(cx).metrics();
+        if metrics.cover != cover {
+            self.grid.update(cx, |grid, cx| grid.set_metrics(GridMetrics { cover, ..metrics }, cx));
+        }
     }
 
     /// Gives an album of the grid its cover, and its measured colours if they came
@@ -128,6 +226,17 @@ impl MainWindow {
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
         let previous = self.playing_album;
         self.playing_album = now.as_ref().map(|now| now.album);
+        self.playing_group = now.as_ref().and_then(|now| now.group);
+        let screen_track = now.as_ref().map(|now| ScreenTrack {
+            title: now.title.clone(),
+            artist: now.artist.clone(),
+            album: now.album_line.clone(),
+            format: format!("{} {}", now.codec, now.detail).trim().to_string().into(),
+            colors: now.colors,
+            cover: now.cover.clone(),
+            duration: now.duration,
+        });
+        self.screen.update(cx, |screen, cx| screen.set_track(screen_track, cx));
         let track = now.as_ref().map(|now| PlayerTrack {
             title: now.title.clone(),
             artist: now.artist.clone(),
@@ -137,6 +246,7 @@ impl MainWindow {
             codec: now.codec.clone(),
             detail: now.detail.clone(),
             duration: now.duration,
+            no_gain: now.no_gain,
         });
         self.player_bar.update(cx, |bar, cx| bar.set_track(track, cx));
         let shown = now.as_ref().map(|now| Shown {
@@ -146,13 +256,14 @@ impl MainWindow {
             format: format!("{} {}", now.codec, now.detail).trim().to_string().into(),
             colors: now.colors,
             hero: now.hero.clone(),
+            cover: now.cover.clone(),
         });
         self.now_playing.update(cx, |view, cx| view.set_shown(shown, cx));
         self.grid.update(cx, |grid, cx| {
             if let Some(previous) = previous.filter(|previous| Some(*previous) != self.playing_album) {
                 grid.set_playing_track(previous, None, cx);
             }
-            grid.set_playing(self.playing_album, cx);
+            grid.set_playing(self.playing_album, self.playing_group, cx);
             if let Some(now) = &now {
                 grid.set_playing_track(now.album, Some(now.track), cx);
             }
@@ -166,6 +277,18 @@ impl MainWindow {
     /// Marks the browse view with this name as the current one in the tabs. A name no
     /// view of the config has changes nothing.
     pub fn show_view(&mut self, name: &str, cx: &mut Context<Self>) {
+        if !name.eq_ignore_ascii_case(&self.view_name) {
+            // A view switched to by other means than a link or a step back leaves the
+            // way back behind.
+            match self.navigating.take() {
+                Some(target) if target.eq_ignore_ascii_case(name) => {}
+                _ => {
+                    self.back.clear();
+                    self.pending_place = None;
+                }
+            }
+            self.view_name = name.to_string();
+        }
         let wanted = name.to_lowercase();
         let index = crate::app::state(cx).config.views.iter().position(|view| view.name.to_lowercase() == wanted);
         if let Some(index) = index {
@@ -176,20 +299,30 @@ impl MainWindow {
     /// Shows the play symbol (`false`) or the pause symbol.
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_playing(playing, cx));
+        self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
     }
 
-    /// Follows the playback position, in seconds. Cheap enough for every frame: the
+    /// Follows the playback position, in seconds. Cheap enough for every feed: the
     /// views repaint only when the shown second, the lit edge of the waveform or the
-    /// lyric line changes.
+    /// lyric line changes. The full-screen lyrics follow it only while they are shown.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
+        self.position = position;
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+        if self.lyrics_fullscreen {
+            self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
+            self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+        }
     }
 
-    /// Feeds the window from `feeder` on every frame (the position, and the spectrum
-    /// while it is on screen), or stops with `None`. Give it one while music plays and
-    /// take it away when it stops: a window without a feeder draws no frames for it.
-    /// Frames come only while the window is on screen.
+    /// Feeds the window from `feeder` (the position, and the spectrum while it is on
+    /// screen) at a steady pace, or stops with `None`. Give it one while music plays
+    /// and take it away when it stops: a window without a feeder draws no frames for
+    /// it.
+    ///
+    /// The pace is that of the spectrum, [`SPECTRUM_FEED`], while it is on screen, and
+    /// the slower [`POSITION_FEED`] otherwise: every feed that changes something costs
+    /// a frame of the whole window, and the eye asks no more.
     pub fn set_feeder(&mut self, feeder: Option<Feeder>, cx: &mut Context<Self>) {
         let stopped = feeder.is_none() && self.feeder.is_some();
         self.feeder = feeder;
@@ -197,34 +330,27 @@ impl MainWindow {
             // The spectrum settles instead of freezing mid-beat.
             self.set_spectrum(&[0.0; SPECTRUM_BARS], cx);
         }
-        // The next render starts the frames.
-        cx.notify();
-    }
-
-    /// Asks for the next frame's feed, if there is a feeder and no frame is asked for
-    /// yet.
-    pub(super) fn schedule_feed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.feeding || self.feeder.is_none() {
-            return;
-        }
-        self.feeding = true;
-        let this = cx.entity().downgrade();
-        window.on_next_frame(move |window, cx| {
-            this.update(cx, |this, cx| this.feed_frame(window, cx)).ok();
+        self.feed_task = self.feeder.is_some().then(|| {
+            cx.spawn(async move |this, cx| {
+                while let Ok(Some(wait)) = this.update(cx, |this, cx| this.feed(cx)) {
+                    cx.background_executor().timer(wait).await;
+                }
+            })
         });
     }
 
-    fn feed_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.feeding = false;
-        let Some(feeder) = self.feeder.clone() else { return };
-        let feed = feeder(self.spectrum_visible(cx));
+    /// Takes one feed and says how long until the next, or `None` without a feeder.
+    fn feed(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+        let feeder = self.feeder.clone()?;
+        let spectrum = self.spectrum_visible(cx);
+        let feed = feeder(spectrum);
         if let Some(position) = feed.position {
             self.set_position(position, cx);
         }
         if let Some(levels) = feed.spectrum {
             self.set_spectrum(&levels, cx);
         }
-        self.schedule_feed(window, cx);
+        Some(if spectrum { SPECTRUM_FEED } else { POSITION_FEED })
     }
 
     /// Shows the volume, from 0 to 1.
@@ -234,6 +360,7 @@ impl MainWindow {
 
     /// Shows the waveform of the playing track: peaks from 0 to 1, any number of them.
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
+        self.screen.update(cx, |screen, cx| screen.set_peaks(peaks.clone(), cx));
         self.player_bar.update(cx, |bar, cx| bar.set_peaks(peaks, cx));
     }
 
@@ -253,8 +380,28 @@ impl MainWindow {
     /// seconds; the current line follows [`MainWindow::set_position`]. No lines hide
     /// the lyrics.
     pub fn set_lyrics(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
+        let none = lines.is_empty();
+        self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines, position, cx));
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());
+        // A track without lyrics has no full-screen lyrics to show.
+        if none && self.lyrics_fullscreen {
+            self.lyrics_fullscreen = false;
+            self.shell.update(cx, |shell, cx| shell.set_overlay(None, cx));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_scales_the_covers_within_reason() {
+        assert_eq!(zoomed_cover(100), COVER_AT_100);
+        assert!(zoomed_cover(120) > zoomed_cover(110));
+        assert_eq!(zoomed_cover(10), COVER_RANGE.0);
+        assert_eq!(zoomed_cover(1000), COVER_RANGE.1);
     }
 }

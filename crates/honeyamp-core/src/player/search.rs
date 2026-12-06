@@ -1,10 +1,14 @@
-//! Search: feeding the index from the library and answering queries on a thread of
-//! their own.
+//! Search: feeding the index from the library and answering queries and filters on a
+//! thread of their own.
 //!
 //! The index holds the catalog's albums (one copy each, see [`crate::catalog`]), every
 //! artist, the tracks of those albums and their synced lyrics, with popularity from play
 //! counts on a logarithmic scale (the most played item is 1). Popularity is taken when the
 //! index is built: at start, after each rescan and when the lyrics arrive.
+//!
+//! The search popup and the filter of the view are two fields: a keystroke in one cancels
+//! the older query of that field only. An empty query of the popup is answered with the
+//! recent listening ([`SectionKind::Recent`]), which the player thread keeps up to date.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -14,13 +18,15 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use honeyamp_library::lrc::shift_time_ms;
-use honeyamp_library::{AlbumId, AlbumKey, ArtistId, Library, LyricsStore, Rgb, TrackId};
+use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistId, Library, LyricsStore, Rgb, Track, TrackId};
 use honeyamp_search::{
     Cancel, Item, Kind, LyricHit, LyricSource, NameHit, NameResults, Query, QueryChannel, SearchEngine, SearchOptions,
 };
 
+use crate::browse::ArrangedView;
 use crate::catalog::Catalog;
 
+use super::filter::{Matched, ViewFilter};
 use super::{Publish, Target, Update};
 
 /// The results of one query.
@@ -30,7 +36,8 @@ pub struct SearchResponse {
     pub query: String,
     /// The generation of the index searched.
     pub generation: u64,
-    /// The sections with hits, in the order albums, artists, tracks, lyrics.
+    /// The sections with hits, in the order albums, artists, tracks, lyrics; for an empty
+    /// query the one section of recent listening, when there is any.
     pub sections: Vec<SearchSection>,
 }
 
@@ -56,6 +63,9 @@ pub enum SectionKind {
     Tracks,
     /// Lyric lines.
     Lyrics,
+    /// What was listened to lately, for an empty query: the playing track first, then the
+    /// albums last played, the most recent first.
+    Recent,
 }
 
 /// One result.
@@ -83,19 +93,37 @@ pub struct SearchHit {
     pub correction: Option<String>,
 }
 
-/// The most results per section.
-const LIMIT: usize = 20;
+/// The most results per section, and the most albums of the recent listening.
+pub(crate) const LIMIT: usize = 20;
 
-/// The engine with the catalogs its snapshots were built from.
+/// The engine with the catalogs its snapshots were built from, and what the player thread
+/// shares with the search thread.
 pub(crate) struct SearchShared {
     engine: SearchEngine,
     /// The catalogs of the last snapshots, by generation, newest last.
     catalogs: Mutex<Vec<(u64, Arc<Catalog>)>>,
+    /// The view the filter applies to.
+    view: Mutex<Option<Arc<ArrangedView>>>,
+    /// The answer to an empty query.
+    recent: Mutex<Arc<Vec<SearchHit>>>,
 }
 
 impl SearchShared {
     pub(crate) fn new(threads: Option<usize>) -> Result<SearchShared, honeyamp_search::Error> {
-        Ok(SearchShared { engine: SearchEngine::new(threads.unwrap_or(0))?, catalogs: Mutex::default() })
+        Ok(SearchShared {
+            engine: SearchEngine::new(threads.unwrap_or(0))?,
+            catalogs: Mutex::default(),
+            view: Mutex::default(),
+            recent: Mutex::default(),
+        })
+    }
+
+    fn view(&self) -> Option<Arc<ArrangedView>> {
+        self.view.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn recent(&self) -> Arc<Vec<SearchHit>> {
+        self.recent.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn catalog(&self, generation: u64) -> Option<Arc<Catalog>> {
@@ -237,57 +265,167 @@ impl LyricSource for TrackSource<'_> {
     }
 }
 
-/// The search thread and the channel that cancels older queries.
+/// Work for the search thread.
+enum Job {
+    /// A query of the search popup.
+    Search(String, Cancel),
+    /// A filter of the view.
+    Filter(String, Cancel),
+    /// End the thread.
+    Shutdown,
+}
+
+/// What the player's handle and the player thread use to reach the search thread.
+#[derive(Clone)]
+pub(crate) struct SearchHandle {
+    jobs: Sender<Job>,
+    shared: Arc<SearchShared>,
+    searches: Arc<QueryChannel>,
+    filters: Arc<QueryChannel>,
+    /// The text of the filter in use, for filtering a new view again.
+    filter_text: Arc<Mutex<String>>,
+}
+
+impl SearchHandle {
+    fn send(&self, job: Job) {
+        // The thread ends only when the client is dropped.
+        let _ = self.jobs.send(job);
+    }
+
+    pub(crate) fn query(&self, text: &str) {
+        self.send(Job::Search(text.to_string(), self.searches.next_query()));
+    }
+
+    pub(crate) fn filter(&self, text: &str) {
+        text.clone_into(&mut self.filter_text.lock().unwrap_or_else(PoisonError::into_inner));
+        self.send(Job::Filter(text.to_string(), self.filters.next_query()));
+    }
+
+    /// Filters the view again with the text in use, when there is one: after the view or
+    /// the index changed.
+    pub(crate) fn refilter(&self) {
+        let text = self.filter_text.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if !text.trim().is_empty() {
+            self.send(Job::Filter(text, self.filters.next_query()));
+        }
+    }
+
+    /// Makes `view` the one the filter applies to, and filters it.
+    pub(crate) fn set_view(&self, view: Arc<ArrangedView>) {
+        *self.shared.view.lock().unwrap_or_else(PoisonError::into_inner) = Some(view);
+        self.refilter();
+    }
+
+    /// Sets the answer to an empty query.
+    pub(crate) fn set_recent(&self, hits: Vec<SearchHit>) {
+        *self.shared.recent.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(hits);
+    }
+}
+
+/// The search thread, with its handle.
 pub(crate) struct SearchClient {
-    channel: QueryChannel,
-    queries: Option<Sender<(String, Cancel)>>,
+    handle: SearchHandle,
     thread: Option<JoinHandle<()>>,
 }
 
 impl SearchClient {
     pub(crate) fn start(shared: Arc<SearchShared>, publish: Publish) -> std::io::Result<SearchClient> {
-        let (queries, receiver) = mpsc::channel();
-        let thread = thread::Builder::new()
-            .name("honeyamp-search".into())
-            .spawn(move || answer(&shared, &receiver, &publish))?;
-        Ok(SearchClient { channel: QueryChannel::new(), queries: Some(queries), thread: Some(thread) })
+        let (jobs, receiver) = mpsc::channel();
+        let thread = thread::Builder::new().name("honeyamp-search".into()).spawn({
+            let shared = shared.clone();
+            move || answer(&shared, &receiver, &publish)
+        })?;
+        let handle = SearchHandle {
+            jobs,
+            shared,
+            searches: Arc::default(),
+            filters: Arc::default(),
+            filter_text: Arc::default(),
+        };
+        Ok(SearchClient { handle, thread: Some(thread) })
     }
 
-    pub(crate) fn query(&self, text: &str) {
-        let cancel = self.channel.next_query();
-        if let Some(queries) = &self.queries {
-            // The thread ends only when the client is dropped.
-            let _ = queries.send((text.to_string(), cancel));
-        }
+    pub(crate) fn handle(&self) -> &SearchHandle {
+        &self.handle
     }
 }
 
 impl Drop for SearchClient {
     fn drop(&mut self) {
-        self.channel.next_query();
-        self.queries = None;
+        self.handle.searches.next_query();
+        self.handle.filters.next_query();
+        self.handle.send(Job::Shutdown);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-fn answer(shared: &SearchShared, queries: &Receiver<(String, Cancel)>, publish: &Publish) {
-    while let Ok(mut next) = queries.recv() {
-        while let Ok(newer) = queries.try_recv() {
-            next = newer;
+fn answer(shared: &SearchShared, jobs: &Receiver<Job>, publish: &Publish) {
+    while let Ok(first) = jobs.recv() {
+        // Only the newest query of each field is worth answering.
+        let (mut search, mut filter) = (None, None);
+        for job in std::iter::once(first).chain(jobs.try_iter()) {
+            match job {
+                Job::Search(text, cancel) => search = Some((text, cancel)),
+                Job::Filter(text, cancel) => filter = Some((text, cancel)),
+                Job::Shutdown => return,
+            }
         }
-        let (text, cancel) = next;
-        if let Some(response) = respond(shared, &text, &cancel) {
+        if let Some((text, cancel)) = search
+            && let Some(response) = respond(shared, &text, &cancel)
+        {
             publish(Update::Search(Arc::new(response)));
         }
+        if let Some((text, cancel)) = filter {
+            run_filter(shared, &text, &cancel, &mut |filter| publish(Update::Filter(Arc::new(filter))));
+        }
     }
+}
+
+/// Filters the shared view: hands over the matches by name, then, when there are lyrics
+/// to search, the complete filter. Stops quietly when cancelled.
+fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut dyn FnMut(ViewFilter)) {
+    let Some(view) = shared.view() else { return };
+    let query = Query::parse(text);
+    if query.is_empty() {
+        deliver(ViewFilter {
+            text: text.to_string(),
+            view_generation: view.generation,
+            complete: true,
+            ..ViewFilter::default()
+        });
+        return;
+    }
+    let Ok(names) = shared.engine.match_names(&query, cancel) else { return };
+    // Before the first index there is nothing to match against but the view's names.
+    let index = shared.catalog(names.generation).unwrap_or_else(|| view.catalog.clone());
+    let mut matched = Matched::new(&view, text, &query, &index, &names);
+    let lyrics_to_search = query.has_text() && !shared.engine.lyrics().is_empty();
+    deliver(matched.filter(!lyrics_to_search));
+    if !lyrics_to_search {
+        return;
+    }
+    let Ok(lyrics) = shared.engine.match_lyric_tracks(&query, cancel) else { return };
+    // A new index between the two steps: its ids would not be the ones of `index`.
+    if lyrics.generation == names.generation {
+        matched.add_lyrics(&index, &lyrics);
+    }
+    deliver(matched.filter(true));
 }
 
 /// Runs one query; `None` when it was cancelled.
 fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchResponse> {
     let query = Query::parse(text);
     let mut response = SearchResponse { query: text.to_string(), ..SearchResponse::default() };
+    if text.trim().is_empty() {
+        let recent = shared.recent();
+        if !recent.is_empty() {
+            let hits = recent.as_ref().clone();
+            response.sections.push(SearchSection { kind: SectionKind::Recent, total: hits.len(), hits });
+        }
+        return Some(response);
+    }
     if query.is_empty() {
         return Some(response);
     }
@@ -333,16 +471,7 @@ fn name_hit(hit: &NameHit, library: &Library) -> Option<SearchHit> {
     match hit.kind {
         Kind::Album => {
             let album = library.album(AlbumId(id))?;
-            Some(SearchHit {
-                target: Target::Album(album.key),
-                title: album.title.clone(),
-                title_ranges,
-                subtitle: album.artist.clone(),
-                album: Some(album.key),
-                year: album.year,
-                cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
-                correction,
-            })
+            Some(SearchHit { title_ranges, correction, ..album_hit(album) })
         }
         Kind::Artist => {
             let artist = library.artist(ArtistId(id))?;
@@ -360,17 +489,36 @@ fn name_hit(hit: &NameHit, library: &Library) -> Option<SearchHit> {
         Kind::Track => {
             let track = library.track(TrackId(id))?;
             let album = library.album(track.album)?;
-            Some(SearchHit {
-                target: Target::Track(track.key),
-                title: track.title.clone(),
-                title_ranges,
-                subtitle: join(&track.artist, &album.title),
-                album: Some(album.key),
-                year: album.year,
-                cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
-                correction,
-            })
+            Some(SearchHit { title_ranges, correction, ..track_hit(track, album) })
         }
+    }
+}
+
+/// An album as a result, without highlights.
+pub(crate) fn album_hit(album: &Album) -> SearchHit {
+    SearchHit {
+        target: Target::Album(album.key),
+        title: album.title.clone(),
+        title_ranges: Vec::new(),
+        subtitle: album.artist.clone(),
+        album: Some(album.key),
+        year: album.year,
+        cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
+        correction: None,
+    }
+}
+
+/// A track of `album` as a result, without highlights.
+pub(crate) fn track_hit(track: &Track, album: &Album) -> SearchHit {
+    SearchHit {
+        target: Target::Track(track.key),
+        title: track.title.clone(),
+        title_ranges: Vec::new(),
+        subtitle: join(&track.artist, &album.title),
+        album: Some(album.key),
+        year: album.year,
+        cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
+        correction: None,
     }
 }
 
@@ -396,6 +544,46 @@ fn join(a: &str, b: &str) -> String {
         (false, true) => a.to_string(),
         _ => b.to_string(),
     }
+}
+
+/// Indexes `catalog` with made-up lyrics (lines per track), as the library thread would
+/// with real ones.
+#[cfg(test)]
+pub(super) fn index_with_lyrics(
+    shared: &SearchShared,
+    catalog: Arc<Catalog>,
+    lyrics: &[(TrackId, Vec<(u32, String)>)],
+) {
+    let job =
+        IndexJob { catalog: catalog.clone(), lyrics: None, track_plays: HashMap::new(), album_plays: HashMap::new() };
+    index(shared, job).expect("indexed");
+    if lyrics.is_empty() {
+        return;
+    }
+    let sources: Vec<honeyamp_search::TrackLyrics<'_, String>> = lyrics
+        .iter()
+        .map(|(track, lines)| honeyamp_search::TrackLyrics { track: u64::from(track.0), lines, popularity: 0.0 })
+        .collect();
+    let built = shared.engine.build_lyrics(&sources).expect("lyrics fit");
+    let mut catalogs = shared.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
+    catalogs.push((shared.engine.generation() + 1, catalog));
+    shared.engine.set_snapshot(shared.engine.names(), built);
+}
+
+#[cfg(test)]
+impl SearchShared {
+    pub(super) fn engine_for_test(&self) -> &SearchEngine {
+        &self.engine
+    }
+}
+
+/// Filters `view` at once, returning every step delivered.
+#[cfg(test)]
+pub(super) fn filter_now(shared: &SearchShared, view: Arc<ArrangedView>, text: &str) -> Vec<ViewFilter> {
+    *shared.view.lock().unwrap_or_else(PoisonError::into_inner) = Some(view);
+    let mut steps = Vec::new();
+    run_filter(shared, text, &Cancel::new(), &mut |filter| steps.push(filter));
+    steps
 }
 
 #[cfg(test)]

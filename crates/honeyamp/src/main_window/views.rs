@@ -1,19 +1,20 @@
 //! The views in the regions of the main window that are not components of the UI
-//! crate on their own: the title strip, the centre with the grid and the command
-//! line, and the left panel.
+//! crate on their own: the title strip, the centre with the grid, the letter index and
+//! the command line, and the left panel.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyView, Context, Entity, FontWeight, RenderImage, Rgba, SharedString, StyleRefinement, Task, Window, div,
-    prelude::*, px,
+    AnyView, Context, Entity, EventEmitter, FontWeight, RenderImage, Rgba, SharedString, StyleRefinement, Task, Window,
+    div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::AlbumGrid;
-use honeyamp_ui::command_line::{CommandLine, SearchField};
+use honeyamp_ui::command_line::{CommandLine, SearchField, Suggestion, Suggestions};
 use honeyamp_ui::controls::Tabs;
 use honeyamp_ui::images::ImageStore;
+use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Tween};
 use honeyamp_ui::now_playing::NowPlaying;
@@ -32,19 +33,24 @@ const ERROR_TEXT: Rgba = Rgba { r: 1.0, g: 0.56, b: 0.52, a: 1.0 };
 
 // ---- title strip ------------------------------------------------------------------
 
-/// The view tabs on the left, the search field on the right.
+/// The view tabs on the left, the filter field on the right.
 pub(crate) struct TitleView {
-    search: Entity<TextInput>,
+    filter: Entity<TextInput>,
     views: Vec<SharedString>,
     current: usize,
+    /// Whether the menu of the tabs that do not fit is open.
+    more_open: bool,
+    /// How many tiles the filter matches, and the spelling it corrected the text to.
+    count: Option<usize>,
+    correction: Option<SharedString>,
 }
 
 impl TitleView {
-    pub(crate) fn new(search: Entity<TextInput>, views: Vec<SharedString>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(filter: Entity<TextInput>, views: Vec<SharedString>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
-        cx.observe(&search, |_, _, cx| cx.notify()).detach();
-        Self { search, views, current: 0 }
+        cx.observe(&filter, |_, _, cx| cx.notify()).detach();
+        Self { filter, views, current: 0, more_open: false, count: None, correction: None }
     }
 
     /// Replaces the names of the views; the current one keeps its place if it can.
@@ -60,34 +66,74 @@ impl TitleView {
             cx.notify();
         }
     }
+
+    /// Shows how many tiles the filter matches (`None` without a filter) and the
+    /// spelling it corrected the text to.
+    pub(crate) fn set_filter_info(&mut self, count: Option<usize>, correction: Option<String>, cx: &mut Context<Self>) {
+        let correction = correction.map(SharedString::from);
+        if self.count != count || self.correction != correction {
+            self.count = count;
+            self.correction = correction;
+            cx.notify();
+        }
+    }
 }
 
 impl Render for TitleView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search.clone();
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let filter = self.filter.clone();
         let views = self.views.clone();
         let current = self.current;
+        let more_open = self.more_open;
+        let count = self.count.map(|count| SharedString::from(count.to_string()));
+        let correction = self.correction.clone();
+        let entity = cx.entity();
         sized(move |bounds, _, _| {
             let width = f32::from(bounds.size.width);
+            // The filter field gives way when the window narrows, and the tabs fit the rest.
+            let field = if width >= 640.0 {
+                Some(200.0)
+            } else if width >= 520.0 {
+                Some(140.0)
+            } else {
+                None
+            };
+            let tabs_room = width - field.map_or(0.0, |field| field + 18.0 + 8.0);
             let names = views.clone();
-            let tabs = Tabs::new(views, current).on_select(move |index, _, cx| {
-                if let Some(name) = names.get(index) {
-                    dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
-                }
-            });
+            let picked = entity.clone();
+            let toggled = entity.clone();
+            let tabs = Tabs::new(views, current)
+                .on_select(move |index, _, cx| {
+                    picked.update(cx, |this, cx| {
+                        this.more_open = false;
+                        cx.notify();
+                    });
+                    if let Some(name) = names.get(index) {
+                        dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
+                    }
+                })
+                .fit(tabs_room, more_open, move |_, cx| {
+                    toggled.update(cx, |this, cx| {
+                        this.more_open = !this.more_open;
+                        cx.notify();
+                    })
+                });
             let mut row = div()
                 .w(bounds.size.width)
                 .h(bounds.size.height)
                 .flex()
                 .items_center()
                 .gap(px(18.0))
-                .overflow_hidden()
                 .child(tabs)
                 .child(drag_area().flex_1().min_w(px(8.0)));
-            // The search field gives way when the window narrows.
-            if width >= 560.0 {
-                row =
-                    row.child(SearchField::new(search).key_hint("/").width(if width >= 640.0 { 200.0 } else { 140.0 }));
+            if let Some(field) = field {
+                row = row.child(
+                    SearchField::new(filter.clone())
+                        .key_hint("/")
+                        .width(field)
+                        .count(count.clone())
+                        .correction(correction.clone().filter(|_| width >= 900.0)),
+                );
             }
             row.child(div().w(px(0.0))).into_any_element()
         })
@@ -105,13 +151,25 @@ pub(crate) enum Hint {
     Error(SharedString),
 }
 
-/// The album grid, a message while there is no library, the command line floating
-/// at the bottom, and notices above it.
+/// What the user did in the centre, besides the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CenterEvent {
+    /// An entry of the letter index was clicked: the place of its first tile.
+    LetterPicked(usize),
+    /// A suggestion of the command line was clicked.
+    SuggestionPicked(usize),
+}
+
+/// The album grid with the letter index beside it, a message while there is no
+/// library, the command line floating at the bottom with its suggestions, and notices
+/// above it.
 pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
     command: Entity<TextInput>,
     command_shown: Tween,
     hint: Option<Hint>,
+    suggestions: Vec<Suggestion>,
+    suggestion: Option<usize>,
     notice: Option<SharedString>,
     /// Clears the notice; replaced by every new notice.
     notice_timer: Option<Task<()>>,
@@ -119,7 +177,13 @@ pub(crate) struct CenterView {
     config_path: SharedString,
     /// How many library folders the config lists.
     folders: usize,
+    /// The letter index: each entry with the place of its first tile.
+    letters: Vec<(SharedString, usize)>,
+    /// The place of the first tile on screen.
+    first_visible: usize,
 }
+
+impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
     pub(crate) fn new(
@@ -134,10 +198,14 @@ impl CenterView {
             command,
             command_shown: Tween::fixed(0.0),
             hint: None,
+            suggestions: Vec::new(),
+            suggestion: None,
             notice: None,
             notice_timer: None,
             config_path,
             folders: 0,
+            letters: Vec::new(),
+            first_visible: 0,
         }
     }
 
@@ -148,6 +216,23 @@ impl CenterView {
             self.folders = folders;
             cx.notify();
         }
+    }
+
+    /// Sets the entries of the letter index, each with the place of its first tile.
+    pub(crate) fn set_letters(&mut self, letters: Vec<(SharedString, usize)>, cx: &mut Context<Self>) {
+        if self.letters != letters {
+            self.letters = letters;
+            cx.notify();
+        }
+    }
+
+    /// Follows the first tile on screen, which marks the current letter.
+    pub(crate) fn set_first_visible(&mut self, first: usize, cx: &mut Context<Self>) {
+        let letter = |first| self.letters.iter().rposition(|(_, start)| *start <= first);
+        if letter(first) != letter(self.first_visible) {
+            cx.notify();
+        }
+        self.first_visible = first;
     }
 
     /// Shows or hides the command line; it pops up and fades away.
@@ -165,6 +250,15 @@ impl CenterView {
     pub(crate) fn set_hint(&mut self, hint: Option<Hint>, cx: &mut Context<Self>) {
         if self.hint != hint {
             self.hint = hint;
+            cx.notify();
+        }
+    }
+
+    /// Shows the suggestions of the command line, one of them selected.
+    pub(crate) fn set_suggestions(&mut self, items: Vec<Suggestion>, selected: Option<usize>, cx: &mut Context<Self>) {
+        if self.suggestions != items || self.suggestion != selected {
+            self.suggestions = items;
+            self.suggestion = selected;
             cx.notify();
         }
     }
@@ -229,12 +323,42 @@ impl Render for CenterView {
             Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
         });
         let notice = self.notice.clone().map(|text| Self::chip(text, palette.text_2, &palette));
+        let entity = cx.entity();
+        let suggestions = (command_shown > 0.0 && !self.suggestions.is_empty()).then(|| {
+            Suggestions::new(self.suggestions.clone(), self.suggestion)
+                .shown(command_shown)
+                .on_pick(move |index, _, cx| entity.update(cx, |_, cx| cx.emit(CenterEvent::SuggestionPicked(index))))
+        });
+
+        let letter = self.letters.iter().rposition(|(_, start)| *start <= self.first_visible);
+        let starts: Vec<usize> = self.letters.iter().map(|(_, start)| *start).collect();
+        let entity = cx.entity();
+        let index = (self.letters.len() > 1 && !empty).then(|| {
+            div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).child(
+                LetterIndex::new(self.letters.iter().map(|(letter, _)| letter.clone()))
+                    .current(letter)
+                    .height(f32::from(window.viewport_size().height) - 200.0)
+                    .on_select(move |entry, _, cx| {
+                        if let Some(start) = starts.get(entry).copied() {
+                            entity.update(cx, |_, cx| cx.emit(CenterEvent::LetterPicked(start)));
+                        }
+                    }),
+            )
+        });
 
         div()
             .size_full()
             .relative()
+            .flex()
             // The grid stays in the tree when it is empty: it holds the keyboard focus.
-            .child(self.grid.clone().cached(StyleRefinement::default().size_full()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
+            )
+            .children(index)
             .when(empty, |center| {
                 center.child(
                     div()
@@ -265,11 +389,13 @@ impl Render for CenterView {
                         .left_0()
                         .right_0()
                         .bottom(px(14.0))
+                        .px(px(16.0))
                         .flex()
                         .flex_col()
                         .items_center()
                         .gap(px(8.0))
                         .children(notice)
+                        .children(suggestions)
                         .children(hint)
                         .when(command_shown > 0.0, |column| {
                             column.child(CommandLine::new(self.command.clone()).shown(command_shown))
@@ -293,6 +419,8 @@ pub(crate) struct Shown {
     pub format: SharedString,
     pub colors: CoverColors,
     pub hero: Option<Arc<RenderImage>>,
+    /// The cover itself, shown whole while there are no lyrics.
+    pub cover: Option<Arc<RenderImage>>,
 }
 
 /// The playing track with its cover, and its lyrics below.
@@ -318,8 +446,9 @@ impl NowPlayingView {
     }
 
     pub(crate) fn set_shown(&mut self, shown: Option<Shown>, cx: &mut Context<Self>) {
-        if let Some(hero) = shown.as_ref().and_then(|shown| shown.hero.as_ref()) {
-            ImageStore::track(cx, hero);
+        if let Some(shown) = &shown {
+            ImageStore::track_option(cx, shown.hero.as_ref());
+            ImageStore::track_option(cx, shown.cover.as_ref());
         }
         self.shown = shown;
         cx.notify();
@@ -334,6 +463,7 @@ impl Render for NowPlayingView {
         let has_lyrics = !self.lyrics.read(cx).is_empty();
         let panel = NowPlaying::new(shown.title, shown.artist, shown.album, shown.colors)
             .cover(shown.hero)
+            .full_cover(shown.cover)
             .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())));
         if self.format_shown { panel.format(shown.format) } else { panel }
     }

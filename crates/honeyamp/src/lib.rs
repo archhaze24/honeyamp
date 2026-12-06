@@ -10,8 +10,7 @@
 //!   command goes.
 //! - [`player`]: the seam to the player, and a stand-in until one is wired in;
 //!   [`covers`]: its sibling for the covers of the grid.
-//! - [`keyseq`]: key sequences with counts and a leader, read with the core keymap;
-//!   [`bindings`]: the app's own keys and commands under it.
+//! - [`keyseq`]: key sequences with counts and a leader, read with the core keymap.
 //! - [`main_window`] and [`popup`]: the two windows; the main window's methods are
 //!   how the player shows its state.
 //! - [`backend`]: the real player behind those seams, the core player with the
@@ -19,6 +18,9 @@
 //!   (`honeyamp --demo`).
 //! - `hotkey` and `tray`: the global hotkey and the menu bar or tray icon; `nap`:
 //!   keeping macOS from throttling the app while it plays.
+//! - `platform`: the rest of the system's interface: the media keys and Now Playing
+//!   (MPRIS on Linux), the menu bar panel, the application menu and the standard
+//!   shortcuts of macOS, frameless floating windows.
 
 #![warn(missing_docs)]
 
@@ -27,7 +29,6 @@ compile_error!("honeyamp runs on macOS and Linux only for now");
 
 pub mod app;
 pub mod backend;
-pub mod bindings;
 pub mod cli;
 pub mod covers;
 pub mod demo;
@@ -38,6 +39,7 @@ pub mod keyseq;
 mod log;
 pub mod main_window;
 mod nap;
+mod platform;
 pub mod player;
 pub mod popup;
 mod tray;

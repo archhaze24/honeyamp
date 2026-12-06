@@ -89,6 +89,8 @@ impl Motion {
     pub const SIDEBAR: Motion = Motion { seconds: 0.42, easing: Easing::InOutCubic, moves: true };
     /// A side panel itself fading in or out over its room.
     pub const SIDEBAR_FADE: Motion = Motion { seconds: 0.34, easing: Easing::InOutCubic, moves: false };
+    /// The cells of the grid gliding to their places after the column count changed.
+    pub const REFLOW: Motion = Motion { seconds: 0.32, easing: Easing::OutCubic, moves: true };
     /// A short fade of content.
     pub const FADE: Motion = Motion { seconds: 0.18, easing: Easing::OutCubic, moves: false };
     /// A cover appearing over its placeholder.

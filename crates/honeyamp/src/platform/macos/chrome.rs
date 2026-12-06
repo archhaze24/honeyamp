@@ -1,0 +1,33 @@
+//! Windows that float as bare panels.
+//!
+//! GPUI opens even a window without a title bar as a titled `NSWindow` whose title
+//! bar is hidden. AppKit still draws the frame of a titled window (rounded corners
+//! and a thin rim) and a shadow around the whole rectangle, also when the window is
+//! transparent. The search popup and the menu bar panel draw a rounded panel with a
+//! soft shadow of their own on a transparent ground, so both would show a rectangle
+//! around them. [`make_frameless`] takes the window's frame and its shadow away.
+
+use objc2_app_kit::{NSView, NSWindowStyleMask};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+/// Turns an open window into a frameless one: no title bar, no rim, no system shadow.
+/// Only what the window draws shows. Call it on the main thread right after the
+/// window opens; a window that is not an AppKit window is left as it is.
+pub(crate) fn make_frameless(window: &impl HasWindowHandle) {
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: an AppKit window handle holds the window's content `NSView`, alive while
+    // the window is; the caller is on the main thread, where AppKit objects are used.
+    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let Some(window) = view.window() else { return };
+    let mask = window.styleMask();
+    if mask.contains(NSWindowStyleMask::Titled) {
+        // A borderless window has a different top-level view, so AppKit rebuilds the
+        // frame around the content; the content view and its subviews stay.
+        window.setStyleMask(mask.difference(NSWindowStyleMask::Titled));
+        // Rebuilding the frame may hand the keyboard to the window itself: give it
+        // back to the view, which takes the keys and the typed text.
+        window.makeFirstResponder(Some(view));
+    }
+    window.setHasShadow(false);
+}

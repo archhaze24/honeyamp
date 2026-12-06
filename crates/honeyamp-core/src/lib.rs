@@ -6,7 +6,8 @@
 //!   together behind one handle that an interface drives with non-blocking calls and that
 //!   publishes its state as updates. Start here.
 //! - [`catalog`]: the library with one copy of every album, as the player uses it.
-//! - [`browse`]: the albums of a browse view, grouped and ordered.
+//! - [`browse`]: the units of a browse view (albums, or groups of them by artist, year,
+//!   decade or genre), ordered, with their letters for the letter index.
 //! - [`queue`]: the play queue of albums and tracks, with "play next", "add to queue",
 //!   random albums, shuffle by tracks or albums, "previous" that restarts the track, and
 //!   what to do when the queue ends.
@@ -67,6 +68,8 @@ pub mod paths;
 pub mod player;
 pub mod queue;
 pub mod store;
+#[cfg(test)]
+mod testlib;
 
 pub use honeyamp_audio as audio;
 pub use honeyamp_library as library;

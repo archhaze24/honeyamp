@@ -238,6 +238,7 @@ impl App {
             Update::Lyrics(lyrics) => self.lyrics = lyrics,
             Update::Waveform(_) => {}
             Update::Search(response) => self.results(&response),
+            Update::Filter(_) => {}
             Update::Event(event) => self.event(event),
         }
     }
@@ -293,6 +294,7 @@ impl App {
                 SectionKind::Artists => "Artists",
                 SectionKind::Tracks => "Tracks",
                 SectionKind::Lyrics => "Lyrics",
+                SectionKind::Recent => "Recent",
             };
             println!("  {name} ({} of {})", section.hits.len().min(5), section.total);
             for hit in section.hits.iter().take(5) {

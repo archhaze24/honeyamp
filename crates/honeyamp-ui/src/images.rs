@@ -20,7 +20,7 @@ use std::{
 use gpui::{App, Global, ImageId, RenderImage, Window, WindowId};
 use image::{Frame, RgbaImage, imageops};
 
-use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance};
+use crate::tint::{BACKDROP_MAX_LUMINANCE, CoverColors, Rgb, luminance, warmth_for_chroma};
 
 /// Side of the square backdrop image, in pixels.
 const BACKDROP_SIZE: usize = 96;
@@ -200,6 +200,17 @@ fn backdrop_pixels(width: u32, height: u32, rgba: &[u8], ground: Rgb) -> Option<
     // Three box blurs are a close stand-in for a Gaussian.
     for _ in 0..3 {
         box_blur(&mut pixels, BACKDROP_SIZE, radius);
+    }
+    // A grey cover gets the warmth of honey rather than a dead grey glow.
+    let chroma =
+        pixels.iter().map(|[r, g, b]| r.max(*g).max(*b) - r.min(*g).min(*b)).sum::<f32>() / pixels.len().max(1) as f32;
+    let warmth = warmth_for_chroma(chroma);
+    if warmth > 0.0 {
+        for pixel in &mut pixels {
+            pixel[0] = (pixel[0] * (1.0 + 0.24 * warmth)).min(1.0);
+            pixel[1] = (pixel[1] * (1.0 + 0.05 * warmth)).min(1.0);
+            pixel[2] *= 1.0 - 0.26 * warmth;
+        }
     }
 
     let ground = [f32::from(ground.r) / 255.0, f32::from(ground.g) / 255.0, f32::from(ground.b) / 255.0];

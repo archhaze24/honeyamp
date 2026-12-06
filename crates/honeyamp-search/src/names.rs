@@ -152,6 +152,33 @@ impl NameResults {
     }
 }
 
+/// Every item that matches a query, without ranking or highlights: what a filter over a
+/// whole list needs. See [`SearchEngine::match_names`](crate::SearchEngine::match_names).
+///
+/// The items are the ones a [`NameResults`] would count, all of them: the same readings,
+/// corrections, filters and cut-off below the best match apply.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NameMatches {
+    /// The generation of the snapshot searched.
+    pub generation: u64,
+    /// The identifiers of the matching albums, ascending, each once.
+    pub albums: Vec<u64>,
+    /// The identifiers of the matching artists, ascending, each once.
+    pub artists: Vec<u64>,
+    /// The identifiers of the matching tracks, ascending, each once.
+    pub tracks: Vec<u64>,
+    /// When the best match needed a corrected spelling: the free text of the query as
+    /// corrected for it, as in [`NameHit::correction`].
+    pub correction: Option<String>,
+}
+
+impl NameMatches {
+    /// Whether nothing matched.
+    pub fn is_empty(&self) -> bool {
+        self.albums.is_empty() && self.artists.is_empty() && self.tracks.is_empty()
+    }
+}
+
 /// Items folded per parallel unit when building.
 const BUILD_CHUNK: usize = 1024;
 /// Items scanned per parallel unit when searching.
@@ -757,23 +784,32 @@ impl SectionAcc {
         self.keep_best(limit);
     }
 
-    /// The total above the cut-off and the best hits, best first. The cut-off is relative
-    /// to the score of the best-ranked hit; `loose` says whether scattered matches count.
-    fn finish(mut self, limit: usize, cut_off: bool, loose: bool) -> (usize, Vec<Hit>) {
-        if !loose {
-            self.hits.retain(|hit| hit.flags & STRUCTURAL != 0);
-        }
-        self.hits.sort_unstable_by(better_first);
+    /// The first score bucket above the cut-off, which is relative to the score of the
+    /// best-ranked hit; `loose` says whether scattered matches count.
+    fn first_bucket(&self, cut_off: bool, loose: bool) -> usize {
         let top = if loose { self.top.max(self.top_loose) } else { self.top };
         let best = rank_score(top);
         let first_bucket = if cut_off { (best * CUT_OFF.0 / CUT_OFF.1 / BUCKET) as usize } else { 0 };
-        let first_bucket = first_bucket.min(BUCKETS - 1);
+        first_bucket.min(BUCKETS - 1)
+    }
+
+    /// The hits above the cut-off, in no particular order.
+    fn kept(mut self, cut_off: bool, loose: bool) -> Vec<Hit> {
+        let first_bucket = self.first_bucket(cut_off, loose);
+        self.hits.retain(|hit| (loose || hit.flags & STRUCTURAL != 0) && hit.bucket() >= first_bucket);
+        self.hits
+    }
+
+    /// The total above the cut-off and the best hits, best first.
+    fn finish(self, limit: usize, cut_off: bool, loose: bool) -> (usize, Vec<Hit>) {
+        let first_bucket = self.first_bucket(cut_off, loose);
         let count =
             |histogram: &[u32; BUCKETS]| histogram[first_bucket..].iter().map(|count| *count as usize).sum::<usize>();
         let total = count(&self.histogram) + if loose { count(&self.loose) } else { 0 };
-        self.hits.retain(|hit| hit.bucket() >= first_bucket);
-        self.hits.truncate(limit);
-        (total, self.hits)
+        let mut hits = self.kept(cut_off, loose);
+        hits.sort_unstable_by(better_first);
+        hits.truncate(limit);
+        (total, hits)
     }
 }
 
@@ -1120,11 +1156,72 @@ impl NameIndex {
         options: &SearchOptions,
         cancel: &Cancel,
     ) -> Result<NameResults, Cancelled> {
+        let found = self.run(query, options.limit, options.typo_tolerance, cancel, |acc, pass, cut_off, loose| {
+            let mut work = ExplainWork::default();
+            let mut sections = acc.into_iter().zip(Kind::ALL).map(|(section, kind)| {
+                let (total, hits) = section.finish(options.limit, cut_off, loose);
+                let hits = hits.iter().map(|hit| self.explain(kind, hit, pass, &mut work)).collect();
+                SectionResults { total, hits }
+            });
+            NameResults {
+                generation: 0,
+                albums: sections.next().unwrap_or_default(),
+                artists: sections.next().unwrap_or_default(),
+                tracks: sections.next().unwrap_or_default(),
+            }
+        })?;
+        Ok(found.unwrap_or_default())
+    }
+
+    /// Every item that matches, without ranking them or finding what matched; only the
+    /// correction of the best corrected match is worked out. Runs on the current thread
+    /// pool.
+    pub(crate) fn matching(&self, query: &Query, cancel: &Cancel) -> Result<NameMatches, Cancelled> {
+        let found = self.run(query, usize::MAX, true, cancel, |acc, pass, cut_off, loose| {
+            let mut matches = NameMatches::default();
+            let mut corrected: Option<(Kind, Hit)> = None;
+            for (section, kind) in acc.into_iter().zip(Kind::ALL) {
+                let hits = section.kept(cut_off, loose);
+                for hit in hits.iter().filter(|hit| hit.flags & WAS_CORRECTED != 0) {
+                    if corrected.is_none_or(|(_, best)| better_first(hit, &best).is_lt()) {
+                        corrected = Some((kind, *hit));
+                    }
+                }
+                let ids = &self.sections[kind.index()].ids;
+                let mut found: Vec<u64> = hits.iter().map(|hit| ids[hit.item as usize]).collect();
+                found.sort_unstable();
+                found.dedup();
+                match kind {
+                    Kind::Album => matches.albums = found,
+                    Kind::Artist => matches.artists = found,
+                    Kind::Track => matches.tracks = found,
+                }
+            }
+            if let Some((kind, hit)) = corrected {
+                matches.correction = self.explain(kind, &hit, pass, &mut ExplainWork::default()).correction;
+            }
+            matches
+        })?;
+        Ok(found.unwrap_or_default())
+    }
+
+    /// Scans for a query, with a second scan of corrected spellings when nothing matched
+    /// cleanly, and hands the candidates to `finish` with the reading that found them,
+    /// whether the cut-off applies and whether scattered matches count. `None` for an
+    /// empty query or index.
+    fn run<R>(
+        &self,
+        query: &Query,
+        limit: usize,
+        typo_tolerance: bool,
+        cancel: &Cancel,
+        finish: impl FnOnce(Acc, &Pass<'_>, bool, bool) -> R,
+    ) -> Result<Option<R>, Cancelled> {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
         if query.is_empty() || self.is_empty() {
-            return Ok(NameResults::default());
+            return Ok(None);
         }
         let genre_ok = self.genre_ok(&query.prepared);
         let mut pass = Pass {
@@ -1132,7 +1229,7 @@ impl NameIndex {
             key: &query.key,
             filters: &query.prepared,
             genre_ok: &genre_ok,
-            limit: options.limit,
+            limit,
             correcting: false,
         };
         let mut acc = self.scan(&pass, cancel).ok_or(Cancelled)?;
@@ -1146,7 +1243,7 @@ impl NameIndex {
         let readings;
         let structural = |acc: &Acc| acc.iter().map(|section| section.structural).sum::<u32>();
         let solid = |acc: &Acc| acc.iter().map(|section| section.solid).sum::<u32>();
-        if solid(&acc) == 0 && options.typo_tolerance && query.has_text() {
+        if solid(&acc) == 0 && typo_tolerance && query.has_text() {
             readings = self.corrected(query);
             if let Some((main, key)) = &readings {
                 let second = Pass { main, key, correcting: true, ..pass };
@@ -1161,19 +1258,8 @@ impl NameIndex {
         let cut_off = pass.has_text();
         // Scattered letters are a last resort: one proper match anywhere rules them out.
         let loose = acc.iter().all(|section| section.structural == 0);
-        let mut work = ExplainWork::default();
-        let mut sections = acc.into_iter().zip(Kind::ALL).map(|(section, kind)| {
-            let (total, hits) = section.finish(options.limit, cut_off, loose);
-            let hits = hits.iter().map(|hit| self.explain(kind, hit, &pass, &mut work)).collect();
-            SectionResults { total, hits }
-        });
-        let results = NameResults {
-            generation: 0,
-            albums: sections.next().unwrap_or_default(),
-            artists: sections.next().unwrap_or_default(),
-            tracks: sections.next().unwrap_or_default(),
-        };
-        if cancel.is_cancelled() { Err(Cancelled) } else { Ok(results) }
+        let results = finish(acc, &pass, cut_off, loose);
+        if cancel.is_cancelled() { Err(Cancelled) } else { Ok(Some(results)) }
     }
 
     /// The identifiers of the tracks that satisfy the query's filters, sorted, for

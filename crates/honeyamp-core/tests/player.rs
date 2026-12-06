@@ -7,9 +7,10 @@ use std::fs;
 use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
-use honeyamp_core::command::{Change, Command};
+use honeyamp_core::browse::{GroupKey, UnitKey};
+use honeyamp_core::command::{Change, Command, Zoom};
 use honeyamp_core::gain::GainMode;
-use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target};
+use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::UserStore;
 
@@ -254,6 +255,74 @@ fn search_results_play_albums_tracks_and_lyric_lines() {
     assert_eq!(h.lyrics.as_ref().expect("lyrics").lines[1].time, Duration::from_millis(LYRIC_MS + 250));
     h.wait("a waveform", |h| h.waveforms > 0);
 
+    // An empty query: the recent listening, the playing track first.
     h.player.search("");
-    h.wait("no results", |h| h.search.as_ref().is_some_and(|r| r.query.is_empty() && r.sections.is_empty()));
+    h.wait("recent listening", |h| h.search.as_ref().is_some_and(|r| r.query.is_empty()));
+    let response = h.search.clone().expect("results");
+    assert_eq!(response.sections.len(), 1);
+    assert_eq!(response.sections[0].kind, SectionKind::Recent);
+    assert_eq!(response.sections[0].hits[0].title, "Bravo 1");
+}
+
+#[test]
+fn the_view_is_filtered_as_typed_and_follows_the_view() {
+    require_encoders!();
+    let fixture = Fixture::new(300);
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait_ready();
+    h.wait_search("an index with lyrics", "violet wat", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
+
+    h.player.filter("violet");
+    h.wait("the filter", |h| h.filter.as_ref().is_some_and(|f| f.text == "violet" && f.complete));
+    let filter = h.filter.clone().expect("a filter");
+    assert_eq!(filter.view_generation, h.view.as_ref().expect("a view").generation);
+    assert_eq!(filter.units.len(), 1);
+    let album = &filter.units[0].albums[0];
+    assert_eq!(album.key, h.album("Blue Harbor"));
+    assert!(album.by_lyrics() && !album.name);
+
+    // Another view, chosen by its number: the filter follows.
+    h.player.command(Command::View("2".into())).expect("a player command");
+    h.wait("the artists, filtered", |h| {
+        let generation = h.view.as_ref().map(|view| view.generation);
+        h.state.view == "Artists"
+            && h.filter.as_ref().is_some_and(|f| f.complete && Some(f.view_generation) == generation)
+    });
+    let filter = h.filter.clone().expect("a filter");
+    assert_eq!(filter.units.len(), 1);
+    assert!(matches!(filter.units[0].key, UnitKey::Group(GroupKey::Artist(_))));
+
+    h.player.filter("");
+    h.wait("no filter", |h| h.filter.as_ref().is_some_and(|f| !f.active && f.units.is_empty()));
+
+    // What was played lately answers an empty search.
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    h.wait("the album to play out", |h| h.plays_counted() == 2 && h.state.playback == Playback::Stopped);
+    h.player.search("");
+    h.wait("recent listening", |h| h.search.as_ref().is_some_and(|r| r.query.is_empty() && !r.sections.is_empty()));
+    let recent = &h.search.as_ref().expect("results").sections[0];
+    assert_eq!(recent.kind, SectionKind::Recent);
+    assert_eq!(recent.hits[0].target, Target::Album(h.album("Copper Lake")));
+}
+
+#[test]
+fn interface_settings_survive_a_restart() {
+    require_encoders!();
+    let fixture = Fixture::new(300);
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait_ready();
+    assert_eq!(h.state.ui, UiSettings::default());
+    for command in
+        [Command::ToggleFormatInfo, Command::ToggleSpectrum, Command::Zoom(Zoom::In), Command::Zoom(Zoom::In)]
+    {
+        h.player.command(command).expect("a player command");
+    }
+    let expected = UiSettings { format_info: true, spectrum: false, zoom: 120, ..UiSettings::default() };
+    h.wait("the settings", |h| h.state.ui == expected);
+    h.player.shutdown();
+
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait("the settings again", |h| h.state.ui == expected);
+    h.player.command(Command::Zoom(Zoom::Reset)).expect("a player command");
+    h.wait("the zoom reset", |h| h.state.ui.zoom == 100);
 }

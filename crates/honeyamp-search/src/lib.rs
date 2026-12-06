@@ -22,6 +22,10 @@
 //! order with a total per section, carry the generation of the snapshot they came from,
 //! and say which parts of the original strings matched.
 //!
+//! A filter over a whole list needs every match rather than the best ones:
+//! [`SearchEngine::match_names`] and [`SearchEngine::match_lyric_tracks`] return the
+//! identifiers of all matching items and tracks, by the same rules, without ranking them.
+//!
 //! # What matches
 //!
 //! Both sides are [folded](fold): case, diacritics and punctuation do not matter. Names
@@ -50,6 +54,6 @@ mod vocab;
 pub use engine::{Cancel, QueryChannel, SearchEngine, SearchOptions, SearchResults};
 pub use error::{Cancelled, Error};
 pub use fold::fold;
-pub use lyrics::{LyricHit, LyricIndex, LyricResults, LyricSource, TrackLyrics};
-pub use names::{Item, Kind, NameHit, NameIndex, NameResults, SectionResults};
+pub use lyrics::{LyricHit, LyricIndex, LyricMatches, LyricResults, LyricSource, TrackLyrics};
+pub use names::{Item, Kind, NameHit, NameIndex, NameMatches, NameResults, SectionResults};
 pub use query::{Filter, FilterField, Interpretation, MAX_QUERY_CHARS, Query};
