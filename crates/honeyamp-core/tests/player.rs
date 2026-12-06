@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
 use honeyamp_core::browse::{GroupKey, UnitKey};
-use honeyamp_core::command::{Change, Command, Zoom};
+use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
 use honeyamp_core::gain::GainMode;
 use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
-use honeyamp_core::store::UserStore;
+use honeyamp_core::store::{BrowseState, UserStore, WindowFrame};
 
 #[test]
 fn plays_an_album_and_counts_every_track() {
@@ -240,7 +240,18 @@ fn search_results_play_albums_tracks_and_lyric_lines() {
     let response = h.search.clone().expect("results");
     let lines = response.sections.iter().find(|s| s.kind == SectionKind::Lyrics).expect("lyrics");
     assert_eq!(lines.hits[0].title, LYRIC);
+    // Enter: the track from its start.
+    let before = h.state.now_playing.as_ref().map(|now| now.entry);
     h.player.send(Request::Play(lines.hits[0].target.clone()));
+    h.wait("Bravo 1 from the start", |h| {
+        h.state.now_playing.as_ref().is_some_and(|now| now.title == "Bravo 1" && Some(now.entry) != before)
+    });
+    assert!(h.state.position < Duration::from_millis(LYRIC_MS), "{:?}", h.state.position);
+    // Command+Enter: from the line.
+    let before = h.state.now_playing.as_ref().map(|now| now.entry);
+    h.player.send(Request::PlayFromLine(lines.hits[0].target.clone()));
+    h.wait("Bravo 1 again", |h| h.state.now_playing.as_ref().is_some_and(|now| Some(now.entry) != before));
+    assert!(h.state.position >= Duration::from_millis(LYRIC_MS), "{:?}", h.state.position);
     h.wait("Bravo 1 from the line", |h| {
         let entry = h.state.now_playing.as_ref().filter(|now| now.title == "Bravo 1").map(|now| now.entry);
         entry.is_some() && h.position.is_some_and(|(e, p)| Some(e) == entry && p >= Duration::from_millis(LYRIC_MS))
@@ -306,23 +317,91 @@ fn the_view_is_filtered_as_typed_and_follows_the_view() {
 }
 
 #[test]
+fn next_and_previous_album_skip_by_albums() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    h.player.send(Request::Enqueue(Target::Album(h.album("Copper Lake")), Placement::End));
+    h.wait("three albums queued", |h| h.queue_titles().last().is_some_and(|title| title.starts_with("Charlie")));
+    h.player.command(Command::NextAlbum).expect("a player command");
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1"));
+    h.player.command(Command::Next).expect("a player command");
+    h.wait("Bravo 2", |h| h.now() == Some("Bravo 2"));
+    // A later track of the album: back to its first track.
+    h.player.command(Command::PreviousAlbum).expect("a player command");
+    h.wait("Bravo 1 again", |h| h.now() == Some("Bravo 1"));
+    // At its first track, just started: the album before.
+    h.player.command(Command::PreviousAlbum).expect("a player command");
+    h.wait("Alpha 1 again", |h| h.now() == Some("Alpha 1"));
+    h.player.command(Command::NextAlbum).expect("a player command");
+    h.player.command(Command::NextAlbum).expect("a player command");
+    h.wait("Charlie 1", |h| h.now() == Some("Charlie 1"));
+}
+
+#[test]
 fn interface_settings_survive_a_restart() {
     require_encoders!();
     let fixture = Fixture::new(300);
     let mut h = Harness::start(fixture.options(fixture.config()));
     h.wait_ready();
     assert_eq!(h.state.ui, UiSettings::default());
-    for command in
-        [Command::ToggleFormatInfo, Command::ToggleSpectrum, Command::Zoom(Zoom::In), Command::Zoom(Zoom::In)]
-    {
+    for command in [
+        Command::ToggleFormatInfo,
+        Command::ToggleSpectrum,
+        Command::Zoom(Zoom::In),
+        Command::Zoom(Zoom::In),
+        Command::LyricsVisual(None),
+        Command::FilterOrder(None),
+    ] {
         h.player.command(command).expect("a player command");
     }
-    let expected = UiSettings { format_info: true, spectrum: false, zoom: 120, ..UiSettings::default() };
+    let expected = UiSettings {
+        format_info: true,
+        spectrum: false,
+        zoom: 120,
+        lyrics_visual: LyricsVisual::Off,
+        filter_order: FilterOrder::View,
+        ..UiSettings::default()
+    };
     h.wait("the settings", |h| h.state.ui == expected);
+    // Where the listener was, kept for the next start, which opens in its view.
+    assert_eq!(h.state.browse, None);
+    let browse = BrowseState {
+        view: "Years".into(),
+        selected: Some(UnitKey::Group(GroupKey::Year(1997))),
+        open_album: None,
+        open_group: Some(GroupKey::Year(1997)),
+        track_cursor: None,
+        scroll: 120.5,
+        focus: "grid".into(),
+    };
+    h.player.send(Request::SaveBrowseState(browse.clone()));
+    // The frame of the window, kept for the next start.
+    let frame = WindowFrame {
+        x: 40.0,
+        y: -12.5,
+        width: 1280.0,
+        height: 820.0,
+        display: Some("Built-in Display".into()),
+        maximized: false,
+        fullscreen: true,
+    };
+    h.player.send(Request::SaveWindowFrame(frame.clone()));
     h.player.shutdown();
+    let store = UserStore::open(&fixture.user_store).expect("the store opens");
+    assert_eq!(store.window_frame().expect("readable"), Some(frame));
+    drop(store);
 
     let mut h = Harness::start(fixture.options(fixture.config()));
     h.wait("the settings again", |h| h.state.ui == expected);
+    assert_eq!(h.state.browse.as_deref(), Some(&browse));
+    assert_eq!(h.state.view, "Years", "started in the saved view");
     h.player.command(Command::Zoom(Zoom::Reset)).expect("a player command");
     h.wait("the zoom reset", |h| h.state.ui.zoom == 100);
+    h.player.command(Command::LyricsVisual(None)).expect("a player command");
+    h.wait("round to the first", |h| h.state.ui.lyrics_visual == LyricsVisual::Glow);
 }

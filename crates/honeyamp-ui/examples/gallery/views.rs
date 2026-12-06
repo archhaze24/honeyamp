@@ -8,13 +8,13 @@ use gpui::{
     prelude::*, px,
 };
 use honeyamp_ui::{
-    album_grid::AlbumGrid,
+    album_grid::{AlbumGrid, MetaPart},
     command_line::{CommandLine, SearchField},
     controls::Tabs,
     letter_index::LetterIndex,
     lyrics::LyricsView,
     motion::{Clock, Motion, Tween},
-    now_playing::NowPlaying,
+    now_playing::{NowPlaying, PanelTrack},
     search_popup::{self, SearchPopup},
     shell::{Shell, drag_area},
     sized::sized,
@@ -228,14 +228,21 @@ impl LeftView {
 impl Render for LeftView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let has_lyrics = !self.lyrics.read(cx).is_empty();
-        let panel = NowPlaying::new(self.title.clone(), self.artist.clone(), self.album.clone(), self.colors)
-            .cover(self.cover.clone())
-            // A real player opens the user's link templates here.
-            .link("artist on rateyourmusic", |_, _| {})
-            .link("lyrics on genius", |_, _| {})
-            .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())));
-        // An empty format is a hidden one.
-        if self.format.is_empty() { panel } else { panel.format(self.format.clone()) }
+        let track = PanelTrack {
+            title: self.title.clone(),
+            // A real player makes these links into its views.
+            artists: vec![MetaPart::link(self.artist.clone(), 1)],
+            album: vec![MetaPart::text(self.album.clone())],
+            colors: self.colors,
+            cover: self.cover.clone(),
+            full: None,
+            // An empty format is a hidden one.
+            format: (!self.format.is_empty()).then(|| self.format.clone()),
+        };
+        NowPlaying::new(track)
+            .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
+            .note((!has_lyrics && !self.title.is_empty()).then(|| "No lyrics".into()))
+            .on_link(|_, _, _| {})
     }
 }
 

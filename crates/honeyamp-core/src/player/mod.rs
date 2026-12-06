@@ -11,7 +11,9 @@
 //! - [`Player::command`] runs a [`Command`] of the registry that belongs to the player
 //!   (see [`is_player_command`]) and hands any other command back;
 //! - [`Player::send`] takes the requests that name albums, tracks and queue entries:
-//!   [`Request::Play`], [`Request::Enqueue`], [`Request::JumpTo`], [`Request::Remove`];
+//!   [`Request::Play`], [`Request::PlayFromLine`], [`Request::Enqueue`],
+//!   [`Request::JumpTo`], [`Request::Remove`]; and [`Request::SaveWindowFrame`] keeps the
+//!   frame of the main window for the next start;
 //! - [`Player::search`] runs a query on every keystroke and answers with
 //!   [`Update::Search`]; an empty query is answered with the recent listening;
 //! - [`Player::filter`] filters the current browse view on every keystroke and answers
@@ -69,6 +71,7 @@ mod library;
 mod listen;
 mod loudness;
 mod lyrics;
+mod picks;
 mod search;
 mod state;
 mod userdata;
@@ -90,13 +93,15 @@ use crate::command::Command;
 use crate::config::Config;
 use crate::paths;
 use crate::queue::{EntryId, Placement};
+use crate::store::{BrowseState, WindowFrame};
 
-pub use self::filter::{AlbumMatch, TrackMatch, UnitMatch, ViewFilter};
+pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
 pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings};
 pub use self::waveform::Waveform;
+pub use honeyamp_search::{Place, Relevance, Tier};
 
 /// What to play or queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,8 +111,9 @@ pub enum Target {
     /// A track. Played, it plays its album from this track; queued, it is queued alone.
     Track(TrackKey),
     /// A line of a track's lyrics, at the time written in the `.lrc` file with its own
-    /// offset applied. Played, it plays the track's album from this track and seeks to the
-    /// line (moved by the user's lyric offset for the track); queued, the track is queued
+    /// offset applied. Played ([`Request::Play`]), it plays the track's album from the
+    /// start of this track, as a track does; [`Request::PlayFromLine`] also seeks to the
+    /// line (moved by the user's lyric offset for the track). Queued, the track is queued
     /// alone.
     LyricLine {
         /// The track.
@@ -126,6 +132,27 @@ pub enum Request {
     Command(Command),
     /// Replace the queue with the target and play it.
     Play(Target),
+    /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
+    /// `play-from-line` command asks for. Any other target plays as with `Play`.
+    PlayFromLine(Target),
+    /// Remember the frame of the main window in the user data, to restore it at the next
+    /// start ([`UserStore::window_frame`](crate::store::UserStore::window_frame)). The
+    /// last frame sent before the player stops is the one kept.
+    SaveWindowFrame(WindowFrame),
+    /// Remember where the listener is in the browse views, for a window that opens again
+    /// and for the next start ([`PlayerState::browse`]; the player then starts in its
+    /// view). Send it now and then while it changes and when the window closes.
+    SaveBrowseState(BrowseState),
+    /// The listener chose `target` from the results of `query`, in the search popup
+    /// (Enter, Shift+Enter, `play-from-line`) or in the filter (activating a result):
+    /// what lifts it within its tier when a similar query is typed again. A query without
+    /// free text records nothing.
+    SearchPicked {
+        /// The query as typed.
+        query: String,
+        /// What was chosen.
+        target: Target,
+    },
     /// Queue the target after the current track or at the end.
     Enqueue(Target, Placement),
     /// Make this queue entry the current one and play it.
@@ -315,9 +342,9 @@ pub enum PlayerError {
 
 /// Whether a command of the registry is carried out by the player: playback, the queue as
 /// a whole, the lyric offset, the browse views and the interface settings it keeps
-/// ([`UiSettings`]: format info, waveform, spectrum, zoom). The others (navigation, panels,
-/// the selection, the filter, search popups, windows, help, quitting) belong to the
-/// interface.
+/// ([`UiSettings`]: format info, waveform, spectrum, zoom, the visualization of the
+/// full-screen lyrics). The others (navigation, focus, panels, the selection, the filter,
+/// search popups, windows, help, quitting) belong to the interface.
 pub fn is_player_command(command: &Command) -> bool {
     matches!(
         command,
@@ -343,6 +370,11 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::ToggleWaveform
             | Command::ToggleSpectrum
             | Command::Zoom(_)
+            | Command::LyricsVisual(_)
+            | Command::FilterOrder(_)
+            | Command::NextAlbum
+            | Command::PreviousAlbum
+            | Command::Rescan
     )
 }
 

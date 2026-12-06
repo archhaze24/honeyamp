@@ -34,6 +34,17 @@
 //! also read as if typed on the other keyboard layout (US and Russian), a Latin query finds
 //! Cyrillic names by transliteration, and the words of a query that matches nothing are
 //! corrected against the library's own vocabulary ([`NameHit::correction`] says to what).
+//! A word of digits is a number and matches only the beginning of a number (`202` finds
+//! "2020", `2020` never finds "2016/2026"). Without any prefix, a word also matches the
+//! year and genres of an album, below the matches of names, and a track whose artist is
+//! not its album's matches by that artist; [`MatchedIn`] says where a result matched.
+//!
+//! # In what order
+//!
+//! Results come by [`Relevance`]: how precisely they match ([`Tier`]: a whole field, a
+//! whole word, a prefix, inside a word, a guess), the same for every field; within a tier
+//! the name first ([`Place`]), then the listener's picks ([`Query::with_boosts`]), then
+//! popularity, then the finer score of the match.
 //! `year:`, `genre:`, `artist:` and `album:` filter the results, see [`Filter`]. Lyrics
 //! match the query's text as a substring of a line.
 
@@ -46,6 +57,7 @@ mod lyrics;
 mod matching;
 mod names;
 mod query;
+mod rank;
 mod text;
 mod translit;
 mod typo;
@@ -55,5 +67,6 @@ pub use engine::{Cancel, QueryChannel, SearchEngine, SearchOptions, SearchResult
 pub use error::{Cancelled, Error};
 pub use fold::fold;
 pub use lyrics::{LyricHit, LyricIndex, LyricMatches, LyricResults, LyricSource, TrackLyrics};
-pub use names::{Item, Kind, NameHit, NameIndex, NameMatches, NameResults, SectionResults};
+pub use names::{Item, Kind, MatchedIn, NameHit, NameIndex, NameMatches, NameResults, SectionResults};
 pub use query::{Filter, FilterField, Interpretation, MAX_QUERY_CHARS, Query};
+pub use rank::{Place, Relevance, Tier};

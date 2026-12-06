@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Area, Change, Direction, Panel, Vertical, Zoom};
+use super::{Area, Change, Command, Direction, LyricsVisual, Panel, Vertical, Zoom};
 
 /// The largest number of whole seconds accepted anywhere (a bit over 31 years), which keeps
 /// every millisecond value far from overflowing.
@@ -202,6 +202,20 @@ pub(super) const VERTICALS: Choices<Vertical> = &[("up", Vertical::Up), ("down",
 pub(super) const PANELS: Choices<Panel> = &[("left", Panel::Left), ("right", Panel::Right)];
 pub(super) const AREAS: Choices<Area> = &[("grid", Area::Grid), ("queue", Area::Queue), ("lyrics", Area::Lyrics)];
 pub(super) const ZOOMS: Choices<Zoom> = &[("in", Zoom::In), ("out", Zoom::Out), ("reset", Zoom::Reset)];
+
+/// The word for "the next one" of a cycling argument.
+pub(super) const NEXT: &str = "next";
+
+/// What `focus` moves the focus to: an area (`grid`, `queue`, `lyrics`) or a side panel
+/// (`left`, `right`).
+pub(super) fn focus(name: &str) -> Option<Command> {
+    choice(AREAS, name).map(Command::Focus).or_else(|| choice(PANELS, name).map(Command::FocusPanel))
+}
+
+/// A visualization of the full-screen lyrics by name, or `next` (`Some(None)`).
+pub(super) fn lyrics_visual(name: &str) -> Option<Option<LyricsVisual>> {
+    if name.eq_ignore_ascii_case(NEXT) { Some(None) } else { LyricsVisual::from_name(name).map(Some) }
+}
 
 /// The value of `name` among `choices`, ignoring case.
 pub(super) fn choice<T: Copy>(choices: Choices<T>, name: &str) -> Option<T> {

@@ -25,6 +25,8 @@ pub(crate) fn close_window(cx: &mut App) -> Outcome {
         }
     }
     let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
+    // It opens again where it is now.
+    app::remember_main_window(cx);
     main.update(cx, |_, window, _| window.remove_window()).map_err(|_| DispatchError::NoWindow)?;
     Ok(None)
 }

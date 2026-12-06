@@ -39,9 +39,12 @@ use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Feeder, Filtered, FrameFeed, MainWindow, NowPlaying};
 use crate::platform::media;
-use crate::player::{LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use crate::player::{BrowsePlace, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
 use crate::{log, nap};
 use art::{Art, Thumbnail};
+use honeyamp_core::browse::UnitKey;
+use honeyamp_core::command::{Area, FilterOrder};
+use honeyamp_core::store::BrowseState;
 use keys::{KeyTable, grid_key};
 use spectrum::Analyser;
 
@@ -97,10 +100,14 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     let cache = CoverCache::new(CoverOptions::new(paths::cache_dir().ok_or(BackendError::NoCache)?.join("covers")));
     let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
         let event = match event {
-            CoverEvent::Image { key, variant: Variant::Small, loaded } => match art::render(loaded.image) {
-                Some(image) => Event::Thumbnail(Thumbnail { key, image, colour: loaded.colour }),
-                None => Event::CoverFailed(key),
-            },
+            CoverEvent::Image { key, variant: Variant::Small, loaded } => {
+                // The colours come from the thumbnail here, on the worker: cheap at its size.
+                let colors = art::colors_of_image(&loaded.image);
+                match art::render(loaded.image) {
+                    Some(image) => Event::Thumbnail(Thumbnail { key, image, colour: loaded.colour, colors }),
+                    None => Event::CoverFailed(key),
+                }
+            }
             CoverEvent::Failed { key, .. } => Event::CoverFailed(key),
             CoverEvent::Prepared { key, prepared } => match prepared.colour {
                 Some(colour) => Event::Colour(key, colour),
@@ -155,6 +162,11 @@ struct Shared {
     cache: CoverCache,
     started: Instant,
     window: Option<WeakEntity<MainWindow>>,
+    /// Where the listener was in the main window, as it last told or as saved before
+    /// the last restart: a window that opens is put back there.
+    browse: Option<BrowsePlace>,
+    /// Whether the place saved before the restart has been taken up.
+    browse_restored: bool,
     /// The current view, with the catalog that answers questions about albums.
     view: Option<Arc<ArrangedView>>,
     keys: KeyTable,
@@ -214,6 +226,8 @@ impl Shared {
             cache,
             started,
             window: None,
+            browse: None,
+            browse_restored: false,
             view: None,
             keys: KeyTable::default(),
             groups: HashMap::new(),
@@ -359,20 +373,119 @@ impl Shared {
         Some(block.tracks.iter().map(|track| track.entry).collect())
     }
 
-    /// The playing track as the window shows it.
-    fn now_playing(&self) -> Option<NowPlaying> {
-        let now = self.state.as_ref()?.now_playing.as_ref()?;
-        let track = self
-            .view
-            .as_ref()
-            .and_then(|view| {
-                let library = view.catalog.library();
-                let id = view.catalog.album(now.album)?;
-                library.album_tracks(id).iter().position(|track| track.key == now.track)
-            })
-            .unwrap_or(0);
+    /// Tells the player what was chosen from a search result or from the tiles the live
+    /// filter keeps, with the text that found it: what was picked rises for similar
+    /// text later.
+    fn note_pick(&self, pick: Pick, target: &Target) {
+        let query = match pick {
+            Pick::SearchResult { .. } => self.search_query.clone(),
+            Pick::Album { .. } | Pick::Group { .. } | Pick::AlbumTrack { .. } => {
+                self.current_filter().map(|filter| filter.text.clone()).unwrap_or_default()
+            }
+            Pick::QueueAlbum { .. } | Pick::QueueTrack { .. } => String::new(),
+        };
+        if !query.trim().is_empty() {
+            self.send(Request::SearchPicked { query, target: target.clone() });
+        }
+    }
+
+    /// A saved place in the terms of the window: the grid's keys for the library's.
+    /// The track under the cursor is found once the view holds the album.
+    fn place_of(&self, saved: &BrowseState) -> BrowsePlace {
+        let unit = |key: &UnitKey| match key {
+            UnitKey::Album(album) => grid_key(album),
+            UnitKey::Group(group) => convert::group_key(group),
+        };
+        let open_album = saved.open_album.as_ref().map(grid_key);
+        let open_group = saved.open_group.as_ref().map(convert::group_key);
+        let track = saved.track_cursor.as_ref().zip(saved.open_album.as_ref()).and_then(|(track, album)| {
+            let view = self.view.as_ref()?;
+            let id = view.catalog.album(*album)?;
+            view.catalog.library().album_tracks(id).iter().position(|candidate| candidate.key == *track)
+        });
+        let focus = match saved.focus.as_str() {
+            "queue" | "right" => Area::Queue,
+            "lyrics" | "left" => Area::Lyrics,
+            _ => Area::Grid,
+        };
+        BrowsePlace {
+            view: saved.view.clone(),
+            selected: saved.selected.as_ref().map(unit),
+            // In a view of groups the group is open, with the album inside it.
+            open: open_group.or(open_album),
+            inner: open_group.and(open_album),
+            track,
+            scroll: saved.scroll,
+            focus,
+        }
+    }
+
+    /// A place of the window in the library's terms, to keep across restarts; `None`
+    /// before the view is there to translate the keys.
+    fn browse_state(&self, place: &BrowsePlace) -> Option<BrowseState> {
+        let view = self.view.as_ref()?;
+        let library = view.catalog.library();
+        let album_key = |key: AlbumKey| Some(library.album(self.keys.album(key)?)?.key);
+        let group_key = |key: AlbumKey| Some(view.groups.get(*self.groups.get(&key)?)?.key.clone());
+        let unit = |key: AlbumKey| match group_key(key) {
+            Some(group) => Some(UnitKey::Group(group)),
+            None => album_key(key).map(UnitKey::Album),
+        };
+        let (open_group, open_album) = match (place.open.and_then(group_key), place.inner) {
+            (Some(group), inner) => (Some(group), inner.and_then(album_key)),
+            (None, _) => (None, place.open.and_then(album_key)),
+        };
+        let track_cursor = place.track.zip(open_album).and_then(|(track, album)| {
+            let id = view.catalog.album(album)?;
+            Some(library.album_tracks(id).get(track)?.key)
+        });
+        Some(BrowseState {
+            view: place.view.clone(),
+            selected: place.selected.and_then(unit),
+            open_album,
+            open_group,
+            track_cursor,
+            scroll: place.scroll,
+            // The names `focus` takes.
+            focus: match place.focus {
+                Area::Grid => "grid",
+                Area::Queue => "queue",
+                Area::Lyrics => "lyrics",
+            }
+            .to_string(),
+        })
+    }
+
+    /// The playing track as the window shows it, with its artists, album and year as
+    /// links into the views `views` group by.
+    fn now_playing(&mut self, views: &[GroupBy]) -> Option<NowPlaying> {
+        let now = self.state.as_ref()?.now_playing.clone()?;
+        let mut track = 0;
+        let (mut artists, mut album_parts) = (Vec::new(), Vec::new());
+        if let Some(view) = self.view.as_ref() {
+            let library = view.catalog.library();
+            if let Some(id) = view.catalog.album(now.album) {
+                let tracks = library.album_tracks(id);
+                track = tracks.iter().position(|candidate| candidate.key == now.track).unwrap_or(0);
+                let mut links = Vec::new();
+                if let Some(record) = tracks.get(track) {
+                    let (parts, made) = convert::artist_parts(library, record, views);
+                    artists = parts;
+                    links.extend(made);
+                }
+                if let Some(album) = library.album(id) {
+                    let (parts, made) = convert::album_parts(album, track, views);
+                    album_parts = parts;
+                    links.extend(made);
+                }
+                self.links.extend(links);
+            }
+        }
+        let now = &now;
         let art = self.art.as_ref().filter(|(album, _)| *album == now.album).map(|(_, art)| art);
-        let colour = now.cover_colour.or(art.and_then(|art| art.colour));
+        // The colours measured from the cover once it is loaded; until then the
+        // library's colour of it.
+        let colors = art.and_then(|art| art.colors).unwrap_or_else(|| convert::colors(now.cover_colour, 0));
         let (codec, detail) = convert::split_format(&now.format);
         let album_line = match now.year {
             Some(year) if !now.album_title.is_empty() => format!("{} · {year}", now.album_title),
@@ -388,12 +501,14 @@ impl Shared {
             codec,
             detail,
             duration: now.duration.map_or(0.0, convert::seconds),
-            colors: convert::colors(colour, 0),
+            colors,
             cover: art.and_then(|art| art.cover.clone()),
             hero: art.and_then(|art| art.hero.clone()),
             backdrop: art.and_then(|art| art.backdrop.clone()),
             no_gain: self.state.as_ref().and_then(|state| state.gain).is_some_and(|gain| gain.missing_tags),
             group: self.group_of(now.album),
+            artists,
+            album_parts,
         })
     }
 
@@ -515,7 +630,11 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
         let all = convert::tiles(&view);
         if filter.active {
             let places: Vec<usize> = filter.units.iter().map(|unit| unit.index).filter(|i| *i < all.len()).collect();
-            let letters = convert::letters_of(&view, &places);
+            // Units by relevance follow no letters: the index hides meanwhile.
+            let letters = match filter.order {
+                FilterOrder::Relevance => Vec::new(),
+                FilterOrder::View => convert::letters_of(&view, &places),
+            };
             let tiles = places.iter().map(|place| all[*place].clone()).collect::<Vec<_>>();
             Filtered {
                 text: filter.text.clone(),
@@ -540,6 +659,17 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
 }
 
 fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut App) {
+    // The place saved before the restart, once: the window goes back there.
+    let restore = {
+        let mut shared = shared.borrow_mut();
+        let first = !shared.browse_restored;
+        shared.browse_restored = true;
+        state.browse.as_deref().filter(|_| first && shared.browse.is_none()).map(|saved| shared.place_of(saved))
+    };
+    if let Some(place) = restore {
+        shared.borrow_mut().browse = Some(place.clone());
+        with_window(shared, cx, |window, cx| window.restore_place(place, cx));
+    }
     let entry = state.now_playing.as_ref().map(|now| now.entry);
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now);
@@ -558,7 +688,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         // The window is fed while music plays, and only then.
         let feeder = (shared.fed != playing_now).then_some(playing_now);
         shared.fed = playing_now;
-        (changed, shared.now_playing(), peaks, lyrics, albums, feeder)
+        let views = link_views(cx);
+        (changed, shared.now_playing(&views), peaks, lyrics, albums, feeder)
     };
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let (albums, playing) = albums;
@@ -720,7 +851,7 @@ fn deliver_cover(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut Ap
         (albums, state.sink.clone())
     };
     let Some(sink) = sink else { return };
-    let colors = thumbnail.colour.map(art::colors_of);
+    let colors = thumbnail.colors.or(thumbnail.colour.map(art::colors_of));
     for album in albums {
         sink.deliver(album, Cover { image: thumbnail.image.clone(), colors }, cx);
     }
@@ -793,7 +924,8 @@ fn load_art(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
                     .as_ref()
                     .filter(|waveform| Some(waveform.entry) == state.shown_entry)
                     .map(|w| convert::peaks(w));
-                (state.now_playing(), peaks, convert::seconds(state.position))
+                let views = link_views(cx);
+                (state.now_playing(&views), peaks, convert::seconds(state.position))
             };
             // Showing the track again resets the seek bar: the waveform and the position
             // go back in.
@@ -809,6 +941,11 @@ fn load_art(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     .detach();
 }
 
+/// What the views of the config group by: where links can lead.
+fn link_views(cx: &App) -> Vec<GroupBy> {
+    app::state(cx).config.views.iter().map(|view| view.group).collect()
+}
+
 /// The core player behind the [`Player`] seam.
 struct LivePlayer {
     shared: Rc<RefCell<Shared>>,
@@ -816,14 +953,20 @@ struct LivePlayer {
 
 impl Player for LivePlayer {
     fn window_opened(&mut self, window: WeakEntity<MainWindow>, cx: &mut App) {
-        let (view, state, lyrics, waveform) = {
+        let (view, state, lyrics, waveform, browse) = {
             let mut shared = self.shared.borrow_mut();
             shared.window = Some(window);
             shared.shown_entry = None;
             // A new window has no feeder yet.
             shared.fed = false;
-            (shared.view.clone(), shared.state.clone(), shared.lyrics.clone(), shared.waveform.clone())
+            let browse = shared.browse.clone();
+            (shared.view.clone(), shared.state.clone(), shared.lyrics.clone(), shared.waveform.clone(), browse)
         };
+        // A window that opens again comes back where the last one was, before its
+        // tiles arrive: no frame shows the top of the grid first.
+        if let Some(place) = browse {
+            with_window(&self.shared, cx, |window, cx| window.restore_place(place, cx));
+        }
         if let Some(view) = view {
             show_view(&self.shared, view, cx);
         }
@@ -853,15 +996,51 @@ impl Player for LivePlayer {
             Pick::QueueAlbum { entry } => {
                 Request::JumpTo(shared.entry(entry, 0).ok_or(PlayerError::Gone { what: "that album" })?)
             }
-            pick => Request::Play(shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?),
+            pick => {
+                let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
+                shared.note_pick(pick, &target);
+                Request::Play(target)
+            }
         };
         shared.send(request);
+        Ok(())
+    }
+
+    fn play_from_line(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        let shared = self.shared.borrow();
+        let target = match pick {
+            Pick::SearchResult { .. } => shared.target(pick),
+            // A track the filter found in its lyrics: from the first line it found.
+            Pick::AlbumTrack { .. } => shared.target(pick).map(|target| match target {
+                Target::Track(track) => shared
+                    .current_filter()
+                    .and_then(|filter| {
+                        filter
+                            .units
+                            .iter()
+                            .flat_map(|unit| &unit.albums)
+                            .flat_map(|album| &album.tracks)
+                            .find(|found| found.key == track)
+                    })
+                    .and_then(|found| found.line)
+                    .map_or(Target::Track(track), |time| Target::LyricLine { track, time }),
+                other => other,
+            }),
+            _ => {
+                drop(shared);
+                return self.play(pick, cx);
+            }
+        };
+        let target = target.ok_or(PlayerError::Gone { what: "that line" })?;
+        shared.note_pick(pick, &target);
+        shared.send(Request::PlayFromLine(target));
         Ok(())
     }
 
     fn enqueue(&mut self, pick: Pick, placement: Placement, _: &mut App) -> Result<(), PlayerError> {
         let shared = self.shared.borrow();
         let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
+        shared.note_pick(pick, &target);
         shared.send(Request::Enqueue(target, placement));
         Ok(())
     }
@@ -897,7 +1076,7 @@ impl Player for LivePlayer {
             filter.units.iter().flat_map(|unit| unit.albums.iter()).find(|found| found.key == record.key).cloned()
         });
         // The links lead to the group views the config has.
-        let views: Vec<GroupBy> = app::state(cx).config.views.iter().map(|view| view.group).collect();
+        let views = link_views(cx);
         let (details, links) = convert::album_details(&library, id, playing, matched.as_ref(), &views)?;
         shared.links.extend(links);
         Some(details)
@@ -906,7 +1085,44 @@ impl Player for LivePlayer {
     fn group_details(&mut self, group: AlbumKey, _: &mut App) -> Option<GroupDetails> {
         let shared = self.shared.borrow();
         let library = shared.view.as_ref()?.catalog.library().clone();
-        Some(convert::group_details(&library, shared.group(group)?))
+        // The albums of the group the live filter matched, with the reasons.
+        let index = *shared.groups.get(&group)?;
+        let matched = shared
+            .current_filter()
+            .and_then(|filter| filter.units.iter().find(|unit| unit.index == index))
+            .map_or(&[][..], |unit| unit.albums.as_slice());
+        Some(convert::group_details(&library, shared.group(group)?, matched))
+    }
+
+    fn save_place(&mut self, place: BrowsePlace, _: &mut App) {
+        let mut shared = self.shared.borrow_mut();
+        if let Some(state) = shared.browse_state(&place) {
+            shared.send(Request::SaveBrowseState(state));
+        }
+        shared.browse = Some(place);
+    }
+
+    fn locate(&mut self, pick: Pick, cx: &mut App) -> Option<LinkTarget> {
+        let shared = self.shared.borrow();
+        let library = shared.view.as_ref()?.catalog.library().clone();
+        let views = &app::state(cx).config.views;
+        let albums_view = views.iter().find(|view| view.group == GroupBy::None)?.name.clone();
+        // A track's album, with the track's place in it.
+        let track_place = |key: &honeyamp_core::library::TrackKey| {
+            let track = library.tracks.iter().find(|track| track.key == *key)?;
+            let place = library.album_tracks(track.album).iter().position(|candidate| candidate.key == *key)?;
+            Some((library.album(track.album)?.key, place))
+        };
+        let (album, track) = match shared.target(pick)? {
+            Target::Album(key) => (key, 0),
+            Target::Track(key) | Target::LyricLine { track: key, .. } => track_place(&key)?,
+            Target::Artist(key) => {
+                let view = views.iter().find(|view| view.group == GroupBy::Artist)?;
+                let unit = convert::group_key(&honeyamp_core::browse::GroupKey::Artist(key));
+                return Some(LinkTarget::Unit { view: view.name.clone(), unit });
+            }
+        };
+        Some(LinkTarget::Album { view: albums_view, album: grid_key(&album), track })
     }
 
     fn follow_link(&mut self, link: u64, cx: &mut App) -> Option<LinkTarget> {
@@ -931,6 +1147,10 @@ impl Player for LivePlayer {
 
     fn config_changed(&mut self, config: &Config, _: &mut App) {
         self.shared.borrow().send(Request::SetConfig(Box::new(config.clone())));
+    }
+
+    fn save_window_frame(&mut self, frame: honeyamp_core::store::WindowFrame, _: &mut App) {
+        self.shared.borrow().send(Request::SaveWindowFrame(frame));
     }
 
     fn quitting(&mut self, _: &mut App) {

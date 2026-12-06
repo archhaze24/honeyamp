@@ -14,7 +14,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::history::Play;
-use crate::store::{Session, StoreError, UserStore};
+use crate::store::{SearchPick, Session, StoreError, UserStore};
 
 use super::{PlayerEvent, Publish, Update};
 
@@ -31,6 +31,7 @@ pub(crate) enum Write {
     LyricOffset { track: String, offset_ms: i64 },
     Session(Session),
     Setting { key: String, value: String },
+    SearchPick(SearchPick),
 }
 
 enum Message {
@@ -128,6 +129,11 @@ impl UserData {
         }
     }
 
+    /// Every pick from search results; none while the store cannot be read.
+    pub(crate) fn search_picks(&mut self) -> Vec<SearchPick> {
+        self.reader().and_then(|store| store.search_picks().ok()).unwrap_or_default()
+    }
+
     /// The saved session; `None` while the store cannot be read.
     pub(crate) fn load_session(&mut self) -> Option<Result<Option<Session>, StoreError>> {
         self.reader().map(UserStore::load_session)
@@ -143,7 +149,7 @@ impl UserData {
             Write::Setting { key, value } => {
                 self.settings.insert(key.clone(), value.clone());
             }
-            Write::Play(_) | Write::Session(_) => {}
+            Write::Play(_) | Write::Session(_) | Write::SearchPick(_) => {}
         }
         match &mut self.backend {
             Backend::Memory(store) => apply(store, &write),
@@ -178,6 +184,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
         Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
         Write::Session(session) => store.save_session(session),
         Write::Setting { key, value } => store.set_setting(key, value),
+        Write::SearchPick(pick) => store.save_search_pick(pick),
     }
 }
 
@@ -206,6 +213,9 @@ impl Backlog {
             Write::Setting { key, .. } => {
                 self.0.retain(|queued| !matches!(queued, Write::Setting { key: queued_key, .. } if queued_key == key));
             }
+            Write::SearchPick(pick) => self.0.retain(|queued| {
+                !matches!(queued, Write::SearchPick(old) if old.query == pick.query && old.target == pick.target)
+            }),
             Write::Play(_) | Write::LyricOffset { .. } => {}
         }
         self.0.push_back(write);
@@ -292,6 +302,7 @@ fn describe(write: &Write) -> &'static str {
         Write::LyricOffset { .. } => "the lyric offset",
         Write::Session(_) => "the session",
         Write::Setting { .. } => "a setting",
+        Write::SearchPick(_) => "a pick from the search results",
     }
 }
 

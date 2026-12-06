@@ -717,6 +717,7 @@ impl Gallery {
                 })
                 .collect(),
             playing: (self.queued.first() == Some(&index)).then_some(self.playing_track),
+            reasons: Vec::new(),
         };
         self.grid.update(cx, |grid, cx| grid.open(key(index), details, cx));
         self.load_art(index, false, cx);
@@ -773,6 +774,7 @@ impl Gallery {
                     detail: format!("48 kHz · {bitrate} kbps").into(),
                     duration,
                     no_gain: false,
+                    line: Vec::new(),
                 }),
                 cx,
             );
@@ -1042,7 +1044,7 @@ impl Gallery {
             left.format = line.clone();
             cx.notify();
         });
-        self.screen.update(cx, |screen, cx| screen.set_format(line, cx));
+        self.screen.update(cx, |screen, cx| screen.set_format_shown(shown, cx));
     }
 
     fn set_lyrics_screen(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {

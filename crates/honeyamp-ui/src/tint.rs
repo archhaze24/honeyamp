@@ -109,6 +109,14 @@ impl CoverColors {
         let (hue, saturation, lightness) = primary.hsl();
         Self { primary, secondary: Rgb::from_hsl(hue - 40.0, saturation, lightness * 0.8) }
     }
+
+    /// The colours `t` of the way from these to `to`, channel by channel.
+    pub fn lerp(self, to: CoverColors, t: f32) -> CoverColors {
+        let t = t.clamp(0.0, 1.0);
+        let channel = |from: u8, to: u8| (f32::from(from) + (f32::from(to) - f32::from(from)) * t).round() as u8;
+        let rgb = |from: Rgb, to: Rgb| Rgb::new(channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b));
+        CoverColors { primary: rgb(self.primary, to.primary), secondary: rgb(self.secondary, to.secondary) }
+    }
 }
 
 /// The base surface under everything when nothing tints the window.

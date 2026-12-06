@@ -8,7 +8,7 @@
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyView, App, Context, Div, EventEmitter, MouseButton, MouseDownEvent, Point, RenderImage, StyleRefinement,
+    AnyView, App, Context, Div, EventEmitter, MouseButton, MouseDownEvent, Point, RenderImage, Rgba, StyleRefinement,
     TitlebarOptions, Window, WindowControlArea, WindowOptions, div, point, prelude::*, px, size,
 };
 
@@ -93,13 +93,13 @@ pub enum ShellSide {
 }
 
 /// The widest a side panel gets while it takes the place of the content.
-const TAKEOVER_WIDTH: f32 = 640.0;
+const TAKEOVER_WIDTH: f32 = 760.0;
 
 /// How far a side panel travels while it fades in or out, in logical pixels: enough
 /// to show where it comes from, too little to sweep across the window.
 const PANEL_SLIDE: f32 = 14.0;
 /// How long an opening panel waits for its room to open before it fades in.
-const PANEL_FADE_DELAY: f32 = 0.08;
+const PANEL_FADE_DELAY: f32 = 0.04;
 
 struct Side {
     /// Whether the user wants the panel.
@@ -193,6 +193,8 @@ pub struct Shell {
     /// Whether a frame has been drawn: what does not fit the first one is hidden
     /// without an animation.
     laid_out: bool,
+    /// The side panel that has the keyboard, whose edge is lit.
+    focused: Option<ShellSide>,
 }
 
 /// The narrowest the content between the panels may get before a panel gives way.
@@ -240,6 +242,16 @@ impl Shell {
             takeover_shown: Tween::fixed(0.0),
             width_hint: WidthHint::new(),
             laid_out: false,
+            focused: None,
+        }
+    }
+
+    /// Says which side panel has the keyboard (`None`: the content between them); its
+    /// edge is lit so that the user sees where the keys go.
+    pub fn set_focused(&mut self, side: Option<ShellSide>, cx: &mut Context<Self>) {
+        if self.focused != side {
+            self.focused = side;
+            cx.notify();
         }
     }
 
@@ -465,7 +477,14 @@ impl Render for Shell {
                     .on_click(move |_, _, cx| toggle_right.update(cx, |shell, cx| shell.toggle(ShellSide::Right, cx))),
             );
 
-        let card = |view: &AnyView, width: f32| {
+        // Widths and offsets land on device pixels, so that what lies beside a sliding
+        // panel moves in whole pixels and never shimmers.
+        let scale = window.scale_factor();
+        let snap = move |value: f32| (value * scale).round() / scale;
+        let focused = self.focused;
+        let card = |view: &AnyView, width: f32, side: ShellSide| {
+            // The panel with the keyboard says so with a lit edge.
+            let lit = focused == Some(side);
             div()
                 .absolute()
                 .top_0()
@@ -474,7 +493,8 @@ impl Render for Shell {
                 .rounded(px(radius::CARD))
                 .bg(palette.glass)
                 .border_1()
-                .border_color(palette.line)
+                .border_color(if lit { Rgba { a: 0.55, ..palette.accent_soft } } else { palette.line })
+                .when(lit, |card| card.shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
                 .overflow_hidden()
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
         };
@@ -482,22 +502,38 @@ impl Render for Shell {
         // A hidden panel is not built at all. A panel keeps to the window's edge and
         // its room clips it while it opens or closes.
         if left > 0.0 {
-            body = body.child(div().w(px(left * left_room)).h_full().flex_none().relative().overflow_hidden().child(
-                card(&self.slots.left, sizes::LEFT_PANEL).left(px(slide * (1.0 - left_shown))).opacity(left_shown),
-            ));
+            body = body.child(
+                div().w(px(snap(left * left_room))).h_full().flex_none().relative().overflow_hidden().child(
+                    card(&self.slots.left, sizes::LEFT_PANEL, ShellSide::Left)
+                        .left(px(snap(slide * (1.0 - left_shown))))
+                        .opacity(left_shown),
+                ),
+            );
         }
-        // A panel taking the content's place stands in the middle, no wider than reads
-        // well; the content is not built meanwhile.
+        // A panel taking the content's place is the main screen meanwhile: no card
+        // around it, the content not built.
         let middle = match takeover {
             Some(side) => {
                 let view = match side {
                     ShellSide::Left => &self.slots.left,
                     ShellSide::Right => &self.slots.right,
                 };
-                let room = f32::from(window.viewport_size().width) - 2.0 * sizes::GAP;
-                div().flex().justify_center().pb(px(BAR_GAP)).child(
-                    card(view, room.min(TAKEOVER_WIDTH)).relative().h_full().opacity(self.takeover_shown.value(now)),
-                )
+                // The left panel spreads its cover across the whole window; the queue
+                // keeps to a width that reads well.
+                let edge = side == ShellSide::Left;
+                div()
+                    .flex()
+                    .justify_center()
+                    .pb(px(BAR_GAP))
+                    .when(edge, |middle| middle.mx(px(-sizes::GAP)))
+                    .opacity(self.takeover_shown.value(now))
+                    .child(
+                        div()
+                            .h_full()
+                            .w_full()
+                            .when(!edge, |panel| panel.max_w(px(TAKEOVER_WIDTH)))
+                            .child(view.clone().cached(StyleRefinement::default().size_full())),
+                    )
             }
             None => {
                 div().pb(px(sizes::GAP)).child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
@@ -505,9 +541,13 @@ impl Render for Shell {
         };
         body = body.child(middle.flex_1().min_w_0().h_full());
         if right > 0.0 {
-            body = body.child(div().w(px(right * right_room)).h_full().flex_none().relative().overflow_hidden().child(
-                card(&self.slots.right, sizes::RIGHT_PANEL).right(px(slide * (1.0 - right_shown))).opacity(right_shown),
-            ));
+            body = body.child(
+                div().w(px(snap(right * right_room))).h_full().flex_none().relative().overflow_hidden().child(
+                    card(&self.slots.right, sizes::RIGHT_PANEL, ShellSide::Right)
+                        .right(px(snap(slide * (1.0 - right_shown))))
+                        .opacity(right_shown),
+                ),
+            );
         }
 
         let bar = div().flex_none().h(px(sizes::PLAYER_BAR + sizes::GAP)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(

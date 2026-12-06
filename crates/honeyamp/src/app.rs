@@ -17,8 +17,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    ActivationPolicy, AnyWindowHandle, App, AsyncApp, BorrowAppContext, Global, QuitMode, SharedString, WindowHandle,
-    WindowId,
+    ActivationPolicy, AnyWindowHandle, App, AsyncApp, BorrowAppContext, Global, QuitMode, SharedString, Subscription,
+    WindowHandle, WindowId,
 };
 use honeyamp_core::command::{self, Command};
 use honeyamp_core::config::Config;
@@ -33,7 +33,7 @@ use crate::instance::{Claim, Endpoint, Guard, Primary, Reply, Request, SendError
 use crate::log;
 use crate::main_window::MainWindow;
 use crate::platform::panel::{self, TrayPanel};
-use crate::platform::{media, menu};
+use crate::platform::{media, menu, window_state};
 use crate::player::{self, Player, SearchResults, StubPlayer};
 use crate::popup::{self, PopupWindow};
 use crate::tray::{self, Tray};
@@ -90,6 +90,8 @@ pub(crate) struct AppState {
     /// The config file, if a home folder is known.
     config_path: Option<PathBuf>,
     main: Option<WindowHandle<MainWindow>>,
+    /// Notes where the main window is, while it is open.
+    main_frame: Option<Subscription>,
     popup: Option<WindowHandle<PopupWindow>>,
     /// The panel of the menu bar icon, while it is shown, and when it last closed.
     panel: Option<WindowHandle<TrayPanel>>,
@@ -179,6 +181,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             config,
             config_path,
             main: None,
+            main_frame: None,
             popup: None,
             panel: None,
             panel_closed: None,
@@ -187,9 +190,15 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             _hotkey: hotkey,
         });
         apply_appearance(cx);
-        let keymap = state(cx).config.keymap.clone();
-        menu::install(&keymap, cx);
+        menu::install(cx);
+        window_state::install(cx);
         cx.on_window_closed(window_closed).detach();
+        // Quitting from the Dock or by logging out does not pass through `quit`.
+        cx.on_app_quit(|cx| {
+            remember_main_window(cx);
+            async {}
+        })
+        .detach();
         if let Err(error) = show_main_window(cx) {
             log::warn(&error);
         }
@@ -312,6 +321,8 @@ pub(crate) fn reload_config(cx: &mut App) -> Outcome {
     player::with(cx, |player, cx| player.config_changed(&config, cx));
     cx.global_mut::<AppState>().config = config;
     apply_appearance(cx);
+    // The menus show the keymap's keys, the views and the library folders.
+    menu::rebuild(cx);
     if let Some(main) = state(cx).main {
         main.update(cx, |view, _, cx| view.config_changed(cx)).ok();
     }
@@ -334,6 +345,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
     let main_closed = state.main.is_some_and(|main| main.window_id() == id);
     if main_closed {
         state.main = None;
+        state.main_frame = None;
     }
     if state.popup.is_some_and(|popup| popup.window_id() == id) {
         state.popup = None;
@@ -346,6 +358,13 @@ fn window_closed(cx: &mut App, id: WindowId) {
         log::info("the main window is closed; honeyamp keeps running until `quit`");
         // Out of the Dock and the app switcher until the window opens again (macOS).
         cx.set_activation_policy(ActivationPolicy::Accessory);
+    }
+}
+
+/// Notes where the main window is, if it is open, so that it opens there next time.
+pub(crate) fn remember_main_window(cx: &mut App) {
+    if let Some(main) = state(cx).main {
+        main.update(cx, |_, window, cx| window_state::remember(window, cx)).ok();
     }
 }
 
@@ -377,7 +396,10 @@ pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
         // menu bar back with it.
         cx.set_activation_policy(ActivationPolicy::Regular);
         let main = MainWindow::open(cx).map_err(DispatchError::Window)?;
-        cx.global_mut::<AppState>().main = Some(main);
+        let frame = main.update(cx, |_, window, cx| window_state::watch(window, cx)).ok();
+        let state = cx.global_mut::<AppState>();
+        state.main = Some(main);
+        state.main_frame = frame;
         // A new window knows nothing yet: the player fills it.
         if let Ok(window) = main.update(cx, |_, _, cx| cx.entity().downgrade()) {
             player::with(cx, |player, cx| player.window_opened(window, cx));
@@ -469,6 +491,7 @@ pub fn update_search_results(query: &str, results: SearchResults, cx: &mut App) 
 pub(crate) fn quit(cx: &mut App) {
     log::info("quitting");
     state(cx).instance.release();
+    remember_main_window(cx);
     // On macOS the process ends without unwinding: the player saves its state now.
     player::with(cx, |player, cx| player.quitting(cx));
     cx.spawn(async move |cx: &mut AsyncApp| {

@@ -81,13 +81,51 @@ pub enum Pick {
     },
 }
 
-/// Where a followed link leads: a tile of another view, to be selected and opened.
+/// Where a followed link leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LinkTarget {
+pub enum LinkTarget {
+    /// A tile of a view (an artist, a year, a genre), to be selected and opened.
+    Unit {
+        /// The name of the view.
+        view: String,
+        /// The tile in that view.
+        unit: AlbumKey,
+    },
+    /// An album, to be opened in a view that shows it with the cursor on a track:
+    /// the current view if the album is one of its tiles, else `view`.
+    Album {
+        /// The view of albums to show it in when the current view has no tile of it.
+        view: String,
+        /// The album.
+        album: AlbumKey,
+        /// The track to put the cursor on, an index into the album's tracks.
+        track: usize,
+    },
+    /// The live filter with this text, in the current view: an artist without a group
+    /// of their own (a guest), whose albums it shows.
+    Filter(String),
+}
+
+/// Where the listener is in the main window, to come back to when it opens again (in
+/// the same run or after a restart): the view, the selected tile, the open tile and
+/// the album open in it, the track under the cursor, how far the grid is scrolled and
+/// the area with the keyboard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrowsePlace {
     /// The name of the view.
     pub view: String,
-    /// The tile in that view.
-    pub unit: AlbumKey,
+    /// The selected tile.
+    pub selected: Option<AlbumKey>,
+    /// The open tile: an album, or a group.
+    pub open: Option<AlbumKey>,
+    /// The album open in the open group.
+    pub inner: Option<AlbumKey>,
+    /// The track under the cursor in the open album, an index into its tracks.
+    pub track: Option<usize>,
+    /// How far the grid is scrolled, in logical pixels.
+    pub scroll: f32,
+    /// The area with the keyboard.
+    pub focus: honeyamp_core::command::Area,
 }
 
 /// The results of a search, ready for the popup.
@@ -135,8 +173,15 @@ pub trait Player: 'static {
     /// random album, clearing the queue, the lyric offset.
     fn run(&mut self, command: PlayerCommand, cx: &mut App) -> Result<(), PlayerError>;
 
-    /// Plays what was picked, replacing the queue; a queue track is jumped to.
+    /// Plays what was picked, replacing the queue; a queue track is jumped to. A lyric
+    /// line found by a search plays its track from the start.
     fn play(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Plays what was picked as [`Player::play`] does, except that a lyric line found
+    /// by a search plays its track from that line.
+    fn play_from_line(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError> {
+        self.play(pick, cx)
+    }
 
     /// Adds what was picked to the queue, after the current track or at the end.
     fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError>;
@@ -153,6 +198,17 @@ pub trait Player: 'static {
     /// The albums of a group the user opens in the grid, or `None` if the key is not a
     /// group of the current view.
     fn group_details(&mut self, _group: AlbumKey, _cx: &mut App) -> Option<GroupDetails> {
+        None
+    }
+
+    /// Keeps where the listener is in the main window: a window that opens again, in
+    /// this run or after a restart, is put back there
+    /// ([`MainWindow::restore_place`]).
+    fn save_place(&mut self, _place: BrowsePlace, _cx: &mut App) {}
+
+    /// Where a search result is in the views, to be shown there: its album with its
+    /// track, or an artist's group. `None` when it is nowhere (any more).
+    fn locate(&mut self, _pick: Pick, _cx: &mut App) -> Option<LinkTarget> {
         None
     }
 
@@ -178,6 +234,10 @@ pub trait Player: 'static {
     /// The app is about to end: save what must outlive it. The process may end without
     /// running destructors (macOS), so this is the last chance.
     fn quitting(&mut self, _cx: &mut App) {}
+
+    /// Keeps where the main window is for the next start, in the user store. A player
+    /// without a store keeps nothing.
+    fn save_window_frame(&mut self, _frame: honeyamp_core::store::WindowFrame, _cx: &mut App) {}
 }
 
 /// The player of an app without one: plays nothing and knows no albums.

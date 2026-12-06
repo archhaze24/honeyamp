@@ -102,6 +102,9 @@ pub struct LyricMatches {
     pub generation: u64,
     /// The identifiers of the tracks, ascending, each once.
     pub tracks: Vec<u64>,
+    /// For each track of `tracks`, at the same position: when its first matching line
+    /// (in the order the track's lines were given) starts, in milliseconds, as indexed.
+    pub first_line_ms: Vec<u32>,
 }
 
 /// Tracks folded per parallel unit when building.
@@ -696,26 +699,28 @@ impl LyricIndex {
     }
 
     /// The identifiers of every track with a line that contains the query's text,
-    /// ascending: the lines [`LyricIndex::search`] would count, by track. Runs on the
-    /// current thread pool.
+    /// ascending, each with the time of its first matching line: the lines
+    /// [`LyricIndex::search`] would count, by track. Runs on the current thread pool.
     pub(crate) fn matching_tracks(
         &self,
         query: &Query,
         allowed: Option<&[u64]>,
         cancel: &Cancel,
-    ) -> Result<Vec<u64>, Cancelled> {
+    ) -> Result<Vec<(u64, u32)>, Cancelled> {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
         let Some((scans, allowed)) = self.prepare(query, allowed) else { return Ok(Vec::new()) };
         let found = (0..self.chunks.len() - 1)
             .into_par_iter()
-            .fold(Vec::new, |mut found: Vec<u32>, chunk| {
+            .fold(Vec::new, |mut found: Vec<(u32, u32)>, chunk| {
                 for scan in &scans {
                     if cancel.is_cancelled() {
                         break;
                     }
-                    self.matching_lines(chunk, scan, allowed.as_deref(), true, |line| found.push(line.track));
+                    self.matching_lines(chunk, scan, allowed.as_deref(), true, |line| {
+                        found.push((line.track, line.line));
+                    });
                 }
                 found
             })
@@ -726,10 +731,12 @@ impl LyricIndex {
         if cancel.is_cancelled() {
             return Err(Cancelled);
         }
-        let mut tracks: Vec<u64> = found.into_iter().map(|track| self.track_ids[track as usize]).collect();
+        let mut tracks: Vec<(u64, u32)> =
+            found.into_iter().map(|(track, line)| (self.track_ids[track as usize], line)).collect();
+        // Each track once, with its first matching line: the one sorted first.
         tracks.par_sort_unstable();
-        tracks.dedup();
-        Ok(tracks)
+        tracks.dedup_by_key(|(track, _)| *track);
+        Ok(tracks.into_iter().map(|(track, line)| (track, self.line_time[line as usize])).collect())
     }
 
     /// Turns a candidate into a result with the original line and the matched range in it.

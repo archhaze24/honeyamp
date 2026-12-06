@@ -15,7 +15,7 @@ use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use honeyamp_library::lrc::shift_time_ms;
 use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistId, Library, LyricsStore, Rgb, Track, TrackId};
@@ -25,8 +25,11 @@ use honeyamp_search::{
 
 use crate::browse::ArrangedView;
 use crate::catalog::Catalog;
+use crate::command::FilterOrder;
 
-use super::filter::{Matched, ViewFilter};
+use super::picks::Picks;
+
+use super::filter::{FieldMatch, Matched, ViewFilter, album_fields};
 use super::{Publish, Target, Update};
 
 /// The results of one query.
@@ -72,8 +75,9 @@ pub enum SectionKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SearchHit {
     /// What the result stands for. Enter plays it ([`Request::Play`](super::Request::Play)):
-    /// an album plays, a track plays its album from it, a lyric line plays the track from
-    /// the line. Shift+Enter queues it
+    /// an album plays, a track or a lyric line plays its album from the track, from the
+    /// start of the track. `play-from-line` plays a lyric line's track from the line
+    /// ([`Request::PlayFromLine`](super::Request::PlayFromLine)). Shift+Enter queues it
     /// ([`Request::Enqueue`](super::Request::Enqueue)).
     pub target: Target,
     /// The main text: the album or track title, the artist's name, the lyric line.
@@ -91,6 +95,10 @@ pub struct SearchHit {
     pub cover_colour: Option<Rgb>,
     /// When the hit matched only after correcting a typo: the query as corrected.
     pub correction: Option<String>,
+    /// The fields the query matched besides the title, to show why it is a result: the
+    /// year, genres or artist of an album, the artist of a track (a guest). A hit matched
+    /// by fields alone has no `title_ranges` and comes after the hits matched by name.
+    pub fields: Vec<FieldMatch>,
 }
 
 /// The most results per section, and the most albums of the recent listening.
@@ -106,6 +114,10 @@ pub(crate) struct SearchShared {
     view: Mutex<Option<Arc<ArrangedView>>>,
     /// The answer to an empty query.
     recent: Mutex<Arc<Vec<SearchHit>>>,
+    /// The listener's picks, which lift results within their tier.
+    picks: Mutex<Arc<Picks>>,
+    /// The order of the units the filter keeps.
+    filter_order: Mutex<FilterOrder>,
 }
 
 impl SearchShared {
@@ -115,7 +127,23 @@ impl SearchShared {
             catalogs: Mutex::default(),
             view: Mutex::default(),
             recent: Mutex::default(),
+            picks: Mutex::default(),
+            filter_order: Mutex::default(),
         })
+    }
+
+    fn filter_order(&self) -> FilterOrder {
+        *self.filter_order.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The query with the listener's picks for it, by the items of the newest index.
+    fn with_picks(&self, query: Query, text: &str) -> Query {
+        let picks = self.picks.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let newest = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner).last().map(|(_, c)| c.clone());
+        match newest {
+            Some(catalog) => query.with_boosts(picks.boosts(text, &catalog, SystemTime::now())),
+            None => query,
+        }
     }
 
     fn view(&self) -> Option<Arc<ArrangedView>> {
@@ -192,16 +220,27 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
             ..Item::new(Kind::Artist, u64::from(id.0), &artist.name)
         });
     }
+    // The artists of a track that its display string leaves out, written after it.
+    let track_credits: Vec<Option<String>> = catalog
+        .albums()
+        .iter()
+        .filter_map(|&id| library.album(id))
+        .flat_map(|album| album.track_ids())
+        .map(|track_id| library.track(track_id).and_then(|track| credits(track, library)))
+        .collect();
+    let mut credits_of = track_credits.iter();
     for (&album_id, genres) in catalog.albums().iter().zip(&genre_lists) {
         let Some(album) = library.album(album_id) else { continue };
         for track_id in album.track_ids() {
+            let credited = credits_of.next().and_then(Option::as_deref);
             let Some(track) = library.track(track_id) else { continue };
             items.push(Item {
-                artist: Some(&track.artist),
+                artist: Some(credited.unwrap_or(&track.artist)),
                 album: (!album.title.is_empty()).then_some(album.title.as_str()),
                 year: album.year,
                 genres,
                 popularity: track_scale.of(track_plays(track_id)),
+                artist_differs: artist_differs(track, album),
                 ..Item::new(Kind::Track, u64::from(track_id.0), &track.title)
             });
         }
@@ -228,6 +267,36 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
     let excess = catalogs.len().saturating_sub(2);
     catalogs.drain(..excess);
     Ok(shared.engine.set_snapshot(names, lyrics))
+}
+
+/// The artist of a track as it is searched, when its display string (`ARTIST`) leaves out
+/// some of its individual artists (`ARTISTS`): the display string with those names after
+/// it, so that a featured artist finds the track. `None` when the display string names
+/// them all.
+fn credits(track: &Track, library: &Library) -> Option<String> {
+    let shown = honeyamp_search::fold(&track.artist);
+    let mut credited = track.artist.clone();
+    for artist in track.artists.iter().filter_map(|&id| library.artist(id)) {
+        let name = honeyamp_search::fold(&artist.name);
+        if !name.is_empty() && !shown.contains(&name) {
+            if !credited.is_empty() {
+                credited.push_str(" / ");
+            }
+            credited.push_str(&artist.name);
+        }
+    }
+    (credited.len() > track.artist.len()).then_some(credited)
+}
+
+/// Whether a track's artist is not its album's: a guest on the track, or a track of a
+/// compilation. Such a track is found by its artist alone.
+fn artist_differs(track: &Track, album: &Album) -> bool {
+    if track.artists.iter().any(|artist| !album.artists.contains(artist)) {
+        return true;
+    }
+    track.artist != album.artist
+        && !track.artist.is_empty()
+        && honeyamp_search::fold(&track.artist) != honeyamp_search::fold(&album.artist)
 }
 
 /// Popularity from play counts: `ln(1 + plays) / ln(1 + most plays)`.
@@ -320,6 +389,22 @@ impl SearchHandle {
     pub(crate) fn set_recent(&self, hits: Vec<SearchHit>) {
         *self.shared.recent.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(hits);
     }
+
+    /// Sets the listener's picks, for the queries from now on.
+    pub(crate) fn set_picks(&self, picks: Arc<Picks>) {
+        *self.shared.picks.lock().unwrap_or_else(PoisonError::into_inner) = picks;
+    }
+
+    /// Sets the order of the units the filter keeps, and filters again when it changed.
+    pub(crate) fn set_filter_order(&self, order: FilterOrder) {
+        let changed = {
+            let mut current = self.shared.filter_order.lock().unwrap_or_else(PoisonError::into_inner);
+            std::mem::replace(&mut *current, order) != order
+        };
+        if changed {
+            self.refilter();
+        }
+    }
 }
 
 /// The search thread, with its handle.
@@ -388,19 +473,22 @@ fn answer(shared: &SearchShared, jobs: &Receiver<Job>, publish: &Publish) {
 fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut dyn FnMut(ViewFilter)) {
     let Some(view) = shared.view() else { return };
     let query = Query::parse(text);
+    let order = shared.filter_order();
     if query.is_empty() {
         deliver(ViewFilter {
             text: text.to_string(),
             view_generation: view.generation,
             complete: true,
+            order,
             ..ViewFilter::default()
         });
         return;
     }
+    let query = shared.with_picks(query, text);
     let Ok(names) = shared.engine.match_names(&query, cancel) else { return };
     // Before the first index there is nothing to match against but the view's names.
     let index = shared.catalog(names.generation).unwrap_or_else(|| view.catalog.clone());
-    let mut matched = Matched::new(&view, text, &query, &index, &names);
+    let mut matched = Matched::new(&view, text, &query, &index, &names, order);
     let lyrics_to_search = query.has_text() && !shared.engine.lyrics().is_empty();
     deliver(matched.filter(!lyrics_to_search));
     if !lyrics_to_search {
@@ -429,6 +517,7 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
     if query.is_empty() {
         return Some(response);
     }
+    let query = shared.with_picks(query, text);
     let options = SearchOptions { limit: LIMIT, ..SearchOptions::default() };
     let results = shared.engine.search(&query, &options, cancel).ok()?;
     response.generation = results.names.generation;
@@ -436,7 +525,7 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
     // index, when there are no results either.
     let Some(catalog) = shared.catalog(response.generation) else { return Some(response) };
     let library = catalog.library();
-    response.sections = name_sections(&results.names, library);
+    response.sections = name_sections(&results.names, library, &query);
     let lyric_hits: Vec<SearchHit> = results.lyrics.hits.iter().filter_map(|hit| lyric_hit(hit, library)).collect();
     if !lyric_hits.is_empty() {
         response.sections.push(SearchSection {
@@ -448,12 +537,12 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
     Some(response)
 }
 
-fn name_sections(results: &NameResults, library: &Library) -> Vec<SearchSection> {
+fn name_sections(results: &NameResults, library: &Library, query: &Query) -> Vec<SearchSection> {
     results
         .sections()
         .into_iter()
         .filter_map(|(kind, section)| {
-            let hits: Vec<SearchHit> = section.hits.iter().filter_map(|hit| name_hit(hit, library)).collect();
+            let hits: Vec<SearchHit> = section.hits.iter().filter_map(|hit| name_hit(hit, library, query)).collect();
             let kind = match kind {
                 Kind::Album => SectionKind::Albums,
                 Kind::Artist => SectionKind::Artists,
@@ -464,14 +553,15 @@ fn name_sections(results: &NameResults, library: &Library) -> Vec<SearchSection>
         .collect()
 }
 
-fn name_hit(hit: &NameHit, library: &Library) -> Option<SearchHit> {
+fn name_hit(hit: &NameHit, library: &Library, query: &Query) -> Option<SearchHit> {
     let id = u32::try_from(hit.id).ok()?;
     let correction = hit.correction.clone();
     let title_ranges = hit.name_ranges.clone();
     match hit.kind {
         Kind::Album => {
             let album = library.album(AlbumId(id))?;
-            Some(SearchHit { title_ranges, correction, ..album_hit(album) })
+            let fields = album_fields(album, library, query, hit.matched_in);
+            Some(SearchHit { title_ranges, correction, fields, ..album_hit(album) })
         }
         Kind::Artist => {
             let artist = library.artist(ArtistId(id))?;
@@ -484,12 +574,18 @@ fn name_hit(hit: &NameHit, library: &Library) -> Option<SearchHit> {
                 year: None,
                 cover_colour: None,
                 correction,
+                fields: Vec::new(),
             })
         }
         Kind::Track => {
             let track = library.track(TrackId(id))?;
             let album = library.album(track.album)?;
-            Some(SearchHit { title_ranges, correction, ..track_hit(track, album) })
+            // A track's own artist is worth saying when it is all that matched.
+            let fields = match hit.matched_in.artist && !hit.matched_in.name {
+                true => vec![FieldMatch::Artist(credits(track, library).unwrap_or_else(|| track.artist.clone()))],
+                false => Vec::new(),
+            };
+            Some(SearchHit { title_ranges, correction, fields, ..track_hit(track, album) })
         }
     }
 }
@@ -505,6 +601,7 @@ pub(crate) fn album_hit(album: &Album) -> SearchHit {
         year: album.year,
         cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
         correction: None,
+        fields: Vec::new(),
     }
 }
 
@@ -519,6 +616,7 @@ pub(crate) fn track_hit(track: &Track, album: &Album) -> SearchHit {
         year: album.year,
         cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
         correction: None,
+        fields: Vec::new(),
     }
 }
 
@@ -534,6 +632,7 @@ fn lyric_hit(hit: &LyricHit, library: &Library) -> Option<SearchHit> {
         year: album.year,
         cover_colour: album.cover.as_ref().and_then(|cover| cover.colour),
         correction: None,
+        fields: Vec::new(),
     })
 }
 
@@ -575,6 +674,14 @@ impl SearchShared {
     pub(super) fn engine_for_test(&self) -> &SearchEngine {
         &self.engine
     }
+
+    pub(super) fn order_for_test(&self, order: FilterOrder) {
+        *self.filter_order.lock().unwrap_or_else(PoisonError::into_inner) = order;
+    }
+
+    pub(super) fn picks_for_test(&self, picks: Picks) {
+        *self.picks.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(picks);
+    }
 }
 
 /// Filters `view` at once, returning every step delivered.
@@ -597,6 +704,46 @@ mod tests {
         assert!((scale.of(99) - 1.0).abs() < 1e-6);
         assert!(scale.of(3) > 0.2 && scale.of(3) < 0.4);
         assert_eq!(Scale::new(std::iter::empty()).of(5), 0.0);
+    }
+
+    #[test]
+    fn hits_say_which_fields_matched() {
+        use crate::testlib::{AlbumSpec, library};
+        let made = library(&[
+            AlbumSpec::new("Quiet Water", "The Tin Foxes", 1995).genres(&["Dream Pop"]).tracks(&["Harbor Lights"]),
+            AlbumSpec::new("Night Drive", "Velvet North", 1997).tracks(&["Lanterns", "Echo"]).guest(1, "Grey Rooms"),
+        ]);
+        // A display string that leaves the guest out: the guest is still found.
+        let mut changed = made.library().as_ref().clone();
+        let echo = changed.tracks.iter().position(|track| track.title == "Echo").expect("a track");
+        changed.tracks[echo].artist = "Velvet North".into();
+        let catalog = Arc::new(Catalog::new(Arc::new(changed)));
+        let shared = SearchShared::new(Some(2)).expect("search starts");
+        index_with_lyrics(&shared, catalog, &[]);
+        let section = |text: &str, kind: SectionKind| {
+            let response = respond(&shared, text, &Cancel::new()).expect("not cancelled");
+            response.sections.into_iter().find(|section| section.kind == kind).map(|section| section.hits)
+        };
+        let years = section("1997", SectionKind::Albums).expect("albums");
+        assert_eq!(
+            (years[0].title.as_str(), years[0].fields.as_slice()),
+            ("Night Drive", &[FieldMatch::Year(1997)][..])
+        );
+        assert!(years[0].title_ranges.is_empty());
+        let dream = section("dream", SectionKind::Albums).expect("albums");
+        assert_eq!(dream[0].fields, [FieldMatch::Genre("Dream Pop".into())]);
+        let by_artist = section("foxes", SectionKind::Albums).expect("albums");
+        assert_eq!(by_artist[0].fields, [FieldMatch::Artist("The Tin Foxes".into())]);
+        let guest = section("grey rooms", SectionKind::Tracks).expect("tracks");
+        assert_eq!(guest.len(), 1);
+        let credited = FieldMatch::Artist("Velvet North / Grey Rooms".into());
+        assert_eq!((guest[0].title.as_str(), guest[0].fields.as_slice()), ("Echo", &[credited][..]));
+        // The album artist's own tracks come with the album, not one by one; a track with a
+        // guest is a track of its own.
+        let own = section("velvet", SectionKind::Tracks).expect("tracks");
+        assert_eq!(own.iter().map(|hit| hit.title.as_str()).collect::<Vec<_>>(), ["Echo"]);
+        let title = section("harbor", SectionKind::Tracks).expect("tracks");
+        assert!(title[0].fields.is_empty() && !title[0].title_ranges.is_empty());
     }
 
     #[test]

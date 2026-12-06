@@ -33,7 +33,7 @@ pub use links::{LinkTemplate, Tag, TemplateError, UrlTemplate};
 pub use locate::Location;
 pub use roots::{RootChange, RootsChanged, change_library_roots};
 pub use template::default_config_text;
-pub use views::{GroupBy, SortKey, SortOrder, View, default_views, find_view};
+pub use views::{GroupBy, SortKey, SortOrder, View, default_views, find_view, resolve_view};
 
 use locate::{Segment, Target};
 
@@ -122,6 +122,8 @@ pub struct AppearanceConfig {
     pub waveform: bool,
     /// Show the spectrum visualiser.
     pub spectrum: bool,
+    /// The order of what the live filter keeps, until `filter-order` changes it.
+    pub filter_order: crate::command::FilterOrder,
 }
 
 impl Default for AppearanceConfig {
@@ -132,6 +134,7 @@ impl Default for AppearanceConfig {
             reduce_motion: false,
             waveform: true,
             spectrum: true,
+            filter_order: crate::command::FilterOrder::Relevance,
         }
     }
 }

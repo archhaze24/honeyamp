@@ -136,6 +136,11 @@ pub enum SearchChoice {
     PlayNext,
     /// Add it to the end of the queue (Shift-Return by default).
     Enqueue,
+    /// Play a lyric line from that line rather than its track from the start
+    /// (Command-Return); any other result plays as with [`SearchChoice::Play`].
+    PlayFromLine,
+    /// Show it in the main window instead of playing it (Command-O).
+    ShowInWindow,
 }
 
 const FIELD: f32 = 66.0;
@@ -539,6 +544,9 @@ impl Render for SearchPopup {
         let surface = Rgba { a: 1.0, ..palette.overlay };
         let selected = self.row(self.selected);
         let action = selected.map_or_else(|| SharedString::from("Play"), |row| row.action.clone());
+        // A lyric line plays its track from the start; with Command, from the line.
+        let from_line = selected.is_some_and(|row| matches!(row.meta, SearchMeta::Timestamp(_)));
+        let command_key = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
 
         // A breath of the selected cover's colours behind the field: its two
         // colours side by side, fading out downwards.
@@ -633,6 +641,9 @@ impl Render for SearchPopup {
                     .border_t_1()
                     .border_color(palette.white(0.09))
                     .bg(palette.black(0.18))
+                    // `overflow_hidden` clips to a rectangle, not to the popup's
+                    // rounded corners: the footer rounds its own, inside the border.
+                    .rounded_b(px(radius::BAR - 1.0))
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
                     .child(
@@ -646,11 +657,14 @@ impl Render for SearchPopup {
                             .child("honeyamp"),
                     )
                     .child(hint(vec![Kbd::icon(Icon::Enter)], action))
+                    .when(from_line, |footer| {
+                        footer.child(hint(vec![Kbd::new(command_key), Kbd::icon(Icon::Enter)], "From the line".into()))
+                    })
                     .child(hint(vec![Kbd::icon(Icon::Shift), Kbd::icon(Icon::Enter)], "Add to queue".into()))
+                    .child(hint(vec![Kbd::new(command_key), Kbd::new("O")], "Open in honeyamp".into()))
                     .child(hint(vec![Kbd::icon(Icon::ArrowUp), Kbd::icon(Icon::ArrowDown)], "Select".into()))
                     .child(hint(vec![Kbd::new("esc")], "Close".into())),
             )
-            .shadow(theme::drop_shadow(30.0, 80.0, -20.0, 0.6))
     }
 }
 
@@ -659,11 +673,24 @@ impl Render for SearchPopup {
 /// The size of the popup, in logical pixels: its width, and the most height its
 /// results may take.
 pub const POPUP_SIZE: (f32, f32) = (720.0, 480.0);
-/// Transparent room around the popup inside its window, for its shadow: left and
-/// right, above, and below (the shadow falls downwards).
-const MARGIN_X: f32 = 56.0;
-const MARGIN_TOP: f32 = 28.0;
-const MARGIN_BOTTOM: f32 = 92.0;
+/// The popup's drop shadow: how far down it falls, its blur, how far its shape is
+/// inset from the popup's edges, and its opacity.
+///
+/// GPUI's blur radius is the standard deviation of the Gaussian, not the CSS blur
+/// (twice that): the shadow fades over three blur radii past its shape.
+const SHADOW_Y: f32 = 20.0;
+const SHADOW_BLUR: f32 = 26.0;
+const SHADOW_INSET: f32 = 6.0;
+const SHADOW_ALPHA: f32 = 0.5;
+/// How far past the popup's edges the shadow still shows: at two and a half blur
+/// radii past its shape it is below one 255th.
+const SHADOW_REACH: f32 = 2.5 * SHADOW_BLUR - SHADOW_INSET;
+/// Transparent room around the popup inside its window, for all of its shadow: left
+/// and right, above, and below (the shadow falls downwards). Cut short by the window's
+/// edges, a soft shadow ends in a visible rectangle with square corners.
+const MARGIN_X: f32 = SHADOW_REACH;
+const MARGIN_TOP: f32 = SHADOW_REACH - SHADOW_Y;
+const MARGIN_BOTTOM: f32 = SHADOW_REACH + SHADOW_Y;
 /// Where the popup's top edge sits, as a share of the screen's height.
 const SCREEN_POSITION: f32 = 0.2;
 
@@ -751,8 +778,8 @@ pub fn prepare_window(window: &mut Window) {
     window.set_native_titlebar_visibility(false);
 }
 
-/// The root of the popup's window: the popup, as tall as its results need, with
-/// transparent room around it for its shadow. A click in that room dismisses the
+/// The root of the popup's window: the popup, as tall as its results need, with its
+/// shadow in the transparent room around it. A click in that room dismisses the
 /// popup ([`SearchPopupEvent::Dismissed`]), as a click outside the window would.
 pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) -> gpui::Div {
     let room = f32::from(window.viewport_size().height) - MARGIN_TOP - MARGIN_BOTTOM;
@@ -763,8 +790,16 @@ pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) ->
         .pt(px(MARGIN_TOP))
         .px(px(MARGIN_X))
         .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
-        // The popup itself takes its own clicks.
-        .child(div().occlude().w_full().h(px(height)).child(popup.clone()))
+        .child(
+            div()
+                // The popup itself takes its own clicks.
+                .occlude()
+                .w_full()
+                .h(px(height))
+                .rounded(px(radius::BAR))
+                .shadow(theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
+                .child(popup.clone()),
+        )
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! The panel that a left click on the menu bar icon (macOS) or the tray icon (Linux)
 //! opens: the cover, the track, play/pause, previous and next, a thin line of
-//! progress and the track that comes next, on a dark rounded panel tinted by the
-//! cover.
+//! progress (a click or a drag on it seeks) and the track that comes next, on a dark
+//! rounded panel tinted by the cover.
 //!
 //! Like the search popup it is a window of its own, created when shown and removed
 //! when hidden: a frameless panel under the menu bar icon on macOS, a layer-shell
@@ -9,14 +9,16 @@
 //! It goes away on Escape, when it loses the keyboard, or with another click on the
 //! icon. What it shows comes from [`media`]; what it does goes to the dispatcher.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, DisplayId, FocusHandle, Focusable, FontWeight, KeyDownEvent, ObjectFit, Pixels, Rgba,
-    SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowKind,
-    WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    App, Bounds, Context, CursorStyle, DispatchPhase, DisplayId, FocusHandle, Focusable, FontWeight, Hitbox,
+    HitboxBehavior, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point,
+    Rgba, SharedString, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle,
+    WindowKind, WindowOptions, canvas, div, fill, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
-use honeyamp_core::command::Command;
+use honeyamp_core::command::{Change, Command};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
@@ -32,15 +34,32 @@ use crate::platform::remote::Status;
 /// The panel's size in logical pixels.
 const PANEL_WIDTH: f32 = 320.0;
 const PANEL_HEIGHT: f32 = 244.0;
-/// Transparent room around the panel inside its window, for its shadow: left and
-/// right, above, below.
-const MARGIN_X: f32 = 28.0;
-const MARGIN_TOP: f32 = 8.0;
-const MARGIN_BOTTOM: f32 = 44.0;
 /// The gap between the menu bar icon and the panel, and between the panel and the
 /// edges of the screen.
 const GAP: f32 = 6.0;
 const SCREEN_EDGE: f32 = 8.0;
+/// The panel's drop shadow: how far down it falls, its blur, how far its shape is
+/// inset from the panel's edges, and its opacity. GPUI's blur radius is the standard
+/// deviation of the Gaussian (half the CSS blur): the shadow fades over three blur
+/// radii past its shape.
+const SHADOW_Y: f32 = 16.0;
+const SHADOW_BLUR: f32 = 14.0;
+const SHADOW_INSET: f32 = 13.0;
+const SHADOW_ALPHA: f32 = 0.5;
+/// How far past the panel's edges the shadow still shows: at two and a half blur
+/// radii past its shape it is below one 255th.
+const SHADOW_REACH: f32 = 2.5 * SHADOW_BLUR - SHADOW_INSET;
+/// Transparent room around the panel inside its window, for all of its shadow: left
+/// and right, above, below. Cut short by the window's edges, a soft shadow ends in a
+/// visible rectangle with square corners. Above, the window ends at the menu bar.
+const MARGIN_X: f32 = SHADOW_REACH;
+const MARGIN_TOP: f32 = GAP;
+const MARGIN_BOTTOM: f32 = SHADOW_REACH + SHADOW_Y;
+const _: () = assert!(SHADOW_REACH - SHADOW_Y <= MARGIN_TOP, "the shadow must not reach above the window");
+/// The progress line: how thick it is drawn, and how tall the strip is that takes
+/// clicks on it.
+const LINE: f32 = 3.0;
+const LINE_HIT: f32 = 13.0;
 /// The cover's side.
 const COVER: f32 = 64.0;
 /// How often the progress line may move at most, and how long it may stand still at
@@ -66,6 +85,9 @@ pub(crate) struct TrayPanel {
     was_active: bool,
     /// Redraws the moving progress line, while playing.
     tick: Option<Task<()>>,
+    /// Where the progress line is dragged to, as a share of the track, while the
+    /// button is held down on it.
+    seeking: Option<f32>,
     _subscriptions: [gpui::Subscription; 2],
 }
 
@@ -91,6 +113,7 @@ impl TrayPanel {
             focus: cx.focus_handle(),
             was_active: window.is_window_active(),
             tick: None,
+            seeking: None,
             _subscriptions: subscriptions,
         }
     }
@@ -126,6 +149,71 @@ impl TrayPanel {
             .ok();
         }));
     }
+
+    /// Follows the pointer on the progress line: a press starts a seek, moves while
+    /// the button is held show where it would go, and the release seeks there.
+    fn seek_pointer(&mut self, pointer: SeekPointer, duration: Duration, cx: &mut Context<Self>) {
+        match pointer {
+            SeekPointer::Down(at) => self.seeking = Some(at),
+            SeekPointer::Move(at) if self.seeking.is_some() => self.seeking = Some(at),
+            SeekPointer::Up(at) if self.seeking.take().is_some() => {
+                let millis = (duration.as_secs_f64() * f64::from(at) * 1000.0).round() as i64;
+                post(Command::Seek(Change::To(millis)), cx);
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+}
+
+/// What the pointer does on the progress line, with its position along the line
+/// from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SeekPointer {
+    /// The left button went down on the line.
+    Down(f32),
+    /// The pointer moved, anywhere in the window.
+    Move(f32),
+    /// The left button was released, anywhere in the window.
+    Up(f32),
+}
+
+/// The position of `point` along `bounds`, from 0 to 1.
+fn fraction_along(bounds: Bounds<Pixels>, point: Point<Pixels>) -> f32 {
+    let width = f32::from(bounds.size.width);
+    if width <= 0.0 {
+        return 0.0;
+    }
+    (f32::from(point.x - bounds.origin.x) / width).clamp(0.0, 1.0)
+}
+
+/// Reports the pointer on the progress line's hitbox until the next frame; call it
+/// while painting the line. A press counts only on the line; moves and the release
+/// count anywhere in the window, so that a drag past the line's ends goes on.
+fn track_seek(hitbox: &Hitbox, window: &mut Window, handler: impl Fn(SeekPointer, &mut App) + 'static) {
+    let handler = Rc::new(handler);
+    let bounds = hitbox.bounds;
+    let (on_down, line) = (handler.clone(), hitbox.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if phase == DispatchPhase::Bubble
+            && event.button == MouseButton::Left
+            && line.is_hovered_at(event.position, window)
+        {
+            on_down(SeekPointer::Down(fraction_along(bounds, event.position)), cx);
+            cx.stop_propagation();
+        }
+    });
+    let on_move = handler.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase == DispatchPhase::Bubble {
+            on_move(SeekPointer::Move(fraction_along(bounds, event.position)), cx);
+        }
+    });
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+            handler(SeekPointer::Up(fraction_along(bounds, event.position)), cx);
+        }
+    });
 }
 
 impl Focusable for TrayPanel {
@@ -233,19 +321,44 @@ impl Render for TrayPanel {
                     }),
             );
 
-        let (position, duration) = match (&now, &track) {
+        let (mut position, duration) = match (&now, &track) {
             (Some(now), Some(track)) => (now.position, track.duration),
             _ => (Duration::ZERO, None),
         };
-        let fraction = duration
-            .filter(|duration| !duration.is_zero())
-            .map_or(0.0, |duration| (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0));
-        let progress = div()
-            .w(px(line_width))
-            .h(px(3.0))
-            .rounded_full()
-            .bg(palette.white(0.14))
-            .child(div().h_full().w(px(line_width * fraction)).rounded_full().bg(palette.accent));
+        let seekable = duration.filter(|duration| !duration.is_zero());
+        if seekable.is_none() {
+            self.seeking = None;
+        }
+        // While the line is dragged, it and the times show where the seek goes.
+        if let (Some(at), Some(duration)) = (self.seeking, seekable) {
+            position = duration.mul_f32(at);
+        }
+        let fraction =
+            seekable.map_or(0.0, |duration| (position.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0));
+        let (empty, filled) = (palette.white(0.14), palette.accent);
+        let panel = cx.entity();
+        let progress = canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |bounds, hitbox, window, _| {
+                // A thin line in the middle of a taller strip that is easier to hit.
+                let line = Bounds {
+                    origin: point(bounds.origin.x, bounds.origin.y + (bounds.size.height - px(LINE)) / 2.0),
+                    size: size(bounds.size.width, px(LINE)),
+                };
+                window.paint_quad(fill(line, empty).corner_radii(px(LINE / 2.0)));
+                if fraction > 0.0 {
+                    let played = Bounds { size: size(line.size.width * fraction, line.size.height), ..line };
+                    window.paint_quad(fill(played, filled).corner_radii(px(LINE / 2.0)));
+                }
+                let Some(duration) = seekable else { return };
+                window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+                track_seek(&hitbox, window, move |pointer, cx| {
+                    panel.update(cx, |panel, cx| panel.seek_pointer(pointer, duration, cx));
+                });
+            },
+        )
+        .w(px(line_width))
+        .h(px(LINE_HIT));
         let remaining = duration.map(|duration| duration.saturating_sub(position));
         let times = div()
             .flex()
@@ -313,7 +426,7 @@ impl Render for TrayPanel {
             .border_1()
             .border_color(palette.white(0.12))
             .overflow_hidden()
-            .shadow(theme::drop_shadow(16.0, 40.0, -8.0, 0.55))
+            .shadow(theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
             .font_family(frame.font.clone())
             .text_color(palette.text)
             .children(glow)
@@ -324,7 +437,17 @@ impl Render for TrayPanel {
                     .flex_col()
                     .size_full()
                     .child(heading)
-                    .child(div().flex().flex_col().mt(px(14.0)).gap(px(6.0)).child(progress).child(times))
+                    // The line's strip is taller than the line: less margin keeps the
+                    // line where it was.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .mt(px(14.0 - (LINE_HIT - LINE) / 2.0))
+                            .gap(px(6.0 - (LINE_HIT - LINE) / 2.0))
+                            .child(progress)
+                            .child(times),
+                    )
                     .child(div().mt(px(8.0)).child(controls))
                     .child(div().mt_auto().child(up_next)),
             );
@@ -478,6 +601,25 @@ mod tests {
         assert_eq!(near_right.origin.x + px(MARGIN_X + PANEL_WIDTH), px(1440.0 - SCREEN_EDGE));
         let near_left = window_bounds_under(bounds(0.0, 0.0, 20.0, 24.0), px(1440.0));
         assert_eq!(near_left.origin.x + px(MARGIN_X), px(SCREEN_EDGE));
+    }
+
+    #[test]
+    fn the_shadow_fits_in_the_window() {
+        // Above, the window ends where the menu bar does.
+        let window = window_bounds_under(bounds(1000.0, 0.0, 24.0, 24.0), px(1440.0));
+        assert_eq!(window.origin.y, px(24.0));
+        let size = window_size();
+        assert!(f32::from(size.width) >= PANEL_WIDTH + 2.0 * SHADOW_REACH);
+        assert!(f32::from(size.height) >= PANEL_HEIGHT + MARGIN_TOP + SHADOW_REACH + SHADOW_Y);
+    }
+
+    #[test]
+    fn a_point_on_the_progress_line_is_a_share_of_it() {
+        let line = bounds(100.0, 50.0, 200.0, 13.0);
+        assert_eq!(fraction_along(line, point(px(150.0), px(55.0))), 0.25);
+        assert_eq!(fraction_along(line, point(px(20.0), px(0.0))), 0.0, "before the start");
+        assert_eq!(fraction_along(line, point(px(900.0), px(0.0))), 1.0, "past the end");
+        assert_eq!(fraction_along(bounds(0.0, 0.0, 0.0, 13.0), point(px(5.0), px(0.0))), 0.0);
     }
 
     #[test]

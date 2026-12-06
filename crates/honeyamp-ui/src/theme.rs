@@ -81,6 +81,8 @@ pub mod text {
     pub const HEADING: TextSize = TextSize { size: 25.0, line: 30.0 };
     /// The track title over the cover in the left panel.
     pub const HERO: TextSize = TextSize { size: 27.0, line: 30.0 };
+    /// The track title when the left panel is the main screen of a narrow window.
+    pub const DISPLAY: TextSize = TextSize { size: 38.0, line: 44.0 };
 }
 
 /// The font feature set for numbers that must not jitter: times, track numbers.

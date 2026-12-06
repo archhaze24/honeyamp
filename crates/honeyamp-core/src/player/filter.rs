@@ -1,18 +1,28 @@
 //! The live filter of a browse view: which units of the view match what was typed.
 //!
-//! An album matches when its title or artist, a track title or a lyric line does, by the
-//! search crate's rules (folding, the other keyboard layout, transliteration, typo
-//! correction, `year:` and the other filters). A group matches when its name does or any
-//! of its albums matches. Unlike search, every match counts, not the best few: the result
-//! is the view with only the matching units, each whole, in view order.
+//! An album matches when its title or artist, its year or a genre, a track title, a
+//! track's own artist or a lyric line does, by the search crate's rules (folding, the
+//! other keyboard layout, transliteration, typo correction, numbers as numbers, `year:`
+//! and the other filters). A group matches when its name does or any of its albums
+//! matches. Unlike search, every match counts, not the best few: the result is the view
+//! with only the matching units, each whole, and every matching album and track says why,
+//! in the views of albums and of groups alike.
+//!
+//! The units come by relevance ([`FilterOrder::Relevance`], the default) or in view order.
+//! A unit is as relevant as the most relevant of what matched in it: its own name, an
+//! album, a track; a unit found only in lyrics is [`Tier::Lyrics`], after every other.
+//! Equal units keep their view order.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::fmt;
+use std::time::Duration;
 
-use honeyamp_library::{AlbumId, AlbumKey, ArtistKey, Library, TrackId, TrackKey};
-use honeyamp_search::{LyricMatches, NameMatches, Query};
+use honeyamp_library::{Album, AlbumId, AlbumKey, ArtistKey, Library, TrackId, TrackKey};
+use honeyamp_search::{Kind, LyricMatches, MatchedIn, NameMatches, Place, Query, Relevance, Tier};
 
 use crate::browse::{ArrangedView, GroupKey, UnitKey, Units, ViewGroup};
 use crate::catalog::Catalog;
+use crate::command::FilterOrder;
 
 /// The units of a view that match a filter, published as
 /// [`Update::Filter`](super::Update::Filter) on every keystroke of
@@ -36,12 +46,16 @@ pub struct ViewFilter {
     pub complete: bool,
     /// When the matches needed a corrected spelling: the text as corrected.
     pub correction: Option<String>,
-    /// The matching units in view order.
+    /// The matching units, in the order `order` says.
     pub units: Vec<UnitMatch>,
+    /// The order of `units`: by relevance (then an interface hides the letter index while
+    /// the filter is active) or in view order. See
+    /// [`UiSettings::filter_order`](super::UiSettings::filter_order).
+    pub order: FilterOrder,
 }
 
 impl ViewFilter {
-    /// The keys of the matching units, in view order.
+    /// The keys of the matching units, in the order of `units`.
     pub fn unit_keys(&self) -> impl Iterator<Item = &UnitKey> {
         self.units.iter().map(|unit| &unit.key)
     }
@@ -60,6 +74,8 @@ pub struct UnitMatch {
     /// The matching albums: the album itself for an album unit, the matching albums of a
     /// group in the group's order.
     pub albums: Vec<AlbumMatch>,
+    /// How relevant the unit is: as the most relevant of what matched in it.
+    pub relevance: Relevance,
 }
 
 /// An album that matches, and why.
@@ -71,8 +87,51 @@ pub struct AlbumMatch {
     pub key: AlbumKey,
     /// Whether its title or album artist matched.
     pub name: bool,
+    /// What matched besides the title: its album artist, its year, its genres. Empty
+    /// when only the title, tracks or lyrics matched.
+    pub fields: Vec<FieldMatch>,
     /// The tracks that matched, in album order.
     pub tracks: Vec<TrackMatch>,
+}
+
+/// A field of an album or a track that the text of a query matched, to show why it
+/// matched: `year 2020`, `genre Shoegaze`, `artist The Tin Foxes` (its `Display`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum FieldMatch {
+    /// The release year.
+    Year(u16),
+    /// A genre, as the library writes it.
+    Genre(String),
+    /// The artist: of an album, its album artist; of a track, its own.
+    Artist(String),
+}
+
+impl fmt::Display for FieldMatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FieldMatch::Year(year) => write!(f, "year {year}"),
+            FieldMatch::Genre(genre) => write!(f, "genre {genre}"),
+            FieldMatch::Artist(artist) => write!(f, "artist {artist}"),
+        }
+    }
+}
+
+/// The fields of `album` that the query matched, by where the search found it.
+pub(crate) fn album_fields(album: &Album, library: &Library, query: &Query, matched: MatchedIn) -> Vec<FieldMatch> {
+    let mut fields = Vec::new();
+    if matched.artist && !album.artist.is_empty() {
+        fields.push(FieldMatch::Artist(album.artist.clone()));
+    }
+    if matched.year
+        && let Some(year) = album.year
+    {
+        fields.push(FieldMatch::Year(year));
+    }
+    if matched.genre {
+        let genres = album.genres.iter().filter_map(|&id| library.genre(id)).filter(|genre| query.matches_genre(genre));
+        fields.extend(genres.map(|genre| FieldMatch::Genre(genre.to_string())));
+    }
+    fields
 }
 
 impl AlbumMatch {
@@ -85,6 +144,11 @@ impl AlbumMatch {
     pub fn by_lyrics(&self) -> bool {
         self.tracks.iter().any(|track| track.lyrics)
     }
+
+    /// Whether the artist of a track matched (a guest, a track of a compilation).
+    pub fn by_track_artist(&self) -> bool {
+        self.tracks.iter().any(|track| track.artist)
+    }
 }
 
 /// A track that matches, and why.
@@ -96,50 +160,112 @@ pub struct TrackMatch {
     pub key: TrackKey,
     /// Whether its title matched (with its artist or album for the other words).
     pub title: bool,
+    /// Whether its own artist matched: alone for a track whose artist is not its album's
+    /// (a guest, a compilation), or next to its title.
+    pub artist: bool,
     /// Whether a line of its lyrics matched.
     pub lyrics: bool,
+    /// When a line of its lyrics matched: when the first such line starts, as
+    /// [`Target::LyricLine`](super::Target::LyricLine) takes it, for playing from the line
+    /// ([`Request::PlayFromLine`](super::Request::PlayFromLine)).
+    pub line: Option<Duration>,
 }
 
 const ALBUM_NAME: u8 = 1;
 const ALBUM_TRACK: u8 = 2;
 const ALBUM_LYRICS: u8 = 4;
+/// The album matched by its year or a genre.
+const ALBUM_FIELD: u8 = 8;
 const TRACK_TITLE: u8 = 1;
 const TRACK_LYRICS: u8 = 2;
+const TRACK_ARTIST: u8 = 4;
 
 /// What matched so far, by the ids of the view's library.
 pub(crate) struct Matched<'v> {
     view: &'v ArrangedView,
     text: String,
+    query: Query,
     /// Per album of the library: which of `ALBUM_*` matched.
     albums: Vec<u8>,
+    /// Per album of the library: where it matched by itself, for the fields it matched.
+    album_fields: Vec<MatchedIn>,
     /// Per track of the library: which of `TRACK_*` matched.
     tracks: Vec<u8>,
-    artists: HashSet<ArtistKey>,
+    /// When the first matching lyric line of a track starts, in milliseconds.
+    lines: HashMap<TrackId, u32>,
+    /// The artists the search found, with their relevance.
+    artists: HashMap<ArtistKey, Relevance>,
+    /// Per album and per track of the library: how relevant it is when it matched by name.
+    album_relevance: Vec<Option<Relevance>>,
+    track_relevance: Vec<Option<Relevance>>,
     /// The folded words of the query's text, for the names of groups.
     words: Vec<String>,
     correction: Option<String>,
+    order: FilterOrder,
 }
 
 impl<'v> Matched<'v> {
-    /// The matches by name. `index` is the catalog the search index was built from: when
-    /// it is not the view's, ids are mapped by stable keys.
-    pub(crate) fn new(view: &'v ArrangedView, text: &str, query: &Query, index: &Catalog, names: &NameMatches) -> Self {
+    /// The matches by name, to be ordered by `order`. `index` is the catalog the search
+    /// index was built from: when it is not the view's, ids are mapped by stable keys.
+    pub(crate) fn new(
+        view: &'v ArrangedView,
+        text: &str,
+        query: &Query,
+        index: &Catalog,
+        names: &NameMatches,
+        order: FilterOrder,
+    ) -> Self {
         let library = view.catalog.library();
         let mut matched = Matched {
             view,
             text: text.to_string(),
+            query: query.clone(),
             albums: vec![0; library.albums.len()],
+            album_fields: vec![MatchedIn::default(); library.albums.len()],
             tracks: vec![0; library.tracks.len()],
-            artists: HashSet::new(),
+            lines: HashMap::new(),
+            artists: HashMap::new(),
+            album_relevance: vec![None; library.albums.len()],
+            track_relevance: vec![None; library.tracks.len()],
             words: honeyamp_search::fold(query.text()).split(' ').filter(|w| !w.is_empty()).map(String::from).collect(),
             correction: names.correction.clone(),
+            order,
         };
         let ids = Ids { view: &view.catalog, index };
-        for album in names.albums.iter().filter_map(|&id| ids.album(id)) {
-            matched.albums[album.index()] |= ALBUM_NAME;
+        for (at, &id) in names.albums.iter().enumerate() {
+            let Some(album) = ids.album(id) else { continue };
+            if let Some(slot) = matched.album_relevance.get_mut(album.index()) {
+                *slot = names.albums_relevance.get(at).copied();
+            }
+            let found = names.albums_in.get(at).copied().unwrap_or_default();
+            let mut flags = 0;
+            if found.name || found.artist || found.filters {
+                flags |= ALBUM_NAME;
+            }
+            if found.year || found.genre {
+                flags |= ALBUM_FIELD;
+            }
+            matched.albums[album.index()] |= if flags == 0 { ALBUM_NAME } else { flags };
+            matched.album_fields[album.index()] = found;
         }
-        for track in names.tracks.iter().filter_map(|&id| ids.track(id)) {
-            matched.tracks[track.index()] |= TRACK_TITLE;
+        for (at, &id) in names.tracks.iter().enumerate() {
+            let Some(track) = ids.track(id) else { continue };
+            let found = names.tracks_in.get(at).copied().unwrap_or_default();
+            let mut flags = 0;
+            if found.name {
+                flags |= TRACK_TITLE;
+            }
+            if found.artist {
+                flags |= TRACK_ARTIST;
+            }
+            // Selected by filters or fields alone, a track comes with its album.
+            if flags == 0 {
+                continue;
+            }
+            if let Some(slot) = matched.track_relevance.get_mut(track.index()) {
+                *slot = names.tracks_relevance.get(at).copied();
+            }
+            matched.tracks[track.index()] |= flags;
             if let Some(album) = library.track(track).map(|track| track.album) {
                 matched.albums[album.index()] |= ALBUM_TRACK;
             }
@@ -148,8 +274,11 @@ impl<'v> Matched<'v> {
         matched.artists = names
             .artists
             .iter()
-            .filter_map(|&id| index_library.artist(honeyamp_library::ArtistId(u32::try_from(id).ok()?)))
-            .map(|artist| artist.key)
+            .enumerate()
+            .filter_map(|(at, &id)| {
+                let artist = index_library.artist(honeyamp_library::ArtistId(u32::try_from(id).ok()?))?;
+                Some((artist.key, names.artists_relevance.get(at).copied().unwrap_or(LYRICS_ONLY)))
+            })
             .collect();
         matched
     }
@@ -158,8 +287,12 @@ impl<'v> Matched<'v> {
     pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches) {
         let library = self.view.catalog.library();
         let ids = Ids { view: &self.view.catalog, index };
-        for track in lyrics.tracks.iter().filter_map(|&id| ids.track(id)) {
+        for (at, &id) in lyrics.tracks.iter().enumerate() {
+            let Some(track) = ids.track(id) else { continue };
             self.tracks[track.index()] |= TRACK_LYRICS;
+            if let Some(&time) = lyrics.first_line_ms.get(at) {
+                self.lines.insert(track, time);
+            }
             if let Some(album) = library.track(track).map(|track| track.album) {
                 self.albums[album.index()] |= ALBUM_LYRICS;
             }
@@ -174,25 +307,33 @@ impl<'v> Matched<'v> {
             Units::Albums(albums) => {
                 for (index, &id) in albums.iter().enumerate() {
                     if let Some(album) = self.album_match(library, id) {
+                        let relevance = self.album_relevance(&album);
                         units.push(UnitMatch {
                             index,
                             key: UnitKey::Album(album.key),
                             name: false,
                             albums: vec![album],
+                            relevance,
                         });
                     }
                 }
             }
             Units::Groups(groups) => {
                 for (index, group) in groups.iter().enumerate() {
-                    let name = self.group_name_matches(group);
+                    let name = self.group_name_relevance(group);
                     let albums: Vec<AlbumMatch> =
                         group.albums.iter().filter_map(|&id| self.album_match(library, id)).collect();
-                    if name || !albums.is_empty() {
-                        units.push(UnitMatch { index, key: UnitKey::Group(group.key.clone()), name, albums });
+                    let best_album = albums.iter().map(|album| self.album_relevance(album)).max();
+                    if let Some(relevance) = name.max(best_album) {
+                        let key = UnitKey::Group(group.key.clone());
+                        units.push(UnitMatch { index, key, name: name.is_some(), albums, relevance });
                     }
                 }
             }
+        }
+        if self.order == FilterOrder::Relevance {
+            // Stable: equal units keep their view order.
+            units.sort_by_key(|unit| std::cmp::Reverse(unit.relevance));
         }
         ViewFilter {
             text: self.text.clone(),
@@ -201,7 +342,18 @@ impl<'v> Matched<'v> {
             complete,
             correction: self.correction.clone(),
             units,
+            order: self.order,
         }
+    }
+
+    /// How relevant a matching album is: as the album itself or its most relevant track
+    /// matched by name, or as a match in lyrics alone.
+    fn album_relevance(&self, album: &AlbumMatch) -> Relevance {
+        let tracks =
+            album.tracks.iter().filter_map(|track| self.track_relevance.get(track.id.index()).copied().flatten());
+        let own = self.album_relevance.get(album.id.index()).copied().flatten();
+        let by_name = own.into_iter().chain(tracks).max();
+        by_name.unwrap_or(Relevance { boost: self.query.boost(Kind::Album, u64::from(album.id.0)), ..LYRICS_ONLY })
     }
 
     fn album_match(&self, library: &Library, id: AlbumId) -> Option<AlbumMatch> {
@@ -224,30 +376,49 @@ impl<'v> Matched<'v> {
                         id: track,
                         key: library.track(track)?.key,
                         title: flags & TRACK_TITLE != 0,
+                        artist: flags & TRACK_ARTIST != 0,
                         lyrics: flags & TRACK_LYRICS != 0,
+                        line: self.lines.get(&track).map(|&ms| Duration::from_millis(u64::from(ms))),
                     })
                 })
                 .collect()
         };
-        Some(AlbumMatch { id, key: album.key, name: flags & ALBUM_NAME != 0, tracks })
+        let found = self.album_fields.get(id.index()).copied().unwrap_or_default();
+        let fields = album_fields(album, library, &self.query, found);
+        Some(AlbumMatch { id, key: album.key, name: flags & ALBUM_NAME != 0, fields, tracks })
     }
 
-    /// Whether the name of a group matches: an artist the search found, or a name whose
-    /// words begin with the words typed.
-    fn group_name_matches(&self, group: &ViewGroup) -> bool {
+    /// How relevant the name of a group is, when it matches: an artist the search found,
+    /// as the search ranked it, or a name whose words begin with the words typed: all of
+    /// it, whole words or beginnings.
+    fn group_name_relevance(&self, group: &ViewGroup) -> Option<Relevance> {
         if let GroupKey::Artist(key) = &group.key
-            && self.artists.contains(key)
+            && let Some(&relevance) = self.artists.get(key)
         {
-            return true;
+            return Some(relevance);
         }
         if self.words.is_empty() {
-            return false;
+            return None;
         }
         let title = honeyamp_search::fold(&group.title);
         let words: Vec<&str> = title.split(' ').collect();
-        self.words.iter().all(|wanted| words.iter().any(|word| word.starts_with(wanted.as_str())))
+        if !self.words.iter().all(|wanted| words.iter().any(|word| word.starts_with(wanted.as_str()))) {
+            return None;
+        }
+        let tier = if self.words.join(" ") == title {
+            Tier::Exact
+        } else if self.words.iter().all(|wanted| words.contains(&wanted.as_str())) {
+            Tier::Word
+        } else {
+            Tier::Prefix
+        };
+        Some(Relevance { tier, detail: tier, place: Place::Name, boost: 0, popularity: 0, score: 0 })
     }
 }
+
+/// What a unit found only in lyrics is worth: the least relevant of all.
+const LYRICS_ONLY: Relevance =
+    Relevance { tier: Tier::Lyrics, detail: Tier::Lyrics, place: Place::Name, boost: 0, popularity: 0, score: 0 };
 
 /// Translates the ids of the search index into ids of the view's catalog.
 struct Ids<'a> {
@@ -337,8 +508,10 @@ mod tests {
     fn albums_match_by_name_track_and_lyrics_in_two_steps() {
         let catalog = library(&specs());
         let shared = indexed(&catalog);
+        shared.order_for_test(FilterOrder::View);
         let view = view_of(&catalog, "Albums");
         let steps = filter_now(&shared, view.clone(), "water");
+        assert!(steps.iter().all(|step| step.order == FilterOrder::View));
         assert_eq!(steps.len(), 2, "names first, then lyrics");
         assert!(!steps[0].complete && steps[1].complete);
         assert!(steps.iter().all(|step| step.active && step.view_generation == view.generation));
@@ -389,20 +562,74 @@ mod tests {
         assert_eq!(names(&artists, &by_name), ["The Tin Foxes"]);
         assert!(by_name.units[0].name);
         assert_eq!(by_name.units[0].albums.len(), 2, "both albums name the artist");
+        let artist = FieldMatch::Artist("The Tin Foxes".into());
+        assert!(by_name.units[0].albums.iter().all(|album| album.name && album.fields == [artist.clone()]));
+        // Inside a group, every album and track says why, as in the view of albums.
+        let library = catalog.library();
+        let title = |track: &TrackMatch| library.track(track.id).map(|t| t.title.clone()).unwrap_or_default();
         let by_track = filter_now(&shared, artists.clone(), "ember").pop().expect("a filter");
         assert_eq!(names(&artists, &by_track), ["The Tin Foxes"]);
         assert!(!by_track.units[0].name);
         assert_eq!(by_track.units[0].albums.len(), 1);
+        let ember = &by_track.units[0].albums[0];
+        assert!(!ember.name && ember.by_track() && ember.fields.is_empty());
+        assert_eq!(ember.tracks.iter().map(title).collect::<Vec<_>>(), ["Ember"]);
         let by_lyrics = filter_now(&shared, artists.clone(), "violet").pop().expect("a filter");
         assert_eq!(names(&artists, &by_lyrics), ["Velvet North"]);
+        let lanterns = &by_lyrics.units[0].albums[0].tracks[0];
+        assert!(lanterns.lyrics && !lanterns.title);
+        assert_eq!(lanterns.line, Some(Duration::from_secs(2)), "where to play it from");
 
         let genres = view_of(&catalog, "Genres");
         let post = filter_now(&shared, genres.clone(), "post").pop().expect("a filter");
         assert_eq!(names(&genres, &post), ["Post-Rock"]);
-        assert!(post.units[0].name && post.units[0].albums.is_empty());
+        assert!(post.units[0].name);
+        let night = &post.units[0].albums;
+        assert_eq!(night.len(), 1, "the album of the genre matches by it");
+        assert!(!night[0].name && night[0].fields == [FieldMatch::Genre("Post-Rock".into())]);
         let years = view_of(&catalog, "Years");
         let year = filter_now(&shared, years.clone(), "1988").pop().expect("a filter");
         assert_eq!(names(&years, &year), ["1988"]);
+        assert_eq!(year.units[0].albums[0].fields, [FieldMatch::Year(1988)]);
+        assert_eq!(FieldMatch::Year(1988).to_string(), "year 1988");
+    }
+
+    #[test]
+    fn fields_numbers_and_guests_in_the_view_of_albums() {
+        let mut specs = specs();
+        specs.push(
+            AlbumSpec::new("Misplaced Misanthropy (2016/2026)", "Grey Rooms", 2016)
+                .genres(&["Shoegaze"])
+                .tracks(&["Open", "Close"])
+                .guest(1, "Velvet North"),
+        );
+        specs.push(AlbumSpec::new("Hymns 2020", "Grey Rooms", 2020).tracks(&["Anthem"]));
+        let catalog = library(&specs);
+        let shared = indexed(&catalog);
+        let view = view_of(&catalog, "Albums");
+        let last = |text: &str| filter_now(&shared, view.clone(), text).pop().expect("a filter");
+        // Numbers as numbers, never the digits of 2016/2026; the title has it, so the year
+        // is not asked.
+        let twenty = last("2020");
+        assert_eq!(names(&view, &twenty), ["Hymns 2020"]);
+        assert!(twenty.units[0].albums[0].name && twenty.units[0].albums[0].fields.is_empty());
+        // A year alone, a decade, a genre: matched by the field, with the reason.
+        let nineties = last("199");
+        assert_eq!(names(&view, &nineties), ["Loud Fire", "Night Drive", "Quiet Water"]);
+        assert!(nineties.units.iter().all(|unit| !unit.albums[0].name && unit.albums[0].tracks.is_empty()));
+        let shoegaze = last("shoegaze");
+        assert_eq!(names(&view, &shoegaze), ["Misplaced Misanthropy (2016/2026)"]);
+        assert_eq!(shoegaze.units[0].albums[0].fields, [FieldMatch::Genre("Shoegaze".into())]);
+        // A guest finds the album through the track, marked as matched by its artist.
+        let guest = last("velvet");
+        assert_eq!(names(&view, &guest), ["Night Drive", "Misplaced Misanthropy (2016/2026)"]);
+        let misplaced = &guest.units[1].albums[0];
+        assert!(!misplaced.name && misplaced.by_track_artist() && !misplaced.by_track());
+        assert_eq!(misplaced.tracks.len(), 1);
+        assert!(misplaced.tracks[0].artist && !misplaced.tracks[0].title);
+        // Filters alone select albums, without marking every track.
+        let filtered = last("year:1997");
+        assert!(filtered.units.iter().all(|unit| unit.albums[0].name && unit.albums[0].tracks.is_empty()));
     }
 
     #[test]
@@ -415,7 +642,70 @@ mod tests {
         let catalog = library(&reordered);
         let view = view_of(&catalog, "Albums");
         let full = filter_now(&shared, view.clone(), "water").pop().expect("a filter");
-        assert_eq!(names(&view, &full), ["Loud Fire", "Night Drive", "Quiet Water"]);
+        assert_eq!(names(&view, &full), ["Loud Fire", "Quiet Water", "Night Drive"]);
+    }
+
+    #[test]
+    fn units_come_by_relevance_with_lyrics_last_or_in_view_order() {
+        let specs = vec![
+            AlbumSpec::new("Krautrock Nights", "Fen", 1990).tracks(&["One"]),
+            AlbumSpec::new("Bright Days", "Fen", 1991).genres(&["Indie Rock"]).tracks(&["Two"]),
+            AlbumSpec::new("Copper", "Fen", 1992).tracks(&["Three"]),
+            AlbumSpec::new("Quiet", "Fen", 1993).genres(&["Rock"]).tracks(&["Four"]),
+            AlbumSpec::new("Rock Bottom", "Glass Harbor", 1994).tracks(&["Five"]),
+        ];
+        let catalog = library(&specs);
+        let shared = SearchShared::new(Some(2)).expect("search starts");
+        let library = catalog.library();
+        let three = library.tracks.iter().position(|track| track.title == "Three").expect("a track");
+        index_with_lyrics(&shared, catalog.clone(), &[(TrackId(three as u32), vec![(500, "rock me".into())])]);
+        let view = view_of(&catalog, "Albums");
+        let full = filter_now(&shared, view.clone(), "rock").pop().expect("a filter");
+        assert_eq!(full.order, FilterOrder::Relevance);
+        // The genre that is the query, whole words (title and genre), inside a word, lyrics.
+        assert_eq!(names(&view, &full), ["Quiet", "Rock Bottom", "Bright Days", "Krautrock Nights", "Copper"]);
+        let tiers: Vec<Tier> = full.units.iter().map(|unit| unit.relevance.tier).collect();
+        assert_eq!(tiers, [Tier::Exact, Tier::Word, Tier::Word, Tier::Inside, Tier::Lyrics]);
+        assert_eq!(full.units[0].index, 3, "the place in the view stays known");
+        // The other order: the view's.
+        shared.order_for_test(FilterOrder::View);
+        let in_view = filter_now(&shared, view.clone(), "rock").pop().expect("a filter");
+        assert_eq!(in_view.order, FilterOrder::View);
+        assert_eq!(names(&view, &in_view), ["Bright Days", "Copper", "Krautrock Nights", "Quiet", "Rock Bottom"]);
+        // Groups take the relevance of what matched in them.
+        shared.order_for_test(FilterOrder::Relevance);
+        let genres = view_of(&catalog, "Genres");
+        let groups = filter_now(&shared, genres.clone(), "rock").pop().expect("a filter");
+        // "Unknown" holds the title "Rock Bottom": a whole word in a name, as "Indie Rock".
+        assert_eq!(names(&genres, &groups), ["Rock", "Unknown", "Indie Rock"]);
+        assert_eq!(groups.units[0].relevance.tier, Tier::Exact);
+    }
+
+    #[test]
+    fn picks_lift_a_unit_within_its_tier() {
+        let specs = vec![
+            AlbumSpec::new("Lantern Song", "Fen", 1990),
+            AlbumSpec::new("Lantern Light", "Fen", 1991),
+            AlbumSpec::new("Lanterns", "Fen", 1992),
+        ];
+        let catalog = library(&specs);
+        let shared = SearchShared::new(Some(2)).expect("search starts");
+        index_with_lyrics(&shared, catalog.clone(), &[]);
+        let view = view_of(&catalog, "Albums");
+        let order =
+            |shared: &SearchShared| names(&view, &filter_now(shared, view.clone(), "lantern").pop().expect("a filter"));
+        assert_eq!(order(&shared), ["Lantern Song", "Lantern Light", "Lanterns"], "shorter titles first");
+        let library = catalog.library();
+        let key = |title: &str| library.albums.iter().find(|album| album.title == title).map(|album| album.key);
+        let mut picks = super::super::picks::Picks::default();
+        let now = std::time::SystemTime::now();
+        for title in ["Lantern Light", "Lanterns", "Lanterns"] {
+            picks.record("lant", &super::super::Target::Album(key(title).expect("an album")), now);
+        }
+        shared.picks_for_test(picks);
+        // Picked once, "Lantern Light" goes first among the whole words; picked twice,
+        // "Lanterns" stays below them.
+        assert_eq!(order(&shared), ["Lantern Light", "Lantern Song", "Lanterns"]);
     }
 
     #[test]
@@ -462,7 +752,8 @@ mod tests {
                         let cancel = honeyamp_search::Cancel::new();
                         let names = shared.engine_for_test().match_names(&query, &cancel).expect("ran");
                         let matched_at = started.elapsed();
-                        let filter = Matched::new(&view, text, &query, &catalog, &names).filter(false);
+                        let filter =
+                            Matched::new(&view, text, &query, &catalog, &names, FilterOrder::Relevance).filter(false);
                         (started.elapsed(), matched_at, filter.units.len())
                     })
                     .collect();

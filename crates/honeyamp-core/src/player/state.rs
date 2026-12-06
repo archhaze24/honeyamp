@@ -8,8 +8,10 @@ use std::time::Duration;
 use honeyamp_library::{AlbumKey, CoverKey, Rgb, TrackKey};
 
 use crate::catalog::Catalog;
+use crate::command::{FilterOrder, LyricsVisual};
 use crate::gain::GainMode;
 use crate::queue::{EntryId, Queue, Shuffle};
+use crate::store::BrowseState;
 
 /// Whether audio is playing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,12 +53,24 @@ pub struct PlayerState {
     pub view: String,
     /// The interface settings the player keeps, so that they survive restarts.
     pub ui: UiSettings,
+    /// Where the listener was in the browse views as last saved
+    /// ([`Request::SaveBrowseState`](super::Request::SaveBrowseState)), read from the user
+    /// data at start: what a window that opens restores. `None` when nothing was saved.
+    pub browse: Option<Arc<BrowseState>>,
 }
 
 /// Settings of the interface that the player keeps in the user data, changed by the
-/// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum` and `zoom`.
+/// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
+/// `lyrics-visual` and `filter-order`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
+    /// The visualization behind the full-screen lyrics.
+    pub lyrics_visual: LyricsVisual,
+    /// The order of the units the live filter keeps ([`ViewFilter::order`]). Until
+    /// `filter-order` changes it, the config's `appearance.filter_order`.
+    ///
+    /// [`ViewFilter::order`]: super::ViewFilter::order
+    pub filter_order: FilterOrder,
     /// Whether the player bar shows the format of the playing track.
     pub format_info: bool,
     /// Whether the seek bar shows the waveform. Until it is toggled, the config's
@@ -82,9 +96,17 @@ impl UiSettings {
 }
 
 impl Default for UiSettings {
-    /// No format info, waveform and spectrum shown, 100 %.
+    /// No format info, waveform and spectrum shown, 100 %, a glow behind the full-screen
+    /// lyrics, the filter by relevance.
     fn default() -> UiSettings {
-        UiSettings { format_info: false, waveform: true, spectrum: true, zoom: UiSettings::DEFAULT_ZOOM }
+        UiSettings {
+            format_info: false,
+            waveform: true,
+            spectrum: true,
+            zoom: UiSettings::DEFAULT_ZOOM,
+            lyrics_visual: LyricsVisual::default(),
+            filter_order: FilterOrder::default(),
+        }
     }
 }
 

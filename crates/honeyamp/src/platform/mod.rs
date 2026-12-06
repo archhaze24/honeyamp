@@ -8,6 +8,7 @@
 //!   [`window_actions`]: what they do with the windows and the app.
 //! - `macos`: AppKit and the MediaPlayer framework; `mpris`: the session bus on
 //!   Linux.
+//! - [`window_state`]: where the main window was, across closes and restarts.
 //! - [`make_frameless`]: floating windows without the system's frame and shadow.
 
 #[cfg(target_os = "macos")]
@@ -19,6 +20,7 @@ mod mpris;
 pub(crate) mod panel;
 pub(crate) mod remote;
 pub(crate) mod window_actions;
+pub(crate) mod window_state;
 
 use gpui::Window;
 

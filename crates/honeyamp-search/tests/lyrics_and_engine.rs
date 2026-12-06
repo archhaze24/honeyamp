@@ -383,6 +383,7 @@ fn items_can_borrow_owned_genres() {
         year: None,
         genres: &genres[..],
         popularity: 0.0,
+        artist_differs: false,
     }];
     let engine = engine_of(&library);
     assert_eq!(names(&engine, "genre:dream").albums.total, 1);

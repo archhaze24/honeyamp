@@ -10,7 +10,7 @@ use gpui::SharedString;
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{GroupBy, View};
 use honeyamp_core::library::{
-    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, Library, Rgb as LibraryRgb, TrackKey,
+    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, Library, Rgb as LibraryRgb, Track, TrackKey,
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_ui::album_grid::{
@@ -134,35 +134,153 @@ pub(crate) fn letters(view: &ArrangedView, places: std::ops::Range<usize>) -> Ve
     letters_of(view, &places.collect::<Vec<_>>())
 }
 
-/// Where a link in the line under an album's title leads: a group of the views that
-/// group by `by`.
+/// Where a link leads: a group of the views that group by its kind (from the line
+/// under an album's title, or the playing track's artist and year), the playing album
+/// itself, or the live filter for an artist without a group (a guest).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Link {
-    pub by: GroupBy,
-    pub key: GroupKey,
+pub(crate) enum Link {
+    /// A group of the views that group by `by`.
+    Group { by: GroupBy, key: GroupKey },
+    /// An album, with the cursor on one of its tracks.
+    Album { album: LibraryAlbumKey, track: usize },
+    /// The live filter with this text.
+    Filter(String),
 }
 
 impl Link {
-    /// The link's id, the same for the same group every time.
-    fn id(&self) -> u64 {
+    /// The link's id, the same for the same target every time.
+    pub(crate) fn id(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        self.by.name().hash(&mut hasher);
-        self.key.hash(&mut hasher);
+        match self {
+            Link::Group { by, key } => {
+                by.name().hash(&mut hasher);
+                key.hash(&mut hasher);
+            }
+            Link::Album { album, track } => {
+                "album".hash(&mut hasher);
+                album.hash(&mut hasher);
+                track.hash(&mut hasher);
+            }
+            Link::Filter(text) => {
+                "filter".hash(&mut hasher);
+                text.hash(&mut hasher);
+            }
+        }
         hasher.finish()
+    }
+
+    /// A text part that leads here, remembered in `links`.
+    fn part(self, text: impl Into<SharedString>, links: &mut Vec<(u64, Link)>) -> MetaPart {
+        let id = self.id();
+        links.push((id, self));
+        MetaPart::link(text, id)
     }
 }
 
 /// Where a link leads in the views of the config: the first view that groups by its
-/// kind, and the group's tile there. A year leads to the decade when no view groups
-/// by year.
+/// kind and the group's tile there (a year leads to the decade when no view groups by
+/// year), the first view of albums for an album, or the filter.
 pub(crate) fn link_target(link: &Link, views: &[View]) -> Option<LinkTarget> {
     let view = |by: GroupBy| views.iter().find(|view| view.group == by);
-    let (view, key) = match (&link.key, view(link.by)) {
-        (_, Some(view)) => (view, link.key.clone()),
-        (GroupKey::Year(year), None) => (view(GroupBy::Decade)?, GroupKey::Decade(year / 10 * 10)),
-        _ => return None,
-    };
-    Some(LinkTarget { view: view.name.clone(), unit: group_key(&key) })
+    match link {
+        Link::Group { by, key } => {
+            let (view, key) = match (key, view(*by)) {
+                (_, Some(view)) => (view, key.clone()),
+                (GroupKey::Year(year), None) => (view(GroupBy::Decade)?, GroupKey::Decade(year / 10 * 10)),
+                _ => return None,
+            };
+            Some(LinkTarget::Unit { view: view.name.clone(), unit: group_key(&key) })
+        }
+        Link::Album { album, track } => {
+            Some(LinkTarget::Album { view: view(GroupBy::None)?.name.clone(), album: grid_key(album), track: *track })
+        }
+        Link::Filter(text) => Some(LinkTarget::Filter(text.clone())),
+    }
+}
+
+/// The line of the playing track's artists as text and links: each artist a link to
+/// their group in the artists' view, or to the filter for their name when they have no
+/// group (a guest), set in the track's own artist text where it names them (`A feat.
+/// B`). Returns the parts with the links made.
+pub(crate) fn artist_parts(library: &Library, track: &Track, views: &[GroupBy]) -> (Vec<MetaPart>, Vec<(u64, Link)>) {
+    let mut links = Vec::new();
+    let by_artist = views.contains(&GroupBy::Artist);
+    let names: Vec<(&str, Link)> = track
+        .artists
+        .iter()
+        .filter_map(|&id| Some((id, library.artist(id)?)))
+        .map(|(id, artist)| {
+            // Album artists have a group; anyone else is found with the filter.
+            let has_group = library.albums.iter().any(|album| album.artists.contains(&id));
+            let link = if has_group && by_artist {
+                Link::Group { by: GroupBy::Artist, key: GroupKey::Artist(artist.key) }
+            } else {
+                Link::Filter(format!("artist:{}", artist.name))
+            };
+            (artist.name.as_str(), link)
+        })
+        .collect();
+    if names.is_empty() {
+        return (vec![MetaPart::text(track.artist.clone())], links);
+    }
+    // The names in the artist text, in order, with the words between them as text.
+    let mut parts = Vec::new();
+    let mut rest = track.artist.as_str();
+    let mut placed = true;
+    for (name, _) in &names {
+        match rest.find(name) {
+            Some(at) => {
+                if at > 0 {
+                    parts.push((rest[..at].to_string(), None));
+                }
+                parts.push((name.to_string(), Some(())));
+                rest = &rest[at + name.len()..];
+            }
+            None => {
+                placed = false;
+                break;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if placed {
+        if !rest.is_empty() {
+            parts.push((rest.to_string(), None));
+        }
+        let mut links_left = names.into_iter().map(|(_, link)| link);
+        for (text, is_link) in parts {
+            match is_link.and_then(|()| links_left.next()) {
+                Some(link) => out.push(link.part(text, &mut links)),
+                None => out.push(MetaPart::text(text)),
+            }
+        }
+    } else {
+        // The text does not name them as tagged: the names alone, between dots.
+        for (index, (name, link)) in names.into_iter().enumerate() {
+            if index > 0 {
+                out.push(MetaPart::text(" · "));
+            }
+            out.push(link.part(name.to_string(), &mut links));
+        }
+    }
+    (out, links)
+}
+
+/// The line under the playing track's artists: its album, a link that opens it with
+/// the track under the cursor, and its year, a link to the year's group.
+pub(crate) fn album_parts(album: &Album, track: usize, views: &[GroupBy]) -> (Vec<MetaPart>, Vec<(u64, Link)>) {
+    let mut links = Vec::new();
+    let mut parts = vec![Link::Album { album: album.key, track }.part(album_title(album), &mut links)];
+    if let Some(year) = album.year {
+        parts.push(MetaPart::text(" · "));
+        let reachable = views.contains(&GroupBy::Year) || views.contains(&GroupBy::Decade);
+        parts.push(if reachable {
+            Link::Group { by: GroupBy::Year, key: GroupKey::Year(year) }.part(year.to_string(), &mut links)
+        } else {
+            MetaPart::text(year.to_string())
+        });
+    }
+    (parts, links)
 }
 
 /// The panel of an open album: its line of facts (with links to its artist, year and
@@ -183,12 +301,7 @@ pub(crate) fn album_details(
         // A year can lead to its decade.
         let reachable = views.contains(&by) || (by == GroupBy::Year && views.contains(&GroupBy::Decade));
         match key.filter(|_| reachable) {
-            Some(key) => {
-                let link = Link { by, key };
-                let id = link.id();
-                links.push((id, link));
-                MetaPart::link(text, id)
-            }
+            Some(key) => Link::Group { by, key }.part(text, &mut links),
             None => MetaPart::text(text),
         }
     };
@@ -201,16 +314,21 @@ pub(crate) fn album_details(
         meta.push(part(year.to_string(), GroupBy::Year, Some(GroupKey::Year(year))));
     }
     let genre_keys = GroupKey::of_album(GroupBy::Genre, album, library);
+    // Genres fold into a `+N` chip when the line has no room for them all.
     for (index, genre) in album.genres.iter().filter_map(|genre| library.genre(*genre)).enumerate() {
-        meta.push(part(genre.to_string(), GroupBy::Genre, genre_keys.get(index).cloned()));
+        meta.push(part(genre.to_string(), GroupBy::Genre, genre_keys.get(index).cloned()).foldable());
     }
     meta.push(MetaPart::text(count_text(tracks.len(), "track", "tracks")));
     meta.push(MetaPart::text(format::duration(album.duration_ms as f32 / 1000.0)));
     let mark = |key: TrackKey| match matched.and_then(|found| found.tracks.iter().find(|track| track.key == key)) {
-        Some(track) if track.title => TrackMark::Match,
+        Some(track) if track.title || track.artist => TrackMark::Match,
         Some(track) if track.lyrics => TrackMark::Lyrics,
         _ => TrackMark::None,
     };
+    // Why the album matched by itself; its tracks say for themselves.
+    let reasons = matched.map_or_else(Vec::new, |found| {
+        found.fields.iter().map(|field| SharedString::from(field.to_string())).collect()
+    });
     let details = AlbumDetails {
         meta,
         tracks: tracks
@@ -224,12 +342,29 @@ pub(crate) fn album_details(
             })
             .collect(),
         playing: playing.and_then(|key| tracks.iter().position(|track| track.key == key)),
+        reasons,
     };
     Some((details, links))
 }
 
-/// The panel of an open group: how many albums over which years, and the albums.
-pub(crate) fn group_details(library: &Library, group: &ViewGroup) -> GroupDetails {
+/// Why the live filter matched an album, in short words for chips: its fields (`year
+/// 2020`, `genre Shoegaze`, `artist …`), then `title`, `track`, `guest` and `lyrics`
+/// for what else matched.
+pub(crate) fn match_reasons(found: &AlbumMatch) -> Vec<SharedString> {
+    let mut reasons: Vec<SharedString> = found.fields.iter().map(|field| field.to_string().into()).collect();
+    let words = [
+        (found.name && found.fields.is_empty(), "title"),
+        (found.by_track(), "track"),
+        (found.by_track_artist(), "guest"),
+        (found.by_lyrics(), "lyrics"),
+    ];
+    reasons.extend(words.into_iter().filter(|(matched, _)| *matched).map(|(_, word)| SharedString::from(word)));
+    reasons
+}
+
+/// The panel of an open group: how many albums over which years, and the albums, those
+/// the live filter `matched` with the reasons.
+pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[AlbumMatch]) -> GroupDetails {
     let albums: Vec<&Album> = group.albums.iter().filter_map(|id| library.album(*id)).collect();
     let years: Vec<u16> = albums.iter().filter_map(|album| album.year).collect();
     let mut meta = count_text(albums.len(), "album", "albums");
@@ -255,6 +390,7 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup) -> GroupDetail
                     None => album.artist.clone().into(),
                 },
                 colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
+                reasons: matched.iter().find(|found| found.key == album.key).map(match_reasons).unwrap_or_default(),
             })
             .collect(),
     }
@@ -377,7 +513,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                 SectionKind::Albums => ("Albums", "Play album"),
                 SectionKind::Artists => ("Artists", "Play artist"),
                 SectionKind::Tracks => ("Tracks", "Play track"),
-                SectionKind::Lyrics => ("Lyrics", "Play from line"),
+                SectionKind::Lyrics => ("Lyrics", "Play track"),
                 SectionKind::Recent => ("Recently played", "Play album"),
             };
             let rows = section

@@ -15,7 +15,8 @@ use crate::error::{Cancelled, Error};
 use crate::fold::{Mapped, fold, fold_to};
 use crate::hays::Hays;
 use crate::matching::{AtomHit, CHAIN_MIN, Form, PREFIX, Scratch, WORD, match_atom, match_piece, with_scratch};
-use crate::query::{FilterText, Filters, Interpretation, MAX_WORDS, Query, Variant};
+use crate::query::{FilterText, Filters, Interpretation, MAX_WORDS, Query, Variant, field_genre_tier, field_year_tier};
+use crate::rank::{PER_MILLE, Place, Relevance, Tier};
 use crate::text::{Hay, MAX_REGION_CHARS, is_cyrillic};
 use crate::translit::{KeyMapped, key_to};
 use crate::typo;
@@ -65,14 +66,21 @@ pub struct Item<'a, G = &'a str> {
     pub artist: Option<&'a str>,
     /// For a track: its album.
     pub album: Option<&'a str>,
-    /// Release year, for the `year:` filter.
+    /// Release year, for the `year:` filter and, for albums, matched by the free text too
+    /// ([`MatchedIn::year`]).
     pub year: Option<u16>,
-    /// Genres, for the `genre:` filter.
+    /// Genres, for the `genre:` filter and, for albums, matched by the free text too
+    /// ([`MatchedIn::genre`]).
     pub genres: &'a [G],
     /// How much the listener cares about this item, from 0 to 1 (for example a normalized
     /// play count). It breaks ties and lifts an item slightly within its class of match;
     /// it never beats a better match. Values outside the range are clamped.
     pub popularity: f32,
+    /// For a track: whether its artist is not its album's artist (a guest, a track of a
+    /// compilation). Such a track also matches by its artist alone, below the matches of
+    /// titles; the other tracks of an artist are found through their albums. Ignored for
+    /// albums and artists.
+    pub artist_differs: bool,
 }
 
 impl<'a> Item<'a> {
@@ -85,7 +93,72 @@ impl<'a> Item<'a> {
     /// assert_eq!(album.name, "Quiet Water");
     /// ```
     pub fn new(kind: Kind, id: u64, name: &'a str) -> Item<'a> {
-        Item { id, kind, name, artist: None, album: None, year: None, genres: &[], popularity: 0.0 }
+        Item {
+            id,
+            kind,
+            name,
+            artist: None,
+            album: None,
+            year: None,
+            genres: &[],
+            popularity: 0.0,
+            artist_differs: false,
+        }
+    }
+}
+
+/// Where the words of a query matched an item.
+///
+/// A word matches where it matches best: in the name, then in the artist or the album,
+/// and only when the text has it nowhere, in the year or a genre of an album (or of a
+/// track whose title another word matched). A track whose artist differs from its album's
+/// ([`Item::artist_differs`]) may match by its artist alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MatchedIn {
+    /// The name: the album or track title, the artist's name or its other spelling.
+    pub name: bool,
+    /// The artist of an album or a track.
+    pub artist: bool,
+    /// The album of a track.
+    pub album: bool,
+    /// The release year: four digits that are the year, three that begin it (`199` for
+    /// the 1990s) or a decade (`1990s`); see [`Query::matches_year`].
+    pub year: bool,
+    /// A genre: see [`Query::matches_genre`].
+    pub genre: bool,
+    /// The query has no free text, and its filters (`year:`, `genre:`, `artist:`,
+    /// `album:`) selected the item.
+    pub filters: bool,
+}
+
+const IN_NAME: u8 = 1;
+const IN_ARTIST: u8 = 2;
+const IN_ALBUM: u8 = 4;
+const IN_YEAR: u8 = 8;
+const IN_GENRE: u8 = 16;
+const IN_FILTERS: u8 = 32;
+
+impl MatchedIn {
+    fn from_bits(bits: u8) -> MatchedIn {
+        MatchedIn {
+            name: bits & IN_NAME != 0,
+            artist: bits & IN_ARTIST != 0,
+            album: bits & IN_ALBUM != 0,
+            year: bits & IN_YEAR != 0,
+            genre: bits & IN_GENRE != 0,
+            filters: bits & IN_FILTERS != 0,
+        }
+    }
+}
+
+/// The [`MatchedIn`] bit of a word matched in region `region` of an item of `kind`: an
+/// artist's second region is another spelling of its name.
+fn region_bit(kind: Kind, region: usize) -> u8 {
+    match region {
+        0 => IN_NAME,
+        1 if kind == Kind::Artist => IN_NAME,
+        1 => IN_ARTIST,
+        _ => IN_ALBUM,
     }
 }
 
@@ -113,6 +186,11 @@ pub struct NameHit {
     pub artist_ranges: Vec<Range<usize>>,
     /// Matched parts of the item's `album` string.
     pub album_ranges: Vec<Range<usize>>,
+    /// Where the query matched: a match by the year or a genre alone has no ranges.
+    pub matched_in: MatchedIn,
+    /// How relevant the hit is: hits come in the order of their relevance, the greatest
+    /// first.
+    pub relevance: Relevance,
 }
 
 /// The results of one kind.
@@ -170,12 +248,47 @@ pub struct NameMatches {
     /// When the best match needed a corrected spelling: the free text of the query as
     /// corrected for it, as in [`NameHit::correction`].
     pub correction: Option<String>,
+    /// Where each album of `albums` matched, at the same position. Two items with one
+    /// identifier report everything either matched in.
+    pub albums_in: Vec<MatchedIn>,
+    /// Where each artist of `artists` matched, at the same position.
+    pub artists_in: Vec<MatchedIn>,
+    /// Where each track of `tracks` matched, at the same position.
+    pub tracks_in: Vec<MatchedIn>,
+    /// How relevant each album of `albums` is, at the same position; of two items with one
+    /// identifier the more relevant.
+    pub albums_relevance: Vec<Relevance>,
+    /// How relevant each artist of `artists` is, at the same position.
+    pub artists_relevance: Vec<Relevance>,
+    /// How relevant each track of `tracks` is, at the same position.
+    pub tracks_relevance: Vec<Relevance>,
 }
 
 impl NameMatches {
     /// Whether nothing matched.
     pub fn is_empty(&self) -> bool {
         self.albums.is_empty() && self.artists.is_empty() && self.tracks.is_empty()
+    }
+
+    /// Where the item of `kind` with identifier `id` matched; `None` when it did not.
+    pub fn matched_in(&self, kind: Kind, id: u64) -> Option<MatchedIn> {
+        let (ids, matched) = match kind {
+            Kind::Album => (&self.albums, &self.albums_in),
+            Kind::Artist => (&self.artists, &self.artists_in),
+            Kind::Track => (&self.tracks, &self.tracks_in),
+        };
+        ids.binary_search(&id).ok().and_then(|at| matched.get(at).copied())
+    }
+
+    /// How relevant the item of `kind` with identifier `id` is; `None` when it did not
+    /// match.
+    pub fn relevance(&self, kind: Kind, id: u64) -> Option<Relevance> {
+        let (ids, relevance) = match kind {
+            Kind::Album => (&self.albums, &self.albums_relevance),
+            Kind::Artist => (&self.artists, &self.artists_relevance),
+            Kind::Track => (&self.tracks, &self.tracks_relevance),
+        };
+        ids.binary_search(&id).ok().and_then(|at| relevance.get(at).copied())
     }
 }
 
@@ -198,8 +311,11 @@ const IN_ORDER: u32 = 20;
 /// of initials that happens to spell the query (albums of the artist "Low" above "Love
 /// Will Tear Us Apart" for `low`).
 const CONTEXT: (u32, u32) = (3, 4);
-/// The most that popularity adds to a score.
-const POPULARITY: u32 = 40;
+/// Points of a word matched by the year or a genre of an item rather than by its text:
+/// high enough that an album matched by its year or genres alone stays above the cut-off
+/// below the best match by name (a third of at most 1100). The tier decides the order;
+/// points only order matches of one tier, place and popularity.
+const FIELD: u32 = 480;
 /// Weight of a word matched only after correcting one typo, in thousandths; each further
 /// edit costs [`NEXT_EDIT`] more.
 const CORRECTED: u32 = 550;
@@ -228,20 +344,21 @@ const AT_START: u8 = 64;
 /// What a query without text gives every item it selects.
 const SELECTED: u8 = STRUCTURAL | STRONG | WHOLE_WORDS | SOLID | PIECES;
 
-/// Ranking tiers, compared before the score. A query that matches as typed, at word
-/// beginnings, outranks every match of its other-layout reading: both readings of a short
-/// query often match something, and what was typed is the better guess. The same holds for
-/// a transliteration that matches only the beginnings of later words: the key is lossy, and
-/// a short Latin query finds the beginning of some Cyrillic word by accident (`pie` reads
-/// `пе`). One that matches whole words, or begins the name itself (`kr` for "Кровосток"),
-/// is as good as typed.
-const TIER_AS_TYPED: u64 = 2;
-/// Matches inside words, of the other-layout reading and of partial transliterations,
-/// ordered by score.
-const TIER_OTHER: u64 = 1;
-/// Scattered letters; shown only when nothing matched by structure anywhere.
-const TIER_LOOSE: u64 = 0;
-const TIER_SHIFT: u32 = 60;
+/// The tier of a word matched in text, see [`Tier`]: a corrected spelling and scattered
+/// letters are guesses; a piece at a word beginning is a whole word or a prefix; a chain
+/// of initials and whole words is typed on purpose like a prefix, any other chain and a
+/// match inside a word sit inside.
+fn hit_tier(hit: &AtomHit, edits: u8) -> Tier {
+    if edits > 0 || hit.scattered {
+        Tier::Loose
+    } else if hit.piece > 0 && hit.points >= WORD {
+        if hit.whole_word() { Tier::Word } else { Tier::Prefix }
+    } else if hit.piece == 0 && hit.clean {
+        Tier::Prefix
+    } else {
+        Tier::Inside
+    }
+}
 
 /// The items of one kind.
 #[derive(Default)]
@@ -256,6 +373,8 @@ struct Section {
     popularity: Vec<u16>,
     /// Release year, 0 when unknown.
     year: Vec<u16>,
+    /// For each item: a track whose artist is not its album's, see [`Item::artist_differs`].
+    artist_differs: Vec<bool>,
     /// Where each item's genres end in `genre_ids`; they start where the previous end.
     genre_end: Vec<u32>,
     genre_ids: Vec<u16>,
@@ -330,6 +449,7 @@ fn build_part<G: AsRef<str> + Sync>(items: &[Item<'_, G>], picks: &[u32]) -> Sec
         // A NaN becomes 0.
         part.popularity.push((item.popularity.clamp(0.0, 1.0) * 1000.0) as u16);
         part.year.push(item.year.unwrap_or(0));
+        part.artist_differs.push(item.kind == Kind::Track && item.artist_differs);
         for genre in item.genres {
             let genre = genre.as_ref();
             let id = match genre_ids.get(genre) {
@@ -403,6 +523,7 @@ impl Section {
         self.ids.extend_from_slice(&part.ids);
         self.popularity.extend_from_slice(&part.popularity);
         self.year.extend_from_slice(&part.year);
+        self.artist_differs.extend_from_slice(&part.artist_differs);
         self.genre_end.extend(part.genre_end.iter().map(|end| end + genre_base));
         self.genre_ids.extend(part.genre_ids.iter().map(|id| remap[*id as usize]));
         self.original.push_str(&part.original);
@@ -429,6 +550,7 @@ impl Section {
             + self.key_of.capacity() * 4
             + self.ids.capacity() * 8
             + (self.popularity.capacity() + self.year.capacity() + self.genre_ids.capacity()) * 2
+            + self.artist_differs.capacity()
             + self.genre_end.capacity() * 4
             + self.original.capacity()
             + self.original_at.capacity() * 16
@@ -472,6 +594,54 @@ struct Scored {
     flags: u8,
     /// Length of the name, the tie-breaker; 0 when the name itself was not matched.
     name_len: u16,
+    /// Where the words matched, as [`MatchedIn`] bits.
+    matched: u8,
+    /// How precisely, before what the reading of the query adds, see [`Pass::tier`].
+    tier: Tier,
+    /// How precisely as if corrected spellings had been typed, see [`Relevance::detail`].
+    detail: Tier,
+    place: Place,
+}
+
+/// How the words of one reading can match the year and genres of items, worked out once
+/// per scan. Words are counted in the reading's order ([`Variant::atoms`]).
+#[derive(Default)]
+struct FieldWords {
+    /// The years each word stands for.
+    years: [Option<(u16, u16)>; MAX_WORDS],
+    /// For each word, the tier at which it matches each genre of the index (0 for none);
+    /// empty for a word that matches no genre.
+    genres: [Vec<u8>; MAX_WORDS],
+    /// Which genres of the index the words together spell exactly; empty for none.
+    exact_genres: Vec<bool>,
+    /// The characters an item must have to match each word by its text.
+    needs: [u64; MAX_WORDS],
+    /// The words that match a field of some item, as bits.
+    fieldable: u8,
+}
+
+/// What the year and genres of one item match of one reading, see [`NameIndex::fields`].
+#[derive(Clone, Copy)]
+struct Fields {
+    /// The words the item's year matches, as bits.
+    year: u8,
+    /// The words one of the item's genres matches, as bits.
+    genre: u8,
+    /// For each word that a field matches, the most precise tier it matches at.
+    tiers: [u8; MAX_WORDS],
+    /// The words together equal the item's year or one of its genres.
+    exact: bool,
+    /// The characters the item must have for the words its fields do not match.
+    need: u64,
+    /// A track that may match by its artist alone.
+    artist_differs: bool,
+}
+
+impl Fields {
+    /// No word matches a field: every word must be found in the text.
+    fn none(variant: &Variant, artist_differs: bool) -> Fields {
+        Fields { year: 0, genre: 0, tiers: [0; MAX_WORDS], exact: false, need: variant.need, artist_differs }
+    }
 }
 
 /// Where one word of the query matched best.
@@ -484,6 +654,38 @@ struct Placed {
     /// Length of the spelling that matched.
     len: usize,
     edits: u8,
+    tier: Tier,
+}
+
+impl Placed {
+    /// Whether this place is better than `other`: more precise, then in the name rather
+    /// than a context, then more points.
+    fn beats(&self, other: &Placed) -> bool {
+        let key = |placed: &Placed| (std::cmp::Reverse(placed.tier), std::cmp::Reverse(placed.region), placed.points);
+        key(self) > key(other)
+    }
+}
+
+/// Whether every word of `variant`, as typed, is a whole word of region `region` of record
+/// `rec` and together they are the whole region: the region equals the query.
+fn exact_in(hays: &Hays, rec: usize, region: usize, variant: &Variant, scratch: &mut Scratch) -> bool {
+    let hay = hays.region(rec, region);
+    let total: usize = variant.atoms.iter().map(|atom| atom.forms[0].len()).sum();
+    if total == 0 || hay.letters() != total {
+        return false;
+    }
+    let mut taken = [(0u16, 0u16); MAX_WORDS];
+    for (count, atom) in variant.atoms.iter().take(MAX_WORDS).enumerate() {
+        let form = &atom.forms[0];
+        if form.edits > 0 {
+            return false;
+        }
+        match match_piece(hay, hays.inits[rec][region], form, &taken[..count], scratch, None) {
+            Some(hit) if hit.whole_word() => taken[count] = (hit.start, hit.start + hit.piece),
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// The signature of [`match_atom`].
@@ -499,30 +701,38 @@ fn matcher(form: &Form) -> Matcher {
     }
 }
 
-/// Scores record `rec` of `hays` for one reading of the query. Every word must match; a
-/// word found in a context counts [`CONTEXT`] of what it would in the name, and a track
-/// must be matched in its title by at least one word, or every track of an artist would
-/// follow the artist's name.
+/// Scores record `rec` of `hays` for one reading of the query. Every word must match, each
+/// where it matches most precisely (the name on a tie, then a context, then the item's
+/// `fields`); a word found in a context counts [`CONTEXT`] of the points it would have in
+/// the name, one found in a field counts [`FIELD`]. A track must be matched in its title
+/// by at least one word (or in its artist, when that differs from its album's), or every
+/// track of an artist would follow the artist's name.
+#[allow(clippy::too_many_arguments)]
 fn score_variant(
     kind: Kind,
     hays: &Hays,
     rec: usize,
     variant: &Variant,
+    fields: &Fields,
     scratch: &mut Scratch,
     mut capture: Option<&mut Capture>,
 ) -> Option<Scored> {
-    if variant.need & !hays.any[rec] != 0 {
+    if fields.need & !hays.any[rec] != 0 {
         return None;
     }
     let masks = hays.masks[rec];
     let count = variant.atoms.len() as u32;
-    // A lone word must match a track in its title, so its contexts need no look.
-    let contexts = kind != Kind::Track || count > 1;
-    // A word matches within one region: every word needs a region that has all its letters.
-    // This is what rejects most items, before anything is compared.
+    // A lone word must match a track in its title, so its contexts need no look; unless
+    // the track's own artist may match it.
+    let contexts = kind != Kind::Track || count > 1 || fields.artist_differs;
+    let by_field = fields.year | fields.genre;
+    // A word matches within one region: every word needs a region that has all its letters,
+    // or a field that matches it. This is what rejects most items, before anything is
+    // compared.
     let fits = |form: &Form, region: usize| form.mask & !masks[region] == 0;
     let somewhere = |form: &Form| fits(form, 0) || (contexts && form.len() >= 2 && (fits(form, 1) || fits(form, 2)));
-    if !variant.atoms.iter().all(|atom| atom.forms.iter().any(somewhere)) {
+    if !variant.atoms.iter().enumerate().all(|(at, atom)| by_field & (1 << at) != 0 || atom.forms.iter().any(somewhere))
+    {
         return None;
     }
     let inits = hays.inits[rec];
@@ -539,7 +749,12 @@ fn score_variant(
     // The stretches of each region that words of the query have matched so far.
     let mut taken = [[(0u16, 0u16); MAX_WORDS]; 3];
     let mut taken_count = [0usize; 3];
-    for atom in &variant.atoms {
+    let mut matched = 0u8;
+    let mut in_artist = 0u32;
+    // The least precise word so far, and the same if corrected spellings were typed.
+    let mut worst = Tier::Exact;
+    let mut worst_detail = Tier::Exact;
+    for (at, atom) in variant.atoms.iter().enumerate() {
         let mut best: Option<Placed> = None;
         for form in &atom.forms {
             let weight = match form.edits {
@@ -548,15 +763,23 @@ fn score_variant(
             };
             let mut consider = |region: usize, points: u32, hit: AtomHit, capture: &mut Option<&mut Capture>| {
                 let points = points * weight / 1000;
-                if best.is_none_or(|placed| points > placed.points) {
-                    best = Some(Placed { points, region, hit, len: form.len(), edits: form.edits });
+                let placed = Placed {
+                    points,
+                    region,
+                    hit,
+                    len: form.len(),
+                    edits: form.edits,
+                    tier: hit_tier(&hit, form.edits),
+                };
+                if best.is_none_or(|known| placed.beats(&known)) {
+                    best = Some(placed);
                     if let Some(capture) = capture {
                         capture.chosen.clear();
                         capture.chosen.extend_from_slice(&capture.attempt);
                     }
                 }
             };
-            let mut in_name_points = 0;
+            let mut in_name_tier = Tier::Lyrics;
             if fits(form, 0) {
                 let out = capture.as_deref_mut().map(|capture| {
                     capture.attempt.clear();
@@ -565,12 +788,13 @@ fn score_variant(
                 if let Some(hit) =
                     matcher(form)(name, inits[0], form, scatter, &taken[0][..taken_count[0]], scratch, out)
                 {
-                    in_name_points = hit.points;
+                    in_name_tier = hit_tier(&hit, form.edits);
                     consider(0, hit.points as u32, hit, &mut capture);
                 }
             }
-            // A context can only win over a weak match in the name.
-            if contexts && in_name_points < CHAIN_MIN && form.len() >= 2 {
+            // A context can only win over a match in the name that is less than a whole
+            // word: on a tie the name wins.
+            if contexts && in_name_tier > Tier::Word && form.len() >= 2 {
                 for region in 1..3 {
                     if !fits(form, region) {
                         continue;
@@ -588,8 +812,36 @@ fn score_variant(
                 }
             }
         }
-        let Placed { points, region, hit, len, edits } = best?;
+        // The year or a genre may have the word more precisely than the text, or have it
+        // where the text does not. It begins nothing in the text: no strong match.
+        let bit = 1 << at;
+        let field_tier = (by_field & bit != 0).then(|| Tier::from_number(u64::from(fields.tiers[at])));
+        let text_wins = match (&best, field_tier) {
+            (Some(placed), Some(field)) => placed.tier <= field,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => return None,
+        };
+        let Some(Placed { points, region, hit, len, edits, tier }) = best.filter(|_| text_wins) else {
+            sum += FIELD;
+            worst = worst.max(field_tier.unwrap_or(Tier::Loose));
+            worst_detail = worst_detail.max(field_tier.unwrap_or(Tier::Loose));
+            if fields.year & bit != 0 {
+                matched |= IN_YEAR;
+            }
+            if fields.genre & bit != 0 {
+                matched |= IN_GENRE;
+            }
+            flags &= !(STRONG | PIECES);
+            continue;
+        };
+        worst = worst.max(tier);
+        worst_detail = worst_detail.max(hit_tier(&hit, 0));
         sum += points;
+        matched |= region_bit(kind, region);
+        if region == 1 {
+            in_artist += 1;
+        }
         if hit.piece > 0 && taken_count[region] < MAX_WORDS {
             taken[region][taken_count[region]] = (hit.start, hit.start + hit.piece);
             taken_count[region] += 1;
@@ -632,7 +884,7 @@ fn score_variant(
             regions[region].extend_from_slice(chosen);
         }
     }
-    if kind == Kind::Track && in_name == 0 {
+    if kind == Kind::Track && in_name == 0 && !(fields.artist_differs && in_artist > 0) {
         return None;
     }
     let mut score = sum / count;
@@ -667,44 +919,90 @@ fn score_variant(
     } else {
         score * variant.weight / 1000
     };
-    Some(Scored { score, flags, name_len })
+    // The whole of a field equals the query: the name, a context, the year, a genre.
+    let typed = flags & (WAS_CORRECTED | STRUCTURAL) == STRUCTURAL;
+    let mut exact_context = || {
+        let allowed = contexts && (kind != Kind::Track || fields.artist_differs);
+        (1..3).find(|&region| allowed && exact_in(hays, rec, region, variant, scratch))
+    };
+    let exact_place = if !typed {
+        None
+    } else if exact {
+        Some(Place::Name)
+    } else if let Some(region) = exact_context() {
+        // Said where, also when the words were placed in the name on a tie.
+        matched |= region_bit(kind, region);
+        Some(if kind == Kind::Artist { Place::Name } else { Place::Field })
+    } else if fields.exact {
+        Some(Place::Field)
+    } else {
+        None
+    };
+    let (tier, place) = match exact_place {
+        Some(place) => (Tier::Exact, place),
+        None => (worst, place_of(matched)),
+    };
+    // A corrected spelling is a guess; how precisely the guess matches still orders guesses.
+    let detail = match (exact_place, exact && flags & STRUCTURAL != 0) {
+        (Some(_), _) | (None, true) => Tier::Exact,
+        (None, false) => worst_detail,
+    };
+    Some(Scored { score, flags, name_len, matched, tier, detail, place })
 }
 
-/// A result candidate. `rank` packs tier, score, popularity and name length so that the
-/// better candidate compares greater; the item index breaks the remaining ties, which makes
-/// the order independent of how the work was split between threads.
+/// Where words matched, from [`MatchedIn`] bits: all in the name, all in one other field,
+/// or spread.
+fn place_of(matched: u8) -> Place {
+    match matched {
+        IN_NAME => Place::Name,
+        bits if bits.count_ones() == 1 => Place::Field,
+        _ => Place::Spread,
+    }
+}
+
+/// A result candidate. `rank` packs its [`Relevance`] and name length so that the better
+/// candidate compares greater; the item index breaks the remaining ties, which makes the
+/// order independent of how the work was split between threads.
 #[derive(Clone, Copy)]
 struct Hit {
     rank: u64,
+    /// The score of the match, for the cut-off.
+    score: u32,
     item: u32,
     variant: u8,
     flags: u8,
+    /// Where the words matched, as [`MatchedIn`] bits.
+    matched: u8,
 }
 
 impl Hit {
-    fn new(tier: u64, score: u32, popularity: u32, name_len: u16, item: usize, variant: usize, flags: u8) -> Hit {
-        let rank = tier << TIER_SHIFT
-            | (score.min(MAX_SCORE) as u64) << 32
-            | (popularity.min(u16::MAX as u32) as u64) << 16
-            | (u16::MAX - name_len) as u64;
-        Hit { rank, item: item as u32, variant: variant.min(u8::MAX as usize) as u8, flags }
+    fn new(relevance: Relevance, name_len: u16, item: usize, variant: usize, flags: u8) -> Hit {
+        Hit {
+            rank: relevance.pack() | (u16::MAX - name_len) as u64,
+            score: relevance.score,
+            item: item as u32,
+            variant: variant.min(u8::MAX as usize) as u8,
+            flags,
+            matched: 0,
+        }
+    }
+
+    fn matched_in(mut self, matched: u8) -> Hit {
+        self.matched = matched;
+        self
     }
 
     fn score(&self) -> u32 {
-        rank_score(self.rank)
+        self.score
+    }
+
+    fn relevance(&self) -> Relevance {
+        Relevance::unpack(self.rank, self.score)
     }
 
     fn bucket(&self) -> usize {
         ((self.score() / BUCKET) as usize).min(BUCKETS - 1)
     }
-}
-
-/// Scores are kept below this so that the tier fits above them.
-const MAX_SCORE: u32 = (1 << (TIER_SHIFT - 32)) - 1;
-
-/// The score packed in a rank, see [`Hit::new`].
-fn rank_score(rank: u64) -> u32 {
-    (rank >> 32) as u32 & MAX_SCORE
 }
 
 fn better_first(a: &Hit, b: &Hit) -> std::cmp::Ordering {
@@ -721,10 +1019,10 @@ struct SectionAcc {
     structural: u32,
     /// Candidates matched cleanly, see [`SOLID`].
     solid: u32,
-    /// The best rank among candidates matched by structure and among the scattered ones.
+    /// The best score among candidates matched by structure and among the scattered ones.
     /// Kept apart from `hits`, which a limit of zero empties.
-    top: u64,
-    top_loose: u64,
+    top: u32,
+    top_loose: u32,
 }
 
 impl SectionAcc {
@@ -754,10 +1052,10 @@ impl SectionAcc {
             self.histogram[hit.bucket()] += 1;
             self.structural += 1;
             self.solid += u32::from(hit.flags & SOLID != 0);
-            self.top = self.top.max(hit.rank);
+            self.top = self.top.max(hit.score);
         } else {
             self.loose[hit.bucket()] += 1;
-            self.top_loose = self.top_loose.max(hit.rank);
+            self.top_loose = self.top_loose.max(hit.score);
         }
         if self.hits.capacity() == 0 {
             // One allocation instead of a series of growing ones; a huge limit grows as needed.
@@ -784,11 +1082,11 @@ impl SectionAcc {
         self.keep_best(limit);
     }
 
-    /// The first score bucket above the cut-off, which is relative to the score of the
-    /// best-ranked hit; `loose` says whether scattered matches count.
+    /// The first score bucket above the cut-off, which is relative to the best score;
+    /// `loose` says whether scattered matches count. Every match typed in one of the three
+    /// most precise tiers scores above it.
     fn first_bucket(&self, cut_off: bool, loose: bool) -> usize {
-        let top = if loose { self.top.max(self.top_loose) } else { self.top };
-        let best = rank_score(top);
+        let best = if loose { self.top.max(self.top_loose) } else { self.top };
         let first_bucket = if cut_off { (best * CUT_OFF.0 / CUT_OFF.1 / BUCKET) as usize } else { 0 };
         first_bucket.min(BUCKETS - 1)
     }
@@ -823,6 +1121,8 @@ fn new_acc() -> Acc {
 struct Pass<'q> {
     main: &'q [Variant],
     key: &'q [Variant],
+    /// How each reading of `main` can match the fields of items, at the same position.
+    main_fields: &'q [FieldWords],
     filters: &'q Filters,
     /// For each `genre:` filter, which genres of the index satisfy it.
     genre_ok: &'q [Vec<bool>],
@@ -830,6 +1130,8 @@ struct Pass<'q> {
     /// The scan with corrected spellings: what matches cleanly goes before what does not,
     /// so that a corrected word outranks letters that happen to line up as typed.
     correcting: bool,
+    /// The listener's picks for this query, sorted, see [`Query::with_boosts`].
+    boosts: &'q [(Kind, u64, u16)],
 }
 
 impl Pass<'_> {
@@ -842,10 +1144,48 @@ impl Pass<'_> {
         self.main.get(at).or_else(|| self.key.get(at.checked_sub(self.main.len())?))
     }
 
-    /// Whether `new` is a better reading of an item than `old`.
-    fn prefers(&self, new: &Scored, old: &Scored) -> bool {
-        let solid = |scored: &Scored| self.correcting && scored.flags & SOLID != 0;
-        (solid(new), new.score) > (solid(old), old.score)
+    /// Whether `new`, found by the reading at `new_at`, is a better reading of an item than
+    /// `old`, found by the one at `old_at`.
+    fn prefers(&self, new: &Scored, new_at: usize, old: &Scored, old_at: usize) -> bool {
+        let key = |scored: &Scored, at: usize| {
+            let solid = self.correcting && scored.flags & SOLID != 0;
+            let tier = std::cmp::Reverse(self.tier(at, scored));
+            (solid, tier, std::cmp::Reverse(scored.detail), std::cmp::Reverse(scored.place), scored.score)
+        };
+        key(new, new_at) > key(old, old_at)
+    }
+
+    /// The tier of a match found by the reading at `at`. A guess at the reading makes a
+    /// guess of the match: the other keyboard layout always (both readings of a short
+    /// query often match something, and what was typed is the better guess), and a
+    /// transliteration that matches only the beginnings of later words: the key is lossy,
+    /// and a short Latin query finds the beginning of some Cyrillic word by accident (`pie`
+    /// reads `пе`). One that matches whole words, or begins the name itself (`kr` for
+    /// "Кровосток"), is as good as typed. In the scan with corrections, a match that is
+    /// not clean is a guess too: a corrected word outranks letters that happen to line up.
+    fn tier(&self, at: usize, scored: &Scored) -> Tier {
+        let flags = scored.flags;
+        let guess = match self.variant(at) {
+            Some(reading) if reading.interpretation == Interpretation::OtherLayout => true,
+            Some(reading) if reading.interpretation == Interpretation::Transliterated => {
+                let begins_the_name = flags & PIECES != 0 && flags & AT_START != 0 && reading.lossless;
+                flags & WHOLE_WORDS == 0 && !begins_the_name
+            }
+            _ => false,
+        };
+        if guess || flags & STRUCTURAL == 0 || (self.correcting && flags & SOLID == 0) {
+            scored.tier.max(Tier::Loose)
+        } else {
+            scored.tier
+        }
+    }
+
+    /// How often the listener picked an item for queries like this one.
+    fn boost(&self, kind: Kind, id: u64) -> u16 {
+        if self.boosts.is_empty() {
+            return 0;
+        }
+        self.boosts.binary_search_by(|probe| (probe.0, probe.1).cmp(&(kind, id))).map_or(0, |at| self.boosts[at].2)
     }
 }
 
@@ -967,6 +1307,108 @@ impl NameIndex {
         self.vocabulary.len()
     }
 
+    /// How the words of each reading can match the years and genres of items. A reading
+    /// in the other keyboard layout is a guess at the text and gets no fields.
+    fn field_words(&self, variants: &[Variant]) -> Vec<FieldWords> {
+        variants
+            .iter()
+            .map(|variant| {
+                let mut words = FieldWords::default();
+                if variant.interpretation == Interpretation::OtherLayout {
+                    return words;
+                }
+                for (at, atom) in variant.atoms.iter().enumerate().take(MAX_WORDS) {
+                    words.needs[at] = atom.forms.iter().fold(!0, |mask, form| mask & form.mask);
+                    words.years[at] = atom.years;
+                    let genres: Vec<u8> = self
+                        .genres
+                        .iter()
+                        .map(|genre| field_genre_tier(genre, &atom.text).map_or(0, |tier| tier as u8))
+                        .collect();
+                    if genres.iter().any(|&tier| tier > 0) {
+                        words.genres[at] = genres;
+                    }
+                    if atom.years.is_some() || !words.genres[at].is_empty() {
+                        words.fieldable |= 1 << at;
+                    }
+                }
+                // A genre the words spell exactly, in any order.
+                if words.fieldable != 0 {
+                    let mut typed: Vec<&str> = variant.atoms.iter().map(|atom| atom.text.as_str()).collect();
+                    typed.sort_unstable();
+                    let exact: Vec<bool> = self
+                        .genres
+                        .iter()
+                        .map(|genre| {
+                            let mut parts: Vec<&str> = genre.split(' ').collect();
+                            parts.sort_unstable();
+                            parts == typed
+                        })
+                        .collect();
+                    if exact.contains(&true) {
+                        words.exact_genres = exact;
+                    }
+                }
+                words
+            })
+            .collect()
+    }
+
+    /// Which words of `variant` the year and genres of `item` match, and what the item
+    /// must have for the others. Only albums and tracks have fields, and a track only when
+    /// another word may match its text: a lone word must be in a track's title.
+    fn fields(&self, kind: Kind, item: usize, variant: &Variant, words: Option<&FieldWords>) -> Fields {
+        let section = &self.sections[kind.index()];
+        let artist_differs = section.artist_differs[item];
+        let words = match words {
+            Some(words) if words.fieldable != 0 && kind != Kind::Artist => words,
+            _ => return Fields::none(variant, artist_differs),
+        };
+        if kind == Kind::Track && variant.atoms.len() < 2 {
+            return Fields::none(variant, artist_differs);
+        }
+        let (mut year, mut genre) = (0u8, 0u8);
+        let mut tiers = [0u8; MAX_WORDS];
+        let item_year = section.year[item];
+        let genres = section.genres_of(item);
+        let count = variant.atoms.len().min(MAX_WORDS);
+        for (at, tier) in tiers.iter_mut().enumerate().take(count) {
+            let bit = 1 << at;
+            if words.fieldable & bit == 0 {
+                continue;
+            }
+            let mut best = u8::MAX;
+            if let Some(years) =
+                words.years[at].filter(|(from, to)| item_year != 0 && (*from..=*to).contains(&item_year))
+            {
+                year |= bit;
+                best = field_year_tier(years) as u8;
+            }
+            let matches = &words.genres[at];
+            for &id in genres {
+                match matches.get(id as usize).copied().unwrap_or(0) {
+                    0 => {}
+                    found => {
+                        genre |= bit;
+                        best = best.min(found);
+                    }
+                }
+            }
+            if best != u8::MAX {
+                *tier = best;
+            }
+        }
+        let by_field = year | genre;
+        let need = (0..count).filter(|at| by_field & (1 << at) == 0).fold(0, |need, at| need | words.needs[at]);
+        // The words together are the year, or one of the genres. Only an album shows
+        // either: a track needs a word in its title.
+        let exact = kind == Kind::Album
+            && ((count == 1 && item_year != 0 && words.years[0] == Some((item_year, item_year)))
+                || (!words.exact_genres.is_empty()
+                    && genres.iter().any(|&id| words.exact_genres.get(id as usize).copied().unwrap_or(false))));
+        Fields { year, genre, tiers, exact, need, artist_differs }
+    }
+
     fn genre_ok(&self, filters: &Filters) -> Vec<Vec<bool>> {
         filters
             .genres
@@ -1036,14 +1478,18 @@ impl NameIndex {
                 let letters = section.main.any[item];
                 for (at, variant) in pass.main.iter().enumerate() {
                     // Nearly every item ends here: it lacks a letter of the query.
-                    if variant.need & !letters != 0 {
+                    if variant.need & !letters != 0 && pass.main_fields.get(at).is_none_or(|w| w.fieldable == 0) {
                         continue;
                     }
-                    if let Some(scored) = score_variant(kind, &section.main, item, variant, scratch, None)
+                    let fields = self.fields(kind, item, variant, pass.main_fields.get(at));
+                    if fields.need & !letters != 0 {
+                        continue;
+                    }
+                    if let Some(scored) = score_variant(kind, &section.main, item, variant, &fields, scratch, None)
                         // A guess at the layout has to match at word beginnings: inside
                         // words and as scattered letters it matches by accident.
                         && (variant.interpretation != Interpretation::OtherLayout || scored.flags & STRONG != 0)
-                        && best.is_none_or(|b| pass.prefers(&scored, &b.0))
+                        && best.is_none_or(|b| pass.prefers(&scored, at, &b.0, b.1))
                     {
                         best = Some((scored, at));
                     }
@@ -1051,8 +1497,10 @@ impl NameIndex {
                 let key = section.key_of[item];
                 if key != NO_KEY {
                     for (at, variant) in pass.key.iter().enumerate() {
-                        if let Some(scored) = score_variant(kind, &section.key, key as usize, variant, scratch, None)
-                            && best.is_none_or(|b| pass.prefers(&scored, &b.0))
+                        let fields = Fields::none(variant, section.artist_differs[item]);
+                        if let Some(scored) =
+                            score_variant(kind, &section.key, key as usize, variant, &fields, scratch, None)
+                            && best.is_none_or(|b| pass.prefers(&scored, pass.main.len() + at, &b.0, b.1))
                         {
                             best = Some((scored, pass.main.len() + at));
                         }
@@ -1070,26 +1518,27 @@ impl NameIndex {
                 false => 0,
             };
             // Filters alone select items; how well they match orders them, then popularity.
-            let (scored, variant) = best.unwrap_or((Scored { score: filter_score, flags: SELECTED, name_len: 0 }, 0));
-            let flags = scored.flags;
-            let guess = match pass.variant(variant) {
-                Some(reading) if reading.interpretation == Interpretation::OtherLayout => true,
-                Some(reading) if reading.interpretation == Interpretation::Transliterated => {
-                    let begins_the_name = flags & PIECES != 0 && flags & AT_START != 0 && reading.lossless;
-                    flags & WHOLE_WORDS == 0 && !begins_the_name
-                }
-                _ => false,
+            let selected = Scored {
+                score: filter_score,
+                flags: SELECTED,
+                name_len: 0,
+                matched: IN_FILTERS,
+                tier: Tier::Exact,
+                detail: Tier::Exact,
+                place: Place::Field,
             };
-            let tier = if flags & STRUCTURAL == 0 {
-                TIER_LOOSE
-            } else if guess || flags & STRONG == 0 || (pass.correcting && flags & SOLID == 0) {
-                TIER_OTHER
-            } else {
-                TIER_AS_TYPED
+            let (scored, variant) = best.unwrap_or((selected, 0));
+            let tier = if pass.has_text() { pass.tier(variant, &scored) } else { scored.tier };
+            let relevance = Relevance {
+                tier,
+                detail: if tier == Tier::Loose { scored.detail.min(Tier::Loose) } else { tier },
+                place: scored.place,
+                boost: pass.boost(kind, section.ids[item]),
+                popularity: section.popularity[item].min(PER_MILLE),
+                score: scored.score,
             };
-            let popularity = section.popularity[item] as u32;
-            let score = scored.score + popularity * POPULARITY / 1000;
-            acc.add(Hit::new(tier, score, popularity, scored.name_len, item, variant, scored.flags), pass.limit);
+            let hit = Hit::new(relevance, scored.name_len, item, variant, scored.flags);
+            acc.add(hit.matched_in(scored.matched), pass.limit);
         }
     }
 
@@ -1188,13 +1637,38 @@ impl NameIndex {
                     }
                 }
                 let ids = &self.sections[kind.index()].ids;
-                let mut found: Vec<u64> = hits.iter().map(|hit| ids[hit.item as usize]).collect();
-                found.sort_unstable();
-                found.dedup();
+                let mut found: Vec<(u64, u8, Relevance)> =
+                    hits.iter().map(|hit| (ids[hit.item as usize], hit.matched, hit.relevance())).collect();
+                found.sort_unstable_by_key(|(id, _, _)| *id);
+                // Copies of an item with one identifier: one entry, matched where any was,
+                // as relevant as the most relevant.
+                found.dedup_by(|later, kept| {
+                    let same = later.0 == kept.0;
+                    if same {
+                        kept.1 |= later.1;
+                        kept.2 = kept.2.max(later.2);
+                    }
+                    same
+                });
+                let mut ids_found = Vec::with_capacity(found.len());
+                let mut matched = Vec::with_capacity(found.len());
+                let mut relevance = Vec::with_capacity(found.len());
+                for (id, bits, rel) in found {
+                    ids_found.push(id);
+                    matched.push(MatchedIn::from_bits(bits));
+                    relevance.push(rel);
+                }
                 match kind {
-                    Kind::Album => matches.albums = found,
-                    Kind::Artist => matches.artists = found,
-                    Kind::Track => matches.tracks = found,
+                    Kind::Album => {
+                        (matches.albums, matches.albums_in, matches.albums_relevance) = (ids_found, matched, relevance);
+                    }
+                    Kind::Artist => {
+                        (matches.artists, matches.artists_in, matches.artists_relevance) =
+                            (ids_found, matched, relevance);
+                    }
+                    Kind::Track => {
+                        (matches.tracks, matches.tracks_in, matches.tracks_relevance) = (ids_found, matched, relevance);
+                    }
                 }
             }
             if let Some((kind, hit)) = corrected {
@@ -1224,13 +1698,16 @@ impl NameIndex {
             return Ok(None);
         }
         let genre_ok = self.genre_ok(&query.prepared);
+        let main_fields = self.field_words(&query.main);
         let mut pass = Pass {
             main: &query.main,
             key: &query.key,
+            main_fields: &main_fields,
             filters: &query.prepared,
             genre_ok: &genre_ok,
             limit,
             correcting: false,
+            boosts: &query.boosts,
         };
         let mut acc = self.scan(&pass, cancel).ok_or(Cancelled)?;
 
@@ -1241,12 +1718,14 @@ impl NameIndex {
         // library has it), puts clean matches first, and replaces the first scan when it
         // matches cleanly, or matches at all where the first scan did not.
         let readings;
+        let corrected_fields;
         let structural = |acc: &Acc| acc.iter().map(|section| section.structural).sum::<u32>();
         let solid = |acc: &Acc| acc.iter().map(|section| section.solid).sum::<u32>();
         if solid(&acc) == 0 && typo_tolerance && query.has_text() {
             readings = self.corrected(query);
             if let Some((main, key)) = &readings {
-                let second = Pass { main, key, correcting: true, ..pass };
+                corrected_fields = self.field_words(main);
+                let second = Pass { main, key, main_fields: &corrected_fields, correcting: true, ..pass };
                 let found = self.scan(&second, cancel).ok_or(Cancelled)?;
                 if solid(&found) > 0 || (structural(&acc) == 0 && structural(&found) > 0) {
                     acc = found;
@@ -1269,8 +1748,16 @@ impl NameIndex {
             return None;
         }
         let genre_ok = self.genre_ok(&query.prepared);
-        let pass =
-            Pass { main: &[], key: &[], filters: &query.prepared, genre_ok: &genre_ok, limit: 0, correcting: false };
+        let pass = Pass {
+            main: &[],
+            key: &[],
+            main_fields: &[],
+            filters: &query.prepared,
+            genre_ok: &genre_ok,
+            limit: 0,
+            correcting: false,
+            boosts: &[],
+        };
         let tracks = &self.sections[Kind::Track.index()];
         let mut passing: Vec<u64> = (0..tracks.len())
             .into_par_iter()
@@ -1292,18 +1779,22 @@ impl NameIndex {
         let mut correction = None;
         let at = hit.variant as usize;
         let reading = match pass.main.get(at) {
-            Some(variant) => Some((variant, &section.main, item, false)),
-            None => pass
-                .key
-                .get(at.wrapping_sub(pass.main.len()))
-                .filter(|_| section.key_of[item] != NO_KEY)
-                .map(|variant| (variant, &section.key, section.key_of[item] as usize, true)),
+            Some(variant) => {
+                let fields = self.fields(kind, item, variant, pass.main_fields.get(at));
+                Some((variant, &section.main, item, false, fields))
+            }
+            None => pass.key.get(at.wrapping_sub(pass.main.len())).filter(|_| section.key_of[item] != NO_KEY).map(
+                |variant| {
+                    let fields = Fields::none(variant, section.artist_differs[item]);
+                    (variant, &section.key, section.key_of[item] as usize, true, fields)
+                },
+            ),
         };
-        if let Some((variant, hays, rec, keyed)) = reading {
+        if let Some((variant, hays, rec, keyed, fields)) = reading {
             interpretation = variant.interpretation;
             capture.regions.iter_mut().for_each(Vec::clear);
             capture.corrected.clear();
-            with_scratch(|scratch| score_variant(kind, hays, rec, variant, scratch, Some(&mut *capture)));
+            with_scratch(|scratch| score_variant(kind, hays, rec, variant, &fields, scratch, Some(&mut *capture)));
             // The original text each corrected word matched, by its position in the query.
             let mut replaced: Vec<(u8, String)> = Vec::new();
             for (region, positions) in capture.regions.iter_mut().enumerate() {
@@ -1386,6 +1877,8 @@ impl NameIndex {
             name_ranges,
             artist_ranges,
             album_ranges,
+            matched_in: MatchedIn::from_bits(hit.matched),
+            relevance: hit.relevance(),
         }
     }
 }
@@ -1430,9 +1923,14 @@ mod tests {
         assert_eq!(out, "short");
     }
 
+    fn candidate(tier: Tier, score: u32, item: usize, variant: usize, flags: u8) -> Hit {
+        let relevance = Relevance { tier, detail: tier, place: Place::Name, boost: 0, popularity: 0, score };
+        Hit::new(relevance, 0, item, variant, flags)
+    }
+
     #[test]
     fn candidates_keep_the_best_whatever_the_order() {
-        let hit = |score: u32, item: u32| Hit::new(TIER_AS_TYPED, score, 0, 0, item as usize, 0, STRUCTURAL | STRONG);
+        let hit = |score: u32, item: u32| candidate(Tier::Word, score, item as usize, 0, STRUCTURAL | STRONG);
         let mut forward = SectionAcc::new();
         let mut backward = SectionAcc::new();
         for n in 0..1000u32 {
@@ -1457,12 +1955,12 @@ mod tests {
             .into_iter()
             .map(|limit| {
                 let mut acc = SectionAcc::new();
-                acc.add(Hit::new(TIER_AS_TYPED, 1100, 0, 0, 0, 0, STRUCTURAL | STRONG), limit);
+                acc.add(candidate(Tier::Word, 1100, 0, 0, STRUCTURAL | STRONG), limit);
                 for item in 1..200 {
-                    acc.add(Hit::new(TIER_OTHER, 300 + item as u32, 0, 0, item, 1, STRUCTURAL | STRONG), limit);
+                    acc.add(candidate(Tier::Inside, 300 + item as u32, item, 1, STRUCTURAL | STRONG), limit);
                 }
                 for item in 200..210 {
-                    acc.add(Hit::new(TIER_OTHER, 900, 0, 0, item, 1, STRUCTURAL | STRONG), limit);
+                    acc.add(candidate(Tier::Inside, 900, item, 1, STRUCTURAL | STRONG), limit);
                 }
                 let mut merged = SectionAcc::new();
                 merged.merge(acc, limit);
@@ -1476,9 +1974,9 @@ mod tests {
     #[test]
     fn tiers_come_before_scores_and_loose_matches_are_optional() {
         let mut acc = SectionAcc::new();
-        acc.add(Hit::new(TIER_OTHER, 550, 0, 0, 0, 0, STRUCTURAL | STRONG), 10);
-        acc.add(Hit::new(TIER_AS_TYPED, 400, 0, 0, 1, 0, STRUCTURAL | STRONG), 10);
-        acc.add(Hit::new(TIER_LOOSE, 300, 0, 0, 2, 0, 0), 10);
+        acc.add(candidate(Tier::Inside, 550, 0, 0, STRUCTURAL | STRONG), 10);
+        acc.add(candidate(Tier::Word, 400, 1, 0, STRUCTURAL | STRONG), 10);
+        acc.add(candidate(Tier::Loose, 300, 2, 0, 0), 10);
         let mut with_loose = SectionAcc::new();
         with_loose.merge(
             SectionAcc { hits: acc.hits.clone(), histogram: acc.histogram, loose: acc.loose, ..SectionAcc::new() },

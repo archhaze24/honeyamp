@@ -24,6 +24,23 @@ pub struct NextKey {
     pub label: SharedString,
     /// Whether more keys follow after this one.
     pub more: bool,
+    /// The heading of the group the entry is listed under, such as `places` or
+    /// `views`; entries of one group stand together, groups in the order they first
+    /// come. Empty lists the entry without a heading.
+    pub group: SharedString,
+}
+
+/// The entries in groups, each group in the order its entries come, the groups in the
+/// order they first come.
+fn grouped(keys: Vec<NextKey>) -> Vec<(SharedString, Vec<NextKey>)> {
+    let mut groups: Vec<(SharedString, Vec<NextKey>)> = Vec::new();
+    for key in keys {
+        match groups.iter_mut().find(|(name, _)| *name == key.group) {
+            Some((_, entries)) => entries.push(key),
+            None => groups.push((key.group.clone(), vec![key])),
+        }
+    }
+    groups
 }
 
 /// The panel of keys that may follow.
@@ -51,9 +68,17 @@ impl RenderOnce for WhichKey {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let opacity = self.shown.clamp(0.0, 1.0);
-        // As few columns as the entries need, filled evenly.
-        let per_column = self.keys.len().div_ceil(self.keys.len().div_ceil(PER_COLUMN).max(1)).max(1);
-        let columns: Vec<Vec<NextKey>> = self.keys.chunks(per_column).map(<[NextKey]>::to_vec).collect();
+        // A column per group, a long group in as few columns as it needs, filled
+        // evenly; the heading over its first column.
+        let mut columns: Vec<(Option<SharedString>, Vec<NextKey>)> = Vec::new();
+        for (name, entries) in grouped(self.keys) {
+            let per_column = entries.len().div_ceil(entries.len().div_ceil(PER_COLUMN).max(1)).max(1);
+            for (index, chunk) in entries.chunks(per_column).enumerate() {
+                let heading = (index == 0 && !name.is_empty()).then(|| name.clone());
+                columns.push((heading, chunk.to_vec()));
+            }
+        }
+        let headings = columns.iter().any(|(heading, _)| heading.is_some());
         div().pt(px((1.0 - opacity) * 10.0)).opacity(opacity).child(
             div()
                 .flex()
@@ -78,25 +103,38 @@ impl RenderOnce for WhichKey {
                         .child(Kbd::new(self.typed))
                         .child("then"),
                 )
-                .child(div().flex().items_start().gap(px(26.0)).children(columns.into_iter().map(|column| {
-                    div().flex().flex_col().gap(px(5.0)).children(column.into_iter().map(|next| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(div().min_w(px(26.0)).flex().child(Kbd::new(next.key)))
-                            .child(
+                .child(div().flex().items_start().gap(px(26.0)).children(columns.into_iter().map(
+                    |(heading, column)| {
+                        let heading = headings.then(|| {
+                            div()
+                                .h(px(text::TINY.line))
+                                .text_size(px(text::TINY.size))
+                                .line_height(px(text::TINY.line))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(palette.text_4)
+                                .children(heading.map(|heading| SharedString::from(heading.to_uppercase())))
+                        });
+                        div().flex().flex_col().gap(px(5.0)).children(heading).children(column.into_iter().map(
+                            |next| {
                                 div()
-                                    .text_color(if next.more { palette.accent_soft } else { palette.text_2 })
-                                    .when(next.more, |label| label.font_weight(FontWeight::SEMIBOLD))
-                                    .child(if next.more {
-                                        SharedString::from(format!("{} …", next.label))
-                                    } else {
-                                        next.label
-                                    }),
-                            )
-                    }))
-                }))),
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.0))
+                                    .child(div().min_w(px(26.0)).flex().child(Kbd::new(next.key)))
+                                    .child(
+                                        div()
+                                            .text_color(if next.more { palette.accent_soft } else { palette.text_2 })
+                                            .when(next.more, |label| label.font_weight(FontWeight::SEMIBOLD))
+                                            .child(if next.more {
+                                                SharedString::from(format!("{} …", next.label))
+                                            } else {
+                                                next.label
+                                            }),
+                                    )
+                            },
+                        ))
+                    },
+                ))),
         )
     }
 }

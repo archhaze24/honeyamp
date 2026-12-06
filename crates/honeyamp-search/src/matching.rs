@@ -12,6 +12,9 @@
 //!
 //! The first four are decided by structure, which keeps short queries precise; only the
 //! last one relies on a quality threshold.
+//!
+//! A word made of digits is a number and matches in the first two ways only: `2020` finds
+//! "2020" and "2020s", never the digits of "2016 2026" one by one.
 
 use std::cell::RefCell;
 
@@ -63,6 +66,9 @@ pub(crate) struct Form {
     rest: u64,
     /// Edits between this spelling and what was typed.
     pub(crate) edits: u8,
+    /// Made of digits only: a number, which matches only the beginning of a word, see
+    /// [`Form::is_number`].
+    digits: bool,
 }
 
 impl Form {
@@ -76,7 +82,16 @@ impl Form {
             first: text.first().map_or(0, |c| char_bit(*c)),
             rest: mask_of(text.get(1..).unwrap_or_default()),
             edits,
+            digits: !text.is_empty() && text.iter().all(char::is_ascii_digit),
         }
+    }
+
+    /// Whether the spelling is a number: digits only. A number matches as a number, at
+    /// the beginning of a word and in one piece (`202` finds "2020" and "2024", `2020`
+    /// finds "2020s" but not "2016 2026"), never inside a word, as initials, as scattered
+    /// digits or after a typo correction.
+    pub(crate) fn is_number(&self) -> bool {
+        self.digits
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -188,6 +203,7 @@ fn match_in<T: Unit>(
     if n == 0 || n > hay.len() || hay.len() > u16::MAX as usize {
         return None;
     }
+    let pieces_only = pieces_only || form.is_number();
     // A short word can only match where a word begins.
     let starts_a_word = form.first & initials != 0;
     if (n < MIN_INNER || pieces_only) && !starts_a_word {
@@ -595,6 +611,27 @@ mod tests {
         let hay = Hay::Ascii(b"radiohead");
         assert!(match_atom(hay, !0, &form, true, &[], &mut scratch, None).is_some());
         assert_eq!(match_atom(hay, !0, &form, true, &[(8, 9)], &mut scratch, None), None);
+    }
+
+    #[test]
+    fn numbers_match_as_numbers() {
+        // The digits of two numbers do not chain or scatter into a third.
+        assert_eq!(hit("misplaced misanthropy 2016 2026", "2020"), None);
+        assert_eq!(hit("misplaced misanthropy 2016 2026", "2026").map(|(hit, _)| hit.points), Some(WORD + WHOLE));
+        // A number typed so far is the beginning of a number.
+        assert_eq!(points("live 2020", "202"), WORD);
+        assert_eq!(points("2024", "202"), PREFIX);
+        assert_eq!(points("the 2020s", "2020"), WORD);
+        // Never inside a number, nor inside a word.
+        assert_eq!(hit("12020", "2020"), None);
+        assert_eq!(hit("ok2020", "2020"), None);
+        assert_eq!(hit("1 2 3 4", "1234"), None);
+        // Letters and digits together keep the rules of words.
+        assert!(hit("blink 182", "b182").is_some());
+        assert_eq!(points("ok2 live", "ok2"), PREFIX + WHOLE);
+        assert!(!Form::new(&['o', 'k', '2'], 0).is_number());
+        assert!(Form::new(&['2', '0'], 0).is_number());
+        assert!(!Form::new(&[], 0).is_number());
     }
 
     #[test]

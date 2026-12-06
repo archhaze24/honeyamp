@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(found[0], "hide");
         assert!(found.contains(&"toggle-panel".to_string()));
         let found = labels("side panel");
-        assert_eq!(found, ["toggle-panel"], "several words that name no command");
+        assert_eq!(found, ["focus", "toggle-panel"], "several words that name no command");
     }
 
     #[test]

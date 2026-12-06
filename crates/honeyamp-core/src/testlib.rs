@@ -21,6 +21,8 @@ pub(crate) struct AlbumSpec {
     year: Option<u16>,
     genres: Vec<String>,
     tracks: Vec<String>,
+    /// Tracks, by position, with a guest artist.
+    guests: Vec<(usize, String)>,
     cover: bool,
 }
 
@@ -36,8 +38,16 @@ impl AlbumSpec {
             year: (year > 0).then_some(year),
             genres: Vec::new(),
             tracks: vec![format!("{title} One"), format!("{title} Two")],
+            guests: Vec::new(),
             cover: false,
         }
+    }
+
+    /// A guest on the track at `track` (from 0): its artist is the album's "feat." the
+    /// guest, and the guest is one of its individual artists.
+    pub(crate) fn guest(mut self, track: usize, guest: &str) -> AlbumSpec {
+        self.guests.push((track, guest.to_string()));
+        self
     }
 
     /// The album artist's sort name.
@@ -80,23 +90,26 @@ pub(crate) fn library(specs: &[AlbumSpec]) -> Arc<Catalog> {
     let mut artist_ids: HashMap<String, ArtistId> = HashMap::new();
     let mut albums = Vec::with_capacity(specs.len());
     let mut tracks = Vec::new();
+    let mut intern = |artists: &mut Vec<Artist>, name: &str| {
+        *artist_ids.entry(name.to_string()).or_insert_with(|| {
+            artists.push(Artist {
+                key: ArtistKey::from_name(name),
+                name: name.to_string(),
+                other_names: Vec::new(),
+                sort_name: None,
+                mbid: None,
+                albums: Vec::new(),
+                appears_on: Vec::new(),
+                track_count: 0,
+            });
+            ArtistId(artists.len() as u32 - 1)
+        })
+    };
     for (position, spec) in specs.iter().enumerate() {
         let album_id = AlbumId(position as u32);
         let mut credited = Vec::new();
         for name in &spec.artists {
-            let id = *artist_ids.entry(name.clone()).or_insert_with(|| {
-                artists.push(Artist {
-                    key: ArtistKey::from_name(name),
-                    name: name.clone(),
-                    other_names: Vec::new(),
-                    sort_name: None,
-                    mbid: None,
-                    albums: Vec::new(),
-                    appears_on: Vec::new(),
-                    track_count: 0,
-                });
-                ArtistId(artists.len() as u32 - 1)
-            });
+            let id = intern(&mut artists, name);
             let artist = &mut artists[id.0 as usize];
             artist.albums.push(album_id);
             artist.track_count += spec.tracks.len() as u32;
@@ -107,15 +120,22 @@ pub(crate) fn library(specs: &[AlbumSpec]) -> Arc<Catalog> {
         }
         let genres: Vec<GenreId> = spec.genres.iter().map(|name| genre_id(name)).collect();
         let first_track = tracks.len() as u32;
-        for (number, title) in spec.tracks.iter().enumerate() {
-            let number = number as u16 + 1;
+        for (at, title) in spec.tracks.iter().enumerate() {
+            let number = at as u16 + 1;
+            let (mut artist, mut individual) = (spec.artist.clone(), credited.clone());
+            for (_, guest) in spec.guests.iter().filter(|(track, _)| *track == at) {
+                artist = format!("{artist} feat. {guest}");
+                let id = intern(&mut artists, guest);
+                artists[id.0 as usize].appears_on.push(album_id);
+                individual.push(id);
+            }
             tracks.push(Track {
                 key: TrackKey::from_names(&spec.artist, &spec.title, 1, Some(number), title),
                 album: album_id,
                 title: title.clone(),
-                artist: spec.artist.clone(),
+                artist,
                 artist_sort: None,
-                artists: credited.clone(),
+                artists: individual,
                 disc: 1,
                 number: Some(number),
                 duration_ms: 180_000,

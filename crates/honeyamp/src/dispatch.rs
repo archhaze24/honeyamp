@@ -26,6 +26,12 @@ pub enum Action {
     Command(Command),
     /// Play an album, a track, a queue entry or a search result, replacing the queue.
     Play(Pick),
+    /// Play as [`Action::Play`] does, but a lyric line (a search result, a track the
+    /// filter found in its lyrics) from that line.
+    PlayFromLine(Pick),
+    /// Bring the main window forward and show a search result there: its album open,
+    /// its track under the cursor.
+    ShowInWindow(Pick),
     /// Add an album, a track or a search result to the queue.
     Enqueue(Pick, Placement),
     /// Take a track out of the queue.
@@ -85,6 +91,8 @@ pub enum Route {
 pub fn route(command: &Command) -> Route {
     match command {
         Command::ShowWindow
+        // From the popup, which shows its selection there: the popup resolves it.
+        | Command::ShowInWindow
         | Command::ReloadConfig
         | Command::Quit
         | Command::Help(_)
@@ -110,9 +118,15 @@ pub fn route(command: &Command) -> Route {
         | Command::Filter(_)
         | Command::FilterClear
         | Command::Focus(_)
+        | Command::FocusPanel(_)
+        | Command::RevealCursor
+        | Command::PlayFromLine
         | Command::FocusNext
         | Command::FocusPrevious
         | Command::GotoPlaying
+        | Command::GotoQueueCurrent
+        | Command::GotoLyricsCurrent
+        | Command::Back
         | Command::TogglePanel(_)
         | Command::ToggleLyricsFullscreen
         // These act on what is selected in the window, which the window resolves.
@@ -130,8 +144,14 @@ pub fn route(command: &Command) -> Route {
         | Command::Volume(_)
         | Command::ToggleMute
         | Command::Shuffle(_)
+        | Command::NextAlbum
+        | Command::PreviousAlbum
         | Command::QueueRandomAlbum
         | Command::QueueClear
+        // The player keeps the order of the filter's units with its settings.
+        | Command::FilterOrder(_)
+        // The player owns the library and scans it.
+        | Command::Rescan
         | Command::LyricsOffset(_)
         // The player arranges the albums of a view; the window shows the view it names.
         | Command::View(_)
@@ -144,6 +164,7 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleFormatInfo
         | Command::ToggleWaveform
         | Command::ToggleSpectrum
+        | Command::LyricsVisual(_)
         | Command::Zoom(_) => Route::Player,
     }
 }
@@ -219,6 +240,17 @@ pub type Outcome = Result<Option<String>, DispatchError>;
 pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
     match action {
         Action::Play(pick) => player::with(cx, |player, cx| player.play(pick, cx)).map(|()| None).map_err(Into::into),
+        Action::PlayFromLine(pick) => {
+            player::with(cx, |player, cx| player.play_from_line(pick, cx)).map(|()| None).map_err(Into::into)
+        }
+        Action::ShowInWindow(pick) => {
+            app::show_main_window(cx)?;
+            let target = player::with(cx, |player, cx| player.locate(pick, cx));
+            if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
+                window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
+            }
+            Ok(None)
+        }
         Action::Enqueue(pick, placement) => {
             player::with(cx, |player, cx| player.enqueue(pick, placement, cx)).map(|()| None).map_err(Into::into)
         }
@@ -239,6 +271,8 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
 fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
     match command {
         Command::ShowWindow => app::show_main_window(cx).map(|()| None),
+        // Without a popup to name a result, the window comes forward as it is.
+        Command::ShowInWindow => app::show_main_window(cx).map(|()| None),
         Command::ReloadConfig => app::reload_config(cx),
         Command::Quit => {
             app::quit(cx);
@@ -355,6 +389,9 @@ mod tests {
             Command::FocusPrevious,
             Command::GotoPlaying,
             Command::ToggleLyricsFullscreen,
+            Command::FocusPanel(Panel::Left),
+            Command::RevealCursor,
+            Command::PlayFromLine,
         ];
         for command in window {
             assert_eq!(route(&command), Route::Window, "{command}");
@@ -374,6 +411,7 @@ mod tests {
             Command::ToggleFormatInfo,
             Command::ToggleWaveform,
             Command::ToggleSpectrum,
+            Command::LyricsVisual(None),
             Command::Zoom(command::Zoom::In),
         ];
         for command in player {

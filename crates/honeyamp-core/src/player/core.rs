@@ -18,17 +18,18 @@ use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
 use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
-use crate::command::{Change, Command, Zoom};
-use crate::config::{Config, RootChange, change_library_roots, find_view};
+use crate::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
+use crate::config::{Config, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
 use crate::paths::expand_home;
 use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Track};
-use crate::store::Session;
+use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING};
 
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
 use super::listen::Listen;
 use super::lyrics::{CurrentLyrics, apply_user_offset};
+use super::picks::Picks;
 use super::search::{self, IndexJob, SearchHandle, SearchHit};
 use super::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueView, UiSettings};
 use super::userdata::{UserData, Write};
@@ -60,6 +61,8 @@ const FORMAT_INFO_SETTING: &str = "ui.format_info";
 const WAVEFORM_SETTING: &str = "ui.waveform";
 const SPECTRUM_SETTING: &str = "ui.spectrum";
 const ZOOM_SETTING: &str = "ui.zoom";
+const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
+const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -160,6 +163,10 @@ struct Core {
     volume: u8,
     muted: bool,
     ui: UiSettings,
+    /// Where the listener was in the browse views, as last saved.
+    browse: Option<Arc<BrowseState>>,
+    /// The listener's picks from search results.
+    picks: Picks,
 
     search: SearchHandle,
     /// What the recent listening was last built from: the track shown, the plays counted
@@ -210,11 +217,17 @@ impl Core {
             config.views = crate::config::default_views();
         }
         let catalog = Arc::new(Catalog::new(Arc::new(Library::default())));
-        let view = Arc::new(arrange(catalog.clone(), &config.views[0], &HashMap::new()));
+        // The view the listener was in last.
+        let browse = data.setting(BROWSE_STATE_SETTING).and_then(|text| BrowseState::from_setting(&text)).map(Arc::new);
+        let view_index = browse.as_ref().and_then(|state| resolve_view(&config.views, &state.view)).unwrap_or(0);
+        let view = Arc::new(arrange(catalog.clone(), &config.views[view_index], &HashMap::new()));
         let volume =
             data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
         let muted = data.setting(MUTED_SETTING).is_some_and(|value| value == "true");
         let ui = load_ui(&mut data, &config);
+        let picks = Picks::new(data.search_picks());
+        setup.search.set_filter_order(ui.filter_order);
+        setup.search.set_picks(Arc::new(picks.clone()));
         setup.search.set_view(view.clone());
         let now = Instant::now();
         let mut core = Core {
@@ -225,7 +238,7 @@ impl Core {
             data,
             catalog,
             lyrics: None,
-            view_index: 0,
+            view_index,
             order_view: view.clone(),
             view,
             last_played: HashMap::new(),
@@ -240,6 +253,8 @@ impl Core {
             volume,
             muted,
             ui,
+            browse,
+            picks,
             search: setup.search,
             recent_for: None,
             plays: 0,
@@ -364,6 +379,7 @@ impl Core {
             }),
             view: self.view.name.clone(),
             ui: self.ui,
+            browse: self.browse.clone(),
         }
     }
 
@@ -927,10 +943,23 @@ impl Core {
     // Requests.
 
     fn request(&mut self, request: Request) {
+        // What only the user data keeps changes nothing the interface shows now.
+        let request = match request {
+            Request::SaveWindowFrame(frame) => return self.save_setting(WINDOW_FRAME_SETTING, frame.to_setting()),
+            Request::SaveBrowseState(state) => {
+                self.save_setting(BROWSE_STATE_SETTING, state.to_setting());
+                self.browse = Some(Arc::new(state));
+                return;
+            }
+            Request::SearchPicked { query, target } => return self.search_picked(&query, &target),
+            other => other,
+        };
         self.state_dirty = true;
         match request {
             Request::Command(command) => self.command(command),
-            Request::Play(target) => self.play_target(target),
+            Request::Play(target) => self.play_target(target, false),
+            Request::PlayFromLine(target) => self.play_target(target, true),
+            Request::SaveWindowFrame(_) | Request::SaveBrowseState(_) | Request::SearchPicked { .. } => {}
             Request::Enqueue(target, placement) => self.enqueue(target, placement),
             Request::JumpTo(entry) => {
                 if let Some(index) = self.queue.index_of(entry)
@@ -972,7 +1001,10 @@ impl Core {
             }
             Command::Stop => self.stop_engine(),
             Command::Next => self.next(),
-            Command::Previous => self.previous(),
+            Command::Previous => self.previous(false),
+            Command::NextAlbum => self.next_album(),
+            Command::Rescan => self.job(LibraryJob::Rescan(None)),
+            Command::PreviousAlbum => self.previous(true),
             Command::Seek(change) => self.seek(change),
             Command::Volume(change) => {
                 self.volume = change.apply(i64::from(self.volume)).clamp(0, 100) as u8;
@@ -1006,13 +1038,7 @@ impl Core {
             }
             Command::LyricsOffset(change) => self.lyrics_offset(change),
             Command::View(name) => {
-                let by_name =
-                    self.config.views.iter().position(|v| find_view(std::slice::from_ref(v), &name).is_some());
-                let by_number = || {
-                    let number: usize = name.trim().parse().ok()?;
-                    (1..=self.config.views.len()).contains(&number).then(|| number - 1)
-                };
-                if let Some(index) = by_name.or_else(by_number) {
+                if let Some(index) = resolve_view(&self.config.views, &name) {
                     self.view_index = index;
                     self.publish_view(true);
                 } else {
@@ -1055,8 +1081,27 @@ impl Core {
                 };
                 self.save_setting(ZOOM_SETTING, self.ui.zoom.to_string());
             }
+            Command::LyricsVisual(visual) => {
+                self.ui.lyrics_visual = visual.unwrap_or_else(|| self.ui.lyrics_visual.next());
+                self.save_setting(LYRICS_VISUAL_SETTING, self.ui.lyrics_visual.name().to_string());
+            }
+            Command::FilterOrder(order) => {
+                self.ui.filter_order = order.unwrap_or_else(|| self.ui.filter_order.toggled());
+                self.save_setting(FILTER_ORDER_SETTING, self.ui.filter_order.name().to_string());
+                self.search.set_filter_order(self.ui.filter_order);
+            }
             // Commands of the interface.
             _ => {}
+        }
+    }
+
+    /// Learns from a result the listener chose: kept in the user data, used by the next
+    /// queries.
+    fn search_picked(&mut self, query: &str, target: &Target) {
+        let Some(pick) = self.picks.record(query, target, SystemTime::now()) else { return };
+        self.search.set_picks(Arc::new(self.picks.clone()));
+        if let Err(error) = self.data.write(Write::SearchPick(pick)) {
+            self.error(format!("the pick from the search results was not saved: {error}"));
         }
     }
 
@@ -1136,7 +1181,27 @@ impl Core {
             self.start_current(Duration::ZERO, paused);
             return;
         }
-        match self.queue.next(self.config.playback.queue_end) {
+        let advance = self.queue.next(self.config.playback.queue_end);
+        self.advance(advance, paused);
+    }
+
+    /// Goes to the first track of the next album of the queue.
+    fn next_album(&mut self) {
+        let paused = self.is_paused();
+        // While the engine's newest track is not heard yet, the album is the one heard.
+        if let Some(shown) = self.pending_start.as_ref().and_then(|pending| pending.shown) {
+            self.pending_start = None;
+            if let Some(index) = self.queue.index_of(shown) {
+                self.queue.move_cursor_to(index);
+            }
+        }
+        let advance = self.queue.next_album(self.config.playback.queue_end);
+        self.advance(advance, paused);
+    }
+
+    /// Plays what the queue moved on to, or continues or stops at its end.
+    fn advance(&mut self, advance: Advance, paused: bool) {
+        match advance {
             Advance::Play(_) => self.start_current(Duration::ZERO, paused),
             Advance::End(end) => {
                 let album = self.album_to_continue_with(end);
@@ -1153,7 +1218,8 @@ impl Core {
         }
     }
 
-    fn previous(&mut self) {
+    /// Goes back by a track, or by an album with `by_album`.
+    fn previous(&mut self, by_album: bool) {
         let paused = self.is_paused();
         let played = self.position().unwrap_or_default();
         // While the engine's newest track is not heard yet, "previous" is about the one
@@ -1169,11 +1235,16 @@ impl Core {
             }
             None => true,
         };
-        self.go_back(played, paused, engine_on_current);
+        let restart_after = self.config.playback.previous_restarts_after;
+        let back = match by_album {
+            true => self.queue.previous_album(played, restart_after),
+            false => self.queue.previous(played, restart_after),
+        };
+        self.go_back(back, paused, engine_on_current);
     }
 
-    fn go_back(&mut self, played: Duration, paused: bool, engine_on_current: bool) {
-        match self.queue.previous(played, self.config.playback.previous_restarts_after) {
+    fn go_back(&mut self, back: Back, paused: bool, engine_on_current: bool) {
+        match back {
             Back::Restart if self.engine_active && engine_on_current => {
                 self.restart_listen();
                 self.seek_to(Duration::ZERO);
@@ -1244,7 +1315,9 @@ impl Core {
         }
     }
 
-    fn play_target(&mut self, target: Target) {
+    /// Plays `target`; a lyric line from its line when `from_line` is set, else from the
+    /// start of its track.
+    fn play_target(&mut self, target: Target, from_line: bool) {
         let library = self.catalog.library().clone();
         let (albums, start, position) = match &target {
             Target::Album(key) => (self.catalog.album(*key).into_iter().collect(), None, Duration::ZERO),
@@ -1254,7 +1327,7 @@ impl Core {
                     return;
                 };
                 let position = match &target {
-                    Target::LyricLine { time, .. } => {
+                    Target::LyricLine { time, .. } if from_line => {
                         let offset = self.data.lyric_offset(&key.to_string());
                         apply_user_offset(u32::try_from(time.as_millis()).unwrap_or(u32::MAX), offset)
                     }
@@ -1365,8 +1438,10 @@ impl Core {
         let views_changed = config.views != self.config.views;
         let view_name = self.view.name.clone();
         self.config = config;
-        // The config gives the waveform and spectrum until they are toggled.
+        // The config gives the waveform, the spectrum and the filter order until they are
+        // changed by command.
         self.ui = load_ui(&mut self.data, &self.config);
+        self.search.set_filter_order(self.ui.filter_order);
         if views_changed {
             self.view_index = find_view(&self.config.views, &view_name)
                 .and_then(|view| self.config.views.iter().position(|v| v == view))
@@ -1594,7 +1669,13 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .setting(ZOOM_SETTING)
         .and_then(|value| value.parse::<u16>().ok())
         .map_or(UiSettings::DEFAULT_ZOOM, |zoom| zoom.clamp(UiSettings::MIN_ZOOM, UiSettings::MAX_ZOOM));
-    UiSettings { format_info, waveform, spectrum, zoom }
+    let lyrics_visual =
+        data.setting(LYRICS_VISUAL_SETTING).and_then(|name| LyricsVisual::from_stored(&name)).unwrap_or_default();
+    let filter_order = data
+        .setting(FILTER_ORDER_SETTING)
+        .and_then(|name| FilterOrder::from_name(&name))
+        .unwrap_or(config.appearance.filter_order);
+    UiSettings { format_info, waveform, spectrum, zoom, lyrics_visual, filter_order }
 }
 
 /// Brings a queued track up to date with the catalog; `false` when it is gone.

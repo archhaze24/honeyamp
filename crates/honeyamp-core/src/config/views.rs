@@ -134,6 +134,29 @@ pub fn find_view<'a>(views: &'a [View], name: &str) -> Option<&'a View> {
     views.iter().find(|view| view.name.to_lowercase() == name)
 }
 
+/// The position of the view the `view` command names: the view with that name (ignoring
+/// case), else the view with that number (`1` is the first), else, for the name of a
+/// default view (`Artists`), the view at that default's place, so that `gr` keeps
+/// reaching the second view after the views were renamed.
+///
+/// ```
+/// use honeyamp_core::config::{default_views, resolve_view};
+///
+/// let mut views = default_views();
+/// assert_eq!(resolve_view(&views, "years"), Some(2));
+/// assert_eq!(resolve_view(&views, "4"), Some(3));
+/// views[1].name = "Musicians".into();
+/// assert_eq!(resolve_view(&views, "Artists"), Some(1));
+/// assert_eq!(resolve_view(&views, "Nope"), None);
+/// ```
+pub fn resolve_view(views: &[View], name: &str) -> Option<usize> {
+    let wanted = name.trim().to_lowercase();
+    let by_name = |views: &[View]| views.iter().position(|view| view.name.to_lowercase() == wanted);
+    let by_number =
+        || name.trim().parse::<usize>().ok().filter(|number| (1..=views.len()).contains(number)).map(|n| n - 1);
+    by_name(views).or_else(by_number).or_else(|| by_name(&default_views()).filter(|&position| position < views.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

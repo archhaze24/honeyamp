@@ -4,7 +4,7 @@
 //! The bar is told the track, the position and the spectrum levels, and reports
 //! what the user asks for. It drops its less important parts as the window narrows.
 
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, ObjectFit, Pixels, RenderImage, Rgba,
@@ -12,16 +12,20 @@ use gpui::{
 };
 
 use crate::{
+    album_grid::MetaPart,
     controls::Tooltip,
     format,
     icon::{Icon, icon},
     images::ImageStore,
+    marquee::marquee,
+    motion::{Clock, Motion, Tween},
+    now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     shell::Obscured,
     sized::sized,
     spectrum::Spectrum,
     theme::{self, Frame, Theme, radius, tabular, text},
-    tint::{CoverColors, placeholder},
+    tint::{CoverColors, Palette, placeholder},
     waveform::{Waveform, WaveformEvent},
 };
 
@@ -50,6 +54,9 @@ pub struct PlayerTrack {
     /// Whether the track has no loudness (ReplayGain) tags and plays as it is: a
     /// small mark beside the title says so.
     pub no_gain: bool,
+    /// The line under the title as text and links: the artists, then the album.
+    /// Empty shows the artist and the album as plain text.
+    pub line: Vec<MetaPart>,
 }
 
 /// The tooltip of the mark of a track without loudness tags.
@@ -70,9 +77,17 @@ pub enum PlayerBarEvent {
     Volume(f32),
 }
 
+/// A link under the title of the player bar was clicked: the owner's id of it
+/// ([`MetaPart::link`]). The bar emits it besides its [`PlayerBarEvent`]s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerBarLink(pub u64);
+
 /// The player bar view.
 pub struct PlayerBar {
     track: Option<PlayerTrack>,
+    /// The track before, fading out after a change.
+    previous: Option<PlayerTrack>,
+    change: Tween,
     playing: bool,
     position: f32,
     volume: f32,
@@ -112,6 +127,7 @@ pub fn seek_position(fraction: f32, duration: f32) -> Option<f32> {
 }
 
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
+impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
 impl PlayerBar {
     /// An empty player bar.
@@ -133,6 +149,8 @@ impl PlayerBar {
         .detach();
         Self {
             track: None,
+            previous: None,
+            change: Tween::fixed(1.0),
             playing: false,
             position: 0.0,
             volume: 1.0,
@@ -165,6 +183,8 @@ impl PlayerBar {
     /// the new track arrive ([`PlayerBar::set_peaks`]). A duration that is not a
     /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
+        self.previous = self.track.take();
+        self.change = Clock::global(cx).tween(0.0, 1.0, Motion::TRACK_CHANGE);
         self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
         if let Some(cover) = self.track.as_ref().and_then(|track| track.cover.as_ref()) {
             ImageStore::track(cx, cover);
@@ -250,6 +270,58 @@ impl PlayerBar {
         }
     }
 
+    /// The title and the line under it of a track, at `opacity`: the title scrolls
+    /// when it does not fit, the artists and the album are links.
+    fn track_text(
+        &self,
+        track: &PlayerTrack,
+        id: &'static str,
+        opacity: f32,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let entity = cx.entity();
+        // Only the track that stays takes clicks.
+        let on_link: Option<LinkHandler> = (id == "bar-title").then(|| {
+            Rc::new(move |link: u64, _: &mut Window, cx: &mut App| {
+                entity.update(cx, |_, cx| cx.emit(PlayerBarLink(link)));
+            }) as LinkHandler
+        });
+        let line = if track.line.is_empty() {
+            vec![MetaPart::text(track.artist.clone()), MetaPart::text(format!(" · {}", track.album))]
+        } else {
+            track.line.clone()
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .opacity(opacity)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(text::TITLE.line))
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(text::TITLE.size))
+                            .line_height(px(text::TITLE.line))
+                            .child(marquee(id, track.title.clone())),
+                    )
+                    .when(track.no_gain, |row| row.child(no_gain_mark(palette.text_3))),
+            )
+            .child(
+                link_row(if on_link.is_some() { "bar-link" } else { "bar-old-link" }, &line, 0, None, on_link, palette)
+                    .text_size(px(text::SMALL.size))
+                    .line_height(px(text::SMALL.line))
+                    .text_color(palette.text_2),
+            )
+            .into_any_element()
+    }
+
     fn volume_pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
         let at = match pointer {
             Pointer::Down(at) => {
@@ -315,65 +387,45 @@ impl PlayerBar {
         };
 
         // ---- what plays --------------------------------------------------------
+        // A new track cross-fades with the one before.
+        let change = self.change.value(frame.now);
+        if self.change.done(frame.now) {
+            self.previous = None;
+        } else {
+            window.request_animation_frame();
+        }
         let mut now_playing =
             div().w(px(now_playing_width)).flex_none().flex().items_center().gap(px(13.0)).pl(px(14.0));
-        if let Some(track) = &self.track {
-            let mut cover = div()
-                .size(px(64.0))
-                .flex_none()
-                .rounded(px(radius::COVER))
-                .bg(placeholder(track.colors.primary))
-                .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8));
-            if let Some(image) = &track.cover {
-                cover = cover
-                    .child(img(image.clone()).size(px(64.0)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover));
+        let shown: Vec<(&PlayerTrack, f32, &'static str)> = self
+            .previous
+            .iter()
+            .map(|track| (track, 1.0 - change, "bar-previous-title"))
+            .chain(self.track.iter().map(|track| (track, change, "bar-title")))
+            .collect();
+        if !shown.is_empty() {
+            let mut covers = div().size(px(64.0)).flex_none().relative();
+            let mut texts = div().flex_1().min_w_0().h(px(text::TITLE.line + text::SMALL.line)).relative();
+            for (track, opacity, id) in shown {
+                let mut cover = div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(radius::COVER))
+                    .bg(placeholder(track.colors.primary))
+                    .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8))
+                    .opacity(opacity);
+                if let Some(image) = &track.cover {
+                    cover = cover.child(
+                        img(image.clone()).size(px(64.0)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover),
+                    );
+                }
+                covers = covers.child(cover);
+                if show_title {
+                    texts = texts.child(self.track_text(track, id, opacity, &palette, cx));
+                }
             }
-            now_playing = now_playing.child(cover);
+            now_playing = now_playing.child(covers);
             if show_title {
-                now_playing = now_playing.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.0))
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_size(px(text::TITLE.size))
-                                        .line_height(px(text::TITLE.line))
-                                        .truncate()
-                                        .child(track.title.clone()),
-                                )
-                                .when(track.no_gain, |row| row.child(no_gain_mark(palette.text_3))),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .gap(px(4.0))
-                                .text_size(px(text::SMALL.size))
-                                .line_height(px(text::SMALL.line))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .max_w_full()
-                                        .truncate()
-                                        .text_color(palette.text_2)
-                                        .child(track.artist.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_color(palette.text_3)
-                                        .child(SharedString::from(format!("· {}", track.album))),
-                                ),
-                        ),
-                );
+                now_playing = now_playing.child(texts);
             }
         }
 

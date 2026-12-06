@@ -67,7 +67,8 @@ fn prefix_distance(typed: &[char], word: &[char]) -> (u8, usize) {
 /// is misspelled and this may be the one (`noise` for `noize`).
 pub(crate) fn corrections(vocabulary: &Vocabulary, form: &Form) -> Vec<Form> {
     let n = form.len();
-    if !(MIN_LEN..=MAX_LEN).contains(&n) {
+    // A number is meant as typed: `2021` is no typo of `2012`.
+    if !(MIN_LEN..=MAX_LEN).contains(&n) || form.is_number() {
         return Vec::new();
     }
     let limit = allowed(n);

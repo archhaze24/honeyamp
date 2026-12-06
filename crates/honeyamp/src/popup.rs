@@ -107,6 +107,8 @@ impl PopupWindow {
                     SearchChoice::Play => Action::Play(pick),
                     SearchChoice::PlayNext => Action::Enqueue(pick, Placement::Next),
                     SearchChoice::Enqueue => Action::Enqueue(pick, Placement::End),
+                    SearchChoice::PlayFromLine => Action::PlayFromLine(pick),
+                    SearchChoice::ShowInWindow => Action::ShowInWindow(pick),
                 };
                 dispatch::post(action, Origin::Window, cx);
                 window.remove_window();
@@ -156,6 +158,13 @@ impl PopupWindow {
             Command::Activate => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Play, cx)),
             Command::PlayNext => popup.update(cx, |popup, cx| popup.choose(SearchChoice::PlayNext, cx)),
             Command::QueueAdd => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Enqueue, cx)),
+            Command::PlayFromLine => popup.update(cx, |popup, cx| popup.choose(SearchChoice::PlayFromLine, cx)),
+            // Without a result, the window simply comes forward.
+            Command::ShowInWindow if popup.read(cx).selected_id().is_none() => {
+                dispatch::post(Action::Command(Command::ShowWindow), Origin::Keymap, cx);
+                window.remove_window();
+            }
+            Command::ShowInWindow => popup.update(cx, |popup, cx| popup.choose(SearchChoice::ShowInWindow, cx)),
             Command::Close => window.remove_window(),
             other => dispatch::post(Action::Command(other), Origin::Keymap, cx),
         }

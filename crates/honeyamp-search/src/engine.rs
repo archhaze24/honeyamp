@@ -302,7 +302,7 @@ impl SearchEngine {
     /// filters, only tracks that pass them.
     pub fn match_lyric_tracks(&self, query: &Query, cancel: &Cancel) -> Result<LyricMatches, Cancelled> {
         let snapshot = self.snapshot();
-        let tracks = if !query.has_text() || snapshot.lyrics.is_empty() {
+        let found = if !query.has_text() || snapshot.lyrics.is_empty() {
             if cancel.is_cancelled() {
                 return Err(Cancelled);
             }
@@ -313,7 +313,8 @@ impl SearchEngine {
                 snapshot.lyrics.matching_tracks(query, allowed.as_deref(), cancel)
             })?
         };
-        Ok(LyricMatches { generation: snapshot.generation, tracks })
+        let (tracks, first_line_ms) = found.into_iter().unzip();
+        Ok(LyricMatches { generation: snapshot.generation, tracks, first_line_ms })
     }
 
     fn names_in(

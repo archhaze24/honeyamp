@@ -15,9 +15,11 @@
 //! do their groups. "Date added" is the newest modification time of an album's files: the
 //! library keeps no other date, and a new album's files are new.
 //!
-//! Every unit has a letter for the letter index ([`index_letter`]): Latin letters without
-//! their diacritics, one entry for all of Cyrillic, `#` for numbers, and text that starts
-//! with a symbol (`“Heroes”`, `…I Care Because You Do`) under its first letter or digit.
+//! In a view whose units come in the order of a name ([`has_letter_index`]: albums by
+//! title or artist, artists, genres), every unit has a letter for the letter index
+//! ([`index_letter`]): Latin letters without their diacritics, one entry for all of
+//! Cyrillic, `#` for numbers, and text that starts with a symbol (`“Heroes”`, `…I Care
+//! Because You Do`) under its first letter or digit. Years and views by date have none.
 
 use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
@@ -49,7 +51,10 @@ pub struct ArrangedView {
     /// What the view groups by: [`GroupBy::None`] when its units are albums, otherwise
     /// its units are the groups.
     pub group: GroupBy,
-    /// The letter of each unit for the letter index, in unit order.
+    /// What the view sorts albums by within a group.
+    pub sort: SortKey,
+    /// The letter of each unit for the letter index, in unit order. Empty when the view
+    /// has no letter index ([`ArrangedView::has_letter_index`]).
     pub letters: Vec<IndexLetter>,
 }
 
@@ -250,8 +255,14 @@ impl ArrangedView {
         }
     }
 
+    /// Whether the view has a letter index: only when its units come in the order of a
+    /// name, see [`has_letter_index`]. An interface hides the index otherwise.
+    pub fn has_letter_index(&self) -> bool {
+        has_letter_index(self.group, self.sort)
+    }
+
     /// The entries of the letter index: each letter once, with the first unit that has
-    /// it, in the order the units come.
+    /// it, in the order the units come. Empty for a view without a letter index.
     pub fn letter_index(&self) -> Vec<(IndexLetter, usize)> {
         let mut seen = HashSet::new();
         self.letters.iter().enumerate().filter(|(_, letter)| seen.insert(**letter)).map(|(i, l)| (*l, i)).collect()
@@ -324,13 +335,12 @@ pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKe
             ViewGroup { title: name.title, albums, key, sort_name: name.folded, covers }
         })
         .collect();
-    let letters = if grouping {
+    let letters = if !has_letter_index(view.group, view.sort) {
+        Vec::new()
+    } else if grouping {
         groups
             .iter()
-            .map(|group| match group.key {
-                GroupKey::Year(_) | GroupKey::Decade(_) => IndexLetter::Number,
-                _ => index_letter(if group.sort_name.is_empty() { &group.title } else { &group.sort_name }),
-            })
+            .map(|group| index_letter(if group.sort_name.is_empty() { &group.title } else { &group.sort_name }))
             .collect()
     } else {
         let albums = groups.first().map(|group| group.albums.as_slice()).unwrap_or_default();
@@ -342,7 +352,33 @@ pub fn arrange(catalog: Arc<Catalog>, view: &View, last_played: &HashMap<AlbumKe
         catalog,
         generation: GENERATION.fetch_add(1, AtomicOrdering::Relaxed) + 1,
         group: view.group,
+        sort: view.sort,
         letters,
+    }
+}
+
+/// Whether a view that groups by `group` and sorts by `sort` has a letter index: when its
+/// units come in the order of a name. Groups of artists and genres come by their names;
+/// albums by title or artist. Years and decades, and albums by date added or last played,
+/// come in an order that letters say nothing about.
+///
+/// ```
+/// use honeyamp_core::browse::has_letter_index;
+/// use honeyamp_core::config::{GroupBy, SortKey};
+///
+/// assert!(has_letter_index(GroupBy::None, SortKey::Title));
+/// assert!(has_letter_index(GroupBy::Genre, SortKey::Year));
+/// assert!(!has_letter_index(GroupBy::Year, SortKey::Artist));
+/// assert!(!has_letter_index(GroupBy::None, SortKey::LastPlayed));
+/// ```
+pub fn has_letter_index(group: GroupBy, sort: SortKey) -> bool {
+    match group {
+        GroupBy::Artist | GroupBy::Genre => true,
+        GroupBy::Year | GroupBy::Decade => false,
+        GroupBy::None => match sort {
+            SortKey::Title | SortKey::Artist => true,
+            SortKey::Year | SortKey::DateAdded | SortKey::LastPlayed => false,
+        },
     }
 }
 
@@ -598,7 +634,7 @@ mod tests {
         let names: Vec<&str> = years.groups.iter().map(|group| group.title.as_str()).collect();
         assert_eq!(names, ["1999", "1995", "1988", "1977", UNKNOWN_GROUP], "newest first, unknown last");
         assert_eq!(titles(&years, &years.groups[2].albums), ["Duet", "Кино"], "by artist");
-        assert_eq!(years.letters[0], IndexLetter::Number);
+        assert!(!years.has_letter_index() && years.letters.is_empty() && years.letter_index().is_empty());
         assert_eq!(years.group_position(&GroupKey::Year(1988)), Some(2));
 
         let genres = arrange(catalog.clone(), &view("Genres"), &HashMap::new());
@@ -614,6 +650,30 @@ mod tests {
         let names: Vec<&str> = decades.groups.iter().map(|group| group.title.as_str()).collect();
         assert_eq!(names, ["1990s", "1980s", "1970s", UNKNOWN_GROUP]);
         assert!(decades.generation > years.generation, "every arrangement has a new generation");
+        assert!(decades.letters.is_empty());
+        assert!(genres.has_letter_index() && genres.letters.len() == genres.unit_count());
+    }
+
+    #[test]
+    fn only_views_in_the_order_of_a_name_have_a_letter_index() {
+        let catalog = sample();
+        for (name, indexed) in [
+            ("Albums", true),
+            ("Artists", true),
+            ("Years", false),
+            ("Genres", true),
+            ("Recently added", false),
+            ("Recently played", false),
+        ] {
+            let view = arrange(catalog.clone(), &view(name), &HashMap::new());
+            assert_eq!(view.has_letter_index(), indexed, "{name}");
+            assert_eq!(view.letter_index().is_empty(), !indexed, "{name}");
+            assert_eq!(view.letters.len(), if indexed { view.unit_count() } else { 0 }, "{name}");
+        }
+        let by_artist = View { sort: SortKey::Artist, ..view("Recently added") };
+        assert!(arrange(catalog.clone(), &by_artist, &HashMap::new()).has_letter_index());
+        let by_year = View { sort: SortKey::Year, ..view("Albums") };
+        assert!(!arrange(catalog, &by_year, &HashMap::new()).has_letter_index());
     }
 
     #[test]

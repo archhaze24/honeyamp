@@ -18,17 +18,27 @@
 //! [`DEFAULT_BINDINGS`] follow a few rules:
 //!
 //! - Everything done often is one key: `<Space>` plays and pauses, `]` and `[` go to the
-//!   next and previous track, `i` and `a` queue the selection next or at the end, `s`
-//!   cycles shuffle, `/` filters the view.
+//!   next and previous track and `}` and `{` (with Shift) to the next and previous album,
+//!   `i` and `a` queue the selection next or at the end, `s` cycles shuffle, `/` filters
+//!   the view. Over the lyrics, `+` and `-` move them later and earlier.
 //! - Navigation is vim's, in every context that is not text input: `h` `j` `k` `l` and the
-//!   arrows (`h` and `l` also move between the areas of the window), `gg` and `G`,
-//!   `<C-d>` and `<C-u>`, counts such as `5j`. Digits are left free for counts.
+//!   arrows, `gg` and `G`, `<C-d>` and `<C-u>`, counts such as `5j`; `zz` scrolls back to
+//!   the cursor. Digits are left free for counts. Moving never leaves an area of the
+//!   window: Control with `h` and `l` goes to the left and the right panel, with `j` or
+//!   `k` back to the grid (Control on every platform), `<Esc>` in a panel goes back to the
+//!   grid, and `<Tab>` goes round them all.
+//! - On a lyric line found by search or the filter, Enter plays its track from the
+//!   start and `<D-Enter>` from the line.
 //! - The usual macOS shortcuts work with Command (`<D-…>`): `<D-w>`, `<D-q>`, `<D-,>`,
 //!   `<D-f>`, `<D-1>` to `<D-6>`, `<D-=>` and `<D-->`. An interface on another platform
 //!   reads Command bindings with Control where that is the platform's habit.
-//! - The few sequences have a prefix that means something: `g` goes somewhere (`gg`, `gt`,
-//!   `gp`), `dd` removes from the queue, and the leader (`,`) switches parts of the window
-//!   on and off.
+//! - The few sequences have a prefix that means something: `g` goes somewhere (`gg` the
+//!   top, `gt` and `gT` the next and previous view, `gp` the playing album, `gq` the queue
+//!   at the playing track, `gl` the lyrics at the current line, `gw` the grid, `gs` the
+//!   filter, `gb` back after a link, `gf` the full-screen lyrics, and a view by a letter:
+//!   `ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh`
+//!   Recently played), `dd` removes from the queue, and the leader (`,`) switches parts of
+//!   the window on and off. [`Command::label`] names each for a which-key popup.
 //!
 //! The config file adds to them and overrides them per key; binding a key to an empty
 //! string removes its default.
@@ -60,11 +70,13 @@ pub enum Context {
     CommandLine,
     /// The filter field of the view (text input).
     Filter,
+    /// The lyrics shown over the whole window.
+    LyricsFullscreen,
 }
 
 impl Context {
     /// Every context, in the order the config file lists them.
-    pub const ALL: [Context; 8] = [
+    pub const ALL: [Context; 9] = [
         Context::Global,
         Context::Grid,
         Context::Album,
@@ -73,6 +85,7 @@ impl Context {
         Context::Search,
         Context::CommandLine,
         Context::Filter,
+        Context::LyricsFullscreen,
     ];
 
     /// The name of the context's table in the config file: `[keymap.<name>]`.
@@ -86,6 +99,7 @@ impl Context {
             Context::Search => "search",
             Context::CommandLine => "command-line",
             Context::Filter => "filter",
+            Context::LyricsFullscreen => "lyrics-fullscreen",
         }
     }
 
@@ -110,8 +124,10 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "m", "mute"),
     (Context::Global, "s", "shuffle"),
     (Context::Global, "r", "queue-random-album"),
-    (Context::Global, "}", "lyrics-offset +0.1"),
-    (Context::Global, "{", "lyrics-offset -0.1"),
+    (Context::Global, "}", "next-album"),
+    (Context::Global, "{", "previous-album"),
+    (Context::Global, "<D-S-Right>", "next-album"),
+    (Context::Global, "<D-S-Left>", "previous-album"),
     // The window.
     (Context::Global, "/", "filter"),
     (Context::Global, "n", "search-next"),
@@ -122,7 +138,12 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "f", "toggle-lyrics-fullscreen"),
     (Context::Global, "<Tab>", "focus-next"),
     (Context::Global, "<S-Tab>", "focus-previous"),
-    // Navigation, the same in every area.
+    // The areas of the window, with Control on every platform.
+    (Context::Global, "<C-h>", "focus left"),
+    (Context::Global, "<C-l>", "focus right"),
+    (Context::Global, "<C-k>", "focus grid"),
+    (Context::Global, "<C-j>", "focus grid"),
+    // Navigation within an area, the same in every area.
     (Context::Global, "h", "move left"),
     (Context::Global, "j", "move down"),
     (Context::Global, "k", "move up"),
@@ -139,12 +160,26 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<C-u>", "half-page up"),
     (Context::Global, "<PageDown>", "page down"),
     (Context::Global, "<PageUp>", "page up"),
+    (Context::Global, "z z", "reveal-cursor"),
     (Context::Global, "<Enter>", "activate"),
     (Context::Global, "<Esc>", "close"),
     // `g`: go somewhere.
     (Context::Global, "g t", "next-view"),
     (Context::Global, "g T", "previous-view"),
     (Context::Global, "g p", "goto-playing"),
+    (Context::Global, "g q", "goto-queue-current"),
+    (Context::Global, "g l", "goto-lyrics-current"),
+    (Context::Global, "g w", "focus grid"),
+    (Context::Global, "g s", "filter"),
+    (Context::Global, "g b", "back"),
+    (Context::Global, "g f", "toggle-lyrics-fullscreen"),
+    // `g` and a letter of a default view; renamed views are found by their place.
+    (Context::Global, "g a", "view Albums"),
+    (Context::Global, "g r", "view Artists"),
+    (Context::Global, "g y", "view Years"),
+    (Context::Global, "g n", "view Genres"),
+    (Context::Global, "g d", "view Recently added"),
+    (Context::Global, "g h", "view Recently played"),
     // The leader: parts of the window and what is done seldom.
     (Context::Global, "<leader> h", "toggle-panel left"),
     (Context::Global, "<leader> l", "toggle-panel right"),
@@ -155,6 +190,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<leader> c", "queue-clear"),
     (Context::Global, "<leader> o", "open-config"),
     (Context::Global, "<leader> r", "reload-config"),
+    (Context::Global, "<leader> R", "rescan"),
     // Command (macOS); Control elsewhere where that is the habit.
     (Context::Global, "<D-q>", "quit"),
     (Context::Global, "<D-w>", "close-window"),
@@ -183,8 +219,10 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Grid, "<S-Enter>", "play-album"),
     (Context::Grid, "i", "play-next"),
     (Context::Grid, "a", "queue-add"),
-    // An open album: Enter plays from the track.
+    // An open album: Enter plays from the track, Command+Enter from the lyric line the
+    // filter found in it.
     (Context::Album, "<S-Enter>", "play-album"),
+    (Context::Album, "<D-Enter>", "play-from-line"),
     (Context::Album, "i", "play-next"),
     (Context::Album, "a", "queue-add"),
     // The queue.
@@ -193,13 +231,23 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "<Del>", "queue-remove"),
     (Context::Queue, "<Esc>", "focus grid"),
     // The lyrics.
+    (Context::Lyrics, "+", "lyrics-offset +0.1"),
+    (Context::Lyrics, "-", "lyrics-offset -0.1"),
     (Context::Lyrics, "<BS>", "lyrics-offset 0"),
     (Context::Lyrics, "<Esc>", "focus grid"),
-    // The search popup.
+    // The lyrics over the whole window.
+    (Context::LyricsFullscreen, "v", "lyrics-visual next"),
+    (Context::LyricsFullscreen, "+", "lyrics-offset +0.1"),
+    (Context::LyricsFullscreen, "-", "lyrics-offset -0.1"),
+    (Context::LyricsFullscreen, "<BS>", "lyrics-offset 0"),
+    // The search popup: Enter plays (a lyric line's track from its start), Command+Enter
+    // plays a lyric line from the line.
     (Context::Search, "<Esc>", "close"),
     (Context::Search, "<Enter>", "activate"),
     (Context::Search, "<S-Enter>", "queue-add"),
     (Context::Search, "<C-Enter>", "play-next"),
+    (Context::Search, "<D-Enter>", "play-from-line"),
+    (Context::Search, "<D-o>", "show-in-window"),
     (Context::Search, "<Down>", "move down"),
     (Context::Search, "<Up>", "move up"),
     (Context::Search, "<C-n>", "move down"),
@@ -217,6 +265,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // The filter field: Enter keeps the filter and goes to the grid, Esc removes it.
     (Context::Filter, "<Esc>", "filter-clear"),
     (Context::Filter, "<Enter>", "focus grid"),
+    (Context::Filter, "<D-Enter>", "play-from-line"),
     (Context::Filter, "<Down>", "search-next"),
     (Context::Filter, "<Up>", "search-previous"),
     (Context::Filter, "<C-n>", "search-next"),
@@ -289,6 +338,8 @@ pub(crate) struct RawKeymap {
     #[serde(rename = "command-line")]
     pub command_line: BTreeMap<String, String>,
     pub filter: BTreeMap<String, String>,
+    #[serde(rename = "lyrics-fullscreen")]
+    pub lyrics_fullscreen: BTreeMap<String, String>,
 }
 
 impl RawKeymap {
@@ -302,6 +353,7 @@ impl RawKeymap {
             Context::Search => &self.search,
             Context::CommandLine => &self.command_line,
             Context::Filter => &self.filter,
+            Context::LyricsFullscreen => &self.lyrics_fullscreen,
         }
     }
 }
@@ -510,7 +562,20 @@ mod tests {
         };
         assert_eq!(command(Context::Grid, "]"), "next");
         assert_eq!(command(Context::Grid, "["), "previous");
-        assert_eq!(command(Context::Lyrics, "}"), "lyrics-offset +0.1");
+        // `}` and `{` go by albums; over the lyrics, `+` and `-` move them, `=` stays volume.
+        assert_eq!(command(Context::Grid, "}"), "next-album");
+        assert_eq!(command(Context::Lyrics, "{"), "previous-album");
+        assert_eq!(command(Context::Grid, "<D-S-Right>"), "next-album");
+        assert_eq!(command(Context::Grid, "<D-S-Left>"), "previous-album");
+        assert_eq!(command(Context::Grid, "+"), "volume +5");
+        for context in [Context::Lyrics, Context::LyricsFullscreen] {
+            assert_eq!(command(context, "+"), "lyrics-offset +0.1", "{context:?}");
+            assert_eq!(command(context, "-"), "lyrics-offset -0.1", "{context:?}");
+            assert_eq!(command(context, "<BS>"), "lyrics-offset 0", "{context:?}");
+            assert_eq!(command(context, "="), "volume +5", "{context:?}");
+        }
+        assert_eq!(command(Context::Search, "<D-o>"), "show-in-window");
+        assert_eq!(keymap.lookup(Context::Grid, &keys("<D-o>")), KeyMatch::None, "only in the popup");
         assert_eq!(command(Context::Grid, "I"), "toggle-format-info");
         assert_eq!(command(Context::Grid, "f"), "toggle-lyrics-fullscreen");
         assert_eq!(command(Context::Album, "h"), "move left", "spatial moves out of the album");
@@ -540,6 +605,38 @@ mod tests {
     }
 
     #[test]
+    fn focus_keys_lyric_lines_and_the_cursor() {
+        use crate::command::{Area, Panel};
+        let keymap = Keymap::default();
+        let command = |context: Context, text: &str| match keymap.lookup(context, &keys(text)) {
+            KeyMatch::Command(command) => command.clone(),
+            other => panic!("{text} in {context:?}: {other:?}"),
+        };
+        // Control on every platform: `<C-…>`, not `<D-…>`.
+        for context in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen] {
+            assert_eq!(command(context, "<C-h>"), Command::FocusPanel(Panel::Left), "{context:?}");
+            assert_eq!(command(context, "<C-l>"), Command::FocusPanel(Panel::Right), "{context:?}");
+            assert_eq!(command(context, "<C-k>"), Command::Focus(Area::Grid), "{context:?}");
+            assert_eq!(command(context, "<C-j>"), Command::Focus(Area::Grid), "{context:?}");
+            assert_eq!(command(context, "<Tab>"), Command::FocusNext, "{context:?}");
+            assert_eq!(command(context, "zz"), Command::RevealCursor, "{context:?}");
+        }
+        assert_eq!(command(Context::Queue, "<Esc>"), Command::Focus(Area::Grid));
+        assert_eq!(command(Context::Lyrics, "<Esc>"), Command::Focus(Area::Grid));
+        // The plain keys move within an area.
+        assert_eq!(command(Context::Album, "h"), Command::Move(Direction::Left));
+        // A lyric line: Enter from the start of the track, Command+Enter from the line.
+        assert_eq!(command(Context::Search, "<Enter>"), Command::Activate);
+        for context in [Context::Search, Context::Filter, Context::Album] {
+            assert_eq!(command(context, "<D-Enter>"), Command::PlayFromLine, "{context:?}");
+        }
+        assert_eq!(command(Context::LyricsFullscreen, "v"), Command::LyricsVisual(None));
+        assert_eq!(keymap.lookup(Context::Grid, &keys("v")), KeyMatch::None, "only over the lyrics");
+        // The search popup is text input: its own Control keys win there.
+        assert_eq!(command(Context::Search, "<C-j>"), Command::Move(Direction::Down));
+    }
+
+    #[test]
     fn continuations_list_what_can_follow_a_prefix() {
         let keymap = Keymap::default();
         let listed = |context: Context, prefix: &str| -> Vec<(String, String, usize)> {
@@ -553,19 +650,61 @@ mod tests {
         };
         let go = listed(Context::Grid, "g");
         let go: Vec<(&str, &str)> = go.iter().map(|(key, command, _)| (key.as_str(), command.as_str())).collect();
-        assert_eq!(go, [("g", "top"), ("p", "goto-playing"), ("t", "next-view"), ("T", "previous-view")]);
+        assert_eq!(
+            go,
+            [
+                ("a", "view Albums"),
+                ("b", "back"),
+                ("d", "view Recently added"),
+                ("f", "toggle-lyrics-fullscreen"),
+                ("g", "top"),
+                ("h", "view Recently played"),
+                ("l", "goto-lyrics-current"),
+                ("n", "view Genres"),
+                ("p", "goto-playing"),
+                ("q", "goto-queue-current"),
+                ("r", "view Artists"),
+                ("s", "filter"),
+                ("t", "next-view"),
+                ("w", "focus grid"),
+                ("y", "view Years"),
+                ("T", "previous-view"),
+            ]
+        );
+        // Each with a short label for the which-key popup.
+        let labels: Vec<String> = keymap
+            .continuations(Context::Grid, &keys("g"))
+            .iter()
+            .filter_map(|next| next.command.map(Command::label))
+            .collect();
+        assert!(labels.contains(&"view: Artists".to_string()) && labels.contains(&"queue: playing track".to_string()));
+        assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
-        assert_eq!(leader.len(), 9);
+        assert_eq!(leader.len(), 10);
+        let rescan = leader.iter().find(|next| next.key.to_string() == "R").expect("R");
+        assert_eq!(rescan.command, Some(&Command::Rescan));
         let waveform = leader.iter().find(|next| next.key.to_string() == "w").expect("w");
         assert_eq!(waveform.description, "Show or hide the waveform in the seek bar");
         assert_eq!(listed(Context::Queue, "d"), [("d".to_string(), "queue-remove".to_string(), 0)]);
         // Nothing follows a complete binding, nor keys that start none.
         assert!(listed(Context::Grid, "gg").is_empty());
-        assert!(listed(Context::Grid, "z").is_empty());
+        assert!(listed(Context::Grid, "q").is_empty());
+        // `zz` is listed after `z`, with what it does, for the which-key popup.
+        let z = keymap.continuations(Context::Album, &keys("z"));
+        assert_eq!(z.len(), 1);
+        assert_eq!(
+            (z[0].command, z[0].description),
+            (Some(&Command::RevealCursor), "Scroll the view back to the keyboard cursor")
+        );
+        // The full-screen lyrics have their own key, and the global ones.
+        let fullscreen = keymap.continuations(Context::LyricsFullscreen, &[]);
+        let v = fullscreen.iter().find(|next| next.key.to_string() == "v").expect("v");
+        assert_eq!(v.command, Some(&Command::LyricsVisual(None)));
+        assert!(fullscreen.iter().any(|next| next.key.to_string() == "<Space>"));
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 4));
+        assert_eq!((g.command, g.longer), (None, 16));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Focus(crate::command::Area::Grid)), "the context's own binding");
         // A text input has only its own keys.

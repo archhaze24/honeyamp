@@ -78,7 +78,8 @@ fn filters_combine() {
         albums(&engine, "year:1990s genre:rock genre:kraut lantern"),
         ["Lantern", "Lantern Light Parade", "Lanterns"]
     );
-    assert_eq!(albums(&engine, "year:1990s genre:rock genre:kraut lantern l"), ["Lantern Light Parade"]);
+    // A second word: in the title, or the title next to the artist "Lantern".
+    assert_eq!(albums(&engine, "year:1990s genre:rock genre:kraut lantern l"), ["Lantern Light Parade", "Lanterns"]);
     assert_eq!(names(&engine, "year:1997 genre:ambient").total(), 0);
 }
 

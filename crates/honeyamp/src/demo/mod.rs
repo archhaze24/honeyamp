@@ -283,6 +283,9 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             // Every fifth made-up album lacks loudness tags, so that the mark shows.
             no_gain: album % 5 == 2,
             group: None,
+            // The made-up library has no views to link to.
+            artists: Vec::new(),
+            album_parts: Vec::new(),
         }
     });
     let lyrics = now.as_ref().map(|now| data::lyrics(now.duration)).unwrap_or_default();
@@ -567,6 +570,7 @@ impl Player for DemoPlayer {
                 })
                 .collect(),
             playing,
+            reasons: Vec::new(),
         })
     }
 

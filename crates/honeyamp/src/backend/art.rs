@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use gpui::RenderImage;
-use honeyamp_core::library::covers::{CoverCache, CoverImage, CoverSource, Variant};
+use honeyamp_core::library::covers::{CoverCache, CoverImage, CoverSource, PixelFormat, Variant};
 use honeyamp_core::library::{CoverKey, Rgb as LibraryRgb};
 use honeyamp_ui::images;
 use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
@@ -15,7 +15,23 @@ use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 pub(crate) struct Thumbnail {
     pub key: CoverKey,
     pub image: Arc<RenderImage>,
+    /// The library's dominant colour of the cover, which the library keeps.
     pub colour: Option<LibraryRgb>,
+    /// The colours the interface takes from the cover itself
+    /// ([`images::cover_colors`]): the tiles, the open album's panel, the tint.
+    pub colors: Option<CoverColors>,
+}
+
+/// The colours of a cover as the interface uses them, measured from its pixels.
+pub(crate) fn colors_of_image(image: &CoverImage) -> Option<CoverColors> {
+    match image.format {
+        PixelFormat::Rgba8 => images::cover_colors(image.width, image.height, &image.pixels),
+        PixelFormat::Bgra8 => {
+            let rgba: Vec<u8> =
+                image.pixels.as_chunks::<4>().0.iter().flat_map(|[b, g, r, a]| [*r, *g, *b, *a]).collect();
+            images::cover_colors(image.width, image.height, &rgba)
+        }
+    }
 }
 
 /// The images of the playing album: the player bar's cover, the left panel's hero and
@@ -25,8 +41,8 @@ pub(crate) struct Art {
     pub cover: Option<Arc<RenderImage>>,
     pub hero: Option<Arc<RenderImage>>,
     pub backdrop: Option<Arc<RenderImage>>,
-    /// The cover's dominant colour, as measured.
-    pub colour: Option<LibraryRgb>,
+    /// The colours measured from the cover ([`images::cover_colors`]).
+    pub colors: Option<CoverColors>,
 }
 
 /// Wraps a decoded cover image for GPUI.
@@ -44,8 +60,9 @@ pub(crate) fn colors_of(colour: LibraryRgb) -> CoverColors {
 /// own colour is not known.
 pub(crate) fn load(cache: &CoverCache, source: &CoverSource, colors: CoverColors) -> Option<Art> {
     let loaded = cache.load(source, Variant::Large).ok()?;
+    let measured = colors_of_image(&loaded.image);
     let CoverImage { width, height, pixels, .. } = loaded.image;
-    let colors = loaded.colour.map(colors_of).unwrap_or(colors);
+    let colors = measured.or(loaded.colour.map(colors_of)).unwrap_or(colors);
     let ground = Palette::tinted(colors).ground;
     let channel = |value: f32| (value * 255.0).round().clamp(0.0, 255.0) as u8;
     let ground = Rgb::new(channel(ground.r), channel(ground.g), channel(ground.b));
@@ -53,6 +70,6 @@ pub(crate) fn load(cache: &CoverCache, source: &CoverSource, colors: CoverColors
         hero: images::hero(width, height, &pixels),
         backdrop: images::backdrop(width, height, &pixels, ground),
         cover: images::render_image(width, height, pixels),
-        colour: loaded.colour,
+        colors: Some(colors),
     })
 }

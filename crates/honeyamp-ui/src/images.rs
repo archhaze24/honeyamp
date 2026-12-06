@@ -298,73 +298,137 @@ fn hero_alpha(y: f32) -> f32 {
     }
 }
 
-/// The two main colours of a cover.
+/// The two main colours of a cover, as the eye takes them in: by the area they cover.
 ///
-/// The first is the most present hue, weighted by how colourful its pixels are: the
-/// loud colour the eye goes to. The second is the hue that covers the most area
-/// among those at least a quarter turn away, however muted: the ground the loud
-/// colour sits on. A cover without colour yields its average grey.
+/// The pixels fall into a few clusters of similar colour in a perceptual space
+/// (OKLab). The first colour is the cluster that covers the most, a colourful one
+/// counting up to four times its area, so that a picture on a black frame gives its
+/// colour, while a small saturated logo on a pale cover does not. The second is the
+/// next such cluster that looks clearly different and covers a fair share; without
+/// one, a darker neighbour of the first. Colours are never made more saturated than
+/// the cover is: a mostly neutral cover stays neutral, kept just warm enough not to
+/// look dead.
 pub fn cover_colors(width: u32, height: u32, rgba: &[u8]) -> Option<CoverColors> {
-    const BINS: usize = 12;
-    /// Pixels greyer than this have no hue worth counting.
-    const MIN_CHROMA: f32 = 0.05;
-    /// The second colour must cover at least this share of the cover.
+    /// Clusters looked for, and rounds of refining them.
+    const CLUSTERS: usize = 5;
+    const ROUNDS: usize = 8;
+    /// The chroma at which a cluster counts its full extra weight.
+    const VIVID: f32 = 0.12;
+    /// The second colour must cover this share of the cover and be this far from the
+    /// first in OKLab.
     const MIN_AREA: f32 = 0.08;
+    const MIN_DISTANCE: f32 = 0.1;
+    /// The least chroma of a colour, given a warm hue: a neutral cover's panel is a
+    /// warm grey rather than a dead one.
+    const WARM_MINIMUM: f32 = 0.012;
 
-    /// The pixels of one stretch of the colour wheel.
-    #[derive(Clone, Copy, Default)]
-    struct Bin {
-        /// Sum of the pixels, each weighted by its chroma, and the sum of the weights.
-        vivid: ([f32; 3], f32),
-        /// Plain sum of the pixels and their number.
-        area: ([f32; 3], f32),
+    let pixels: Vec<[f32; 3]> = downsample(width, height, rgba, COLOR_SAMPLES)?.into_iter().map(oklab).collect();
+    if pixels.is_empty() {
+        return None;
     }
-    let mean = |(sum, weight): ([f32; 3], f32)| {
-        Rgb::new(to_byte(sum[0] / weight), to_byte(sum[1] / weight), to_byte(sum[2] / weight))
-    };
+    let count = pixels.len() as f32;
+    // How colourful the cover is as a whole: its mean chroma.
+    let colourfulness = pixels.iter().map(|lab| lab[1].hypot(lab[2])).sum::<f32>() / count;
 
-    let pixels = downsample(width, height, rgba, COLOR_SAMPLES)?;
-    let mut bins = [Bin::default(); BINS];
-    let mut average = [0.0_f32; 3];
-    for pixel in &pixels {
-        for channel in 0..3 {
-            average[channel] += pixel[channel] / pixels.len() as f32;
+    // The first centre is the mean; each next one the pixel farthest from those so far.
+    let distance =
+        |a: &[f32; 3], b: &[f32; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let mut centres: Vec<[f32; 3]> =
+        vec![[0, 1, 2].map(|channel| pixels.iter().map(|p| p[channel]).sum::<f32>() / count)];
+    while centres.len() < CLUSTERS {
+        let farthest = pixels.iter().max_by(|a, b| {
+            let near = |p: &[f32; 3]| centres.iter().map(|c| distance(p, c)).fold(f32::MAX, f32::min);
+            near(a).total_cmp(&near(b))
+        });
+        match farthest {
+            Some(pixel) if centres.iter().all(|centre| distance(pixel, centre) > 0.02) => centres.push(*pixel),
+            _ => break,
         }
-        let color = Rgb::new(to_byte(pixel[0]), to_byte(pixel[1]), to_byte(pixel[2]));
-        let chroma = color.chroma();
-        if chroma < MIN_CHROMA {
-            continue;
+    }
+    let mut members = vec![0usize; centres.len()];
+    for _ in 0..ROUNDS {
+        let mut sums = vec![([0.0_f32; 3], 0usize); centres.len()];
+        for pixel in &pixels {
+            let nearest = (0..centres.len())
+                .min_by(|a, b| distance(pixel, &centres[*a]).total_cmp(&distance(pixel, &centres[*b])))
+                .unwrap_or(0);
+            for channel in 0..3 {
+                sums[nearest].0[channel] += pixel[channel];
+            }
+            sums[nearest].1 += 1;
         }
-        let (hue, _, _) = color.hsl();
-        let bin = &mut bins[((hue / 360.0 * BINS as f32) as usize).min(BINS - 1)];
-        for channel in 0..3 {
-            bin.vivid.0[channel] += pixel[channel] * chroma;
-            bin.area.0[channel] += pixel[channel];
+        for (centre, (sum, members)) in centres.iter_mut().zip(&sums) {
+            if *members > 0 {
+                *centre = sum.map(|value| value / *members as f32);
+            }
         }
-        bin.vivid.1 += chroma;
-        bin.area.1 += 1.0;
+        members = sums.iter().map(|(_, members)| *members).collect();
     }
 
-    let coloured: f32 = bins.iter().map(|bin| bin.area.1).sum();
-    let first =
-        (0..BINS).max_by(|a, b| bins[*a].vivid.1.total_cmp(&bins[*b].vivid.1)).filter(|bin| bins[*bin].vivid.1 > 0.0);
-    let Some(first) = first.filter(|_| coloured >= 0.02 * pixels.len() as f32) else {
-        return Some(CoverColors::single(Rgb::new(to_byte(average[0]), to_byte(average[1]), to_byte(average[2]))));
+    let area = |cluster: usize| members[cluster] as f32 / count;
+    let chroma = |lab: &[f32; 3]| lab[1].hypot(lab[2]);
+    let score = |cluster: usize| area(cluster) * (1.0 + 3.0 * (chroma(&centres[cluster]) / VIVID).min(1.0));
+    let mut order: Vec<usize> = (0..centres.len()).filter(|cluster| members[*cluster] > 0).collect();
+    order.sort_by(|a, b| score(*b).total_cmp(&score(*a)));
+    let first = *order.first()?;
+    let second =
+        order.iter().skip(1).copied().find(|cluster| {
+            area(*cluster) >= MIN_AREA && distance(&centres[*cluster], &centres[first]) >= MIN_DISTANCE
+        });
+
+    // No colour is more saturated than the cover as a whole allows, give or take,
+    // and none is quite grey.
+    let tame = |lab: [f32; 3]| {
+        let limit = (colourfulness * 2.5).max(WARM_MINIMUM);
+        let current = chroma(&lab);
+        let [lightness, a, b] = lab;
+        if current < WARM_MINIMUM {
+            // A warm hue, a little over 60°, for what has next to none.
+            return srgb([lightness, WARM_MINIMUM * 0.45, WARM_MINIMUM * 0.9]);
+        }
+        let scale = (limit / current).min(1.0);
+        srgb([lightness, a * scale, b * scale])
     };
-    let primary = mean(bins[first].vivid);
-    // A second colour has to be a different colour: a quarter turn away or more.
-    let apart = |bin: &usize| {
-        let distance = first.abs_diff(*bin);
-        distance.min(BINS - distance) >= 3
-    };
-    let second = (0..BINS)
-        .filter(apart)
-        .max_by(|a, b| bins[*a].area.1.total_cmp(&bins[*b].area.1))
-        .filter(|bin| bins[*bin].area.1 >= MIN_AREA * pixels.len() as f32);
+    let primary = tame(centres[first]);
     Some(match second {
-        Some(second) => CoverColors { primary, secondary: mean(bins[second].area) },
+        Some(second) => CoverColors { primary, secondary: tame(centres[second]) },
         None => CoverColors::single(primary),
     })
+}
+
+/// A colour in `0..=1` sRGB as OKLab: lightness, then the green–red and blue–yellow
+/// axes.
+fn oklab(rgb: [f32; 3]) -> [f32; 3] {
+    let linear =
+        rgb.map(|channel| if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) });
+    let [r, g, b] = linear;
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+/// An OKLab colour as an sRGB colour, clipped into range.
+fn srgb(lab: [f32; 3]) -> Rgb {
+    let [lightness, a, b] = lab;
+    let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let linear = [
+        4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s,
+        -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
+        -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+    ];
+    let [r, g, b] = linear.map(|channel| {
+        let channel = channel.clamp(0.0, 1.0);
+        let encoded = if channel <= 0.003_130_8 { channel * 12.92 } else { 1.055 * channel.powf(1.0 / 2.4) - 0.055 };
+        to_byte(encoded)
+    });
+    Rgb::new(r, g, b)
 }
 
 /// Averages an image down to `side` x `side` pixels of RGB in `0..=1`.
@@ -573,24 +637,41 @@ mod tests {
     }
 
     #[test]
-    fn a_muted_ground_is_the_second_colour() {
-        // A loud red shape on a large, dull indigo ground, with a thin pink fringe.
+    fn a_picture_on_a_black_frame_gives_its_colour() {
+        // A loud red picture over 40% of the cover, on a black frame.
+        let mut pixels = Vec::new();
+        for row in 0..40 {
+            for _ in 0..40 {
+                pixels.extend_from_slice(if row < 16 { &[217, 65, 43, 255] } else { &[8, 8, 8, 255] });
+            }
+        }
+        let colors = cover_colors(40, 40, &pixels).expect("valid");
+        assert!(colors.primary.r > 150 && colors.primary.g < 100, "{colors:?}");
+        assert!(colors.secondary.r < 40, "the frame is the other end: {colors:?}");
+    }
+
+    #[test]
+    fn a_small_logo_does_not_colour_a_neutral_cover() {
+        // A pale beige and black cover with a small red title: the panel stays a warm
+        // neutral, not red.
         let mut pixels = Vec::new();
         for row in 0..40 {
             for column in 0..40 {
-                let pixel: &[u8; 4] = if row < 14 {
-                    &[217, 65, 43, 255]
-                } else if row == 14 && column < 20 {
-                    &[200, 72, 110, 255]
+                let pixel: &[u8; 4] = if row < 3 && column < 16 {
+                    &[200, 30, 30, 255]
+                } else if row < 24 {
+                    &[222, 212, 190, 255]
                 } else {
-                    &[74, 68, 103, 255]
+                    &[20, 20, 20, 255]
                 };
                 pixels.extend_from_slice(pixel);
             }
         }
         let colors = cover_colors(40, 40, &pixels).expect("valid");
-        assert!(colors.primary.r > 200, "{colors:?}");
-        assert!(colors.secondary.b > colors.secondary.r && colors.secondary.b > colors.secondary.g, "{colors:?}");
+        for color in [colors.primary, colors.secondary] {
+            assert!(color.chroma() < 0.2, "{colors:?}");
+            assert!(!(color.r > 150 && color.g < 80), "no red: {colors:?}");
+        }
     }
 
     #[test]
@@ -602,10 +683,23 @@ mod tests {
     }
 
     #[test]
-    fn a_grey_cover_has_grey_colours() {
+    fn a_grey_cover_stays_a_warm_grey() {
         let colors = cover_colors(10, 10, &flat(10, 10, [128, 128, 128, 255])).expect("valid");
-        assert_eq!(colors.primary, Rgb::new(128, 128, 128));
-        assert!(colors.primary.chroma() < 0.01);
+        let primary = colors.primary;
+        assert!(primary.chroma() < 0.08, "{colors:?}");
+        assert!(primary.r >= primary.b, "a touch warm: {colors:?}");
+        assert!((i32::from(primary.g) - 128).abs() < 12, "{colors:?}");
+    }
+
+    #[test]
+    fn colours_survive_the_way_to_oklab_and_back() {
+        for rgb in [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [0.85, 0.25, 0.17], [0.2, 0.4, 0.8]] {
+            let back = srgb(oklab(rgb));
+            let byte = rgb.map(to_byte);
+            assert!((i32::from(back.r) - i32::from(byte[0])).abs() <= 1, "{rgb:?} {back:?}");
+            assert!((i32::from(back.g) - i32::from(byte[1])).abs() <= 1, "{rgb:?} {back:?}");
+            assert!((i32::from(back.b) - i32::from(byte[2])).abs() <= 1, "{rgb:?} {back:?}");
+        }
     }
 
     #[test]

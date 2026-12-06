@@ -1,5 +1,5 @@
-//! The store of the user's own data: listening history, lyric offsets and the saved
-//! session.
+//! The store of the user's own data: listening history, lyric offsets, the saved session,
+//! the player's settings and the frame of the main window ([`WindowFrame`]).
 //!
 //! Unlike the library cache this data cannot be rebuilt from anything, so the store never
 //! deletes or recreates its database. A file it does not recognise, a schema newer than
@@ -17,6 +17,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+use honeyamp_library::{AlbumKey, TrackKey};
+
+use crate::browse::{GroupKey, UnitKey};
 use crate::history::Play;
 use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Track};
 
@@ -57,6 +60,14 @@ CREATE TABLE session_entries(
 CREATE TABLE settings(
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL) WITHOUT ROWID;
+",
+    "
+CREATE TABLE search_picks(
+    query TEXT NOT NULL,
+    target TEXT NOT NULL,
+    weight REAL NOT NULL,
+    picked_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (query, target)) WITHOUT ROWID;
 ",
 ];
 
@@ -127,6 +138,264 @@ impl StoreError {
             StoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
                 if matches!(failure.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
         )
+    }
+}
+
+/// The setting that holds the frame of the main window.
+pub(crate) const WINDOW_FRAME_SETTING: &str = "ui.window_frame";
+
+/// Where the main window was and how large, saved so that it opens there again.
+///
+/// Positions and sizes are in the logical pixels (points) of the platform's screen
+/// coordinates, as the interface reads them; which corner `x` and `y` name is the
+/// interface's to keep consistent. The store only keeps the values it is given.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowFrame {
+    /// The left edge.
+    pub x: f32,
+    /// The top (or bottom) edge, as the platform counts.
+    pub y: f32,
+    /// The width of the window, larger than zero.
+    pub width: f32,
+    /// The height of the window, larger than zero.
+    pub height: f32,
+    /// The display the window was on, as the interface names displays (a stable
+    /// identifier where the platform has one, else the display's name); `None` when
+    /// unknown. A window whose display is gone opens on the main one.
+    pub display: Option<String>,
+    /// Whether the window was maximized (zoomed); the frame is then the one to go back to.
+    pub maximized: bool,
+    /// Whether the window was in full screen; the frame is then the one to go back to.
+    pub fullscreen: bool,
+}
+
+/// Why a stored [`WindowFrame`] cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum WindowFrameError {
+    /// A value is missing.
+    #[error("the window frame has no {0}")]
+    Missing(&'static str),
+    /// A value is not a number or flag, or out of range.
+    #[error("the window frame has an invalid {field}: {value:?}")]
+    Invalid {
+        /// Which value.
+        field: &'static str,
+        /// The value as stored.
+        value: String,
+    },
+}
+
+impl WindowFrame {
+    /// The frame in its stored form: `x y width height maximized fullscreen display`,
+    /// flags as `0` or `1`, the display last (it may hold spaces) and left out when
+    /// unknown. [`str::parse`] reads it back.
+    ///
+    /// ```
+    /// use honeyamp_core::store::WindowFrame;
+    ///
+    /// let frame = WindowFrame {
+    ///     x: -1280.0,
+    ///     y: 25.5,
+    ///     width: 1200.0,
+    ///     height: 800.0,
+    ///     display: Some("Studio Display".into()),
+    ///     maximized: false,
+    ///     fullscreen: true,
+    /// };
+    /// assert_eq!(frame.to_setting(), "-1280 25.5 1200 800 0 1 Studio Display");
+    /// assert_eq!(frame.to_setting().parse(), Ok(frame));
+    /// ```
+    pub fn to_setting(&self) -> String {
+        let flag = |on: bool| if on { '1' } else { '0' };
+        let mut text = format!(
+            "{} {} {} {} {} {}",
+            self.x,
+            self.y,
+            self.width,
+            self.height,
+            flag(self.maximized),
+            flag(self.fullscreen)
+        );
+        if let Some(display) = &self.display {
+            text.push(' ');
+            text.push_str(display);
+        }
+        text
+    }
+}
+
+impl std::str::FromStr for WindowFrame {
+    type Err = WindowFrameError;
+
+    /// Reads the form [`WindowFrame::to_setting`] writes.
+    fn from_str(text: &str) -> Result<WindowFrame, WindowFrameError> {
+        let mut parts = text.splitn(7, ' ');
+        let mut next =
+            |field: &'static str| parts.next().filter(|part| !part.is_empty()).ok_or(WindowFrameError::Missing(field));
+        let invalid = |field: &'static str, value: &str| WindowFrameError::Invalid { field, value: value.to_string() };
+        let mut number = |field: &'static str, positive: bool| {
+            let value = next(field)?;
+            value
+                .parse::<f32>()
+                .ok()
+                .filter(|number| number.is_finite() && (!positive || *number > 0.0))
+                .ok_or_else(|| invalid(field, value))
+        };
+        let (x, y) = (number("x", false)?, number("y", false)?);
+        let (width, height) = (number("width", true)?, number("height", true)?);
+        let mut flag = |field: &'static str| match next(field)? {
+            "0" => Ok(false),
+            "1" => Ok(true),
+            other => Err(invalid(field, other)),
+        };
+        let (maximized, fullscreen) = (flag("maximized")?, flag("fullscreen")?);
+        let display = parts.next().filter(|display| !display.is_empty()).map(str::to_string);
+        Ok(WindowFrame { x, y, width, height, display, maximized, fullscreen })
+    }
+}
+
+/// A result the listener chose from search or the filter, for a query: what lifts it
+/// within its tier the next time a similar query is typed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchPick {
+    /// The free text of the query as it was picked from, folded.
+    pub query: String,
+    /// What was picked, in the text form of [`crate::player::Target`] that the player
+    /// writes (`album:<key>`, `track:<key>`, `artist:<key>`).
+    pub target: String,
+    /// How often it was picked, each pick counting 1 and fading by half every
+    /// [`SearchPick::HALF_LIFE`], as of `picked_at`.
+    pub weight: f64,
+    /// When it was picked last.
+    pub picked_at: SystemTime,
+}
+
+impl SearchPick {
+    /// The time in which the weight of a pick halves.
+    pub const HALF_LIFE: Duration = Duration::from_secs(21 * 24 * 60 * 60);
+    /// Picks not renewed for this long are forgotten (a year, about 17 half-lives).
+    pub const FORGET_AFTER_MS: i64 = 365 * 24 * 60 * 60 * 1000;
+
+    /// The weight as of `now`: faded by the time since `picked_at`, never grown.
+    pub fn weight_at(&self, now: SystemTime) -> f64 {
+        let elapsed = now.duration_since(self.picked_at).unwrap_or_default();
+        self.weight * 0.5f64.powf(elapsed.as_secs_f64() / SearchPick::HALF_LIFE.as_secs_f64())
+    }
+}
+
+/// The setting that holds the browse state.
+pub(crate) const BROWSE_STATE_SETTING: &str = "ui.browse_state";
+
+/// The form version of a stored [`BrowseState`]; a value of another version counts as
+/// none.
+const BROWSE_STATE_VERSION: u32 = 1;
+
+/// Where the listener was in the browse views: what the main window restores when it opens
+/// again, after being closed or at the next start. The player starts in its view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrowseState {
+    /// The name of the view.
+    pub view: String,
+    /// The unit under the keyboard cursor.
+    pub selected: Option<UnitKey>,
+    /// The album open in the grid.
+    pub open_album: Option<AlbumKey>,
+    /// The group open in the grid.
+    pub open_group: Option<GroupKey>,
+    /// The track under the cursor in the open album.
+    pub track_cursor: Option<TrackKey>,
+    /// How far the grid was scrolled, in the interface's own unit.
+    pub scroll: f32,
+    /// The area with the keyboard focus, by the name `focus` takes (`grid`, `queue`,
+    /// `lyrics`, `left`, `right`).
+    pub focus: String,
+}
+
+/// A [`BrowseState`] in the form it is stored in.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredBrowse {
+    version: u32,
+    view: String,
+    selected: Option<String>,
+    open_album: Option<String>,
+    open_group: Option<String>,
+    track_cursor: Option<String>,
+    scroll: f32,
+    focus: String,
+}
+
+/// A group key as text: `artist:<key>`, `year:1997`, `decade:1990`, `genre:<name>`, `all`,
+/// `unknown`.
+fn group_text(key: &GroupKey) -> String {
+    match key {
+        GroupKey::All => "all".to_string(),
+        GroupKey::Unknown => "unknown".to_string(),
+        GroupKey::Artist(artist) => format!("artist:{artist}"),
+        GroupKey::Year(year) => format!("year:{year}"),
+        GroupKey::Decade(decade) => format!("decade:{decade}"),
+        GroupKey::Genre(genre) => format!("genre:{genre}"),
+    }
+}
+
+fn group_from_text(text: &str) -> Option<GroupKey> {
+    Some(match text.split_once(':') {
+        None if text == "all" => GroupKey::All,
+        None if text == "unknown" => GroupKey::Unknown,
+        Some(("artist", key)) => GroupKey::Artist(key.parse().ok()?),
+        Some(("year", year)) => GroupKey::Year(year.parse().ok()?),
+        Some(("decade", decade)) => GroupKey::Decade(decade.parse().ok()?),
+        Some(("genre", genre)) => GroupKey::Genre(genre.to_string()),
+        _ => return None,
+    })
+}
+
+fn unit_text(key: &UnitKey) -> String {
+    match key {
+        UnitKey::Album(album) => format!("album:{album}"),
+        UnitKey::Group(group) => format!("group:{}", group_text(group)),
+    }
+}
+
+fn unit_from_text(text: &str) -> Option<UnitKey> {
+    match text.split_once(':')? {
+        ("album", key) => Some(UnitKey::Album(key.parse().ok()?)),
+        ("group", group) => group_from_text(group).map(UnitKey::Group),
+        _ => None,
+    }
+}
+
+impl BrowseState {
+    /// The state in its stored form, a small TOML document with a version.
+    pub fn to_setting(&self) -> String {
+        let stored = StoredBrowse {
+            version: BROWSE_STATE_VERSION,
+            view: self.view.clone(),
+            selected: self.selected.as_ref().map(unit_text),
+            open_album: self.open_album.map(|key| key.to_string()),
+            open_group: self.open_group.as_ref().map(group_text),
+            track_cursor: self.track_cursor.map(|key| key.to_string()),
+            scroll: if self.scroll.is_finite() { self.scroll } else { 0.0 },
+            focus: self.focus.clone(),
+        };
+        toml::to_string(&stored).unwrap_or_default()
+    }
+
+    /// Reads the form [`BrowseState::to_setting`] writes; `None` for anything else, a value
+    /// of another version included. A key that no longer reads is left out.
+    pub fn from_setting(text: &str) -> Option<BrowseState> {
+        let stored: StoredBrowse = toml::from_str(text).ok()?;
+        if stored.version != BROWSE_STATE_VERSION {
+            return None;
+        }
+        Some(BrowseState {
+            view: stored.view,
+            selected: stored.selected.as_deref().and_then(unit_from_text),
+            open_album: stored.open_album.and_then(|key| key.parse().ok()),
+            open_group: stored.open_group.as_deref().and_then(group_from_text),
+            track_cursor: stored.track_cursor.and_then(|key| key.parse().ok()),
+            scroll: if stored.scroll.is_finite() { stored.scroll } else { 0.0 },
+            focus: stored.focus,
+        })
     }
 }
 
@@ -204,6 +473,61 @@ impl UserStore {
     /// A setting stored with [`set_setting`](UserStore::set_setting), if any.
     pub fn setting(&self, key: &str) -> Result<Option<String>, StoreError> {
         Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?)
+    }
+
+    /// The frame of the main window saved last with
+    /// [`set_window_frame`](UserStore::set_window_frame) or
+    /// [`Request::SaveWindowFrame`](crate::player::Request::SaveWindowFrame), to restore
+    /// it at start. `None` when none was saved, or when the stored value cannot be read
+    /// (written by another version): the window then opens where the platform puts it.
+    pub fn window_frame(&self) -> Result<Option<WindowFrame>, StoreError> {
+        Ok(self.setting(WINDOW_FRAME_SETTING)?.and_then(|text| text.parse().ok()))
+    }
+
+    /// Stores the frame of the main window, replacing the one stored before.
+    pub fn set_window_frame(&self, frame: &WindowFrame) -> Result<(), StoreError> {
+        self.set_setting(WINDOW_FRAME_SETTING, &frame.to_setting())
+    }
+
+    /// Where the listener was in the browse views, saved last with
+    /// [`set_browse_state`](UserStore::set_browse_state) or
+    /// [`Request::SaveBrowseState`](crate::player::Request::SaveBrowseState). `None` when
+    /// nothing was saved or the stored value cannot be read (another version wrote it).
+    pub fn browse_state(&self) -> Result<Option<BrowseState>, StoreError> {
+        Ok(self.setting(BROWSE_STATE_SETTING)?.and_then(|text| BrowseState::from_setting(&text)))
+    }
+
+    /// Stores where the listener is in the browse views, replacing what was stored.
+    pub fn set_browse_state(&self, state: &BrowseState) -> Result<(), StoreError> {
+        self.set_setting(BROWSE_STATE_SETTING, &state.to_setting())
+    }
+
+    /// Every pick from search results, in no particular order.
+    pub fn search_picks(&self) -> Result<Vec<SearchPick>, StoreError> {
+        let mut statement = self.conn.prepare("SELECT query, target, weight, picked_at_ms FROM search_picks")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, f64>(2)?, row.get::<_, i64>(3)?))
+        })?;
+        let mut picks = Vec::new();
+        for row in rows {
+            let (query, target, weight, at) = row?;
+            picks.push(SearchPick { query, target, weight, picked_at: millis_to_time(at)? });
+        }
+        Ok(picks)
+    }
+
+    /// Stores a pick from search results, replacing the one for the same query and target,
+    /// and forgets the picks not renewed for [`SearchPick::FORGET_AFTER_MS`].
+    pub fn save_search_pick(&self, pick: &SearchPick) -> Result<(), StoreError> {
+        let at = time_to_millis(pick.picked_at)?;
+        self.conn.execute(
+            "INSERT INTO search_picks(query, target, weight, picked_at_ms) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(query, target) DO UPDATE SET weight = excluded.weight, picked_at_ms = excluded.picked_at_ms",
+            params![pick.query, pick.target, pick.weight, at],
+        )?;
+        let faded = at.saturating_sub(SearchPick::FORGET_AFTER_MS);
+        self.conn.execute("DELETE FROM search_picks WHERE picked_at_ms < ?1", [faded])?;
+        Ok(())
     }
 
     /// Stores a setting of the player, such as the volume.
@@ -818,6 +1142,107 @@ mod tests {
         drop(store);
         let store = UserStore::open(&path).expect("reopens");
         assert_eq!(store.setting("muted").expect("read").as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn the_window_frame_round_trips() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.window_frame().expect("read"), None);
+        let frame = WindowFrame {
+            x: 0.0,
+            y: 37.25,
+            width: 960.0,
+            height: 600.0,
+            display: Some("  Dell  U2720Q ".into()),
+            maximized: true,
+            fullscreen: false,
+        };
+        store.set_window_frame(&frame).expect("stored");
+        let moved = WindowFrame { x: -1920.0, display: None, ..frame.clone() };
+        store.set_window_frame(&moved).expect("replaced");
+        drop(store);
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.window_frame().expect("read"), Some(moved));
+        // The display keeps its spaces.
+        assert_eq!(frame.to_setting().parse::<WindowFrame>(), Ok(frame));
+        // A value this build cannot read is no frame, not an error.
+        store.set_setting(WINDOW_FRAME_SETTING, "a b c").expect("stored");
+        assert_eq!(store.window_frame().expect("read"), None);
+    }
+
+    #[test]
+    fn the_browse_state_round_trips_and_a_foreign_one_is_none() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.browse_state().expect("read"), None);
+        let album = AlbumKey::from_names("The Tin Foxes", "Quiet Water");
+        let state = BrowseState {
+            view: "Artists".into(),
+            selected: Some(UnitKey::Group(GroupKey::Genre("post-rock".into()))),
+            open_album: Some(album),
+            open_group: Some(GroupKey::Artist(honeyamp_library::ArtistKey::from_name("The Tin Foxes"))),
+            track_cursor: Some(TrackKey::from_names("The Tin Foxes", "Quiet Water", 1, Some(2), "Paper")),
+            scroll: 512.25,
+            focus: "queue".into(),
+        };
+        store.set_browse_state(&state).expect("stored");
+        drop(store);
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.browse_state().expect("read"), Some(state.clone()));
+        for group in [GroupKey::All, GroupKey::Unknown, GroupKey::Year(1997), GroupKey::Decade(1990)] {
+            let state = BrowseState { selected: Some(UnitKey::Group(group)), ..state.clone() };
+            assert_eq!(BrowseState::from_setting(&state.to_setting()), Some(state));
+        }
+        let unit = BrowseState { selected: Some(UnitKey::Album(album)), scroll: f32::NAN, ..state.clone() };
+        let back = BrowseState::from_setting(&unit.to_setting()).expect("readable");
+        assert_eq!((back.selected, back.scroll), (Some(UnitKey::Album(album)), 0.0));
+        // Another version, or something else entirely, is no state.
+        let other = state.to_setting().replace("version = 1", "version = 2");
+        assert_eq!(BrowseState::from_setting(&other), None);
+        store.set_setting(BROWSE_STATE_SETTING, "not toml [").expect("stored");
+        assert_eq!(store.browse_state().expect("read"), None);
+        // A key that no longer reads is left out, the rest kept.
+        let broken = state.to_setting().replace("album:", "albun:");
+        assert_eq!(BrowseState::from_setting(&broken).map(|state| state.view), Some("Artists".to_string()));
+    }
+
+    #[test]
+    fn search_picks_round_trip_and_old_ones_are_forgotten() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert!(store.search_picks().expect("read").is_empty());
+        let pick = SearchPick { query: "low".into(), target: "album:h:1".into(), weight: 1.0, picked_at: at(1_000) };
+        store.save_search_pick(&pick).expect("stored");
+        let renewed = SearchPick { weight: 1.75, picked_at: at(2_000), ..pick.clone() };
+        store.save_search_pick(&renewed).expect("replaced");
+        assert_eq!(store.search_picks().expect("read"), std::slice::from_ref(&renewed));
+        let year = Duration::from_millis(SearchPick::FORGET_AFTER_MS as u64);
+        let much_later = SearchPick { query: "fen".into(), picked_at: at(3_000) + year, ..renewed.clone() };
+        store.save_search_pick(&much_later).expect("stored");
+        assert_eq!(store.search_picks().expect("read"), [much_later], "the old pick is forgotten");
+        // The weight halves every half-life and never grows.
+        assert!((renewed.weight_at(renewed.picked_at + SearchPick::HALF_LIFE) - 0.875).abs() < 1e-9);
+        assert_eq!(renewed.weight_at(at(0)), 1.75);
+    }
+
+    #[test]
+    fn broken_window_frames_say_what_is_wrong() {
+        let parse = |text: &str| text.parse::<WindowFrame>();
+        assert_eq!(parse(""), Err(WindowFrameError::Missing("x")));
+        assert_eq!(parse("1 2 3"), Err(WindowFrameError::Missing("height")));
+        assert_eq!(parse("1 2 3 4 0"), Err(WindowFrameError::Missing("fullscreen")));
+        assert_eq!(parse("x 2 3 4 0 0"), Err(WindowFrameError::Invalid { field: "x", value: "x".into() }));
+        assert_eq!(parse("1 2 0 4 0 0"), Err(WindowFrameError::Invalid { field: "width", value: "0".into() }));
+        assert_eq!(parse("1 2 3 -4 0 0"), Err(WindowFrameError::Invalid { field: "height", value: "-4".into() }));
+        assert_eq!(parse("1 NaN 3 4 0 0"), Err(WindowFrameError::Invalid { field: "y", value: "NaN".into() }));
+        assert_eq!(parse("1 2 3 4 yes 0"), Err(WindowFrameError::Invalid { field: "maximized", value: "yes".into() }));
+        assert_eq!(parse("1  2 3 4 0 0"), Err(WindowFrameError::Missing("y")), "one space between values");
+        assert_eq!(parse("1 2 3 4 0 1").map(|frame| (frame.fullscreen, frame.display)), Ok((true, None)));
+        assert_eq!(
+            WindowFrameError::Invalid { field: "x", value: "q".into() }.to_string(),
+            "the window frame has an invalid x: \"q\""
+        );
     }
 
     #[test]

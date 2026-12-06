@@ -42,8 +42,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString, Task, Window, WindowBounds,
-    WindowHandle, WindowOptions, div, prelude::*, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString, Task, Window,
+    WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
 };
 use honeyamp_core::command::{self, Area, Change, Command, Direction, Panel, Vertical};
 use honeyamp_core::keymap::Context as KeyContext;
@@ -54,7 +54,7 @@ use honeyamp_ui::key_help::KeyHelp;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::LyricsScreen;
 use honeyamp_ui::motion::{Clock, Motion, Tween};
-use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent};
+use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
 use honeyamp_ui::queue::{QueueEvent, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
@@ -66,9 +66,9 @@ use crate::covers::{self, CoverSink};
 use crate::dispatch::{self, Action, DispatchError, Origin, Outcome};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::log;
-use crate::player::{self, Pick};
+use crate::player::{self, BrowsePlace, LinkTarget, Pick};
 pub use surface::{Feeder, Filtered, FrameFeed, NowPlaying};
-use views::{CenterEvent, CenterView, Hint, NowPlayingView, TitleView};
+use views::{CenterEvent, CenterView, Hint, NowPlayingEvent, NowPlayingView, TitleView};
 
 /// The size the window opens with, in logical pixels.
 const OPEN_SIZE: (f32, f32) = (1360.0, 860.0);
@@ -80,14 +80,21 @@ const LYRICS_HALF_PAGE: isize = 5;
 /// who types the whole sequence at once never sees it.
 const WHICH_KEY_DELAY: Duration = Duration::from_millis(300);
 
-/// Where the grid was, to come back to: the view, the selected tile, the open one and
-/// the album open in it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where the grid was, to come back to: the view, the filter, the selected tile, the
+/// open one, the album open in it and the track under the cursor.
+#[derive(Clone, Debug, PartialEq)]
 struct Place {
     view: String,
+    filter: String,
     selected: Option<AlbumKey>,
     open: Option<AlbumKey>,
     inner: Option<AlbumKey>,
+    track: Option<usize>,
+    /// How far the grid was scrolled, to show it so again; `None` lets the grid bring
+    /// the selection into view.
+    scroll: Option<f32>,
+    /// The area that had the keyboard, to give it back; `None` leaves it.
+    focus: Option<Area>,
 }
 
 /// The which-key panel: the keys it is shown for, and its fade.
@@ -148,14 +155,30 @@ pub struct MainWindow {
     /// What feeds the window while music plays, and the task that takes the feeds.
     feeder: Option<Feeder>,
     feed_task: Option<Task<()>>,
+    /// The track shown as playing: its album, its place and its title.
+    shown_track: Option<(AlbumKey, usize, SharedString)>,
+    /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
+    lyrics_note_timer: Option<Task<()>>,
+    /// Tells the player where the listener is a moment after the last change.
+    save_timer: Option<Task<()>>,
+    /// The area that had the keyboard last.
+    focused_area: Area,
+    /// The window, for what needs it after an update.
+    window_handle: AnyWindowHandle,
 }
+
+/// How long after the last change of place the player is told it.
+const SAVE_DELAY: Duration = Duration::from_millis(800);
 
 impl MainWindow {
     /// Opens the main window.
     pub(crate) fn open(cx: &mut App) -> Result<WindowHandle<MainWindow>, String> {
         let bounds = Bounds::centered(None, size(px(OPEN_SIZE.0), px(OPEN_SIZE.1)), cx);
+        // Where it was last time, if anywhere.
+        let (bounds, display_id) = crate::platform::window_state::placement(WindowBounds::Windowed(bounds), cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_bounds: Some(bounds),
+            display_id,
             app_id: Some(APP_ID.to_string()),
             ..shell::window_options("honeyamp")
         };
@@ -194,7 +217,7 @@ impl MainWindow {
         grid.update(cx, |grid, _| grid.set_width_hint(width_hint));
         player_bar.update(cx, |bar, _| bar.set_obscured(obscured));
 
-        cx.subscribe(&grid, Self::on_grid_event).detach();
+        cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
         cx.subscribe(&queue, |_, _, event: &QueueEvent, cx| {
             let action = match *event {
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
@@ -214,14 +237,23 @@ impl MainWindow {
             })
             .detach();
         }
-        cx.subscribe(&player_bar, |_, _, event: &PlayerBarEvent, cx| Self::post_player_event(*event, cx)).detach();
-        cx.subscribe(&screen, |_, _, event: &PlayerBarEvent, cx| Self::post_player_event(*event, cx)).detach();
+        cx.subscribe(&player_bar, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        cx.subscribe_in(&player_bar, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
+            this.follow_link(*link, window, cx)
+        })
+        .detach();
+        cx.subscribe_in(&now_playing, window, |this, _, event: &NowPlayingEvent, window, cx| {
+            let NowPlayingEvent::Link(link) = *event;
+            this.follow_link(link, window, cx);
+        })
+        .detach();
         cx.subscribe_in(&command, window, Self::on_command_event).detach();
         cx.subscribe_in(&filter, window, Self::on_filter_event).detach();
         cx.subscribe_in(&center, window, |this, _, event: &CenterEvent, window, cx| match *event {
             CenterEvent::LetterPicked(index) => {
                 this.focus_grid(window, cx);
-                this.grid.update(cx, |grid, cx| grid.select(index, cx));
+                this.grid.update(cx, |grid, cx| grid.select_at_top(index, cx));
             }
             CenterEvent::SuggestionPicked(index) => {
                 this.suggestion = Some(index);
@@ -264,12 +296,53 @@ impl MainWindow {
             key_help: false,
             feeder: None,
             feed_task: None,
+            shown_track: None,
+            lyrics_note_timer: None,
+            save_timer: None,
+            focused_area: Area::Grid,
+            window_handle: window.window_handle(),
         };
         this.config_changed(cx);
+        // A window that closes keeps its place at once, not after the usual pause.
+        cx.on_release(|this, cx| {
+            if this.save_timer.is_some() && this.pending_place.is_none() {
+                this.save_now(cx);
+            }
+        })
+        .detach();
+        // The panel with the keyboard lights up.
+        let handles = [
+            this.grid.read(cx).focus_handle(cx),
+            this.queue.read(cx).focus_handle(cx),
+            this.lyrics.read(cx).focus_handle(cx),
+            this.now_playing.read(cx).focus_handle(cx),
+        ];
+        for handle in handles {
+            cx.on_focus_in(&handle, window, Self::sync_focus).detach();
+            cx.on_focus_out(&handle, window, |this, _, window, cx| this.sync_focus(window, cx)).detach();
+        }
         this
     }
 
-    fn post_player_event(event: PlayerBarEvent, cx: &mut App) {
+    /// Lights the side panel that has the keyboard.
+    fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let area = self.area(window, cx);
+        if area != self.focused_area {
+            self.focused_area = area;
+            self.schedule_save(cx);
+        }
+        let side = match area {
+            Area::Queue => Some(ShellSide::Right),
+            Area::Lyrics => Some(ShellSide::Left),
+            Area::Grid => None,
+        };
+        // A panel shown in place of the grid is plainly where the keys go.
+        let side = side.filter(|_| self.shell.read(cx).takeover().is_none());
+        self.shell.update(cx, |shell, cx| shell.set_focused(side, cx));
+    }
+
+    /// What the user asked for in the player bar or on the full-screen lyrics.
+    fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         let command = match event {
             PlayerBarEvent::PlayPause => Command::PlayPause,
             PlayerBarEvent::Previous => Command::Previous,
@@ -348,8 +421,39 @@ impl MainWindow {
                     self.grid.update(cx, |grid, cx| grid.activate(cx));
                 }
                 Area::Queue => self.queue.update(cx, |queue, cx| queue.activate_cursor(cx)),
+                Area::Lyrics if self.on_links(window, cx) => {
+                    self.now_playing.update(cx, |view, cx| view.activate_link(cx));
+                }
                 Area::Lyrics => self.lyrics.update(cx, |lyrics, cx| lyrics.activate_cursor(cx)),
             },
+            Command::PlayFromLine => match area {
+                // A track of an open album: from the lyric line the filter found in it.
+                Area::Grid if in_tracks => {
+                    let (album, track) = self.grid.read(cx).track_cursor().ok_or(DispatchError::NothingSelected)?;
+                    dispatch::post(Action::PlayFromLine(Pick::AlbumTrack { album, track }), Origin::Window, cx);
+                }
+                Area::Lyrics if !self.on_links(window, cx) => {
+                    self.lyrics.update(cx, |lyrics, cx| lyrics.activate_cursor(cx));
+                }
+                _ => return Err(DispatchError::NotHere("playing from a lyric line works on a track or a lyric line")),
+            },
+            Command::RevealCursor => match area {
+                Area::Grid => self.grid.update(cx, |grid, cx| grid.reveal_cursor(cx)),
+                Area::Queue => self.queue.update(cx, |queue, cx| queue.move_cursor(0, cx)),
+                Area::Lyrics => self.lyrics.update(cx, |lyrics, cx| {
+                    if lyrics.cursor().is_some() {
+                        lyrics.move_cursor(0, cx);
+                    }
+                }),
+            },
+            Command::FocusPanel(panel) => {
+                let area = match panel {
+                    Panel::Left => Area::Lyrics,
+                    Panel::Right => Area::Queue,
+                };
+                self.focus_area(area, window, cx)?;
+                self.show_cursor(area, window, cx);
+            }
             Command::Close => self.close(area, window, cx),
             Command::PlayAlbum => {
                 if area != Area::Grid {
@@ -382,17 +486,20 @@ impl MainWindow {
             Command::SearchNext | Command::SearchPrevious => {
                 self.step_match(command == Command::SearchNext, window, cx)?;
             }
-            Command::Focus(area) => self.focus_area(area, window, cx)?,
+            Command::Focus(area) => {
+                self.focus_area(area, window, cx)?;
+                self.show_cursor(area, window, cx);
+            }
             Command::FocusNext | Command::FocusPrevious => {
-                let lyrics_shown = !self.lyrics.read(cx).is_empty();
+                let left_shown = !self.lyrics.read(cx).is_empty() || self.now_playing.read(cx).has_links();
                 let order = [Area::Grid, Area::Queue, Area::Lyrics];
-                let shown = |area: &Area| *area != Area::Lyrics || lyrics_shown;
+                let shown = |area: &Area| *area != Area::Lyrics || left_shown;
                 let areas: Vec<Area> = order.into_iter().filter(shown).collect();
                 let at = areas.iter().position(|candidate| *candidate == area).unwrap_or(0);
                 let step = if command == Command::FocusNext { 1 } else { areas.len() - 1 };
                 let next = areas[(at + step) % areas.len()];
                 self.focus_area(next, window, cx)?;
-                self.show_cursor(next, cx);
+                self.show_cursor(next, window, cx);
             }
             Command::GotoPlaying => {
                 let tile = self.playing_group.or(self.playing_album).ok_or(DispatchError::NothingSelected)?;
@@ -412,18 +519,33 @@ impl MainWindow {
                 match takeover {
                     // A panel in place of the grid takes the keyboard with it.
                     Some(ShellSide::Right) => window.focus(&self.queue.read(cx).focus_handle(cx), cx),
-                    Some(ShellSide::Left) if !self.lyrics.read(cx).is_empty() => {
-                        window.focus(&self.lyrics.read(cx).focus_handle(cx), cx)
-                    }
-                    Some(ShellSide::Left) => self.focus_grid(window, cx),
+                    Some(ShellSide::Left) => self.focus_left(window, cx),
                     // The keyboard does not stay in a panel that went away.
                     None if (area == Area::Lyrics && !left) || (area == Area::Queue && !right) => {
                         self.focus_grid(window, cx)
                     }
                     None => {}
                 }
+                self.sync_focus(window, cx);
             }
             Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.lyrics_fullscreen, window, cx)?,
+            Command::GotoQueueCurrent => {
+                self.focus_area(Area::Queue, window, cx)?;
+                self.queue.update(cx, |queue, cx| queue.cursor_to_playing(cx));
+            }
+            Command::GotoLyricsCurrent => {
+                if self.lyrics.read(cx).is_empty() {
+                    return Err(DispatchError::NoLyrics);
+                }
+                self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
+                window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
+                self.lyrics.update(cx, |lyrics, cx| lyrics.cursor_to_current(cx));
+                self.sync_focus(window, cx);
+            }
+            Command::Back => {
+                let place = self.back.pop().ok_or(DispatchError::NotHere("there is nowhere to go back to"))?;
+                self.go_to(place, window, cx);
+            }
             other => {
                 // The dispatcher routes nothing else here.
                 log::warn(format_args!("`{other}` reached the main window by mistake"));
@@ -433,17 +555,19 @@ impl MainWindow {
     }
 
     /// Esc: closes what lies on top, in this order: the full-screen lyrics, a panel in
-    /// place of the grid, the view a link led to, the innermost open panel of the grid.
+    /// place of the grid, the keyboard in a side panel (back to the grid), the view a
+    /// link led to, the innermost open panel of the grid, and last the filter.
     fn close(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
         if self.lyrics_fullscreen {
             self.set_lyrics_fullscreen(false, window, cx).ok();
         } else if self.end_takeover(window, cx) {
+        } else if area != Area::Grid {
+            self.focus_grid(window, cx);
         } else if let Some(place) = self.back.pop() {
             self.go_to(place, window, cx);
-        } else if area == Area::Grid {
-            self.grid.update(cx, |grid, cx| grid.close_innermost(cx));
-        } else {
-            self.focus_grid(window, cx);
+        } else if self.grid.update(cx, |grid, cx| grid.close_innermost(cx)) {
+        } else if self.filtered {
+            self.clear_filter(window, cx);
         }
     }
 
@@ -504,15 +628,34 @@ impl MainWindow {
         window.focus(&self.grid.read(cx).focus_handle(cx), cx);
     }
 
-    /// The area that has the keyboard: the queue or the lyrics when they have it,
-    /// else the grid, which also takes the keys while a text field has them.
+    /// The area that has the keyboard: the queue or the left panel (its lyrics or its
+    /// links) when they have it, else the grid, which also takes the keys while a text
+    /// field has them.
     fn area(&self, window: &Window, cx: &App) -> Area {
         if self.queue.read(cx).focus_handle(cx).is_focused(window) {
             Area::Queue
-        } else if self.lyrics.read(cx).focus_handle(cx).is_focused(window) {
+        } else if self.lyrics.read(cx).focus_handle(cx).is_focused(window)
+            || self.now_playing.read(cx).focus_handle(cx).is_focused(window)
+        {
             Area::Lyrics
         } else {
             Area::Grid
+        }
+    }
+
+    /// Whether the keyboard is on the links of the playing track in the left panel.
+    fn on_links(&self, window: &Window, cx: &App) -> bool {
+        self.now_playing.read(cx).focus_handle(cx).is_focused(window)
+    }
+
+    /// Gives the left panel the keyboard: its lyrics, or the links of the playing
+    /// track when there are no lyrics.
+    fn focus_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.lyrics.read(cx).is_empty() {
+            self.now_playing.update(cx, |view, cx| view.reset_link_cursor(cx));
+            window.focus(&self.now_playing.read(cx).focus_handle(cx), cx);
+        } else {
+            window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
         }
     }
 
@@ -528,26 +671,26 @@ impl MainWindow {
                 window.focus(&self.queue.read(cx).focus_handle(cx), cx);
             }
             Area::Lyrics => {
-                if self.lyrics.read(cx).is_empty() {
-                    return Err(DispatchError::NoLyrics);
+                if self.lyrics.read(cx).is_empty() && !self.now_playing.read(cx).has_links() {
+                    return Err(DispatchError::NotHere("nothing plays: the left panel has nothing to go to"));
                 }
                 self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
-                window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
+                self.focus_left(window, cx);
             }
         }
+        self.sync_focus(window, cx);
         Ok(())
     }
 
-    /// Moves the keyboard cursor one step from `area`: within it, or across to the
-    /// area beside it when it stands at the edge. The queue lies right of the grid and
-    /// the lyrics left of it, while their panels are shown beside the grid.
+    /// Moves the keyboard cursor one step within `area`; it never leaves the area by
+    /// itself (the focus keys move between areas). In the left panel the cursor goes
+    /// from the first lyric line up to the links of the track, and back down.
     fn step(&mut self, area: Area, direction: Direction, window: &mut Window, cx: &mut Context<Self>) {
         let vertical = match direction {
             Direction::Down => 1,
             Direction::Up => -1,
             Direction::Left | Direction::Right => 0,
         };
-        let takeover = self.shell.read(cx).takeover().is_some();
         match area {
             Area::Grid => {
                 let step = match direction {
@@ -556,51 +699,43 @@ impl MainWindow {
                     Direction::Up => GridStep::Up,
                     Direction::Down => GridStep::Down,
                 };
-                if self.grid.update(cx, |grid, cx| grid.step(step, cx)) {
-                    return;
-                }
-                let beside = match direction {
-                    Direction::Left if self.lyrics_reachable(cx) => Area::Lyrics,
-                    Direction::Right if self.queue_reachable(cx) => Area::Queue,
-                    _ => return,
-                };
-                if self.focus_area(beside, window, cx).is_ok() {
-                    self.show_cursor(beside, cx);
+                self.grid.update(cx, |grid, cx| grid.step(step, cx));
+            }
+            Area::Queue => {
+                if vertical != 0 {
+                    self.queue.update(cx, |queue, cx| queue.move_cursor(vertical, cx));
                 }
             }
-            // A panel in place of the grid has nothing beside it.
-            Area::Queue => match direction {
-                Direction::Left if !takeover => self.focus_grid(window, cx),
-                Direction::Left | Direction::Right => {}
-                Direction::Up | Direction::Down => self.queue.update(cx, |queue, cx| queue.move_cursor(vertical, cx)),
+            Area::Lyrics if self.on_links(window, cx) => match direction {
+                Direction::Left => self.now_playing.update(cx, |view, cx| view.move_link(-1, cx)),
+                Direction::Right => self.now_playing.update(cx, |view, cx| view.move_link(1, cx)),
+                Direction::Down if !self.lyrics.read(cx).is_empty() => {
+                    window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
+                    self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(isize::MIN, cx));
+                }
+                Direction::Up | Direction::Down => {}
             },
-            Area::Lyrics => match direction {
-                Direction::Right if !takeover => self.focus_grid(window, cx),
-                Direction::Left | Direction::Right => {}
-                Direction::Up | Direction::Down => {
+            Area::Lyrics => {
+                let at_top = self.lyrics.read(cx).cursor() == Some(0);
+                if direction == Direction::Up && at_top && self.now_playing.read(cx).has_links() {
+                    self.now_playing.update(cx, |view, cx| view.reset_link_cursor(cx));
+                    window.focus(&self.now_playing.read(cx).focus_handle(cx), cx);
+                } else if vertical != 0 {
                     self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(vertical, cx));
                 }
-            },
+            }
         }
-    }
-
-    /// Whether the queue is on screen with something in it, for the cursor to go to.
-    fn queue_reachable(&self, cx: &App) -> bool {
-        self.shell.read(cx).right_visible() && !self.queue.read(cx).is_empty()
-    }
-
-    /// Whether lyrics are on screen, for the cursor to go to.
-    fn lyrics_reachable(&self, cx: &App) -> bool {
-        self.shell.read(cx).left_visible() && !self.lyrics.read(cx).is_empty()
     }
 
     /// Shows the cursor of the queue or the lyrics at once, on the playing track or
     /// the current line, instead of with the first move.
-    fn show_cursor(&mut self, area: Area, cx: &mut Context<Self>) {
+    fn show_cursor(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
         match area {
             Area::Queue => self.queue.update(cx, |queue, cx| queue.move_cursor(0, cx)),
-            Area::Lyrics => self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(0, cx)),
-            Area::Grid => {}
+            Area::Lyrics if !self.on_links(window, cx) => {
+                self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(0, cx));
+            }
+            Area::Lyrics | Area::Grid => {}
         }
     }
 
@@ -614,7 +749,8 @@ impl MainWindow {
         if shown == self.lyrics_fullscreen {
             return Ok(());
         }
-        if shown && self.lyrics.read(cx).is_empty() {
+        // A track without lyrics still has its cover, its visual and what comes next.
+        if shown && self.playing_album.is_none() {
             return Err(DispatchError::NoLyrics);
         }
         self.lyrics_fullscreen = shown;
@@ -647,7 +783,7 @@ impl MainWindow {
             return KeyContext::Filter;
         }
         if self.lyrics_fullscreen {
-            return KeyContext::Global;
+            return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
             Area::Grid if self.grid.read(cx).in_tracks() => KeyContext::Album,
@@ -670,6 +806,8 @@ impl MainWindow {
         }
         let alternate = keyseq::alternate_stroke(&event.keystroke);
         let context = self.key_context(window, cx);
+        // A key may move the cursor without the grid saying so (within a track list).
+        self.schedule_save(cx);
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         match step {
             Step::Unhandled => {}
@@ -731,7 +869,16 @@ impl MainWindow {
         }
     }
 
-    fn on_grid_event(&mut self, grid: Entity<AlbumGrid>, event: &GridEvent, cx: &mut Context<Self>) {
+    fn on_grid_event(
+        &mut self,
+        grid: &Entity<AlbumGrid>,
+        event: &GridEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let grid = grid.clone();
+        // Whatever the grid reports changes where the listener is.
+        self.schedule_save(cx);
         let post = |action, cx: &mut Context<Self>| dispatch::post(action, Origin::Window, cx);
         match event {
             GridEvent::Play(album) => post(Action::Play(self.tile_pick(*album, cx)), cx),
@@ -750,7 +897,7 @@ impl MainWindow {
                     grid.update(cx, |grid, cx| grid.open_group_album(group, album, details, cx));
                 }
             }
-            &GridEvent::LinkActivated { link, .. } => self.follow_link(link, cx),
+            &GridEvent::LinkActivated { link, .. } => self.follow_link(link, window, cx),
             GridEvent::RangeChanged { visible, nearby } => {
                 let first = visible.start;
                 self.center.update(cx, |center, cx| center.set_first_visible(first, cx));
@@ -778,23 +925,53 @@ impl MainWindow {
         }
     }
 
-    /// Follows a link of an open album to the group it names, in its view; Esc comes
-    /// back.
-    fn follow_link(&mut self, link: u64, cx: &mut Context<Self>) {
+    /// Follows a link (of an open album, or of the playing track in the left panel and
+    /// the player bar): to the group it names in its view, to the playing album with
+    /// its track under the cursor, or to the filter for a guest artist. Esc comes back.
+    fn follow_link(&mut self, link: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = player::with(cx, |player, cx| player.follow_link(link, cx)) else {
             dispatch::report(Err(DispatchError::NotHere("that link leads nowhere now")), Origin::Window, cx);
             return;
         };
+        self.show_target(target, window, cx);
+    }
+
+    /// Shows where a link or a search result leads, with the way back on Esc.
+    pub(crate) fn show_target(&mut self, target: LinkTarget, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_takeover(window, cx);
+        if self.lyrics_fullscreen {
+            self.set_lyrics_fullscreen(false, window, cx).ok();
+        }
         let here = self.place(cx);
         self.back.push(here);
-        let there = Place { view: target.view, selected: Some(target.unit), open: Some(target.unit), inner: None };
-        self.pending_place = Some(there.clone());
-        if there.view.eq_ignore_ascii_case(&self.view_name) {
-            self.arrive(cx);
-        } else {
-            self.navigating = Some(there.view.clone());
-            dispatch::post(Action::Command(Command::View(there.view)), Origin::Window, cx);
-        }
+        let there = match target {
+            LinkTarget::Unit { view, unit } => {
+                let (selected, open) = (Some(unit), Some(unit));
+                Place {
+                    view,
+                    filter: String::new(),
+                    selected,
+                    open,
+                    inner: None,
+                    track: None,
+                    scroll: None,
+                    focus: None,
+                }
+            }
+            LinkTarget::Album { view, album, track } => {
+                // The current view shows it, unless it is a view of groups.
+                let shown_here = !self.view_groups && self.grid.read(cx).index_of(album).is_some();
+                let view = if shown_here { self.view_name.clone() } else { view };
+                let filter = if shown_here { self.filter_shown.clone() } else { String::new() };
+                let (selected, open, track) = (Some(album), Some(album), Some(track));
+                Place { view, filter, selected, open, inner: None, track, scroll: None, focus: None }
+            }
+            LinkTarget::Filter(text) => {
+                let place = self.place(cx);
+                Place { filter: text, open: None, inner: None, track: None, scroll: None, ..place }
+            }
+        };
+        self.go_to(there, window, cx);
     }
 
     /// Where the grid is now.
@@ -802,19 +979,84 @@ impl MainWindow {
         let grid = self.grid.read(cx);
         Place {
             view: self.view_name.clone(),
+            filter: self.filter_shown.clone(),
             selected: grid.selected_key(),
             open: grid.open_album(),
             inner: grid.group_album(),
+            track: grid.track_cursor().filter(|_| grid.in_tracks()).map(|(_, track)| track),
+            scroll: Some(grid.scroll_offset()),
+            focus: None,
         }
     }
 
-    /// Goes back to a place: its view, then its tiles.
+    /// Puts the window back where the listener was (when it opens again, in this run
+    /// or after a restart), once the tiles of that view are there. A tile that is no
+    /// longer in the view leaves the grid at its top.
+    pub fn restore_place(&mut self, place: BrowsePlace, cx: &mut Context<Self>) {
+        let view = place.view.clone();
+        self.pending_place = Some(Place {
+            view: place.view,
+            filter: self.filter_shown.clone(),
+            selected: place.selected,
+            open: place.open,
+            inner: place.inner,
+            track: place.track,
+            scroll: Some(place.scroll),
+            focus: Some(place.focus),
+        });
+        if view.eq_ignore_ascii_case(&self.view_name) {
+            self.arrive(cx);
+        } else {
+            self.navigating = Some(view.clone());
+            dispatch::post(Action::Command(Command::View(view)), Origin::Window, cx);
+        }
+    }
+
+    /// Tells the player where the listener is, a moment after the last change, so
+    /// that a window that opens again comes back there.
+    fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        // Nothing to keep while a place is still being reached.
+        if self.pending_place.is_some() {
+            return;
+        }
+        self.save_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAVE_DELAY).await;
+            this.update(cx, |this, cx| this.save_now(cx)).ok();
+        }));
+    }
+
+    /// Tells the player where the listener is now.
+    fn save_now(&mut self, cx: &mut App) {
+        self.save_timer = None;
+        let place = self.place(cx);
+        let browse = BrowsePlace {
+            view: place.view,
+            selected: place.selected,
+            open: place.open,
+            inner: place.inner,
+            track: place.track,
+            scroll: place.scroll.unwrap_or(0.0),
+            focus: self.focused_area,
+        };
+        player::with(cx, |player, cx| player.save_place(browse, cx));
+    }
+
+    /// Goes to a place: its view and its filter, then its tiles.
     fn go_to(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
         let view = place.view.clone();
+        let filter = place.filter.clone();
         self.pending_place = Some(place);
+        // Another filter: the place is reached when its tiles arrive.
+        let refilter = filter != self.filter_shown;
+        if refilter {
+            self.filter.update(cx, |input, cx| input.set_text(&filter, window, cx));
+            player::with(cx, |player, cx| player.filter(&filter, cx));
+        }
         if view.eq_ignore_ascii_case(&self.view_name) {
-            self.arrive(cx);
+            if !refilter {
+                self.arrive(cx);
+            }
         } else {
             self.navigating = Some(view.clone());
             dispatch::post(Action::Command(Command::View(view)), Origin::Window, cx);
@@ -824,12 +1066,19 @@ impl MainWindow {
     /// Puts the grid where a followed link or a step back wants it, once its tiles are
     /// there.
     fn arrive(&mut self, cx: &mut Context<Self>) {
-        let Some(place) = self.pending_place.take() else { return };
         let grid = self.grid.clone();
+        let Some(place) = self.pending_place.as_ref() else { return };
         let known = place.selected.is_some_and(|key| grid.read(cx).index_of(key).is_some());
+        // In its view with its tiles there, a place whose tile is gone is given up:
+        // the grid stays at its top.
+        let arrived = place.view.eq_ignore_ascii_case(&self.view_name) && !grid.read(cx).is_empty();
         if !known {
+            if arrived {
+                self.pending_place = None;
+            }
             return;
         }
+        let Some(place) = self.pending_place.take() else { return };
         if let Some(selected) = place.selected {
             grid.update(cx, |grid, cx| grid.select_key(selected, cx));
         }
@@ -842,6 +1091,22 @@ impl MainWindow {
             && let Some(details) = player::with(cx, |player, cx| player.album_details(album, cx))
         {
             grid.update(cx, |grid, cx| grid.open_group_album(group, album, details, cx));
+        }
+        if let Some(track) = place.track {
+            grid.update(cx, |grid, cx| grid.put_track_cursor(track, cx));
+        }
+        if let Some(scroll) = place.scroll {
+            grid.update(cx, |grid, cx| grid.restore_scroll(scroll, cx));
+        }
+        // The keyboard goes back where it was, once this update is over: giving it
+        // needs the window.
+        if let Some(area) = place.focus.filter(|area| *area != Area::Grid) {
+            let (handle, this) = (self.window_handle, cx.entity());
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |_, window, cx| this.update(cx, |this, cx| this.focus_area(area, window, cx).ok()))
+                    .ok();
+            });
         }
     }
 
@@ -891,18 +1156,10 @@ impl MainWindow {
         Some(Ok(None))
     }
 
-    /// Enter in the filter field: keeps the filter, goes to the grid and opens the
-    /// first match.
+    /// Enter in the filter field: keeps the filter and gives the grid the keyboard, on
+    /// the first match; nothing opens.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
-        if self.filtered && !self.grid.read(cx).is_empty() {
-            self.grid.update(cx, |grid, cx| {
-                grid.jump_to_first(cx);
-                if grid.open_album().is_none() {
-                    grid.activate(cx);
-                }
-            });
-        }
     }
 
     /// Empties the filter field, shows the whole view and gives the grid the keyboard.

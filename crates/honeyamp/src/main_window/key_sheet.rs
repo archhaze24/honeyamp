@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use gpui::SharedString;
+use honeyamp_core::command::Command;
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_ui::key_help::{KeyHelpRow, KeyHelpSection};
@@ -14,12 +15,13 @@ use honeyamp_ui::which_key::NextKey;
 pub(super) const FOOTER: &str = "Esc or ? closes this sheet. Type : and a command name to run any command.";
 
 /// The contexts shown, in order, with their headings.
-const CONTEXTS: [(Context, &str); 6] = [
+const CONTEXTS: [(Context, &str); 7] = [
     (Context::Global, "Everywhere"),
     (Context::Grid, "Album grid"),
     (Context::Album, "Tracks of an open album"),
     (Context::Queue, "Queue"),
     (Context::Lyrics, "Lyrics"),
+    (Context::LyricsFullscreen, "Full-screen lyrics"),
     (Context::Filter, "Filter field"),
 ];
 
@@ -31,7 +33,7 @@ pub(super) fn sections(keymap: &Keymap) -> Vec<KeyHelpSection> {
         .map(|(context, title)| {
             let mut by_command: BTreeMap<String, Vec<SharedString>> = BTreeMap::new();
             for (keys, command) in keymap.bindings(*context) {
-                by_command.entry(command.to_string()).or_default().push(sequence_text(keys.strokes()).into());
+                by_command.entry(command.label()).or_default().push(sequence_text(keys.strokes()).into());
             }
             KeyHelpSection {
                 title: (*title).into(),
@@ -51,12 +53,30 @@ pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStrok
         .map(|next| NextKey {
             key: stroke_text(&next.key).into(),
             label: match next.command {
-                Some(command) => command.to_string().into(),
+                Some(command) => command.label().into(),
                 None => SharedString::from(format!("{} keys", next.longer)),
             },
             more: next.command.is_none() && next.longer > 0,
+            group: next.command.map_or("other", group_of).into(),
         })
         .collect()
+}
+
+/// The group of the which-key panel a command is listed under: the places of the
+/// window it goes to, the views it switches to, or the rest.
+fn group_of(command: &Command) -> &'static str {
+    match command {
+        Command::View(_) | Command::NextView | Command::PreviousView => "views",
+        Command::Focus(_)
+        | Command::FocusPanel(_)
+        | Command::GotoPlaying
+        | Command::GotoQueueCurrent
+        | Command::GotoLyricsCurrent
+        | Command::Back
+        | Command::Top
+        | Command::Filter(None) => "places",
+        _ => "other",
+    }
 }
 
 /// A key sequence as the window shows it: the keys separated by spaces, named as on a
@@ -128,9 +148,11 @@ mod tests {
         let titles: Vec<&str> = sections.iter().map(|section| section.title.as_ref()).collect();
         assert_eq!(titles[..2], ["Everywhere", "Album grid"]);
         let everywhere = &sections[0].rows;
-        let next = everywhere.iter().find(|row| row.label.as_ref() == "next").expect("next is bound");
+        // The lines say what the keys do in short words, not the commands' names.
+        let label = |command: Command| command.label();
+        let next = everywhere.iter().find(|row| *row.label == *label(Command::Next)).expect("next is bound");
         assert!(next.keys.iter().any(|key| key.as_ref() == "]"));
-        assert!(everywhere.iter().any(|row| row.label.as_ref() == "toggle-format-info"));
+        assert!(everywhere.iter().any(|row| *row.label == *label(Command::ToggleFormatInfo)));
     }
 
     #[test]
@@ -138,8 +160,14 @@ mod tests {
         let keymap = Keymap::default();
         let g = KeyStroke::plain(Key::Char('g'));
         let next = continuations(&keymap, Context::Grid, &[g]);
-        assert!(next.iter().any(|key| key.key.as_ref() == "g" && key.label.as_ref() == "top"), "{next:?}");
+        let top = Command::Top.label();
+        assert!(next.iter().any(|key| key.key.as_ref() == "g" && *key.label == *top), "{next:?}");
         assert!(next.iter().all(|key| !key.label.is_empty()));
+        // The keys after `g` come in groups: places, views, the rest.
+        let group = |key: &str| next.iter().find(|next| next.key.as_ref() == key).map(|next| next.group.clone());
+        assert_eq!(group("q").as_deref(), Some("places"));
+        assert_eq!(group("r").as_deref(), Some("views"));
+        assert_eq!(group("f").as_deref(), Some("other"));
         assert!(continuations(&keymap, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
     }
 }

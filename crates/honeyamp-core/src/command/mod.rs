@@ -13,8 +13,8 @@
 //! skips ten seconds ahead, `seek 10` goes to 0:10. A leading `=` also makes a number
 //! absolute, which is how a negative absolute value is written (`lyrics-offset =-0.5`).
 //!
-//! Commands that act on "the selection" (`play-next`, `queue-add`, `open`, `activate`)
-//! leave it to the UI to say what is selected in the focused area.
+//! Commands that act on "the selection" (`play-next`, `queue-add`, `open`, `activate`,
+//! `play-from-line`) leave it to the UI to say what is selected in the focused area.
 //!
 //! # Counts
 //!
@@ -100,6 +100,85 @@ pub enum Area {
     Lyrics,
 }
 
+/// The visualization behind the full-screen lyrics, cycled by `lyrics-visual next` and
+/// kept in [`UiSettings::lyrics_visual`](crate::player::UiSettings::lyrics_visual).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LyricsVisual {
+    /// The lyrics alone.
+    Off,
+    /// A glow in the colour of the cover that follows the loudness.
+    #[default]
+    Glow,
+}
+
+impl LyricsVisual {
+    /// Every visualization, in the order `lyrics-visual next` goes through them.
+    pub const ALL: [LyricsVisual; 2] = [LyricsVisual::Off, LyricsVisual::Glow];
+
+    /// The name used by the `lyrics-visual` command and in the user data.
+    pub fn name(self) -> &'static str {
+        match self {
+            LyricsVisual::Off => "off",
+            LyricsVisual::Glow => "glow",
+        }
+    }
+
+    /// The visualization with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<LyricsVisual> {
+        LyricsVisual::ALL.into_iter().find(|visual| visual.name().eq_ignore_ascii_case(name))
+    }
+
+    /// The visualization a name stored in the user data stands for: the names of the
+    /// visualizations an earlier version had (`spectrum`, `waveform`) read as a glow.
+    pub(crate) fn from_stored(name: &str) -> Option<LyricsVisual> {
+        LyricsVisual::from_name(name).or_else(|| {
+            ["spectrum", "waveform"].iter().any(|old| old.eq_ignore_ascii_case(name)).then_some(LyricsVisual::Glow)
+        })
+    }
+
+    /// The one after this, going round after the last.
+    pub fn next(self) -> LyricsVisual {
+        let at = LyricsVisual::ALL.iter().position(|visual| *visual == self).unwrap_or(0);
+        LyricsVisual::ALL[(at + 1) % LyricsVisual::ALL.len()]
+    }
+}
+
+/// The order of the units the live filter keeps, kept in
+/// [`UiSettings::filter_order`](crate::player::UiSettings::filter_order).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FilterOrder {
+    /// The most relevant first: by how precisely they match, then by what was picked and
+    /// played, then in the order of the view. An interface hides the letter index then.
+    #[default]
+    Relevance,
+    /// In the order of the view.
+    View,
+}
+
+impl FilterOrder {
+    /// The name used by the `filter-order` command, the config file and the user data.
+    pub fn name(self) -> &'static str {
+        match self {
+            FilterOrder::Relevance => "relevance",
+            FilterOrder::View => "view",
+        }
+    }
+
+    /// The order with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<FilterOrder> {
+        [FilterOrder::Relevance, FilterOrder::View].into_iter().find(|order| order.name().eq_ignore_ascii_case(name))
+    }
+
+    /// The other order.
+    pub fn toggled(self) -> FilterOrder {
+        match self {
+            FilterOrder::Relevance => FilterOrder::View,
+            FilterOrder::View => FilterOrder::Relevance,
+        }
+    }
+}
+
 /// A change of the interface's zoom level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zoom {
@@ -127,6 +206,15 @@ pub enum Command {
     Next,
     /// Restart the track, or go to the previous one near its start.
     Previous,
+    /// Go to the first track of the next album of the queue, see [`Queue::next_album`].
+    ///
+    /// [`Queue::next_album`]: crate::queue::Queue::next_album
+    NextAlbum,
+    /// Restart the album, or go to the previous album of the queue near its start, see
+    /// [`Queue::previous_album`].
+    ///
+    /// [`Queue::previous_album`]: crate::queue::Queue::previous_album
+    PreviousAlbum,
     /// Seek, in milliseconds.
     Seek(Change),
     /// Set or change the volume, in percent.
@@ -143,6 +231,9 @@ pub enum Command {
     PlayNext,
     /// Add the selected album or track to the end of the queue.
     QueueAdd,
+    /// Play the track of the selected lyric line from that line; any other selection plays
+    /// as `activate` would. Enter plays a lyric line's track from its start.
+    PlayFromLine,
     /// Add a random album to the end of the queue.
     QueueRandomAlbum,
     /// Remove the selected queue entry.
@@ -173,6 +264,17 @@ pub enum Command {
     SearchPrevious,
     /// Move the keyboard focus to an area.
     Focus(Area),
+    /// Move the keyboard focus into a side panel, whatever it shows (`focus left`,
+    /// `focus right`).
+    FocusPanel(Panel),
+    /// Scroll the view back to the keyboard cursor, without moving it.
+    RevealCursor,
+    /// Move the focus to the queue, with its cursor on the playing track.
+    GotoQueueCurrent,
+    /// Move the focus to the lyrics, with their cursor on the line sung now.
+    GotoLyricsCurrent,
+    /// Go back one step after following a link (to an artist, a year, a genre).
+    Back,
     /// Move the keyboard focus to the next area.
     FocusNext,
     /// Move the keyboard focus to the previous area.
@@ -187,6 +289,9 @@ pub enum Command {
     ToggleFormatInfo,
     /// Show the lyrics over the whole window, or go back.
     ToggleLyricsFullscreen,
+    /// Set the visualization behind the full-screen lyrics, or go to the next one when
+    /// `None`.
+    LyricsVisual(Option<LyricsVisual>),
     /// Show or hide the waveform in the seek bar.
     ToggleWaveform,
     /// Show or hide the spectrum visualiser.
@@ -210,6 +315,8 @@ pub enum Command {
     Filter(Option<String>),
     /// Remove the filter of the current view.
     FilterClear,
+    /// Set the order of the units the filter keeps, or switch to the other when `None`.
+    FilterOrder(Option<FilterOrder>),
     /// Set or change the current track's lyric offset, in milliseconds.
     LyricsOffset(Change),
 
@@ -220,6 +327,9 @@ pub enum Command {
     Help(Option<String>),
     /// Bring the main window to the front.
     ShowWindow,
+    /// From the search popup: close it, bring the main window to the front and show the
+    /// selected result there (its album open, a track under the cursor).
+    ShowInWindow,
     /// Close the main window; the player goes on.
     CloseWindow,
     /// Minimize the main window.
@@ -232,6 +342,8 @@ pub enum Command {
     OpenConfig,
     /// Read the config file again.
     ReloadConfig,
+    /// Scan the library folders again for changes.
+    Rescan,
     /// Add a folder to the library folders in the config file and scan it.
     LibraryAdd(String),
     /// Remove a folder from the library folders in the config file and rescan.
@@ -250,6 +362,8 @@ impl Command {
             Command::Stop => "stop",
             Command::Next => "next",
             Command::Previous => "previous",
+            Command::NextAlbum => "next-album",
+            Command::PreviousAlbum => "previous-album",
             Command::Seek(_) => "seek",
             Command::Volume(_) => "volume",
             Command::ToggleMute => "mute",
@@ -257,6 +371,7 @@ impl Command {
             Command::PlayAlbum => "play-album",
             Command::PlayNext => "play-next",
             Command::QueueAdd => "queue-add",
+            Command::PlayFromLine => "play-from-line",
             Command::QueueRandomAlbum => "queue-random-album",
             Command::QueueRemove => "queue-remove",
             Command::QueueClear => "queue-clear",
@@ -270,13 +385,18 @@ impl Command {
             Command::Activate => "activate",
             Command::SearchNext => "search-next",
             Command::SearchPrevious => "search-previous",
-            Command::Focus(_) => "focus",
+            Command::Focus(_) | Command::FocusPanel(_) => "focus",
+            Command::RevealCursor => "reveal-cursor",
+            Command::GotoQueueCurrent => "goto-queue-current",
+            Command::GotoLyricsCurrent => "goto-lyrics-current",
+            Command::Back => "back",
             Command::FocusNext => "focus-next",
             Command::FocusPrevious => "focus-previous",
             Command::GotoPlaying => "goto-playing",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",
             Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
+            Command::LyricsVisual(_) => "lyrics-visual",
             Command::ToggleWaveform => "toggle-waveform",
             Command::ToggleSpectrum => "toggle-spectrum",
             Command::Zoom(_) => "zoom",
@@ -287,20 +407,59 @@ impl Command {
             Command::ToggleSearchPopup => "toggle-search-popup",
             Command::Filter(_) => "filter",
             Command::FilterClear => "filter-clear",
+            Command::FilterOrder(_) => "filter-order",
             Command::LyricsOffset(_) => "lyrics-offset",
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
+            Command::ShowInWindow => "show-in-window",
             Command::CloseWindow => "close-window",
             Command::Minimize => "minimize",
             Command::Hide => "hide",
             Command::ToggleFullscreen => "toggle-fullscreen",
             Command::OpenConfig => "open-config",
             Command::ReloadConfig => "reload-config",
+            Command::Rescan => "rescan",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
             Command::Quit => "quit",
         }
+    }
+}
+
+impl Command {
+    /// A short label of what this command, with its arguments, does: for a which-key popup
+    /// and the key sheet, where the registry's description is too general (`view: Artists`
+    /// rather than "Switch to the browse view with this name or number").
+    ///
+    /// ```
+    /// use honeyamp_core::command::parse;
+    ///
+    /// assert_eq!(parse("view Artists")?.label(), "view: Artists");
+    /// assert_eq!(parse("goto-queue-current")?.label(), "queue: playing track");
+    /// assert_eq!(parse("next")?.label(), "Go to the next track");
+    /// # Ok::<(), honeyamp_core::command::ParseError>(())
+    /// ```
+    pub fn label(&self) -> String {
+        let fixed = match self {
+            Command::View(name) => return format!("view: {name}"),
+            Command::Focus(area) => return format!("focus: {}", args::area_name(*area)),
+            Command::FocusPanel(Panel::Left) => "focus: left panel",
+            Command::FocusPanel(Panel::Right) => "focus: right panel",
+            Command::GotoQueueCurrent => "queue: playing track",
+            Command::GotoLyricsCurrent => "lyrics: current line",
+            Command::GotoPlaying => "grid: playing album",
+            Command::Back => "back",
+            Command::Filter(None) => "filter the view",
+            Command::ToggleLyricsFullscreen => "full-screen lyrics",
+            Command::NextAlbum => "next album",
+            Command::PreviousAlbum => "previous album",
+            Command::Top => "first item",
+            Command::NextView => "next view",
+            Command::PreviousView => "previous view",
+            _ => registry::find(self.name()).map_or("", |spec| spec.description),
+        };
+        fixed.to_string()
     }
 }
 
@@ -316,7 +475,9 @@ impl fmt::Display for Command {
             Command::Move(direction) => write!(f, " {}", args::direction_name(*direction)),
             Command::Page(vertical) | Command::HalfPage(vertical) => write!(f, " {}", args::vertical_name(*vertical)),
             Command::Focus(area) => write!(f, " {}", args::area_name(*area)),
-            Command::TogglePanel(panel) => write!(f, " {}", args::panel_name(*panel)),
+            Command::TogglePanel(panel) | Command::FocusPanel(panel) => write!(f, " {}", args::panel_name(*panel)),
+            Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
+            Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {

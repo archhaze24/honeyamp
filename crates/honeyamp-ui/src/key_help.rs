@@ -56,23 +56,42 @@ impl KeyHelp {
     }
 }
 
-/// Splits sections into `columns` columns of similar height, in order.
+/// What a heading weighs against a line when columns are balanced.
+const TITLE_WEIGHT: usize = 2;
+
+/// Splits sections into at most `columns` columns of similar height, in order. A
+/// long section goes on in the next column under its heading again; a heading never
+/// ends a column alone.
 fn columns(sections: Vec<KeyHelpSection>, columns: usize) -> Vec<Vec<KeyHelpSection>> {
     let columns = columns.max(1);
-    let weight = |section: &KeyHelpSection| section.rows.len() + 2;
-    let total: usize = sections.iter().map(weight).sum();
-    let per_column = total.div_ceil(columns);
+    let total: usize = sections.iter().map(|section| section.rows.len() + TITLE_WEIGHT).sum();
+    let per_column = total.div_ceil(columns).max(TITLE_WEIGHT + 1);
     let mut result: Vec<Vec<KeyHelpSection>> = vec![Vec::new()];
     let mut filled = 0;
     for section in sections {
-        let full = result.last().is_some_and(|column| !column.is_empty());
-        if full && filled + weight(&section) / 2 > per_column && result.len() < columns {
+        let mut part = KeyHelpSection { title: section.title.clone(), rows: Vec::new() };
+        // A heading with its first line must fit, or the section starts a column.
+        if filled > 0 && filled + TITLE_WEIGHT + 1 > per_column && result.len() < columns {
             result.push(Vec::new());
             filled = 0;
         }
-        filled += weight(&section);
+        filled += TITLE_WEIGHT;
+        for row in section.rows {
+            if filled >= per_column && !part.rows.is_empty() && result.len() < columns {
+                if let Some(column) = result.last_mut() {
+                    column.push(std::mem::replace(
+                        &mut part,
+                        KeyHelpSection { title: section.title.clone(), rows: Vec::new() },
+                    ));
+                }
+                result.push(Vec::new());
+                filled = TITLE_WEIGHT;
+            }
+            part.rows.push(row);
+            filled += 1;
+        }
         if let Some(column) = result.last_mut() {
-            column.push(section);
+            column.push(part);
         }
     }
     result
@@ -82,8 +101,9 @@ impl RenderOnce for KeyHelp {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let theme = Theme::global(cx);
-        let width = f32::from(window.viewport_size().width);
-        let count = (((width - 120.0) / (COLUMN_WIDTH + 28.0)).floor() as usize).clamp(1, 4);
+        let viewport = window.viewport_size();
+        let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
+        let count = (((width - 120.0) / (COLUMN_WIDTH + 28.0)).floor() as usize).clamp(1, 5);
 
         let key = |keys: Vec<SharedString>| {
             div().flex().flex_none().flex_wrap().justify_end().gap(px(8.0)).w(px(124.0)).children(keys.into_iter().map(
@@ -136,10 +156,16 @@ impl RenderOnce for KeyHelp {
             .when_some(close, |sheet, close| sheet.on_click(move |_: &ClickEvent, window, cx| close(window, cx)))
             .child(
                 div()
+                    .id("key-help-card")
                     .flex()
                     .flex_col()
                     .gap(px(18.0))
                     .p(px(26.0))
+                    // The card never leaves the window; what does not fit scrolls.
+                    .max_h(px((height - 48.0).max(120.0)))
+                    .max_w(px((width - 32.0).max(120.0)))
+                    // A click inside the card does not close the sheet.
+                    .on_click(|_, _, cx| cx.stop_propagation())
                     .rounded(px(radius::BAR))
                     .bg(gpui::Rgba { a: 0.97, ..palette.overlay })
                     .border_1()
@@ -155,11 +181,13 @@ impl RenderOnce for KeyHelp {
                             .child("Keys"),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap(px(28.0))
-                            .children(columns(self.sections, count).into_iter().map(column).collect::<Vec<_>>()),
+                        div().id("key-help-columns").flex_1().min_h_0().overflow_y_scroll().child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(28.0))
+                                .children(columns(self.sections, count).into_iter().map(column).collect::<Vec<_>>()),
+                        ),
                     )
                     .child(div().text_color(palette.text_3).child(self.footer)),
             )
@@ -184,9 +212,21 @@ mod tests {
         assert_eq!(split.len(), 2);
         let titles: Vec<Vec<&str>> =
             split.iter().map(|column| column.iter().map(|section| section.title.as_ref()).collect()).collect();
-        assert_eq!(titles, vec![vec!["a", "b"], vec!["c", "d"]]);
+        assert_eq!(titles, vec![vec!["a", "b"], vec!["b", "c", "d"]], "b goes on under its heading");
+        let rows: usize = split.iter().flatten().map(|section| section.rows.len()).sum();
+        assert_eq!(rows, 23, "no line is lost or doubled");
         assert_eq!(columns(sections.clone(), 1).len(), 1);
         assert!(columns(Vec::new(), 3).iter().all(Vec::is_empty));
-        assert!(columns(sections, 9).len() <= 4);
+        assert!(columns(sections, 9).len() <= 9);
+    }
+
+    #[test]
+    fn one_long_section_fills_several_columns() {
+        let split = columns(vec![section("global", 45), section("queue", 3)], 3);
+        assert_eq!(split.len(), 3);
+        let heights: Vec<usize> =
+            split.iter().map(|column| column.iter().map(|section| section.rows.len() + TITLE_WEIGHT).sum()).collect();
+        assert!(heights.iter().all(|height| *height <= 20), "{heights:?}");
+        assert!(split.iter().all(|column| column.iter().all(|section| !section.rows.is_empty())), "no lone heading");
     }
 }

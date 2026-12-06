@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use honeyamp_search::{Cancel, Item, Kind, Query, SearchOptions};
+use honeyamp_search::{Cancel, Item, Kind, Place, Query, SearchOptions, Tier};
 
 // --- Matching -----------------------------------------------------------------------------
 
@@ -117,9 +117,20 @@ fn exact_then_beginning_then_later_word() {
     let engine = engine();
     let found = albums(&engine, "lantern");
     assert_eq!(found, ["Lantern", "Lantern Light Parade", "Lanterns", "Paper Lanterns Over Quiet Water"]);
-    // The most popular album does not overtake the exact title.
+    // The most popular album does not overtake the exact title; the albums of the artist
+    // "Lantern" equal the query in their artist, the long title has it at a word's start.
     let hits = &names(&engine, "lantern").albums.hits;
-    assert!(hits[0].score > hits[1].score && hits[2].score > hits[3].score);
+    assert!(hits.windows(2).all(|pair| pair[0].relevance > pair[1].relevance));
+    let tiers: Vec<(Tier, Place)> = hits.iter().map(|hit| (hit.relevance.tier, hit.relevance.place)).collect();
+    assert_eq!(
+        tiers,
+        [
+            (Tier::Exact, Place::Name),
+            (Tier::Exact, Place::Field),
+            (Tier::Exact, Place::Field),
+            (Tier::Prefix, Place::Name)
+        ]
+    );
 }
 
 #[test]
@@ -140,9 +151,9 @@ fn a_word_beginning_beats_initials_which_beat_the_inside_of_a_word() {
     ];
     let engine = engine_of(&library);
     let found: Vec<u64> = names(&engine, "low").albums.hits.iter().map(|hit| hit.id).collect();
-    // Exact; a whole word that begins the name; the beginning of the name; a later word;
+    // Exact; whole words (the one that begins the name first); the beginning of the name;
     // initials; inside a word.
-    assert_eq!(found, [4, 0, 3, 5, 1, 2]);
+    assert_eq!(found, [4, 0, 5, 3, 1, 2]);
 }
 
 #[test]
@@ -155,8 +166,9 @@ fn an_album_of_the_artist_typed_beats_initials_that_spell_it() {
     ];
     let engine = engine_of(&library);
     let found: Vec<u64> = names(&engine, "fen").albums.hits.iter().map(|hit| hit.id).collect();
-    // The title itself; a title that begins with it; the artist's album; initials.
-    assert_eq!(found, [2, 3, 0, 1]);
+    // The title itself; the album of the artist that is the query; a title that begins
+    // with it; letters that run over two words.
+    assert_eq!(found, [2, 0, 3, 1]);
 }
 
 #[test]

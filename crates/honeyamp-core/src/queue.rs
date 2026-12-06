@@ -452,6 +452,123 @@ impl Queue {
         }
     }
 
+    /// Whether the entries at two indices belong to one album block: the same album, queued
+    /// together (or both alone).
+    fn same_block(&self, a: usize, b: usize) -> bool {
+        let (a, b) = (&self.entries[a], &self.entries[b]);
+        a.track.album_key == b.track.album_key && a.group.map(|g| g.id) == b.group.map(|g| g.id)
+    }
+
+    /// The first list index of the album block that holds the entry at `index`, going by
+    /// the list order.
+    fn block_start_in_list(&self, index: usize) -> usize {
+        let mut start = index;
+        while start > 0 && self.same_block(start - 1, index) {
+            start -= 1;
+        }
+        start
+    }
+
+    /// The first play position of the album block that holds play position `position`.
+    fn block_start_in_order(&self, position: usize) -> usize {
+        let mut start = position;
+        while start > 0 && self.same_block(self.order[start - 1], self.order[position]) {
+            start -= 1;
+        }
+        start
+    }
+
+    /// Moves on to the first track of the next album block, or reports the end of the
+    /// queue with the action `policy` asks for, as [`Queue::next`] does.
+    ///
+    /// An album block is a run of tracks of one album queued together, in play order: with
+    /// shuffle off or by albums it is the album as it plays. With [`Shuffle::Tracks`] the
+    /// albums are scattered over the play order, so the block is taken in list order, as
+    /// the queue panel shows it: the next album is the block after the current track's
+    /// block in the list, and it plays from its first track.
+    pub fn next_album(&mut self, policy: QueueEndPolicy) -> Advance {
+        let Cursor::At(position) = self.cursor else { return self.next(policy) };
+        let current = self.order[position];
+        let next = match self.shuffle {
+            Shuffle::Tracks => {
+                let mut end = current + 1;
+                while end < self.entries.len() && self.same_block(end, current) {
+                    end += 1;
+                }
+                (end < self.entries.len()).then_some(end)
+            }
+            Shuffle::Off | Shuffle::Albums => {
+                let mut later = position + 1;
+                while later < self.order.len() && self.same_block(self.order[later], current) {
+                    later += 1;
+                }
+                if later < self.order.len() {
+                    self.cursor = Cursor::At(later);
+                    return Advance::Play(self.order[later]);
+                }
+                None
+            }
+        };
+        match next {
+            Some(index) if self.jump_to(index).is_ok() => Advance::Play(index),
+            // No album after this one: the queue ends here, whatever tracks of this album
+            // are still to come.
+            _ => {
+                self.cursor = Cursor::Gap(self.order.len());
+                self.next(policy)
+            }
+        }
+    }
+
+    /// Goes back by albums, as [`Queue::previous`] does by tracks: restarts the current
+    /// album block from its first track when a later track of it is current or more than
+    /// `restart_after` of its first track was played (and at the start of the queue);
+    /// otherwise makes the first track of the album block before it current. Album blocks
+    /// are those of [`Queue::next_album`]. [`Back::Restart`] means the current track is
+    /// the first of its block and starts again.
+    pub fn previous_album(&mut self, played: Duration, restart_after: Duration) -> Back {
+        let position = match self.cursor {
+            Cursor::At(position) => position,
+            Cursor::Gap(position) if position > 0 => {
+                let start = self.block_start_in_order(position - 1);
+                self.cursor = Cursor::At(start);
+                return Back::Play(self.order[start]);
+            }
+            Cursor::Gap(_) => return Back::Nothing,
+        };
+        let current = self.order[position];
+        match self.shuffle {
+            Shuffle::Tracks => {
+                let start = self.block_start_in_list(current);
+                let target = if current > start || played > restart_after || start == 0 {
+                    start
+                } else {
+                    self.block_start_in_list(start - 1)
+                };
+                if target == current {
+                    return Back::Restart;
+                }
+                match self.jump_to(target) {
+                    Ok(()) => Back::Play(target),
+                    Err(_) => Back::Nothing,
+                }
+            }
+            Shuffle::Off | Shuffle::Albums => {
+                let start = self.block_start_in_order(position);
+                let target = if position > start || played > restart_after || start == 0 {
+                    start
+                } else {
+                    self.block_start_in_order(start - 1)
+                };
+                if target == position {
+                    return Back::Restart;
+                }
+                self.cursor = Cursor::At(target);
+                Back::Play(self.order[target])
+            }
+        }
+    }
+
     /// Makes the track at `index` current. With shuffle on it is moved in the play order to
     /// right after the previous current track, so the shuffled tracks still to come stay
     /// to come. With [`Shuffle::Albums`] the tracks of its album that follow it in the list
@@ -893,6 +1010,65 @@ mod tests {
         q.jump_to(2).expect("in range");
         assert!(matches!(q.next(QueueEndPolicy::Stop), Advance::End(_)));
         assert_eq!(q.previous(Duration::ZERO, RESTART), Back::Play(2));
+    }
+
+    #[test]
+    fn next_and_previous_album_go_by_album_blocks() {
+        let mut q = queue();
+        q.play_album(album("a", 3), Some(1)).expect("plays");
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        q.insert_track(single("t", "x"), Placement::End);
+        q.insert_album(album("a", 2), Placement::End).expect("the same album, queued again");
+        // From the middle of `a` to the first track of `b`, then the single track, then
+        // the second copy of `a`, which is a block of its own.
+        assert_eq!(q.next_album(QueueEndPolicy::Stop), Advance::Play(3));
+        assert_eq!(current_key(&q), Some("b-1"));
+        assert_eq!(q.next_album(QueueEndPolicy::Stop), Advance::Play(5));
+        assert_eq!(q.next_album(QueueEndPolicy::Stop), Advance::Play(6));
+        assert_eq!(current_key(&q), Some("a-1"));
+        // No album after the last: the queue-end policy answers, tracks left or not.
+        assert_eq!(q.next_album(QueueEndPolicy::RandomAlbum), Advance::End(QueueEnd::RandomAlbum));
+        assert_eq!(q.current(), None);
+
+        // Back: from a later track of `b` to its start, and near the start to `a`.
+        q.jump_to(4).expect("in range");
+        assert_eq!(current_key(&q), Some("b-2"));
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Play(3));
+        assert_eq!(q.previous_album(RESTART + SECOND, RESTART), Back::Restart, "well into its first track");
+        assert_eq!(q.previous_album(RESTART, RESTART), Back::Play(0));
+        assert_eq!(current_key(&q), Some("a-1"));
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Restart, "nothing before the first album");
+        // After the end, back to the start of the last album.
+        q.jump_to(7).expect("in range");
+        assert!(matches!(q.next(QueueEndPolicy::Stop), Advance::End(_)));
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Play(6));
+        assert_eq!(queue().previous_album(Duration::ZERO, RESTART), Back::Nothing);
+        // Before anything played, the next album is the next track.
+        let mut fresh = queue();
+        fresh.insert_album(album("c", 2), Placement::End).expect("queued");
+        assert_eq!(fresh.next_album(QueueEndPolicy::Stop), Advance::Play(0));
+    }
+
+    #[test]
+    fn under_track_shuffle_an_album_is_its_block_in_the_list() {
+        let mut q = queue();
+        q.play_album(album("a", 4), None).expect("plays");
+        q.insert_album(album("b", 4), Placement::End).expect("queued");
+        q.insert_album(album("c", 4), Placement::End).expect("queued");
+        q.set_shuffle(Shuffle::Tracks);
+        q.jump_to(5).expect("in range");
+        assert_eq!(current_key(&q), Some("b-2"));
+        // The block after `b` in the list is `c`, from its first track.
+        assert_eq!(q.next_album(QueueEndPolicy::Stop), Advance::Play(8));
+        assert_eq!(current_key(&q), Some("c-1"));
+        // Back near the start of `c`: the first track of `b`; then, later into `b`, its start.
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Play(4));
+        q.jump_to(6).expect("in range");
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Play(4));
+        assert_eq!(current_key(&q), Some("b-1"));
+        assert_eq!(q.previous_album(RESTART + SECOND, RESTART), Back::Restart);
+        q.jump_to(10).expect("in range");
+        assert!(matches!(q.next_album(QueueEndPolicy::Stop), Advance::End(QueueEnd::Stop)), "`c` is the last");
     }
 
     #[test]

@@ -2,8 +2,8 @@
 
 use std::fmt::Write as _;
 
-use super::Command;
 use super::args::{self, Choices};
+use super::{Command, FilterOrder};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -225,7 +225,9 @@ const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N",
 const SHUFFLE_ARG: &[ArgSpec] = &[ArgSpec { name: "shuffle mode", forms: "off|tracks|albums", optional: true }];
 const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|down|up|right", optional: false }];
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
-const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics", optional: false }];
+const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
+const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
+const VISUAL_ARG: &[ArgSpec] = &[ArgSpec { name: "visualization", forms: "next|off|glow", optional: true }];
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
@@ -264,6 +266,17 @@ static COMMANDS: &[CommandSpec] = &[
         "Restart the track, or go to the previous one in its first seconds",
         |_| Ok(Command::Previous),
     ),
+    spec("next-album", &[], Playback, NO_ARGS, "Go to the first track of the next album in the queue", |_| {
+        Ok(Command::NextAlbum)
+    }),
+    spec(
+        "previous-album",
+        &["prev-album"],
+        Playback,
+        NO_ARGS,
+        "Restart the album, or go to the previous album in the queue near its start",
+        |_| Ok(Command::PreviousAlbum),
+    ),
     spec("seek", &[], Playback, SEEK_ARG, "Jump within the track: +10 ahead, -10 back, 1:30 to a position", |a| {
         a.required(args::seek).map(Command::Seek)
     }),
@@ -282,6 +295,9 @@ static COMMANDS: &[CommandSpec] = &[
     }),
     spec("queue-add", &["add"], Queue, NO_ARGS, "Add the selected album or track to the end of the queue", |_| {
         Ok(Command::QueueAdd)
+    }),
+    spec("play-from-line", &[], Queue, NO_ARGS, "Play the track of the selected lyric line from that line", |_| {
+        Ok(Command::PlayFromLine)
     }),
     spec("queue-random-album", &["random"], Queue, NO_ARGS, "Add a random album to the end of the queue", |_| {
         Ok(Command::QueueRandomAlbum)
@@ -306,9 +322,19 @@ static COMMANDS: &[CommandSpec] = &[
     spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous match of the filter", |_| {
         Ok(Command::SearchPrevious)
     }),
-    spec("focus", &[], Navigation, AREA_ARG, "Move the keyboard focus to an area", |a| {
-        a.choice(args::AREAS).map(Command::Focus)
+    spec("focus", &[], Navigation, AREA_ARG, "Move the keyboard focus to an area or a side panel", |a| {
+        a.required(args::focus)
     }),
+    spec("reveal-cursor", &[], Navigation, NO_ARGS, "Scroll the view back to the keyboard cursor", |_| {
+        Ok(Command::RevealCursor)
+    }),
+    spec("goto-queue-current", &[], Navigation, NO_ARGS, "Go to the queue, at the playing track", |_| {
+        Ok(Command::GotoQueueCurrent)
+    }),
+    spec("goto-lyrics-current", &[], Navigation, NO_ARGS, "Go to the lyrics, at the line sung now", |_| {
+        Ok(Command::GotoLyricsCurrent)
+    }),
+    spec("back", &[], Navigation, NO_ARGS, "Go back one step after following a link", |_| Ok(Command::Back)),
     spec("focus-next", &[], Navigation, NO_ARGS, "Move the keyboard focus to the next area", |_| {
         Ok(Command::FocusNext)
     }),
@@ -337,6 +363,14 @@ static COMMANDS: &[CommandSpec] = &[
     spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Show the lyrics over the whole window, or go back", |_| {
         Ok(Command::ToggleLyricsFullscreen)
     }),
+    spec(
+        "lyrics-visual",
+        &[],
+        Layout,
+        VISUAL_ARG,
+        "Switch the visualization behind the full-screen lyrics, or go to the next one",
+        |a| a.optional(args::lyrics_visual).map(|visual| Command::LyricsVisual(visual.flatten())),
+    ),
     spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
         Ok(Command::ToggleWaveform)
     }),
@@ -374,6 +408,14 @@ static COMMANDS: &[CommandSpec] = &[
     ),
     spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Remove the filter of the view", |_| Ok(Command::FilterClear)),
     spec(
+        "filter-order",
+        &[],
+        SearchAndLyrics,
+        ORDER_ARG,
+        "Order what the filter keeps by relevance or as the view, or switch between them",
+        |a| a.optional(FilterOrder::from_name).map(Command::FilterOrder),
+    ),
+    spec(
         "lyrics-offset",
         &[],
         SearchAndLyrics,
@@ -384,6 +426,14 @@ static COMMANDS: &[CommandSpec] = &[
     spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
     spec("help", &[], App, HELP_ARG, "Show the commands, or the usage of one", |a| Ok(Command::Help(a.text()))),
     spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
+    spec(
+        "show-in-window",
+        &[],
+        App,
+        NO_ARGS,
+        "Close the search popup and show the selected result in the main window",
+        |_| Ok(Command::ShowInWindow),
+    ),
     spec("close-window", &[], App, NO_ARGS, "Close the main window; the music goes on", |_| Ok(Command::CloseWindow)),
     spec("minimize", &[], App, NO_ARGS, "Minimize the main window", |_| Ok(Command::Minimize)),
     spec("hide", &[], App, NO_ARGS, "Hide the application", |_| Ok(Command::Hide)),
@@ -394,6 +444,7 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::OpenConfig)
     }),
     spec("reload-config", &["reload"], App, NO_ARGS, "Read the config file again", |_| Ok(Command::ReloadConfig)),
+    spec("rescan", &[], App, NO_ARGS, "Scan the library folders again for changes", |_| Ok(Command::Rescan)),
     spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
         a.required_text().map(Command::LibraryAdd)
     }),
@@ -529,7 +580,31 @@ pub fn help_text() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::{Area, Change, Direction, Panel, Vertical};
+    use crate::command::{Area, Change, Direction, FilterOrder, LyricsVisual, Panel, Vertical};
+
+    #[test]
+    fn lyrics_visuals_go_round() {
+        let mut visual = LyricsVisual::default();
+        let mut seen = Vec::new();
+        for _ in 0..LyricsVisual::ALL.len() {
+            seen.push(visual);
+            visual = visual.next();
+        }
+        assert_eq!(visual, LyricsVisual::default(), "back to the start");
+        assert_eq!(seen.len(), LyricsVisual::ALL.len());
+        for visual in LyricsVisual::ALL {
+            assert_eq!(LyricsVisual::from_name(&visual.name().to_uppercase()), Some(visual));
+            assert!(seen.contains(&visual));
+        }
+        assert_eq!(LyricsVisual::from_name("next"), None);
+        // Names of earlier visualizations read from the user data as a glow.
+        assert_eq!(LyricsVisual::from_stored("Spectrum"), Some(LyricsVisual::Glow));
+        assert_eq!(LyricsVisual::from_stored("waveform"), Some(LyricsVisual::Glow));
+        assert_eq!(LyricsVisual::from_stored("off"), Some(LyricsVisual::Off));
+        assert_eq!(LyricsVisual::from_stored("bars"), None);
+        assert_eq!(FilterOrder::Relevance.toggled().toggled(), FilterOrder::Relevance);
+        assert_eq!(FilterOrder::from_name("VIEW"), Some(FilterOrder::View));
+    }
 
     fn ok(text: &str) -> Command {
         parse(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
@@ -552,6 +627,24 @@ mod tests {
         assert_eq!(ok("move down"), Command::Move(Direction::Down));
         assert_eq!(ok("page UP"), Command::Page(Vertical::Up));
         assert_eq!(ok("focus queue"), Command::Focus(Area::Queue));
+        assert_eq!(ok("focus left"), Command::FocusPanel(Panel::Left));
+        assert_eq!(ok("focus RIGHT"), Command::FocusPanel(Panel::Right));
+        assert_eq!(ok("reveal-cursor"), Command::RevealCursor);
+        assert_eq!(ok("play-from-line"), Command::PlayFromLine);
+        assert_eq!(ok("lyrics-visual next"), Command::LyricsVisual(None));
+        assert_eq!(ok("lyrics-visual"), Command::LyricsVisual(None));
+        assert_eq!(ok("lyrics-visual glow"), Command::LyricsVisual(Some(LyricsVisual::Glow)));
+        assert_eq!(ok("next-album"), Command::NextAlbum);
+        assert_eq!(ok("prev-album"), Command::PreviousAlbum);
+        assert_eq!(ok("goto-queue-current"), Command::GotoQueueCurrent);
+        assert_eq!(ok("goto-lyrics-current"), Command::GotoLyricsCurrent);
+        assert_eq!(ok("back"), Command::Back);
+        assert_eq!(ok("show-in-window"), Command::ShowInWindow);
+        assert_eq!(ok("rescan"), Command::Rescan);
+        assert_eq!(ok("filter-order"), Command::FilterOrder(None));
+        assert_eq!(ok("filter-order View"), Command::FilterOrder(Some(FilterOrder::View)));
+        assert!(matches!(parse("filter-order random"), Err(ParseError::InvalidArgument { .. })));
+        assert!(matches!(parse("lyrics-visual spectrum"), Err(ParseError::InvalidArgument { .. })));
         assert_eq!(ok("shuffle"), Command::Shuffle(None));
         assert_eq!(ok("shuffle albums"), Command::Shuffle(Some(Shuffle::Albums)));
         assert_eq!(ok("  q  "), Command::Quit);
@@ -580,6 +673,9 @@ mod tests {
         let invalid = parse("volume loud").expect_err("invalid");
         assert_eq!(invalid.to_string(), "`volume`: `loud` is not a valid volume; expected 0-100|+N|-N");
         assert!(matches!(parse("toggle-panel middle"), Err(ParseError::InvalidArgument { argument: "panel", .. })));
+        let focus = parse("focus middle").expect_err("invalid");
+        assert_eq!(focus.to_string(), "`focus`: `middle` is not a valid area; expected grid|queue|lyrics|left|right");
+        assert!(matches!(parse("lyrics-visual fireworks"), Err(ParseError::InvalidArgument { .. })));
         assert!(matches!(parse("shuffle sometimes"), Err(ParseError::InvalidArgument { .. })));
         let extra = parse("next please").expect_err("extra");
         assert_eq!(extra.to_string(), "`next` does not take `please`: next");
@@ -601,6 +697,19 @@ mod tests {
             Command::Move(Direction::Left),
             Command::HalfPage(Vertical::Down),
             Command::Focus(Area::Lyrics),
+            Command::FocusPanel(Panel::Left),
+            Command::RevealCursor,
+            Command::PlayFromLine,
+            Command::LyricsVisual(None),
+            Command::LyricsVisual(Some(LyricsVisual::Off)),
+            Command::NextAlbum,
+            Command::PreviousAlbum,
+            Command::GotoQueueCurrent,
+            Command::GotoLyricsCurrent,
+            Command::Back,
+            Command::ShowInWindow,
+            Command::FilterOrder(None),
+            Command::FilterOrder(Some(FilterOrder::Relevance)),
             Command::TogglePanel(Panel::Right),
             Command::View("By year".into()),
             Command::Search(Some("лето".into())),

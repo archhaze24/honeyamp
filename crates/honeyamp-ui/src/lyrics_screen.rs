@@ -1,16 +1,18 @@
 //! Full-screen lyrics: the cover with the track on the left, the song as a column of
-//! large lines on the right, and a slim transport row with the waveform below.
+//! large lines in the middle, what plays next on the right where there is room, a
+//! visual behind it all, and a slim transport row with the waveform below.
 //!
 //! The view is laid over the whole window ([`crate::shell::Shell::set_overlay`]). It is
 //! told the track, the position and the waveform like the player bar, shows a
 //! [`LyricsView`] the owner feeds, and reports what the user asks for as
-//! [`PlayerBarEvent`]s.
+//! [`PlayerBarEvent`]s. A new track does not end it: the cover and the text cross-fade,
+//! and a track without lyrics says so quietly.
 
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ObjectFit, RenderImage, SharedString,
-    StyleRefinement, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ObjectFit, RenderImage,
+    SharedString, StyleRefinement, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -18,6 +20,9 @@ use crate::{
     format,
     images::ImageStore,
     lyrics::LyricsView,
+    lyrics_visual::{LyricsVisual, LyricsVisualView},
+    marquee::marquee,
+    motion::{Clock, Motion, Tween},
     player_bar::{PlayerBarEvent, seek_position, transport_row},
     theme::{self, Frame, Theme, tabular, text},
     tint::{CoverColors, placeholder},
@@ -26,6 +31,10 @@ use crate::{
 
 /// Side of the cover.
 const COVER: f32 = 380.0;
+/// Width of the column of what plays next.
+const UP_NEXT_WIDTH: f32 = 290.0;
+/// How many of the next tracks it lists at most.
+const UP_NEXT_ROWS: usize = 8;
 
 /// The track shown on the screen.
 #[derive(Clone)]
@@ -46,14 +55,33 @@ pub struct ScreenTrack {
     pub duration: f32,
 }
 
+/// A track that plays after the current one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UpNextTrack {
+    /// The title.
+    pub title: SharedString,
+    /// The artist, or the album.
+    pub detail: SharedString,
+    /// The duration as shown.
+    pub duration: SharedString,
+}
+
 /// The full-screen lyrics view.
 pub struct LyricsScreen {
     focus: FocusHandle,
     track: Option<ScreenTrack>,
+    /// The track before, fading out after a change.
+    previous: Option<ScreenTrack>,
+    change: Tween,
     lyrics: Entity<LyricsView>,
+    visual: Entity<LyricsVisualView>,
     waveform: Entity<Waveform>,
     playing: bool,
     position: f32,
+    format_shown: bool,
+    up_next: Vec<UpNextTrack>,
+    /// The quiet line shown where the lyrics would be, such as `No lyrics`.
+    lyrics_note: Option<SharedString>,
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
 }
@@ -89,18 +117,27 @@ impl LyricsScreen {
         Self {
             focus: cx.focus_handle(),
             track: None,
+            previous: None,
+            change: Tween::fixed(1.0),
             lyrics,
+            visual: cx.new(LyricsVisualView::new),
             waveform,
             playing: false,
             position: 0.0,
+            format_shown: false,
+            up_next: Vec::new(),
+            lyrics_note: None,
             note: SharedString::default(),
         }
     }
 
-    /// Shows another track, or nothing. The waveform is cleared until
-    /// [`LyricsScreen::set_peaks`].
+    /// Shows another track, or nothing; the one shown before fades out. The waveform
+    /// is cleared until [`LyricsScreen::set_peaks`].
     pub fn set_track(&mut self, track: Option<ScreenTrack>, cx: &mut Context<Self>) {
         ImageStore::track_option(cx, track.as_ref().and_then(|track| track.cover.as_ref()));
+        let clock = Clock::global(cx);
+        self.previous = self.track.take();
+        self.change = clock.tween(0.0, 1.0, Motion::TRACK_CHANGE);
         self.track = track;
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
@@ -125,10 +162,27 @@ impl LyricsScreen {
         }
     }
 
-    /// Changes the format line of the shown track; empty hides it.
-    pub fn set_format(&mut self, format: impl Into<SharedString>, cx: &mut Context<Self>) {
-        if let Some(track) = &mut self.track {
-            track.format = format.into();
+    /// Shows or hides the format of the track in the transport row.
+    pub fn set_format_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.format_shown != shown {
+            self.format_shown = shown;
+            cx.notify();
+        }
+    }
+
+    /// Lists the tracks that play next, in order; the screen shows the first few in a
+    /// column at the right where the window has room for it.
+    pub fn set_up_next(&mut self, tracks: Vec<UpNextTrack>, cx: &mut Context<Self>) {
+        if self.up_next != tracks {
+            self.up_next = tracks;
+            cx.notify();
+        }
+    }
+
+    /// Shows a quiet line where the lyrics would be, such as `No lyrics`, or none.
+    pub fn set_lyrics_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.lyrics_note != note {
+            self.lyrics_note = note;
             cx.notify();
         }
     }
@@ -141,6 +195,22 @@ impl LyricsScreen {
     /// Shows the loudness of the track in the waveform, or a plain row of dots.
     pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
+    }
+
+    /// The visual behind the lyrics.
+    pub fn visual(&self, cx: &App) -> LyricsVisual {
+        self.visual.read(cx).visual()
+    }
+
+    /// Shows another visual behind the lyrics.
+    pub fn set_visual(&mut self, visual: LyricsVisual, cx: &mut Context<Self>) {
+        self.visual.update(cx, |view, cx| view.set_visual(visual, cx));
+    }
+
+    /// Feeds the spectrum to the visual, one level per band from 0 to 1, low
+    /// frequencies first. Only the visuals that move with it take it.
+    pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
+        self.visual.update(cx, |visual, cx| visual.set_levels(levels, cx));
     }
 
     /// Shows the pause symbol (`true`) or the play symbol.
@@ -173,6 +243,128 @@ impl LyricsScreen {
             cx.notify();
         }
     }
+
+    /// The cover and the text of a track in the column at the left, `pad` from the
+    /// window's edge, at `opacity`.
+    fn side(track: &ScreenTrack, id: &'static str, opacity: f32, pad: f32, frame: &Frame) -> AnyElement {
+        let palette = &frame.palette;
+        let mut cover = div()
+            .size(px(COVER))
+            .flex_none()
+            .rounded(px(18.0))
+            .bg(placeholder(track.colors.primary))
+            .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9));
+        if let Some(image) = &track.cover {
+            cover = cover.child(img(image.clone()).size(px(COVER)).rounded(px(18.0)).object_fit(ObjectFit::Cover));
+        }
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(pad))
+            .right_0()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .opacity(opacity)
+            .child(cover)
+            .child(
+                div()
+                    .mt(px(30.0))
+                    .w(px(COVER))
+                    .h(px(40.0))
+                    .font_family(frame.display_font.clone())
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(32.0))
+                    .line_height(px(40.0))
+                    .child(marquee(id, track.title.clone())),
+            )
+            .child(
+                div()
+                    .mt(px(8.0))
+                    .w(px(COVER))
+                    .text_size(px(16.0))
+                    .line_height(px(22.0))
+                    .text_color(palette.text_2)
+                    .truncate()
+                    .child(track.artist.clone()),
+            )
+            .child(
+                div()
+                    .mt(px(2.0))
+                    .w(px(COVER))
+                    .text_size(px(16.0))
+                    .line_height(px(22.0))
+                    .text_color(palette.text_3)
+                    .truncate()
+                    .child(track.album.clone()),
+            )
+            .into_any_element()
+    }
+
+    /// The column of what plays next.
+    fn up_next_column(&self, frame: &Frame) -> AnyElement {
+        let palette = &frame.palette;
+        div()
+            .w(px(UP_NEXT_WIDTH))
+            .flex_none()
+            .h_full()
+            .pr(px(40.0))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .pb(px(10.0))
+                    .text_size(px(text::TINY.size))
+                    .line_height(px(text::TINY.line))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.text_3)
+                    .child("UP NEXT"),
+            )
+            .children(self.up_next.iter().take(UP_NEXT_ROWS).enumerate().map(|(index, track)| {
+                // The tracks further down fade a little: the next one matters most.
+                let fade = 1.0 - index as f32 * 0.07;
+                div()
+                    .py(px(6.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .opacity(fade)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(text::BODY.size + 1.0))
+                                    .line_height(px(19.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(if index == 0 { palette.text } else { palette.text_2 })
+                                    .truncate()
+                                    .child(track.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(text::SMALL.size))
+                                    .line_height(px(text::SMALL.line))
+                                    .text_color(palette.text_3)
+                                    .truncate()
+                                    .child(track.detail.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(text::SMALL.size))
+                            .font_features(tabular())
+                            .text_color(palette.text_4)
+                            .child(track.duration.clone()),
+                    )
+            }))
+            .into_any_element()
+    }
 }
 
 impl Render for LyricsScreen {
@@ -180,63 +372,30 @@ impl Render for LyricsScreen {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let width = f32::from(window.viewport_size().width);
-        // The cover column gives way when the window is narrow.
+        // The cover column gives way when the window is narrow, the column of what
+        // plays next before it.
         let with_side = width >= 980.0;
+        let with_up_next = !self.up_next.is_empty() && width >= if with_side { 1560.0 } else { 1100.0 };
         let pad = if width >= 1200.0 { 96.0 } else { 40.0 };
         let entity = cx.entity();
         let track = self.track.clone();
         let duration = track.as_ref().map_or(0.0, |track| track.duration);
+        let change = self.change.value(frame.now);
+        if self.change.done(frame.now) {
+            self.previous = None;
+        } else {
+            window.request_animation_frame();
+        }
 
-        let side = track.as_ref().filter(|_| with_side).map(|track| {
-            let mut cover = div()
-                .size(px(COVER))
-                .flex_none()
-                .rounded(px(18.0))
-                .bg(placeholder(track.colors.primary))
-                .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9));
-            if let Some(image) = &track.cover {
-                cover = cover.child(img(image.clone()).size(px(COVER)).rounded(px(18.0)).object_fit(ObjectFit::Cover));
+        let side = with_side.then(|| {
+            let mut column = div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative();
+            if let Some(previous) = &self.previous {
+                column = column.child(Self::side(previous, "screen-previous-title", 1.0 - change, pad, &frame));
             }
-            div()
-                .w(px(COVER + 84.0 + pad))
-                .flex_none()
-                .h_full()
-                .pl(px(pad))
-                .flex()
-                .flex_col()
-                .justify_center()
-                .child(cover)
-                .child(
-                    div()
-                        .mt(px(30.0))
-                        .w(px(COVER))
-                        .font_family(frame.display_font.clone())
-                        .font_weight(FontWeight::BOLD)
-                        .text_size(px(32.0))
-                        .line_height(px(38.0))
-                        .line_clamp(2)
-                        .child(track.title.clone()),
-                )
-                .child(
-                    div()
-                        .mt(px(8.0))
-                        .w(px(COVER))
-                        .text_size(px(16.0))
-                        .line_height(px(22.0))
-                        .text_color(palette.text_2)
-                        .truncate()
-                        .child(track.artist.clone()),
-                )
-                .child(
-                    div()
-                        .mt(px(2.0))
-                        .w(px(COVER))
-                        .text_size(px(16.0))
-                        .line_height(px(22.0))
-                        .text_color(palette.text_3)
-                        .truncate()
-                        .child(track.album.clone()),
-                )
+            if let Some(track) = &track {
+                column = column.child(Self::side(track, "screen-title", change, pad, &frame));
+            }
+            column
         });
 
         let pointer = self.waveform.read(cx).pointer_position();
@@ -253,8 +412,10 @@ impl Render for LyricsScreen {
                 .text_color(color)
                 .child(label)
         };
-        let format_line =
-            track.as_ref().map(|track| track.format.clone()).filter(|format| width >= 900.0 && !format.is_empty());
+        let format_line = track
+            .as_ref()
+            .map(|track| track.format.clone())
+            .filter(|format| self.format_shown && width >= 900.0 && !format.is_empty());
         let row = div()
             .h(px(84.0))
             .flex_none()
@@ -291,6 +452,27 @@ impl Render for LyricsScreen {
                 )
             });
 
+        let lyrics_column = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .relative()
+            .pr(px(if with_side && !with_up_next { 110.0 } else { 20.0 }))
+            .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()))
+            .when_some(self.lyrics_note.clone(), |column, note| {
+                column.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .pl(px(30.0))
+                        .text_size(px(24.0))
+                        .text_color(palette.text_4)
+                        .child(note),
+                )
+            });
+
         div()
             .key_context(Self::KEY_CONTEXT)
             .track_focus(&self.focus)
@@ -306,15 +488,15 @@ impl Render for LyricsScreen {
                 linear_color_stop(palette.black(0.0), 0.0),
                 linear_color_stop(palette.black(0.3), 1.0),
             ))
+            .child(self.visual.clone().cached(StyleRefinement::default().absolute().inset_0()))
             .child(
-                div().flex_1().min_h_0().flex().children(side).child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .pr(px(if with_side { 110.0 } else { 20.0 }))
-                        .child(self.lyrics.clone().cached(StyleRefinement::default().size_full())),
-                ),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .children(side)
+                    .child(lyrics_column)
+                    .when(with_up_next, |content| content.child(self.up_next_column(&frame))),
             )
             .child(row)
             .child(

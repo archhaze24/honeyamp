@@ -86,9 +86,9 @@ impl Motion {
     pub const PANEL: Motion = Motion { seconds: 0.36, easing: Easing::OutQuint, moves: true };
     /// The room of a side panel opening or closing: a gentle start and a soft stop,
     /// so that the content beside it eases over instead of jumping.
-    pub const SIDEBAR: Motion = Motion { seconds: 0.42, easing: Easing::InOutCubic, moves: true };
+    pub const SIDEBAR: Motion = Motion { seconds: 0.24, easing: Easing::InOutCubic, moves: true };
     /// A side panel itself fading in or out over its room.
-    pub const SIDEBAR_FADE: Motion = Motion { seconds: 0.34, easing: Easing::InOutCubic, moves: false };
+    pub const SIDEBAR_FADE: Motion = Motion { seconds: 0.2, easing: Easing::InOutCubic, moves: false };
     /// The cells of the grid gliding to their places after the column count changed.
     pub const REFLOW: Motion = Motion { seconds: 0.32, easing: Easing::OutCubic, moves: true };
     /// A short fade of content.
@@ -97,6 +97,11 @@ impl Motion {
     pub const COVER: Motion = Motion { seconds: 0.24, easing: Easing::OutCubic, moves: false };
     /// The window colours following a new cover.
     pub const TINT: Motion = Motion { seconds: 0.8, easing: Easing::InOutCubic, moves: false };
+    /// The colours of an open group's panel following the album the cursor is on.
+    pub const PANEL_TINT: Motion = Motion { seconds: 0.3, easing: Easing::InOutCubic, moves: false };
+    /// What shows one track giving way to the next: covers, titles and lyrics
+    /// cross-fading.
+    pub const TRACK_CHANGE: Motion = Motion { seconds: 0.3, easing: Easing::InOutCubic, moves: false };
     /// A lyric line taking or losing the emphasis, and the list following it.
     pub const LYRIC: Motion = Motion { seconds: 0.5, easing: Easing::OutCubic, moves: true };
     /// A small floating piece (the command line) popping in.

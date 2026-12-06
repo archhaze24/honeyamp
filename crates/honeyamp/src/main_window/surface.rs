@@ -7,13 +7,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Context, RenderImage, SharedString};
+use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
-use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics};
+use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::LyricLine;
-use honeyamp_ui::lyrics_screen::ScreenTrack;
+use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
+use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::player_bar::{PlayerTrack, SPECTRUM_BARS};
 use honeyamp_ui::queue::QueueAlbum;
+use honeyamp_ui::shell::ShellSide;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
 
@@ -30,6 +33,11 @@ const COVER_RANGE: (f32, f32) = (96.0, 300.0);
 fn zoomed_cover(zoom: u16) -> f32 {
     (COVER_AT_100 * f32::from(zoom) / 100.0).clamp(COVER_RANGE.0, COVER_RANGE.1)
 }
+
+/// What a track without lyrics shows where they would be, and how long after its
+/// lyrics turned out empty.
+const NO_LYRICS: &str = "No lyrics";
+const NO_LYRICS_DELAY: Duration = Duration::from_millis(700);
 
 /// How often the window takes a feed while the spectrum is on screen: 30 times a
 /// second, smooth for bars that jump with the beat.
@@ -86,6 +94,11 @@ pub struct NowPlaying {
     /// The tile of the playing album's group in the current view, when the view shows
     /// groups.
     pub group: Option<AlbumKey>,
+    /// The artists as text and links (`Artist feat. Guest`, each name a link), for
+    /// the left panel and the player bar.
+    pub artists: Vec<MetaPart>,
+    /// The album and its year as text and links.
+    pub album_parts: Vec<MetaPart>,
 }
 
 /// The tiles of the current view as the grid shows them: all of them, or those that
@@ -162,7 +175,15 @@ impl MainWindow {
             bar.set_spectrum_enabled(ui.spectrum, cx);
         });
         self.now_playing.update(cx, |view, cx| view.set_format_shown(ui.format_info, cx));
-        self.screen.update(cx, |screen, cx| screen.set_waveform_enabled(ui.waveform, cx));
+        let visual = match ui.lyrics_visual {
+            CoreVisual::Off => LyricsVisual::None,
+            CoreVisual::Glow => LyricsVisual::Glow,
+        };
+        self.screen.update(cx, |screen, cx| {
+            screen.set_waveform_enabled(ui.waveform, cx);
+            screen.set_format_shown(ui.format_info, cx);
+            screen.set_visual(visual, cx);
+        });
         let cover = zoomed_cover(ui.zoom);
         let metrics = self.grid.read(cx).metrics();
         if metrics.cover != cover {
@@ -213,6 +234,8 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let remaining = remaining.into();
+        let next = up_next(&albums, playing);
+        self.screen.update(cx, |screen, cx| screen.set_up_next(next, cx));
         self.queue.update(cx, |queue, cx| {
             queue.set_albums(albums, cx);
             queue.set_playing(playing, cx);
@@ -227,6 +250,15 @@ impl MainWindow {
         let previous = self.playing_album;
         self.playing_album = now.as_ref().map(|now| now.album);
         self.playing_group = now.as_ref().and_then(|now| now.group);
+        // The same track again brings what arrived since (its cover, its links): the
+        // views take it without the cross-fade of a new track.
+        let shown = now.as_ref().map(|now| (now.album, now.track, now.title.clone()));
+        let same = shown.is_some() && shown == self.shown_track;
+        self.shown_track = shown;
+        if same && let Some(now) = &now {
+            self.update_now_playing(now, cx);
+            return;
+        }
         let screen_track = now.as_ref().map(|now| ScreenTrack {
             title: now.title.clone(),
             artist: now.artist.clone(),
@@ -247,17 +279,10 @@ impl MainWindow {
             detail: now.detail.clone(),
             duration: now.duration,
             no_gain: now.no_gain,
+            line: bar_line(now),
         });
         self.player_bar.update(cx, |bar, cx| bar.set_track(track, cx));
-        let shown = now.as_ref().map(|now| Shown {
-            title: now.title.clone(),
-            artist: now.artist.clone(),
-            album: now.album_line.clone(),
-            format: format!("{} {}", now.codec, now.detail).trim().to_string().into(),
-            colors: now.colors,
-            hero: now.hero.clone(),
-            cover: now.cover.clone(),
-        });
+        let shown = now.as_ref().map(shown_of);
         self.now_playing.update(cx, |view, cx| view.set_shown(shown, cx));
         self.grid.update(cx, |grid, cx| {
             if let Some(previous) = previous.filter(|previous| Some(*previous) != self.playing_album) {
@@ -272,6 +297,22 @@ impl MainWindow {
         ImageStore::track_option(cx, backdrop.as_ref());
         self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
         Theme::set_tint(cx, now.as_ref().map(|now| now.colors));
+    }
+
+    /// Brings the shown track up to date without showing it anew: its cover, its
+    /// colours and its links.
+    fn update_now_playing(&mut self, now: &NowPlaying, cx: &mut Context<Self>) {
+        if let Some(cover) = now.cover.clone() {
+            self.player_bar.update(cx, |bar, cx| bar.set_cover(cover, cx));
+        }
+        let (cover, colors) = (now.cover.clone(), now.colors);
+        self.screen.update(cx, |screen, cx| screen.set_cover(cover, colors, cx));
+        let shown = shown_of(now);
+        self.now_playing.update(cx, |view, cx| view.update_shown(shown, cx));
+        let backdrop = now.backdrop.clone();
+        ImageStore::track_option(cx, backdrop.as_ref());
+        self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
+        Theme::set_tint(cx, Some(now.colors));
     }
 
     /// Marks the browse view with this name as the current one in the tabs. A name no
@@ -367,13 +408,33 @@ impl MainWindow {
     /// Whether the spectrum is on screen; while it is not, there is no need to
     /// analyse audio for [`MainWindow::set_spectrum`].
     pub fn spectrum_visible(&self, cx: &gpui::App) -> bool {
-        self.player_bar.read(cx).spectrum_visible()
+        let screen = self.lyrics_fullscreen && self.screen.read(cx).visual(cx).wants_spectrum();
+        screen || self.gap_shown(cx) || self.player_bar.read(cx).spectrum_visible()
+    }
+
+    /// Whether an instrumental gap is the current line of lyrics on screen: its dots
+    /// breathe with the music.
+    fn gap_shown(&self, cx: &gpui::App) -> bool {
+        let shell = self.shell.read(cx);
+        let panel = shell.left_visible() || shell.takeover() == Some(ShellSide::Left);
+        (self.lyrics_fullscreen && self.screen_lyrics.read(cx).in_gap())
+            || (panel && !self.lyrics_fullscreen && self.lyrics.read(cx).in_gap())
     }
 
     /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first
-    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them).
+    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar, to the
+    /// visual of the full-screen lyrics while they are shown, and as energy to the
+    /// lyrics while a gap counts down there.
     pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_spectrum(levels, cx));
+        if self.lyrics_fullscreen {
+            self.screen.update(cx, |screen, cx| screen.set_spectrum(levels, cx));
+        }
+        if self.gap_shown(cx) {
+            let energy = if levels.is_empty() { 0.0 } else { levels.iter().sum::<f32>() / levels.len() as f32 };
+            let lyrics = if self.lyrics_fullscreen { &self.screen_lyrics } else { &self.lyrics };
+            lyrics.update(cx, |lyrics, cx| lyrics.set_energy(energy, cx));
+        }
     }
 
     /// Shows the synced lyrics of the playing track, ordered by time, at `position`
@@ -385,17 +446,111 @@ impl MainWindow {
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines, position, cx));
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());
-        // A track without lyrics has no full-screen lyrics to show.
-        if none && self.lyrics_fullscreen {
-            self.lyrics_fullscreen = false;
-            self.shell.update(cx, |shell, cx| shell.set_overlay(None, cx));
+        // A track without lyrics says so quietly, in the panel and on the full-screen
+        // lyrics, which stay. The line waits a moment: lyrics that are on their way
+        // replace the empty ones within it, and the line never flashes up.
+        self.lyrics_note_timer = None;
+        if none {
+            self.lyrics_note_timer = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(NO_LYRICS_DELAY).await;
+                this.update(cx, |this, cx| this.show_lyrics_note(true, cx)).ok();
+            }));
+        } else {
+            self.show_lyrics_note(false, cx);
         }
     }
+
+    /// Shows or hides the line that says the track has no lyrics.
+    fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
+        let note = shown.then(|| SharedString::from(NO_LYRICS));
+        self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note, cx));
+        self.now_playing.update(cx, |view, cx| view.set_no_lyrics(shown, cx));
+    }
 }
+
+/// What the left panel shows of the playing track.
+fn shown_of(now: &NowPlaying) -> Shown {
+    Shown {
+        title: now.title.clone(),
+        artists: if now.artists.is_empty() { vec![MetaPart::text(now.artist.clone())] } else { now.artists.clone() },
+        album: if now.album_parts.is_empty() {
+            vec![MetaPart::text(now.album_line.clone())]
+        } else {
+            now.album_parts.clone()
+        },
+        format: format!("{} {}", now.codec, now.detail).trim().to_string().into(),
+        colors: now.colors,
+        hero: now.hero.clone(),
+        cover: now.cover.clone(),
+    }
+}
+
+/// The line under the title in the player bar: the artists, then the album (its first
+/// part, without the year).
+fn bar_line(now: &NowPlaying) -> Vec<MetaPart> {
+    if now.artists.is_empty() {
+        return Vec::new();
+    }
+    let mut line = now.artists.clone();
+    if let Some(album) = now.album_parts.first() {
+        line.push(MetaPart::text(" · "));
+        line.push(album.clone());
+    }
+    line
+}
+
+/// The tracks that play after the playing one, in order: the rest of its album, then
+/// the albums after it.
+fn up_next(albums: &[QueueAlbum], playing: Option<(u64, usize)>) -> Vec<UpNextTrack> {
+    let start =
+        playing.and_then(|(entry, track)| Some((albums.iter().position(|album| album.id == entry)?, track + 1)));
+    let Some((first_album, first_track)) = start else { return Vec::new() };
+    albums[first_album..]
+        .iter()
+        .enumerate()
+        .flat_map(|(index, album)| {
+            let skip = if index == 0 { first_track } else { 0 };
+            album.tracks.iter().skip(skip).map(move |track| UpNextTrack {
+                title: track.title.clone(),
+                detail: album.artist.clone(),
+                duration: track.duration.clone(),
+            })
+        })
+        .take(UP_NEXT)
+        .collect()
+}
+
+/// How many of the next tracks the full-screen lyrics are given.
+const UP_NEXT: usize = 12;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn up_next_goes_on_from_the_playing_track_into_the_next_albums() {
+        let album = |id: u64, count: usize| QueueAlbum {
+            id,
+            title: "Album".into(),
+            artist: format!("Artist {id}").into(),
+            detail: "".into(),
+            colors: honeyamp_ui::album_grid::fallback_colors(0),
+            cover: None,
+            tracks: (0..count)
+                .map(|n| honeyamp_ui::queue::QueueTrack {
+                    number: n.to_string().into(),
+                    title: format!("{id}-{n}").into(),
+                    duration: "3:00".into(),
+                })
+                .collect(),
+            whole: true,
+        };
+        let albums = [album(1, 3), album(2, 2)];
+        let next: Vec<String> = up_next(&albums, Some((1, 1))).iter().map(|t| t.title.to_string()).collect();
+        assert_eq!(next, ["1-2", "2-0", "2-1"]);
+        assert!(up_next(&albums, None).is_empty());
+        assert!(up_next(&albums, Some((2, 1))).is_empty(), "the last track has nothing after it");
+    }
 
     #[test]
     fn zoom_scales_the_covers_within_reason() {

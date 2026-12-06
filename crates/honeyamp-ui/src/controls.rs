@@ -137,8 +137,9 @@ impl IconButton {
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
-        let color = if self.active { palette.text_2 } else { palette.text_3 };
-        let hover = palette.white(0.09);
+        // A switched-on button is lit: a bright icon on a pale ground.
+        let color = if self.active { palette.text } else { palette.text_3 };
+        let hover = palette.white(if self.active { 0.18 } else { 0.09 });
         div()
             .id(self.id)
             .size(px(28.0))
@@ -148,6 +149,7 @@ impl RenderOnce for IconButton {
             .justify_center()
             .rounded(px(radius::ROW))
             .cursor_pointer()
+            .when(self.active, |button| button.bg(palette.white(0.13)))
             .hover(move |style| style.bg(hover))
             .child(icon(self.icon, 16.0, color))
             .when_some(self.tooltip, |button, text| button.tooltip(move |_, cx| Tooltip::view(text.clone(), cx)))

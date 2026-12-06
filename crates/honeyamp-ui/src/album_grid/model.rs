@@ -8,6 +8,7 @@
 //! queue that the view empties.
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     ops::Range,
     sync::Arc,
@@ -18,7 +19,7 @@ use gpui::{RenderImage, ScrollDelta};
 use super::{
     AlbumKey, GridAlbum, GridEvent, GridFocus, GridStep,
     layout::{self, GridLayout, GridMetrics, PanelSlot},
-    panel::{self, AlbumDetails, GroupDetails, GroupGeometry, PanelGeometry, PanelLine},
+    panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
 use crate::{
     motion::{Clock, Motion, Spring, Time, Tween, lerp},
@@ -27,8 +28,8 @@ use crate::{
 
 /// Rows beyond the viewport that count as nearby.
 const NEARBY_ROWS: usize = 2;
-/// Albums beside those on screen in the row of an open group that count as nearby.
-const NEARBY_STRIP: usize = 3;
+/// Rows of an open group's albums beyond the viewport that count as nearby.
+const NEARBY_INNER_ROWS: usize = 1;
 /// Distance scrolled per wheel line.
 const WHEEL_LINE: f32 = 44.0;
 
@@ -75,8 +76,15 @@ pub(super) struct AlbumBody {
     pub lines: Vec<PanelLine>,
     /// The track under the keyboard cursor, an index into the tracks.
     pub cursor: usize,
-    /// The link of the line under the title under the cursor, counted among links.
+    /// The stop of the line under the title under the cursor, counted among its stops
+    /// ([`AlbumBody::meta_stops`]).
     pub link: usize,
+    /// Whether the line under the title is open: its foldable parts on a second line.
+    pub meta_open: bool,
+    /// How many foldable parts of the line under the title did not fit it in the last
+    /// frame: they fold into a `+N` chip. Written while drawing, where the text is
+    /// measured.
+    pub folded: Cell<usize>,
     /// When the content was put in: its lines appear one after the other.
     pub shown_at: Time,
 }
@@ -86,7 +94,7 @@ impl AlbumBody {
         let lines = panel::lines(&details.tracks);
         // The cursor starts on the playing track, or else on the first.
         let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
-        Self { key, details, lines, cursor, link: 0, shown_at: now }
+        Self { key, details, lines, cursor, link: 0, meta_open: false, folded: Cell::new(0), shown_at: now }
     }
 
     /// Takes new details of the same album: the lines stay on screen, the cursor in
@@ -94,19 +102,31 @@ impl AlbumBody {
     fn refresh(&mut self, details: AlbumDetails) {
         self.lines = panel::lines(&details.tracks);
         self.cursor = self.cursor.min(details.tracks.len().saturating_sub(1));
-        self.link = self.link.min(link_count(&details).saturating_sub(1));
         self.details = details;
+        self.link = self.link.min(self.meta_stops().len().saturating_sub(1));
+    }
+
+    /// How the line under the title is laid out now.
+    pub fn meta_layout(&self) -> MetaLayout {
+        MetaLayout::new(&self.details.meta, self.folded.get(), self.meta_open)
+    }
+
+    /// The stops of the cursor on the line under the title.
+    pub fn meta_stops(&self) -> Vec<MetaStop> {
+        self.meta_layout().stops(&self.details.meta)
     }
 
     /// The line the cursor is on.
     fn cursor_line(&self) -> Option<usize> {
         self.lines.iter().position(|line| *line == PanelLine::Track(self.cursor))
     }
-}
 
-/// The number of links in the line under an album's title.
-fn link_count(details: &AlbumDetails) -> usize {
-    details.meta.iter().filter(|part| part.link.is_some()).count()
+    /// How the album's content is laid out `width` wide, with the large cover beside
+    /// the list where it fits (`with_cover`).
+    pub fn geometry(&self, width: f32, with_cover: bool) -> PanelGeometry {
+        PanelGeometry::new(width, &self.lines, with_cover, !self.details.reasons.is_empty())
+            .with_meta_open(self.meta_open)
+    }
 }
 
 /// Keeps what the content of a panel that opens again for the same tile had: the
@@ -120,7 +140,8 @@ fn merge_content(content: &mut Content, previous: Content) {
         }
         (Content::Group(new), Content::Group(old)) => {
             new.selected = old.selected.min(new.details.albums.len().saturating_sub(1));
-            new.scroll = old.scroll;
+            new.entered = old.entered;
+            new.tint = old.tint;
             new.open = old.open.and_then(|(_, body)| {
                 let index = new.details.albums.iter().position(|candidate| candidate.key == body.key)?;
                 Some((index, body))
@@ -133,12 +154,64 @@ fn merge_content(content: &mut Content, previous: Content) {
 /// The albums of an open group and the one opened among them.
 pub(super) struct GroupBody {
     pub details: GroupDetails,
-    /// The album of the row under the cursor.
+    /// The album under the cursor among the group's albums.
     pub selected: usize,
-    /// How far the row of albums is scrolled.
-    pub scroll: Spring,
-    /// The album opened among them, with its index in the row.
+    /// Whether the cursor has been among the albums: from then on the panel takes the
+    /// colours of the selected album instead of the group's own.
+    pub entered: bool,
+    /// The grid's cover size, which the covers of the albums follow.
+    pub aim: f32,
+    /// The album opened among them, with its index.
     pub open: Option<(usize, AlbumBody)>,
+    /// The panel's colours, gliding to those of the album the cursor is on.
+    pub tint: Tint,
+}
+
+impl GroupBody {
+    fn new(details: GroupDetails, aim: f32, colors: CoverColors) -> Self {
+        Self { details, selected: 0, entered: false, aim, open: None, tint: Tint::new(colors) }
+    }
+
+    /// How the panel is laid out `width` wide.
+    pub fn geometry(&self, width: f32) -> GroupGeometry {
+        let reasons = self.details.albums.iter().any(|album| !album.reasons.is_empty());
+        let open =
+            self.open.as_ref().map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width), false)));
+        GroupGeometry::new(width, self.aim, self.details.albums.len(), reasons, open)
+    }
+}
+
+/// Colours that glide from one pair to another.
+#[derive(Clone, Copy)]
+pub(super) struct Tint {
+    from: CoverColors,
+    to: CoverColors,
+    progress: Tween,
+}
+
+impl Tint {
+    fn new(colors: CoverColors) -> Self {
+        Self { from: colors, to: colors, progress: Tween::fixed(1.0) }
+    }
+
+    /// The colours at `now`.
+    pub fn at(&self, now: Time) -> CoverColors {
+        self.from.lerp(self.to, self.progress.value(now))
+    }
+
+    /// Whether the colours are still changing.
+    pub fn moving(&self, now: Time) -> bool {
+        !self.progress.done(now)
+    }
+
+    /// Heads for `colors` from wherever the colours are.
+    fn head_for(&mut self, colors: CoverColors, clock: &Clock, now: Time) {
+        if colors != self.to {
+            self.from = self.at(now);
+            self.to = colors;
+            self.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL_TINT);
+        }
+    }
 }
 
 /// What a panel shows.
@@ -166,10 +239,8 @@ impl Panel {
     /// The height of the content at rest, for a panel `width` wide.
     pub fn rest_height(&self, width: f32) -> f32 {
         match &self.content {
-            Content::Album(body) => PanelGeometry::new(width, &body.lines, true).height,
-            Content::Group(group) => {
-                GroupGeometry::new(width, group.open.as_ref().map(|(_, body)| body.lines.as_slice())).height
-            }
+            Content::Album(body) => body.geometry(width, true).height,
+            Content::Group(group) => group.geometry(width).height,
         }
     }
 
@@ -213,10 +284,9 @@ impl Panel {
     /// geometry of that list, for a panel `width` wide.
     pub fn album_frame(&self, width: f32) -> Option<(f32, PanelGeometry)> {
         match &self.content {
-            Content::Album(body) => Some((0.0, PanelGeometry::new(width, &body.lines, true))),
+            Content::Album(body) => Some((0.0, body.geometry(width, true))),
             Content::Group(group) => {
-                let (_, body) = group.open.as_ref()?;
-                let geometry = GroupGeometry::new(width, Some(&body.lines));
+                let geometry = group.geometry(width);
                 Some((geometry.album_top, geometry.album?))
             }
         }
@@ -284,6 +354,9 @@ pub(super) struct Model {
     reveal_pending: bool,
     /// Whether the selected row was on screen in the last frame.
     selection_on_screen: bool,
+    /// A scroll offset to show at the first layout instead of bringing the selection
+    /// into view: a place the grid comes back to.
+    pending_scroll: Option<f32>,
     /// Where the keyboard cursor is: on the tiles or inside the open panel.
     focus: GridFocus,
     /// The tiles on screen and nearby, and the albums nearby in the row of an open
@@ -327,6 +400,7 @@ impl Model {
             cols: 0,
             reveal_pending: true,
             selection_on_screen: false,
+            pending_scroll: None,
             focus: GridFocus::Tiles,
             ranges: None,
             events: Vec::new(),
@@ -493,6 +567,9 @@ impl Model {
 
     pub fn set_metrics(&mut self, metrics: GridMetrics) {
         self.metrics = metrics;
+        for group in self.panels.iter_mut().filter_map(Panel::group_mut) {
+            group.aim = metrics.cover;
+        }
         // The selection stays in view whatever the new sizes.
         self.reveal_pending = true;
     }
@@ -588,6 +665,44 @@ impl Model {
         true
     }
 
+    /// Selects an album and scrolls so that its row is at the top of the view, as far
+    /// as the content allows: for jumps to the start of a letter.
+    pub fn select_at_top(&mut self, album: usize, clock: &Clock, now: Time) -> bool {
+        let Some(last) = self.albums.len().checked_sub(1) else { return false };
+        let album = album.min(last);
+        let Some(layout) = self.layout(now) else {
+            return self.select(album, clock, now);
+        };
+        if album != self.selected {
+            // The ring jumps with the view instead of flying across it.
+            self.ring = (Spring::rest(0.0), Spring::rest(0.0));
+            self.selected = album;
+            self.events.push(GridEvent::Selected(self.albums[album].key));
+        }
+        let goal =
+            (layout.row_top(layout.row_of(album), true) - self.metrics.pad_top).clamp(0.0, layout.max_scroll(true));
+        self.spring_scroll_to(goal, clock, now);
+        true
+    }
+
+    /// Shows the grid scrolled `offset` down at once, as it was left: now if it is laid
+    /// out (and its panels have come to rest), else at its first layout.
+    pub fn restore_scroll(&mut self, offset: f32, now: Time) -> bool {
+        let offset = if offset.is_finite() { offset.max(0.0) } else { 0.0 };
+        match self.layout(now) {
+            Some(layout) if !self.reveal_pending => {
+                self.scroll = ScrollMotion::Spring(Spring::rest(offset.min(layout.max_scroll(true))));
+            }
+            _ => self.pending_scroll = Some(offset),
+        }
+        true
+    }
+
+    /// How far the grid is scrolled, or will be once it comes to rest.
+    pub fn scroll_offset(&self) -> f32 {
+        self.scroll.target()
+    }
+
     /// Scrolls so that the row of an album is at the top, without selecting it.
     pub fn scroll_to(&mut self, album: usize, clock: &Clock, now: Time) -> bool {
         let Some(layout) = self.layout(now) else { return false };
@@ -610,27 +725,6 @@ impl Model {
             ScrollDelta::Lines(delta) => {
                 let goal = (self.scroll.target() - delta.y * WHEEL_LINE).clamp(0.0, max);
                 self.spring_scroll_to(goal, clock, now);
-            }
-        }
-        true
-    }
-
-    /// Scrolls the row of albums of the open group sideways. Returns whether it is
-    /// there to scroll.
-    pub fn scroll_strip_by(&mut self, delta: ScrollDelta, clock: &Clock, now: Time) -> bool {
-        let strip = GroupGeometry::strip_width(self.panel_width());
-        let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
-        let max = GroupGeometry::strip_max_scroll(group.details.albums.len(), strip);
-        match delta {
-            ScrollDelta::Pixels(delta) => {
-                // A sideways swipe, or a vertical one where there is no sideways motion.
-                let moved = if delta.x != gpui::px(0.0) { delta.x } else { delta.y };
-                group.scroll = Spring::rest((group.scroll.value(now) - f32::from(moved)).clamp(0.0, max));
-            }
-            ScrollDelta::Lines(delta) => {
-                let moved = if delta.x != 0.0 { delta.x } else { delta.y };
-                let goal = (group.scroll.target() - moved * WHEEL_LINE * 2.0).clamp(0.0, max);
-                clock.spring_to_at(now, &mut group.scroll, goal, Spring::SCROLL);
             }
         }
         true
@@ -660,7 +754,7 @@ impl Model {
             GridFocus::Tracks if panel.album_body().is_some_and(|body| !body.details.tracks.is_empty()) => {
                 GridFocus::Tracks
             }
-            GridFocus::Meta if panel.album_body().is_some_and(|body| link_count(&body.details) > 0) => GridFocus::Meta,
+            GridFocus::Meta if panel.album_body().is_some_and(|body| !body.meta_stops().is_empty()) => GridFocus::Meta,
             GridFocus::Strip if panel.group().is_some_and(|group| !group.details.albums.is_empty()) => GridFocus::Strip,
             _ => GridFocus::Tiles,
         }
@@ -679,11 +773,10 @@ impl Model {
         group.details.albums.get(group.selected).map(|album| album.key)
     }
 
-    /// The album whose line under the title the cursor is on, and the link's id.
-    pub fn meta_cursor(&self) -> Option<(AlbumKey, u64)> {
+    /// The album whose line under the title the cursor is on, and the stop under it.
+    pub fn meta_cursor(&self) -> Option<(AlbumKey, MetaStop)> {
         let body = self.open_panel()?.album_body()?;
-        let link = body.details.meta.iter().filter_map(|part| part.link).nth(body.link)?;
-        Some((body.key, link))
+        Some((body.key, *body.meta_stops().get(body.link)?))
     }
 
     /// Half the track lines that fit the viewport, for paging through a long album.
@@ -742,19 +835,88 @@ impl Model {
         self.reveal_in_panel(album_top, panel::PAD + panel::TITLE + panel::META, panel::LINE, clock, now);
     }
 
-    /// Scrolls so that the row of albums of the open group is in view, and the
-    /// selected album within the row.
+    /// Scrolls so that the selected album of the open group is in view.
     fn reveal_strip(&mut self, clock: &Clock, now: Time) {
         let width = self.panel_width();
-        let strip = GroupGeometry::strip_width(width);
-        if let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) {
-            let count = group.details.albums.len();
-            if let Some(goal) = GroupGeometry::strip_reveal(group.selected, count, strip, group.scroll.target()) {
-                clock.spring_to_at(now, &mut group.scroll, goal, Spring::SCROLL);
+        let Some(group) = self.open_panel().and_then(Panel::group) else { return };
+        let geometry = group.geometry(width);
+        let top = geometry.row_top(geometry.row_of(group.selected));
+        self.reveal_in_panel(top, geometry.cell, panel::PAD, clock, now);
+    }
+
+    /// The open group's layout and the album selected among its albums.
+    fn group_cursor(&self) -> Option<(GroupGeometry, usize)> {
+        let group = self.open_panel()?.group()?;
+        Some((group.geometry(self.panel_width()), group.selected))
+    }
+
+    /// Puts the cursor on album `index` of the open group and brings it into view.
+    fn select_in_group(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
+        let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
+        if index >= group.details.albums.len() {
+            return false;
+        }
+        group.selected = index;
+        group.entered = true;
+        self.focus = GridFocus::Strip;
+        self.reveal_strip(clock, now);
+        true
+    }
+
+    /// The column of the opened album's track list under album `index` of the open
+    /// group, as the cursor comes into the list from that album's row.
+    fn card_column_under(&self, index: usize) -> usize {
+        let Some((geometry, _)) = self.group_cursor() else { return 0 };
+        let Some(card) = geometry.album else { return 0 };
+        let place = (index % geometry.cols) as f32 + 0.5;
+        ((place / geometry.cols as f32 * card.columns as f32) as usize).min(card.columns.saturating_sub(1))
+    }
+
+    /// From the bottom of the opened album's card to the row of albums below it.
+    fn strip_below_card(&mut self, clock: &Clock, now: Time) -> bool {
+        let Some(group) = self.open_panel().and_then(Panel::group) else { return false };
+        let Some((open, _)) = group.open else { return false };
+        let below = group.geometry(self.panel_width()).step_rows(open, 1);
+        below.is_some_and(|below| self.select_in_group(below, clock, now))
+    }
+
+    /// From the row of tiles below an open group up into its panel: the opened
+    /// album's tracks when its card ends the panel, else the last row of albums.
+    fn enter_group_from_below(&mut self, clock: &Clock, now: Time) -> bool {
+        let Some((geometry, _)) = self.group_cursor() else { return false };
+        let Some(last_row) = geometry.rows.checked_sub(1) else { return false };
+        if geometry.open_row == Some(last_row) && geometry.album.is_some() {
+            let open = self.open_panel().and_then(Panel::group).and_then(|group| group.open.as_ref().map(|(i, _)| *i));
+            let column = open.map_or(0, |open| self.card_column_under(open));
+            if self.enter_tracks_in(column, true, clock, now) {
+                return true;
             }
         }
-        let top = GroupGeometry::new(width, None).strip_top;
-        self.reveal_in_panel(top, panel::STRIP_COVER + panel::STRIP_CAPTION, panel::PAD, clock, now);
+        let cols = self.cols.max(1);
+        let place = (self.selected % cols) as f32 + 0.5;
+        let column = ((place / cols as f32 * geometry.cols as f32) as usize).min(geometry.cols - 1);
+        self.select_in_group((last_row * geometry.cols + column).min(geometry.count - 1), clock, now)
+    }
+
+    /// Scrolls so that the keyboard cursor is in view, wherever it is.
+    pub fn reveal_cursor(&mut self, clock: &Clock, now: Time) -> bool {
+        match self.focus() {
+            GridFocus::Tiles => {
+                let Some(layout) = self.layout(now) else { return false };
+                if let Some(goal) = layout.scroll_to_reveal(layout.row_of(self.selected), self.scroll.target()) {
+                    self.spring_scroll_to(goal, clock, now);
+                }
+            }
+            GridFocus::Strip => self.reveal_strip(clock, now),
+            GridFocus::Meta => self.reveal_meta(clock, now),
+            GridFocus::Tracks => self.reveal_track_cursor(clock, now),
+        }
+        true
+    }
+
+    /// Puts the cursor on a track of the open album, if there is one.
+    pub fn put_track_cursor(&mut self, track: usize, clock: &Clock, now: Time) -> bool {
+        self.enter_tracks(track, clock, now)
     }
 
     // ---- moving the cursor in space ------------------------------------------------
@@ -799,10 +961,11 @@ impl Model {
         ((place / cols as f32 * geometry.columns as f32) as usize).min(geometry.columns.saturating_sub(1))
     }
 
-    /// Puts the cursor in the open album's track list, in the column under the selected
-    /// tile: on its first track coming from above, on its last coming from below.
+    /// Puts the cursor in the open album's track list: on its first track coming from
+    /// above, whatever the column, and on the last track of the column under the
+    /// selected tile coming from below.
     fn enter_tracks_column(&mut self, from_below: bool, clock: &Clock, now: Time) -> bool {
-        let column = self.track_column_under_cursor();
+        let column = if from_below { self.track_column_under_cursor() } else { 0 };
         self.enter_tracks_in(column, from_below, clock, now)
     }
 
@@ -846,25 +1009,19 @@ impl Model {
         }
     }
 
-    /// Puts the cursor on the row of albums of the open group.
+    /// Puts the cursor among the albums of the open group: on the opened one, or the
+    /// one selected last.
     fn enter_strip(&mut self, clock: &Clock, now: Time) -> bool {
-        let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
-        if group.details.albums.is_empty() {
-            return false;
-        }
-        if let Some((open, _)) = group.open {
-            group.selected = open;
-        }
-        group.selected = group.selected.min(group.details.albums.len() - 1);
-        self.focus = GridFocus::Strip;
-        self.reveal_strip(clock, now);
-        true
+        let Some(group) = self.open_panel().and_then(Panel::group) else { return false };
+        let Some(last) = group.details.albums.len().checked_sub(1) else { return false };
+        let target = group.open.as_ref().map_or(group.selected, |(open, _)| *open).min(last);
+        self.select_in_group(target, clock, now)
     }
 
     /// Puts the cursor on the links under the open album's title.
     fn enter_meta(&mut self, clock: &Clock, now: Time) -> bool {
         let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
-        let links = link_count(&body.details);
+        let links = body.meta_stops().len();
         if links == 0 {
             return false;
         }
@@ -915,14 +1072,30 @@ impl Model {
     fn step_down(&mut self, clock: &Clock, now: Time) -> bool {
         let cols = self.cols.max(1);
         match self.focus() {
-            // Down a column of the track list, and out below its last track.
+            // Down a column of the track list, and out below its last track: to the
+            // group's albums below the card, or the tiles below the panel.
             GridFocus::Tracks => match self.track_in_column(1) {
                 Some(track) => self.enter_tracks(track, clock, now),
-                None => self.leave_panel_down(clock, now),
+                None => self.strip_below_card(clock, now) || self.leave_panel_down(clock, now),
             },
-            // From the links or a group's albums, both at the top left, to the first track.
-            GridFocus::Meta | GridFocus::Strip => {
-                self.enter_tracks_in(0, false, clock, now) || self.leave_panel_down(clock, now)
+            // From the links under the title to the first track.
+            GridFocus::Meta => {
+                self.enter_tracks_in(0, false, clock, now)
+                    || self.strip_below_card(clock, now)
+                    || self.leave_panel_down(clock, now)
+            }
+            // Down the group's albums: into the card of the album opened under this
+            // row, to the row below, and out below the last row.
+            GridFocus::Strip => {
+                let Some((geometry, selected)) = self.group_cursor() else { return false };
+                // Into a track list from above: on its first track, as for the tiles.
+                if geometry.open_row == Some(geometry.row_of(selected)) && self.enter_tracks_in(0, false, clock, now) {
+                    return true;
+                }
+                match geometry.step_rows(selected, 1) {
+                    Some(below) => self.select_in_group(below, clock, now),
+                    None => self.leave_panel_down(clock, now),
+                }
             }
             GridFocus::Tiles => match self.open_index() {
                 // From the open tile's row into the panel.
@@ -959,17 +1132,33 @@ impl Model {
                 }
                 true
             }
+            // Up the group's albums: into the bottom of the card opened above, to the
+            // row above, and out of the panel above the first row.
             GridFocus::Strip => {
-                self.leave_panel(clock, now);
-                true
+                let Some((geometry, selected)) = self.group_cursor() else { return false };
+                let row = geometry.row_of(selected);
+                if row == 0 {
+                    self.leave_panel(clock, now);
+                    return true;
+                }
+                if geometry.open_row == Some(row - 1) {
+                    let column = self.card_column_under(selected);
+                    if self.enter_tracks_in(column, true, clock, now) {
+                        return true;
+                    }
+                }
+                geometry.step_rows(selected, -1).is_some_and(|above| self.select_in_group(above, clock, now))
             }
             GridFocus::Tiles => match self.open_index() {
                 // From the row below the open tile into the bottom of its panel: the
                 // last track of the column above the cursor, or a group's albums.
                 Some(album) if self.selected / cols == album / cols + 1 => {
-                    self.enter_tracks_column(true, clock, now)
-                        || self.enter_strip(clock, now)
-                        || self.move_by_rows(-1, clock, now)
+                    let entered = if self.is_group_open() {
+                        self.enter_group_from_below(clock, now)
+                    } else {
+                        self.enter_tracks_column(true, clock, now)
+                    };
+                    entered || self.move_by_rows(-1, clock, now)
                 }
                 _ => self.move_by_rows(-1, clock, now),
             },
@@ -984,21 +1173,23 @@ impl Model {
             GridFocus::Meta => {
                 let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
                 let target = body.link as isize + delta;
-                if target < 0 || target as usize >= link_count(&body.details) {
+                if target < 0 || target as usize >= body.meta_stops().len() {
                     return false;
                 }
                 body.link = target as usize;
                 true
             }
+            // Along a row of the group's albums, stopping at its ends.
             GridFocus::Strip => {
-                let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
-                let target = group.selected as isize + delta;
-                if target < 0 || target as usize >= group.details.albums.len() {
+                let Some((geometry, selected)) = self.group_cursor() else { return false };
+                let target = selected as isize + delta;
+                if target < 0
+                    || target as usize >= geometry.count
+                    || geometry.row_of(target as usize) != geometry.row_of(selected)
+                {
                     return false;
                 }
-                group.selected = target as usize;
-                self.reveal_strip(clock, now);
-                true
+                self.select_in_group(target as usize, clock, now)
             }
             GridFocus::Tiles => {
                 let Some(last) = self.albums.len().checked_sub(1) else { return false };
@@ -1078,9 +1269,7 @@ impl Model {
         let group_key = panel.key;
         let Some(group) = panel.group_mut() else { return false };
         let Some(album) = group.details.albums.get(index).map(|album| album.key) else { return false };
-        group.selected = index;
-        self.focus = GridFocus::Strip;
-        self.reveal_strip(clock, now);
+        self.select_in_group(index, clock, now);
         let open = self.open_panel().and_then(Panel::group).and_then(|group| group.open.as_ref().map(|(i, _)| *i));
         if open == Some(index) {
             self.close_group_album(clock, now);
@@ -1090,21 +1279,42 @@ impl Model {
         true
     }
 
-    /// Follows the link under the cursor in the line under the open album's title.
-    pub fn activate_meta(&mut self) -> bool {
-        let Some((album, link)) = self.meta_cursor() else { return false };
-        self.events.push(GridEvent::LinkActivated { album, link });
-        true
+    /// Follows the link under the cursor in the line under the open album's title, or
+    /// opens or folds the line on its chip.
+    pub fn activate_meta(&mut self, clock: &Clock, now: Time) -> bool {
+        match self.meta_cursor() {
+            Some((album, MetaStop::Link(link))) => {
+                self.events.push(GridEvent::LinkActivated { album, link });
+                true
+            }
+            Some((album, MetaStop::More)) => self.toggle_meta(album, clock, now),
+            None => false,
+        }
     }
 
     /// Follows the link `link` of the line under the title of `album`, clicked.
     pub fn click_meta(&mut self, album: AlbumKey, link: u64) {
         if let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut).filter(|body| body.key == album)
-            && let Some(place) = body.details.meta.iter().filter_map(|part| part.link).position(|id| id == link)
+            && let Some(place) = body.meta_stops().iter().position(|stop| *stop == MetaStop::Link(link))
         {
             body.link = place;
         }
         self.events.push(GridEvent::LinkActivated { album, link });
+    }
+
+    /// Opens the line under the title of `album` onto a second line for the parts
+    /// that folded away, or folds them again; the panel glides to its new height and
+    /// the cursor stays on the chip.
+    pub fn toggle_meta(&mut self, album: AlbumKey, clock: &Clock, now: Time) -> bool {
+        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let Some(panel) = self.open_panel_mut() else { return false };
+        let height = panel.heights(now, width, row_gap).0;
+        let Some(body) = panel.album_body_mut().filter(|body| body.key == album) else { return false };
+        body.meta_open = !body.meta_open;
+        body.link = body.meta_stops().iter().position(|stop| *stop == MetaStop::More).unwrap_or(0);
+        panel.from_height = height;
+        panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
+        true
     }
 
     /// Opens the panel of an album with its tracks.
@@ -1115,7 +1325,8 @@ impl Model {
 
     /// Opens the panel of a group with its albums.
     pub fn open_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
-        let content = Content::Group(GroupBody { details, selected: 0, scroll: Spring::rest(0.0), open: None });
+        let Some(colors) = self.index_of(key).map(|index| self.albums[index].colors) else { return false };
+        let content = Content::Group(GroupBody::new(details, self.metrics.cover, colors));
         self.open_content(key, content, clock, now)
     }
 
@@ -1144,9 +1355,9 @@ impl Model {
             open => *open = Some((index, AlbumBody::new(album, details, now))),
         }
         body.selected = index;
+        body.entered = true;
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
-        self.reveal_strip(clock, now);
         self.reveal_group_album(clock, now);
         true
     }
@@ -1157,12 +1368,14 @@ impl Model {
         let width = self.panel_width();
         let Some(layout) = self.layout(now) else { return };
         let Some(panel) = self.open_panel() else { return };
-        let Some((_, body)) = panel.group().and_then(|group| group.open.as_ref()) else { return };
-        let geometry = GroupGeometry::new(width, Some(&body.lines));
-        let card = geometry.album.map_or(0.0, |album| album.height);
+        let Some(group) = panel.group() else { return };
+        let geometry = group.geometry(width);
+        let (Some(row), Some(card)) = (geometry.open_row, geometry.album) else { return };
+        // The album's row and as much of its card as fits with it.
+        let top = geometry.row_top(row);
         let room = layout.clear_height() - 2.0 * panel::PAD;
-        let band = (geometry.album_top + card - geometry.strip_top).min(room);
-        self.reveal_in_panel(geometry.strip_top, band, panel::PAD, clock, now);
+        let band = (geometry.album_top + card.height - top).min(room);
+        self.reveal_in_panel(top, band, panel::PAD, clock, now);
     }
 
     /// Closes the album opened in the open group, keeping the group open.
@@ -1462,6 +1675,10 @@ impl Model {
             if let Some(open) = self.open_index() {
                 goal = Self::scroll_for_open_row(&layout, layout.row_of(open), goal);
             }
+            // A place come back to shows as it was left.
+            if let Some(scroll) = self.pending_scroll.take() {
+                goal = scroll;
+            }
             self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(true))));
         } else if resized && self.selection_on_screen && !self.albums.is_empty() {
             // A selection that was on screen stays there when the window changes size.
@@ -1487,28 +1704,37 @@ impl Model {
         if self.reflow.done(now) && !self.reflow_from.is_empty() {
             self.reflow_from.clear();
         }
-        // The rows of open groups glide too, and stay within their content when the
-        // grid narrows.
-        let strip = GroupGeometry::strip_width(width - 2.0 * self.metrics.pad_x);
-        let mut strip_moving = false;
-        for group in self.panels.iter_mut().filter_map(Panel::group_mut) {
-            let max = GroupGeometry::strip_max_scroll(group.details.albums.len(), strip);
-            if group.scroll.target() > max {
-                group.scroll = Spring::rest(max);
+        // The panel of a group takes the colours of the album the cursor is on.
+        let mut tint_moving = false;
+        let tiles = &self.albums;
+        for panel in &mut self.panels {
+            let tile = tiles.get(panel.album).map(|tile| tile.colors);
+            if let (Some(group), Some(tile)) = (panel.group_mut(), tile) {
+                let wanted = match group.details.albums.get(group.selected) {
+                    Some(album) if group.entered => album.colors,
+                    _ => tile,
+                };
+                group.tint.head_for(wanted, clock, now);
+                tint_moving |= group.tint.moving(now);
             }
-            strip_moving |= group.scroll.settle(now);
         }
 
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
         let visible = layout.visible_rows(scroll);
         let nearby = visible.start.saturating_sub(NEARBY_ROWS)..(visible.end + NEARBY_ROWS).min(layout.rows);
+        // The albums of an open group on screen, and a row more on either side.
+        let panel_width = width - 2.0 * self.metrics.pad_x;
         let strip_nearby = self
             .open_panel()
-            .and_then(Panel::group)
-            .filter(|_| self.open_index().is_some_and(|open| nearby.contains(&layout.row_of(open))))
-            .map_or(0..0, |group| {
-                GroupGeometry::strip_visible(group.details.albums.len(), strip, group.scroll.value(now), NEARBY_STRIP)
-            });
+            .and_then(|panel| {
+                let group = panel.group()?;
+                let slot = layout.panels.iter().find(|slot| self.panels.get(slot.panel).is_some_and(|p| !p.closing))?;
+                let top = layout.panel_top(slot.row, false) - scroll;
+                let geometry = group.geometry(panel_width);
+                let rows = geometry.visible_rows(top, slot.height_now, height, NEARBY_INNER_ROWS);
+                Some((rows.start * geometry.cols).min(geometry.count)..(rows.end * geometry.cols).min(geometry.count))
+            })
+            .unwrap_or(0..0);
         let ranges = (layout.albums_in(visible.clone()), layout.albums_in(nearby), strip_nearby);
         if self.ranges.as_ref() != Some(&ranges) {
             let (on_screen, around, strip_range) = &ranges;
@@ -1533,7 +1759,7 @@ impl Model {
         let moving = self.scroll.moving(now)
             || !self.reflow.done(now)
             || ring_moving
-            || strip_moving
+            || tint_moving
             || self.panels.iter().any(|panel| !panel.progress.done(now));
         Prepared { layout, scroll, visible, moving }
     }
@@ -1578,6 +1804,7 @@ mod tests {
                 })
                 .collect(),
             playing: None,
+            reasons: Vec::new(),
         }
     }
 
@@ -1591,6 +1818,7 @@ mod tests {
                     title: "Album".into(),
                     detail: "1999".into(),
                     colors: CoverColors::single(Rgb::hex(0x204080)),
+                    reasons: Vec::new(),
                 })
                 .collect(),
         }
@@ -1831,14 +2059,14 @@ mod tests {
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
         assert!(!model.in_tracks());
 
-        // The 6 tracks list in two columns of three. Down from the open row enters the
-        // column under the cursor (column 2 of 5 is over the second one) at its top.
+        // The 6 tracks list in two columns of three. Down from the open row lands on
+        // the first track, whichever column is under the cursor, not on the playing one.
         assert!(model.step(GridStep::Down, &clock, at));
         assert!(model.in_tracks());
-        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 3)));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 0)));
         assert!(model.step(GridStep::Down, &clock, at));
         assert!(model.step(GridStep::Down, &clock, at));
-        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 5)));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 2)));
         // Down from the last track goes to the cover below the selected one.
         assert!(model.step(GridStep::Down, &clock, at));
         assert!(!model.in_tracks());
@@ -1851,11 +2079,11 @@ mod tests {
         // Up from the first track goes to the links under the title, then out.
         assert!(model.step(GridStep::Up, &clock, at));
         assert_eq!(model.focus(), GridFocus::Meta);
-        assert_eq!(model.meta_cursor(), Some((AlbumKey(7), 1)));
+        assert_eq!(model.meta_cursor(), Some((AlbumKey(7), MetaStop::Link(1))));
         assert!(model.step(GridStep::Right, &clock, at));
-        assert_eq!(model.meta_cursor(), Some((AlbumKey(7), 2)));
+        assert_eq!(model.meta_cursor(), Some((AlbumKey(7), MetaStop::Link(2))));
         assert!(!model.step(GridStep::Right, &clock, at), "the plain text is no link");
-        assert!(model.activate_meta());
+        assert!(model.activate_meta(&clock, at));
         assert_eq!(model.take_events().last(), Some(&GridEvent::LinkActivated { album: AlbumKey(7), link: 2 }));
         // Out of the panel upwards lands on the open album's row, in the cursor's column.
         assert!(model.step(GridStep::Up, &clock, at));
@@ -1894,7 +2122,7 @@ mod tests {
             model.select(open, &clock, at);
             model.open(AlbumKey(open as u64), details(tracks), &clock, at);
             model.prepare(Time(2.0), width, HEIGHT, 0.0, &clock);
-            let geometry = PanelGeometry::new(model.panel_width(), &panel::lines(&details(tracks).tracks), true);
+            let geometry = PanelGeometry::new(model.panel_width(), &panel::lines(&details(tracks).tracks), true, false);
             assert_eq!(geometry.columns, expected_columns, "{width}");
             for column in 0..cols {
                 let under = ((column as f32 + 0.5) / cols as f32 * geometry.columns as f32) as usize;
@@ -1916,12 +2144,13 @@ mod tests {
                 assert!(model.step(GridStep::Up, &clock, at));
                 assert_eq!(model.selected, column, "on up through the grid");
 
-                // From the album's row: into the top of the column under the cursor,
-                // down through it and out to the row below.
+                // From the album's row: onto the first track whatever the column,
+                // down through the first column and out to the row below.
+                let first = geometry.column(0);
                 model.select(cols + column, &clock, at);
                 assert!(model.step(GridStep::Down, &clock, at));
-                assert_eq!(model.track_cursor(), Some((AlbumKey(open as u64), lines.start)), "{width} {column}");
-                for track in lines.start + 1..lines.end {
+                assert_eq!(model.track_cursor(), Some((AlbumKey(open as u64), 0)), "{width} {column}");
+                for track in first.start + 1..first.end {
                     assert!(model.step(GridStep::Down, &clock, at));
                     assert_eq!(model.track_cursor(), Some((AlbumKey(open as u64), track)));
                 }
@@ -1960,8 +2189,8 @@ mod tests {
         model.open(AlbumKey(2), details(30), &clock, at);
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
         model.step(GridStep::Down, &clock, at);
-        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 15)), "the top of the second column");
-        model.move_track_cursor(-12, &clock, at);
+        assert_eq!(model.track_cursor(), Some((AlbumKey(2), 0)), "the first track");
+        model.move_track_cursor(3, &clock, at);
         assert!(!model.step(GridStep::Left, &clock, at));
         assert!(model.step(GridStep::Right, &clock, at));
         assert_eq!(model.track_cursor(), Some((AlbumKey(2), 18)));
@@ -2032,15 +2261,98 @@ mod tests {
         assert_eq!(model.focus(), GridFocus::Strip);
         assert!(model.step(GridStep::Up, &clock, at));
         assert_eq!(model.focus(), GridFocus::Tiles);
-        // From the row below, up lands on the last track of the opened album.
+        // From the row below, up lands on the group's last row of albums, then the row
+        // above it, then the bottom of the card opened under the first row.
         model.select(12, &clock, at);
         assert!(model.step(GridStep::Up, &clock, at));
-        assert_eq!(model.track_cursor(), Some((AlbumKey(1001), 4)));
+        assert_eq!((model.focus(), model.strip_selection()), (GridFocus::Strip, Some(AlbumKey(1011))));
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1006)));
+        assert!(model.step(GridStep::Up, &clock, at));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(1001), 2)), "the last track of the first column");
+        assert_eq!(model.focus(), GridFocus::Tracks);
+        // Down from the bottom of the card goes on to the row of albums below it.
+        assert!(model.step(GridStep::Down, &clock, at));
+        assert_eq!((model.focus(), model.strip_selection()), (GridFocus::Strip, Some(AlbumKey(1006))));
+        // Sideways steps stay within a row.
+        assert!(model.step(GridStep::Left, &clock, at));
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1005)));
+        assert!(!model.step(GridStep::Left, &clock, at), "the row's first album is its edge");
         // Enter on the opened album again closes it; the group stays open.
         assert!(model.activate_strip(1, &clock, Time(5.0)));
         assert!(!model.group_album_open());
         assert_eq!(model.open_album(), Some(AlbumKey(7)));
         assert_eq!(model.focus(), GridFocus::Strip);
+    }
+
+    #[test]
+    fn a_large_group_asks_only_for_the_covers_of_rows_on_screen() {
+        let (mut model, clock) = grid();
+        model.select(0, &clock, Time(0.5));
+        model.open_group(AlbumKey(0), group(1000..1600), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let nearby = model
+            .take_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                GridEvent::RangeChanged { nearby, .. } => Some(nearby),
+                _ => None,
+            })
+            .next_back()
+            .expect("a range is reported");
+        let inner: Vec<&AlbumKey> = nearby.iter().filter(|key| key.0 >= 1000).collect();
+        assert!(!inner.is_empty() && inner.len() < 60, "{} of 600", inner.len());
+        assert!(model.wants_cover(AlbumKey(1599)), "covers of the whole group may still be given");
+    }
+
+    #[test]
+    fn the_panel_of_a_group_takes_the_colours_of_the_album_under_the_cursor() {
+        let (mut model, clock) = grid();
+        let mut details = group(1000..1004);
+        details.albums[2].colors = CoverColors::single(Rgb::hex(0x10a040));
+        model.select(0, &clock, Time(0.5));
+        model.open_group(AlbumKey(0), details, &clock, Time(1.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        let tint = |model: &Model, now| model.open_panel().and_then(Panel::group).map(|group| group.tint.at(now));
+        assert_eq!(tint(&model, Time(1.0)), Some(model.albums[0].colors), "the group's own at first");
+        model.step(GridStep::Down, &clock, Time(2.0));
+        model.step(GridStep::Right, &clock, Time(2.0));
+        model.step(GridStep::Right, &clock, Time(2.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let midway = tint(&model, Time(2.1)).expect("a group is open");
+        assert_ne!(midway, CoverColors::single(Rgb::hex(0x10a040)), "it glides");
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(tint(&model, Time(3.0)), Some(CoverColors::single(Rgb::hex(0x10a040))));
+    }
+
+    #[test]
+    fn the_wheel_scrolls_past_an_open_album_with_the_cursor_in_it() {
+        let (mut model, clock) = grid();
+        model.select(6, &clock, Time(0.5));
+        model.open(AlbumKey(6), details(12), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.step(GridStep::Down, &clock, Time(2.0)));
+        assert_eq!(model.focus(), GridFocus::Tracks);
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        let before = model.scroll.value(Time(3.0));
+        let delta = ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-400.0)));
+        assert!(model.scroll_by(delta, &clock, Time(3.0)));
+        for frame in 1..30 {
+            model.prepare(Time(3.0 + frame as f64 / 60.0), WIDTH, HEIGHT, 0.0, &clock);
+        }
+        let after = model.scroll.value(Time(3.5));
+        assert!(after > before + 300.0, "{before} -> {after}: the view stays where the wheel took it");
+        assert_eq!(model.focus(), GridFocus::Tracks, "and the cursor where it was");
+    }
+
+    #[test]
+    fn a_letter_jump_puts_its_first_album_at_the_top() {
+        let (mut model, clock) = grid();
+        assert!(model.select_at_top(27, &clock, Time(1.0)));
+        assert_eq!(model.selected, 27);
+        let layout = model.layout(Time(5.0)).expect("laid out");
+        let goal = layout.row_top(layout.row_of(27), true) - model.metrics.pad_top;
+        assert!((model.scroll.target() - goal).abs() < 0.01, "row 5 at the top, not at the bottom");
     }
 
     #[test]

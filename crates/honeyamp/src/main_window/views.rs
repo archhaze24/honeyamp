@@ -6,18 +6,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyView, Context, Entity, EventEmitter, FontWeight, RenderImage, Rgba, SharedString, StyleRefinement, Task, Window,
-    div, prelude::*, px,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, Rgba, SharedString,
+    StyleRefinement, Task, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
-use honeyamp_ui::album_grid::AlbumGrid;
+use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::{CommandLine, SearchField, Suggestion, Suggestions};
 use honeyamp_ui::controls::Tabs;
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Tween};
-use honeyamp_ui::now_playing::NowPlaying;
+use honeyamp_ui::now_playing::{NowPlaying, PanelTrack};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
@@ -414,27 +414,63 @@ const NOTHING_PLAYING: CoverColors = CoverColors { primary: Rgb::hex(0x2a2a33), 
 #[derive(Clone)]
 pub(crate) struct Shown {
     pub title: SharedString,
-    pub artist: SharedString,
-    pub album: SharedString,
+    /// The artists as text and links.
+    pub artists: Vec<MetaPart>,
+    /// The album and year as text and links.
+    pub album: Vec<MetaPart>,
     pub format: SharedString,
     pub colors: CoverColors,
     pub hero: Option<Arc<RenderImage>>,
-    /// The cover itself, shown whole while there are no lyrics.
+    /// The cover as it is, for the panel as the main screen of a narrow window.
     pub cover: Option<Arc<RenderImage>>,
 }
 
-/// The playing track with its cover, and its lyrics below.
+/// What the user did in the left panel besides the lyrics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NowPlayingEvent {
+    /// A link of the playing track (an artist, the album, the year) was followed.
+    Link(u64),
+}
+
+/// The playing track with its cover, its artists and album as links, and its lyrics
+/// below. A new track cross-fades with the one before. With the keyboard, the cursor
+/// walks the links.
 pub(crate) struct NowPlayingView {
     shown: Option<Shown>,
+    /// The track shown before, fading out.
+    previous: Option<Shown>,
+    change: Tween,
     lyrics: Entity<LyricsView>,
     /// Whether the format chip is shown; hidden at first.
     format_shown: bool,
+    /// Whether the track turned out to have no lyrics: a quiet line says so.
+    no_lyrics: bool,
+    focus: FocusHandle,
+    /// The link under the keyboard cursor while the panel has the keyboard.
+    link_cursor: usize,
+}
+
+impl EventEmitter<NowPlayingEvent> for NowPlayingView {}
+
+impl Focusable for NowPlayingView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
 }
 
 impl NowPlayingView {
     pub(crate) fn new(lyrics: Entity<LyricsView>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        Self { shown: None, lyrics, format_shown: false }
+        Self {
+            shown: None,
+            previous: None,
+            change: Tween::fixed(1.0),
+            lyrics,
+            format_shown: false,
+            no_lyrics: false,
+            focus: cx.focus_handle(),
+            link_cursor: 0,
+        }
     }
 
     /// Shows or hides the chip with the format of the track.
@@ -445,26 +481,108 @@ impl NowPlayingView {
         }
     }
 
+    /// Says whether the playing track has no lyrics.
+    pub(crate) fn set_no_lyrics(&mut self, no_lyrics: bool, cx: &mut Context<Self>) {
+        if self.no_lyrics != no_lyrics {
+            self.no_lyrics = no_lyrics;
+            cx.notify();
+        }
+    }
+
+    /// Shows another track, or nothing; the one before fades out.
     pub(crate) fn set_shown(&mut self, shown: Option<Shown>, cx: &mut Context<Self>) {
         if let Some(shown) = &shown {
             ImageStore::track_option(cx, shown.hero.as_ref());
             ImageStore::track_option(cx, shown.cover.as_ref());
         }
+        self.previous = self.shown.take();
+        self.change = Clock::global(cx).tween(0.0, 1.0, Motion::TRACK_CHANGE);
         self.shown = shown;
+        self.link_cursor = 0;
         cx.notify();
+    }
+
+    /// Brings the shown track up to date (its cover arrived) without a cross-fade.
+    pub(crate) fn update_shown(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        ImageStore::track_option(cx, shown.hero.as_ref());
+        ImageStore::track_option(cx, shown.cover.as_ref());
+        self.shown = Some(shown);
+        cx.notify();
+    }
+
+    /// The ids of the links of the shown track, in the order the cursor walks them.
+    fn links(&self) -> Vec<u64> {
+        self.shown
+            .as_ref()
+            .map(|shown| shown.artists.iter().chain(&shown.album).filter_map(|part| part.link).collect())
+            .unwrap_or_default()
+    }
+
+    /// Whether the shown track has links for the cursor.
+    pub(crate) fn has_links(&self) -> bool {
+        !self.links().is_empty()
+    }
+
+    /// Moves the cursor over the links by `delta`, stopping at the ends.
+    pub(crate) fn move_link(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(last) = self.links().len().checked_sub(1) else { return };
+        let target = (self.link_cursor as isize).saturating_add(delta).clamp(0, last as isize) as usize;
+        if target != self.link_cursor {
+            self.link_cursor = target;
+            cx.notify();
+        }
+    }
+
+    /// Puts the cursor on the first link.
+    pub(crate) fn reset_link_cursor(&mut self, cx: &mut Context<Self>) {
+        self.link_cursor = 0;
+        cx.notify();
+    }
+
+    /// Follows the link under the cursor.
+    pub(crate) fn activate_link(&mut self, cx: &mut Context<Self>) {
+        if let Some(link) = self.links().get(self.link_cursor).copied() {
+            cx.emit(NowPlayingEvent::Link(link));
+        }
+    }
+
+    fn panel_track(&self, shown: &Shown) -> PanelTrack {
+        PanelTrack {
+            title: shown.title.clone(),
+            artists: shown.artists.clone(),
+            album: shown.album.clone(),
+            colors: shown.colors,
+            cover: shown.hero.clone(),
+            full: shown.cover.clone(),
+            format: self.format_shown.then(|| shown.format.clone()),
+        }
     }
 }
 
 impl Render for NowPlayingView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(shown) = self.shown.clone() else {
-            return NowPlaying::new("Nothing playing", "", "", NOTHING_PLAYING);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Clock::global(cx).now();
+        let change = self.change.value(now);
+        if self.change.done(now) {
+            self.previous = None;
+        } else {
+            window.request_animation_frame();
+        }
+        let track = match &self.shown {
+            Some(shown) => self.panel_track(shown),
+            None => PanelTrack::plain("Nothing playing", NOTHING_PLAYING),
         };
+        let previous = self.previous.as_ref().map(|previous| (self.panel_track(previous), change));
         let has_lyrics = !self.lyrics.read(cx).is_empty();
-        let panel = NowPlaying::new(shown.title, shown.artist, shown.album, shown.colors)
-            .cover(shown.hero)
-            .full_cover(shown.cover)
-            .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())));
-        if self.format_shown { panel.format(shown.format) } else { panel }
+        let focused = self.focus.is_focused(window);
+        let entity = cx.entity();
+        div().track_focus(&self.focus).size_full().child(
+            NowPlaying::new(track)
+                .previous(previous)
+                .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
+                .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))
+                .link_cursor(focused.then_some(self.link_cursor))
+                .on_link(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(NowPlayingEvent::Link(link)))),
+        )
     }
 }

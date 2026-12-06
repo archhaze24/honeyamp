@@ -3,6 +3,8 @@
 use crate::fold::fold;
 use crate::layout::{RussianLayout, to_russian, to_us};
 use crate::matching::Form;
+use crate::names::Kind;
+use crate::rank::{PER_MILLE, Tier};
 use crate::translit::{keeps_every_sound, key, romanize};
 
 /// Longest query that is looked at, in characters; the rest is ignored.
@@ -80,6 +82,60 @@ pub(crate) struct Atom {
     pub(crate) position: u8,
     /// The word as this reading has it, folded: what a correction is shown against.
     pub(crate) text: String,
+    /// The release years the word stands for when it matches an item's year, see
+    /// [`field_years`].
+    pub(crate) years: Option<(u16, u16)>,
+}
+
+/// Shortest word that matches a genre without `genre:`.
+const MIN_GENRE_WORD: usize = 3;
+
+/// The release years a folded word of the free text stands for: four digits for one year,
+/// three for the decade they begin (`199` for the 1990s, as while `1997` is typed), four
+/// digits and `s` for a decade (`1990s`). `None` for any other word, a lone or a pair of
+/// digits included: they would match nearly every year.
+pub(crate) fn field_years(word: &str) -> Option<(u16, u16)> {
+    let digits = word.strip_suffix('s').filter(|decade| decade.len() == 4).unwrap_or(word);
+    if !(3..=4).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if digits.len() < word.len() {
+        let year = year_bound(digits, false)?;
+        return Some((year - year % 10, year - year % 10 + 9));
+    }
+    Some((year_bound(digits, false)?, year_bound(digits, true)?))
+}
+
+/// Whether a folded word of the free text matches the folded `genre`: a word of three
+/// characters and more that begins a word of the genre, or, of four and more, appears in
+/// it anywhere (`rock` in "krautrock").
+pub(crate) fn field_genre(genre: &str, word: &str) -> bool {
+    field_genre_tier(genre, word).is_some()
+}
+
+/// How precisely a folded word of the free text matches the folded `genre`, see
+/// [`field_genre`]: a whole word of it, the beginning of one, or inside one.
+pub(crate) fn field_genre_tier(genre: &str, word: &str) -> Option<Tier> {
+    let len = word.chars().count();
+    if len < MIN_GENRE_WORD {
+        return None;
+    }
+    let mut best = None;
+    for part in genre.split(' ') {
+        if part == word {
+            return Some(Tier::Word);
+        }
+        if part.starts_with(word) {
+            best = Some(Tier::Prefix);
+        }
+    }
+    best.or_else(|| (len > MIN_GENRE_WORD && genre.contains(word)).then_some(Tier::Inside))
+}
+
+/// The tier at which a word standing for `years` matches a release year inside them: the
+/// year itself is a whole word, a decade or the beginning of a year a prefix.
+pub(crate) fn field_year_tier((from, to): (u16, u16)) -> Tier {
+    if from == to { Tier::Word } else { Tier::Prefix }
 }
 
 /// One reading of the free text, split into words.
@@ -113,6 +169,7 @@ impl Variant {
                 forms: vec![form_of(word)],
                 position: position as u8,
                 text: (*word).to_string(),
+                years: field_years(word),
             })
             .collect();
         Some(Variant::of(interpretation, weight, atoms))
@@ -153,7 +210,8 @@ impl Variant {
                     forms.push(other);
                 }
             }
-            atoms.push(Atom { forms, position: atoms.len() as u8, text: word.to_string() });
+            // The fields are matched by the readings of the folded text.
+            atoms.push(Atom { forms, position: atoms.len() as u8, text: word.to_string(), years: None });
         }
         if atoms.is_empty() {
             return None;
@@ -283,9 +341,43 @@ pub struct Query {
     /// Readings matched against the transliteration keys of names.
     pub(crate) key: Vec<Variant>,
     pub(crate) needles: Vec<Needle>,
+    /// The listener's picks, see [`Query::with_boosts`]: sorted by kind and identifier,
+    /// each once, in thousandths.
+    pub(crate) boosts: Vec<(Kind, u64, u16)>,
 }
 
 impl Query {
+    /// The query with the listener's picks for it: items they chose from the results of
+    /// queries like this one, with a weight from 0 to 1 (values outside are clamped, a
+    /// NaN is 0). A pick orders an item within its [`Tier`] and [`Place`], before
+    /// popularity; it never lifts an item above a more precise match. An item given twice
+    /// keeps the larger weight.
+    ///
+    /// [`Place`]: crate::Place
+    ///
+    /// ```
+    /// use honeyamp_search::{Kind, Query};
+    ///
+    /// let query = Query::parse("low").with_boosts([(Kind::Album, 7, 0.5)]);
+    /// assert_eq!(query.boost(Kind::Album, 7), 500);
+    /// assert_eq!(query.boost(Kind::Album, 8), 0);
+    /// ```
+    pub fn with_boosts(mut self, boosts: impl IntoIterator<Item = (Kind, u64, f32)>) -> Query {
+        self.boosts.extend(boosts.into_iter().map(|(kind, id, weight)| {
+            let weight = (weight.clamp(0.0, 1.0) * f32::from(PER_MILLE)) as u16;
+            (kind, id, weight)
+        }));
+        self.boosts.sort_unstable_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(b.2.cmp(&a.2)));
+        self.boosts.dedup_by_key(|(kind, id, _)| (*kind, *id));
+        self
+    }
+
+    /// The weight of the listener's picks for an item, from 0 to 1000, as
+    /// [`Relevance::boost`](crate::Relevance::boost) has it.
+    pub fn boost(&self, kind: Kind, id: u64) -> u16 {
+        self.boosts.binary_search_by(|probe| (probe.0, probe.1).cmp(&(kind, id))).map_or(0, |at| self.boosts[at].2)
+    }
+
     /// Parses what the user typed. Never fails: text that is not a valid filter is searched
     /// as text, and only the first [`MAX_QUERY_CHARS`] characters are looked at.
     pub fn parse(raw: &str) -> Query {
@@ -336,7 +428,7 @@ impl Query {
             .filter_map(|(folded, interpretation, weight)| Variant::new(folded, *interpretation, *weight))
             .collect();
         let key = Variant::keyed(&typed).into_iter().collect();
-        Query { text, filters, pending, prepared, main, key, needles }
+        Query { text, filters, pending, prepared, main, key, needles, boosts: Vec::new() }
     }
 
     /// Filters whose name was typed without a value yet (`genre:`, `artist:"`), in the
@@ -363,6 +455,44 @@ impl Query {
     /// True when the query has free text; a query of filters alone lists what they select.
     pub fn has_text(&self) -> bool {
         !self.main.is_empty()
+    }
+
+    /// The readings whose words may match the fields of an item. A reading in the other
+    /// keyboard layout is a guess at the text and matches by text only.
+    fn field_readings(&self) -> impl Iterator<Item = &Atom> {
+        self.main.iter().filter(|variant| variant.interpretation != Interpretation::OtherLayout).flat_map(|v| &v.atoms)
+    }
+
+    /// Whether a word of the free text matches the release year `year`, as an album
+    /// matches by its year without `year:`: `1997` matches 1997, `199` and `1990s` every
+    /// year of the 1990s. For showing why a result matched, see
+    /// [`MatchedIn::year`](crate::MatchedIn::year).
+    ///
+    /// ```
+    /// use honeyamp_search::Query;
+    ///
+    /// assert!(Query::parse("quiet 199").matches_year(1994));
+    /// assert!(!Query::parse("quiet 19").matches_year(1994));
+    /// ```
+    pub fn matches_year(&self, year: u16) -> bool {
+        self.field_readings().any(|atom| atom.years.is_some_and(|(from, to)| (from..=to).contains(&year)))
+    }
+
+    /// Whether a word of the free text matches the genre `genre`, as an album matches by
+    /// its genres without `genre:`: a word of three characters and more that begins a word
+    /// of the genre, or, of four and more, appears in it. For showing why a result
+    /// matched, see [`MatchedIn::genre`](crate::MatchedIn::genre).
+    ///
+    /// ```
+    /// use honeyamp_search::Query;
+    ///
+    /// assert!(Query::parse("rock").matches_genre("Krautrock"));
+    /// assert!(Query::parse("dream").matches_genre("Dream Pop"));
+    /// assert!(!Query::parse("op").matches_genre("Dream Pop"));
+    /// ```
+    pub fn matches_genre(&self, genre: &str) -> bool {
+        let genre = fold(genre);
+        self.field_readings().any(|atom| field_genre(&genre, &atom.text))
     }
 }
 
@@ -613,6 +743,27 @@ mod tests {
         assert_eq!(years("12345"), None);
         assert_eq!(years("19x7"), None);
         assert_eq!(years("１９９７"), None);
+    }
+
+    #[test]
+    fn words_that_match_fields() {
+        assert_eq!(field_years("1997"), Some((1997, 1997)));
+        assert_eq!(field_years("199"), Some((1990, 1999)));
+        assert_eq!(field_years("1990s"), Some((1990, 1999)));
+        assert_eq!(field_years("2024s"), Some((2020, 2029)));
+        for word in ["19", "1", "19975", "199s", "19x7", "ok", "", "s"] {
+            assert_eq!(field_years(word), None, "{word}");
+        }
+        assert!(field_genre("post rock", "post") && field_genre("post rock", "roc"));
+        assert!(field_genre("krautrock", "rock"), "inside a word from four letters");
+        assert!(!field_genre("krautrock", "roc") && !field_genre("dream pop", "op"));
+        assert!(!field_genre("dream pop", "po"), "too short to mean a genre");
+        assert!(field_genre("шугейз", "шуг"));
+        // The words of a reading carry their years; a key reading has none.
+        let query = Query::parse("water 1997");
+        let years: Vec<_> = query.main[0].atoms.iter().map(|atom| atom.years).collect();
+        assert_eq!(years, [None, Some((1997, 1997))]);
+        assert!(query.key[0].atoms.iter().all(|atom| atom.years.is_none()));
     }
 
     #[test]

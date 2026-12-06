@@ -46,6 +46,8 @@ pub mod key_help;
 pub mod letter_index;
 pub mod lyrics;
 pub mod lyrics_screen;
+pub mod lyrics_visual;
+pub mod marquee;
 pub mod motion;
 pub mod now_playing;
 pub mod player_bar;

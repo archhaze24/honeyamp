@@ -60,6 +60,9 @@ reduce_motion = {motion}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}
 spectrum = {spectrum}
+# What the / filter keeps, in what order: "relevance" (the best matches first) or "view" (the
+# order of the view). The filter-order command switches it, and the choice is kept.
+filter_order = {filter_order}
 
 # Links for the playing track, shown as buttons. In the URL, {{artist}}, {{album_artist}},
 # {{album}}, {{title}}, {{year}} and {{genre}} are replaced by the tag, URL-encoded; a link whose
@@ -94,6 +97,7 @@ spectrum = {spectrum}
         motion = appearance.reduce_motion,
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
+        filter_order = quoted(appearance.filter_order.name()),
     );
     for view in default_views() {
         let _ = write!(
@@ -113,9 +117,10 @@ spectrum = {spectrum}
 # <A-x> (Alt/Option), <D-q> (Command/Super), <Space>, <Esc>, <Tab>, <lt> (the < key) and
 # <leader>. Each context has a table: [keymap.global] applies everywhere except in the search
 # popup, the command line and the filter field; the others are grid, album, queue, lyrics,
-# search, command-line and filter. A binding replaces the default for the same keys; ""
-# removes it. The value is a command as typed on the : command line (see :help). Counts such
-# as 5j repeat a command.
+# search, command-line, filter and lyrics-fullscreen. A binding replaces the default for the
+# same keys; "" removes it. The value is a command as typed on the : command line (see
+# :help). Counts such as 5j repeat a command. <C-…> is Control on every system; away from
+# macOS, <D-…> bindings also answer to Control where no Control binding takes the keys.
 [keymap]
 leader = {leader}
 

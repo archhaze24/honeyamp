@@ -38,6 +38,10 @@ pub enum Icon {
     ArrowDown,
     /// A cross.
     Close,
+    /// Something folded open: a chevron pointing down.
+    ChevronDown,
+    /// Something folded shut: a chevron pointing right.
+    ChevronRight,
 }
 
 impl Icon {
@@ -59,6 +63,8 @@ impl Icon {
             Icon::ArrowUp => include_bytes!("../assets/icons/lucide/arrow-up.svg"),
             Icon::ArrowDown => include_bytes!("../assets/icons/lucide/arrow-down.svg"),
             Icon::Close => include_bytes!("../assets/icons/lucide/x.svg"),
+            Icon::ChevronDown => include_bytes!("../assets/icons/lucide/chevron-down.svg"),
+            Icon::ChevronRight => include_bytes!("../assets/icons/lucide/chevron-right.svg"),
         }
     }
 }
