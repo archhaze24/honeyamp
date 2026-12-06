@@ -11,6 +11,7 @@ use std::fmt;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -247,13 +248,25 @@ pub struct AlbumLoudness {
     pub r128_gain_q8: Option<i16>,
 }
 
-/// Size and modification time of a file: what tells a changed file from an unchanged one.
+/// Size, modification time and change time of a file: what tells a changed file from an
+/// unchanged one.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct FileStamp {
     /// Size in bytes.
     pub size: u64,
     /// Modification time in nanoseconds since the Unix epoch (negative before 1970).
     pub mtime_ns: i64,
+    /// Status change time (`ctime`) in nanoseconds since the Unix epoch, on Unix; 0
+    /// elsewhere. Every write sets it to the current time, and so does setting the
+    /// modification time back, which no tool can undo: it reveals a change that keeps
+    /// size and modification time, such as a retag into the padding with the timestamp
+    /// preserved. Changing permissions or adding a hard link sets it as well, which only
+    /// costs reading the file once more.
+    ///
+    /// The inode and device numbers are deliberately not part of the stamp: they change
+    /// when a removable or network drive is mounted again, which would make every file
+    /// on it look new.
+    pub changed_ns: i64,
 }
 
 /// A file that accompanies a track or an album: an `.lrc` or a cover image.
@@ -492,8 +505,26 @@ pub struct UnreadableFile {
     pub reason: String,
 }
 
+/// Identifies one [`Library`] value: every library that is built, loaded or defaulted
+/// gets a generation of its own (a clone keeps it). Data derived from a library, such as
+/// a [`LyricsStore`](crate::LyricsStore), remembers the generation it was made for and
+/// refuses to answer for another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LibraryGeneration(u64);
+
+impl LibraryGeneration {
+    /// A generation no library had before in this process.
+    fn next() -> LibraryGeneration {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        LibraryGeneration(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 /// The whole library.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+///
+/// The fields are public for reading. A library is meant to be built by the store and
+/// then only read; to change one, change a clone, which starts with fresh lookup tables.
+#[derive(Serialize, Deserialize)]
 pub struct Library {
     /// The folders the library was scanned from.
     pub roots: Vec<PathBuf>,
@@ -507,8 +538,46 @@ pub struct Library {
     pub tracks: Vec<Track>,
     /// Audio files that could not be read.
     pub unreadable: Vec<UnreadableFile>,
+    #[serde(skip, default = "LibraryGeneration::next")]
+    generation: LibraryGeneration,
     #[serde(skip)]
     key_index: OnceLock<KeyIndex>,
+}
+
+impl Default for Library {
+    fn default() -> Library {
+        Library::from_parts(Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+impl Clone for Library {
+    /// A copy with the same generation and lookup tables of its own, built on first use,
+    /// so that changing the copy cannot leave stale tables behind.
+    fn clone(&self) -> Library {
+        Library {
+            roots: self.roots.clone(),
+            genres: self.genres.clone(),
+            artists: self.artists.clone(),
+            albums: self.albums.clone(),
+            tracks: self.tracks.clone(),
+            unreadable: self.unreadable.clone(),
+            generation: self.generation,
+            key_index: OnceLock::new(),
+        }
+    }
+}
+
+impl fmt::Debug for Library {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Library")
+            .field("roots", &self.roots)
+            .field("genres", &self.genres)
+            .field("artists", &self.artists)
+            .field("albums", &self.albums)
+            .field("tracks", &self.tracks)
+            .field("unreadable", &self.unreadable)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PartialEq for Library {
@@ -522,12 +591,31 @@ impl PartialEq for Library {
     }
 }
 
-/// Lookup tables from stable keys to positions, built on first use.
+/// Lookup tables from stable keys to positions, built on first use, with the lengths of
+/// the vectors they were built from.
 #[derive(Clone, Debug, Default)]
 struct KeyIndex {
-    tracks: HashMap<TrackKey, TrackId>,
-    albums: HashMap<AlbumKey, AlbumId>,
-    artists: HashMap<ArtistKey, ArtistId>,
+    tracks: HashMap<TrackKey, u32>,
+    albums: HashMap<AlbumKey, u32>,
+    artists: HashMap<ArtistKey, u32>,
+    lengths: (usize, usize, usize),
+}
+
+/// Looks a key up through a table that may be out of date: a hit is checked against the
+/// item it points at, and a miss is trusted only while the vector has its old length.
+/// Anything else falls back to a search.
+fn checked_lookup<K: Eq + std::hash::Hash, T>(
+    table: &HashMap<K, u32>,
+    built_len: usize,
+    items: &[T],
+    key: &K,
+    key_of: impl Fn(&T) -> &K,
+) -> Option<u32> {
+    match table.get(key) {
+        Some(&position) if items.get(position as usize).is_some_and(|item| key_of(item) == key) => Some(position),
+        None if items.len() == built_len => None,
+        _ => items.iter().position(|item| key_of(item) == key).map(index_u32),
+    }
 }
 
 impl Library {
@@ -540,7 +628,21 @@ impl Library {
         tracks: Vec<Track>,
         unreadable: Vec<UnreadableFile>,
     ) -> Library {
-        Library { roots, genres, artists, albums, tracks, unreadable, key_index: OnceLock::new() }
+        Library {
+            roots,
+            genres,
+            artists,
+            albums,
+            tracks,
+            unreadable,
+            generation: LibraryGeneration::next(),
+            key_index: OnceLock::new(),
+        }
+    }
+
+    /// The generation of this library value.
+    pub fn generation(&self) -> LibraryGeneration {
+        self.generation
     }
 
     /// Whether the library has no tracks.
@@ -610,34 +712,39 @@ impl Library {
         Some(if dir.is_empty() { root.clone() } else { root.join(dir) })
     }
 
-    /// The first track with the given stable key. Keys are unique per release, but a
-    /// library that holds two copies of an album has two tracks under one key.
+    /// A track with the given stable key: the first one, unless the library was changed
+    /// after the first lookup. Keys are unique per release, but a library that holds two
+    /// copies of an album (FLAC and Opus) has two tracks under one key.
     pub fn track_by_key(&self, key: TrackKey) -> Option<TrackId> {
-        self.key_index().tracks.get(&key).copied()
+        let index = self.key_index();
+        checked_lookup(&index.tracks, index.lengths.0, &self.tracks, &key, |track| &track.key).map(TrackId)
     }
 
-    /// The first album with the given stable key.
+    /// An album with the given stable key; see [`Library::track_by_key`].
     pub fn album_by_key(&self, key: AlbumKey) -> Option<AlbumId> {
-        self.key_index().albums.get(&key).copied()
+        let index = self.key_index();
+        checked_lookup(&index.albums, index.lengths.1, &self.albums, &key, |album| &album.key).map(AlbumId)
     }
 
     /// The artist with the given stable key.
     pub fn artist_by_key(&self, key: ArtistKey) -> Option<ArtistId> {
-        self.key_index().artists.get(&key).copied()
+        let index = self.key_index();
+        checked_lookup(&index.artists, index.lengths.2, &self.artists, &key, |artist| &artist.key).map(ArtistId)
     }
 
     fn key_index(&self) -> &KeyIndex {
         self.key_index.get_or_init(|| {
-            let mut index = KeyIndex::default();
+            let mut index =
+                KeyIndex { lengths: (self.tracks.len(), self.albums.len(), self.artists.len()), ..KeyIndex::default() };
             index.tracks.reserve(self.tracks.len());
             for (i, track) in self.tracks.iter().enumerate() {
-                index.tracks.entry(track.key).or_insert(TrackId(index_u32(i)));
+                index.tracks.entry(track.key).or_insert(index_u32(i));
             }
             for (i, album) in self.albums.iter().enumerate() {
-                index.albums.entry(album.key).or_insert(AlbumId(index_u32(i)));
+                index.albums.entry(album.key).or_insert(index_u32(i));
             }
             for (i, artist) in self.artists.iter().enumerate() {
-                index.artists.entry(artist.key).or_insert(ArtistId(index_u32(i)));
+                index.artists.entry(artist.key).or_insert(index_u32(i));
             }
             index
         })
@@ -721,6 +828,33 @@ mod tests {
         let colour = Rgb { r: 0x12, g: 0x34, b: 0x56 };
         assert_eq!(colour.to_u32(), 0x12_3456);
         assert_eq!(Rgb::from_u32(0x12_3456), colour);
+    }
+
+    #[test]
+    fn key_lookups_stay_right_when_a_copy_changes() {
+        use crate::assemble::tests::{build, record};
+        let library = build(vec![
+            record("x/2001 - One", "1-01. A.opus", |tags| tags.title = Some("A".to_string())),
+            record("x/2001 - One", "1-02. B.opus", |tags| tags.title = Some("B".to_string())),
+        ]);
+        let (a, b) = (library.tracks[0].key, library.tracks[1].key);
+        assert_eq!(library.track_by_key(b), Some(TrackId(1)));
+        let album = library.albums[0].key;
+        assert_eq!(library.album_by_key(album), Some(AlbumId(0)));
+
+        // The tables were built; a copy starts afresh and sees its own changes.
+        let mut copy = library.clone();
+        copy.tracks.swap(0, 1);
+        assert_eq!(copy.track_by_key(b), Some(TrackId(0)));
+        assert_eq!(copy.generation(), library.generation(), "a copy is the same library");
+        // Even changes made after the copy's own tables were built are seen.
+        copy.tracks.remove(0);
+        assert_eq!(copy.track_by_key(b), None);
+        assert_eq!(copy.track_by_key(a), Some(TrackId(0)));
+        copy.tracks[0].key = b;
+        assert_eq!(copy.track_by_key(b), Some(TrackId(0)));
+        assert_eq!(library.track_by_key(b), Some(TrackId(1)), "the original is untouched");
+        assert_ne!(Library::default().generation(), library.generation());
     }
 
     #[test]

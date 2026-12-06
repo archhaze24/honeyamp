@@ -25,6 +25,11 @@ cargo run --release -p honeyamp-ui --example gallery
 On a Mac without full Xcode, add `--features runtime-shaders`. `-- --help` lists the options and keys;
 `-- --covers <library folder>` shows your own covers.
 
+## Thanks
+
+honeyamp is heavily inspired by [MusicBee](https://getmusicbee.com/) and [Poweramp](https://powerampapp.com/). The
+name says it too: the bee and the amp. Huge thanks to their authors.
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).

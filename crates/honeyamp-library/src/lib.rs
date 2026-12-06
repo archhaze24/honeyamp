@@ -47,8 +47,10 @@
 //! `<album artist>/<YYYY> - <album>/<disc>-<NN>. [<artist> - ]<title>.<ext>` with a
 //! `cover.jpg` and one `.lrc` per track next to the audio, tagged by MusicBrainz Picard.
 //! Opus, FLAC and MP3 files are read. Tags always win over names; names fill in for
-//! missing tags; the artist folder's name is never used. Hidden files, the leftovers of
-//! Syncthing and albums marked as incomplete ([`names::INCOMPLETE_MARKER`]) are skipped.
+//! missing tags; the artist folder's name is never used. The leftovers of Syncthing and of
+//! operating systems ([`names::is_ignored`]) and albums marked as incomplete
+//! ([`names::INCOMPLETE_MARKER`]) are skipped; any other name is scanned, a leading dot
+//! or not. A folder that cannot be listed keeps what was known about it.
 
 mod assemble;
 pub mod covers;
@@ -71,10 +73,11 @@ pub mod watch;
 pub use diff::Changes;
 pub use error::{Error, Result};
 pub use ids::{AlbumKey, ArtistKey, Mbid, StableKey, TrackKey};
-pub use lyrics::{LyricLine, LyricsReport, LyricsStore, TrackLyrics};
+pub use lyrics::{LyricLine, LyricsReport, LyricsStore, StaleLyrics, TrackLyrics};
 pub use model::{
     Album, AlbumId, AlbumKind, AlbumLoudness, Artist, ArtistId, AudioInfo, Codec, Cover, CoverKey, EmbeddedPicture,
-    FileStamp, GenreId, Library, Loudness, PartialDate, Rgb, Sidecar, Track, TrackId, UnreadableFile,
+    FileStamp, GenreId, Library, LibraryGeneration, Loudness, PartialDate, Rgb, Sidecar, Track, TrackId,
+    UnreadableFile,
 };
 pub use problem::{Problem, ProblemKind};
 pub use scan::{ScanOptions, ScanProgress, ScanStats};

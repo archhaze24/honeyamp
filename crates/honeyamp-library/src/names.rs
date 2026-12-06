@@ -14,13 +14,45 @@ use unicode_normalization::{UnicodeNormalization, is_nfc};
 /// folder that contains it is skipped together with everything below it.
 pub const INCOMPLETE_MARKER: &str = ".korg-incomplete";
 
-/// Whether the scanner skips a file or folder of this name.
+/// Names that file systems, operating systems and synchronization tools create next to
+/// the music. They are skipped without a word.
+const KNOWN_HIDDEN: &[&str] = &[
+    ".stfolder",
+    ".stversions",
+    ".stignore",
+    ".DS_Store",
+    ".AppleDouble",
+    ".AppleDB",
+    ".AppleDesktop",
+    ".Spotlight-V100",
+    ".fseventsd",
+    ".Trashes",
+    ".Trash",
+    ".TemporaryItems",
+    ".DocumentRevisions-V100",
+    ".VolumeIcon.icns",
+    ".directory",
+];
+
+/// Whether the scanner skips a file or folder of this name silently, because a tool
+/// created it: Syncthing's folder marker, version archive, ignore file and temporary
+/// files (`.stfolder`, `.stversions`, `.stignore`, `.syncthing.*`, `~syncthing~*`), its
+/// conflict copies (`*.sync-conflict-*`), the incomplete marker, and the leftovers of
+/// macOS, Windows and desktop environments (`.DS_Store`, `._*`, `.Trash-1000`,
+/// `.Spotlight-V100`, `Thumbs.db` and the like).
 ///
-/// Skipped: everything hidden (a leading dot covers `.stfolder`, `.stversions`,
-/// `.syncthing.*.tmp` and `.DS_Store`), Syncthing's temporary files in their Windows
-/// spelling (`~syncthing~*.tmp`) and its conflict copies (`*.sync-conflict-*`).
+/// Any other name is scanned, a leading dot or not: a music library has no reason to
+/// hide music, and real names such as `.38 Special` start with a dot.
 pub fn is_ignored(name: &str) -> bool {
-    name.starts_with('.') || name.starts_with("~syncthing~") || name.contains(".sync-conflict-")
+    name.starts_with(".syncthing.")
+        || name.starts_with("~syncthing~")
+        || name.starts_with("._")
+        || name.starts_with(".Trash-")
+        || name.contains(".sync-conflict-")
+        || name == INCOMPLETE_MARKER
+        || name.eq_ignore_ascii_case("Thumbs.db")
+        || name.eq_ignore_ascii_case("desktop.ini")
+        || KNOWN_HIDDEN.contains(&name)
 }
 
 /// Splits a file name into stem and extension. A name without a dot, or with nothing but
@@ -141,19 +173,33 @@ mod tests {
         for name in [
             ".stfolder",
             ".stversions",
+            ".stignore",
             ".syncthing.1-01. Harbor.opus.tmp",
             "~syncthing~1-01. Harbor.opus.tmp",
             "1-01. Harbor.sync-conflict-20260101-120000-ABCDEFG.opus",
             "Quiet Water.sync-conflict-20260101-120000-ABCDEFG",
             ".DS_Store",
             "._1-01. Harbor.opus",
-            ".hidden",
+            ".Trash-1000",
+            ".Spotlight-V100",
+            "Thumbs.db",
             INCOMPLETE_MARKER,
         ] {
             assert!(is_ignored(name), "{name} must be ignored");
         }
-        for name in ["1-01. Harbor.opus", "cover.jpg", "1997 - Quiet Water", "sync-conflict.opus", "a.tmp"] {
-            assert!(!is_ignored(name), "{name} must not be ignored");
+        // Real names can start with a dot: they are scanned like any other.
+        for name in [
+            "1-01. Harbor.opus",
+            "cover.jpg",
+            "1997 - Quiet Water",
+            "sync-conflict.opus",
+            "a.tmp",
+            ".hidden",
+            "...And the Tin Foxes",
+            ".38 Calibre",
+            ".1-01. Harbor.opus",
+        ] {
+            assert!(!is_ignored(name), "{name} must be scanned");
         }
     }
 

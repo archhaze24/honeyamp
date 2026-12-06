@@ -15,7 +15,7 @@ use honeyamp_library::names::INCOMPLETE_MARKER;
 use honeyamp_library::watch::{WatchOptions, watch};
 use honeyamp_library::{
     Album, AlbumId, AlbumKey, AlbumKind, Codec, EmbeddedPicture, Library, LibraryStore, LyricsStore, Mbid, OpenSource,
-    PartialDate, ProblemKind, ScanOptions, Track, TrackId, TrackKey,
+    PartialDate, ProblemKind, ScanOptions, Track, TrackId, TrackKey, TrackLyrics,
 };
 
 fn album<'a>(library: &'a Library, title: &str) -> (AlbumId, &'a Album) {
@@ -28,6 +28,11 @@ fn track<'a>(library: &'a Library, title: &str) -> (TrackId, &'a Track) {
     let position = library.tracks.iter().position(|track| track.title == title);
     let position = position.unwrap_or_else(|| panic!("no track titled {title:?}"));
     (TrackId(position as u32), &library.tracks[position])
+}
+
+/// The synced lyrics of the track of `library` titled `title`, from a current store.
+fn lyrics_of<'a>(store: &'a LyricsStore, library: &Library, title: &str) -> Option<TrackLyrics<'a>> {
+    store.get(library, track(library, title).0).expect("the store is current")
 }
 
 fn album_titles(library: &Library) -> Vec<&str> {
@@ -485,7 +490,7 @@ fn incomplete_albums_and_ignored_files_stay_out() {
     fixture.opus_album(&format!("{half}/CD2"), "Shelter", RELEASE_2, 1);
     let marker = fixture.text(&format!("{half}/{INCOMPLETE_MARKER}"), "");
 
-    // Leftovers of a synchronization tool and hidden files.
+    // Leftovers of a synchronization tool and of operating systems.
     let source = fixture.root.join(ready).join("1-01. Track 1.opus");
     for name in [
         ".syncthing.1-03. Track 3.opus.tmp",
@@ -495,9 +500,9 @@ fn incomplete_albums_and_ignored_files_stay_out() {
     ] {
         fs::copy(&source, fixture.root.join(ready).join(name)).expect("copy");
     }
-    for folder in [".stversions/The Tin Foxes/1997 - Quiet Water", ".stfolder", "The Tin Foxes/.hidden"] {
+    for folder in [".stversions/The Tin Foxes/1997 - Quiet Water", ".stfolder", ".Trash-1000/files"] {
         fs::create_dir_all(fixture.root.join(folder)).expect("create");
-        fs::copy(&source, fixture.root.join(folder).join("1-09. Hidden.opus")).expect("copy");
+        fs::copy(&source, fixture.root.join(folder).join("1-09. Leftover.opus")).expect("copy");
     }
 
     let mut store = fixture.store();
@@ -782,7 +787,6 @@ fn lyrics_load_apart_from_the_library() {
     fixture.text(&format!("{dir}/no such track.lrc"), "[00:01.00]orphan\n");
     let mut store = fixture.store();
     let library = rescan(&mut store).library;
-    let by_title = |title: &str| track(&library, title).0;
 
     let (lyrics, report) = LyricsStore::load(&library, &fixture.cache);
     assert_eq!((report.parsed, report.reused, report.tracks, report.unsynced), (4, 0, 2, 1));
@@ -791,18 +795,18 @@ fn lyrics_load_apart_from_the_library() {
     assert!(report.problems[0].path.ends_with("1-03. Track 3.lrc"));
     assert!(matches!(report.problems[0].kind, ProblemKind::UnreadableLyrics(_)));
 
-    let first = lyrics.get(by_title("Track 1")).expect("synced lyrics");
+    let first = lyrics_of(&lyrics, &library, "Track 1").expect("synced lyrics");
     let lines: Vec<(u32, &str)> = first.lines().map(|line| (line.time_ms, line.text)).collect();
     assert_eq!(lines, [(1_000, "first"), (2_000, "second"), (3_000, "")]);
     assert_eq!(first.offset_ms(), Some(-250), "the offset is handed out, not applied");
     assert_eq!(first.line_index_at(2_500), Some(1));
-    let fourth = lyrics.get(by_title("Track 4")).expect("synced lyrics");
+    let fourth = lyrics_of(&lyrics, &library, "Track 4").expect("synced lyrics");
     let lines: Vec<(u32, &str)> = fourth.lines().map(|line| (line.time_ms, line.text)).collect();
     assert_eq!(lines, [(500, "chorus"), (2_000, "word marks"), (4_000, "chorus")]);
-    assert!(lyrics.get(by_title("Track 2")).is_none(), "unsynced text is not lyrics");
-    assert!(lyrics.get(by_title("Track 3")).is_none());
-    assert!(lyrics.get(by_title("Track 5")).is_none());
-    assert_eq!(lyrics.iter().count(), 2);
+    assert!(lyrics_of(&lyrics, &library, "Track 2").is_none(), "unsynced text is not lyrics");
+    assert!(lyrics_of(&lyrics, &library, "Track 3").is_none());
+    assert!(lyrics_of(&lyrics, &library, "Track 5").is_none());
+    assert_eq!(lyrics.iter(&library).expect("current").len(), 2);
     assert_eq!((lyrics.track_count(), lyrics.line_count()), (2, 6));
 
     // The next start takes everything from the snapshot and writes nothing.
@@ -810,8 +814,11 @@ fn lyrics_load_apart_from_the_library() {
     assert_eq!((report.parsed, report.reused, report.tracks), (0, 4, 2));
     assert!(!report.snapshot_written);
     assert_eq!(report.problems.len(), 1, "what could not be read is still reported");
-    let lines: Vec<(u32, &str)> =
-        reloaded.get(by_title("Track 4")).expect("lyrics").lines().map(|line| (line.time_ms, line.text)).collect();
+    let lines: Vec<(u32, &str)> = lyrics_of(&reloaded, &library, "Track 4")
+        .expect("lyrics")
+        .lines()
+        .map(|line| (line.time_ms, line.text))
+        .collect();
     assert_eq!(lines, [(500, "chorus"), (2_000, "word marks"), (4_000, "chorus")]);
 
     // After a rescan only what changed is parsed.
@@ -823,15 +830,14 @@ fn lyrics_load_apart_from_the_library() {
     let (refreshed, report) = reloaded.refresh(&outcome.library, &fixture.cache);
     assert_eq!((report.parsed, report.reused, report.tracks), (2, 2, 3));
     assert!(report.snapshot_written);
-    let by_title = |title: &str| track(&outcome.library, title).0;
-    assert!(refreshed.get(by_title("Track 1")).is_none());
-    assert_eq!(
-        refreshed.get(by_title("Track 2")).and_then(|lyrics| lyrics.line(0)).map(|line| line.text),
-        Some("now it has a time")
-    );
-    assert_eq!(refreshed.get(by_title("Track 5")).map(|lyrics| lyrics.len()), Some(1));
-    assert_eq!(refreshed.get(by_title("Track 4")).map(|lyrics| lyrics.len()), Some(3));
-    assert!(reloaded.get(track(&library, "Track 1").0).is_some(), "the old store still answers for the old library");
+    let new = &outcome.library;
+    let get_new = |title: &str| refreshed.get(new, track(new, title).0).expect("the store is current");
+    assert!(get_new("Track 1").is_none());
+    assert_eq!(get_new("Track 2").and_then(|lyrics| lyrics.line(0)).map(|line| line.text), Some("now it has a time"));
+    assert_eq!(get_new("Track 5").map(|lyrics| lyrics.len()), Some(1));
+    assert_eq!(get_new("Track 4").map(|lyrics| lyrics.len()), Some(3));
+    assert!(lyrics_of(&reloaded, &library, "Track 1").is_some(), "the old store still answers for the old library");
+    assert!(reloaded.get(new, track(new, "Track 4").0).is_err(), "but not for the new one");
 
     // A damaged snapshot only costs time.
     fs::write(fixture.cache.join("lyrics.snapshot"), b"garbage").expect("damage");
@@ -924,7 +930,8 @@ fn the_watcher_says_which_folders_to_rescan() {
     rescan(&mut store);
 
     let (sender, receiver) = mpsc::channel();
-    let watch_options = WatchOptions { quiet: Duration::from_millis(400), max_wait: Duration::from_secs(5) };
+    let watch_options =
+        WatchOptions { quiet: Duration::from_millis(400), max_wait: Duration::from_secs(5), ..WatchOptions::default() };
     let watcher = watch(store.roots(), watch_options, move |batch| {
         let _ = sender.send(batch);
     })
@@ -948,6 +955,31 @@ fn the_watcher_says_which_folders_to_rescan() {
     assert_eq!(album_titles(&library), ["Copper Lake", "Quiet Water"]);
     drop(watcher);
     assert!(rescan(&mut store).stats.unchanged, "the partial rescans found everything");
+}
+
+#[test]
+fn a_cover_that_comes_and_goes_gives_the_model_of_a_fresh_scan() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(dir, "Quiet Water", RELEASE_1, 2);
+    let mut store = fixture.store();
+    rescan(&mut store);
+    let fresh_scan = |name: &str| {
+        let (mut fresh, _) = LibraryStore::open(fixture.cache.join(name)).expect("open");
+        fresh.set_roots([fixture.root.clone()]).expect("set roots");
+        rescan(&mut fresh).library
+    };
+
+    let cover = fixture.cover(&format!("{dir}/cover.jpg"), [200, 60, 20]);
+    let with_cover = rescan(&mut store).library;
+    assert!(with_cover.tracks.iter().all(|track| track.picture == EmbeddedPicture::Unknown));
+    assert_eq!(with_cover.as_ref(), fresh_scan("fresh with cover").as_ref());
+
+    fs::remove_file(&cover).expect("remove the cover");
+    let without = rescan(&mut store).library;
+    assert!(without.tracks.iter().all(|track| track.picture == EmbeddedPicture::Absent));
+    assert_eq!(without.as_ref(), fresh_scan("fresh without cover").as_ref());
 }
 
 #[test]

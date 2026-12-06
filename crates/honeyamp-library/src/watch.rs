@@ -7,14 +7,26 @@
 //! event during a burst that does not end. The folders of a batch go to
 //! [`LibraryStore::rescan_dirs`].
 //!
+//! Memory stays bounded however many events arrive: events are gathered into a set of
+//! folders on a thread of their own, a set larger than [`WatchOptions::max_dirs`] turns
+//! into "rescan everything", and batches that arrive while the callback is still busy
+//! are merged into one instead of queueing up.
+//!
+//! A root that is replaced (a drive unmounted and mounted again, the folder deleted and
+//! created anew) or that appears only after the watch started is noticed by a check
+//! every [`WatchOptions::root_check`]: it is watched again and reported for a rescan.
+//!
 //! Watching is optional. A library that is not watched is brought up to date by the
 //! rescan at startup, which is also what repairs anything a watcher missed.
 //!
 //! [`LibraryStore::rescan_dirs`]: crate::LibraryStore::rescan_dirs
 
 use std::collections::BTreeSet;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -31,11 +43,20 @@ pub struct WatchOptions {
     /// A batch is delivered at the latest this long after its first event, even if events
     /// keep coming, so that a long synchronization shows up in steps.
     pub max_wait: Duration,
+    /// How often the roots are looked at to notice one that was replaced or appeared.
+    pub root_check: Duration,
+    /// A batch with more folders than this asks for a rescan of everything instead.
+    pub max_dirs: usize,
 }
 
 impl Default for WatchOptions {
     fn default() -> WatchOptions {
-        WatchOptions { quiet: Duration::from_secs(2), max_wait: Duration::from_secs(20) }
+        WatchOptions {
+            quiet: Duration::from_secs(2),
+            max_wait: Duration::from_secs(20),
+            root_check: Duration::from_secs(5),
+            max_dirs: 10_000,
+        }
     }
 }
 
@@ -43,10 +64,41 @@ impl Default for WatchOptions {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WatchBatch {
     /// Folders in which something changed, without duplicates and without folders lying
-    /// inside others of the list. Rescan each with everything below it.
+    /// inside others of the list. Rescan each with everything below it. Empty when
+    /// `rescan_all` is set.
     pub dirs: Vec<PathBuf>,
-    /// The operating system lost events or reported an error: rescan the whole library.
+    /// The operating system lost events or reported an error, too many folders changed,
+    /// or the callback failed on an earlier batch: rescan the whole library.
     pub rescan_all: bool,
+}
+
+impl WatchBatch {
+    /// Adds another batch to this one, keeping it within `max_dirs` folders.
+    fn absorb(&mut self, other: WatchBatch, max_dirs: usize) {
+        self.rescan_all |= other.rescan_all;
+        if self.rescan_all {
+            self.dirs.clear();
+            return;
+        }
+        let mut dirs: BTreeSet<PathBuf> = std::mem::take(&mut self.dirs).into_iter().collect();
+        dirs.extend(other.dirs);
+        *self = WatchBatch::from_dirs(dirs, false, max_dirs);
+    }
+
+    /// A batch of the given folders, with nested ones dropped.
+    fn from_dirs(dirs: BTreeSet<PathBuf>, rescan_all: bool, max_dirs: usize) -> WatchBatch {
+        if rescan_all || dirs.len() > max_dirs {
+            return WatchBatch { dirs: Vec::new(), rescan_all: true };
+        }
+        // Sorted, so a folder comes right after the folders it lies in.
+        let mut kept: Vec<PathBuf> = Vec::with_capacity(dirs.len());
+        for dir in dirs {
+            if !kept.last().is_some_and(|last| dir.starts_with(last)) {
+                kept.push(dir);
+            }
+        }
+        WatchBatch { dirs: kept, rescan_all: false }
+    }
 }
 
 /// Watching could not be set up.
@@ -55,96 +107,269 @@ pub enum WatchError {
     /// The operating system's file watcher could not be created.
     #[error("cannot create a file watcher: {0}")]
     Create(#[source] notify::Error),
-    /// The thread that gathers the events could not be started.
+    /// A thread that gathers or delivers the events could not be started.
     #[error("cannot start the watcher thread: {0}")]
     Thread(#[source] std::io::Error),
 }
 
+/// Panics of the callback of a [`LibraryWatcher`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CallbackPanics {
+    /// How often the callback panicked.
+    pub count: usize,
+    /// What the last panic said.
+    pub last_message: Option<String>,
+}
+
+/// State shared by the watcher, its threads and its owner.
+struct Shared {
+    /// The operating system's watcher; taken out when the watch stops.
+    watcher: Mutex<Option<RecommendedWatcher>>,
+    /// Roots that cannot be watched right now, with the reason.
+    unwatched: Mutex<Vec<(PathBuf, String)>>,
+    /// The batch waiting for the callback, and whether the watch has stopped.
+    outbox: Mutex<Outbox>,
+    delivered: Condvar,
+    panics: Mutex<CallbackPanics>,
+    stop: AtomicBool,
+}
+
+#[derive(Default)]
+struct Outbox {
+    batch: Option<WatchBatch>,
+    /// The callback panicked: the next batch asks for a full rescan.
+    owe_rescan: bool,
+    closed: bool,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A running watch. Dropping it stops the watch and waits for a callback in progress.
 pub struct LibraryWatcher {
-    // Dropped first: that closes the event channel, which ends the thread.
-    watcher: Option<RecommendedWatcher>,
-    thread: Option<JoinHandle<()>>,
-    unwatched: Vec<(PathBuf, String)>,
+    shared: Arc<Shared>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl LibraryWatcher {
-    /// Roots that could not be watched (missing, or the system's watch limit was
+    /// Roots that cannot be watched right now (missing, or the system's watch limit was
     /// reached), each with the reason. Changes below them are found by the next full
-    /// rescan only.
-    pub fn unwatched(&self) -> &[(PathBuf, String)] {
-        &self.unwatched
+    /// rescan; a root that turns up later is watched from then on.
+    pub fn unwatched(&self) -> Vec<(PathBuf, String)> {
+        lock(&self.shared.unwatched).clone()
+    }
+
+    /// How often the callback panicked. A panic is caught, the watch goes on, and the
+    /// next batch asks for a rescan of everything, since the failed batch is lost.
+    pub fn callback_panics(&self) -> CallbackPanics {
+        lock(&self.shared.panics).clone()
     }
 }
 
 impl Drop for LibraryWatcher {
     fn drop(&mut self) {
-        drop(self.watcher.take());
-        if let Some(thread) = self.thread.take() {
-            // A callback that panicked has nothing left to clean up.
-            let _ = thread.join();
+        self.shared.stop.store(true, Ordering::SeqCst);
+        // Dropping the operating system's watcher closes the event channel.
+        drop(lock(&self.shared.watcher).take());
+        lock(&self.shared.outbox).closed = true;
+        self.shared.delivered.notify_all();
+        let current = thread::current().id();
+        for thread in self.threads.drain(..) {
+            // A watcher dropped from its own callback cannot wait for itself.
+            if thread.thread().id() != current {
+                let _ = thread.join();
+            }
         }
     }
+}
+
+/// What identifies a root folder, to notice when it is replaced by another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RootIdentity {
+    Missing,
+    /// Device and inode on Unix; elsewhere only that it exists.
+    Present(u64, u64),
+}
+
+fn identity(root: &Path) -> RootIdentity {
+    match std::fs::metadata(root) {
+        Ok(metadata) if metadata.is_dir() => present(&metadata),
+        _ => RootIdentity::Missing,
+    }
+}
+
+#[cfg(unix)]
+fn present(metadata: &std::fs::Metadata) -> RootIdentity {
+    use std::os::unix::fs::MetadataExt;
+    RootIdentity::Present(metadata.dev(), metadata.ino())
+}
+
+#[cfg(not(unix))]
+fn present(_metadata: &std::fs::Metadata) -> RootIdentity {
+    RootIdentity::Present(0, 0)
 }
 
 /// Watches `roots` and everything below them, calling `on_change` on a thread of its own
 /// with each batch of changed folders.
 ///
-/// Events for hidden files and folders, Syncthing's temporary files and its conflict
-/// copies are ignored, like the scanner ignores those files. Creating or removing the
-/// incomplete marker of an album does count.
+/// Events for files and folders the scanner ignores (Syncthing's temporary files and
+/// conflict copies, the leftovers of operating systems) are dropped. Creating or removing
+/// the incomplete marker of an album does count.
 ///
 /// # Errors
 ///
-/// Fails when the watcher or its thread cannot be created. A root that cannot be watched
+/// Fails when the watcher or its threads cannot be created. A root that cannot be watched
 /// is not an error: see [`LibraryWatcher::unwatched`].
 pub fn watch(
     roots: &[PathBuf],
     options: WatchOptions,
-    mut on_change: impl FnMut(WatchBatch) + Send + 'static,
+    on_change: impl FnMut(WatchBatch) + Send + 'static,
 ) -> Result<LibraryWatcher, WatchError> {
     let (sender, receiver) = mpsc::channel::<notify::Result<Event>>();
     let mut watcher = notify::recommended_watcher(sender).map_err(WatchError::Create)?;
     let mut unwatched = Vec::new();
+    let mut identities = Vec::with_capacity(roots.len());
     for root in roots {
+        identities.push(identity(root));
         if let Err(error) = watcher.watch(root, RecursiveMode::Recursive) {
             unwatched.push((root.clone(), error.to_string()));
         }
     }
+    let shared = Arc::new(Shared {
+        watcher: Mutex::new(Some(watcher)),
+        unwatched: Mutex::new(unwatched),
+        outbox: Mutex::new(Outbox::default()),
+        delivered: Condvar::new(),
+        panics: Mutex::new(CallbackPanics::default()),
+        stop: AtomicBool::new(false),
+    });
+    let mut owner = LibraryWatcher { shared: shared.clone(), threads: Vec::new() };
+
+    let deliverer_shared = shared.clone();
+    let deliverer = thread::Builder::new()
+        .name("library-watch-callback".to_string())
+        .spawn(move || deliver(&deliverer_shared, on_change))
+        .map_err(WatchError::Thread)?;
+    owner.threads.push(deliverer);
 
     let roots = roots.to_vec();
-    let thread = thread::Builder::new()
+    let gatherer = thread::Builder::new()
         .name("library-watch".to_string())
-        .spawn(move || {
-            let mut pending = Pending::default();
-            loop {
-                let now = Instant::now();
-                let received = match pending.deadline(options) {
-                    Some(deadline) => receiver.recv_timeout(deadline.saturating_duration_since(now)),
-                    None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                };
-                match received {
-                    Ok(Ok(event)) => pending.add(&event, &roots, Instant::now()),
-                    Ok(Err(_)) => pending.add_error(Instant::now()),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return,
-                }
-                if pending.deadline(options).is_some_and(|deadline| deadline <= Instant::now()) {
-                    on_change(pending.take());
-                }
-            }
-        })
+        .spawn(move || gather(&shared, &roots, identities, &receiver, options))
         .map_err(WatchError::Thread)?;
-    Ok(LibraryWatcher { watcher: Some(watcher), thread: Some(thread), unwatched })
+    owner.threads.push(gatherer);
+    Ok(owner)
+}
+
+/// Gathers events into batches and hands them to the deliverer; checks the roots.
+fn gather(
+    shared: &Shared,
+    roots: &[PathBuf],
+    mut identities: Vec<RootIdentity>,
+    receiver: &mpsc::Receiver<notify::Result<Event>>,
+    options: WatchOptions,
+) {
+    let mut pending = Pending::default();
+    let mut next_check = Instant::now() + options.root_check;
+    loop {
+        if shared.stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let now = Instant::now();
+        let wake = pending.deadline(options).map_or(next_check, |deadline| deadline.min(next_check));
+        match receiver.recv_timeout(wake.saturating_duration_since(now)) {
+            Ok(Ok(event)) => pending.add(&event, roots, Instant::now(), options.max_dirs),
+            Ok(Err(_)) => pending.add_error(Instant::now()),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        let now = Instant::now();
+        if now >= next_check {
+            check_roots(shared, roots, &mut identities, &mut pending, now, options.max_dirs);
+            next_check = now + options.root_check;
+        }
+        if pending.deadline(options).is_some_and(|deadline| deadline <= Instant::now()) {
+            let batch = pending.take(options.max_dirs);
+            let mut outbox = lock(&shared.outbox);
+            match outbox.batch.as_mut() {
+                Some(waiting) => waiting.absorb(batch, options.max_dirs),
+                None => outbox.batch = Some(batch),
+            }
+            drop(outbox);
+            shared.delivered.notify_all();
+        }
+    }
+    lock(&shared.outbox).closed = true;
+    shared.delivered.notify_all();
+}
+
+/// Watches again every root that was replaced or appeared, and asks for a rescan of it.
+fn check_roots(
+    shared: &Shared,
+    roots: &[PathBuf],
+    identities: &mut [RootIdentity],
+    pending: &mut Pending,
+    now: Instant,
+    max_dirs: usize,
+) {
+    for (root, known) in roots.iter().zip(identities.iter_mut()) {
+        let current = identity(root);
+        if current == *known {
+            continue;
+        }
+        *known = current;
+        let mut watcher = lock(&shared.watcher);
+        let Some(watcher) = watcher.as_mut() else { return };
+        // The old watch may be gone already; that is what is being repaired.
+        let _ = watcher.unwatch(root);
+        if current == RootIdentity::Missing {
+            continue;
+        }
+        let result = watcher.watch(root, RecursiveMode::Recursive);
+        let mut unwatched = lock(&shared.unwatched);
+        unwatched.retain(|(path, _)| path != root);
+        match result {
+            Ok(()) => pending.add_dir(root.clone(), now, max_dirs),
+            Err(error) => unwatched.push((root.clone(), error.to_string())),
+        }
+    }
+}
+
+/// Hands batches to the callback, one at a time, catching its panics.
+fn deliver(shared: &Shared, mut on_change: impl FnMut(WatchBatch)) {
+    loop {
+        let batch = {
+            let mut outbox = lock(&shared.outbox);
+            loop {
+                if let Some(mut batch) = outbox.batch.take() {
+                    if std::mem::take(&mut outbox.owe_rescan) {
+                        batch = WatchBatch { dirs: Vec::new(), rescan_all: true };
+                    }
+                    break batch;
+                }
+                if outbox.closed {
+                    return;
+                }
+                outbox = shared.delivered.wait(outbox).unwrap_or_else(PoisonError::into_inner);
+            }
+        };
+        if let Err(panic) = catch_unwind(AssertUnwindSafe(|| on_change(batch))) {
+            let mut panics = lock(&shared.panics);
+            panics.count += 1;
+            panics.last_message = Some(crate::covers::panic_message(panic.as_ref()));
+            drop(panics);
+            lock(&shared.outbox).owe_rescan = true;
+        }
+    }
 }
 
 /// The folder to rescan for an event on `path`, or `None` when the scanner would not look
 /// at the path anyway.
 fn changed_dir(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     let is_marker = path.file_name().is_some_and(|name| name == INCOMPLETE_MARKER);
-    // Only names below the root count: the root itself may well lie in a hidden folder.
-    let below_root = roots.iter().find_map(|root| path.strip_prefix(root).ok());
-    let names: Vec<&std::ffi::OsStr> = match below_root {
+    // Only names below the root count: the root itself may well lie in an ignored folder.
+    let names: Vec<&std::ffi::OsStr> = match roots.iter().find_map(|root| path.strip_prefix(root).ok()) {
         Some(relative) => relative.iter().collect(),
         None => path.file_name().into_iter().collect(),
     };
@@ -182,7 +407,7 @@ impl Pending {
         self.last = Some(now);
     }
 
-    fn add(&mut self, event: &Event, roots: &[PathBuf], now: Instant) {
+    fn add(&mut self, event: &Event, roots: &[PathBuf], now: Instant, max_dirs: usize) {
         if event.need_rescan() {
             self.add_error(now);
             return;
@@ -191,13 +416,25 @@ impl Pending {
             return;
         }
         for dir in event.paths.iter().filter_map(|path| changed_dir(path, roots)) {
-            self.dirs.insert(dir);
-            self.touch(now);
+            self.add_dir(dir, now, max_dirs);
         }
+    }
+
+    /// Adds a folder; past `max_dirs` folders the batch asks for a full rescan instead.
+    fn add_dir(&mut self, dir: PathBuf, now: Instant, max_dirs: usize) {
+        if !self.rescan_all {
+            self.dirs.insert(dir);
+            if self.dirs.len() > max_dirs {
+                self.rescan_all = true;
+                self.dirs.clear();
+            }
+        }
+        self.touch(now);
     }
 
     fn add_error(&mut self, now: Instant) {
         self.rescan_all = true;
+        self.dirs.clear();
         self.touch(now);
     }
 
@@ -206,16 +443,9 @@ impl Pending {
         Some((self.last? + options.quiet).min(self.first? + options.max_wait))
     }
 
-    fn take(&mut self) -> WatchBatch {
+    fn take(&mut self, max_dirs: usize) -> WatchBatch {
         let pending = std::mem::take(self);
-        // Sorted, so a folder comes right after the folders it lies in.
-        let mut dirs: Vec<PathBuf> = Vec::with_capacity(pending.dirs.len());
-        for dir in pending.dirs {
-            if !dirs.iter().any(|kept| dir.starts_with(kept)) {
-                dirs.push(dir);
-            }
-        }
-        WatchBatch { dirs, rescan_all: pending.rescan_all }
+        WatchBatch::from_dirs(pending.dirs, pending.rescan_all, max_dirs)
     }
 }
 
@@ -224,12 +454,23 @@ mod tests {
     use super::*;
     use notify::event::{CreateKind, Flag, ModifyKind};
 
+    const MANY: usize = 10_000;
+
     fn roots() -> Vec<PathBuf> {
         vec![PathBuf::from("/home/user/.music/library")]
     }
 
     fn event(kind: EventKind, path: &str) -> Event {
         Event::new(kind).add_path(PathBuf::from(path))
+    }
+
+    fn options(quiet_ms: u64) -> WatchOptions {
+        WatchOptions {
+            quiet: Duration::from_millis(quiet_ms),
+            max_wait: Duration::from_secs(5),
+            root_check: Duration::from_millis(100),
+            ..WatchOptions::default()
+        }
     }
 
     #[test]
@@ -244,15 +485,25 @@ mod tests {
             format!("{album}/.syncthing.1-01. One.opus.tmp"),
             format!("{album}/~syncthing~1-01. One.opus.tmp"),
             format!("{album}/1-01. One.sync-conflict-20260101-101010-ABCDEFG.opus"),
+            format!("{album}/.DS_Store"),
             "/home/user/.music/library/.stversions/A/1-01. One.opus".to_string(),
             "/home/user/.music/library/.stfolder".to_string(),
-            format!("/home/user/.music/library/.hidden/{INCOMPLETE_MARKER}"),
         ] {
             assert_eq!(dir(&ignored), None, "{ignored}");
         }
+        // A leading dot is a name like any other.
+        assert_eq!(
+            dir("/home/user/.music/library/.38 Calibre/2001 - B/1-01. One.opus"),
+            Some(PathBuf::from("/home/user/.music/library/.38 Calibre/2001 - B"))
+        );
+        assert_eq!(
+            dir(&format!("/home/user/.music/library/.stversions/{INCOMPLETE_MARKER}")),
+            None,
+            "a marker inside an ignored folder"
+        );
         // A path outside every root is judged by its own name.
         assert_eq!(dir("/elsewhere/.hidden/x.opus"), Some(PathBuf::from("/elsewhere/.hidden")));
-        assert_eq!(dir("/elsewhere/.x.opus"), None);
+        assert_eq!(dir("/elsewhere/.syncthing.x.opus.tmp"), None);
     }
 
     #[test]
@@ -271,47 +522,73 @@ mod tests {
         let now = Instant::now();
         let mut pending = Pending::default();
         let create = EventKind::Create(CreateKind::File);
-        for path in ["A/X/1.opus", "A/X/2.opus", "A/X/CD2/1.opus", "A/Y/1.opus", "B/.hidden.opus"] {
-            pending.add(&event(create, &format!("/home/user/.music/library/{path}")), &roots, now);
+        for path in ["A/X/1.opus", "A/X/2.opus", "A/X/CD2/1.opus", "A/Y/1.opus", "B/.DS_Store"] {
+            pending.add(&event(create, &format!("/home/user/.music/library/{path}")), &roots, now, MANY);
         }
         // Reading a file is not a change.
-        pending.add(&event(EventKind::Access(AccessKind::Read), "/home/user/.music/library/C/1.opus"), &roots, now);
-        let batch = pending.take();
+        let read = event(EventKind::Access(AccessKind::Read), "/home/user/.music/library/C/1.opus");
+        pending.add(&read, &roots, now, MANY);
+        let batch = pending.take(MANY);
         let expected: Vec<PathBuf> =
             ["A/X", "A/Y"].iter().map(|dir| PathBuf::from(format!("/home/user/.music/library/{dir}"))).collect();
         assert_eq!(batch, WatchBatch { dirs: expected, rescan_all: false });
-        assert_eq!(pending.take(), WatchBatch::default());
+        assert_eq!(pending.take(MANY), WatchBatch::default());
+    }
+
+    #[test]
+    fn too_many_folders_become_one_full_rescan() {
+        let roots = roots();
+        let now = Instant::now();
+        let mut pending = Pending::default();
+        let create = EventKind::Create(CreateKind::File);
+        for number in 0..50 {
+            pending.add(&event(create, &format!("/home/user/.music/library/A{number}/1.opus")), &roots, now, 10);
+        }
+        assert!(pending.dirs.is_empty(), "the folders are not kept once the limit is passed");
+        assert_eq!(pending.take(10), WatchBatch { dirs: Vec::new(), rescan_all: true });
+
+        // Batches waiting for a busy callback merge, within the same limit.
+        let dirs = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let mut waiting = WatchBatch { dirs: dirs(&["/m/A", "/m/C"]), rescan_all: false };
+        waiting.absorb(WatchBatch { dirs: dirs(&["/m/A/X", "/m/B"]), rescan_all: false }, 10);
+        assert_eq!(waiting.dirs, dirs(&["/m/A", "/m/B", "/m/C"]));
+        waiting.absorb(WatchBatch { dirs: dirs(&["/m/D", "/m/E"]), rescan_all: false }, 4);
+        assert_eq!(waiting, WatchBatch { dirs: Vec::new(), rescan_all: true });
     }
 
     #[test]
     fn lost_events_ask_for_a_full_rescan() {
         let mut pending = Pending::default();
         let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
-        pending.add(&lost, &roots(), Instant::now());
-        assert!(pending.take().rescan_all);
+        pending.add(&lost, &roots(), Instant::now(), MANY);
+        assert!(pending.take(MANY).rescan_all);
         pending.add_error(Instant::now());
-        assert!(pending.take().rescan_all);
+        assert!(pending.take(MANY).rescan_all);
     }
 
     #[test]
     fn deadlines() {
-        let options = WatchOptions { quiet: Duration::from_secs(2), max_wait: Duration::from_secs(10) };
+        let options = WatchOptions {
+            quiet: Duration::from_secs(2),
+            max_wait: Duration::from_secs(10),
+            ..WatchOptions::default()
+        };
         let roots = roots();
         let start = Instant::now();
         let mut pending = Pending::default();
         assert_eq!(pending.deadline(options), None);
         // Ignored events do not start a batch.
         let modify = EventKind::Modify(ModifyKind::Any);
-        pending.add(&event(modify, "/home/user/.music/library/A/.x.tmp"), &roots, start);
+        pending.add(&event(modify, "/home/user/.music/library/A/.syncthing.x.tmp"), &roots, start, MANY);
         assert_eq!(pending.deadline(options), None);
 
         let path = "/home/user/.music/library/A/B/1.opus";
-        pending.add(&event(modify, path), &roots, start);
+        pending.add(&event(modify, path), &roots, start, MANY);
         assert_eq!(pending.deadline(options), Some(start + Duration::from_secs(2)));
         // Events keep coming: the quiet period moves, up to the maximum wait.
-        pending.add(&event(modify, path), &roots, start + Duration::from_secs(5));
+        pending.add(&event(modify, path), &roots, start + Duration::from_secs(5), MANY);
         assert_eq!(pending.deadline(options), Some(start + Duration::from_secs(7)));
-        pending.add(&event(modify, path), &roots, start + Duration::from_secs(9));
+        pending.add(&event(modify, path), &roots, start + Duration::from_secs(9), MANY);
         assert_eq!(pending.deadline(options), Some(start + Duration::from_secs(10)));
     }
 
@@ -324,8 +601,7 @@ mod tests {
         std::fs::create_dir_all(&album).expect("create");
 
         let (sender, receiver) = mpsc::channel();
-        let options = WatchOptions { quiet: Duration::from_millis(300), max_wait: Duration::from_secs(5) };
-        let watcher = watch(std::slice::from_ref(&root), options, move |batch| {
+        let watcher = watch(std::slice::from_ref(&root), options(300), move |batch| {
             let _ = sender.send(batch);
         })
         .expect("watch");
@@ -338,18 +614,100 @@ mod tests {
         let batch = receiver.recv_timeout(Duration::from_secs(20)).expect("a batch");
         assert!(batch.rescan_all || batch.dirs.iter().any(|dir| album.starts_with(dir)), "{batch:?}");
         assert!(batch.dirs.len() <= 1, "twenty files in one folder are one folder: {batch:?}");
-        // Dropping the watcher ends its thread, which closes the channel: the loop below
+        // Dropping the watcher ends its threads, which closes the channel: the loop below
         // would never end otherwise.
         drop(watcher);
         assert!(receiver.iter().count() < 20);
     }
 
     #[test]
-    fn a_missing_root_is_reported_not_fatal() {
+    fn a_replaced_root_is_watched_again() {
         let temp = tempfile::tempdir().expect("temp dir");
-        let missing = temp.path().join("missing");
-        let watcher = watch(std::slice::from_ref(&missing), WatchOptions::default(), |_| {}).expect("watch");
+        let base = std::fs::canonicalize(temp.path()).expect("canonical");
+        let root = base.join("music");
+        std::fs::create_dir_all(root.join("A")).expect("create");
+        let (sender, receiver) = mpsc::channel();
+        let watcher = watch(std::slice::from_ref(&root), options(100), move |batch| {
+            let _ = sender.send(batch);
+        })
+        .expect("watch");
+
+        // The drive goes and comes back: a new folder in the old place.
+        std::fs::rename(&root, base.join("music.old")).expect("move away");
+        std::fs::create_dir_all(root.join("B")).expect("create anew");
+        let album = root.join("B/2001 - New");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut seen = false;
+        let mut written = false;
+        while !seen && Instant::now() < deadline {
+            let Ok(batch) = receiver.recv_timeout(Duration::from_millis(200)) else {
+                if !written && watcher.unwatched().is_empty() {
+                    // Changes in the new folder must be seen once it is watched again.
+                    std::fs::create_dir_all(&album).expect("create");
+                    std::fs::write(album.join("1-01. One.opus"), b"x").expect("write");
+                    written = true;
+                }
+                continue;
+            };
+            seen = written && (batch.rescan_all || batch.dirs.iter().any(|dir| album.starts_with(dir)));
+        }
+        assert!(seen, "a change in the replaced root arrives");
+
+        // And the new folder is watched from now on.
+        thread::sleep(Duration::from_millis(300));
+        while receiver.try_recv().is_ok() {}
+        let later = root.join("C/2002 - Later");
+        std::fs::create_dir_all(&later).expect("create");
+        std::fs::write(later.join("1-01. One.opus"), b"x").expect("write");
+        let batch = receiver.recv_timeout(Duration::from_secs(20)).expect("a batch for the new folder");
+        assert!(batch.rescan_all || batch.dirs.iter().any(|dir| later.starts_with(dir)), "{batch:?}");
+    }
+
+    #[test]
+    fn a_root_that_appears_later_is_watched() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let base = std::fs::canonicalize(temp.path()).expect("canonical");
+        let root = base.join("not yet");
+        let (sender, receiver) = mpsc::channel();
+        let watcher = watch(std::slice::from_ref(&root), options(100), move |batch| {
+            let _ = sender.send(batch);
+        })
+        .expect("watch");
         assert_eq!(watcher.unwatched().len(), 1);
-        assert_eq!(watcher.unwatched()[0].0, missing);
+        assert_eq!(watcher.unwatched()[0].0, root);
+
+        std::fs::create_dir_all(&root).expect("create");
+        let batch = receiver.recv_timeout(Duration::from_secs(20)).expect("the new root is reported");
+        assert!(batch.dirs.contains(&root) || batch.rescan_all, "{batch:?}");
+        assert!(watcher.unwatched().is_empty(), "{:?}", watcher.unwatched());
+    }
+
+    #[test]
+    fn a_panicking_callback_is_reported_and_the_next_batch_rescans_everything() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = std::fs::canonicalize(temp.path()).expect("canonical");
+        let (sender, receiver) = mpsc::channel();
+        let mut calls = 0;
+        let watcher = watch(std::slice::from_ref(&root), options(100), move |batch| {
+            calls += 1;
+            if calls == 1 {
+                panic!("the callback fails on the first batch");
+            }
+            let _ = sender.send(batch);
+        })
+        .expect("watch");
+
+        std::fs::create_dir_all(root.join("A")).expect("create");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while watcher.callback_panics().count == 0 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let panics = watcher.callback_panics();
+        assert_eq!(panics.count, 1);
+        assert_eq!(panics.last_message.as_deref(), Some("the callback fails on the first batch"));
+
+        std::fs::create_dir_all(root.join("B")).expect("create");
+        let batch = receiver.recv_timeout(Duration::from_secs(20)).expect("the watch goes on");
+        assert_eq!(batch, WatchBatch { dirs: Vec::new(), rescan_all: true });
     }
 }

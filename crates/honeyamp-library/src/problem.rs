@@ -33,6 +33,9 @@ pub enum ProblemKind {
     NameNotUnicode,
     /// The folder is nested deeper than the scanner goes.
     TooDeep,
+    /// The entry has the name of an audio, lyrics or cover file but is not a regular
+    /// file (a named pipe, a socket, a device), so it is not opened.
+    NotAFile,
 }
 
 impl fmt::Display for ProblemKind {
@@ -46,6 +49,7 @@ impl fmt::Display for ProblemKind {
             ProblemKind::UnreadableLyrics(reason) => write!(f, "cannot use the lyrics: {reason}"),
             ProblemKind::NameNotUnicode => f.write_str("the name is not valid Unicode"),
             ProblemKind::TooDeep => f.write_str("the folder is nested too deeply"),
+            ProblemKind::NotAFile => f.write_str("not a regular file, so it is not opened"),
         }
     }
 }

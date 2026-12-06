@@ -25,7 +25,9 @@
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::Cursor;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
@@ -186,11 +188,14 @@ pub struct CoverCache {
     options: Arc<CoverOptions>,
 }
 
-/// The three images of one cover, as made from the original.
+/// The three images of one cover, as made from the original, and its colour.
 struct Generated {
     small: RgbImage,
     large: RgbImage,
     backdrop: RgbImage,
+    /// The dominant colour, computed from the small thumbnail exactly as it is cached, so
+    /// that it is the same whether the images were just made or read from the cache.
+    colour: Rgb,
 }
 
 impl CoverCache {
@@ -241,7 +246,7 @@ impl CoverCache {
             return Ok(LoadedCover { image: self.pixels(&cached), colour, generated: false });
         }
         let generated = self.generate(source)?;
-        let colour = Some(dominant_colour(&generated.small));
+        let colour = Some(generated.colour);
         let wanted = match variant {
             Variant::Small => &generated.small,
             Variant::Large => &generated.large,
@@ -267,7 +272,7 @@ impl CoverCache {
             }
         }
         let generated = self.generate(source)?;
-        Ok(PreparedCover { colour: Some(dominant_colour(&generated.small)), generated: true })
+        Ok(PreparedCover { colour: Some(generated.colour), generated: true })
     }
 
     /// Deletes the cached images of every cover whose key is not in `live`. Returns how
@@ -325,10 +330,18 @@ impl CoverCache {
         };
         let backdrop = backdrop(&small, self.edge(Variant::Backdrop));
 
-        self.write(source.key, Variant::Small, &encode_jpeg(&small)?)?;
+        let small_jpeg = encode_jpeg(&small)?;
+        // The thumbnail handed out, and its colour, are the thumbnail as a later load
+        // decodes it from the cache.
+        let small = match image::load_from_memory_with_format(&small_jpeg, ImageFormat::Jpeg) {
+            Ok(cached) => cached.into_rgb8(),
+            Err(error) => return Err(CoverError::Encode(error.to_string())),
+        };
+        let colour = dominant_colour(&small);
+        self.write(source.key, Variant::Small, &small_jpeg)?;
         self.write(source.key, Variant::Large, &encode_jpeg(&large)?)?;
         self.write(source.key, Variant::Backdrop, &encode_png(&backdrop)?)?;
-        Ok(Generated { small, large, backdrop })
+        Ok(Generated { small, large, backdrop, colour })
     }
 
     fn write(&self, key: CoverKey, variant: Variant, bytes: &[u8]) -> Result<(), CoverError> {
@@ -531,6 +544,8 @@ struct Shared {
     queues: Mutex<Queues>,
     wake: Condvar,
     on_event: Box<dyn Fn(CoverEvent) + Send + Sync>,
+    /// How often `on_event` panicked.
+    callback_panics: AtomicUsize,
 }
 
 impl Shared {
@@ -568,6 +583,7 @@ impl CoverPool {
             queues: Mutex::new(Queues::default()),
             wake: Condvar::new(),
             on_event: Box::new(on_event),
+            callback_panics: AtomicUsize::new(0),
         });
         let mut pool = CoverPool { shared: shared.clone(), workers: Vec::new() };
         for number in 0..workers.max(1) {
@@ -607,6 +623,12 @@ impl CoverPool {
     pub fn cache(&self) -> &CoverCache {
         &self.shared.cache
     }
+
+    /// How often the event callback panicked. Such a panic is caught: the worker goes on
+    /// with the next request.
+    pub fn callback_panics(&self) -> usize {
+        self.shared.callback_panics.load(Ordering::Relaxed)
+    }
 }
 
 impl Drop for CoverPool {
@@ -617,6 +639,30 @@ impl Drop for CoverPool {
             // A worker that panicked has nothing left to clean up.
             let _ = worker.join();
         }
+    }
+}
+
+/// Carries out one request.
+fn serve(cache: &CoverCache, request: &CoverRequest) -> CoverEvent {
+    let key = request.source().key;
+    match request {
+        CoverRequest::Image { source, variant } => match cache.load(source, *variant) {
+            Ok(loaded) => CoverEvent::Image { key, variant: *variant, loaded },
+            Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
+        },
+        CoverRequest::Prepare { source, need_colour } => match cache.prepare(source, *need_colour) {
+            Ok(prepared) => CoverEvent::Prepared { key, prepared },
+            Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
+        },
+    }
+}
+
+/// The message a panic carried, if it was text.
+pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
+    match (panic.downcast_ref::<&str>(), panic.downcast_ref::<String>()) {
+        (Some(text), _) => (*text).to_string(),
+        (None, Some(text)) => text.clone(),
+        (None, None) => "an unexpected failure".to_string(),
     }
 }
 
@@ -635,19 +681,16 @@ fn work(shared: &Shared) {
             }
         };
         let key = request.source().key;
-        let event = match &request {
-            CoverRequest::Image { source, variant } => match shared.cache.load(source, *variant) {
-                Ok(loaded) => CoverEvent::Image { key, variant: *variant, loaded },
-                Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
-            },
-            CoverRequest::Prepare { source, need_colour } => match shared.cache.prepare(source, *need_colour) {
-                Ok(prepared) => CoverEvent::Prepared { key, prepared },
-                Err(error) => CoverEvent::Failed { key, reason: error.to_string() },
-            },
-        };
+        // A decoder that panics on a strange image must not take the worker down, nor
+        // leave the cover marked as busy for ever.
+        let event = catch_unwind(AssertUnwindSafe(|| serve(&shared.cache, &request))).unwrap_or_else(|panic| {
+            CoverEvent::Failed { key, reason: format!("the image could not be processed: {}", panic_message(&panic)) }
+        });
         // Report first, then release the cover: a request for it queued meanwhile then
         // finds the images in the cache.
-        (shared.on_event)(event);
+        if catch_unwind(AssertUnwindSafe(|| (shared.on_event)(event))).is_err() {
+            shared.callback_panics.fetch_add(1, Ordering::Relaxed);
+        }
         shared.queues().busy.remove(&key);
         // A request for the same cover may have been waiting for this one to finish.
         shared.wake.notify_all();
@@ -726,6 +769,71 @@ mod tests {
 
         assert_eq!(cache.prepare(&source, false).expect("prepare"), PreparedCover { colour: None, generated: false });
         assert_eq!(cache.prepare(&source, true).expect("prepare").colour, first.colour);
+    }
+
+    #[test]
+    fn the_colour_is_the_same_when_made_and_when_cached() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cache = CoverCache::new(options(dir.path()));
+        // Detailed images, where the thumbnail's compression shifts the colour a little.
+        for (id, seed) in [(10u8, 3u32), (11, 7), (12, 11), (13, 13)] {
+            let cover = dir.path().join(format!("cover-{id}.jpg"));
+            write_image(&cover, 300, 300, |x, y| {
+                let noise = (x * seed + y * 31 + x * y) % 97;
+                [(x % 200) as u8 + noise as u8 / 2, (y % 150) as u8 + 40, (noise * 2) as u8]
+            });
+            let source = source(&cover, id);
+            let made = cache.prepare(&source, true).expect("prepare");
+            assert!(made.generated);
+            let cached = cache.prepare(&source, true).expect("prepare");
+            let loaded = cache.load(&source, Variant::Small).expect("load");
+            assert_eq!((cached.generated, loaded.generated), (false, false));
+            assert_eq!(made.colour, cached.colour, "cover {id}");
+            assert_eq!(made.colour, loaded.colour, "cover {id}");
+        }
+    }
+
+    #[test]
+    fn a_panicking_callback_does_not_jam_the_pool() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cover = dir.path().join("cover.png");
+        write_image(&cover, 64, 64, |x, y| [x as u8, y as u8, 90]);
+        let source = source(&cover, 0x42);
+        let (sender, receiver) = mpsc::channel();
+        let sender = Mutex::new(sender);
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let pool = CoverPool::new(CoverCache::new(options(dir.path())), 2, move |event| {
+            if first.swap(false, Ordering::SeqCst) {
+                panic!("the callback fails once");
+            }
+            let _ = sender.lock().map(|sender| sender.send(event));
+        })
+        .expect("pool");
+
+        pool.enqueue(vec![CoverRequest::Prepare { source: source.clone(), need_colour: true }]);
+        let waited = std::time::Instant::now();
+        while pool.callback_panics() == 0 && waited.elapsed() < Duration::from_secs(30) {
+            thread::yield_now();
+        }
+        assert_eq!(pool.callback_panics(), 1);
+        // The same cover again: served, so it was released after the panic.
+        pool.prioritize(vec![CoverRequest::Image { source: source.clone(), variant: Variant::Small }]);
+        let event = receiver.recv_timeout(Duration::from_secs(30)).expect("the next request is served");
+        assert!(matches!(event, CoverEvent::Image { key, .. } if key == source.key), "{event:?}");
+        while pool.backlog() > 0 && waited.elapsed() < Duration::from_secs(30) {
+            thread::yield_now();
+        }
+        assert_eq!(pool.backlog(), 0);
+    }
+
+    #[test]
+    fn panic_messages_are_kept() {
+        let text: Box<dyn std::any::Any + Send> = Box::new("plain");
+        let owned: Box<dyn std::any::Any + Send> = Box::new(String::from("owned"));
+        let other: Box<dyn std::any::Any + Send> = Box::new(7u8);
+        assert_eq!(panic_message(text.as_ref()), "plain");
+        assert_eq!(panic_message(owned.as_ref()), "owned");
+        assert_eq!(panic_message(other.as_ref()), "an unexpected failure");
     }
 
     #[test]

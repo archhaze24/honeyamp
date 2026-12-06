@@ -68,7 +68,9 @@ pub enum ScanProgress {
 /// Numbers and timings of one rescan.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScanStats {
-    /// Nothing differed from the known state: no file was opened and nothing was written.
+    /// Nothing differed from the known state: no file was opened, and nothing was written
+    /// except a snapshot that [`set_cover_colours`](crate::LibraryStore::set_cover_colours)
+    /// had left behind the library.
     pub unchanged: bool,
     /// Folders listed.
     pub dirs_walked: usize,
@@ -141,16 +143,33 @@ pub(crate) enum RootUse {
     Excluded,
 }
 
-/// Decides what to do with each root.
-pub(crate) fn check_roots(roots: &[PathBuf], library: &Library) -> (Vec<RootUse>, Vec<Problem>) {
-    let mut problems = Vec::new();
-    let with_content: HashSet<&Path> = library
+/// The roots the library knows albums or files in.
+fn roots_with_content(library: &Library) -> HashSet<&Path> {
+    library
         .albums
         .iter()
         .map(|album| album.root)
         .chain(library.unreadable.iter().map(|file| file.root))
         .filter_map(|root| library.roots.get(root as usize).map(PathBuf::as_path))
-        .collect();
+        .collect()
+}
+
+/// Why a root that is not nested in another cannot be walked now, or `None` if it can.
+fn unavailable_reason(root: &Path, with_content: &HashSet<&Path>) -> Option<String> {
+    match probe_root(root) {
+        RootState::Available => None,
+        // An empty folder where music used to be is most likely the mount point of a
+        // drive that is not connected.
+        RootState::Empty if with_content.contains(root) => Some("the folder is empty".to_string()),
+        RootState::Empty => None,
+        RootState::Unavailable(reason) => Some(reason),
+    }
+}
+
+/// Decides what to do with each root.
+pub(crate) fn check_roots(roots: &[PathBuf], library: &Library) -> (Vec<RootUse>, Vec<Problem>) {
+    let mut problems = Vec::new();
+    let with_content = roots_with_content(library);
     let canonical: Vec<Option<PathBuf>> = roots.iter().map(|root| fs::canonicalize(root).ok()).collect();
 
     let uses = roots
@@ -169,19 +188,40 @@ pub(crate) fn check_roots(roots: &[PathBuf], library: &Library) -> (Vec<RootUse>
                 problems.push(Problem { path: root.clone(), kind: ProblemKind::NestedRoot });
                 return RootUse::Excluded;
             }
-            let reason = match probe_root(root) {
-                RootState::Available => return RootUse::Active,
-                // An empty folder where music used to be is most likely the mount point of
-                // a drive that is not connected.
-                RootState::Empty if with_content.contains(root.as_path()) => "the folder is empty".to_string(),
-                RootState::Empty => return RootUse::Active,
-                RootState::Unavailable(reason) => reason,
-            };
+            let Some(reason) = unavailable_reason(root, &with_content) else { return RootUse::Active };
             problems.push(Problem { path: root.clone(), kind: ProblemKind::RootUnavailable(reason) });
             RootUse::Offline
         })
         .collect();
     (uses, problems)
+}
+
+/// Looks at the walked roots once more after the walk: a root that went away while it was
+/// walked (a drive unplugged, a network share lost) is treated as offline, and what the
+/// walk found in it is dropped, so that nothing known about it is forgotten.
+pub(crate) fn recheck_roots(
+    roots: &[PathBuf],
+    library: &Library,
+    uses: &mut [RootUse],
+    walked: &mut WalkOutput,
+    problems: &mut Vec<Problem>,
+) {
+    let with_content = roots_with_content(library);
+    for (position, (root, root_use)) in roots.iter().zip(uses.iter_mut()).enumerate() {
+        if *root_use != RootUse::Active {
+            continue;
+        }
+        if let Some(reason) = unavailable_reason(root, &with_content) {
+            *root_use = RootUse::Offline;
+            walked.forget_root(crate::model::index_u32(position));
+            problems.push(Problem { path: root.clone(), kind: ProblemKind::RootUnavailable(reason) });
+        }
+    }
+}
+
+/// Whether a folder lies in one that could not be listed completely.
+fn is_protected(failed: &[(u32, String)], root: u32, dir: &str) -> bool {
+    failed.iter().any(|(failed_root, failed_dir)| *failed_root == root && is_within(dir, failed_dir))
 }
 
 /// Walks the part of the library the scope names, in the roots that can be walked.
@@ -201,11 +241,7 @@ pub(crate) fn walk_scope(
     for (root, dir) in starts {
         let (Some(path), Some(RootUse::Active)) = (roots.get(root as usize), uses.get(root as usize)) else { continue };
         let walker = Walker::new(root, path, &dirs_done, &files_seen, &on_progress);
-        let part = walker.walk(dir);
-        output.dirs.extend(part.dirs);
-        output.problems.extend(part.problems);
-        output.incomplete.extend(part.incomplete);
-        output.dir_count += part.dir_count;
+        output.merge(walker.walk(dir));
     }
     progress(ScanProgress::Walking { dirs: output.dir_count, files: output.audio_count() });
     output
@@ -235,8 +271,12 @@ struct KnownDir<'a> {
 /// same sizes and modification times, the same lyrics files and covers. If so, a rescan
 /// has nothing to read and nothing to write.
 ///
+/// Folders that could not be listed (`failed`) are taken to hold what the library knows
+/// about them.
+///
 /// `library.roots` must be the roots that were walked.
-pub(crate) fn matches_model(library: &Library, walked: &[DirListing], scope: &Scope, uses: &[RootUse]) -> bool {
+pub(crate) fn matches_model(library: &Library, walked: &WalkOutput, scope: &Scope, uses: &[RootUse]) -> bool {
+    let failed = walked.failed.as_slice();
     let in_scope = |root: u32, dir: &str| match uses.get(root as usize) {
         Some(RootUse::Active) => scope.covers(root, dir),
         Some(RootUse::Offline) => false,
@@ -275,7 +315,11 @@ pub(crate) fn matches_model(library: &Library, walked: &[DirListing], scope: &Sc
         }
     }
 
-    for listing in walked {
+    for listing in &walked.dirs {
+        if is_protected(failed, listing.root, &listing.dir) {
+            // Listed in part only: let the plan sort it out.
+            return false;
+        }
         let Some(mut dir) = known.remove(&(listing.root, listing.dir.as_str())) else { return false };
         if dir.files.len() != listing.audio.len() {
             return false;
@@ -296,8 +340,9 @@ pub(crate) fn matches_model(library: &Library, walked: &[DirListing], scope: &Sc
             return false;
         }
     }
-    // Folders the library knows and the walk did not find are gone.
-    known.is_empty()
+    // Folders the library knows and the walk did not find are gone, unless they lie in a
+    // folder that could not be listed.
+    known.keys().all(|(root, dir)| is_protected(failed, *root, dir))
 }
 
 /// One file whose tags have to be read.
@@ -325,15 +370,21 @@ pub(crate) struct Plan {
 }
 
 /// Compares the stored records with a walk.
+///
+/// A stored file the walk did not find is gone, unless it lies in one of the `failed`
+/// folders, which could not be listed completely: then it is kept as it is, with its
+/// folder's cover.
 pub(crate) fn plan(
     stored: Vec<FileRecord>,
     stored_covers: HashMap<DirKey, Sidecar>,
     walked: Vec<DirListing>,
+    failed: &[(u32, String)],
     scope: &Scope,
     uses: &[RootUse],
     force: bool,
 ) -> Plan {
     let mut plan = Plan::default();
+    let protected = |root: u32, dir: &str| is_protected(failed, root, dir);
     // Stored records inside the scope, by folder; the rest is kept or dropped right away.
     let mut scoped: HashMap<DirKey, Vec<FileRecord>> = HashMap::new();
     for record in stored {
@@ -347,7 +398,7 @@ pub(crate) fn plan(
     }
     for ((root, dir), cover) in stored_covers {
         let kept = match uses.get(root as usize) {
-            Some(RootUse::Active) => !scope.covers(root, &dir),
+            Some(RootUse::Active) => !scope.covers(root, &dir) || protected(root, &dir),
             Some(RootUse::Offline) => true,
             Some(RootUse::Excluded) | None => false,
         };
@@ -359,13 +410,18 @@ pub(crate) fn plan(
     for listing in walked {
         let DirListing { root, dir, audio, cover } = listing;
         let look_for_pictures = cover.is_none();
+        let listed_in_part = protected(root, &dir);
         let mut known = scoped.remove(&(root, dir.clone())).unwrap_or_default();
         known.sort_by(|a, b| b.name.cmp(&a.name));
         // Both lists are sorted by name; `known` backwards, so that its end is its start.
         for entry in audio {
             while known.last().is_some_and(|record| record.name < entry.name) {
                 if let Some(gone) = known.pop() {
-                    plan.removed.push((gone.root, gone.dir, gone.name));
+                    if listed_in_part {
+                        plan.unchanged.push(gone);
+                    } else {
+                        plan.removed.push((gone.root, gone.dir, gone.name));
+                    }
                 }
             }
             let record = if known.last().is_some_and(|record| record.name == entry.name) { known.pop() } else { None };
@@ -386,14 +442,29 @@ pub(crate) fn plan(
                 _ => plan.jobs.push(ReadJob { root, dir: dir.clone(), entry, look_for_pictures }),
             }
         }
-        plan.removed.extend(known.into_iter().map(|gone| (gone.root, gone.dir, gone.name)));
-        if let Some(cover) = cover {
-            plan.covers.insert((root, dir), cover);
+        if listed_in_part {
+            plan.unchanged.extend(known);
+        } else {
+            plan.removed.extend(known.into_iter().map(|gone| (gone.root, gone.dir, gone.name)));
+        }
+        match cover {
+            Some(cover) => {
+                plan.covers.insert((root, dir), cover);
+            }
+            None if !listed_in_part => {
+                plan.covers.remove(&(root, dir));
+            }
+            None => {}
         }
     }
-    // Folders that were known and are not there any more.
-    for records in scoped.into_values() {
-        plan.removed.extend(records.into_iter().map(|gone| (gone.root, gone.dir, gone.name)));
+    // Folders that were known and were not found: gone, or in a folder that could not
+    // be listed.
+    for ((root, dir), records) in scoped {
+        if protected(root, &dir) {
+            plan.unchanged.extend(records);
+        } else {
+            plan.removed.extend(records.into_iter().map(|gone| (gone.root, gone.dir, gone.name)));
+        }
     }
     plan
 }
@@ -464,7 +535,7 @@ mod tests {
     use crate::tags::FileTags;
 
     fn stamp(size: u64) -> FileStamp {
-        FileStamp { size, mtime_ns: 1_000 }
+        FileStamp { size, mtime_ns: 1_000, changed_ns: 1_000 }
     }
 
     fn entry(name: &str, size: u64) -> AudioEntry {
@@ -522,7 +593,7 @@ mod tests {
             record(0, "A/Gone", "1.opus", 10),
         ];
         let walked = vec![listing(0, "A/B", vec![entry("1.opus", 10), entry("2.opus", 11), entry("4.opus", 10)])];
-        let plan = plan(stored, HashMap::new(), walked, &Scope::All, &[RootUse::Active], false);
+        let plan = plan(stored, HashMap::new(), walked, &[], &Scope::All, &[RootUse::Active], false);
         assert_eq!(names(&plan.unchanged), ["1.opus"]);
         assert!(plan.updated.is_empty());
         let mut jobs: Vec<&str> = plan.jobs.iter().map(|job| job.entry.name.as_str()).collect();
@@ -551,7 +622,7 @@ mod tests {
         }
         let scope = Scope::dirs(vec![(0, "A/B".to_string())]);
         let uses = [RootUse::Active, RootUse::Offline, RootUse::Excluded];
-        let plan = plan(stored, covers, Vec::new(), &scope, &uses, false);
+        let plan = plan(stored, covers, Vec::new(), &[], &scope, &uses, false);
         let kept: Vec<(u32, &str)> = plan.unchanged.iter().map(|record| (record.root, record.dir.as_str())).collect();
         assert_eq!(kept, [(0, "A/C"), (1, "X")]);
         let mut removed: Vec<(u32, &str)> = plan.removed.iter().map(|(root, dir, _)| (*root, dir.as_str())).collect();
@@ -560,6 +631,36 @@ mod tests {
         let mut cover_dirs: Vec<&DirKey> = plan.covers.keys().collect();
         cover_dirs.sort();
         assert_eq!(cover_dirs, [&(0, "A/C".to_string()), &(1, "X".to_string())]);
+    }
+
+    #[test]
+    fn plan_keeps_what_lies_in_folders_that_could_not_be_listed() {
+        let stored = vec![
+            record(0, "A/Locked", "1.opus", 10),
+            record(0, "A/Locked/CD2", "1.opus", 10),
+            record(0, "A/Partial", "1.opus", 10),
+            record(0, "A/Partial", "2.opus", 10),
+            record(0, "A/Gone", "1.opus", 10),
+        ];
+        let mut covers = HashMap::new();
+        let cover = Sidecar { file_name: "cover.jpg".to_string(), stamp: stamp(5) };
+        covers.insert((0, "A/Locked".to_string()), cover.clone());
+        covers.insert((0, "A/Gone".to_string()), cover);
+        // "A/Locked" could not be listed at all; "A/Partial" only in part, missing "1.opus".
+        let walked = vec![listing(0, "A/Partial", vec![entry("2.opus", 10)])];
+        let failed = [(0, "A/Locked".to_string()), (0, "A/Partial".to_string())];
+        let plan = plan(stored, covers, walked, &failed, &Scope::All, &[RootUse::Active], false);
+        let kept: Vec<(&str, &str)> =
+            plan.unchanged.iter().map(|record| (record.dir.as_str(), record.name.as_str())).collect();
+        let mut kept = kept;
+        kept.sort();
+        assert_eq!(
+            kept,
+            [("A/Locked", "1.opus"), ("A/Locked/CD2", "1.opus"), ("A/Partial", "1.opus"), ("A/Partial", "2.opus")]
+        );
+        assert_eq!(plan.removed, [(0, "A/Gone".to_string(), "1.opus".to_string())]);
+        assert!(plan.jobs.is_empty());
+        assert_eq!(plan.covers.keys().collect::<Vec<_>>(), [&(0, "A/Locked".to_string())]);
     }
 
     #[test]
@@ -572,18 +673,18 @@ mod tests {
         }
         let stored = vec![unsettled, unknown_picture, record(0, "A", "3.opus", 10)];
         let walked = || vec![listing(0, "A", vec![entry("1.opus", 10), entry("2.opus", 10), entry("3.opus", 10)])];
-        let planned = plan(stored.clone(), HashMap::new(), walked(), &Scope::All, &[RootUse::Active], false);
+        let planned = plan(stored.clone(), HashMap::new(), walked(), &[], &Scope::All, &[RootUse::Active], false);
         assert_eq!(names(&planned.unchanged), ["3.opus"]);
         assert_eq!(planned.jobs.len(), 2);
         assert!(planned.jobs.iter().all(|job| job.look_for_pictures));
 
-        let forced = plan(stored.clone(), HashMap::new(), walked(), &Scope::All, &[RootUse::Active], true);
+        let forced = plan(stored.clone(), HashMap::new(), walked(), &[], &Scope::All, &[RootUse::Active], true);
         assert_eq!(forced.jobs.len(), 3);
 
         // With a cover file nobody needs the embedded picture.
         let mut with_cover = walked();
         with_cover[0].cover = Some(Sidecar { file_name: "cover.jpg".to_string(), stamp: stamp(5) });
-        let planned = plan(stored, HashMap::new(), with_cover, &Scope::All, &[RootUse::Active], false);
+        let planned = plan(stored, HashMap::new(), with_cover, &[], &Scope::All, &[RootUse::Active], false);
         assert_eq!(names(&planned.unchanged), ["2.opus", "3.opus"]);
         assert_eq!(planned.covers.len(), 1);
     }
@@ -593,11 +694,41 @@ mod tests {
         let stored = vec![record(0, "A", "1.opus", 10)];
         let mut found = entry("1.opus", 10);
         found.lyrics = Some(Sidecar { file_name: "1.lrc".to_string(), stamp: stamp(3) });
-        let planned =
-            plan(stored, HashMap::new(), vec![listing(0, "A", vec![found])], &Scope::All, &[RootUse::Active], false);
+        let planned = plan(
+            stored,
+            HashMap::new(),
+            vec![listing(0, "A", vec![found])],
+            &[],
+            &Scope::All,
+            &[RootUse::Active],
+            false,
+        );
         assert!(planned.unchanged.is_empty() && planned.jobs.is_empty());
         assert_eq!(planned.updated.len(), 1);
         assert_eq!(planned.updated[0].lyrics.as_ref().map(|lyrics| lyrics.file_name.as_str()), Some("1.lrc"));
+    }
+
+    #[test]
+    fn a_root_that_goes_away_during_the_walk_is_offline() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let (stays, goes) = (temp.path().join("stays"), temp.path().join("goes"));
+        fs::create_dir_all(&stays).expect("create");
+        fs::write(stays.join("file"), b"x").expect("write");
+        let roots = vec![stays.clone(), goes.clone()];
+        let mut walked = WalkOutput {
+            dirs: vec![listing(0, "A", vec![entry("1.opus", 1)]), listing(1, "B", vec![entry("1.opus", 1)])],
+            failed: vec![(1, "C".to_string())],
+            ..WalkOutput::default()
+        };
+        let mut uses = vec![RootUse::Active, RootUse::Active];
+        let mut problems = Vec::new();
+        // The second root was there when the walk started; now it is not.
+        recheck_roots(&roots, &Library::default(), &mut uses, &mut walked, &mut problems);
+        assert_eq!(uses, [RootUse::Active, RootUse::Offline]);
+        assert_eq!(walked.dirs.iter().map(|dir| dir.root).collect::<Vec<_>>(), [0]);
+        assert!(walked.failed.is_empty());
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].path == goes && matches!(problems[0].kind, ProblemKind::RootUnavailable(_)));
     }
 
     #[test]

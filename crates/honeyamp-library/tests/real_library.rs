@@ -128,7 +128,7 @@ fn a_real_library_scans_reopens_and_stays_unchanged() {
     );
     assert!(report.tracks <= with_lrc);
     assert!(report.tracks + report.unsynced + report.problems.len() >= report.parsed.min(with_lrc));
-    for (track, track_lyrics) in lyrics.iter() {
+    for (track, track_lyrics) in lyrics.iter(&settled).expect("the store is current") {
         assert!(settled.track(track).is_some_and(|track| track.lyrics.is_some()));
         assert!(!track_lyrics.is_empty());
         let times: Vec<u32> = track_lyrics.lines().map(|line| line.time_ms).collect();

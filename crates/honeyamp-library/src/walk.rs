@@ -1,10 +1,9 @@
 //! The directory walk: which audio files exist, with their sizes, modification times,
 //! lyrics files and covers. Nothing is opened here; folders are listed in parallel.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::UNIX_EPOCH;
 
@@ -15,13 +14,13 @@ use crate::names::{INCOMPLETE_MARKER, cover_rank, is_ignored, is_lrc, nfc, split
 use crate::problem::{Problem, ProblemKind};
 
 /// Folders nested deeper than this below a root are not entered. A music library is a few
-/// levels deep; the limit only stops runaway trees such as symbolic link loops.
+/// levels deep; the limit only stops runaway trees.
 const MAX_DEPTH: usize = 24;
 
 /// How many folders are listed between two progress reports.
 const PROGRESS_STEP: usize = 64;
 
-/// Size and modification time from file metadata.
+/// Size, modification time and change time from file metadata.
 pub(crate) fn stamp_of(metadata: &Metadata) -> FileStamp {
     let mtime_ns = match metadata.modified() {
         Ok(time) => match time.duration_since(UNIX_EPOCH) {
@@ -30,7 +29,20 @@ pub(crate) fn stamp_of(metadata: &Metadata) -> FileStamp {
         },
         Err(_) => 0,
     };
-    FileStamp { size: metadata.len(), mtime_ns }
+    FileStamp { size: metadata.len(), mtime_ns, changed_ns: changed_ns(metadata) }
+}
+
+/// The status change time (`ctime`) in nanoseconds since the Unix epoch.
+#[cfg(unix)]
+fn changed_ns(metadata: &Metadata) -> i64 {
+    use std::os::unix::fs::MetadataExt;
+    metadata.ctime().saturating_mul(1_000_000_000).saturating_add(metadata.ctime_nsec())
+}
+
+/// Other platforms have no change time that every write sets.
+#[cfg(not(unix))]
+fn changed_ns(_metadata: &Metadata) -> i64 {
+    0
 }
 
 /// An audio file found by the walk.
@@ -63,21 +75,33 @@ pub(crate) struct WalkOutput {
     pub problems: Vec<Problem>,
     /// Folders skipped because they carry the incomplete marker.
     pub incomplete: Vec<PathBuf>,
+    /// Folders that could not be listed, or not completely: root index and relative
+    /// path. What is known below them is kept, since the walk cannot tell whether it is
+    /// still there.
+    pub failed: Vec<(u32, String)>,
     /// Folders listed.
     pub dir_count: usize,
 }
 
 impl WalkOutput {
-    fn merge(&mut self, other: WalkOutput) {
+    /// Adds what another walk found.
+    pub(crate) fn merge(&mut self, other: WalkOutput) {
         self.dirs.extend(other.dirs);
         self.problems.extend(other.problems);
         self.incomplete.extend(other.incomplete);
+        self.failed.extend(other.failed);
         self.dir_count += other.dir_count;
     }
 
     /// Number of audio files found.
     pub(crate) fn audio_count(&self) -> usize {
         self.dirs.iter().map(|dir| dir.audio.len()).sum()
+    }
+
+    /// Drops everything found in one root.
+    pub(crate) fn forget_root(&mut self, root: u32) {
+        self.dirs.retain(|listing| listing.root != root);
+        self.failed.retain(|(failed_root, _)| *failed_root != root);
     }
 }
 
@@ -103,15 +127,36 @@ pub(crate) fn probe_root(root: &Path) -> RootState {
     }
 }
 
+/// Whether one of two paths lies inside the other (or they are the same).
+fn overlaps(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
 /// Shared state of one walk.
+///
+/// Symbolic links to folders are followed, with one rule that keeps the walk finite and
+/// free of duplicates whatever order the folders are listed in: a link is not followed
+/// when its target overlaps the root or the target of a link already followed on the
+/// way down to it. Links into the library itself therefore add nothing (the folder is
+/// walked where it really is), and a loop ends at its first turn. Two links to the same
+/// folder outside the library are both followed, so that folder shows up twice.
 pub(crate) struct Walker<'a> {
     root_index: u32,
     root: &'a Path,
-    /// Canonical targets of the directory links already followed, and of the root.
-    visited: Mutex<HashSet<PathBuf>>,
+    /// The real path of the root, if it can be resolved.
+    real_root: Option<PathBuf>,
     dirs_done: &'a AtomicUsize,
     files_seen: &'a AtomicUsize,
     on_progress: &'a (dyn Fn(usize, usize) + Sync),
+}
+
+/// What [`Walker::start`] found out about the folder a walk starts in.
+enum Start {
+    /// The folder is excluded: ignored, below an incomplete album, or reached through a
+    /// link the full walk does not follow.
+    Excluded,
+    /// The folder is walked; these are the targets of the links on the way to it.
+    Walk(Vec<PathBuf>),
 }
 
 impl<'a> Walker<'a> {
@@ -124,52 +169,70 @@ impl<'a> Walker<'a> {
         files_seen: &'a AtomicUsize,
         on_progress: &'a (dyn Fn(usize, usize) + Sync),
     ) -> Walker<'a> {
-        let mut visited = HashSet::new();
-        if let Ok(canonical) = fs::canonicalize(root) {
-            visited.insert(canonical);
-        }
-        Walker { root_index, root, visited: Mutex::new(visited), dirs_done, files_seen, on_progress }
+        let real_root = fs::canonicalize(root).ok();
+        Walker { root_index, root, real_root, dirs_done, files_seen, on_progress }
     }
 
     /// Walks the folder `dir` (relative to the root, empty for the root) and everything
-    /// below it.
+    /// below it. The result is the part of a walk of the whole root that lies in `dir`.
     ///
-    /// A start folder that is hidden, lies below a hidden folder or below a folder with the
-    /// incomplete marker, or does not exist any more, yields nothing: for the library its
-    /// content does not exist.
+    /// A start folder that is ignored, lies below an ignored folder or below a folder with
+    /// the incomplete marker, is reached through a link the walk does not follow, or does
+    /// not exist any more, yields nothing: for the library its content does not exist.
     pub(crate) fn walk(&self, dir: &str) -> WalkOutput {
         let mut output = WalkOutput::default();
-        if self.start_is_excluded(dir) {
-            return output;
-        }
+        let Start::Walk(links) = self.start(dir) else { return output };
         let abs = if dir.is_empty() { self.root.to_path_buf() } else { self.root.join(dir) };
         let depth = crate::names::depth(dir);
-        self.walk_dir(&abs, dir, depth, !dir.is_empty(), &mut output);
+        self.walk_dir(&abs, dir, depth, !dir.is_empty(), &links, &mut output);
         output.dirs.sort_by(|a, b| a.dir.cmp(&b.dir));
         output
     }
 
-    fn start_is_excluded(&self, dir: &str) -> bool {
+    fn start(&self, dir: &str) -> Start {
+        let mut links = Vec::new();
         if dir.is_empty() {
-            return false;
+            return Start::Walk(links);
         }
         let mut abs = self.root.to_path_buf();
         let components: Vec<&str> = dir.split('/').collect();
         for (i, component) in components.iter().enumerate() {
             if is_ignored(component) {
-                return true;
+                return Start::Excluded;
             }
             abs.push(component);
+            if fs::symlink_metadata(&abs).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+                match fs::canonicalize(&abs) {
+                    Ok(target) if self.may_follow(&target, &links) => links.push(target),
+                    // A link the walk would not follow, or one that leads nowhere.
+                    _ => return Start::Excluded,
+                }
+            }
             // The marker in the start folder itself is noticed when the folder is listed.
             if i + 1 < components.len() && abs.join(INCOMPLETE_MARKER).exists() {
-                return true;
+                return Start::Excluded;
             }
         }
-        false
+        Start::Walk(links)
     }
 
-    fn walk_dir(&self, abs: &Path, rel: &str, depth: usize, may_be_gone: bool, output: &mut WalkOutput) {
-        let subdirs = self.list_dir(abs, rel, may_be_gone, output);
+    /// Whether a link to `target` is followed, given the targets of the links followed on
+    /// the way to it.
+    fn may_follow(&self, target: &Path, links: &[PathBuf]) -> bool {
+        self.real_root.as_deref().is_some_and(|root| !overlaps(target, root))
+            && !links.iter().any(|followed| overlaps(target, followed))
+    }
+
+    fn walk_dir(
+        &self,
+        abs: &Path,
+        rel: &str,
+        depth: usize,
+        may_be_gone: bool,
+        links: &[PathBuf],
+        output: &mut WalkOutput,
+    ) {
+        let subdirs = self.list_dir(abs, rel, may_be_gone, links, output);
         if subdirs.is_empty() {
             return;
         }
@@ -179,9 +242,13 @@ impl<'a> Walker<'a> {
         }
         let children: Vec<WalkOutput> = subdirs
             .into_par_iter()
-            .map(|(child_abs, child_rel)| {
+            .map(|subdir| {
                 let mut child = WalkOutput::default();
-                self.walk_dir(&child_abs, &child_rel, depth + 1, false, &mut child);
+                let child_links = match subdir.link_target {
+                    Some(target) => [links, &[target]].concat(),
+                    None => links.to_vec(),
+                };
+                self.walk_dir(&subdir.abs, &subdir.rel, depth + 1, false, &child_links, &mut child);
                 child
             })
             .collect();
@@ -189,13 +256,21 @@ impl<'a> Walker<'a> {
     }
 
     /// Lists one folder, adds its listing to `output` and returns its sub-folders.
-    fn list_dir(&self, abs: &Path, rel: &str, may_be_gone: bool, output: &mut WalkOutput) -> Vec<(PathBuf, String)> {
+    fn list_dir(
+        &self,
+        abs: &Path,
+        rel: &str,
+        may_be_gone: bool,
+        links: &[PathBuf],
+        output: &mut WalkOutput,
+    ) -> Vec<Subdir> {
         let entries = match fs::read_dir(abs) {
             Ok(entries) => entries,
             Err(error) => {
                 if !(may_be_gone && error.kind() == std::io::ErrorKind::NotFound) {
                     let kind = ProblemKind::UnreadableDir(error.to_string());
                     output.problems.push(Problem { path: abs.to_path_buf(), kind });
+                    output.failed.push((self.root_index, rel.to_string()));
                 }
                 return Vec::new();
             }
@@ -207,6 +282,9 @@ impl<'a> Walker<'a> {
         let mut lyrics: HashMap<String, Sidecar> = HashMap::new();
         let mut cover: Option<(u8, Sidecar)> = None;
         let mut incomplete = false;
+        // Whether something in the folder could not be looked at: then the listing may
+        // miss files that are still there.
+        let mut partial = false;
 
         for entry in entries {
             let entry = match entry {
@@ -214,13 +292,14 @@ impl<'a> Walker<'a> {
                 Err(error) => {
                     let kind = ProblemKind::UnreadableDir(error.to_string());
                     output.problems.push(Problem { path: abs.to_path_buf(), kind });
+                    partial = true;
                     continue;
                 }
             };
             let name = match entry.file_name().into_string() {
                 Ok(name) => name,
                 Err(raw) => {
-                    if !raw.to_string_lossy().starts_with('.') {
+                    if !is_ignored(&raw.to_string_lossy()) {
                         output.problems.push(Problem { path: entry.path(), kind: ProblemKind::NameNotUnicode });
                     }
                     continue;
@@ -242,12 +321,14 @@ impl<'a> Walker<'a> {
                 Err(error) => {
                     let kind = ProblemKind::UnreadableEntry(error.to_string());
                     output.problems.push(Problem { path: entry.path(), kind });
+                    partial = true;
                     continue;
                 }
             };
-            let (is_dir, linked) = if file_type.is_symlink() {
+            // The metadata of a link's target; a link that leads nowhere is skipped.
+            let linked = if file_type.is_symlink() {
                 match fs::metadata(entry.path()) {
-                    Ok(target) => (target.is_dir(), Some(target)),
+                    Ok(target) => Some(target),
                     Err(error) => {
                         if wanted_file {
                             let kind = ProblemKind::UnreadableEntry(error.to_string());
@@ -257,15 +338,21 @@ impl<'a> Walker<'a> {
                     }
                 }
             } else {
-                (file_type.is_dir(), None)
+                None
             };
+            let is_dir = linked.as_ref().map_or(file_type.is_dir(), Metadata::is_dir);
 
             if is_dir {
-                if linked.is_some() && !self.first_visit(&entry.path()) {
-                    continue;
-                }
+                let link_target = if linked.is_some() {
+                    match fs::canonicalize(entry.path()) {
+                        Ok(target) if self.may_follow(&target, links) => Some(target),
+                        _ => continue,
+                    }
+                } else {
+                    None
+                };
                 let child_rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
-                subdirs.push((entry.path(), child_rel));
+                subdirs.push(Subdir { abs: entry.path(), rel: child_rel, link_target });
                 continue;
             }
             if !wanted_file {
@@ -273,12 +360,20 @@ impl<'a> Walker<'a> {
             }
             let metadata = match linked.map(Ok).unwrap_or_else(|| entry.metadata()) {
                 Ok(metadata) => metadata,
+                // Gone since the folder was listed.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(error) => {
                     let kind = ProblemKind::UnreadableEntry(error.to_string());
                     output.problems.push(Problem { path: entry.path(), kind });
+                    partial = true;
                     continue;
                 }
             };
+            if !metadata.is_file() {
+                // A named pipe would block whoever opens it; a socket or device is no file.
+                output.problems.push(Problem { path: entry.path(), kind: ProblemKind::NotAFile });
+                continue;
+            }
             let stamp = stamp_of(&metadata);
             if let Some(codec) = codec {
                 audio.push(AudioEntry { name, codec, stamp, lyrics: None });
@@ -303,6 +398,9 @@ impl<'a> Walker<'a> {
             output.incomplete.push(abs.to_path_buf());
             return Vec::new();
         }
+        if partial {
+            output.failed.push((self.root_index, rel.to_string()));
+        }
         if !audio.is_empty() {
             if !lyrics.is_empty() {
                 for entry in &mut audio {
@@ -319,16 +417,14 @@ impl<'a> Walker<'a> {
         }
         subdirs
     }
+}
 
-    /// Whether a linked folder is entered for the first time. Following every link once
-    /// keeps link loops from being walked again and again.
-    fn first_visit(&self, link: &Path) -> bool {
-        let Ok(target) = fs::canonicalize(link) else { return false };
-        match self.visited.lock() {
-            Ok(mut visited) => visited.insert(target),
-            Err(_) => false,
-        }
-    }
+/// A sub-folder to walk.
+struct Subdir {
+    abs: PathBuf,
+    rel: String,
+    /// The real path of the folder when it is reached through a link.
+    link_target: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -351,6 +447,10 @@ mod tests {
         listing.audio.iter().map(|entry| entry.name.as_str()).collect()
     }
 
+    fn dirs(output: &WalkOutput) -> Vec<&str> {
+        output.dirs.iter().map(|dir| dir.dir.as_str()).collect()
+    }
+
     #[test]
     fn finds_audio_lyrics_and_covers() {
         let temp = tempfile::tempdir().expect("temp dir");
@@ -362,6 +462,7 @@ mod tests {
 
         let output = walk_all(temp.path());
         assert!(output.problems.is_empty(), "{:?}", output.problems);
+        assert!(output.failed.is_empty());
         assert_eq!(output.dirs.len(), 2);
         let artist = &output.dirs[0];
         assert_eq!((artist.dir.as_str(), names(artist)), ("The Tin Foxes", vec!["loose.MP3"]));
@@ -379,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_hidden_syncthing_and_incomplete() {
+    fn skips_syncthing_leftovers_and_incomplete_albums_silently() {
         let temp = tempfile::tempdir().expect("temp dir");
         let root = temp.path();
         touch(&root.join("A/2001 - Ready/1-01. One.opus"));
@@ -387,18 +488,37 @@ mod tests {
         touch(&root.join("A/2001 - Ready/~syncthing~1-03. Three.opus.tmp"));
         touch(&root.join("A/2001 - Ready/1-01. One.sync-conflict-20260101-101010-ABCDEFG.opus"));
         touch(&root.join("A/2001 - Ready/._1-01. One.opus"));
+        touch(&root.join("A/2001 - Ready/.DS_Store"));
         touch(&root.join("A/2002 - Half/1-01. One.opus"));
         touch(&root.join("A/2002 - Half/CD2/2-01. Deep.opus"));
         touch(&root.join("A/2002 - Half").join(INCOMPLETE_MARKER));
         touch(&root.join(".stversions/A/2001 - Ready/1-01. One.opus"));
         touch(&root.join(".stfolder/marker"));
-        touch(&root.join("A/.hidden/1-01. One.opus"));
+        touch(&root.join(".Trash-1000/files/1-01. One.opus"));
+        touch(&root.join(".Spotlight-V100/Store/1-01. One.opus"));
 
         let output = walk_all(root);
         assert!(output.problems.is_empty(), "{:?}", output.problems);
         assert_eq!(output.dirs.len(), 1);
         assert_eq!(names(&output.dirs[0]), ["1-01. One.opus"]);
         assert_eq!(output.incomplete, [root.join("A/2002 - Half")]);
+    }
+
+    #[test]
+    fn names_with_a_leading_dot_are_music_like_any_other() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        touch(&root.join("...And the Tin Foxes/2002 - Source/1-01. One.opus"));
+        touch(&root.join(".38 Calibre/2001 - Ready/1-01. One.opus"));
+        touch(&root.join(".38 Calibre/2001 - Ready/.1-02. Dotted Track.flac"));
+
+        let output = walk_all(root);
+        assert!(output.problems.is_empty(), "{:?}", output.problems);
+        assert_eq!(dirs(&output), ["...And the Tin Foxes/2002 - Source", ".38 Calibre/2001 - Ready"]);
+        assert_eq!(names(&output.dirs[1]), [".1-02. Dotted Track.flac", "1-01. One.opus"]);
+        let (done, seen) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let walker = Walker::new(0, root, &done, &seen, &|_, _| {});
+        assert_eq!(dirs(&walker.walk("...And the Tin Foxes")), ["...And the Tin Foxes/2002 - Source"]);
     }
 
     #[test]
@@ -409,14 +529,16 @@ mod tests {
         touch(&root.join("A/2002 - Half").join(INCOMPLETE_MARKER));
         touch(&root.join("A/2003 - Whole/CD1/1-01. One.opus"));
         touch(&root.join(".stversions/A/1-01. One.opus"));
+        touch(&root.join(".Trashes/A/1-01. One.opus"));
 
         let (dirs, files) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let walker = Walker::new(3, root, &dirs, &files, &|_, _| {});
         assert!(walker.walk("A/2002 - Half/CD2").dirs.is_empty());
         assert!(walker.walk("A/2002 - Half").dirs.is_empty());
         assert!(walker.walk(".stversions/A").dirs.is_empty());
+        assert!(walker.walk(".Trashes/A").dirs.is_empty());
         let gone = walker.walk("A/2004 - Gone");
-        assert!(gone.dirs.is_empty() && gone.problems.is_empty());
+        assert!(gone.dirs.is_empty() && gone.problems.is_empty() && gone.failed.is_empty());
 
         let whole = walker.walk("A/2003 - Whole");
         assert_eq!(whole.dirs.len(), 1);
@@ -455,21 +577,94 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn link_loops_end() {
+    fn links_into_the_library_and_loops_add_nothing() {
         let temp = tempfile::tempdir().expect("temp dir");
         let root = temp.path();
         touch(&root.join("A/B/1-01. One.opus"));
         std::os::unix::fs::symlink(root, root.join("A/B/loop")).expect("symlink");
         std::os::unix::fs::symlink(root.join("A"), root.join("again")).expect("symlink");
+        std::os::unix::fs::symlink(root.join("A/B"), root.join("A/B/self")).expect("symlink");
         std::os::unix::fs::symlink(root.join("missing"), root.join("A/B/dangling.opus")).expect("symlink");
 
         let output = walk_all(root);
-        // The loop back to the root is not followed; the link to `A` is followed once.
-        let dirs: Vec<&str> = output.dirs.iter().map(|dir| dir.dir.as_str()).collect();
-        assert_eq!(dirs, ["A/B", "again/B"]);
-        // The dangling link is reported where it is seen: once per way into the folder.
-        assert_eq!(output.problems.len(), 2);
-        assert!(output.problems.iter().all(|problem| matches!(problem.kind, ProblemKind::UnreadableEntry(_))));
+        assert_eq!(dirs(&output), ["A/B"], "every folder is walked once, where it really is");
+        assert_eq!(output.problems.len(), 1, "the dangling link: {:?}", output.problems);
+        assert!(matches!(output.problems[0].kind, ProblemKind::UnreadableEntry(_)));
+        assert!(output.failed.is_empty(), "a dangling link does not make the listing partial");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_to_outside_folders_are_followed_the_same_way_every_time() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let (root, outside) = (temp.path().join("root"), temp.path().join("outside"));
+        touch(&outside.join("2007 - X/1-01. One.opus"));
+        // A loop inside the linked folder, and a link from it to a sibling inside it.
+        std::os::unix::fs::symlink(&outside, outside.join("2007 - X/back")).expect("symlink");
+        fs::create_dir_all(outside.join("Other")).expect("create");
+        std::os::unix::fs::symlink(outside.join("2007 - X"), outside.join("Other/sideways")).expect("symlink");
+        for artist in ["A", "B"] {
+            for pad in 0..20 {
+                fs::create_dir_all(root.join(artist).join(format!("pad {pad}"))).expect("create");
+            }
+            std::os::unix::fs::symlink(&outside, root.join(artist).join("link")).expect("symlink");
+        }
+
+        let first = walk_all(&root);
+        assert_eq!(dirs(&first), ["A/link/2007 - X", "B/link/2007 - X"], "each link is followed, loops are not");
+        for _ in 0..10 {
+            assert_eq!(dirs(&walk_all(&root)), dirs(&first));
+        }
+        // A walk of one folder finds what the whole walk found there.
+        let (done, seen) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let walker = Walker::new(0, &root, &done, &seen, &|_, _| {});
+        assert_eq!(dirs(&walker.walk("B/link")), ["B/link/2007 - X"]);
+        assert!(walker.walk("B/link/2007 - X/back").dirs.is_empty(), "the loop is not entered from inside either");
+        assert!(walker.walk("B/link/Other/sideways").dirs.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn entries_that_are_not_files_are_reported_not_opened() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let album = temp.path().join("A/2001 - B");
+        touch(&album.join("1-01. One.opus"));
+        let status = std::process::Command::new("mkfifo").arg(album.join("1-02. Pipe.opus")).status();
+        assert!(status.is_ok_and(|status| status.success()), "mkfifo must work on this system");
+        let _socket = std::os::unix::net::UnixListener::bind(album.join("cover.jpg")).expect("bind a socket");
+
+        let output = walk_all(temp.path());
+        assert_eq!(names(&output.dirs[0]), ["1-01. One.opus"]);
+        assert_eq!(output.dirs[0].cover, None);
+        let mut reported: Vec<PathBuf> = output
+            .problems
+            .iter()
+            .filter(|problem| problem.kind == ProblemKind::NotAFile)
+            .map(|problem| problem.path.clone())
+            .collect();
+        reported.sort();
+        assert_eq!(reported, [album.join("1-02. Pipe.opus"), album.join("cover.jpg")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_listed_is_marked_failed() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let locked = temp.path().join("A/2001 - Locked");
+        touch(&locked.join("1-01. One.opus"));
+        touch(&temp.path().join("A/2002 - Open/1-01. One.opus"));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("lock");
+        let readable_anyway = fs::read_dir(&locked).is_ok();
+        let output = walk_all(temp.path());
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlock");
+        if readable_anyway {
+            // Running with privileges that ignore permissions: nothing to see.
+            return;
+        }
+        assert_eq!(dirs(&output), ["A/2002 - Open"]);
+        assert_eq!(output.failed, [(0, "A/2001 - Locked".to_string())]);
+        assert!(matches!(output.problems[0].kind, ProblemKind::UnreadableDir(_)));
     }
 
     #[test]
@@ -482,5 +677,21 @@ mod tests {
             let stamp = stamp_of(&fs::metadata(&path).expect("metadata"));
             assert_eq!(stamp.mtime_ns, -10_000_000_000);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rewrite_that_restores_size_and_time_changes_the_stamp() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("1-01. One.flac");
+        fs::write(&path, b"original tags").expect("write");
+        let before = stamp_of(&fs::metadata(&path).expect("metadata"));
+        let modified = fs::metadata(&path).and_then(|metadata| metadata.modified()).expect("mtime");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&path, b"retagged tags").expect("rewrite");
+        fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(modified)).expect("restore");
+        let after = stamp_of(&fs::metadata(&path).expect("metadata"));
+        assert_eq!((after.size, after.mtime_ns), (before.size, before.mtime_ns));
+        assert_ne!(after, before, "the change time gives the rewrite away");
     }
 }

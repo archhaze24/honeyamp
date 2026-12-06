@@ -26,6 +26,12 @@ use lofty::picture::{Picture, PictureType};
 use crate::ids::Mbid;
 use crate::model::{AudioInfo, Codec, EmbeddedPicture, Loudness, PartialDate};
 
+/// Version of what is read from a file. Raise it whenever reading gives other results for
+/// the same file (a tag that is read now and was not before, a value parsed differently):
+/// the database is then rebuilt and every file read again, since the stored rows were
+/// read by the old rules.
+pub(crate) const READER_VERSION: u32 = 1;
+
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
 

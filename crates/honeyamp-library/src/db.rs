@@ -1,29 +1,37 @@
 //! The SQLite database: the store of record for what was read from the music files.
 //!
-//! One row per audio file, with the size and modification time it had when it was read
-//! and every tag the model is built from; one row per folder cover; one row per computed
-//! cover colour. The in-memory model is derived from these rows, so the database can
-//! always rebuild it, and the database itself can always be rebuilt from the files.
+//! One row per audio file, with the stamp it had when it was read and every tag the
+//! model is built from; one row per folder cover; one row per computed cover colour. The
+//! in-memory model is derived from these rows, so the database can always rebuild it, and
+//! the database itself can always be rebuilt from the files.
 //!
-//! The schema is versioned through `PRAGMA user_version`. The content is a cache, so
-//! there are no migrations: a database of another version, or one that does not open, is
-//! deleted and started afresh.
+//! The database is versioned through `PRAGMA user_version`, which combines the version of
+//! the schema with the version of the tag reader ([`tags::READER_VERSION`]): rows read by
+//! another reader may lack what this one reads. The content is a cache, so there are no
+//! migrations: a database of another version, or a damaged one, is deleted and started
+//! afresh. A database that is merely busy, full or read-only is left alone.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, ErrorCode, Row, params};
 
 use crate::assemble::{DirKey, FileRecord};
 use crate::ids::Mbid;
 use crate::model::{AudioInfo, Codec, CoverKey, EmbeddedPicture, FileStamp, Loudness, PartialDate, Rgb, Sidecar};
-use crate::tags::FileTags;
+use crate::tags::{self, FileTags};
 
 /// Version of the schema below. Change it whenever the schema or the meaning of a column
 /// changes; databases of any other version are rebuilt.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
+
+/// What `PRAGMA user_version` holds: the schema and the tag reader that filled the rows.
+const DATABASE_VERSION: i64 = (SCHEMA_VERSION << 16) | tags::READER_VERSION as i64;
+
+/// How long a statement waits for another connection's lock before it gives up.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Separates the values of a multi-valued tag inside one text column (ASCII unit
 /// separator).
@@ -41,10 +49,12 @@ CREATE TABLE files(
     name TEXT NOT NULL,
     size INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL,
+    ctime_ns INTEGER NOT NULL,
     unsettled INTEGER NOT NULL,
     lrc_name TEXT,
     lrc_size INTEGER,
     lrc_mtime_ns INTEGER,
+    lrc_ctime_ns INTEGER,
     error TEXT,
     codec INTEGER,
     sample_rate INTEGER,
@@ -86,6 +96,7 @@ CREATE TABLE covers(
     name TEXT NOT NULL,
     size INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL,
+    ctime_ns INTEGER NOT NULL,
     PRIMARY KEY(root, dir)) WITHOUT ROWID;
 CREATE TABLE cover_colours(
     key BLOB PRIMARY KEY,
@@ -93,16 +104,16 @@ CREATE TABLE cover_colours(
 ";
 
 /// The columns of `files` in the order both the insert and the select use.
-const FILE_COLUMNS: &str = "root, dir, name, size, mtime_ns, unsettled, lrc_name, lrc_size, lrc_mtime_ns, error, \
-    codec, sample_rate, bit_depth, bitrate_kbps, channels, duration_ms, picture, title, artist, artists, \
-    artist_mbids, artist_sort, album, album_artist, album_artist_mbids, album_artist_sort, album_mbid, \
-    release_group_mbid, recording_mbid, release_track_mbid, track_number, disc_number, disc_total, date, \
-    original_date, genres, rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, r128_track_gain, \
-    r128_album_gain, opus_header_gain";
+const FILE_COLUMNS: &str = "root, dir, name, size, mtime_ns, ctime_ns, unsettled, lrc_name, lrc_size, \
+    lrc_mtime_ns, lrc_ctime_ns, error, codec, sample_rate, bit_depth, bitrate_kbps, channels, duration_ms, \
+    picture, title, artist, artists, artist_mbids, artist_sort, album, album_artist, album_artist_mbids, \
+    album_artist_sort, album_mbid, release_group_mbid, recording_mbid, release_track_mbid, track_number, \
+    disc_number, disc_total, date, original_date, genres, rg_track_gain, rg_track_peak, rg_album_gain, \
+    rg_album_peak, r128_track_gain, r128_album_gain, opus_header_gain";
 
 const FILE_PLACEHOLDERS: &str = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, \
     ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, \
-    ?42, ?43";
+    ?42, ?43, ?44, ?45";
 
 /// Everything the database holds.
 #[derive(Debug, Default)]
@@ -128,6 +139,27 @@ pub(crate) struct Delta<'a> {
 pub(crate) struct Db {
     path: PathBuf,
     conn: Connection,
+}
+
+/// Whether an error means that the database file is damaged or not what this build
+/// expects, so that only starting it afresh helps. A database that is busy, locked, full,
+/// read-only or cannot be reached right now is not damaged: deleting it would destroy
+/// the data of another connection and gain nothing.
+pub(crate) fn is_damage(error: &rusqlite::Error) -> bool {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) => matches!(
+            failure.code,
+            // `Unknown` is SQLite's generic error, which the fixed statements here only
+            // meet when the tables are not what they should be.
+            ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::Unknown | ErrorCode::SchemaChanged
+        ),
+        rusqlite::Error::InvalidColumnType(..)
+        | rusqlite::Error::FromSqlConversionFailure(..)
+        | rusqlite::Error::IntegralValueOutOfRange(..)
+        | rusqlite::Error::InvalidColumnIndex(_)
+        | rusqlite::Error::InvalidColumnName(_) => true,
+        _ => false,
+    }
 }
 
 fn int(value: u64) -> i64 {
@@ -191,100 +223,113 @@ fn mbids_from(bytes: Option<&[u8]>) -> Vec<Mbid> {
     bytes.map_or_else(Vec::new, |bytes| bytes.as_chunks::<16>().0.iter().map(|chunk| Mbid(*chunk)).collect())
 }
 
-/// Typed access to the columns of one row, by position.
-struct Columns<'a>(&'a Row<'a>);
+/// Typed access to the columns of one row, one after the other.
+struct Columns<'a> {
+    row: &'a Row<'a>,
+    next: usize,
+}
 
 impl<'a> Columns<'a> {
-    fn value(&self, at: usize) -> rusqlite::Result<ValueRef<'a>> {
-        self.0.get_ref(at)
+    fn new(row: &'a Row<'a>) -> Columns<'a> {
+        Columns { row, next: 0 }
     }
 
-    fn text(&self, at: usize) -> rusqlite::Result<Option<&'a str>> {
-        Ok(self.value(at)?.as_str_or_null()?)
+    fn value(&mut self) -> rusqlite::Result<ValueRef<'a>> {
+        let at = self.next;
+        self.next += 1;
+        self.row.get_ref(at)
     }
 
-    fn string(&self, at: usize) -> rusqlite::Result<Option<String>> {
-        Ok(self.text(at)?.map(str::to_string))
+    fn text(&mut self) -> rusqlite::Result<Option<&'a str>> {
+        Ok(self.value()?.as_str_or_null()?)
     }
 
-    fn blob(&self, at: usize) -> rusqlite::Result<Option<&'a [u8]>> {
-        Ok(self.value(at)?.as_blob_or_null()?)
+    fn string(&mut self) -> rusqlite::Result<Option<String>> {
+        Ok(self.text()?.map(str::to_string))
     }
 
-    fn integer(&self, at: usize) -> rusqlite::Result<Option<i64>> {
-        Ok(self.value(at)?.as_i64_or_null()?)
+    fn blob(&mut self) -> rusqlite::Result<Option<&'a [u8]>> {
+        Ok(self.value()?.as_blob_or_null()?)
+    }
+
+    fn integer(&mut self) -> rusqlite::Result<Option<i64>> {
+        Ok(self.value()?.as_i64_or_null()?)
     }
 
     /// An integer column narrowed to the type the model uses; out-of-range is absent.
-    fn number<T: TryFrom<i64>>(&self, at: usize) -> rusqlite::Result<Option<T>> {
-        Ok(self.integer(at)?.and_then(|value| T::try_from(value).ok()))
+    fn number<T: TryFrom<i64>>(&mut self) -> rusqlite::Result<Option<T>> {
+        Ok(self.integer()?.and_then(|value| T::try_from(value).ok()))
     }
 
-    fn real(&self, at: usize) -> rusqlite::Result<Option<f32>> {
-        Ok(self.value(at)?.as_f64_or_null()?.map(|value| value as f32))
+    fn real(&mut self) -> rusqlite::Result<Option<f32>> {
+        Ok(self.value()?.as_f64_or_null()?.map(|value| value as f32))
+    }
+
+    /// Three columns of size, modification time and change time.
+    fn stamp(&mut self) -> rusqlite::Result<FileStamp> {
+        Ok(FileStamp {
+            size: self.number()?.unwrap_or_default(),
+            mtime_ns: self.integer()?.unwrap_or_default(),
+            changed_ns: self.integer()?.unwrap_or_default(),
+        })
     }
 }
 
 /// Decodes one row of `files`. `Ok(None)` is a row that makes no sense (an unknown root or
 /// codec): it is left out, and the file is simply read again.
 fn record_from_row(row: &Row<'_>, root_positions: &HashMap<i64, u32>) -> rusqlite::Result<Option<FileRecord>> {
-    let columns = Columns(row);
-    let Some(&root) = columns.integer(0)?.and_then(|id| root_positions.get(&id)) else { return Ok(None) };
-    let (Some(dir), Some(name)) = (columns.string(1)?, columns.string(2)?) else { return Ok(None) };
-    let stamp =
-        FileStamp { size: columns.number(3)?.unwrap_or_default(), mtime_ns: columns.integer(4)?.unwrap_or_default() };
-    let unsettled = columns.integer(5)?.unwrap_or(0) != 0;
-    let lyrics = columns.string(6)?.map(|file_name| -> rusqlite::Result<Sidecar> {
-        let stamp = FileStamp {
-            size: columns.number(7)?.unwrap_or_default(),
-            mtime_ns: columns.integer(8)?.unwrap_or_default(),
-        };
-        Ok(Sidecar { file_name, stamp })
-    });
-    let lyrics = lyrics.transpose()?;
+    let mut columns = Columns::new(row);
+    let root = columns.integer()?.and_then(|id| root_positions.get(&id).copied());
+    let (dir, name) = (columns.string()?, columns.string()?);
+    let (Some(root), Some(dir), Some(name)) = (root, dir, name) else { return Ok(None) };
+    let stamp = columns.stamp()?;
+    let unsettled = columns.integer()?.unwrap_or(0) != 0;
+    let lyrics_name = columns.string()?;
+    let lyrics_stamp = columns.stamp()?;
+    let lyrics = lyrics_name.map(|file_name| Sidecar { file_name, stamp: lyrics_stamp });
 
-    let content = match columns.string(9)? {
+    let content = match columns.string()? {
         Some(error) => Err(error),
         None => {
-            let Some(codec) = columns.integer(10)?.and_then(codec_from_int) else { return Ok(None) };
+            let Some(codec) = columns.integer()?.and_then(codec_from_int) else { return Ok(None) };
             let audio = AudioInfo {
                 codec,
-                sample_rate: columns.number(11)?.unwrap_or_default(),
-                bit_depth: columns.number(12)?,
-                bitrate_kbps: columns.number(13)?.unwrap_or_default(),
-                channels: columns.number(14)?.unwrap_or_default(),
+                sample_rate: columns.number()?.unwrap_or_default(),
+                bit_depth: columns.number()?,
+                bitrate_kbps: columns.number()?.unwrap_or_default(),
+                channels: columns.number()?.unwrap_or_default(),
             };
             Ok(FileTags {
                 audio,
-                duration_ms: columns.number(15)?.unwrap_or_default(),
-                picture: picture_from_int(columns.integer(16)?.unwrap_or(0)),
-                title: columns.string(17)?,
-                artist: columns.string(18)?,
-                artists: split(columns.text(19)?),
-                artist_mbids: mbids_from(columns.blob(20)?),
-                artist_sort: columns.string(21)?,
-                album: columns.string(22)?,
-                album_artist: columns.string(23)?,
-                album_artist_mbids: mbids_from(columns.blob(24)?),
-                album_artist_sort: columns.string(25)?,
-                album_mbid: mbid_from(columns.blob(26)?),
-                release_group_mbid: mbid_from(columns.blob(27)?),
-                recording_mbid: mbid_from(columns.blob(28)?),
-                release_track_mbid: mbid_from(columns.blob(29)?),
-                track_number: columns.number(30)?,
-                disc_number: columns.number(31)?,
-                disc_total: columns.number(32)?,
-                date: columns.text(33)?.and_then(PartialDate::parse),
-                original_date: columns.text(34)?.and_then(PartialDate::parse),
-                genres: split(columns.text(35)?),
+                duration_ms: columns.number()?.unwrap_or_default(),
+                picture: picture_from_int(columns.integer()?.unwrap_or(0)),
+                title: columns.string()?,
+                artist: columns.string()?,
+                artists: split(columns.text()?),
+                artist_mbids: mbids_from(columns.blob()?),
+                artist_sort: columns.string()?,
+                album: columns.string()?,
+                album_artist: columns.string()?,
+                album_artist_mbids: mbids_from(columns.blob()?),
+                album_artist_sort: columns.string()?,
+                album_mbid: mbid_from(columns.blob()?),
+                release_group_mbid: mbid_from(columns.blob()?),
+                recording_mbid: mbid_from(columns.blob()?),
+                release_track_mbid: mbid_from(columns.blob()?),
+                track_number: columns.number()?,
+                disc_number: columns.number()?,
+                disc_total: columns.number()?,
+                date: columns.text()?.and_then(PartialDate::parse),
+                original_date: columns.text()?.and_then(PartialDate::parse),
+                genres: split(columns.text()?),
                 loudness: Loudness {
-                    replaygain_track_gain_db: columns.real(36)?,
-                    replaygain_track_peak: columns.real(37)?,
-                    replaygain_album_gain_db: columns.real(38)?,
-                    replaygain_album_peak: columns.real(39)?,
-                    r128_track_gain_q8: columns.number(40)?,
-                    r128_album_gain_q8: columns.number(41)?,
-                    opus_header_gain_q8: columns.number(42)?,
+                    replaygain_track_gain_db: columns.real()?,
+                    replaygain_track_peak: columns.real()?,
+                    replaygain_album_gain_db: columns.real()?,
+                    replaygain_album_peak: columns.real()?,
+                    r128_track_gain_q8: columns.number()?,
+                    r128_album_gain_q8: columns.number()?,
+                    opus_header_gain_q8: columns.number()?,
                 },
             })
         }
@@ -305,10 +350,12 @@ fn insert_record(statement: &mut rusqlite::Statement<'_>, root_id: i64, record: 
         record.name,
         int(record.stamp.size),
         record.stamp.mtime_ns,
+        record.stamp.changed_ns,
         record.unsettled,
         lyrics.map(|lyrics| lyrics.file_name.as_str()),
         lyrics.map(|lyrics| int(lyrics.stamp.size)),
         lyrics.map(|lyrics| lyrics.stamp.mtime_ns),
+        lyrics.map(|lyrics| lyrics.stamp.changed_ns),
         error,
         tags.map(|tags| codec_to_int(tags.audio.codec)),
         tags.map(|tags| tags.audio.sample_rate),
@@ -350,21 +397,21 @@ fn insert_record(statement: &mut rusqlite::Statement<'_>, root_id: i64, record: 
 impl Db {
     /// Opens the database at `path`, creating it if it does not exist.
     ///
-    /// A file that is not a database, is damaged beyond opening, or has another schema
-    /// version is deleted and replaced by an empty database; the returned note says why.
+    /// A file that is not a database, is damaged, or has another version is deleted and
+    /// replaced by an empty database; the returned note says why. Any other failure (the
+    /// database is locked by another connection beyond the busy timeout, the disk is full
+    /// or read-only) is returned as it is, and the file is left alone.
     pub(crate) fn open(path: &Path) -> rusqlite::Result<(Db, Option<String>)> {
         match Self::open_existing(path) {
             Ok(conn) => Ok((Db { path: path.to_path_buf(), conn }, None)),
+            Err(OpenFailure::Sqlite(error)) if !is_damage(&error) => Err(error),
             Err(reason) => {
                 remove_database_files(path);
-                let conn = Self::open_existing(path).map_err(|reason| match reason {
-                    OpenFailure::Sqlite(error) => error,
-                    OpenFailure::Version(_) => rusqlite::Error::InvalidQuery,
-                })?;
+                let conn = Self::open_existing(path).map_err(OpenFailure::into_error)?;
                 let note = match reason {
                     OpenFailure::Sqlite(error) => format!("the library database was unusable and was rebuilt: {error}"),
                     OpenFailure::Version(found) => format!(
-                        "the library database had schema version {found} (this build uses {SCHEMA_VERSION}) and was rebuilt"
+                        "the library database had version {found} (this build uses {DATABASE_VERSION}) and was rebuilt"
                     ),
                 };
                 Ok((Db { path: path.to_path_buf(), conn }, Some(note)))
@@ -374,7 +421,7 @@ impl Db {
 
     fn open_existing(path: &Path) -> Result<Connection, OpenFailure> {
         let conn = Connection::open(path)?;
-        conn.busy_timeout(Duration::from_secs(10))?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         // Write-ahead logging with relaxed syncing: an interrupted write can lose the last
         // transaction, which a rescan repeats, but cannot damage the file.
         conn.pragma_update(None, "journal_mode", "WAL")?;
@@ -382,24 +429,28 @@ impl Db {
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
         if version == 0 && tables == 0 {
-            conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"))?;
-        } else if version != SCHEMA_VERSION {
+            conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {DATABASE_VERSION}; COMMIT;"))?;
+        } else if version != DATABASE_VERSION {
             return Err(OpenFailure::Version(version));
         }
         Ok(conn)
     }
 
-    /// Throws the database away and starts an empty one in its place.
+    /// Throws the database away and starts an empty one in its place. Only for a damaged
+    /// database ([`is_damage`]): the files are deleted whoever else has them open.
     pub(crate) fn recreate(&mut self) -> rusqlite::Result<()> {
         // The old connection has to be closed before its files can be removed.
         let old = std::mem::replace(&mut self.conn, Connection::open_in_memory()?);
         drop(old);
         remove_database_files(&self.path);
-        self.conn = Self::open_existing(&self.path).map_err(|reason| match reason {
-            OpenFailure::Sqlite(error) => error,
-            OpenFailure::Version(_) => rusqlite::Error::InvalidQuery,
-        })?;
+        self.conn = Self::open_existing(&self.path).map_err(OpenFailure::into_error)?;
         Ok(())
+    }
+
+    /// Changes how long statements wait for another connection's lock.
+    #[cfg(test)]
+    pub(crate) fn set_busy_timeout(&self, timeout: Duration) -> rusqlite::Result<()> {
+        self.conn.busy_timeout(timeout)
     }
 
     /// Loads everything.
@@ -428,26 +479,25 @@ impl Db {
             }
         }
         {
-            let mut statement = self.conn.prepare("SELECT root, dir, name, size, mtime_ns FROM covers")?;
+            let mut statement = self.conn.prepare("SELECT root, dir, name, size, mtime_ns, ctime_ns FROM covers")?;
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
-                let columns = Columns(row);
-                let Some(&root) = columns.integer(0)?.and_then(|id| root_positions.get(&id)) else { continue };
-                let (Some(dir), Some(file_name)) = (columns.string(1)?, columns.string(2)?) else { continue };
-                let stamp = FileStamp {
-                    size: columns.number(3)?.unwrap_or_default(),
-                    mtime_ns: columns.integer(4)?.unwrap_or_default(),
-                };
-                stored.covers.insert((root, dir), Sidecar { file_name, stamp });
+                let mut columns = Columns::new(row);
+                let root = columns.integer()?.and_then(|id| root_positions.get(&id).copied());
+                let (dir, file_name) = (columns.string()?, columns.string()?);
+                let stamp = columns.stamp()?;
+                if let (Some(root), Some(dir), Some(file_name)) = (root, dir, file_name) {
+                    stored.covers.insert((root, dir), Sidecar { file_name, stamp });
+                }
             }
         }
         {
             let mut statement = self.conn.prepare("SELECT key, colour FROM cover_colours")?;
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
-                let columns = Columns(row);
-                let key = columns.blob(0)?.and_then(|bytes| <[u8; 16]>::try_from(bytes).ok());
-                if let (Some(key), Some(colour)) = (key, columns.number::<u32>(1)?) {
+                let mut columns = Columns::new(row);
+                let key = columns.blob()?.and_then(|bytes| <[u8; 16]>::try_from(bytes).ok());
+                if let (Some(key), Some(colour)) = (key, columns.number::<u32>()?) {
                     stored.colours.insert(CoverKey(key), Rgb::from_u32(colour));
                 }
             }
@@ -483,11 +533,20 @@ impl Db {
                 }
             }
             transaction.execute("DELETE FROM covers", [])?;
-            let mut insert = transaction
-                .prepare("INSERT INTO covers(root, dir, name, size, mtime_ns) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+            let mut insert = transaction.prepare(
+                "INSERT INTO covers(root, dir, name, size, mtime_ns, ctime_ns) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
             for ((root, dir), cover) in covers {
                 if let Some(id) = root_id(*root) {
-                    insert.execute(params![id, dir, cover.file_name, int(cover.stamp.size), cover.stamp.mtime_ns])?;
+                    let stamp = cover.stamp;
+                    insert.execute(params![
+                        id,
+                        dir,
+                        cover.file_name,
+                        int(stamp.size),
+                        stamp.mtime_ns,
+                        stamp.changed_ns
+                    ])?;
                 }
             }
         }
@@ -523,6 +582,15 @@ impl Db {
 enum OpenFailure {
     Sqlite(rusqlite::Error),
     Version(i64),
+}
+
+impl OpenFailure {
+    fn into_error(self) -> rusqlite::Error {
+        match self {
+            OpenFailure::Sqlite(error) => error,
+            OpenFailure::Version(_) => rusqlite::Error::InvalidQuery,
+        }
+    }
 }
 
 impl From<rusqlite::Error> for OpenFailure {
@@ -590,10 +658,10 @@ mod tests {
             root: 0,
             dir: "The Tin Foxes/1997 - Quiet Water".to_string(),
             name: "1-01. Тихий свет.flac".to_string(),
-            stamp: FileStamp { size: 5_000_000_000, mtime_ns: 1_700_000_000_123_456_789 },
+            stamp: FileStamp { size: 5_000_000_000, mtime_ns: 1_700_000_000_123_456_789, changed_ns: 1_700_000_001 },
             lyrics: Some(Sidecar {
                 file_name: "1-01. Тихий свет.lrc".to_string(),
-                stamp: FileStamp { size: 900, mtime_ns: -5 },
+                stamp: FileStamp { size: 900, mtime_ns: -5, changed_ns: 7 },
             }),
             unsettled: true,
             content: Ok(FileTags {
@@ -643,7 +711,7 @@ mod tests {
             root,
             dir: String::new(),
             name: name.to_string(),
-            stamp: FileStamp { size: 1, mtime_ns: 2 },
+            stamp: FileStamp { size: 1, mtime_ns: 2, changed_ns: 3 },
             lyrics: None,
             unsettled: false,
             content: Ok(FileTags::empty(audio(Codec::Opus))),
@@ -670,8 +738,11 @@ mod tests {
         assert_eq!(note, None);
         let records = vec![full_record(), bare_record(1, "bare.opus"), broken_record()];
         let mut covers = HashMap::new();
-        let cover = Sidecar { file_name: "cover.jpg".to_string(), stamp: FileStamp { size: 77, mtime_ns: 88 } };
-        covers.insert((0, "The Tin Foxes/1997 - Quiet Water".to_string()), cover);
+        let stamp = FileStamp { size: 77, mtime_ns: 88, changed_ns: 99 };
+        covers.insert(
+            (0, "The Tin Foxes/1997 - Quiet Water".to_string()),
+            Sidecar { file_name: "cover.jpg".to_string(), stamp },
+        );
         db.apply(&roots(), &Delta { upserts: records.iter().collect(), deletes: Vec::new() }, &covers).expect("apply");
         let key = CoverKey([7; 16]);
         db.set_colours(&[(key, Rgb { r: 1, g: 2, b: 3 })]).expect("colours");
@@ -733,12 +804,39 @@ mod tests {
         assert!(db.load().expect("load").files.is_empty());
         drop(db);
 
-        let conn = Connection::open(&path).expect("open raw");
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1).expect("set version");
-        drop(conn);
-        let (db, note) = Db::open(&path).expect("open");
-        assert!(note.is_some_and(|note| note.contains("schema version")));
-        assert!(db.load().expect("load").roots.is_empty());
+        // Another schema, or rows written by another tag reader.
+        for version in [DATABASE_VERSION + (1 << 16), DATABASE_VERSION + 1] {
+            let conn = Connection::open(&path).expect("open raw");
+            conn.pragma_update(None, "user_version", version).expect("set version");
+            drop(conn);
+            let (db, note) = Db::open(&path).expect("open");
+            assert!(note.is_some_and(|note| note.contains("version")));
+            assert!(db.load().expect("load").roots.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_locked_database_is_an_error_not_damage() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("library.sqlite");
+        let (mut db, _) = Db::open(&path).expect("open");
+        let record = bare_record(0, "a.opus");
+        db.apply(&roots(), &Delta { upserts: vec![&record], deletes: Vec::new() }, &HashMap::new()).expect("apply");
+
+        // Another connection holds the write lock longer than this one waits.
+        let other = Connection::open(&path).expect("open another connection");
+        other.execute_batch("BEGIN EXCLUSIVE").expect("lock");
+        db.set_busy_timeout(Duration::from_millis(20)).expect("timeout");
+        let later = bare_record(0, "b.opus");
+        let error = db
+            .apply(&roots(), &Delta { upserts: vec![&later], deletes: Vec::new() }, &HashMap::new())
+            .expect_err("the lock is held");
+        assert!(!is_damage(&error), "{error}");
+        other.execute_batch("ROLLBACK").expect("unlock");
+        assert_eq!(db.load().expect("load").files, [record]);
+
+        let not_a_database = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(26), None);
+        assert!(is_damage(&not_a_database));
     }
 
     #[test]

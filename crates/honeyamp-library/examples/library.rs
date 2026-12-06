@@ -360,6 +360,7 @@ fn covers(cache_dir: PathBuf) -> Result<(), String> {
     eprintln!();
     let elapsed = started.elapsed();
     store.set_cover_colours(&colours).map_err(|error| error.to_string())?;
+    store.flush().map_err(|error| error.to_string())?;
     let removed = cache.prune(&unique).map_err(|error| error.to_string())?;
     println!(
         "covers: {expected} in {:.2} s on {workers} threads; {generated} made, {} already cached, {failed} failed; {} colours stored; {removed} stale files removed",

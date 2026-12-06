@@ -17,6 +17,10 @@
 //! Lines without a timestamp are ignored. A file without any timed line has no synced
 //! lyrics, whatever else it contains.
 
+/// Version of the parser. Raise it whenever the same file parses differently: stored
+/// results of the old parser are then thrown away.
+pub(crate) const PARSER_VERSION: u32 = 1;
+
 /// One timed line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LrcLine {

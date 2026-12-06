@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::assemble::{FileRecord, assemble};
-use crate::db::{Db, Delta, Stored};
+use crate::db::{Db, Delta, Stored, is_damage};
 use crate::diff::{Changes, diff};
 use crate::error::{Error, Result};
 use crate::model::{CoverKey, Library, Rgb, index_u32};
@@ -34,9 +34,17 @@ const MAX_SCAN_THREADS: usize = 32;
 const DATABASE_FILE: &str = "library.sqlite";
 const SNAPSHOT_FILE: &str = "library.snapshot";
 
-/// Layout of the library snapshot. The version changes with every change to the model's
-/// types; a test pins the encoding so that such a change cannot go unnoticed.
-const SNAPSHOT_FORMAT: Format = Format { magic: *b"HNYLIBRY", version: 1 };
+/// Layout of the library snapshot: raised with every change to the model's types. A test
+/// pins the encoding so that such a change cannot go unnoticed.
+const SNAPSHOT_LAYOUT: u32 = 2;
+
+/// The library snapshot's format. Its version combines the layout with the versions of
+/// the rules that build the model and of the tag reader (each below 256), so that a
+/// snapshot made by other rules is not used: the model is then built afresh.
+const SNAPSHOT_FORMAT: Format = Format {
+    magic: *b"HNYLIBRY",
+    version: (SNAPSHOT_LAYOUT << 16) | (crate::assemble::RULES_VERSION << 8) | crate::tags::READER_VERSION,
+};
 
 /// Where the library came from when the store was opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +91,10 @@ pub struct ScanOutcome {
 }
 
 /// The library and its cache.
+///
+/// Dropping the store writes the snapshot if [`set_cover_colours`](Self::set_cover_colours)
+/// changed the library since it was last written; [`flush`](Self::flush) does that
+/// explicitly and reports errors.
 pub struct LibraryStore {
     cache_dir: PathBuf,
     /// The roots to scan. They differ from the library's roots between a call to
@@ -91,6 +103,12 @@ pub struct LibraryStore {
     library: Arc<Library>,
     /// The database, opened when it is first needed.
     db: Option<Db>,
+    /// The library in memory is newer than its snapshot.
+    snapshot_stale: bool,
+    /// The last rescan could not write its changes to the database, so the database is
+    /// older than the library in memory. The next rescan walks everything and plans
+    /// against the database, which writes the missing changes.
+    database_behind: bool,
 }
 
 impl LibraryStore {
@@ -103,13 +121,21 @@ impl LibraryStore {
     ///
     /// # Errors
     ///
-    /// Fails only when the cache folder cannot be created or the database cannot be
-    /// created in it. Missing, damaged and outdated cache files are rebuilt.
+    /// Fails when the cache folder cannot be created, or when there is no usable snapshot
+    /// and the database cannot be used (created, or read while another connection holds
+    /// it locked). Missing, damaged and outdated cache files are rebuilt.
     pub fn open(cache_dir: impl Into<PathBuf>) -> Result<(LibraryStore, OpenReport)> {
         let started = Instant::now();
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(|source| Error::CacheDir { path: cache_dir.clone(), source })?;
-        let mut store = LibraryStore { cache_dir, roots: Vec::new(), library: Arc::default(), db: None };
+        let mut store = LibraryStore {
+            cache_dir,
+            roots: Vec::new(),
+            library: Arc::default(),
+            db: None,
+            snapshot_stale: false,
+            database_behind: false,
+        };
         let mut notes = Vec::new();
 
         let source = match snapshot::read::<Library>(&store.snapshot_path(), SNAPSHOT_FORMAT) {
@@ -204,41 +230,73 @@ impl LibraryStore {
         self.rescan_in_pool(Scope::dirs(located), options, progress)
     }
 
-    /// Stores the dominant colours of covers, as computed while making thumbnails, so that
-    /// they are part of the albums from the next start on. Returns the library with the
-    /// colours filled in.
+    /// Stores a batch of dominant cover colours, as computed while making thumbnails, so
+    /// that they are part of the albums from the next start on. Returns the library with
+    /// the colours filled in.
+    ///
+    /// Colours that are already set are skipped, and only the database is written: one
+    /// small transaction, cheap enough to call for every few covers. The snapshot follows
+    /// at the next rescan that writes it, at [`flush`](Self::flush), or when the store is
+    /// dropped. Colours of covers the library does not have are ignored.
     ///
     /// # Errors
     ///
-    /// Fails when the database or the snapshot cannot be written; the colours are then
-    /// set in memory only.
+    /// Fails when the database cannot be written; the colours are then set in memory
+    /// only.
     pub fn set_cover_colours(&mut self, colours: &[(CoverKey, Rgb)]) -> Result<Arc<Library>> {
-        if colours.is_empty() {
+        let by_key: HashMap<CoverKey, Rgb> = colours.iter().copied().collect();
+        let needs_change = self
+            .library
+            .albums
+            .iter()
+            .filter_map(|album| album.cover.as_ref())
+            .any(|cover| by_key.get(&cover.key).is_some_and(|colour| cover.colour != Some(*colour)));
+        if !needs_change {
             return Ok(self.library.clone());
         }
-        let by_key: HashMap<CoverKey, Rgb> = colours.iter().copied().collect();
         let library = Arc::make_mut(&mut self.library);
-        let mut changed = false;
+        let mut changed: Vec<(CoverKey, Rgb)> = Vec::new();
         for cover in library.albums.iter_mut().filter_map(|album| album.cover.as_mut()) {
-            if let Some(colour) = by_key.get(&cover.key) {
-                changed |= cover.colour != Some(*colour);
+            if let Some(colour) = by_key.get(&cover.key)
+                && cover.colour != Some(*colour)
+            {
                 cover.colour = Some(*colour);
+                if !changed.iter().any(|(key, _)| *key == cover.key) {
+                    changed.push((cover.key, *colour));
+                }
             }
         }
-        if changed {
-            self.database()?.set_colours(colours)?;
+        self.snapshot_stale = true;
+        self.database()?.set_colours(&changed)?;
+        Ok(self.library.clone())
+    }
+
+    /// Writes the snapshot if the library in memory is newer than it (after
+    /// [`set_cover_colours`](Self::set_cover_colours)). Does nothing otherwise.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the snapshot cannot be written; the next start then rebuilds the model
+    /// from the database, which has everything.
+    pub fn flush(&mut self) -> Result<()> {
+        // While the database is behind, the snapshot on disk stays the older one that
+        // agrees with it (see `rescan_scope`).
+        if self.snapshot_stale && !self.database_behind {
             self.write_snapshot()?;
         }
-        Ok(self.library.clone())
+        Ok(())
     }
 
     fn snapshot_path(&self) -> PathBuf {
         self.cache_dir.join(SNAPSHOT_FILE)
     }
 
-    fn write_snapshot(&self) -> Result<u64> {
+    fn write_snapshot(&mut self) -> Result<u64> {
         let path = self.snapshot_path();
-        snapshot::write(&path, SNAPSHOT_FORMAT, self.library.as_ref()).map_err(|source| Error::Write { path, source })
+        let size = snapshot::write(&path, SNAPSHOT_FORMAT, self.library.as_ref())
+            .map_err(|source| Error::Write { path, source })?;
+        self.snapshot_stale = false;
+        Ok(size)
     }
 
     /// The database, opened on first use.
@@ -250,8 +308,9 @@ impl LibraryStore {
         self.db.as_mut().ok_or(Error::Database(rusqlite::Error::InvalidQuery))
     }
 
-    /// Loads everything from the database. A database that does not read is started
-    /// afresh, which is noted and leaves nothing stored.
+    /// Loads everything from the database. A damaged database is started afresh, which is
+    /// noted and leaves nothing stored; any other failure (another connection holds a
+    /// lock, the disk is full) is returned and the database left alone.
     fn load_stored(&mut self, notes: &mut Vec<String>) -> Result<Stored> {
         if self.db.is_none() {
             let (db, note) = Db::open(&self.cache_dir.join(DATABASE_FILE))?;
@@ -261,11 +320,12 @@ impl LibraryStore {
         let db = self.database()?;
         match db.load() {
             Ok(stored) => Ok(stored),
-            Err(error) => {
+            Err(error) if is_damage(&error) => {
                 notes.push(format!("the library database could not be read and was rebuilt: {error}"));
                 db.recreate()?;
                 Ok(Stored::default())
             }
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -298,26 +358,33 @@ impl LibraryStore {
         let previous = self.library.clone();
         let roots = self.roots.clone();
         let roots_changed = previous.roots != roots;
-        // New roots have to be walked whole, and dropped ones have to disappear.
-        let scope = if roots_changed { Scope::All } else { scope };
+        // New roots have to be walked whole, and dropped ones have to disappear; a database
+        // that missed changes needs a full comparison to catch up.
+        let scope = if roots_changed || self.database_behind { Scope::All } else { scope };
         let mut stats = ScanStats::default();
         let mut cache_errors = Vec::new();
 
-        let (uses, mut problems) = scan::check_roots(&roots, &previous);
+        let (mut uses, mut problems) = scan::check_roots(&roots, &previous);
         let nothing_to_walk = matches!(&scope, Scope::Dirs(dirs) if dirs.is_empty());
 
         let phase = Instant::now();
-        let walked =
+        let mut walked =
             if nothing_to_walk { Default::default() } else { scan::walk_scope(&roots, &uses, &scope, progress) };
+        if !nothing_to_walk {
+            scan::recheck_roots(&roots, &previous, &mut uses, &mut walked, &mut problems);
+        }
         stats.walk_time = phase.elapsed();
         stats.dirs_walked = walked.dir_count;
         stats.files_found = walked.audio_count();
-        problems.extend(walked.problems);
-        let incomplete_albums = walked.incomplete;
+        problems.append(&mut walked.problems);
+        let incomplete_albums = std::mem::take(&mut walked.incomplete);
 
         let phase = Instant::now();
         let unchanged = nothing_to_walk
-            || (!roots_changed && !options.force && scan::matches_model(&previous, &walked.dirs, &scope, &uses));
+            || (!roots_changed
+                && !options.force
+                && !self.database_behind
+                && scan::matches_model(&previous, &walked, &scope, &uses));
         stats.compare_time = phase.elapsed();
 
         if !unchanged {
@@ -339,7 +406,7 @@ impl LibraryStore {
             let (files, covers) = remap_roots(&stored_roots, &roots, files, covers);
             stats.load_time = phase.elapsed();
 
-            let plan = scan::plan(files, covers, walked.dirs, &scope, &uses, options.force);
+            let plan = scan::plan(files, covers, walked.dirs, &walked.failed, &scope, &uses, options.force);
             let phase = Instant::now();
             stats.files_read = plan.jobs.len();
             stats.files_removed = plan.removed.len();
@@ -353,7 +420,9 @@ impl LibraryStore {
                 deletes: plan.removed.iter().map(|(root, dir, name)| (*root, dir.as_str(), name.as_str())).collect(),
             };
             let everything = || plan.unchanged.iter().chain(&plan.updated).chain(&read).collect::<Vec<_>>();
-            if let Err(error) = self.store_delta(&roots, &delta, &plan.covers, &colours, everything) {
+            let stored = self.store_delta(&roots, &delta, &plan.covers, &colours, everything);
+            self.database_behind = stored.is_err();
+            if let Err(error) = stored {
                 cache_errors.push(format!("the library database was not updated: {error}"));
             }
             stats.store_time = phase.elapsed();
@@ -367,11 +436,23 @@ impl LibraryStore {
             self.library = Arc::new(library);
             stats.build_time = phase.elapsed();
 
+            // A snapshot ahead of the database would hide the missed changes at the next
+            // start; the old one, which agrees with the database, makes that start's
+            // rescan find and store them.
             let phase = Instant::now();
-            if let Err(error) = self.write_snapshot() {
+            if !self.database_behind
+                && let Err(error) = self.write_snapshot()
+            {
                 cache_errors.push(error.to_string());
             }
             stats.snapshot_time = phase.elapsed();
+        }
+
+        if unchanged
+            && self.snapshot_stale
+            && let Err(error) = self.write_snapshot()
+        {
+            cache_errors.push(error.to_string());
         }
 
         let phase = Instant::now();
@@ -395,8 +476,9 @@ impl LibraryStore {
         }
     }
 
-    /// Writes a rescan's changes to the database. If that fails, the database is started
-    /// afresh and filled with every record, which `everything` lists.
+    /// Writes a rescan's changes to the database. If that fails because the database is
+    /// damaged, it is started afresh and filled with every record, which `everything`
+    /// lists; any other failure is returned and the database left as it was.
     fn store_delta<'a>(
         &mut self,
         roots: &[PathBuf],
@@ -406,8 +488,10 @@ impl LibraryStore {
         everything: impl Fn() -> Vec<&'a FileRecord>,
     ) -> Result<()> {
         let db = self.database()?;
-        if db.apply(roots, delta, covers).is_ok() {
-            return Ok(());
+        match db.apply(roots, delta, covers) {
+            Ok(()) => return Ok(()),
+            Err(error) if !is_damage(&error) => return Err(error.into()),
+            Err(_) => {}
         }
         db.recreate()?;
         db.apply(roots, &Delta { upserts: everything(), deletes: Vec::new() }, covers)?;
@@ -430,6 +514,14 @@ impl LibraryStore {
             // Stale colours are harmless; a failure to delete them is not worth reporting.
             let _ = db.delete_colours(&stale);
         }
+    }
+}
+
+impl Drop for LibraryStore {
+    fn drop(&mut self) {
+        // Nothing to report to: a snapshot that cannot be written is rebuilt from the
+        // database at the next start.
+        let _ = self.flush();
     }
 }
 
@@ -553,14 +645,16 @@ mod tests {
         });
         let mut with_lyrics =
             record("The Tin Foxes", "Loose.opus", |tags| tags.artist = Some("The Tin Foxes".to_string()));
-        with_lyrics.lyrics =
-            Some(Sidecar { file_name: "Loose.lrc".to_string(), stamp: FileStamp { size: 9, mtime_ns: -1 } });
+        with_lyrics.lyrics = Some(Sidecar {
+            file_name: "Loose.lrc".to_string(),
+            stamp: FileStamp { size: 9, mtime_ns: -1, changed_ns: 3 },
+        });
         with_lyrics.unsettled = true;
         let mut broken = record("The Tin Foxes", "Broken.opus", |_| {});
         broken.content = Err("cut short".to_string());
 
         let mut covers = HashMap::new();
-        let cover_stamp = FileStamp { size: 4_000, mtime_ns: 77 };
+        let cover_stamp = FileStamp { size: 4_000, mtime_ns: 77, changed_ns: 78 };
         let cover = Sidecar { file_name: "cover.jpg".to_string(), stamp: cover_stamp };
         covers.insert((0, "The Tin Foxes/1997 - Quiet Water".to_string()), cover);
         let key = crate::assemble::cover_key(
@@ -576,10 +670,126 @@ mod tests {
         let bytes = postcard::to_stdvec(&library).expect("encode");
         assert_eq!(postcard::from_bytes::<Library>(&bytes).expect("decode"), library);
         assert_eq!(
-            (SNAPSHOT_FORMAT.version, xxhash_rust::xxh3::xxh3_64(&bytes)),
-            (1, 574_477_161_255_512_209),
-            "the encoding of the model changed: raise the version of SNAPSHOT_FORMAT, then update both values here"
+            (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
+            (2, 5_000_888_807_534_848_572),
+            "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
         );
+    }
+
+    /// A store over a temporary cache whose database holds one album with a cover.
+    fn store_with_an_album(cache: &Path) -> (LibraryStore, Vec<PathBuf>) {
+        use crate::assemble::tests::record;
+        use crate::model::{FileStamp, Sidecar};
+        let roots = vec![PathBuf::from("/music")];
+        let records = vec![record("A/2001 - One", "1-01. A.opus", |tags| tags.title = Some("A".to_string()))];
+        let mut covers = HashMap::new();
+        let stamp = FileStamp { size: 10, mtime_ns: 20, changed_ns: 30 };
+        covers.insert((0, "A/2001 - One".to_string()), Sidecar { file_name: "cover.jpg".to_string(), stamp });
+        let (mut store, _) = LibraryStore::open(cache).expect("open");
+        let delta = Delta { upserts: records.iter().collect(), deletes: Vec::new() };
+        store.database().expect("database").apply(&roots, &delta, &covers).expect("apply");
+        store.library = Arc::new(assemble(roots.clone(), records, &covers, &HashMap::new()));
+        store.roots = roots.clone();
+        (store, roots)
+    }
+
+    #[test]
+    fn a_locked_database_is_left_alone() {
+        let cache = tempfile::tempdir().expect("temp dir");
+        let (mut store, roots) = store_with_an_album(cache.path());
+        let other = rusqlite::Connection::open(cache.path().join(DATABASE_FILE)).expect("open another connection");
+        other.execute_batch("BEGIN EXCLUSIVE").expect("lock");
+        store.database().expect("database").set_busy_timeout(Duration::from_millis(20)).expect("timeout");
+
+        let record = crate::assemble::tests::record("B/2002 - Two", "1-01. B.opus", |_| {});
+        let delta = Delta { upserts: vec![&record], deletes: Vec::new() };
+        let result = store.store_delta(&roots, &delta, &HashMap::new(), &HashMap::new(), || vec![&record]);
+        assert!(matches!(result, Err(Error::Database(_))), "{result:?}");
+        other.execute_batch("ROLLBACK").expect("unlock");
+        let stored = store.database().expect("database").load().expect("load");
+        assert_eq!(stored.files.len(), 1, "the database was not started afresh");
+        assert_eq!(stored.covers.len(), 1);
+    }
+
+    #[test]
+    fn changes_the_database_missed_are_stored_by_the_next_rescan() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let (root, cache) = (temp.path().join("music"), temp.path().join("cache"));
+        let file = root.join("A/2001 - One/1-01. A.opus");
+        std::fs::create_dir_all(file.parent().expect("a parent")).expect("create");
+        std::fs::write(&file, b"not audio").expect("write");
+        let options = ScanOptions { settle_window: Duration::ZERO, ..ScanOptions::default() };
+        let (mut store, _) = LibraryStore::open(&cache).expect("open");
+        store.set_roots([root.clone()]).expect("roots");
+        store.rescan(&options, &|_| {});
+        let snapshot = std::fs::read(cache.join(SNAPSHOT_FILE)).expect("the snapshot");
+
+        // The file changes while another connection holds the database.
+        std::fs::write(&file, b"still not audio, but longer").expect("rewrite");
+        let other = rusqlite::Connection::open(cache.join(DATABASE_FILE)).expect("open another connection");
+        other.execute_batch("BEGIN EXCLUSIVE").expect("lock");
+        store.database().expect("database").set_busy_timeout(Duration::from_millis(20)).expect("timeout");
+        let blocked = store.rescan(&options, &|_| {});
+        assert_eq!(blocked.cache_errors.len(), 1, "{:?}", blocked.cache_errors);
+        assert_eq!(blocked.library.unreadable[0].stamp.size, 27, "the library in memory is current");
+        assert_eq!(std::fs::read(cache.join(SNAPSHOT_FILE)).expect("read"), snapshot, "the snapshot waits");
+        other.execute_batch("ROLLBACK").expect("unlock");
+
+        // Nothing changes on disk, yet the next rescan catches the database up.
+        let caught_up = store.rescan(&options, &|_| {});
+        assert!(!caught_up.stats.unchanged && caught_up.cache_errors.is_empty(), "{:?}", caught_up.cache_errors);
+        assert!(caught_up.changes.is_empty());
+        let stored = store.database().expect("database").load().expect("load");
+        assert_eq!(stored.files[0].stamp.size, 27);
+        assert!(store.rescan(&options, &|_| {}).stats.unchanged);
+        drop(store);
+        let (reopened, report) = LibraryStore::open(&cache).expect("open");
+        assert_eq!(report.source, OpenSource::Snapshot);
+        assert_eq!(reopened.library().unreadable[0].stamp.size, 27);
+    }
+
+    #[test]
+    fn colours_are_stored_in_batches_and_the_snapshot_follows() {
+        let cache = tempfile::tempdir().expect("temp dir");
+        let (mut store, _) = store_with_an_album(cache.path());
+        let key = store.library.albums[0].cover.as_ref().expect("a cover").key;
+        let snapshot = cache.path().join(SNAPSHOT_FILE);
+
+        let red = Rgb { r: 200, g: 10, b: 10 };
+        let library = store.set_cover_colours(&[(key, red), (CoverKey([9; 16]), red)]).expect("store");
+        assert_eq!(library.albums[0].cover.as_ref().and_then(|cover| cover.colour), Some(red));
+        assert!(!snapshot.exists(), "storing colours writes only the database");
+        assert_eq!(store.database().expect("database").load().expect("load").colours.get(&key), Some(&red));
+        store.flush().expect("flush");
+        let written = std::fs::read(&snapshot).expect("the snapshot is written");
+        // The same colours again change nothing.
+        store.set_cover_colours(&[(key, red)]).expect("store");
+        store.flush().expect("flush");
+        assert_eq!(std::fs::read(&snapshot).expect("read"), written);
+
+        // A dropped store writes what is pending.
+        let blue = Rgb { r: 10, g: 10, b: 200 };
+        store.set_cover_colours(&[(key, blue)]).expect("store");
+        drop(store);
+        let (reopened, report) = LibraryStore::open(cache.path()).expect("open");
+        assert_eq!(report.source, OpenSource::Snapshot);
+        assert_eq!(reopened.library().albums[0].cover.as_ref().and_then(|cover| cover.colour), Some(blue));
+    }
+
+    #[test]
+    fn a_snapshot_made_by_other_rules_is_rebuilt() {
+        let cache = tempfile::tempdir().expect("temp dir");
+        let (mut store, _) = store_with_an_album(cache.path());
+        store.write_snapshot().expect("write");
+        drop(store);
+        assert_eq!(LibraryStore::open(cache.path()).expect("open").1.source, OpenSource::Snapshot);
+
+        let older_rules = Format { version: SNAPSHOT_FORMAT.version - (1 << 8), ..SNAPSHOT_FORMAT };
+        let library = LibraryStore::open(cache.path()).expect("open").0.library().clone();
+        snapshot::write(&cache.path().join(SNAPSHOT_FILE), older_rules, library.as_ref()).expect("write");
+        let (reopened, report) = LibraryStore::open(cache.path()).expect("open");
+        assert_eq!(report.source, OpenSource::Database);
+        assert_eq!(reopened.library().as_ref(), library.as_ref());
     }
 
     #[test]

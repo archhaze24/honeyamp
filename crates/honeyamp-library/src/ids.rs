@@ -3,7 +3,8 @@
 //! A stable key does not depend on where a file lies or how it is encoded: it is the
 //! MusicBrainz ID from the tags when there is one, and a hash of the names otherwise. The
 //! FLAC and the Opus copy of one album therefore share their keys, and data stored under
-//! a key (play counts, lyric offsets) survives moving or re-encoding the files.
+//! a key (play counts, lyric offsets) survives moving or re-encoding the files. Keys made
+//! from names are as stable as the names; each key type says where that ends.
 
 use std::fmt;
 use std::str::FromStr;
@@ -204,19 +205,35 @@ macro_rules! key_type {
 
 key_type! {
     /// Stable key of an artist: the MusicBrainz artist ID, or a hash of the folded name.
+    ///
+    /// A credit without an ID takes the ID only when a file of the same folder pairs that
+    /// name with exactly one ID; otherwise it is keyed by its name. The key of a credit
+    /// therefore depends on its own folder and never on the rest of the library. The
+    /// limit: an artist credited with an ID in one folder and by name only in another is
+    /// two artists, one under each key.
     ArtistKey
 }
 
 key_type! {
     /// Stable key of an album: the MusicBrainz release ID, or a hash of the folded album
     /// artist and title.
+    ///
+    /// Without a release ID, the album artist is the `ALBUMARTIST` tag, else the artist
+    /// credited first on more than half of the tracks, else "Various Artists"; the title
+    /// is the `ALBUM` tag. The limits: an album without an `ALBUM` tag is titled after
+    /// its folder, so renaming the folder changes the key; one without `ALBUMARTIST` can
+    /// change its key when tracks come or go and a different artist gains or loses the
+    /// majority.
     AlbumKey
 }
 
 key_type! {
     /// Stable key of a track: the MusicBrainz release-track ID, or a hash built from the
-    /// release and recording IDs, or from the folded album artist, album, disc, track
-    /// number and title.
+    /// release and recording IDs and the position, or from the folded album artist,
+    /// album, disc, track number and title.
+    ///
+    /// The fallbacks share the limits of [`AlbumKey`], and the position may come from the
+    /// file name when the tags have none, so renaming such a file can change the key.
     TrackKey
 }
 

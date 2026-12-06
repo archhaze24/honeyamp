@@ -18,14 +18,18 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::lrc;
-use crate::model::{FileStamp, Library, TrackId, index_u32};
+use crate::model::{FileStamp, Library, LibraryGeneration, TrackId, index_u32};
 use crate::problem::{Problem, ProblemKind};
 use crate::snapshot::{self, Format, SnapshotError};
 
 const SNAPSHOT_FILE: &str = "lyrics.snapshot";
 
-/// Layout of the lyrics snapshot; the version changes with every change to [`Data`].
-const SNAPSHOT_FORMAT: Format = Format { magic: *b"HNYLYRIC", version: 1 };
+/// Layout of the lyrics snapshot: raised with every change to [`Data`].
+const SNAPSHOT_LAYOUT: u32 = 2;
+
+/// The lyrics snapshot's format: the layout combined with the version of the parser
+/// (below 65536), so that lyrics parsed by other rules are parsed again.
+const SNAPSHOT_FORMAT: Format = Format { magic: *b"HNYLYRIC", version: (SNAPSHOT_LAYOUT << 16) | lrc::PARSER_VERSION };
 
 /// Marks a track without lyrics in the track table.
 const NONE: u32 = u32::MAX;
@@ -37,8 +41,19 @@ enum State {
     Synced,
     /// It parses but has no timed line: not lyrics for a player that only shows synced ones.
     Unsynced,
-    /// It could not be read or decoded.
+    /// It was read but is not text in a known encoding. Tried again when it changes.
     Failed(String),
+    /// It could not be read at all (missing, no permission, a drive not connected). Tried
+    /// again at every load, since the cause may be gone while the file is unchanged.
+    Unread(String),
+}
+
+/// Why an `.lrc` file gave no lyrics.
+enum ReadFailure {
+    /// The file could not be read.
+    Unread(String),
+    /// The file is not text in a known encoding.
+    Undecodable(String),
 }
 
 /// One `.lrc` file as last seen.
@@ -182,12 +197,25 @@ pub struct LyricsReport {
     pub elapsed: Duration,
 }
 
+/// The lyrics store was made for another library than the one it is asked about: a
+/// [`TrackId`] of one library means another track in the next. Make a fresh store with
+/// [`LyricsStore::refresh`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the lyrics were loaded for another version of the library")]
+pub struct StaleLyrics;
+
 /// The synced lyrics of a library.
-#[derive(Clone, Debug, Default)]
+///
+/// A store answers only for the library it was made for: every lookup takes that
+/// library and fails with [`StaleLyrics`] for any other one, and for one whose tracks
+/// were changed since.
+#[derive(Clone, Debug)]
 pub struct LyricsStore {
     data: Arc<Data>,
     /// For every track of the library, the position of its lyrics in `data.entries`.
     by_track: Vec<u32>,
+    /// The library the store was made for.
+    generation: LibraryGeneration,
 }
 
 /// Where the lyrics of an `.lrc` file come from when the store is rebuilt.
@@ -195,7 +223,7 @@ enum Origin {
     /// The entry at this position of the previous data, unchanged.
     Previous(usize),
     /// Parsed just now.
-    Parsed(Result<lrc::Lrc, String>),
+    Parsed(Result<lrc::Lrc, ReadFailure>),
 }
 
 impl LyricsStore {
@@ -224,24 +252,65 @@ impl LyricsStore {
         build(self.data.clone(), library, cache_dir, Vec::new(), Instant::now())
     }
 
-    /// The synced lyrics of a track, if it has any.
-    pub fn get(&self, track: TrackId) -> Option<TrackLyrics<'_>> {
-        let position = *self.by_track.get(track.index())?;
-        let entry = self.data.entries.get(position as usize)?;
-        (entry.line_count > 0).then_some(TrackLyrics { data: &self.data, entry })
+    /// Whether the store was made for `library`.
+    pub fn is_for(&self, library: &Library) -> bool {
+        library.generation() == self.generation
     }
 
-    /// Every track that has synced lyrics, with them, in order of track position.
-    pub fn iter(&self) -> impl Iterator<Item = (TrackId, TrackLyrics<'_>)> {
-        (0..self.by_track.len()).filter_map(|position| {
+    /// The synced lyrics of a track of `library`, if it has any.
+    ///
+    /// # Errors
+    ///
+    /// [`StaleLyrics`] when the store was made for another library, or the track's
+    /// lyrics file is not the one the store read.
+    pub fn get(&self, library: &Library, track: TrackId) -> Result<Option<TrackLyrics<'_>>, StaleLyrics> {
+        if !self.is_for(library) {
+            return Err(StaleLyrics);
+        }
+        let Some(model_track) = library.track(track) else { return Ok(None) };
+        let entry = match self.by_track.get(track.index()).copied() {
+            Some(NONE) | None => None,
+            Some(position) => self.data.entries.get(position as usize),
+        };
+        let expected = model_track.lyrics.as_ref().zip(library.album(model_track.album));
+        match (entry, expected) {
+            (None, None) => Ok(None),
+            (Some(entry), Some((lyrics, album)))
+                if entry.root == album.root
+                    && entry.dir == album.dir
+                    && entry.name == lyrics.file_name
+                    && entry.stamp == lyrics.stamp =>
+            {
+                Ok((entry.line_count > 0).then_some(TrackLyrics { data: &self.data, entry }))
+            }
+            _ => Err(StaleLyrics),
+        }
+    }
+
+    /// Every track of `library` that has synced lyrics, with them, in order of track
+    /// position.
+    ///
+    /// # Errors
+    ///
+    /// [`StaleLyrics`] as for [`LyricsStore::get`].
+    pub fn iter<'a>(&'a self, library: &Library) -> Result<Vec<(TrackId, TrackLyrics<'a>)>, StaleLyrics> {
+        let mut all = Vec::new();
+        for position in 0..library.tracks.len() {
             let track = TrackId(index_u32(position));
-            Some((track, self.get(track)?))
-        })
+            if let Some(lyrics) = self.get(library, track)? {
+                all.push((track, lyrics));
+            }
+        }
+        Ok(all)
     }
 
     /// Number of tracks with synced lyrics.
     pub fn track_count(&self) -> usize {
-        self.iter().count()
+        self.by_track
+            .iter()
+            .filter_map(|&position| self.data.entries.get(position as usize))
+            .filter(|entry| entry.line_count > 0)
+            .count()
     }
 
     /// Number of lines over all `.lrc` files.
@@ -292,7 +361,14 @@ fn build(
                 .copied()
                 .flatten()
                 .and_then(|root| known.get(&(root, location.1, location.2)).copied())
-                .filter(|&at| previous.entries.get(at).is_some_and(|entry| entry.stamp == lyrics.stamp));
+                // A file that could not be read is tried again: the reason may be gone
+                // (a drive that was not connected) while the stamp stays the same.
+                .filter(|&at| {
+                    previous
+                        .entries
+                        .get(at)
+                        .is_some_and(|entry| entry.stamp == lyrics.stamp && !matches!(entry.state, State::Unread(_)))
+                });
             wanted.push(Wanted { root: album.root, dir: location.1, name: location.2, stamp: lyrics.stamp, previous });
             index_u32(wanted.len() - 1)
         });
@@ -354,7 +430,11 @@ fn build(
                             entry.offset_ms = parsed.offset_ms;
                             data.push_lines(parsed.lines.iter().map(|line| (line.time_ms, line.text.as_str())))
                         }
-                        Err(reason) => {
+                        Err(ReadFailure::Unread(reason)) => {
+                            entry.state = State::Unread(reason);
+                            Some((0, 0))
+                        }
+                        Err(ReadFailure::Undecodable(reason)) => {
                             entry.state = State::Failed(reason);
                             Some((0, 0))
                         }
@@ -368,10 +448,13 @@ fn build(
             data.entries.push(entry);
         }
 
-        let path = cache_dir.join(SNAPSHOT_FILE);
-        match snapshot::write(&path, SNAPSHOT_FORMAT, &data) {
-            Ok(_) => report.snapshot_written = true,
-            Err(error) => report.notes.push(format!("cannot write {}: {error}", path.display())),
+        // Files tried again that still cannot be read change nothing worth writing.
+        if data != *previous {
+            let path = cache_dir.join(SNAPSHOT_FILE);
+            match snapshot::write(&path, SNAPSHOT_FORMAT, &data) {
+                Ok(_) => report.snapshot_written = true,
+                Err(error) => report.notes.push(format!("cannot write {}: {error}", path.display())),
+            }
         }
         Arc::new(data)
     };
@@ -380,14 +463,14 @@ fn build(
         match &entry.state {
             State::Synced => {}
             State::Unsynced => report.unsynced += 1,
-            State::Failed(reason) => {
+            State::Failed(reason) | State::Unread(reason) => {
                 let folder = library.dir_path(entry.root, &entry.dir).unwrap_or_default();
                 let kind = ProblemKind::UnreadableLyrics(reason.clone());
                 report.problems.push(Problem { path: folder.join(&entry.name), kind });
             }
         }
     }
-    let store = LyricsStore { data, by_track };
+    let store = LyricsStore { data, by_track, generation: library.generation() };
     report.tracks = store.track_count();
     report.lines = store.line_count();
     report.elapsed = started.elapsed();
@@ -395,15 +478,17 @@ fn build(
 }
 
 /// Reads and parses one `.lrc` file.
-fn read_lrc(library: &Library, root: u32, dir: &str, name: &str) -> Result<lrc::Lrc, String> {
-    let folder = library.dir_path(root, dir).ok_or_else(|| "the library folder is unknown".to_string())?;
-    let bytes = std::fs::read(folder.join(name)).map_err(|error| error.to_string())?;
-    lrc::parse_bytes(&bytes).map_err(|error| error.to_string())
+fn read_lrc(library: &Library, root: u32, dir: &str, name: &str) -> Result<lrc::Lrc, ReadFailure> {
+    let folder =
+        library.dir_path(root, dir).ok_or_else(|| ReadFailure::Unread("the library folder is unknown".to_string()))?;
+    let bytes = std::fs::read(folder.join(name)).map_err(|error| ReadFailure::Unread(error.to_string()))?;
+    lrc::parse_bytes(&bytes).map_err(|error| ReadFailure::Undecodable(error.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn lines_live_in_one_buffer() {
@@ -449,9 +534,80 @@ mod tests {
     #[test]
     fn an_empty_library_has_no_lyrics() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let (store, report) = LyricsStore::load(&Library::default(), dir.path());
+        let library = Library::default();
+        let (store, report) = LyricsStore::load(&library, dir.path());
         assert_eq!((store.track_count(), store.line_count(), report.parsed), (0, 0, 0));
-        assert!(store.get(TrackId(0)).is_none());
+        assert_eq!(store.get(&library, TrackId(0)).map(|lyrics| lyrics.is_some()), Ok(false));
         assert!(report.notes.is_empty());
+    }
+
+    /// A library of one track whose lyrics file is `1-01. A.lrc` in `root`.
+    fn library_with_lyrics(root: &Path, title: &str) -> Library {
+        use crate::model::Sidecar;
+        let mut record = crate::assemble::tests::record("A/2001 - One", "1-01. A.opus", |tags| {
+            tags.title = Some(title.to_string());
+        });
+        let stamp = FileStamp { size: 20, mtime_ns: 30, changed_ns: 40 };
+        record.lyrics = Some(Sidecar { file_name: "1-01. A.lrc".to_string(), stamp });
+        crate::assemble::assemble(vec![root.to_path_buf()], vec![record], &HashMap::new(), &HashMap::new())
+    }
+
+    #[test]
+    fn a_file_that_could_not_be_read_is_tried_again() {
+        let (music, cache) = (tempfile::tempdir().expect("temp dir"), tempfile::tempdir().expect("temp dir"));
+        let library = library_with_lyrics(music.path(), "A");
+        // The drive with the lyrics is not there: nothing to read.
+        let (store, report) = LyricsStore::load(&library, cache.path());
+        assert_eq!((store.track_count(), report.problems.len()), (0, 1));
+
+        // It comes back with the same files: the lyrics are read now, at the next load.
+        let folder = music.path().join("A/2001 - One");
+        fs::create_dir_all(&folder).expect("create");
+        fs::write(folder.join("1-01. A.lrc"), "[00:01.00]back\n").expect("write");
+        let (store, report) = LyricsStore::load(&library, cache.path());
+        assert_eq!((store.track_count(), report.parsed, report.problems.len()), (1, 1, 0));
+        let (store, report) = LyricsStore::load(&library, cache.path());
+        assert_eq!((store.track_count(), report.parsed, report.reused), (1, 0, 1), "now it comes from the snapshot");
+        assert!(!report.snapshot_written);
+
+        // A file that is not text stays failed until it changes: it is not read again.
+        fs::write(folder.join("1-01. A.lrc"), [0xff, 0xfe, 0x00, 0xd8]).expect("write");
+        let mut changed = library.clone();
+        if let Some(lyrics) = changed.tracks[0].lyrics.as_mut() {
+            lyrics.stamp.size = 4;
+        }
+        let (_, report) = store.refresh(&changed, cache.path());
+        assert_eq!((report.parsed, report.problems.len()), (1, 1));
+        let (_, report) = LyricsStore::load(&changed, cache.path());
+        assert_eq!((report.parsed, report.reused, report.problems.len()), (0, 1, 1));
+    }
+
+    #[test]
+    fn a_store_answers_only_for_its_own_library() {
+        let (music, cache) = (tempfile::tempdir().expect("temp dir"), tempfile::tempdir().expect("temp dir"));
+        let folder = music.path().join("A/2001 - One");
+        fs::create_dir_all(&folder).expect("create");
+        fs::write(folder.join("1-01. A.lrc"), "[00:01.00]line\n").expect("write");
+        let library = library_with_lyrics(music.path(), "A");
+        let (store, _) = LyricsStore::load(&library, cache.path());
+        assert!(store.is_for(&library));
+        assert!(store.get(&library, TrackId(0)).expect("current").is_some());
+        assert_eq!(store.iter(&library).expect("current").len(), 1);
+        assert!(store.is_for(&library.clone()), "a copy is the same library");
+
+        // Another library, even with the same content, is another generation.
+        let rebuilt = library_with_lyrics(music.path(), "A");
+        assert!(!store.is_for(&rebuilt));
+        assert_eq!(store.get(&rebuilt, TrackId(0)).map(|lyrics| lyrics.is_some()), Err(StaleLyrics));
+        assert!(store.iter(&rebuilt).is_err());
+
+        // A copy whose track was changed in place gives itself away too.
+        let mut changed = library.clone();
+        if let Some(lyrics) = changed.tracks[0].lyrics.as_mut() {
+            lyrics.file_name = "other.lrc".to_string();
+        }
+        assert_eq!(store.get(&changed, TrackId(0)).map(|lyrics| lyrics.is_some()), Err(StaleLyrics));
+        changed.tracks[0].lyrics = None;
+        assert_eq!(store.get(&changed, TrackId(0)).map(|lyrics| lyrics.is_some()), Err(StaleLyrics));
     }
 }
