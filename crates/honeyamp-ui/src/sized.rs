@@ -1,0 +1,49 @@
+//! Building content for a size that is only known after layout.
+
+use std::{cell::Cell, rc::Rc};
+
+use gpui::{AnyElement, App, Bounds, Canvas, Pixels, Styled, Window, canvas};
+
+/// How much wider a view will be once its container has finished animating.
+///
+/// A grid decides its column count from its width. While a side panel slides, the
+/// width changes every frame, and the columns would reflow several times on the way.
+/// The container writes the difference between its final and its current width here
+/// each frame, and the grid lays out for the final width from the first frame on: one
+/// reflow, then the cells grow or shrink smoothly.
+#[derive(Clone, Debug, Default)]
+pub struct WidthHint(Rc<Cell<f32>>);
+
+impl WidthHint {
+    /// A hint of zero: the container is at rest.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The width still to be gained (negative: lost), in logical pixels.
+    pub fn get(&self) -> f32 {
+        self.0.get()
+    }
+
+    /// Sets the width still to be gained.
+    pub fn set(&self, pending: f32) {
+        self.0.set(pending);
+    }
+}
+
+/// An element that fills its parent and builds its content once its bounds are known.
+///
+/// Virtualized views need their size to decide what to build: how many columns fit,
+/// which rows are visible. GPUI knows the size only after layout, so `build` runs
+/// in the prepaint phase with the final bounds and its result is laid out inside them.
+pub fn sized(build: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) -> AnyElement + 'static) -> Canvas<AnyElement> {
+    canvas(
+        move |bounds, window, cx| {
+            let mut element = build(bounds, window, cx);
+            element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+            element
+        },
+        |_, mut element, window, cx| element.paint(window, cx),
+    )
+    .size_full()
+}

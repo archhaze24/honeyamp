@@ -1,0 +1,1310 @@
+//! Building the model from what was read from the files.
+//!
+//! The rules, in short:
+//!
+//! - An album is a folder. `MUSICBRAINZ_ALBUMID` splits a folder that holds several
+//!   releases; tracks without the ID join the folder's only release when their `ALBUM`
+//!   tag does not say otherwise.
+//! - Tracks lying directly in the root or in an artist folder are loose: they are grouped
+//!   by release ID or `ALBUM` tag, and those naming no album become the "non-album tracks"
+//!   of their artist.
+//! - An artist is a MusicBrainz artist ID with every spelling it is credited under. A
+//!   credit without an ID joins the artist carrying that name if exactly one does, and is
+//!   an artist of its own otherwise. Folder names never name an artist.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use xxhash_rust::xxh3::Xxh3;
+
+use crate::ids::{AlbumKey, ArtistKey, Mbid, TrackKey, fold_name};
+use crate::model::{
+    Album, AlbumId, AlbumKind, AlbumLoudness, Artist, ArtistId, Cover, CoverKey, EmbeddedPicture, FileStamp, GenreId,
+    Library, Rgb, Sidecar, Track, UnreadableFile, index_u32,
+};
+use crate::names::{depth, last_component, nfc, parse_album_dir_name, parse_track_file_name};
+use crate::tags::FileTags;
+
+/// The album artist shown for a folder whose tracks name different artists and no album
+/// artist.
+const VARIOUS_ARTISTS: &str = "Various Artists";
+
+/// One audio file as the store knows it: where it is, what it looked like when it was
+/// read, and what was read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FileRecord {
+    /// Index of the library root.
+    pub root: u32,
+    /// Folder relative to the root, `/`-separated.
+    pub dir: String,
+    /// File name.
+    pub name: String,
+    pub stamp: FileStamp,
+    /// The `.lrc` file next to it.
+    pub lyrics: Option<Sidecar>,
+    /// Modified too recently for the stamp to prove anything; read again next time.
+    pub unsettled: bool,
+    /// The tags, or why the file could not be read.
+    pub content: Result<FileTags, String>,
+}
+
+/// A folder: root index and relative path.
+pub(crate) type DirKey = (u32, String);
+
+/// The key of one version of a cover image: its absolute path, size, modification time,
+/// and whether the image is a file or embedded in an audio file.
+pub(crate) fn cover_key(path: &std::path::Path, stamp: FileStamp, embedded: bool) -> CoverKey {
+    let mut hasher = Xxh3::new();
+    hasher.update(path.as_os_str().as_encoded_bytes());
+    hasher.update(&[0x1f, u8::from(embedded)]);
+    hasher.update(&stamp.size.to_le_bytes());
+    hasher.update(&stamp.mtime_ns.to_le_bytes());
+    CoverKey(hasher.digest128().to_be_bytes())
+}
+
+/// A readable file on its way to becoming a track.
+struct Source {
+    root: u32,
+    dir: String,
+    name: String,
+    stamp: FileStamp,
+    lyrics: Option<Sidecar>,
+    unsettled: bool,
+    tags: FileTags,
+}
+
+/// What makes tracks of one folder one album.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum GroupKey {
+    /// A MusicBrainz release.
+    Release(Mbid),
+    /// The folder itself: every track of an album folder without a release ID.
+    Folder,
+    /// Loose tracks naming an album: folded album title and album artist.
+    Titled(String, String),
+    /// Loose tracks naming no album, by artist.
+    NonAlbum(ArtistKey),
+}
+
+/// The value that occurs most often; the first one seen wins a tie.
+fn most_common<T: PartialEq + Clone>(values: impl Iterator<Item = T>) -> Option<T> {
+    let mut counts: Vec<(T, u32)> = Vec::new();
+    for value in values {
+        match counts.iter_mut().find(|(seen, _)| *seen == value) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((value, 1)),
+        }
+    }
+    let mut best: Option<(T, u32)> = None;
+    for (value, count) in counts {
+        if best.as_ref().is_none_or(|(_, most)| count > *most) {
+            best = Some((value, count));
+        }
+    }
+    best.map(|(value, _)| value)
+}
+
+/// A credit as the tags give it: a name, an ID, or both.
+type Credit<'a> = (Option<&'a str>, Option<Mbid>);
+
+/// Every spelling each MusicBrainz artist ID is credited under, from the tags that pair a
+/// name with an ID unambiguously.
+#[derive(Default)]
+struct ArtistNames {
+    by_mbid: HashMap<Mbid, Vec<(String, u32)>>,
+    /// Folded name to the one ID carrying it; `None` when several IDs share the name.
+    mbid_by_name: HashMap<String, Option<Mbid>>,
+}
+
+impl ArtistNames {
+    fn collect(sources: &[Source]) -> ArtistNames {
+        let mut names = ArtistNames::default();
+        for source in sources {
+            let tags = &source.tags;
+            if !tags.artists.is_empty() && tags.artists.len() == tags.artist_mbids.len() {
+                for (name, id) in tags.artists.iter().zip(&tags.artist_mbids) {
+                    names.add(*id, name);
+                }
+            } else if let (true, [id], Some(name)) =
+                (tags.artists.is_empty(), tags.artist_mbids.as_slice(), &tags.artist)
+            {
+                names.add(*id, name);
+            }
+            if let ([id], Some(name)) = (tags.album_artist_mbids.as_slice(), &tags.album_artist) {
+                names.add(*id, name);
+            }
+        }
+        for (id, spellings) in &mut names.by_mbid {
+            spellings.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for (spelling, _) in spellings.iter() {
+                names
+                    .mbid_by_name
+                    .entry(fold_name(spelling))
+                    .and_modify(|known| {
+                        if *known != Some(*id) {
+                            *known = None;
+                        }
+                    })
+                    .or_insert(Some(*id));
+            }
+        }
+        names
+    }
+
+    fn add(&mut self, id: Mbid, name: &str) {
+        let spellings = self.by_mbid.entry(id).or_default();
+        match spellings.iter_mut().find(|(spelling, _)| spelling == name) {
+            Some((_, count)) => *count += 1,
+            None => spellings.push((name.to_string(), 1)),
+        }
+    }
+
+    fn knows(&self, id: Mbid) -> bool {
+        self.by_mbid.contains_key(&id)
+    }
+}
+
+struct ArtistBuilder {
+    key: ArtistKey,
+    mbid: Option<Mbid>,
+    /// Spellings with the number of credits, most frequent first for artists with an ID.
+    spellings: Vec<(String, u32)>,
+    sort_name: Option<String>,
+    albums: Vec<u32>,
+    appears_on: Vec<u32>,
+    track_count: u32,
+}
+
+struct ArtistTable {
+    names: ArtistNames,
+    list: Vec<ArtistBuilder>,
+    index: HashMap<ArtistKey, u32>,
+}
+
+impl ArtistTable {
+    fn new(names: ArtistNames) -> ArtistTable {
+        ArtistTable { names, list: Vec::new(), index: HashMap::new() }
+    }
+
+    /// The artist a credit stands for, created on first use. `None` when the credit names
+    /// nobody: an empty name, or an ID no file gives a name for.
+    fn resolve(&mut self, (name, mbid): Credit<'_>) -> Option<u32> {
+        if let Some(id) = mbid {
+            let key = ArtistKey::from_mbid(id);
+            if let Some(&position) = self.index.get(&key) {
+                return Some(position);
+            }
+            let spellings = self.names.by_mbid.get(&id)?.clone();
+            return Some(self.insert(key, Some(id), spellings));
+        }
+        let name = name?;
+        let folded = fold_name(name);
+        if folded.is_empty() {
+            return None;
+        }
+        if let Some(Some(id)) = self.names.mbid_by_name.get(&folded) {
+            return self.resolve((None, Some(*id)));
+        }
+        let key = ArtistKey::from_name(name);
+        let position = match self.index.get(&key) {
+            Some(&position) => position,
+            None => self.insert(key, None, Vec::new()),
+        };
+        let spellings = &mut self.list[position as usize].spellings;
+        match spellings.iter_mut().find(|(spelling, _)| spelling == name) {
+            Some((_, count)) => *count += 1,
+            None => spellings.push((name.to_string(), 1)),
+        }
+        Some(position)
+    }
+
+    /// The keys of the artists a list of credits stands for, without creating anyone.
+    /// Mirrors [`ArtistTable::resolve`].
+    fn keys_of(&self, credits: &[Credit<'_>]) -> Vec<ArtistKey> {
+        let key_of = |(name, mbid): &Credit<'_>| -> Option<ArtistKey> {
+            if let Some(id) = mbid {
+                return self.names.knows(*id).then(|| ArtistKey::from_mbid(*id));
+            }
+            let folded = fold_name((*name)?);
+            if folded.is_empty() {
+                return None;
+            }
+            match self.names.mbid_by_name.get(&folded) {
+                Some(Some(id)) => Some(ArtistKey::from_mbid(*id)),
+                _ => Some(ArtistKey::from_name(&folded)),
+            }
+        };
+        let mut keys: Vec<ArtistKey> = Vec::with_capacity(credits.len());
+        for key in credits.iter().filter_map(key_of) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    fn insert(&mut self, key: ArtistKey, mbid: Option<Mbid>, spellings: Vec<(String, u32)>) -> u32 {
+        let position = index_u32(self.list.len());
+        self.list.push(ArtistBuilder {
+            key,
+            mbid,
+            spellings,
+            sort_name: None,
+            albums: Vec::new(),
+            appears_on: Vec::new(),
+            track_count: 0,
+        });
+        self.index.insert(key, position);
+        position
+    }
+
+    /// Resolves a list of credits, dropping those that name nobody and repeats.
+    fn resolve_all(&mut self, credits: &[Credit<'_>]) -> Vec<u32> {
+        let mut out = Vec::with_capacity(credits.len());
+        for credit in credits {
+            if let Some(position) = self.resolve(*credit)
+                && !out.contains(&position)
+            {
+                out.push(position);
+            }
+        }
+        out
+    }
+
+    fn set_sort_name(&mut self, position: u32, sort_name: &Option<String>) {
+        if let (Some(artist), Some(sort_name)) = (self.list.get_mut(position as usize), sort_name)
+            && artist.sort_name.is_none()
+        {
+            artist.sort_name = Some(sort_name.clone());
+        }
+    }
+}
+
+/// The individual artists a track is credited to.
+fn track_credits<'a>(tags: &'a FileTags, names: &ArtistNames) -> Vec<Credit<'a>> {
+    let ids = &tags.artist_mbids;
+    if !tags.artists.is_empty() {
+        return if tags.artists.len() == ids.len() {
+            tags.artists.iter().zip(ids).map(|(name, id)| (Some(name.as_str()), Some(*id))).collect()
+        } else {
+            tags.artists.iter().map(|name| (Some(name.as_str()), None)).collect()
+        };
+    }
+    credits_from_joined(tags.artist.as_deref(), ids, names)
+}
+
+/// The individual artists an album is credited to.
+fn album_credits<'a>(tags: &'a FileTags, names: &ArtistNames) -> Vec<Credit<'a>> {
+    credits_from_joined(tags.album_artist.as_deref(), &tags.album_artist_mbids, names)
+}
+
+/// Credits for a tag that holds one display string next to one or more IDs. With one ID
+/// the string is that artist's name. With several, the string is a joined name nobody can
+/// take apart, so the IDs stand on their own if other files name them; otherwise the
+/// string is credited as it is.
+fn credits_from_joined<'a>(joined: Option<&'a str>, ids: &[Mbid], names: &ArtistNames) -> Vec<Credit<'a>> {
+    match ids {
+        [] => joined.map(|name| (Some(name), None)).into_iter().collect(),
+        [id] if joined.is_some() || names.knows(*id) => vec![(joined, Some(*id))],
+        _ => {
+            let known: Vec<Credit<'a>> =
+                ids.iter().filter(|id| names.knows(**id)).map(|id| (None, Some(*id))).collect();
+            if known.is_empty() { joined.map(|name| (Some(name), None)).into_iter().collect() } else { known }
+        }
+    }
+}
+
+/// The artist a loose track without an album is filed under.
+fn primary_artist_key(tags: &FileTags) -> ArtistKey {
+    if let Some(id) = tags.album_artist_mbids.first().or(tags.artist_mbids.first()) {
+        return ArtistKey::from_mbid(*id);
+    }
+    let name = tags.album_artist.as_deref().or(tags.artist.as_deref()).or(tags.artists.first().map(String::as_str));
+    ArtistKey::from_name(name.unwrap_or(""))
+}
+
+fn group_key(tags: &FileTags, loose: bool) -> GroupKey {
+    if let Some(id) = tags.album_mbid {
+        return GroupKey::Release(id);
+    }
+    if !loose {
+        return GroupKey::Folder;
+    }
+    match &tags.album {
+        Some(album) => {
+            let artist = tags.album_artist.as_deref().or(tags.artist.as_deref()).unwrap_or("");
+            GroupKey::Titled(fold_name(album), fold_name(artist))
+        }
+        None => GroupKey::NonAlbum(primary_artist_key(tags)),
+    }
+}
+
+/// Splits the files of one folder into albums.
+fn group_dir(sources: Vec<Source>) -> Vec<(GroupKey, Vec<Source>)> {
+    let loose = sources.first().is_none_or(|source| depth(&source.dir) < 2);
+    let mut groups: Vec<(GroupKey, Vec<Source>)> = Vec::new();
+    for source in sources {
+        let key = group_key(&source.tags, loose);
+        match groups.iter_mut().find(|(existing, _)| *existing == key) {
+            Some((_, members)) => members.push(source),
+            None => groups.push((key, vec![source])),
+        }
+    }
+    // An album folder with one tagged release: tracks without the ID belong to it unless
+    // their ALBUM tag names something else.
+    let releases = groups.iter().filter(|(key, _)| matches!(key, GroupKey::Release(_))).count();
+    if releases == 1
+        && let Some(untagged_at) = groups.iter().position(|(key, _)| *key == GroupKey::Folder)
+    {
+        let (_, untagged) = groups.remove(untagged_at);
+        let mut left_over = Vec::new();
+        if let Some((_, release)) = groups.iter_mut().find(|(key, _)| matches!(key, GroupKey::Release(_))) {
+            let title = most_common(release.iter().filter_map(|s| s.tags.album.as_deref())).map(fold_name);
+            for source in untagged {
+                let same_album = match (&source.tags.album, &title) {
+                    (Some(album), Some(title)) => fold_name(album) == *title,
+                    _ => true,
+                };
+                if same_album { release.push(source) } else { left_over.push(source) }
+            }
+        }
+        if !left_over.is_empty() {
+            groups.push((GroupKey::Folder, left_over));
+        }
+    }
+    groups
+}
+
+/// Interns genre names in order of first appearance.
+#[derive(Default)]
+struct Genres {
+    names: Vec<String>,
+    index: HashMap<String, u32>,
+}
+
+impl Genres {
+    fn intern(&mut self, name: &str) -> u32 {
+        if let Some(&position) = self.index.get(name) {
+            return position;
+        }
+        let position = index_u32(self.names.len());
+        self.names.push(name.to_string());
+        self.index.insert(name.to_string(), position);
+        position
+    }
+}
+
+struct Builder<'a> {
+    roots: &'a [PathBuf],
+    covers: &'a HashMap<DirKey, Sidecar>,
+    colours: &'a HashMap<CoverKey, Rgb>,
+    artists: ArtistTable,
+    genres: Genres,
+    albums: Vec<Album>,
+    tracks: Vec<Track>,
+}
+
+impl Builder<'_> {
+    fn add_album(&mut self, group_key: GroupKey, mut sources: Vec<Source>) {
+        let Some(first) = sources.first() else { return };
+        let (root, dir) = (first.root, first.dir.clone());
+        let album_position = index_u32(self.albums.len());
+        let dir_name = nfc(last_component(&dir)).into_owned();
+        let in_album_folder = depth(&dir) >= 2;
+        let non_album = matches!(group_key, GroupKey::NonAlbum(_));
+
+        let title = match most_common(sources.iter().filter_map(|s| s.tags.album.as_deref())) {
+            Some(title) => title.to_string(),
+            None if non_album || !in_album_folder => String::new(),
+            None => parse_album_dir_name(&dir_name).map_or(dir_name.as_str(), |(_, title)| title).to_string(),
+        };
+
+        // The album artist: the tag, or the track artist when all tracks agree on it.
+        let tagged_artist = most_common(sources.iter().filter_map(|s| s.tags.album_artist.as_deref()));
+        let representative = match tagged_artist {
+            Some(artist) => sources.iter().position(|s| s.tags.album_artist.as_deref() == Some(artist)),
+            None => None,
+        };
+        // "All tracks agree" means the same artists, however each track spells them.
+        let uniform_track_artist = if tagged_artist.is_none() {
+            let mut credited =
+                sources.iter().map(|s| self.artists.keys_of(&track_credits(&s.tags, &self.artists.names)));
+            match credited.next() {
+                Some(first) if !first.is_empty() && credited.all(|other| other == first) => {
+                    most_common(sources.iter().filter_map(|s| s.tags.artist.as_deref()))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let no_artist_at_all = sources.iter().all(|s| s.tags.artist.is_none() && s.tags.artists.is_empty());
+        let artist = match (tagged_artist, uniform_track_artist) {
+            (Some(artist), _) | (None, Some(artist)) => artist.to_string(),
+            (None, None) if no_artist_at_all => String::new(),
+            (None, None) => VARIOUS_ARTISTS.to_string(),
+        };
+
+        let credits: Vec<Credit<'_>> = match (representative, uniform_track_artist) {
+            (Some(position), _) => album_credits(&sources[position].tags, &self.artists.names),
+            (None, Some(_)) => track_credits(&sources[0].tags, &self.artists.names),
+            (None, None) if no_artist_at_all => Vec::new(),
+            (None, None) => vec![(Some(VARIOUS_ARTISTS), None)],
+        };
+        let album_artists = self.artists.resolve_all(&credits);
+        let artist_sort: Option<String> =
+            most_common(sources.iter().filter_map(|s| s.tags.album_artist_sort.as_deref())).map(str::to_string);
+        if let [only] = album_artists.as_slice() {
+            self.artists.set_sort_name(*only, &artist_sort);
+        }
+        for &position in &album_artists {
+            self.artists.list[position as usize].albums.push(album_position);
+        }
+        let artist_mbids = representative.map(|p| sources[p].tags.album_artist_mbids.clone()).unwrap_or_default();
+
+        let key = match &group_key {
+            GroupKey::Release(id) => AlbumKey::from_mbid(*id),
+            GroupKey::NonAlbum(artist_key) => AlbumKey::non_album(*artist_key),
+            GroupKey::Folder | GroupKey::Titled(..) => AlbumKey::from_names(&artist, &title),
+        };
+        let mbid = match group_key {
+            GroupKey::Release(id) => Some(id),
+            _ => None,
+        };
+
+        let release_group_mbid = most_common(sources.iter().filter_map(|s| s.tags.release_group_mbid));
+        let date = most_common(sources.iter().filter_map(|s| s.tags.date));
+        let original_date = most_common(sources.iter().filter_map(|s| s.tags.original_date));
+        let folder_year = if in_album_folder { parse_album_dir_name(&dir_name).map(|(year, _)| year) } else { None };
+        let year = original_date.map(|d| d.year).or(folder_year).or(date.map(|d| d.year));
+
+        // Disc and track numbers: the tags first, then the file name; disc 1 by default.
+        let mut positions: Vec<(u16, Option<u16>)> = sources
+            .iter()
+            .map(|source| {
+                let from_name = parse_track_file_name(&source.name);
+                let disc =
+                    source.tags.disc_number.filter(|&d| d > 0).or(from_name.disc.filter(|&d| d > 0)).unwrap_or(1);
+                (disc, source.tags.track_number.or(from_name.number))
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..sources.len()).collect();
+        order.sort_by(|&a, &b| {
+            let key = |i: usize| (positions[i].0, positions[i].1.unwrap_or(u16::MAX), sources[i].name.as_str());
+            key(a).cmp(&key(b))
+        });
+
+        let mut loudness = AlbumLoudness::default();
+        let mut genres: Vec<GenreId> = Vec::new();
+        let mut disc_count = 1u16;
+        let mut duration_ms = 0u64;
+        let mut modified_ns = i64::MIN;
+        let mut embedded_cover: Option<(String, FileStamp)> = None;
+        let first_track = index_u32(self.tracks.len());
+
+        let mut slots: Vec<Option<Source>> = sources.drain(..).map(Some).collect();
+        for i in order {
+            let Some(source) = slots.get_mut(i).and_then(Option::take) else { continue };
+            let (disc, number) = std::mem::take(&mut positions[i]);
+            let track_credits = track_credits(&source.tags, &self.artists.names);
+            let mut track_artists = self.artists.resolve_all(&track_credits);
+            if track_artists.is_empty() {
+                // Nothing names the track's artist: it is the album's.
+                track_artists.clone_from(&album_artists);
+            }
+            let single_artist = track_artists.len() == 1;
+            for &position in &track_artists {
+                let credited = &mut self.artists.list[position as usize];
+                credited.track_count += 1;
+                if !album_artists.contains(&position) && credited.appears_on.last() != Some(&album_position) {
+                    credited.appears_on.push(album_position);
+                }
+            }
+            let Source { name, stamp, lyrics, unsettled, tags, .. } = source;
+            if let (true, [only]) = (single_artist, track_artists.as_slice()) {
+                self.artists.set_sort_name(*only, &tags.artist_sort);
+            }
+
+            let track_title = match tags.title {
+                Some(title) => title,
+                None => nfc(parse_track_file_name(&name).rest).into_owned(),
+            };
+            let track_key = match (tags.release_track_mbid, mbid, tags.recording_mbid) {
+                (Some(release_track), _, _) => TrackKey::from_mbid(release_track),
+                (None, Some(release), Some(recording)) => TrackKey::from_release(release, recording, disc, number),
+                _ => TrackKey::from_names(&artist, &title, disc, number, &track_title),
+            };
+
+            let track_genres: Vec<GenreId> = tags.genres.iter().map(|g| GenreId(self.genres.intern(g))).collect();
+            for genre in &track_genres {
+                if !genres.contains(genre) {
+                    genres.push(*genre);
+                }
+            }
+            disc_count = disc_count.max(disc).max(tags.disc_total.unwrap_or(0));
+            duration_ms += u64::from(tags.duration_ms);
+            modified_ns = modified_ns.max(stamp.mtime_ns);
+            let track_loudness = tags.loudness;
+            loudness.replaygain_gain_db = loudness.replaygain_gain_db.or(track_loudness.replaygain_album_gain_db);
+            loudness.replaygain_peak = loudness.replaygain_peak.or(track_loudness.replaygain_album_peak);
+            loudness.r128_gain_q8 = loudness.r128_gain_q8.or(track_loudness.r128_album_gain_q8);
+            if embedded_cover.is_none() && tags.picture == EmbeddedPicture::Present {
+                embedded_cover = Some((name.clone(), stamp));
+            }
+
+            self.tracks.push(Track {
+                key: track_key,
+                album: AlbumId(album_position),
+                title: track_title,
+                artist: tags.artist.unwrap_or_else(|| artist.clone()),
+                artist_sort: tags.artist_sort,
+                artists: track_artists.into_iter().map(ArtistId).collect(),
+                disc,
+                number,
+                duration_ms: tags.duration_ms,
+                audio: tags.audio,
+                genres: track_genres,
+                recording_mbid: tags.recording_mbid,
+                release_track_mbid: tags.release_track_mbid,
+                loudness: track_loudness,
+                file_name: name,
+                stamp,
+                lyrics,
+                picture: tags.picture,
+                unsettled,
+            });
+        }
+
+        let cover = self.cover(root, &dir, embedded_cover);
+        self.albums.push(Album {
+            key,
+            kind: if non_album { AlbumKind::NonAlbumTracks } else { AlbumKind::Album },
+            title,
+            artist,
+            artist_sort,
+            artists: album_artists.into_iter().map(ArtistId).collect(),
+            date,
+            original_date,
+            year,
+            genres,
+            disc_count,
+            duration_ms,
+            loudness,
+            cover,
+            mbid,
+            release_group_mbid,
+            artist_mbids,
+            modified_ns: if modified_ns == i64::MIN { 0 } else { modified_ns },
+            root,
+            dir,
+            first_track,
+            track_count: index_u32(self.tracks.len()) - first_track,
+        });
+    }
+
+    /// The album's cover: the folder's cover file, or else an embedded picture.
+    fn cover(&self, root: u32, dir: &str, embedded: Option<(String, FileStamp)>) -> Option<Cover> {
+        let folder =
+            self.roots.get(root as usize).map(|path| if dir.is_empty() { path.clone() } else { path.join(dir) });
+        let (file_name, stamp, embedded) = match self.covers.get(&(root, dir.to_string())) {
+            Some(sidecar) => (sidecar.file_name.clone(), sidecar.stamp, false),
+            None => {
+                let (file_name, stamp) = embedded?;
+                (file_name, stamp, true)
+            }
+        };
+        let key = cover_key(&folder?.join(&file_name), stamp, embedded);
+        Some(Cover { key, embedded, file_name, stamp, colour: self.colours.get(&key).copied() })
+    }
+}
+
+/// Lower-cased text artists and genres are sorted by.
+fn sort_text(text: &str) -> String {
+    text.to_lowercase()
+}
+
+/// Builds the library from the records of all files.
+///
+/// `covers` maps a folder to its cover file; `colours` holds the dominant colours already
+/// computed, by cover key.
+pub(crate) fn assemble(
+    roots: Vec<PathBuf>,
+    mut records: Vec<FileRecord>,
+    covers: &HashMap<DirKey, Sidecar>,
+    colours: &HashMap<CoverKey, Rgb>,
+) -> Library {
+    records.sort_by(|a, b| (a.root, &a.dir, &a.name).cmp(&(b.root, &b.dir, &b.name)));
+
+    let mut unreadable = Vec::new();
+    let mut sources = Vec::with_capacity(records.len());
+    for record in records {
+        let FileRecord { root, dir, name, stamp, lyrics, unsettled, content } = record;
+        match content {
+            Ok(tags) => sources.push(Source { root, dir, name, stamp, lyrics, unsettled, tags }),
+            Err(reason) => unreadable.push(UnreadableFile { root, dir, file_name: name, stamp, reason }),
+        }
+    }
+
+    let names = ArtistNames::collect(&sources);
+    let mut builder = Builder {
+        roots: &roots,
+        covers,
+        colours,
+        artists: ArtistTable::new(names),
+        genres: Genres::default(),
+        albums: Vec::new(),
+        tracks: Vec::with_capacity(sources.len()),
+    };
+
+    let mut pending: Vec<Source> = Vec::new();
+    for source in sources {
+        if pending.first().is_some_and(|first| (first.root, &first.dir) != (source.root, &source.dir)) {
+            for (key, members) in group_dir(std::mem::take(&mut pending)) {
+                builder.add_album(key, members);
+            }
+        }
+        pending.push(source);
+    }
+    for (key, members) in group_dir(pending) {
+        builder.add_album(key, members);
+    }
+
+    let Builder { artists, genres, mut albums, mut tracks, .. } = builder;
+
+    // Artists and genres were numbered as they turned up; sort them and renumber.
+    let (artists, artist_map) = finish_artists(artists);
+    let (genres, genre_map) = finish_genres(genres);
+    for album in &mut albums {
+        remap(&mut album.artists, &artist_map, |id| id.0, ArtistId);
+        remap(&mut album.genres, &genre_map, |id| id.0, GenreId);
+    }
+    for track in &mut tracks {
+        remap(&mut track.artists, &artist_map, |id| id.0, ArtistId);
+        remap(&mut track.genres, &genre_map, |id| id.0, GenreId);
+    }
+    Library::from_parts(roots, genres, artists, albums, tracks, unreadable)
+}
+
+fn remap<T: Copy>(ids: &mut [T], map: &[u32], get: impl Fn(T) -> u32, make: impl Fn(u32) -> T) {
+    for id in ids {
+        if let Some(&new) = map.get(get(*id) as usize) {
+            *id = make(new);
+        }
+    }
+}
+
+/// Sorts the artists and returns them with the map from old to new positions.
+fn finish_artists(table: ArtistTable) -> (Vec<Artist>, Vec<u32>) {
+    let mut built: Vec<(usize, String, Artist)> = table
+        .list
+        .into_iter()
+        .enumerate()
+        .map(|(old, mut builder)| {
+            if builder.mbid.is_none() {
+                builder.spellings.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            }
+            let mut spellings = builder.spellings.into_iter().map(|(spelling, _)| spelling);
+            let name = spellings.next().unwrap_or_default();
+            let artist = Artist {
+                key: builder.key,
+                name,
+                other_names: spellings.collect(),
+                sort_name: builder.sort_name,
+                mbid: builder.mbid,
+                albums: builder.albums.into_iter().map(AlbumId).collect(),
+                appears_on: builder.appears_on.into_iter().map(AlbumId).collect(),
+                track_count: builder.track_count,
+            };
+            let sort_key = sort_text(artist.sort_name.as_deref().unwrap_or(&artist.name));
+            (old, sort_key, artist)
+        })
+        .collect();
+    built.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.key.cmp(&b.2.key)));
+    let mut map = vec![0u32; built.len()];
+    let mut artists = Vec::with_capacity(built.len());
+    for (new, (old, _, artist)) in built.into_iter().enumerate() {
+        if let Some(slot) = map.get_mut(old) {
+            *slot = index_u32(new);
+        }
+        artists.push(artist);
+    }
+    (artists, map)
+}
+
+/// Sorts the genre names and returns them with the map from old to new positions.
+fn finish_genres(genres: Genres) -> (Vec<String>, Vec<u32>) {
+    let mut named: Vec<(usize, String)> = genres.names.into_iter().enumerate().collect();
+    named.sort_by(|a, b| sort_text(&a.1).cmp(&sort_text(&b.1)).then_with(|| a.1.cmp(&b.1)));
+    let mut map = vec![0u32; named.len()];
+    let mut names = Vec::with_capacity(named.len());
+    for (new, (old, name)) in named.into_iter().enumerate() {
+        if let Some(slot) = map.get_mut(old) {
+            *slot = index_u32(new);
+        }
+        names.push(name);
+    }
+    (names, map)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::model::{AudioInfo, Codec, Loudness, PartialDate};
+
+    const ARTIST_A: &str = "aaaaaaaa-0000-4000-8000-000000000001";
+    const ARTIST_B: &str = "bbbbbbbb-0000-4000-8000-000000000002";
+    const ARTIST_C: &str = "cccccccc-0000-4000-8000-000000000003";
+    const RELEASE_1: &str = "11111111-0000-4000-8000-000000000001";
+    const RELEASE_2: &str = "22222222-0000-4000-8000-000000000002";
+
+    fn id(text: &str) -> Mbid {
+        Mbid::parse(text).expect("a valid test ID")
+    }
+
+    fn audio(codec: Codec) -> AudioInfo {
+        AudioInfo { codec, sample_rate: 48_000, bit_depth: None, bitrate_kbps: 128, channels: 2 }
+    }
+
+    /// A record of a readable Opus file; `edit` fills in its tags.
+    pub(crate) fn record(dir: &str, name: &str, edit: impl FnOnce(&mut FileTags)) -> FileRecord {
+        let mut tags = FileTags::empty(audio(Codec::Opus));
+        tags.duration_ms = 60_000;
+        tags.picture = EmbeddedPicture::Absent;
+        edit(&mut tags);
+        FileRecord {
+            root: 0,
+            dir: dir.to_string(),
+            name: name.to_string(),
+            stamp: FileStamp { size: 1000, mtime_ns: 5_000 },
+            lyrics: None,
+            unsettled: false,
+            content: Ok(tags),
+        }
+    }
+
+    pub(crate) fn build(records: Vec<FileRecord>) -> Library {
+        assemble(vec![PathBuf::from("/music")], records, &HashMap::new(), &HashMap::new())
+    }
+
+    fn text(value: &str) -> Option<String> {
+        Some(value.to_string())
+    }
+
+    /// Tags as Picard writes them for a track of a one-artist album.
+    fn tagged(
+        tags: &mut FileTags,
+        artist: &str,
+        artist_id: &str,
+        album: &str,
+        release: &str,
+        number: u16,
+        title: &str,
+    ) {
+        tags.title = text(title);
+        tags.artist = text(artist);
+        tags.artists = vec![artist.to_string()];
+        tags.artist_mbids = vec![id(artist_id)];
+        tags.album = text(album);
+        tags.album_artist = text(artist);
+        tags.album_artist_mbids = vec![id(artist_id)];
+        tags.album_mbid = Some(id(release));
+        tags.track_number = Some(number);
+        tags.disc_number = Some(1);
+    }
+
+    fn artist_names(library: &Library) -> Vec<&str> {
+        library.artists.iter().map(|artist| artist.name.as_str()).collect()
+    }
+
+    fn titles(library: &Library) -> Vec<&str> {
+        library.tracks.iter().map(|track| track.title.as_str()).collect()
+    }
+
+    #[test]
+    fn one_artist_id_with_several_spellings_is_one_artist() {
+        // One folder holds albums credited to "Dusk" and to "DUSK": the same artist ID.
+        let library = build(vec![
+            record("dusk/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            record("dusk/2001 - One", "1-02. B.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 2, "B")),
+            record("dusk/2005 - Two", "1-01. C.opus", |t| tagged(t, "DUSK", ARTIST_A, "Two", RELEASE_2, 1, "C")),
+        ]);
+        assert_eq!(library.artists.len(), 1);
+        let artist = &library.artists[0];
+        assert_eq!(artist.name, "Dusk", "the most frequent spelling names the artist");
+        assert_eq!(artist.other_names, ["DUSK"]);
+        assert_eq!(artist.mbid, Some(id(ARTIST_A)));
+        assert_eq!(artist.key, ArtistKey::from_mbid(id(ARTIST_A)));
+        assert_eq!(artist.albums, [AlbumId(0), AlbumId(1)]);
+        assert_eq!(artist.track_count, 3);
+        assert!(artist.appears_on.is_empty());
+        // Each album keeps the spelling it was tagged with.
+        assert_eq!(library.albums[1].artist, "DUSK");
+        assert_eq!(library.albums[1].artists, [ArtistId(0)]);
+        assert_eq!(library.artist_by_key(artist.key), Some(ArtistId(0)));
+    }
+
+    #[test]
+    fn the_folder_name_never_names_the_artist() {
+        let library = build(vec![record("Some Folder/2001 - Shelter", "03. Rain.opus", |_| {})]);
+        assert!(library.artists.is_empty(), "{:?}", artist_names(&library));
+        let album = &library.albums[0];
+        assert_eq!((album.title.as_str(), album.artist.as_str(), album.year), ("Shelter", "", Some(2001)));
+        assert!(album.artists.is_empty());
+        let track = &library.tracks[0];
+        assert_eq!((track.title.as_str(), track.disc, track.number), ("Rain", 1, Some(3)));
+        assert_eq!(track.artist, "");
+    }
+
+    #[test]
+    fn a_credit_without_an_id_joins_the_artist_of_that_name() {
+        let library = build(vec![
+            record("x/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            // An untagged album by the same name, in other letter case.
+            record("x/2002 - Loose", "1-01. B.opus", |t| {
+                t.artist = text("DUSK");
+                t.album = text("Loose");
+            }),
+        ]);
+        assert_eq!(artist_names(&library), ["Dusk"]);
+        assert_eq!(library.artists[0].albums.len(), 2);
+        assert_eq!(library.artists[0].other_names, Vec::<String>::new(), "spellings come from credits with an ID");
+    }
+
+    #[test]
+    fn a_name_shared_by_two_ids_is_not_guessed() {
+        let library = build(vec![
+            record("x/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            record("y/2001 - Two", "1-01. B.opus", |t| tagged(t, "Dusk", ARTIST_B, "Two", RELEASE_2, 1, "B")),
+            record("z/2002 - Loose", "1-01. C.opus", |t| {
+                t.artist = text("Dusk");
+                t.album = text("Loose");
+            }),
+        ]);
+        assert_eq!(artist_names(&library), ["Dusk", "Dusk", "Dusk"]);
+        let without_id: Vec<&Artist> = library.artists.iter().filter(|artist| artist.mbid.is_none()).collect();
+        assert_eq!(without_id.len(), 1);
+        assert_eq!(without_id[0].key, ArtistKey::from_name("dusk"));
+        assert_eq!(without_id[0].albums.len(), 1);
+    }
+
+    #[test]
+    fn individual_artists_come_from_artists_and_their_ids() {
+        let library = build(vec![record("x/2001 - One", "1-01. A.opus", |t| {
+            tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A");
+            t.artist = text("Dusk feat. Mara Vale");
+            t.artists = vec!["Dusk".to_string(), "Mara Vale".to_string()];
+            t.artist_mbids = vec![id(ARTIST_A), id(ARTIST_B)];
+            t.artist_sort = text("ignored for two artists");
+        })]);
+        assert_eq!(artist_names(&library), ["Dusk", "Mara Vale"]);
+        let track = &library.tracks[0];
+        assert_eq!(track.artist, "Dusk feat. Mara Vale");
+        assert_eq!(track.artists, [ArtistId(0), ArtistId(1)]);
+        let guest = &library.artists[1];
+        assert_eq!((guest.track_count, guest.albums.len()), (1, 0));
+        assert_eq!(guest.appears_on, [AlbumId(0)]);
+        assert_eq!(guest.sort_name, None);
+    }
+
+    #[test]
+    fn mismatched_artist_lists_fall_back_to_names() {
+        let library = build(vec![record("x/2001 - One", "1-01. A.opus", |t| {
+            tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A");
+            t.artists = vec!["Dusk".to_string(), "Nobody Known".to_string()];
+            t.artist_mbids = vec![id(ARTIST_B)];
+        })]);
+        // "Dusk" is known by ID through the album artist; the other credit is a name.
+        assert_eq!(artist_names(&library), ["Dusk", "Nobody Known"]);
+        assert_eq!(library.artists[0].mbid, Some(id(ARTIST_A)));
+        assert_eq!(library.artists[1].mbid, None);
+    }
+
+    #[test]
+    fn several_album_artist_ids_resolve_through_other_credits() {
+        let collaboration = |t: &mut FileTags| {
+            tagged(t, "Dusk", ARTIST_A, "Together", RELEASE_1, 1, "A");
+            t.album_artist = text("Dusk & Mara Vale");
+            t.album_artist_mbids = vec![id(ARTIST_A), id(ARTIST_B)];
+        };
+        let library = build(vec![
+            record("x/2001 - Together", "1-01. A.opus", collaboration),
+            record("y/2002 - Alone", "1-01. B.opus", |t| tagged(t, "Mara Vale", ARTIST_B, "Alone", RELEASE_2, 1, "B")),
+        ]);
+        assert_eq!(artist_names(&library), ["Dusk", "Mara Vale"]);
+        let together = &library.albums[0];
+        assert_eq!(together.artist, "Dusk & Mara Vale");
+        assert_eq!(together.artists, [ArtistId(0), ArtistId(1)]);
+        assert_eq!(together.artist_mbids, [id(ARTIST_A), id(ARTIST_B)]);
+
+        // Nobody names the two IDs: the joined string is all there is.
+        let library = build(vec![record("x/2001 - Together", "1-01. A.opus", |t| {
+            t.title = text("A");
+            t.album = text("Together");
+            t.album_artist = text("Dusk & Mara Vale");
+            t.album_artist_mbids = vec![id(ARTIST_A), id(ARTIST_B)];
+        })]);
+        assert_eq!(artist_names(&library), ["Dusk & Mara Vale"]);
+        assert_eq!(library.artists[0].mbid, None);
+    }
+
+    #[test]
+    fn sort_names_reach_single_artists() {
+        let library = build(vec![record("x/2001 - One", "1-01. A.opus", |t| {
+            tagged(t, "The Dusk", ARTIST_A, "One", RELEASE_1, 1, "A");
+            t.album_artist_sort = text("Dusk, The");
+        })]);
+        assert_eq!(library.artists[0].sort_name.as_deref(), Some("Dusk, The"));
+        assert_eq!(library.albums[0].artist_sort.as_deref(), Some("Dusk, The"));
+    }
+
+    #[test]
+    fn artists_and_genres_are_sorted() {
+        let library = build(vec![
+            record("x/2001 - One", "1-01. A.opus", |t| {
+                tagged(t, "zebra", ARTIST_A, "One", RELEASE_1, 1, "A");
+                t.genres = vec!["Slowcore".to_string(), "dream pop".to_string()];
+            }),
+            record("y/2002 - Two", "1-01. B.opus", |t| {
+                tagged(t, "The Alpha", ARTIST_B, "Two", RELEASE_2, 1, "B");
+                t.album_artist_sort = text("Alpha, The");
+                t.genres = vec!["Ambient".to_string(), "Slowcore".to_string()];
+            }),
+        ]);
+        assert_eq!(artist_names(&library), ["The Alpha", "zebra"]);
+        assert_eq!(library.genres, ["Ambient", "dream pop", "Slowcore"]);
+        let genre_names = |ids: &[GenreId]| ids.iter().filter_map(|g| library.genre(*g)).collect::<Vec<_>>();
+        assert_eq!(genre_names(&library.tracks[0].genres), ["Slowcore", "dream pop"]);
+        assert_eq!(genre_names(&library.albums[1].genres), ["Ambient", "Slowcore"]);
+        // Albums stay in folder order and point at the renumbered artists.
+        assert_eq!(library.albums[0].artists, [ArtistId(1)]);
+        assert_eq!(library.albums[1].artists, [ArtistId(0)]);
+    }
+
+    #[test]
+    fn a_folder_with_two_releases_is_two_albums() {
+        let dir = "x/2001 - Both";
+        let library = build(vec![
+            record(dir, "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "First", RELEASE_1, 1, "A")),
+            record(dir, "1-02. B.opus", |t| tagged(t, "Dusk", ARTIST_A, "First", RELEASE_1, 2, "B")),
+            record(dir, "1-03. C.opus", |t| tagged(t, "Dusk", ARTIST_A, "Second", RELEASE_2, 1, "C")),
+            // No release ID: with two releases around, nobody can say where it belongs.
+            record(dir, "stray.opus", |t| t.title = text("Stray")),
+        ]);
+        let albums: Vec<(&str, u32)> = library.albums.iter().map(|a| (a.title.as_str(), a.track_count)).collect();
+        assert_eq!(albums, [("First", 2), ("Second", 1), ("Both", 1)]);
+        assert_eq!(library.albums[0].mbid, Some(id(RELEASE_1)));
+        assert_eq!(library.albums[0].key, AlbumKey::from_mbid(id(RELEASE_1)));
+        assert_eq!(library.albums[2].mbid, None);
+        assert!(library.albums.iter().all(|album| album.dir == dir && album.kind == AlbumKind::Album));
+        let keys: std::collections::HashSet<AlbumKey> = library.albums.iter().map(|album| album.key).collect();
+        assert_eq!(keys.len(), 3, "albums of one folder have distinct keys");
+    }
+
+    #[test]
+    fn untagged_tracks_join_the_only_release_of_their_folder() {
+        let dir = "x/2001 - One";
+        let library = build(vec![
+            record(dir, "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            record(dir, "1-02. B.opus", |t| t.title = text("B")),
+            record(dir, "1-03. C.opus", |t| {
+                t.title = text("C");
+                t.album = text("ONE");
+            }),
+            record(dir, "1-04. D.opus", |t| {
+                t.title = text("D");
+                t.album = text("Something Else");
+            }),
+        ]);
+        let albums: Vec<(&str, u32)> = library.albums.iter().map(|a| (a.title.as_str(), a.track_count)).collect();
+        assert_eq!(albums, [("One", 3), ("Something Else", 1)]);
+        assert_eq!(titles(&library), ["A", "B", "C", "D"]);
+    }
+
+    #[test]
+    fn loose_tracks_become_non_album_tracks_of_their_artist() {
+        let loose = |artist: &'static str, artist_id: &'static str, title: &'static str| {
+            move |t: &mut FileTags| {
+                t.title = text(title);
+                t.artist = text(artist);
+                t.artist_mbids = vec![id(artist_id)];
+            }
+        };
+        let library = build(vec![
+            record("dusk", "Single.opus", loose("Dusk", ARTIST_A, "Single")),
+            record("dusk", "Other Single.opus", loose("DUSK", ARTIST_A, "Other Single")),
+            record("dusk", "Third Single.opus", loose("Dusk", ARTIST_A, "Third Single")),
+            record("dusk", "Guest.opus", loose("Mara Vale", ARTIST_B, "Guest")),
+            // A loose file that names its album is an album.
+            record("dusk", "From An Album.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 4, "From An Album")),
+            record("dusk", "Tagged Loosely.opus", |t| {
+                t.title = text("Tagged Loosely");
+                t.artist = text("Dusk");
+                t.album = text("Rarities");
+            }),
+            record("", "At The Root.opus", loose("Dusk", ARTIST_A, "At The Root")),
+        ]);
+        let albums: Vec<(&str, AlbumKind, &str, u32)> =
+            library.albums.iter().map(|a| (a.dir.as_str(), a.kind, a.title.as_str(), a.track_count)).collect();
+        assert_eq!(
+            albums,
+            [
+                ("", AlbumKind::NonAlbumTracks, "", 1),
+                ("dusk", AlbumKind::Album, "One", 1),
+                ("dusk", AlbumKind::NonAlbumTracks, "", 1),
+                ("dusk", AlbumKind::NonAlbumTracks, "", 3),
+                ("dusk", AlbumKind::Album, "Rarities", 1),
+            ]
+        );
+        let dusk = ArtistKey::from_mbid(id(ARTIST_A));
+        assert_eq!(library.albums[3].key, AlbumKey::non_album(dusk));
+        assert_eq!(library.albums[0].key, AlbumKey::non_album(dusk), "the same artist's loose tracks share a key");
+        assert_eq!(library.albums[3].artist, "Dusk");
+        assert_eq!(library.albums[3].year, None, "an artist folder has no year");
+        assert_eq!(library.albums[2].artist, "Mara Vale");
+        assert_ne!(library.albums[2].key, library.albums[3].key);
+    }
+
+    #[test]
+    fn numbers_come_from_tags_then_from_the_file_name() {
+        let dir = "x/2001 - One";
+        let library = build(vec![
+            record(dir, "2-01. From The Name.opus", |_| {}),
+            record(dir, "9-09. Tags Win.opus", |t| {
+                t.disc_number = Some(1);
+                t.track_number = Some(2);
+                t.disc_total = Some(3);
+            }),
+            record(dir, "05. No Disc.opus", |_| {}),
+            record(dir, "No Numbers.opus", |_| {}),
+            record(dir, "1-01. Disc Zero.opus", |t| t.disc_number = Some(0)),
+        ]);
+        let order: Vec<(&str, u16, Option<u16>)> =
+            library.tracks.iter().map(|t| (t.title.as_str(), t.disc, t.number)).collect();
+        assert_eq!(
+            order,
+            [
+                ("Disc Zero", 1, Some(1)),
+                ("Tags Win", 1, Some(2)),
+                ("No Disc", 1, Some(5)),
+                ("No Numbers", 1, None),
+                ("From The Name", 2, Some(1)),
+            ]
+        );
+        assert_eq!(library.albums[0].disc_count, 3, "the declared total counts");
+        assert_eq!(library.albums[0].track_ids().collect::<Vec<_>>().len(), 5);
+    }
+
+    #[test]
+    fn album_fields_come_from_the_majority_of_tracks() {
+        let dir = "x/1997 - One";
+        let with = |number: u16, date: &'static str, original: Option<&'static str>| {
+            move |t: &mut FileTags| {
+                tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, number, "T");
+                t.date = PartialDate::parse(date);
+                t.original_date = original.and_then(PartialDate::parse);
+                t.duration_ms = 100_000;
+                t.genres = vec![format!("Genre {}", number % 2)];
+                t.loudness = Loudness {
+                    r128_album_gain_q8: Some(-900),
+                    replaygain_album_gain_db: (number == 2).then_some(-7.5),
+                    replaygain_album_peak: (number == 2).then_some(0.9),
+                    ..Loudness::default()
+                };
+                t.release_group_mbid = Some(id(RELEASE_2));
+            }
+        };
+        let mut records = vec![
+            record(dir, "1-01. A.opus", with(1, "2015-06-01", None)),
+            record(dir, "1-02. B.opus", with(2, "2015-06-01", None)),
+            record(dir, "1-03. C.opus", with(3, "2016", None)),
+        ];
+        records[2].stamp.mtime_ns = 9_000;
+        let library = build(records.clone());
+        let album = &library.albums[0];
+        assert_eq!(album.date, PartialDate::parse("2015-06-01"));
+        assert_eq!(album.original_date, None);
+        assert_eq!(album.year, Some(1997), "the folder's year is the original year when no tag gives one");
+        assert_eq!(album.duration_ms, 300_000);
+        assert_eq!(album.genres.len(), 2);
+        assert_eq!(album.loudness.r128_gain_q8, Some(-900));
+        assert_eq!(album.loudness.replaygain_gain_db, Some(-7.5));
+        assert_eq!(album.loudness.replaygain_peak, Some(0.9));
+        assert_eq!(album.release_group_mbid, Some(id(RELEASE_2)));
+        assert_eq!(album.modified_ns, 9_000);
+        assert_eq!((album.first_track, album.track_count), (0, 3));
+        assert_eq!(library.album_tracks(AlbumId(0)).len(), 3);
+        assert_eq!(library.album_dir(AlbumId(0)), Some(PathBuf::from("/music/x/1997 - One")));
+        assert_eq!(
+            library.track_path(crate::model::TrackId(1)),
+            Some(PathBuf::from("/music/x/1997 - One/1-02. B.opus"))
+        );
+
+        // An original date beats the folder; without either, the release date is used.
+        records[0] = record(dir, "1-01. A.opus", with(1, "2015-06-01", Some("1996-11")));
+        assert_eq!(build(records.clone()).albums[0].year, Some(1996));
+        for record in &mut records {
+            record.dir = "x/One".to_string();
+            if let Ok(tags) = &mut record.content {
+                tags.original_date = None;
+            }
+        }
+        assert_eq!(build(records).albums[0].year, Some(2015));
+    }
+
+    #[test]
+    fn a_compilation_without_album_artist_is_various_artists() {
+        let dir = "x/2001 - Mix";
+        let library = build(vec![
+            record(dir, "1-01. A.opus", |t| {
+                t.artist = text("Dusk");
+                t.album = text("Mix");
+            }),
+            record(dir, "1-02. B.opus", |t| {
+                t.artist = text("Mara Vale");
+                t.album = text("Mix");
+            }),
+        ]);
+        assert_eq!(library.albums[0].artist, "Various Artists");
+        assert_eq!(artist_names(&library), ["Dusk", "Mara Vale", "Various Artists"]);
+        assert_eq!(library.artists[2].albums, [AlbumId(0)]);
+        assert_eq!(library.artists[0].appears_on, [AlbumId(0)]);
+
+        // All tracks by one artist: that artist is the album artist.
+        let library = build(vec![record(dir, "1-01. A.opus", |t| {
+            t.artist = text("Dusk");
+            t.album = text("Mix");
+        })]);
+        assert_eq!(library.albums[0].artist, "Dusk");
+        assert_eq!(artist_names(&library), ["Dusk"]);
+    }
+
+    #[test]
+    fn keys_survive_moving_and_re_encoding() {
+        let flac = |t: &mut FileTags| {
+            tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A");
+            t.release_track_mbid = Some(id(ARTIST_C));
+            t.audio = audio(Codec::Flac);
+        };
+        let opus = |t: &mut FileTags| {
+            tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A");
+            t.release_track_mbid = Some(id(ARTIST_C));
+        };
+        let library = build(vec![
+            record("flac/Dusk/2001 - One", "1-01. A.flac", flac),
+            record("elsewhere/renamed folder", "a.opus", opus),
+        ]);
+        assert_eq!(library.tracks[0].key, library.tracks[1].key);
+        assert_eq!(library.tracks[0].key, TrackKey::from_mbid(id(ARTIST_C)));
+        assert_eq!(library.albums[0].key, library.albums[1].key);
+        assert_eq!(library.track_by_key(library.tracks[0].key), Some(crate::model::TrackId(0)), "the first one wins");
+
+        // Without a release-track ID: release and recording.
+        let no_track_id = |t: &mut FileTags| {
+            tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 3, "A");
+            t.recording_mbid = Some(id(ARTIST_B));
+        };
+        let library = build(vec![record("x/2001 - One", "1-03. A.opus", no_track_id)]);
+        assert_eq!(library.tracks[0].key, TrackKey::from_release(id(RELEASE_1), id(ARTIST_B), 1, Some(3)));
+
+        // Without any ID: names, the same whatever the folder, file name and letter case.
+        let untagged = |album_artist: &'static str, title: &'static str| {
+            move |t: &mut FileTags| {
+                t.title = text(title);
+                t.artist = text("Someone Else");
+                t.album = text("One");
+                t.album_artist = text(album_artist);
+                t.track_number = Some(2);
+            }
+        };
+        let library = build(vec![
+            record("a/2001 - One", "1-02. Song.flac", untagged("Dusk", "Song")),
+            record("b/whatever", "02 song.opus", untagged("DUSK", "song ")),
+        ]);
+        let expected = TrackKey::from_names("Dusk", "One", 1, Some(2), "Song");
+        assert_eq!(library.tracks[0].key, expected);
+        assert_eq!(library.tracks[1].key, expected);
+        assert_eq!(library.albums[0].key, AlbumKey::from_names("dusk", "one"));
+        assert_eq!(library.albums[0].key, library.albums[1].key);
+    }
+
+    #[test]
+    fn covers_prefer_the_file_and_fall_back_to_embedded_pictures() {
+        let records = || {
+            vec![
+                record("x/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+                record("x/2001 - One", "1-02. B.opus", |t| {
+                    tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 2, "B");
+                    t.picture = EmbeddedPicture::Present;
+                }),
+                record("x/2002 - Bare", "1-01. C.opus", |t| tagged(t, "Dusk", ARTIST_A, "Bare", RELEASE_2, 1, "C")),
+            ]
+        };
+        let roots = vec![PathBuf::from("/music")];
+        let library = assemble(roots.clone(), records(), &HashMap::new(), &HashMap::new());
+        let embedded = library.albums[0].cover.as_ref().expect("the embedded picture is the cover");
+        assert!(embedded.embedded);
+        assert_eq!(embedded.file_name, "1-02. B.opus");
+        assert_eq!(library.cover_path(AlbumId(0)), Some(PathBuf::from("/music/x/2001 - One/1-02. B.opus")));
+        assert_eq!(library.albums[1].cover, None);
+
+        let stamp = FileStamp { size: 4_000, mtime_ns: 77 };
+        let mut covers = HashMap::new();
+        covers.insert((0, "x/2001 - One".to_string()), Sidecar { file_name: "cover.jpg".to_string(), stamp });
+        let key = cover_key(std::path::Path::new("/music/x/2001 - One/cover.jpg"), stamp, false);
+        let mut colours = HashMap::new();
+        colours.insert(key, Rgb { r: 1, g: 2, b: 3 });
+        let library = assemble(roots, records(), &covers, &colours);
+        let file = library.albums[0].cover.as_ref().expect("the file is the cover");
+        assert_eq!((file.embedded, file.file_name.as_str(), file.key), (false, "cover.jpg", key));
+        assert_eq!(file.colour, Some(Rgb { r: 1, g: 2, b: 3 }));
+        assert_ne!(key, embedded.key);
+        assert_ne!(
+            key,
+            cover_key(std::path::Path::new("/music/x/2001 - One/cover.jpg"), FileStamp { size: 4_001, ..stamp }, false)
+        );
+    }
+
+    #[test]
+    fn unreadable_files_are_listed_not_modelled() {
+        let mut broken = record("x/2001 - One", "1-02. Broken.opus", |_| {});
+        broken.content = Err("not a readable Opus file".to_string());
+        let library = build(vec![
+            record("x/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            broken,
+        ]);
+        assert_eq!(library.tracks.len(), 1);
+        assert_eq!(library.unreadable.len(), 1);
+        let unreadable = &library.unreadable[0];
+        assert_eq!((unreadable.dir.as_str(), unreadable.file_name.as_str()), ("x/2001 - One", "1-02. Broken.opus"));
+        assert_eq!(unreadable.reason, "not a readable Opus file");
+    }
+
+    #[test]
+    fn decomposed_names_are_composed_for_display() {
+        // The folder and the file are named in decomposed form, as some file systems do.
+        let library = build(vec![record("x/2001 - Cafe\u{301}", "1-01. Re\u{301}sume\u{301}.opus", |_| {})]);
+        assert_eq!(library.albums[0].title, "Caf\u{e9}");
+        assert_eq!(library.tracks[0].title, "R\u{e9}sum\u{e9}");
+        assert_eq!(library.albums[0].dir, "x/2001 - Cafe\u{301}", "paths stay exactly as the file system gives them");
+    }
+
+    #[test]
+    fn building_is_deterministic_and_independent_of_input_order() {
+        let records = vec![
+            record("x/2001 - One", "1-01. A.opus", |t| tagged(t, "Dusk", ARTIST_A, "One", RELEASE_1, 1, "A")),
+            record("x/2001 - One", "1-02. B.opus", |t| tagged(t, "DUSK", ARTIST_A, "One", RELEASE_1, 2, "B")),
+            record("y/2002 - Two", "1-01. C.opus", |t| tagged(t, "Mara Vale", ARTIST_B, "Two", RELEASE_2, 1, "C")),
+            record("y", "Loose.opus", |t| t.artist = text("Mara Vale")),
+        ];
+        let mut reversed = records.clone();
+        reversed.reverse();
+        assert_eq!(build(records), build(reversed));
+    }
+
+    #[test]
+    fn most_common_prefers_the_first_on_a_tie() {
+        assert_eq!(most_common(["b", "a", "a", "b"].into_iter()), Some("b"));
+        assert_eq!(most_common(["b", "a", "a"].into_iter()), Some("a"));
+        assert_eq!(most_common(std::iter::empty::<u8>()), None);
+    }
+}

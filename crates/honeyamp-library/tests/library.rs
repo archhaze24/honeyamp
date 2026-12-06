@@ -1,0 +1,987 @@
+//! The library end to end, on a small generated library: scanning, the cache, incremental
+//! rescans, lyrics, covers and watching.
+
+mod common;
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use common::{ARTIST_A, ARTIST_B, Fixture, RELEASE_1, RELEASE_2, RELEASE_3, TRACK_MS, options, picard, rescan, with};
+use honeyamp_library::covers::{CoverCache, CoverEvent, CoverOptions, CoverPool, CoverRequest, CoverSource, Variant};
+use honeyamp_library::names::INCOMPLETE_MARKER;
+use honeyamp_library::watch::{WatchOptions, watch};
+use honeyamp_library::{
+    Album, AlbumId, AlbumKey, AlbumKind, Codec, EmbeddedPicture, Library, LibraryStore, LyricsStore, Mbid, OpenSource,
+    PartialDate, ProblemKind, ScanOptions, Track, TrackId, TrackKey,
+};
+
+fn album<'a>(library: &'a Library, title: &str) -> (AlbumId, &'a Album) {
+    let position = library.albums.iter().position(|album| album.title == title);
+    let position = position.unwrap_or_else(|| panic!("no album titled {title:?}"));
+    (AlbumId(position as u32), &library.albums[position])
+}
+
+fn track<'a>(library: &'a Library, title: &str) -> (TrackId, &'a Track) {
+    let position = library.tracks.iter().position(|track| track.title == title);
+    let position = position.unwrap_or_else(|| panic!("no track titled {title:?}"));
+    (TrackId(position as u32), &library.tracks[position])
+}
+
+fn album_titles(library: &Library) -> Vec<&str> {
+    let mut titles: Vec<&str> = library.albums.iter().map(|album| album.title.as_str()).collect();
+    titles.sort();
+    titles
+}
+
+fn id(text: &str) -> Mbid {
+    Mbid::parse(text).expect("a valid test ID")
+}
+
+fn near(actual: u32, expected: u32, tolerance: u32) -> bool {
+    actual.abs_diff(expected) <= tolerance
+}
+
+#[test]
+fn a_scan_reads_opus_flac_and_mp3() {
+    require_tools!("opusenc", "flac", "lame");
+    let fixture = Fixture::new();
+
+    // An Opus album with two discs, lyrics and a cover.
+    let opus_dir = "The Tin Foxes/1997 - Quiet Water";
+    let guest_tags = with(
+        picard("The Tin Foxes feat. Mara Vale", ARTIST_A, "Quiet Water", RELEASE_1, 1, 2, "Lanterns"),
+        &[
+            ("ARTISTS", "Mara Vale"),
+            ("MUSICBRAINZ_ARTISTID", ARTIST_B),
+            ("GENRE", "Slowcore"),
+            ("MUSICBRAINZ_RELEASETRACKID", "eeeeeeee-0000-4000-8000-00000000000e"),
+            ("MUSICBRAINZ_TRACKID", "ffffffff-0000-4000-8000-00000000000f"),
+            ("R128_TRACK_GAIN", "-512"),
+            ("R128_ALBUM_GAIN", "-700"),
+            ("ORIGINALDATE", "1996-11"),
+        ],
+    );
+    fixture.opus(&format!("{opus_dir}/1-02. The Tin Foxes feat. Mara Vale - Lanterns.opus"), &guest_tags);
+    let plain = picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, 1, "Harbor");
+    fixture.opus(&format!("{opus_dir}/1-01. Harbor.opus"), &plain);
+    // No disc number in the tags: the file name says disc 2.
+    let mut second_disc = picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 2, 1, "Low Tide");
+    second_disc.retain(|(key, _)| key != "DISCNUMBER");
+    fixture.opus(&format!("{opus_dir}/2-01. Low Tide.opus"), &second_disc);
+    fixture.text(&format!("{opus_dir}/1-01. Harbor.lrc"), "[ar:The Tin Foxes]\n[00:00.10]paper boats\n[00:00.30]\n");
+    fixture.cover(&format!("{opus_dir}/cover.jpg"), [200, 60, 20]);
+
+    // A FLAC album with Cyrillic names, ReplayGain tags and an embedded picture only.
+    let flac_dir = "Тихий Свет/2010 - Над рекой";
+    let picture = fixture.root.join("../picture.png");
+    fixture.cover_at(&picture, [20, 60, 200]);
+    let flac_tags = with(
+        picard("Тихий Свет", ARTIST_B, "Над рекой", RELEASE_2, 1, 1, "Утро"),
+        &[
+            ("REPLAYGAIN_TRACK_GAIN", "-6.27 dB"),
+            ("REPLAYGAIN_TRACK_PEAK", "0.988770"),
+            ("REPLAYGAIN_ALBUM_GAIN", "-6.92 dB"),
+            ("REPLAYGAIN_ALBUM_PEAK", "0.999023"),
+        ],
+    );
+    fixture.flac_at(&fixture.root.join(format!("{flac_dir}/1-01. Утро.flac")), &flac_tags, Some(&picture));
+
+    // An MP3 album tagged with ID3v2.4: several values in one frame, IDs in TXXX frames.
+    let mp3_dir = "Mara Vale/2005 - Copper Lake";
+    fixture.mp3(
+        &format!("{mp3_dir}/1-03. Glass Birds.mp3"),
+        &[
+            ("TIT2", "Glass Birds"),
+            ("TPE1", "Mara Vale & The Tin Foxes"),
+            ("TPE2", "Mara Vale"),
+            ("TALB", "Copper Lake"),
+            ("TRCK", "3/9"),
+            ("TPOS", "1/1"),
+            ("TCON", "Dream Pop\0Slowcore\0(17)"),
+            ("TDRC", "2005-06"),
+        ],
+        &[
+            ("ARTISTS", "Mara Vale\0The Tin Foxes"),
+            ("MusicBrainz Artist Id", &format!("{ARTIST_B}\0{ARTIST_A}")),
+            ("MusicBrainz Album Artist Id", ARTIST_B),
+            ("MusicBrainz Album Id", RELEASE_3),
+            ("MusicBrainz Release Track Id", "dddddddd-0000-4000-8000-00000000000d"),
+            ("REPLAYGAIN_TRACK_GAIN", "-3.50 dB"),
+            ("replaygain_album_gain", "-4.25 dB"),
+        ],
+        Some("cccccccc-0000-4000-8000-00000000000c"),
+    );
+
+    // A loose track in an artist folder, naming no album.
+    let mut loose = picard("The Tin Foxes", ARTIST_A, "", RELEASE_1, 1, 1, "Stray Single");
+    loose.retain(|(key, _)| !matches!(key.as_str(), "ALBUM" | "MUSICBRAINZ_ALBUMID" | "TRACKNUMBER" | "DISCNUMBER"));
+    fixture.opus("The Tin Foxes/Stray Single.opus", &loose);
+
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    assert!(outcome.cache_errors.is_empty(), "{:?}", outcome.cache_errors);
+    assert_eq!((outcome.stats.files_found, outcome.stats.files_read), (6, 6));
+    let library = &outcome.library;
+    assert_eq!(library.tracks.len(), 6);
+    assert_eq!(outcome.changes.tracks_added.len(), 6);
+    assert_eq!(outcome.changes.albums_added.len(), 4);
+
+    // Artists: two IDs, each one artist whatever the folders are called.
+    let names: Vec<&str> = library.artists.iter().map(|artist| artist.name.as_str()).collect();
+    assert_eq!(names, ["Mara Vale", "The Tin Foxes"]);
+    let foxes = library.artist_by_key(honeyamp_library::ArtistKey::from_mbid(id(ARTIST_A))).expect("artist A");
+    let mara = library.artist_by_key(honeyamp_library::ArtistKey::from_mbid(id(ARTIST_B))).expect("artist B");
+    assert_eq!(library.artists[mara.index()].other_names, ["Тихий Свет"], "one ID, two spellings, one artist");
+
+    // The Opus album.
+    let (opus_id, quiet_water) = album(library, "Quiet Water");
+    assert_eq!(quiet_water.kind, AlbumKind::Album);
+    assert_eq!(quiet_water.key, AlbumKey::from_mbid(id(RELEASE_1)));
+    assert_eq!(quiet_water.artist, "The Tin Foxes");
+    assert_eq!(quiet_water.artists, [foxes]);
+    assert_eq!((quiet_water.track_count, quiet_water.disc_count), (3, 2));
+    assert_eq!(quiet_water.date, PartialDate::parse("2001-02-03"));
+    assert_eq!(quiet_water.original_date, PartialDate::parse("1996-11"));
+    assert_eq!(quiet_water.year, Some(1996));
+    assert_eq!(quiet_water.loudness.r128_gain_q8, Some(-700));
+    assert!(near(quiet_water.duration_ms as u32, 3 * TRACK_MS, 150), "{}", quiet_water.duration_ms);
+    let cover = quiet_water.cover.as_ref().expect("the cover file");
+    assert_eq!((cover.file_name.as_str(), cover.embedded, cover.colour), ("cover.jpg", false, None));
+    let order: Vec<(u16, Option<u16>, &str)> =
+        library.album_tracks(opus_id).iter().map(|track| (track.disc, track.number, track.title.as_str())).collect();
+    assert_eq!(order, [(1, Some(1), "Harbor"), (1, Some(2), "Lanterns"), (2, Some(1), "Low Tide")]);
+
+    let (lanterns_id, lanterns) = track(library, "Lanterns");
+    assert_eq!(lanterns.artist, "The Tin Foxes feat. Mara Vale");
+    assert_eq!(lanterns.artists, [foxes, mara]);
+    assert_eq!(lanterns.key, TrackKey::from_mbid(id("eeeeeeee-0000-4000-8000-00000000000e")));
+    assert_eq!(lanterns.recording_mbid, Some(id("ffffffff-0000-4000-8000-00000000000f")));
+    assert_eq!(lanterns.audio.codec, Codec::Opus);
+    assert_eq!((lanterns.audio.sample_rate, lanterns.audio.channels, lanterns.audio.bit_depth), (48_000, 2, None));
+    assert!(lanterns.audio.bitrate_kbps > 0);
+    assert!(lanterns.audio.to_string().starts_with("Opus 48 kHz "), "{}", lanterns.audio);
+    assert!(near(lanterns.duration_ms, TRACK_MS, 30), "{}", lanterns.duration_ms);
+    assert_eq!(lanterns.loudness.r128_track_gain_q8, Some(-512));
+    assert_eq!(lanterns.loudness.r128_album_gain_q8, Some(-700));
+    assert_eq!(lanterns.loudness.opus_header_gain_q8, Some(0));
+    assert_eq!(lanterns.loudness.replaygain_track_gain_db, None);
+    let genres: Vec<&str> = lanterns.genres.iter().filter_map(|genre| library.genre(*genre)).collect();
+    assert_eq!(genres, ["Dream Pop", "Slowcore"]);
+    assert_eq!(lanterns.lyrics, None);
+    assert_eq!(lanterns.picture, EmbeddedPicture::Unknown, "with a cover file nobody looks for pictures");
+    assert!(lanterns.stamp.size > 0 && lanterns.stamp.mtime_ns > 0);
+    assert_eq!(
+        library.track_path(lanterns_id),
+        Some(fixture.root.join(opus_dir).join("1-02. The Tin Foxes feat. Mara Vale - Lanterns.opus"))
+    );
+    let (harbor_id, harbor) = track(library, "Harbor");
+    assert_eq!(harbor.lyrics.as_ref().map(|lyrics| lyrics.file_name.as_str()), Some("1-01. Harbor.lrc"));
+    assert_eq!(library.lyrics_path(harbor_id), Some(fixture.root.join(opus_dir).join("1-01. Harbor.lrc")));
+    assert!(!harbor.loudness.has_gain());
+
+    // The FLAC album.
+    let (flac_id, river) = album(library, "Над рекой");
+    assert_eq!(river.artist, "Тихий Свет");
+    assert_eq!(river.artists, [mara]);
+    assert_eq!(river.year, Some(2010), "the folder names the original year");
+    assert_eq!(river.loudness.replaygain_gain_db, Some(-6.92));
+    assert_eq!(river.loudness.replaygain_peak, Some(0.999_023));
+    let embedded = river.cover.as_ref().expect("the embedded picture");
+    assert!(embedded.embedded);
+    assert_eq!(embedded.file_name, "1-01. Утро.flac");
+    let (_, morning) = track(library, "Утро");
+    assert_eq!(morning.audio.codec, Codec::Flac);
+    assert_eq!((morning.audio.sample_rate, morning.audio.bit_depth, morning.audio.channels), (44_100, Some(16), 2));
+    assert!(morning.audio.to_string().starts_with("FLAC 44.1 kHz 16 bit"), "{}", morning.audio);
+    assert!(near(morning.duration_ms, TRACK_MS, 5), "{}", morning.duration_ms);
+    assert_eq!(morning.loudness.replaygain_track_gain_db, Some(-6.27));
+    assert_eq!(morning.loudness.replaygain_track_peak, Some(0.988_77));
+    assert_eq!(morning.loudness.opus_header_gain_q8, None);
+    assert_eq!(morning.picture, EmbeddedPicture::Present);
+
+    // The MP3 album.
+    let (_, lake) = album(library, "Copper Lake");
+    assert_eq!(lake.key, AlbumKey::from_mbid(id(RELEASE_3)));
+    assert_eq!((lake.artist.as_str(), lake.date, lake.year), ("Mara Vale", PartialDate::parse("2005-06"), Some(2005)));
+    assert_eq!(lake.artists, [mara]);
+    assert_eq!(lake.loudness.replaygain_gain_db, Some(-4.25));
+    let (_, birds) = track(library, "Glass Birds");
+    assert_eq!(birds.audio.codec, Codec::Mp3);
+    assert_eq!((birds.audio.sample_rate, birds.audio.bit_depth), (44_100, None));
+    assert!(near(birds.duration_ms, TRACK_MS, 80), "{}", birds.duration_ms);
+    assert_eq!((birds.disc, birds.number), (1, Some(3)));
+    assert_eq!(birds.artist, "Mara Vale & The Tin Foxes");
+    assert_eq!(birds.artists, [mara, foxes], "NUL-separated values are several values");
+    let genres: Vec<&str> = birds.genres.iter().filter_map(|genre| library.genre(*genre)).collect();
+    assert_eq!(genres, ["Dream Pop", "Slowcore", "Rock"]);
+    assert_eq!(birds.key, TrackKey::from_mbid(id("dddddddd-0000-4000-8000-00000000000d")));
+    assert_eq!(birds.recording_mbid, Some(id("cccccccc-0000-4000-8000-00000000000c")));
+    assert_eq!(birds.loudness.replaygain_track_gain_db, Some(-3.5));
+
+    // The loose track.
+    let (_, stray) = track(library, "Stray Single");
+    let singles = library.album(stray.album).expect("its group");
+    assert_eq!(singles.kind, AlbumKind::NonAlbumTracks);
+    assert_eq!(
+        (singles.title.as_str(), singles.artist.as_str(), singles.dir.as_str()),
+        ("", "The Tin Foxes", "The Tin Foxes")
+    );
+    assert_eq!(singles.artists, [foxes]);
+    assert_eq!((stray.disc, stray.number), (1, None));
+
+    // Covers load from the file and from the embedded picture.
+    let cache = CoverCache::new(CoverOptions {
+        small_px: 32,
+        large_px: 64,
+        backdrop_px: 8,
+        ..CoverOptions::new(fixture.cache.join("covers"))
+    });
+    let from_file =
+        cache.load(&CoverSource::of_album(library, opus_id).expect("a cover"), Variant::Small).expect("load");
+    let from_picture =
+        cache.load(&CoverSource::of_album(library, flac_id).expect("a cover"), Variant::Small).expect("load");
+    let (red, blue) = (from_file.colour.expect("a colour"), from_picture.colour.expect("a colour"));
+    assert!(red.r > 150 && red.b < 80, "{red:?}");
+    assert!(blue.b > 150 && blue.r < 80, "{blue:?}");
+    assert_eq!((from_picture.image.width, from_picture.image.height), (32, 32));
+}
+
+#[test]
+fn the_cache_brings_the_library_back() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("The Tin Foxes/1997 - Quiet Water", "Quiet Water", RELEASE_1, 3);
+    fixture.opus_album("The Tin Foxes/2001 - Shelter", "Shelter", RELEASE_2, 2);
+    fixture.cover("The Tin Foxes/1997 - Quiet Water/cover.jpg", [200, 60, 20]);
+    fixture.text("The Tin Foxes/1997 - Quiet Water/1-01. Track 1.lrc", "[00:00.10]paper boats\n");
+    fixture.text("The Tin Foxes/2001 - Shelter/1-01. Track 1.opus.broken", "ignored");
+    fs::write(fixture.root.join("The Tin Foxes/2001 - Shelter/1-03. Broken.opus"), b"not opus").expect("write");
+
+    let scanned = {
+        let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+        assert_eq!(report.source, OpenSource::Empty);
+        assert!(report.notes.is_empty(), "{:?}", report.notes);
+        assert!(store.library().is_empty() && store.roots().is_empty());
+        store.set_roots([fixture.root.clone()]).expect("set roots");
+        let outcome = rescan(&mut store);
+        assert_eq!(outcome.library.tracks.len(), 5);
+        assert_eq!(outcome.library.unreadable.len(), 1);
+        outcome.library
+    };
+
+    // A new start: from the snapshot, equal in every field, and nothing to rescan.
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+    assert_eq!(store.roots(), std::slice::from_ref(&fixture.root));
+    assert_eq!(store.library().as_ref(), scanned.as_ref());
+    let outcome = rescan(&mut store);
+    assert!(outcome.stats.unchanged, "{:?}", outcome.stats);
+    assert_eq!((outcome.stats.files_found, outcome.stats.files_read), (6, 0));
+    assert!(outcome.changes.is_empty());
+    assert_eq!(outcome.problems.len(), 1, "the broken file is still reported");
+    assert!(matches!(outcome.problems[0].kind, ProblemKind::UnreadableAudio(_)));
+    drop(store);
+
+    // Without the snapshot the database rebuilds the same library, and the snapshot.
+    fs::remove_file(fixture.cache.join("library.snapshot")).expect("remove the snapshot");
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(store.library().as_ref(), scanned.as_ref());
+    assert!(fixture.cache.join("library.snapshot").is_file());
+    assert!(rescan(&mut store).stats.unchanged);
+    drop(store);
+    assert_eq!(LibraryStore::open(&fixture.cache).expect("open").1.source, OpenSource::Snapshot);
+}
+
+#[test]
+fn damaged_cache_files_are_rebuilt() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("The Tin Foxes/1997 - Quiet Water", "Quiet Water", RELEASE_1, 3);
+    let scanned = rescan(&mut fixture.store()).library;
+    let snapshot = fixture.cache.join("library.snapshot");
+    let database = fixture.cache.join("library.sqlite");
+    let good_snapshot = fs::read(&snapshot).expect("read the snapshot");
+
+    // A damaged snapshot: the database takes over.
+    let mut damaged = good_snapshot.clone();
+    let middle = damaged.len() / 2;
+    damaged[middle] ^= 0xff;
+    fs::write(&snapshot, &damaged).expect("damage the snapshot");
+    let (store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Database);
+    assert!(report.notes.iter().any(|note| note.contains("checksum")), "{:?}", report.notes);
+    assert_eq!(store.library().as_ref(), scanned.as_ref());
+    drop(store);
+
+    // A snapshot cut short and one of a future version are no better.
+    fs::write(&snapshot, &good_snapshot[..good_snapshot.len() / 2]).expect("truncate the snapshot");
+    assert_eq!(LibraryStore::open(&fixture.cache).expect("open").1.source, OpenSource::Database);
+    let mut future = good_snapshot.clone();
+    future[8] = future[8].wrapping_add(1);
+    fs::write(&snapshot, &future).expect("change the version");
+    let (_, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Database);
+    assert!(report.notes.iter().any(|note| note.contains("version")), "{:?}", report.notes);
+
+    // Both files damaged: an empty library, and the next rescan reads everything again.
+    fs::write(&snapshot, b"garbage").expect("damage the snapshot");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", database.display()));
+    }
+    fs::write(&database, b"this is not a database at all, just some text that is long enough")
+        .expect("damage the database");
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Empty);
+    assert!(report.notes.len() >= 2, "{:?}", report.notes);
+    assert!(store.library().is_empty());
+    store.set_roots([fixture.root.clone()]).expect("set roots");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 3);
+    assert!(outcome.cache_errors.is_empty(), "{:?}", outcome.cache_errors);
+    assert_eq!(outcome.library.as_ref(), scanned.as_ref());
+    drop(store);
+
+    // A good snapshot with a lost database: the start is normal, and the first change
+    // makes the rescan read everything, because the database knows nothing.
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", database.display()));
+    }
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    assert!(rescan(&mut store).stats.unchanged);
+    fixture.opus_album("The Tin Foxes/2001 - Shelter", "Shelter", RELEASE_2, 1);
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 4);
+    assert_eq!(outcome.library.tracks.len(), 4);
+    assert_eq!(outcome.changes.tracks_added.len(), 1, "what was known before is not reported as new");
+    assert!(outcome.changes.tracks_changed.is_empty());
+    drop(store);
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    assert!(rescan(&mut store).stats.unchanged);
+}
+
+#[test]
+fn an_incremental_rescan_reports_what_changed() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let water = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(water, "Quiet Water", RELEASE_1, 3);
+    fixture.cover(&format!("{water}/cover.jpg"), [200, 60, 20]);
+    let mut store = fixture.store();
+    let first = rescan(&mut store);
+    assert_eq!(first.changes.albums_added, [AlbumId(0)]);
+    assert!(rescan(&mut store).stats.unchanged);
+
+    // Add an album.
+    fixture.opus_album("The Tin Foxes/2001 - Shelter", "Shelter", RELEASE_2, 2);
+    let outcome = rescan(&mut store);
+    assert_eq!((outcome.stats.files_read, outcome.stats.files_removed), (2, 0));
+    let changes = &outcome.changes;
+    assert_eq!(changes.albums_added.len(), 1);
+    assert_eq!(outcome.library.albums[changes.albums_added[0].index()].title, "Shelter");
+    assert_eq!(changes.tracks_added.len(), 2);
+    assert!(changes.albums_changed.is_empty() && changes.albums_removed.is_empty());
+    assert!(changes.tracks_changed.is_empty() && changes.tracks_removed.is_empty());
+    assert!(rescan(&mut store).stats.unchanged);
+
+    // Change a file's tags.
+    let retagged = picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, 2, "A New Name For Track 2");
+    fixture.opus(&format!("{water}/1-02. Track 2.opus"), &retagged);
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 1, "only the changed file is read");
+    let changes = &outcome.changes;
+    assert_eq!(changes.tracks_changed.len(), 1);
+    let (old, new) = changes.tracks_changed[0];
+    assert_eq!(outcome.previous.tracks[old.index()].title, "Track 2");
+    assert_eq!(outcome.library.tracks[new.index()].title, "A New Name For Track 2");
+    assert_eq!(changes.albums_changed.len(), 1);
+    assert_eq!(outcome.library.albums[changes.albums_changed[0].1.index()].title, "Quiet Water");
+    assert!(changes.tracks_added.is_empty() && changes.tracks_removed.is_empty() && changes.albums_added.is_empty());
+
+    // Rename a file: the track is removed and added, under the same key.
+    let key_before = track(&outcome.library, "Track 3").1.key;
+    fs::rename(
+        fixture.root.join(water).join("1-03. Track 3.opus"),
+        fixture.root.join(water).join("1-03. Renamed.opus"),
+    )
+    .expect("rename");
+    let outcome = rescan(&mut store);
+    assert_eq!((outcome.stats.files_read, outcome.stats.files_removed), (1, 1));
+    let changes = &outcome.changes;
+    assert_eq!((changes.tracks_added.len(), changes.tracks_removed.len()), (1, 1));
+    let added = &outcome.library.tracks[changes.tracks_added[0].index()];
+    let removed = &outcome.previous.tracks[changes.tracks_removed[0].index()];
+    assert_eq!((added.file_name.as_str(), removed.file_name.as_str()), ("1-03. Renamed.opus", "1-03. Track 3.opus"));
+    assert_eq!(added.key, key_before);
+    assert_eq!(removed.key, key_before);
+    assert_eq!(changes.albums_changed.len(), 1);
+
+    // Delete a file.
+    fs::remove_file(fixture.root.join(water).join("1-01. Track 1.opus")).expect("remove");
+    let outcome = rescan(&mut store);
+    assert_eq!((outcome.stats.files_read, outcome.stats.files_removed), (0, 1));
+    assert_eq!(outcome.changes.tracks_removed.len(), 1);
+    assert_eq!(outcome.changes.albums_changed.len(), 1);
+    assert_eq!(album(&outcome.library, "Quiet Water").1.track_count, 2);
+
+    // Lyrics appear: the track changes, its audio file is not read again.
+    fixture.text(&format!("{water}/1-03. Renamed.lrc"), "[00:00.10]paper boats\n");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 0);
+    assert_eq!(outcome.changes.tracks_changed.len(), 1);
+    assert!(outcome.library.tracks[outcome.changes.tracks_changed[0].1.index()].lyrics.is_some());
+
+    // The cover is replaced: the album changes, its key for thumbnails too.
+    let old_cover = album(&outcome.library, "Quiet Water").1.cover.clone().expect("a cover");
+    fixture.cover(&format!("{water}/cover.jpg"), [20, 200, 60]);
+    common::set_age(&fixture.root.join(water).join("cover.jpg"), 500);
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 0);
+    assert_eq!(outcome.changes.albums_changed.len(), 1);
+    assert!(outcome.changes.tracks_changed.is_empty());
+    assert_ne!(album(&outcome.library, "Quiet Water").1.cover.as_ref().map(|cover| cover.key), Some(old_cover.key));
+
+    // Rename an album folder: removed and added, under the same key.
+    let key_before = album(&outcome.library, "Shelter").1.key;
+    fs::rename(fixture.root.join("The Tin Foxes/2001 - Shelter"), fixture.root.join("The Tin Foxes/2001 - Moved"))
+        .expect("rename");
+    let outcome = rescan(&mut store);
+    let changes = &outcome.changes;
+    assert_eq!((changes.albums_added.len(), changes.albums_removed.len()), (1, 1));
+    assert_eq!(outcome.library.albums[changes.albums_added[0].index()].key, key_before);
+    assert_eq!(outcome.previous.albums[changes.albums_removed[0].index()].key, key_before);
+    assert_eq!((changes.tracks_added.len(), changes.tracks_removed.len()), (2, 2));
+
+    // Delete the whole album.
+    fs::remove_dir_all(fixture.root.join("The Tin Foxes/2001 - Moved")).expect("remove");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.changes.albums_removed.len(), 1);
+    assert_eq!(album_titles(&outcome.library), ["Quiet Water"]);
+    assert!(rescan(&mut store).stats.unchanged);
+
+    // What the store holds now is what a fresh scan of the same files finds.
+    drop(store);
+    let reopened = LibraryStore::open(&fixture.cache).expect("open").0.library().clone();
+    let fresh_cache = fixture.cache.join("fresh");
+    let (mut fresh, _) = LibraryStore::open(&fresh_cache).expect("open");
+    fresh.set_roots([fixture.root.clone()]).expect("set roots");
+    assert_eq!(reopened.as_ref(), rescan(&mut fresh).library.as_ref());
+}
+
+#[test]
+fn incomplete_albums_and_ignored_files_stay_out() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let (ready, half) = ("The Tin Foxes/1997 - Quiet Water", "The Tin Foxes/2001 - Shelter");
+    fixture.opus_album(ready, "Quiet Water", RELEASE_1, 2);
+    fixture.opus_album(half, "Shelter", RELEASE_2, 2);
+    fixture.opus_album(&format!("{half}/CD2"), "Shelter", RELEASE_2, 1);
+    let marker = fixture.text(&format!("{half}/{INCOMPLETE_MARKER}"), "");
+
+    // Leftovers of a synchronization tool and hidden files.
+    let source = fixture.root.join(ready).join("1-01. Track 1.opus");
+    for name in [
+        ".syncthing.1-03. Track 3.opus.tmp",
+        "~syncthing~1-03. Track 3.opus.tmp",
+        "1-01. Track 1.sync-conflict-20260101-101010-ABCDEFG.opus",
+        "._1-01. Track 1.opus",
+    ] {
+        fs::copy(&source, fixture.root.join(ready).join(name)).expect("copy");
+    }
+    for folder in [".stversions/The Tin Foxes/1997 - Quiet Water", ".stfolder", "The Tin Foxes/.hidden"] {
+        fs::create_dir_all(fixture.root.join(folder)).expect("create");
+        fs::copy(&source, fixture.root.join(folder).join("1-09. Hidden.opus")).expect("copy");
+    }
+
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    assert_eq!(album_titles(&outcome.library), ["Quiet Water"]);
+    assert_eq!(outcome.library.tracks.len(), 2);
+    assert_eq!(outcome.incomplete_albums, [fixture.root.join(half)]);
+
+    // The marker goes: the album arrives, with the folder below it.
+    fs::remove_file(&marker).expect("remove the marker");
+    let outcome = rescan(&mut store);
+    assert!(outcome.incomplete_albums.is_empty());
+    assert_eq!(album_titles(&outcome.library), ["Quiet Water", "Shelter", "Shelter"]);
+    assert_eq!(outcome.changes.albums_added.len(), 2);
+
+    // The marker comes back: the album leaves again.
+    fixture.text(&format!("{half}/{INCOMPLETE_MARKER}"), "");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.changes.albums_removed.len(), 2);
+    assert_eq!(album_titles(&outcome.library), ["Quiet Water"]);
+    // A rescan of only the folder below the marked one does not bring it back either.
+    let scoped = store.rescan_dirs(&[fixture.root.join(half).join("CD2")], &options(), &|_| {});
+    assert!(scoped.stats.unchanged);
+    assert_eq!(album_titles(&scoped.library), ["Quiet Water"]);
+}
+
+#[test]
+fn unreadable_files_are_problems_not_failures() {
+    require_tools!("opusenc", "flac");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(dir, "Quiet Water", RELEASE_1, 2);
+    let good = fs::read(fixture.root.join(dir).join("1-01. Track 1.opus")).expect("read");
+    let folder = fixture.root.join(dir);
+    fs::write(folder.join("1-03. Half Written.opus"), &good[..good.len() / 3]).expect("write");
+    fs::write(folder.join("1-04. Empty.flac"), b"").expect("write");
+    fs::write(folder.join("1-05. Text.mp3"), "these are words, not sound\n".repeat(200)).expect("write");
+    fs::write(folder.join("1-06. Wrong Extension.flac"), &good).expect("write");
+    fs::write(folder.join("1-07. Garbage.opus"), [0xffu8; 4096]).expect("write");
+    fs::write(folder.join("1-08. Unsynced.lrc"), [0xff, 0xfe, 0x00, 0xd8]).expect("write");
+    let flac = fixture.flac(
+        &format!("{dir}/1-09. Fine.flac"),
+        &picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, 9, "Fine"),
+    );
+    let flac_bytes = fs::read(&flac).expect("read");
+    fs::write(folder.join("1-10. Cut Flac.flac"), &flac_bytes[..flac_bytes.len() / 2]).expect("write");
+
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.cache_errors.is_empty(), "{:?}", outcome.cache_errors);
+    let library = &outcome.library;
+    let unreadable: HashSet<&str> = library.unreadable.iter().map(|file| file.file_name.as_str()).collect();
+    for name in ["1-04. Empty.flac", "1-06. Wrong Extension.flac", "1-07. Garbage.opus"] {
+        assert!(unreadable.contains(name), "{name} must be unreadable: {unreadable:?}");
+    }
+    // Every file is either a track or a reported problem; none is lost and none is both.
+    assert_eq!(library.tracks.len() + library.unreadable.len(), 9);
+    assert_eq!(outcome.problems.len(), library.unreadable.len());
+    assert!(
+        outcome.problems.iter().all(|problem| problem.path.starts_with(&folder) && !problem.to_string().is_empty())
+    );
+    assert!(library.tracks.iter().any(|track| track.title == "Fine"));
+    assert!(library.tracks.iter().all(|track| track.audio.codec != Codec::Mp3 || track.title == "Text"));
+
+    // Broken files are remembered: nothing is read twice.
+    let again = rescan(&mut store);
+    assert!(again.stats.unchanged, "{:?}", again.stats);
+    assert_eq!(again.problems.len(), outcome.problems.len());
+
+    // A repaired file is read when it changes.
+    fs::write(folder.join("1-07. Garbage.opus"), &good).expect("repair");
+    let repaired = rescan(&mut store);
+    assert_eq!(repaired.stats.files_read, 1);
+    assert_eq!(repaired.library.unreadable.len(), library.unreadable.len() - 1);
+    assert_eq!(repaired.changes.tracks_added.len(), 1);
+}
+
+#[test]
+fn several_roots_and_roots_that_go_away() {
+    require_tools!("opusenc", "flac");
+    let fixture = Fixture::new();
+    let tags = |number: u16| {
+        picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, number, &format!("Track {number}"))
+    };
+    // The same album twice: Opus in one root, FLAC in the other.
+    for number in 1..=2 {
+        fixture.opus(&format!("The Tin Foxes/1997 - Quiet Water/1-{number:02}. Track {number}.opus"), &tags(number));
+        let flac = fixture.other_root.join(format!("Foxes/Quiet Water (lossless)/{number} Track {number}.flac"));
+        fixture.flac_at(&flac, &tags(number), None);
+    }
+    fixture.opus_album("The Tin Foxes/2001 - Shelter", "Shelter", RELEASE_2, 1);
+
+    let (mut store, _) = LibraryStore::open(&fixture.cache).expect("open");
+    let nested = fixture.root.join("The Tin Foxes");
+    store
+        .set_roots([fixture.root.clone(), fixture.other_root.clone(), nested.clone(), fixture.root.clone()])
+        .expect("set roots");
+    assert_eq!(store.roots().len(), 3, "a repeated root is dropped");
+    let outcome = rescan(&mut store);
+    let library = outcome.library.clone();
+    assert_eq!(library.tracks.len(), 5, "a root inside another root adds nothing");
+    assert!(outcome.problems.iter().any(|problem| problem.path == nested && problem.kind == ProblemKind::NestedRoot));
+
+    // Both copies carry the same keys.
+    let copies: Vec<&Album> = library.albums.iter().filter(|album| album.title == "Quiet Water").collect();
+    assert_eq!(copies.len(), 2);
+    assert_eq!(copies[0].key, copies[1].key);
+    assert_ne!(copies[0].root, copies[1].root);
+    let keys = |album: &Album| library.tracks[album.track_range()].iter().map(|track| track.key).collect::<Vec<_>>();
+    assert_eq!(keys(copies[0]), keys(copies[1]));
+    let codecs: HashSet<Codec> = library.tracks.iter().map(|track| track.audio.codec).collect();
+    assert_eq!(codecs.len(), 2);
+
+    // A root that cannot be reached keeps its albums.
+    let parked = fixture.other_root.with_extension("parked");
+    fs::rename(&fixture.other_root, &parked).expect("park the root");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.library.tracks.len(), 5);
+    assert!(outcome.changes.is_empty());
+    let unavailable = outcome.problems.iter().find(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_)));
+    assert_eq!(unavailable.map(|problem| problem.path.as_path()), Some(fixture.other_root.as_path()));
+    // So does a root that is suddenly empty, like the mount point of an unplugged drive.
+    fs::create_dir(&fixture.other_root).expect("create an empty folder");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.library.tracks.len(), 5);
+    assert!(outcome.problems.iter().any(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_))));
+    fs::remove_dir(&fixture.other_root).expect("remove the empty folder");
+    fs::rename(&parked, &fixture.other_root).expect("bring the root back");
+    let outcome = rescan(&mut store);
+    assert!(outcome.stats.unchanged);
+
+    // A root taken off the list takes its albums with it.
+    store.set_roots([fixture.root.clone()]).expect("set roots");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.library.roots, std::slice::from_ref(&fixture.root));
+    assert_eq!(outcome.library.tracks.len(), 3);
+    assert_eq!(outcome.changes.albums_removed.len(), 1);
+    assert_eq!(outcome.stats.files_read, 0, "what stays is not read again");
+    assert!(outcome.changes.albums_changed.is_empty() && outcome.changes.tracks_changed.is_empty());
+    drop(store);
+    let (mut store, _) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(store.library().tracks.len(), 3);
+    assert!(rescan(&mut store).stats.unchanged);
+
+    // Paths that cannot be library folders are refused.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        let odd = PathBuf::from(std::ffi::OsString::from_vec(vec![b'/', 0xff, 0xfe]));
+        assert!(matches!(store.set_roots([odd]), Err(honeyamp_library::Error::RootNotUnicode(_))));
+        assert_eq!(store.roots(), std::slice::from_ref(&fixture.root), "a refused change leaves the roots alone");
+    }
+}
+
+#[test]
+fn a_rescan_of_some_folders_leaves_the_rest_alone() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let (water, shelter) = ("The Tin Foxes/1997 - Quiet Water", "The Tin Foxes/2001 - Shelter");
+    fixture.opus_album(water, "Quiet Water", RELEASE_1, 2);
+    fixture.opus_album(shelter, "Shelter", RELEASE_2, 2);
+    let mut store = fixture.store();
+    rescan(&mut store);
+
+    // Something changes in both albums; only one of them is rescanned.
+    fs::remove_file(fixture.root.join(water).join("1-02. Track 2.opus")).expect("remove");
+    fs::remove_file(fixture.root.join(shelter).join("1-02. Track 2.opus")).expect("remove");
+    let scoped = store.rescan_dirs(&[fixture.root.join(water)], &options(), &|_| {});
+    assert_eq!((scoped.stats.dirs_walked, scoped.stats.files_found, scoped.stats.files_removed), (1, 1, 1));
+    assert_eq!(album(&scoped.library, "Quiet Water").1.track_count, 1);
+    assert_eq!(album(&scoped.library, "Shelter").1.track_count, 2, "not looked at yet");
+    assert_eq!(scoped.changes.tracks_removed.len(), 1);
+
+    // Folders outside the library are ignored; a folder that is gone drops its album.
+    let outside = store.rescan_dirs(&[PathBuf::from("/"), fixture.cache.clone()], &options(), &|_| {});
+    assert!(outside.stats.unchanged && outside.stats.dirs_walked == 0);
+    fs::remove_dir_all(fixture.root.join(shelter)).expect("remove");
+    let gone = store.rescan_dirs(&[fixture.root.join(shelter)], &options(), &|_| {});
+    assert_eq!(gone.changes.albums_removed.len(), 1);
+    assert_eq!(album_titles(&gone.library), ["Quiet Water"]);
+
+    // A new artist folder, rescanned through its parent.
+    fixture.opus_album("Mara Vale/2005 - Copper Lake", "Copper Lake", RELEASE_3, 1);
+    let added = store.rescan_dirs(&[fixture.root.join("Mara Vale")], &options(), &|_| {});
+    assert_eq!(added.changes.albums_added.len(), 1);
+    assert!(rescan(&mut store).stats.unchanged, "a full rescan agrees with the partial ones");
+}
+
+#[test]
+fn a_partial_rescan_without_a_database_does_not_lose_the_rest() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let (water, shelter) = ("The Tin Foxes/1997 - Quiet Water", "The Tin Foxes/2001 - Shelter");
+    fixture.opus_album(water, "Quiet Water", RELEASE_1, 2);
+    fixture.opus_album(shelter, "Shelter", RELEASE_2, 2);
+    rescan(&mut fixture.store());
+
+    // The snapshot survives, the database does not.
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(fixture.cache.join(format!("library.sqlite{suffix}")));
+    }
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    fs::remove_file(fixture.root.join(water).join("1-02. Track 2.opus")).expect("remove");
+    let outcome = store.rescan_dirs(&[fixture.root.join(water)], &options(), &|_| {});
+    // Only a full rescan can fill the empty database, so that is what happened.
+    assert_eq!(outcome.stats.files_read, 3);
+    assert_eq!(album_titles(&outcome.library), ["Quiet Water", "Shelter"]);
+    assert_eq!(outcome.library.tracks.len(), 3);
+    assert_eq!((outcome.changes.tracks_removed.len(), outcome.changes.tracks_added.len()), (1, 0));
+    drop(store);
+    let (mut store, _) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(store.library().tracks.len(), 3);
+    assert!(rescan(&mut store).stats.unchanged);
+}
+
+#[test]
+fn files_written_just_now_are_read_again_later() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(dir, "Quiet Water", RELEASE_1, 2);
+    let old = fixture.root.join(dir).join("1-01. Track 1.opus");
+    common::set_age(&old, 3600);
+
+    // With the default settle window the fresh file is not trusted yet.
+    let mut store = fixture.store();
+    let scan = ScanOptions::default();
+    let outcome = store.rescan(&scan, &|_| {});
+    let settled: Vec<bool> = outcome.library.tracks.iter().map(|track| !track.unsettled).collect();
+    assert_eq!(settled, [true, false]);
+    let again = store.rescan(&scan, &|_| {});
+    assert_eq!(again.stats.files_read, 1, "the fresh file is read once more");
+
+    // Once its modification time lies back far enough, it settles.
+    common::set_age(&fixture.root.join(dir).join("1-02. Track 2.opus"), 3600);
+    let later = store.rescan(&scan, &|_| {});
+    assert_eq!(later.stats.files_read, 1);
+    assert!(later.library.tracks.iter().all(|track| !track.unsettled));
+    assert_eq!(later.changes.tracks_changed.len(), 1);
+    assert!(store.rescan(&scan, &|_| {}).stats.unchanged);
+
+    // A forced rescan reads everything whatever the stamps say.
+    let forced = store.rescan(&ScanOptions { force: true, ..ScanOptions::default() }, &|_| {});
+    assert_eq!(forced.stats.files_read, 2);
+    assert!(forced.changes.is_empty());
+}
+
+#[test]
+fn progress_is_reported() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("The Tin Foxes/1997 - Quiet Water", "Quiet Water", RELEASE_1, 2);
+    let seen = std::sync::Mutex::new(Vec::new());
+    let mut store = fixture.store();
+    store.rescan(&ScanOptions { threads: Some(2), ..options() }, &|progress| seen.lock().expect("lock").push(progress));
+    let seen = seen.into_inner().expect("lock");
+    use honeyamp_library::ScanProgress::{Reading, Saving, Walking};
+    assert!(seen.contains(&Walking { dirs: 3, files: 2 }), "{seen:?}");
+    assert!(seen.contains(&Reading { done: 0, total: 2 }) && seen.contains(&Reading { done: 2, total: 2 }), "{seen:?}");
+    assert_eq!(seen.last(), Some(&Saving));
+}
+
+#[test]
+fn lyrics_load_apart_from_the_library() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(dir, "Quiet Water", RELEASE_1, 5);
+    fixture.text(
+        &format!("{dir}/1-01. Track 1.lrc"),
+        "[offset:-250]\r\n[00:02.00]second\r\n[00:01.00]first\r\n[00:03.00]\r\n",
+    );
+    fixture.text(&format!("{dir}/1-02. Track 2.lrc"), "just words\nwithout any time\n");
+    fs::write(fixture.root.join(dir).join("1-03. Track 3.lrc"), [b'[', b'0', 0xd2, 0xe8, 0xf5, 0xe8, 0xe9])
+        .expect("write");
+    fixture.text(
+        &format!("{dir}/1-04. Track 4.lrc"),
+        "[00:00.50][00:04.00]chorus\n[00:02.00]<00:02.00>word <00:02.40>marks\n",
+    );
+    fixture.text(&format!("{dir}/no such track.lrc"), "[00:01.00]orphan\n");
+    let mut store = fixture.store();
+    let library = rescan(&mut store).library;
+    let by_title = |title: &str| track(&library, title).0;
+
+    let (lyrics, report) = LyricsStore::load(&library, &fixture.cache);
+    assert_eq!((report.parsed, report.reused, report.tracks, report.unsynced), (4, 0, 2, 1));
+    assert!(report.snapshot_written && report.notes.is_empty(), "{:?}", report.notes);
+    assert_eq!(report.problems.len(), 1);
+    assert!(report.problems[0].path.ends_with("1-03. Track 3.lrc"));
+    assert!(matches!(report.problems[0].kind, ProblemKind::UnreadableLyrics(_)));
+
+    let first = lyrics.get(by_title("Track 1")).expect("synced lyrics");
+    let lines: Vec<(u32, &str)> = first.lines().map(|line| (line.time_ms, line.text)).collect();
+    assert_eq!(lines, [(1_000, "first"), (2_000, "second"), (3_000, "")]);
+    assert_eq!(first.offset_ms(), Some(-250), "the offset is handed out, not applied");
+    assert_eq!(first.line_index_at(2_500), Some(1));
+    let fourth = lyrics.get(by_title("Track 4")).expect("synced lyrics");
+    let lines: Vec<(u32, &str)> = fourth.lines().map(|line| (line.time_ms, line.text)).collect();
+    assert_eq!(lines, [(500, "chorus"), (2_000, "word marks"), (4_000, "chorus")]);
+    assert!(lyrics.get(by_title("Track 2")).is_none(), "unsynced text is not lyrics");
+    assert!(lyrics.get(by_title("Track 3")).is_none());
+    assert!(lyrics.get(by_title("Track 5")).is_none());
+    assert_eq!(lyrics.iter().count(), 2);
+    assert_eq!((lyrics.track_count(), lyrics.line_count()), (2, 6));
+
+    // The next start takes everything from the snapshot and writes nothing.
+    let (reloaded, report) = LyricsStore::load(&library, &fixture.cache);
+    assert_eq!((report.parsed, report.reused, report.tracks), (0, 4, 2));
+    assert!(!report.snapshot_written);
+    assert_eq!(report.problems.len(), 1, "what could not be read is still reported");
+    let lines: Vec<(u32, &str)> =
+        reloaded.get(by_title("Track 4")).expect("lyrics").lines().map(|line| (line.time_ms, line.text)).collect();
+    assert_eq!(lines, [(500, "chorus"), (2_000, "word marks"), (4_000, "chorus")]);
+
+    // After a rescan only what changed is parsed.
+    fixture.text(&format!("{dir}/1-02. Track 2.lrc"), "[00:07.00]now it has a time\n");
+    fixture.text(&format!("{dir}/1-05. Track 5.lrc"), "[00:09.00]new\n");
+    fs::remove_file(fixture.root.join(dir).join("1-01. Track 1.lrc")).expect("remove");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.changes.tracks_changed.len(), 3);
+    let (refreshed, report) = reloaded.refresh(&outcome.library, &fixture.cache);
+    assert_eq!((report.parsed, report.reused, report.tracks), (2, 2, 3));
+    assert!(report.snapshot_written);
+    let by_title = |title: &str| track(&outcome.library, title).0;
+    assert!(refreshed.get(by_title("Track 1")).is_none());
+    assert_eq!(
+        refreshed.get(by_title("Track 2")).and_then(|lyrics| lyrics.line(0)).map(|line| line.text),
+        Some("now it has a time")
+    );
+    assert_eq!(refreshed.get(by_title("Track 5")).map(|lyrics| lyrics.len()), Some(1));
+    assert_eq!(refreshed.get(by_title("Track 4")).map(|lyrics| lyrics.len()), Some(3));
+    assert!(reloaded.get(track(&library, "Track 1").0).is_some(), "the old store still answers for the old library");
+
+    // A damaged snapshot only costs time.
+    fs::write(fixture.cache.join("lyrics.snapshot"), b"garbage").expect("damage");
+    let (rebuilt, report) = LyricsStore::load(&outcome.library, &fixture.cache);
+    assert_eq!((report.parsed, report.reused, report.tracks), (4, 0, 3));
+    assert_eq!(report.notes.len(), 1);
+    assert_eq!(rebuilt.line_count(), refreshed.line_count());
+}
+
+#[test]
+fn cover_colours_are_stored_with_the_albums() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("The Tin Foxes/1997 - Quiet Water", "Quiet Water", RELEASE_1, 1);
+    fixture.opus_album("The Tin Foxes/2001 - Shelter", "Shelter", RELEASE_2, 1);
+    fixture.opus_album("The Tin Foxes/2003 - Bare", "Bare", RELEASE_3, 1);
+    fixture.cover("The Tin Foxes/1997 - Quiet Water/cover.jpg", [200, 60, 20]);
+    fixture.cover("The Tin Foxes/2001 - Shelter/cover.jpg", [20, 60, 200]);
+    let mut store = fixture.store();
+    let library = rescan(&mut store).library;
+    assert!(CoverSource::of_album(&library, album(&library, "Bare").0).is_none());
+
+    // Prepare every cover on the pool, as an application does after a scan.
+    let cache = CoverCache::new(CoverOptions {
+        small_px: 48,
+        large_px: 64,
+        backdrop_px: 8,
+        ..CoverOptions::new(fixture.cache.join("covers"))
+    });
+    let (sender, receiver) = mpsc::channel();
+    let sender = std::sync::Mutex::new(sender);
+    let pool = CoverPool::new(cache.clone(), 2, move |event| {
+        let _ = sender.lock().map(|sender| sender.send(event));
+    })
+    .expect("start the pool");
+    let requests: Vec<CoverRequest> = (0..library.albums.len() as u32)
+        .filter_map(|position| CoverSource::of_album(&library, AlbumId(position)))
+        .map(|source| CoverRequest::Prepare { source, need_colour: true })
+        .collect();
+    assert_eq!(requests.len(), 2);
+    pool.enqueue(requests);
+    let mut colours = Vec::new();
+    for _ in 0..2 {
+        match receiver.recv_timeout(Duration::from_secs(30)).expect("an event") {
+            CoverEvent::Prepared { key, prepared } => colours.push((key, prepared.colour.expect("a colour"))),
+            other => panic!("unexpected event {other:?}"),
+        }
+    }
+    drop(pool);
+
+    let updated = store.set_cover_colours(&colours).expect("store the colours");
+    let red = album(&updated, "Quiet Water").1.cover.as_ref().and_then(|cover| cover.colour).expect("a colour");
+    let blue = album(&updated, "Shelter").1.cover.as_ref().and_then(|cover| cover.colour).expect("a colour");
+    assert!(red.r > 150 && red.b < 80 && blue.b > 150 && blue.r < 80, "{red:?} {blue:?}");
+    assert!(rescan(&mut store).stats.unchanged, "colours are not a change on disk");
+    drop(store);
+
+    // The colours are there at the next start, from the snapshot and from the database.
+    let (store, _) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(store.library().as_ref(), updated.as_ref());
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).expect("remove the snapshot");
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("open");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(store.library().as_ref(), updated.as_ref());
+
+    // A rescan that changes other things keeps them; a new cover starts without one.
+    fixture.cover("The Tin Foxes/2003 - Bare/cover.jpg", [20, 200, 60]);
+    fixture.cover("The Tin Foxes/2001 - Shelter/cover.jpg", [200, 200, 20]);
+    common::set_age(&fixture.root.join("The Tin Foxes/2001 - Shelter/cover.jpg"), 900);
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.changes.albums_changed.len(), 2);
+    let colour = |title: &str| album(&outcome.library, title).1.cover.as_ref().and_then(|cover| cover.colour);
+    assert_eq!(colour("Quiet Water"), Some(red));
+    assert_eq!(colour("Shelter"), None, "the replaced cover has no colour yet");
+    assert_eq!(colour("Bare"), None);
+
+    // Thumbnails of covers that are gone can be cleared out.
+    let live: HashSet<_> =
+        outcome.library.albums.iter().filter_map(|album| album.cover.as_ref()).map(|cover| cover.key).collect();
+    assert_eq!(cache.prune(&live).expect("prune"), 3, "the three images of the replaced cover");
+}
+
+#[test]
+fn the_watcher_says_which_folders_to_rescan() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("The Tin Foxes/1997 - Quiet Water", "Quiet Water", RELEASE_1, 1);
+    let mut store = fixture.store();
+    rescan(&mut store);
+
+    let (sender, receiver) = mpsc::channel();
+    let watch_options = WatchOptions { quiet: Duration::from_millis(400), max_wait: Duration::from_secs(5) };
+    let watcher = watch(store.roots(), watch_options, move |batch| {
+        let _ = sender.send(batch);
+    })
+    .expect("watch");
+    assert!(watcher.unwatched().is_empty(), "{:?}", watcher.unwatched());
+
+    fixture.opus_album("Mara Vale/2005 - Copper Lake", "Copper Lake", RELEASE_3, 2);
+    // Batches may arrive in pieces; feed each to the store until the album is complete.
+    let mut library = store.library().clone();
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while library.tracks.len() < 3 {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let batch = receiver.recv_timeout(left).expect("the watcher reports the new album");
+        assert!(batch.dirs.iter().all(|dir| dir.starts_with(&fixture.root)), "{batch:?}");
+        library = if batch.rescan_all {
+            rescan(&mut store).library
+        } else {
+            store.rescan_dirs(&batch.dirs, &options(), &|_| {}).library
+        };
+    }
+    assert_eq!(album_titles(&library), ["Copper Lake", "Quiet Water"]);
+    drop(watcher);
+    assert!(rescan(&mut store).stats.unchanged, "the partial rescans found everything");
+}
+
+#[test]
+fn nothing_is_written_into_the_library() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    fixture.opus_album(dir, "Quiet Water", RELEASE_1, 2);
+    fixture.cover(&format!("{dir}/cover.jpg"), [200, 60, 20]);
+    fixture.text(&format!("{dir}/1-01. Track 1.lrc"), "[00:00.10]paper boats\n");
+
+    fn listing(folder: &Path, into: &mut Vec<(PathBuf, u64, std::time::SystemTime)>) {
+        for entry in fs::read_dir(folder).expect("list").flatten() {
+            let metadata = entry.metadata().expect("metadata");
+            into.push((entry.path(), metadata.len(), metadata.modified().expect("mtime")));
+            if metadata.is_dir() {
+                listing(&entry.path(), into);
+            }
+        }
+        into.sort();
+    }
+    let mut before = Vec::new();
+    listing(&fixture.root, &mut before);
+
+    let mut store = fixture.store();
+    let library = rescan(&mut store).library;
+    rescan(&mut store);
+    LyricsStore::load(&library, &fixture.cache);
+    let cache = CoverCache::new(CoverOptions::new(fixture.cache.join("covers")));
+    let source = CoverSource::of_album(&library, AlbumId(0)).expect("a cover");
+    let prepared = cache.prepare(&source, true).expect("prepare");
+    store.set_cover_colours(&[(source.key, prepared.colour.expect("a colour"))]).expect("store");
+
+    let mut after = Vec::new();
+    listing(&fixture.root, &mut after);
+    assert_eq!(before, after, "the library folder is exactly as it was");
+}

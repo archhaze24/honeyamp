@@ -1,0 +1,27 @@
+[package]
+name = "honeyamp-library"
+description = "The music library of honeyamp: scanning, tags, lyrics, covers and the cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fast_image_resize = "6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+lofty = "0.25"
+notify = "9"
+postcard = { version = "1", features = ["use-std"] }
+rayon = "1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+unicode-normalization = "0.1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+[dev-dependencies]
+tempfile = "3"

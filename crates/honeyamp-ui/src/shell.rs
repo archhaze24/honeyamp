@@ -1,0 +1,411 @@
+//! The layout of the main window.
+//!
+//! A strip at the top that doubles as the title bar, a glass panel on either side
+//! that slides away, the content between them lying directly on the ground, and the
+//! player bar at the bottom. The [`Shell`] owns the ground ([`Backdrop`]) and the
+//! panel animation; what is inside the regions is supplied as views.
+
+use std::sync::Arc;
+
+use gpui::{
+    AnyView, App, Context, Div, EventEmitter, MouseButton, MouseDownEvent, Point, RenderImage, StyleRefinement,
+    TitlebarOptions, Window, WindowControlArea, WindowOptions, div, point, prelude::*, px, size,
+};
+
+use crate::{
+    backdrop::Backdrop,
+    controls::IconButton,
+    icon::Icon,
+    motion::{Clock, Motion, Tween},
+    sized::WidthHint,
+    theme::{self, Frame, Theme, radius, size as sizes},
+};
+
+/// Where the macOS window buttons sit inside the title strip.
+const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
+/// Where the title slot starts when the left panel is open: above the content.
+const TITLE_LEFT_OPEN: f32 = 360.0;
+/// The space between the panels and the player bar.
+const BAR_GAP: f32 = 2.0;
+
+/// Window options for a window that hosts a [`Shell`]: no system title bar, the
+/// macOS window buttons placed inside the strip, and a sensible minimum size.
+pub fn window_options(title: &str) -> WindowOptions {
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.to_string().into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_AT.x), px(TRAFFIC_LIGHTS_AT.y))),
+        }),
+        // The strip is drawn by the shell, which moves the window itself.
+        app_owns_titlebar_drag: true,
+        window_min_size: Some(size(px(560.0), px(420.0))),
+        ..Default::default()
+    }
+}
+
+/// An empty stretch of the title strip: dragging it moves the window, a double click
+/// zooms it. Use it for the free space between the controls of a title bar.
+pub fn drag_area() -> Div {
+    div().h_full().window_control_area(WindowControlArea::Drag).on_mouse_down(
+        MouseButton::Left,
+        |event: &MouseDownEvent, window, _| {
+            if event.click_count >= 2 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        },
+    )
+}
+
+/// The views shown in the regions of the window.
+pub struct ShellSlots {
+    /// The title strip between the panel buttons: tabs, search field.
+    pub title: AnyView,
+    /// The left panel.
+    pub left: AnyView,
+    /// The content between the panels.
+    pub center: AnyView,
+    /// The right panel.
+    pub right: AnyView,
+    /// The player bar.
+    pub bottom: AnyView,
+}
+
+/// A side panel was shown or hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// The left panel is now open (`true`) or hidden.
+    LeftToggled(bool),
+    /// The right panel is now open (`true`) or hidden.
+    RightToggled(bool),
+}
+
+struct Side {
+    /// Whether the user wants the panel.
+    open: bool,
+    /// Whether the window is wide enough for it.
+    fits: bool,
+    /// From 0 (hidden) to 1 (shown).
+    shown: Tween,
+}
+
+impl Side {
+    fn new(open: bool) -> Self {
+        Self { open, fits: true, shown: Tween::fixed(if open { 1.0 } else { 0.0 }) }
+    }
+
+    /// Where the panel is heading: 1 when it is wanted and fits.
+    fn target(&self) -> f32 {
+        if self.open && self.fits { 1.0 } else { 0.0 }
+    }
+
+    /// Changes what the user wants or what fits. Returns whether the wish changed.
+    fn set(&mut self, open: bool, fits: bool, animate: bool, cx: &App) -> bool {
+        let changed = self.open != open;
+        let before = self.target();
+        self.open = open;
+        self.fits = fits;
+        if self.target() != before {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.shown = if animate {
+                clock.tween_at(now, self.shown.value(now), self.target(), Motion::SIDEBAR)
+            } else {
+                Tween::fixed(self.target())
+            };
+        }
+        changed
+    }
+}
+
+/// The main window layout.
+pub struct Shell {
+    slots: ShellSlots,
+    left: Side,
+    right: Side,
+    backdrop: Backdrop,
+    /// A view laid over the whole window (full-screen lyrics), with its fade.
+    overlay: Option<AnyView>,
+    overlay_shown: Tween,
+    width_hint: WidthHint,
+    /// Whether a frame has been drawn: what does not fit the first one is hidden
+    /// without an animation.
+    laid_out: bool,
+}
+
+/// The narrowest the content between the panels may get before a panel gives way.
+const CENTER_MIN: f32 = 420.0;
+
+/// Which side panels a window of this width has room for, as `(left, right)`. The
+/// right one is given up first; it also gets the room of a left panel the user
+/// has closed.
+fn panels_that_fit(window_width: f32, left_open: bool) -> (bool, bool) {
+    let room = window_width - 2.0 * sizes::GAP;
+    let left_room = sizes::LEFT_PANEL + sizes::GAP;
+    let right_room = sizes::RIGHT_PANEL + sizes::GAP;
+    let left = room >= left_room + CENTER_MIN;
+    let taken = if left && left_open { left_room } else { 0.0 };
+    (left, room >= taken + right_room + CENTER_MIN)
+}
+
+impl EventEmitter<ShellEvent> for Shell {}
+
+impl Shell {
+    /// A window layout with both panels open.
+    pub fn new(slots: ShellSlots, cx: &mut Context<Self>) -> Self {
+        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        Self {
+            slots,
+            left: Side::new(true),
+            right: Side::new(true),
+            backdrop: Backdrop::new(),
+            overlay: None,
+            overlay_shown: Tween::fixed(0.0),
+            width_hint: WidthHint::new(),
+            laid_out: false,
+        }
+    }
+
+    /// The width the centre is about to gain or lose while a panel slides. Hand it to
+    /// a grid in the centre so that it lays out for the final width at once.
+    pub fn width_hint(&self) -> WidthHint {
+        self.width_hint.clone()
+    }
+
+    /// The ground of the window, for content that fades into it.
+    pub fn backdrop(&self) -> &Backdrop {
+        &self.backdrop
+    }
+
+    /// Changes the ground image; the change cross-fades. `None` shows the plain
+    /// ground colour.
+    pub fn set_backdrop(&mut self, image: Option<Arc<RenderImage>>, cx: &mut Context<Self>) {
+        self.backdrop.set(image, cx);
+        cx.notify();
+    }
+
+    /// Whether the left panel is open.
+    pub fn left_open(&self) -> bool {
+        self.left.open
+    }
+
+    /// Whether the right panel is open.
+    pub fn right_open(&self) -> bool {
+        self.right.open
+    }
+
+    /// Shows or hides the left panel. A panel the window is too narrow for stays
+    /// hidden until there is room.
+    pub fn set_left_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        let fits = self.left.fits;
+        if self.left.set(open, fits, true, cx) {
+            cx.emit(ShellEvent::LeftToggled(open));
+            cx.notify();
+        }
+    }
+
+    /// Shows or hides the right panel. A panel the window is too narrow for stays
+    /// hidden until there is room.
+    pub fn set_right_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        let fits = self.right.fits;
+        if self.right.set(open, fits, true, cx) {
+            cx.emit(ShellEvent::RightToggled(open));
+            cx.notify();
+        }
+    }
+
+    /// Shows or hides the panels at once, without animation: for the state a
+    /// window opens in.
+    pub fn set_panels_immediately(&mut self, left: bool, right: bool, cx: &mut Context<Self>) {
+        self.left = Side::new(left);
+        self.right = Side::new(right);
+        self.laid_out = false;
+        cx.notify();
+    }
+
+    /// Lays a view over the whole window, or removes it with `None`. It fades in
+    /// and out.
+    pub fn set_overlay(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let target = if view.is_some() { 1.0 } else { 0.0 };
+        self.overlay_shown = clock.tween_at(now, self.overlay_shown.value(now), target, Motion::FADE);
+        if view.is_some() {
+            self.overlay = view;
+        }
+        cx.notify();
+    }
+
+    /// Whether a view lies over the window.
+    pub fn has_overlay(&self) -> bool {
+        self.overlay_shown.target() > 0.0
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame = Frame::begin(window, cx);
+        let now = frame.now;
+        let palette = frame.palette;
+        self.backdrop.prune(now, window);
+        if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
+            self.overlay = None;
+        }
+
+        let left_room = sizes::LEFT_PANEL + sizes::GAP;
+        let right_room = sizes::RIGHT_PANEL + sizes::GAP;
+        // A narrow window gives up the right panel first, then the left one.
+        let (left_fits, right_fits) = panels_that_fit(f32::from(window.viewport_size().width), self.left.open);
+        let animate = self.laid_out;
+        self.laid_out = true;
+        let (left_open, right_open) = (self.left.open, self.right.open);
+        self.left.set(left_open, left_fits, animate, cx);
+        self.right.set(right_open, right_fits, animate, cx);
+
+        let (left, right) = (self.left.shown.value(now), self.right.shown.value(now));
+        // What the centre will have gained when the panels have arrived.
+        self.width_hint.set((left - self.left.target()) * left_room + (right - self.right.target()) * right_room);
+
+        let animating = !self.left.shown.done(now)
+            || !self.right.shown.done(now)
+            || self.backdrop.is_animating(now)
+            || !self.overlay_shown.done(now);
+        if animating {
+            window.request_animation_frame();
+        }
+
+        // The window buttons of macOS live in the strip, except in full screen.
+        let lights =
+            if cfg!(target_os = "macos") && !window.is_fullscreen() { sizes::TRAFFIC_LIGHTS - 12.0 } else { 0.0 };
+        let toolbar_end = sizes::GAP + 6.0 + lights + 28.0;
+        let title_left = (toolbar_end + 14.0) + (TITLE_LEFT_OPEN - toolbar_end - 14.0).max(0.0) * left;
+
+        let entity = cx.entity();
+        let toggle_left = entity.clone();
+        let toggle_right = entity;
+        let strip = div()
+            .h(px(sizes::TITLE_BAR))
+            .flex_none()
+            .flex()
+            .items_center()
+            .px(px(sizes::GAP + 6.0))
+            .child(drag_area().w(px(lights)).flex_none())
+            .child(
+                IconButton::new("toggle-left", Icon::PanelLeft).active(self.left.open).tooltip("Left panel").on_click(
+                    move |_, _, cx| toggle_left.update(cx, |shell, cx| shell.set_left_open(!shell.left.open, cx)),
+                ),
+            )
+            .child(drag_area().w(px(title_left - toolbar_end)).flex_none())
+            .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
+            .child(
+                IconButton::new("toggle-right", Icon::PanelRight)
+                    .active(self.right.open)
+                    .tooltip("Right panel")
+                    .on_click(move |_, _, cx| {
+                        toggle_right.update(cx, |shell, cx| shell.set_right_open(!shell.right.open, cx))
+                    }),
+            );
+
+        let card = |view: &AnyView, width: f32| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom(px(BAR_GAP))
+                .w(px(width))
+                .rounded(px(radius::CARD))
+                .bg(palette.glass)
+                .border_1()
+                .border_color(palette.line)
+                .overflow_hidden()
+                .child(view.clone().cached(StyleRefinement::default().size_full()))
+        };
+        let mut body = div().flex_1().min_h_0().flex().px(px(sizes::GAP));
+        // A hidden panel is not built at all.
+        if left > 0.0 {
+            body = body.child(
+                div()
+                    .w(px(left * left_room))
+                    .h_full()
+                    .flex_none()
+                    .relative()
+                    .overflow_hidden()
+                    .child(card(&self.slots.left, sizes::LEFT_PANEL).right(px(sizes::GAP)).opacity(left)),
+            );
+        }
+        body = body.child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .pb(px(sizes::GAP))
+                .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
+        );
+        if right > 0.0 {
+            body = body.child(
+                div()
+                    .w(px(right * right_room))
+                    .h_full()
+                    .flex_none()
+                    .relative()
+                    .overflow_hidden()
+                    .child(card(&self.slots.right, sizes::RIGHT_PANEL).left(px(sizes::GAP)).opacity(right)),
+            );
+        }
+
+        let bar = div().flex_none().h(px(sizes::PLAYER_BAR + sizes::GAP)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(
+            div()
+                .size_full()
+                .rounded(px(radius::BAR))
+                .bg(palette.glass_dense)
+                .border_1()
+                .border_color(palette.line)
+                .child(self.slots.bottom.clone().cached(StyleRefinement::default().size_full())),
+        );
+
+        let overlay_shown = self.overlay_shown.value(now);
+        div()
+            .size_full()
+            .relative()
+            .font_family(frame.font.clone())
+            .text_color(palette.text)
+            .text_size(px(theme::text::BODY.size))
+            .line_height(px(theme::text::BODY.line))
+            .child(self.backdrop.ground(now, palette.ground))
+            .child(div().absolute().inset_0().flex().flex_col().child(strip).child(body).child(bar))
+            .when_some(self.overlay.clone().filter(|_| overlay_shown > 0.0), |root, overlay| {
+                root.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .opacity(overlay_shown)
+                        .child(self.backdrop.ground(now, palette.ground))
+                        .child(div().absolute().inset_0().child(overlay)),
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_window_gives_up_the_right_panel_first() {
+        assert_eq!(panels_that_fit(1440.0, true), (true, true));
+        assert_eq!(panels_that_fit(1100.0, true), (true, true));
+        assert_eq!(panels_that_fit(1000.0, true), (true, false));
+        assert_eq!(panels_that_fit(760.0, true), (true, false));
+        assert_eq!(panels_that_fit(700.0, true), (false, false));
+        assert_eq!(panels_that_fit(0.0, true), (false, false));
+    }
+
+    #[test]
+    fn a_closed_left_panel_leaves_its_room_to_the_right_one() {
+        assert_eq!(panels_that_fit(1000.0, false), (true, true));
+        assert_eq!(panels_that_fit(780.0, false), (true, true));
+        assert_eq!(panels_that_fit(740.0, false), (true, false));
+    }
+}

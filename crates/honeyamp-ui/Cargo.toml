@@ -1,0 +1,30 @@
+[package]
+name = "honeyamp-ui"
+description = "The look of honeyamp: theme, fonts, icons and the GPUI components of its windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# macOS: compile the Metal shaders when the app starts instead of at build
+# time, so the crate builds with only the Xcode Command Line Tools.
+runtime-shaders = ["gpui_platform/runtime_shaders"]
+
+[dependencies]
+# GPUI changes its API between minor releases: the exact version is pinned.
+gpui = { package = "gpui-unofficial", version = "=1.30.2" }
+# `wayland` and `x11` only reach the Linux backend and `font-kit` only the
+# macOS one, so the same line builds on both systems.
+gpui_platform = { package = "gpui-platform-gpui-unofficial", version = "=1.30.2", features = ["wayland", "x11", "font-kit"] }
+# Pixel buffers handed to GPUI; the same major version as GPUI's own.
+image = { version = "0.25", default-features = false }
+unicode-segmentation = "1"
+
+[dev-dependencies]
+# The gallery decodes covers from a library folder.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

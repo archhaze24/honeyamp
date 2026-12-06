@@ -1,0 +1,67 @@
+//! The look of honeyamp: theme, fonts, icons and the GPUI components of its windows.
+//!
+//! The crate draws and animates; it plays nothing and reads no library. Every
+//! component is fed plain data and reports what the user did, through events of its
+//! entity or through callbacks.
+//!
+//! Call [`init`] once at startup. Views that hold state ([`album_grid::AlbumGrid`],
+//! [`lyrics::LyricsView`], [`queue::QueueView`], [`player_bar::PlayerBar`],
+//! [`shell::Shell`], [`search_popup::SearchPopup`], [`text_input::TextInput`]) are
+//! GPUI entities; the smaller pieces are elements built on the spot.
+//!
+//! Colours follow the playing cover through [`theme::Theme`], and everything that
+//! moves reads one clock, [`motion::Clock`], which can be slowed down for review and
+//! told to reduce motion. A window that shows nothing moving draws no frames.
+
+#![warn(missing_docs)]
+
+use std::borrow::Cow;
+
+use gpui::{App, Application};
+
+pub mod album_grid;
+pub mod backdrop;
+pub mod command_line;
+pub mod controls;
+pub mod format;
+pub mod highlight;
+pub mod icon;
+pub mod images;
+pub mod letter_index;
+pub mod lyrics;
+pub mod motion;
+pub mod now_playing;
+pub mod player_bar;
+mod pointer;
+pub mod queue;
+pub mod scrollbar;
+pub mod search_popup;
+pub mod shell;
+pub mod sized;
+pub mod spectrum;
+pub mod text_input;
+pub mod theme;
+pub mod tint;
+pub mod waveform;
+
+/// Prepares an application for the components of this crate: registers the bundled
+/// fonts, installs the [`theme::Theme`] and the [`motion::Clock`], and binds the
+/// editing keys of text fields. Call it once, before opening a window.
+pub fn init(cx: &mut App) {
+    let fonts: [&'static [u8]; 4] = [
+        include_bytes!("../assets/fonts/inter/Inter-Regular.ttf"),
+        include_bytes!("../assets/fonts/inter/Inter-SemiBold.ttf"),
+        include_bytes!("../assets/fonts/inter/Inter-Bold.ttf"),
+        include_bytes!("../assets/fonts/inter/InterDisplay-Bold.ttf"),
+    ];
+    // A font that fails to load leaves the system's fallback in place.
+    let _ = cx.text_system().add_fonts(fonts.into_iter().map(Cow::Borrowed).collect());
+    cx.set_global(motion::Clock::new());
+    cx.set_global(theme::Theme::default());
+    text_input::bind_keys(cx);
+}
+
+/// A GPUI application on the platform this binary was built for.
+pub fn application() -> Application {
+    Application::with_platform(gpui_platform::current_platform(false))
+}

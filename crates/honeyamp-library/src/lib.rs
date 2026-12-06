@@ -1,0 +1,81 @@
+//! The music library of honeyamp: everything the player knows about the music on disk.
+//!
+//! The library folders are read-only for this crate. What it learns from them is kept in
+//! a cache folder of the caller's choice and can be deleted at any time.
+//!
+//! # The parts
+//!
+//! - [`Library`]: the model. Artists, albums and tracks, held in memory as plain data.
+//!   Identity comes from MusicBrainz IDs where the tags have them; every track and album
+//!   has a stable key ([`TrackKey`], [`AlbumKey`]) that survives moving and re-encoding.
+//! - [`LibraryStore`]: opens the library from its cache in a few milliseconds and brings
+//!   it up to date with [`rescan`](LibraryStore::rescan), which reads only new and changed
+//!   files and reports what changed ([`Changes`]) and what could not be used
+//!   ([`Problem`]).
+//! - [`watch`](mod@watch): optional file system watching that says which folders to
+//!   rescan.
+//! - [`lyrics`]: the synced lyrics of all tracks, loaded apart from the model; [`lrc`] is
+//!   the parser.
+//! - [`covers`]: thumbnails, dominant colours and blurred backdrops, made on worker
+//!   threads and cached on disk.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use honeyamp_library::{LibraryStore, ScanOptions};
+//!
+//! # fn main() -> Result<(), honeyamp_library::Error> {
+//! let (mut store, _report) = LibraryStore::open("/path/to/cache")?;
+//! if store.roots().is_empty() {
+//!     store.set_roots(["/path/to/music".into()])?;
+//! }
+//! // The library from the last run is available at once; this brings it up to date.
+//! let outcome = store.rescan(&ScanOptions::default(), &|_progress| {});
+//! for album in &outcome.library.albums {
+//!     println!("{} - {} ({} tracks)", album.artist, album.title, album.track_count);
+//! }
+//! for problem in &outcome.problems {
+//!     eprintln!("{problem}");
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # What the scanner expects, and what it tolerates
+//!
+//! The layout it is written for is
+//! `<album artist>/<YYYY> - <album>/<disc>-<NN>. [<artist> - ]<title>.<ext>` with a
+//! `cover.jpg` and one `.lrc` per track next to the audio, tagged by MusicBrainz Picard.
+//! Opus, FLAC and MP3 files are read. Tags always win over names; names fill in for
+//! missing tags; the artist folder's name is never used. Hidden files, the leftovers of
+//! Syncthing and albums marked as incomplete ([`names::INCOMPLETE_MARKER`]) are skipped.
+
+mod assemble;
+pub mod covers;
+mod db;
+mod diff;
+mod error;
+pub mod ids;
+pub mod lrc;
+pub mod lyrics;
+pub mod model;
+pub mod names;
+pub mod problem;
+mod scan;
+mod snapshot;
+mod store;
+mod tags;
+mod walk;
+pub mod watch;
+
+pub use diff::Changes;
+pub use error::{Error, Result};
+pub use ids::{AlbumKey, ArtistKey, Mbid, StableKey, TrackKey};
+pub use lyrics::{LyricLine, LyricsReport, LyricsStore, TrackLyrics};
+pub use model::{
+    Album, AlbumId, AlbumKind, AlbumLoudness, Artist, ArtistId, AudioInfo, Codec, Cover, CoverKey, EmbeddedPicture,
+    FileStamp, GenreId, Library, Loudness, PartialDate, Rgb, Sidecar, Track, TrackId, UnreadableFile,
+};
+pub use problem::{Problem, ProblemKind};
+pub use scan::{ScanOptions, ScanProgress, ScanStats};
+pub use store::{LibraryStore, OpenReport, OpenSource, ScanOutcome};

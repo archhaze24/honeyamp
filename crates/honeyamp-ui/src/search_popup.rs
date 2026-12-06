@@ -1,0 +1,639 @@
+//! The content of the global search popup: a large text field, results in sections
+//! with the matched parts marked, and a footer of key hints.
+//!
+//! The view searches nothing. It reports the query as it is typed, is handed
+//! results, and reports which one was chosen. The window around it (a borderless
+//! popup that appears over other applications) is the owner's business.
+
+use std::{ops::Range, sync::Arc};
+
+use gpui::{
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ObjectFit,
+    Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions, div, img, linear_color_stop,
+    linear_gradient, prelude::*, px,
+};
+
+use crate::{
+    controls::Kbd,
+    highlight::highlighted,
+    icon::{Icon, icon},
+    sized::sized,
+    text_input::{TextInput, TextInputEvent},
+    theme::{self, Frame, Theme, radius, tabular, text},
+    tint::{CoverColors, PanelColors, placeholder},
+};
+
+actions!(
+    search_popup,
+    [
+        /// Select the next result.
+        SelectNext,
+        /// Select the previous result.
+        SelectPrevious,
+        /// Choose the selected result for the queue instead of playing it.
+        Enqueue,
+    ]
+);
+
+/// The key context of the popup; its bindings are limited to it.
+pub const KEY_CONTEXT: &str = "SearchPopup";
+
+/// Binds the keys of the popup that the text field does not handle: the arrows (and
+/// `ctrl-n`, `ctrl-p`) move the selection, Shift-Return enqueues.
+pub fn bind_default_keys(cx: &mut App) {
+    let context = Some(KEY_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("down", SelectNext, context),
+        KeyBinding::new("ctrl-n", SelectNext, context),
+        KeyBinding::new("up", SelectPrevious, context),
+        KeyBinding::new("ctrl-p", SelectPrevious, context),
+        KeyBinding::new("shift-enter", Enqueue, context),
+    ]);
+}
+
+/// What stands at the right end of a result.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SearchMeta {
+    /// Nothing.
+    None,
+    /// A plain note: a track count, a duration.
+    Text(SharedString),
+    /// A position inside a track, for lyric hits: shown as a chip with a play mark.
+    Timestamp(SharedString),
+}
+
+/// One search result.
+#[derive(Clone)]
+pub struct SearchRow {
+    /// The small cover.
+    pub cover: Option<Arc<RenderImage>>,
+    /// The cover's colours, shown until the cover arrives; the selected row's
+    /// colours also glow behind the text field.
+    pub colors: CoverColors,
+    /// Whether the cover is shown as a circle, as for artists.
+    pub round: bool,
+    /// The main text.
+    pub title: SharedString,
+    /// The byte ranges of `title` that matched the query.
+    pub matches: Vec<Range<usize>>,
+    /// The secondary text: artist, album.
+    pub subtitle: SharedString,
+    /// Whether the secondary text goes under the main text, as for lyric lines,
+    /// instead of after it.
+    pub stacked: bool,
+    /// What stands at the right end.
+    pub meta: SearchMeta,
+    /// What Return does with this result, for the footer: `Play album`.
+    pub action: SharedString,
+}
+
+/// A group of results under a heading.
+#[derive(Clone)]
+pub struct SearchSection {
+    /// The heading, such as `Albums`.
+    pub title: SharedString,
+    /// The note at the right of the heading, such as `3 of 4`.
+    pub count: SharedString,
+    /// The results.
+    pub rows: Vec<SearchRow>,
+}
+
+/// What the user did in the popup.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SearchPopupEvent {
+    /// The query changed.
+    QueryChanged(String),
+    /// Another result was selected. The index counts rows across all sections.
+    SelectionChanged(usize),
+    /// A result was chosen with Return or a click.
+    Activated {
+        /// The result, counted across all sections.
+        row: usize,
+        /// Whether it was chosen for the queue (Shift-Return).
+        enqueue: bool,
+    },
+    /// Escape was pressed.
+    Dismissed,
+}
+
+const FIELD: f32 = 66.0;
+const FOOTER: f32 = 40.0;
+const LIST_PAD_TOP: f32 = 4.0;
+const LIST_PAD_BOTTOM: f32 = 8.0;
+const LIST_PAD_X: f32 = 10.0;
+const HEADING: f32 = 34.0;
+const ROW: f32 = 42.0;
+const ROW_STACKED: f32 = 52.0;
+const ROW_GAP: f32 = 2.0;
+
+/// An entry of the list: a heading or a row, with its place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Entry {
+    Heading { section: usize },
+    Row { section: usize, row: usize, flat: usize },
+}
+
+/// The vertical arrangement of headings and rows.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ListLayout {
+    /// Every entry with its top edge and height.
+    entries: Vec<(Entry, f32, f32)>,
+    height: f32,
+    rows: usize,
+}
+
+impl ListLayout {
+    /// The layout for sections given as the `stacked` flags of their rows.
+    fn new(sections: &[Vec<bool>]) -> Self {
+        let mut entries = Vec::new();
+        let mut top = LIST_PAD_TOP;
+        let mut flat = 0;
+        for (section, rows) in sections.iter().enumerate() {
+            if rows.is_empty() {
+                continue;
+            }
+            entries.push((Entry::Heading { section }, top, HEADING));
+            top += HEADING;
+            for (row, stacked) in rows.iter().enumerate() {
+                let height = if *stacked { ROW_STACKED } else { ROW };
+                entries.push((Entry::Row { section, row, flat }, top, height));
+                top += height + ROW_GAP;
+                flat += 1;
+            }
+        }
+        Self { entries, height: top + LIST_PAD_BOTTOM, rows: flat }
+    }
+
+    /// Top and bottom of a row, counted across sections.
+    fn row_span(&self, flat: usize) -> Option<(f32, f32)> {
+        self.entries.iter().find_map(|(entry, top, height)| match entry {
+            Entry::Row { flat: index, .. } if *index == flat => Some((*top, *top + *height)),
+            _ => None,
+        })
+    }
+
+    /// The scroll offset that shows a row from `scroll`. The first row brings its
+    /// heading along.
+    fn scroll_to_reveal(&self, flat: usize, scroll: f32, viewport: f32) -> f32 {
+        let Some((top, bottom)) = self.row_span(flat) else { return scroll };
+        let goal = if flat == 0 {
+            0.0
+        } else if top < scroll {
+            top - ROW_GAP
+        } else if bottom > scroll + viewport {
+            bottom + ROW_GAP + LIST_PAD_BOTTOM - viewport
+        } else {
+            scroll
+        };
+        goal.clamp(0.0, (self.height - viewport).max(0.0))
+    }
+}
+
+/// The search popup view.
+pub struct SearchPopup {
+    input: Entity<TextInput>,
+    sections: Vec<SearchSection>,
+    layout: ListLayout,
+    selected: usize,
+    summary: SharedString,
+    scroll: f32,
+    viewport: f32,
+}
+
+impl EventEmitter<SearchPopupEvent> for SearchPopup {}
+
+impl Focusable for SearchPopup {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+}
+
+impl SearchPopup {
+    /// An empty popup.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        let input = cx.new(|cx| TextInput::new("Search", window, cx));
+        cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
+            TextInputEvent::Changed => cx.emit(SearchPopupEvent::QueryChanged(input.read(cx).text().to_string())),
+            TextInputEvent::Submitted => this.activate(false, cx),
+            TextInputEvent::Cancelled => cx.emit(SearchPopupEvent::Dismissed),
+            TextInputEvent::CompletionAccepted => {}
+        })
+        .detach();
+        Self {
+            input,
+            sections: Vec::new(),
+            layout: ListLayout::default(),
+            selected: 0,
+            summary: SharedString::default(),
+            scroll: 0.0,
+            viewport: 0.0,
+        }
+    }
+
+    /// The text field, for setting the query or focusing it.
+    pub fn input(&self) -> &Entity<TextInput> {
+        &self.input
+    }
+
+    /// Shows new results and selects the first. `summary` is the note at the right
+    /// of the field, such as `597 matches`.
+    pub fn set_results(
+        &mut self,
+        sections: Vec<SearchSection>,
+        summary: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_results(sections, summary, cx);
+        self.selected = 0;
+        self.scroll = 0.0;
+    }
+
+    /// Shows the results of the same query again with more detail, such as covers
+    /// that have arrived. The selection stays where it is.
+    pub fn update_results(
+        &mut self,
+        sections: Vec<SearchSection>,
+        summary: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let stacked: Vec<Vec<bool>> =
+            sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
+        self.layout = ListLayout::new(&stacked);
+        self.sections = sections;
+        self.summary = summary.into();
+        self.selected = self.selected.min(self.layout.rows.saturating_sub(1));
+        cx.notify();
+    }
+
+    /// The selected result, counted across all sections.
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// The height the popup needs to show all its results, for sizing its window.
+    pub fn content_height(&self) -> f32 {
+        FIELD + self.layout.height + FOOTER
+    }
+
+    fn row(&self, flat: usize) -> Option<&SearchRow> {
+        self.sections.iter().flat_map(|section| section.rows.iter()).nth(flat)
+    }
+
+    fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
+        if self.layout.rows == 0 {
+            return;
+        }
+        let flat = flat.min(self.layout.rows - 1);
+        if flat != self.selected {
+            self.selected = flat;
+            self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
+            cx.emit(SearchPopupEvent::SelectionChanged(flat));
+            cx.notify();
+        }
+    }
+
+    fn activate(&mut self, enqueue: bool, cx: &mut Context<Self>) {
+        if self.selected < self.layout.rows {
+            cx.emit(SearchPopupEvent::Activated { row: self.selected, enqueue });
+        }
+    }
+
+    fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
+        // The selection wraps around, as in a launcher.
+        let next = if self.selected + 1 >= self.layout.rows { 0 } else { self.selected + 1 };
+        self.select(next, cx);
+    }
+
+    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
+        let previous = if self.selected == 0 { self.layout.rows.saturating_sub(1) } else { self.selected - 1 };
+        self.select(previous, cx);
+    }
+
+    fn enqueue(&mut self, _: &Enqueue, _: &mut Window, cx: &mut Context<Self>) {
+        self.activate(true, cx);
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let delta = match event.delta {
+            ScrollDelta::Pixels(delta) => f32::from(delta.y),
+            ScrollDelta::Lines(delta) => delta.y * ROW,
+        };
+        let scroll = (self.scroll - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
+        if scroll != self.scroll {
+            self.scroll = scroll;
+            cx.notify();
+        }
+    }
+
+    /// The list of results for the given bounds; only entries inside them are built.
+    fn build_list(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let palette = Frame::begin(window, cx).palette;
+        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        self.viewport = height;
+        self.scroll = self.scroll.clamp(0.0, (self.layout.height - height).max(0.0));
+        let scroll = self.scroll;
+        let row_width = width - 2.0 * LIST_PAD_X;
+
+        let mut content: Vec<AnyElement> = Vec::new();
+        for (entry, top, entry_height) in &self.layout.entries {
+            let top = *top - scroll;
+            if top > height || top + entry_height < 0.0 {
+                continue;
+            }
+            match *entry {
+                Entry::Heading { section } => {
+                    let section = &self.sections[section];
+                    content.push(
+                        div()
+                            .absolute()
+                            .left(px(LIST_PAD_X))
+                            .top(px(top))
+                            .w(px(row_width))
+                            .h(px(HEADING))
+                            .flex()
+                            .items_end()
+                            .justify_between()
+                            .px(px(12.0))
+                            .pb(px(5.0))
+                            .text_size(px(11.0))
+                            .line_height(px(15.0))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(palette.text_3)
+                                    .child(SharedString::from(section.title.to_uppercase())),
+                            )
+                            .child(
+                                div().font_features(tabular()).text_color(palette.text_4).child(section.count.clone()),
+                            )
+                            .into_any_element(),
+                    );
+                }
+                Entry::Row { section, row, flat } => {
+                    let data = &self.sections[section].rows[row];
+                    let selected = flat == self.selected;
+                    let corner = if data.round { 16.0 } else { radius::COVER_TINY };
+                    let mut cover =
+                        div().size(px(32.0)).flex_none().rounded(px(corner)).bg(placeholder(data.colors.primary));
+                    if let Some(image) = &data.cover {
+                        cover = cover
+                            .child(img(image.clone()).size(px(32.0)).rounded(px(corner)).object_fit(ObjectFit::Cover));
+                    }
+                    let title_size = if data.stacked { 14.5 } else { 14.0 };
+                    let title = div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(title_size))
+                        .line_height(px(20.0))
+                        .text_color(if selected { palette.text } else { palette.text_2 })
+                        .child(highlighted(data.title.clone(), &data.matches, palette.text));
+                    let subtitle = div()
+                        .truncate()
+                        .text_size(px(if data.stacked { 12.0 } else { 12.5 }))
+                        .line_height(px(16.0))
+                        .text_color(palette.text_3)
+                        .child(data.subtitle.clone());
+                    let main = if data.stacked {
+                        div().flex_1().min_w_0().child(title).child(subtitle)
+                    } else {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_baseline()
+                            .gap(px(10.0))
+                            .child(title.flex_shrink_1())
+                            .child(subtitle.flex_shrink_1().min_w(px(40.0)))
+                    };
+                    let meta = match &data.meta {
+                        SearchMeta::None => None,
+                        SearchMeta::Text(label) => Some(
+                            div()
+                                .flex_none()
+                                .text_size(px(text::SMALL.size))
+                                .font_features(tabular())
+                                .text_color(palette.text_3)
+                                .child(label.clone())
+                                .into_any_element(),
+                        ),
+                        SearchMeta::Timestamp(label) => Some(
+                            div()
+                                .h(px(22.0))
+                                .pl(px(7.0))
+                                .pr(px(8.0))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.0))
+                                .rounded_full()
+                                .bg(palette.accent_wash(0.16))
+                                .text_size(px(11.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_features(tabular())
+                                .text_color(palette.accent_soft)
+                                .child(icon(Icon::Play, 9.0, palette.accent_soft))
+                                .child(label.clone())
+                                .into_any_element(),
+                        ),
+                    };
+                    let hover = palette.white(0.06);
+                    content.push(
+                        div()
+                            .id(("result", flat))
+                            .absolute()
+                            .left(px(LIST_PAD_X))
+                            .top(px(top))
+                            .w(px(row_width))
+                            .h(px(*entry_height))
+                            .flex()
+                            .items_center()
+                            .gap(px(12.0))
+                            .px(px(12.0))
+                            .rounded(px(11.0))
+                            .cursor_pointer()
+                            .when(selected, |row| row.bg(palette.white(0.12)))
+                            .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.select(flat, cx);
+                                this.activate(false, cx);
+                            }))
+                            .child(cover)
+                            .child(main)
+                            .children(meta)
+                            .when(selected, |row| row.child(Kbd::icon(Icon::Enter)))
+                            .into_any_element(),
+                    );
+                }
+            }
+        }
+
+        div().w(px(width)).h(px(height)).relative().children(content).into_any_element()
+    }
+}
+
+impl Render for SearchPopup {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame = Frame::begin(window, cx);
+        let palette = frame.palette;
+        let entity: Entity<Self> = cx.entity();
+        let surface = Rgba { a: 1.0, ..palette.overlay };
+        let selected = self.row(self.selected);
+        let action = selected.map_or_else(|| SharedString::from("Play"), |row| row.action.clone());
+
+        // A breath of the selected cover's colours behind the field: its two
+        // colours side by side, fading out downwards.
+        let glow = selected.map(|row| {
+            let colors = PanelColors::of(row.colors);
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(150.0))
+                .rounded_t(px(radius::BAR))
+                .bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(Rgba { a: 0.34, ..colors.start }, 0.1),
+                    linear_color_stop(Rgba { a: 0.28, ..colors.end }, 0.9),
+                ))
+                .child(div().size_full().bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(Rgba { a: 0.0, ..surface }, 0.0),
+                    linear_color_stop(surface, 1.0),
+                )))
+        });
+
+        let hint = |keys: Vec<Kbd>, label: SharedString| {
+            div().flex().flex_none().items_center().gap(px(6.0)).children(keys).child(label)
+        };
+
+        div()
+            .id("search-popup")
+            .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(Self::select_next))
+            .on_action(cx.listener(Self::select_previous))
+            .on_action(cx.listener(Self::enqueue))
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .rounded(px(radius::BAR))
+            .bg(surface)
+            .border_1()
+            .border_color(palette.white(0.14))
+            .overflow_hidden()
+            .font_family(frame.font.clone())
+            .text_color(palette.text)
+            .text_size(px(text::BODY.size))
+            .line_height(px(text::BODY.line))
+            .children(glow)
+            .child(
+                div()
+                    .h(px(FIELD))
+                    .flex_none()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.0))
+                    .px(px(22.0))
+                    .border_b_1()
+                    .border_color(palette.white(0.09))
+                    .child(icon(Icon::Search, 20.0, palette.text_3))
+                    .child(div().flex_1().min_w_0().text_size(px(23.0)).line_height(px(30.0)).child(self.input.clone()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(text::SMALL.size))
+                            .font_features(tabular())
+                            .text_color(palette.text_3)
+                            .child(self.summary.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .id("search-results")
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .overflow_hidden()
+                    .on_scroll(cx.listener(Self::on_scroll))
+                    .child(sized(move |bounds, window, cx| {
+                        entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
+                    })),
+            )
+            .child(
+                div()
+                    .h(px(FOOTER))
+                    .flex_none()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap(px(18.0))
+                    .px(px(18.0))
+                    .border_t_1()
+                    .border_color(palette.white(0.09))
+                    .bg(palette.black(0.18))
+                    .text_size(px(text::SMALL.size))
+                    .text_color(palette.text_3)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap(px(7.0))
+                            .child(icon(Icon::Playing, 12.0, palette.accent))
+                            .child("honeyamp"),
+                    )
+                    .child(hint(vec![Kbd::icon(Icon::Enter)], action))
+                    .child(hint(vec![Kbd::icon(Icon::Shift), Kbd::icon(Icon::Enter)], "Add to queue".into()))
+                    .child(hint(vec![Kbd::icon(Icon::ArrowUp), Kbd::icon(Icon::ArrowDown)], "Select".into()))
+                    .child(hint(vec![Kbd::new("esc")], "Close".into())),
+            )
+            .shadow(theme::drop_shadow(30.0, 80.0, -20.0, 0.6))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Three plain rows, an empty section, and two stacked rows.
+    fn layout() -> ListLayout {
+        ListLayout::new(&[vec![false, false, false], Vec::new(), vec![true, true]])
+    }
+
+    #[test]
+    fn rows_are_counted_across_sections() {
+        let layout = layout();
+        assert_eq!(layout.rows, 5);
+        // Two headings: the empty section has none.
+        let headings = layout.entries.iter().filter(|(entry, ..)| matches!(entry, Entry::Heading { .. })).count();
+        assert_eq!(headings, 2);
+        assert_eq!(layout.row_span(0), Some((LIST_PAD_TOP + HEADING, LIST_PAD_TOP + HEADING + ROW)));
+        let (top, bottom) = layout.row_span(3).expect("row 3 exists");
+        assert_eq!(bottom - top, ROW_STACKED);
+        assert_eq!(top, LIST_PAD_TOP + 2.0 * HEADING + 3.0 * (ROW + ROW_GAP));
+        assert_eq!(layout.row_span(5), None);
+        assert_eq!(layout.height, layout.row_span(4).expect("last row").1 + ROW_GAP + LIST_PAD_BOTTOM);
+        assert_eq!(ListLayout::new(&[]).rows, 0);
+    }
+
+    #[test]
+    fn selection_is_kept_in_view() {
+        let layout = layout();
+        let viewport = 150.0;
+        assert_eq!(layout.scroll_to_reveal(1, 0.0, viewport), 0.0, "already in view");
+        let down = layout.scroll_to_reveal(4, 0.0, viewport);
+        let (top, bottom) = layout.row_span(4).expect("last row");
+        assert!(top >= down && bottom <= down + viewport);
+        assert_eq!(down, layout.height - viewport, "the last row scrolls to the end");
+        assert_eq!(layout.scroll_to_reveal(0, down, viewport), 0.0, "the first row shows its heading");
+        let up = layout.scroll_to_reveal(1, down, viewport);
+        assert!(up <= layout.row_span(1).expect("row 1").0);
+        // Everything fits: never scroll.
+        assert_eq!(layout.scroll_to_reveal(4, 0.0, 1000.0), 0.0);
+        assert_eq!(layout.scroll_to_reveal(99, 12.0, viewport), 12.0);
+    }
+}

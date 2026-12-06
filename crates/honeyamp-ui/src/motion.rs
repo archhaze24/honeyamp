@@ -1,0 +1,432 @@
+//! One clock for everything that moves.
+//!
+//! GPUI's `with_animation` hands its value to a single element, so anything that moves
+//! its neighbours (a panel growing under a grid row, a list scrolling to its current
+//! line) is interpolated by the views themselves. They all read the same [`Clock`]:
+//! a virtual time that can run slower than real time for reviewing animations, and
+//! that knows whether motion should be reduced.
+//!
+//! A view samples the clock once per frame, evaluates its [`Tween`]s and [`Spring`]s at
+//! that moment, and asks for another frame only while one of them is still running.
+//! Nothing here owns a timer: an idle window draws nothing.
+
+use std::time::Instant;
+
+use gpui::{App, Global};
+
+/// A moment on the animation clock, in seconds since the clock was created.
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub struct Time(pub f64);
+
+impl Time {
+    /// Seconds from `earlier` to this moment; zero if `earlier` is in the future.
+    pub fn since(self, earlier: Time) -> f32 {
+        (self.0 - earlier.0).max(0.0) as f32
+    }
+
+    /// The moment `seconds` after this one.
+    pub fn after(self, seconds: f32) -> Time {
+        Time(self.0 + f64::from(seconds))
+    }
+}
+
+/// The shape of a transition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Easing {
+    /// Constant speed.
+    Linear,
+    /// Fast start, gentle stop.
+    OutCubic,
+    /// Very fast start and a long, soft landing: the default for things that open.
+    OutQuint,
+    /// Gentle start and stop, for cross-fades.
+    InOutCubic,
+    /// Overshoots its target a little before settling, for small things that pop in.
+    OutBack,
+}
+
+impl Easing {
+    /// Maps linear progress in `0..=1` to eased progress.
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            Easing::Linear => t,
+            Easing::OutCubic => 1.0 - (1.0 - t).powi(3),
+            Easing::OutQuint => 1.0 - (1.0 - t).powi(5),
+            Easing::InOutCubic => {
+                if t < 0.5 {
+                    4.0 * t * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
+            Easing::OutBack => {
+                const OVERSHOOT: f32 = 1.4;
+                let u = t - 1.0;
+                1.0 + (OVERSHOOT + 1.0) * u * u * u + OVERSHOOT * u * u
+            }
+        }
+    }
+}
+
+/// How long a transition takes and how it is shaped.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// Duration in seconds at normal speed.
+    pub seconds: f32,
+    /// The curve.
+    pub easing: Easing,
+    /// Whether the transition moves or resizes things. Such transitions become
+    /// instant when motion is reduced; plain fades stay.
+    pub moves: bool,
+}
+
+impl Motion {
+    /// The inline album panel opening or closing.
+    pub const PANEL: Motion = Motion { seconds: 0.36, easing: Easing::OutQuint, moves: true };
+    /// A side panel sliding in or out.
+    pub const SIDEBAR: Motion = Motion { seconds: 0.32, easing: Easing::OutQuint, moves: true };
+    /// A short fade of content.
+    pub const FADE: Motion = Motion { seconds: 0.18, easing: Easing::OutCubic, moves: false };
+    /// A cover appearing over its placeholder.
+    pub const COVER: Motion = Motion { seconds: 0.24, easing: Easing::OutCubic, moves: false };
+    /// The window colours following a new cover.
+    pub const TINT: Motion = Motion { seconds: 0.8, easing: Easing::InOutCubic, moves: false };
+    /// A lyric line taking or losing the emphasis, and the list following it.
+    pub const LYRIC: Motion = Motion { seconds: 0.5, easing: Easing::OutCubic, moves: true };
+    /// A small floating piece (the command line) popping in.
+    pub const POP: Motion = Motion { seconds: 0.26, easing: Easing::OutBack, moves: true };
+}
+
+/// The animation clock, stored as a GPUI global by [`crate::init`].
+pub struct Clock {
+    anchor: Instant,
+    anchor_time: f64,
+    time_scale: f32,
+    reduce_motion: bool,
+}
+
+impl Global for Clock {}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clock {
+    /// A clock at normal speed starting now.
+    pub fn new() -> Self {
+        Self { anchor: Instant::now(), anchor_time: 0.0, time_scale: 1.0, reduce_motion: false }
+    }
+
+    /// The clock installed by [`crate::init`].
+    pub fn global(cx: &App) -> &Clock {
+        cx.global::<Clock>()
+    }
+
+    /// The current moment.
+    pub fn now(&self) -> Time {
+        self.time_at(Instant::now())
+    }
+
+    fn time_at(&self, instant: Instant) -> Time {
+        let real = instant.saturating_duration_since(self.anchor).as_secs_f64();
+        Time(self.anchor_time + real / f64::from(self.time_scale))
+    }
+
+    /// How many times slower than real time the clock runs.
+    pub fn time_scale(&self) -> f32 {
+        self.time_scale
+    }
+
+    /// Slows every animation down by `scale` (1 is normal speed, 10 is slow motion).
+    /// Running animations continue from where they are.
+    pub fn set_time_scale(&mut self, scale: f32) {
+        let now = Instant::now();
+        self.anchor_time = self.time_at(now).0;
+        self.anchor = now;
+        self.time_scale = if scale.is_finite() { scale.clamp(0.05, 200.0) } else { 1.0 };
+    }
+
+    /// Whether transitions that move things are skipped.
+    pub fn reduce_motion(&self) -> bool {
+        self.reduce_motion
+    }
+
+    /// Makes transitions that move things instant. Fades are kept.
+    pub fn set_reduce_motion(&mut self, reduce: bool) {
+        self.reduce_motion = reduce;
+    }
+
+    /// Starts a transition from `from` to `to` now.
+    pub fn tween(&self, from: f32, to: f32, motion: Motion) -> Tween {
+        self.tween_at(self.now(), from, to, motion)
+    }
+
+    /// Starts a transition at a given moment, which may lie in the future (a delay).
+    pub fn tween_at(&self, start: Time, from: f32, to: f32, motion: Motion) -> Tween {
+        let seconds = if self.reduce_motion && motion.moves { 0.0 } else { motion.seconds };
+        Tween { from, to, start, seconds, easing: motion.easing }
+    }
+
+    /// Sends a spring to a new target, keeping its current speed. With reduced motion
+    /// the spring jumps there.
+    pub fn spring_to(&self, spring: &mut Spring, target: f32, stiffness: f32) {
+        if self.reduce_motion {
+            spring.snap(target);
+        } else {
+            spring.retarget(self.now(), target, stiffness);
+        }
+    }
+}
+
+/// The current moment of the global clock.
+pub fn now(cx: &App) -> Time {
+    Clock::global(cx).now()
+}
+
+/// A value moving from one number to another over a fixed time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tween {
+    from: f32,
+    to: f32,
+    start: Time,
+    seconds: f32,
+    easing: Easing,
+}
+
+impl Tween {
+    /// A tween that rests at `value`.
+    pub fn fixed(value: f32) -> Self {
+        Self { from: value, to: value, start: Time(0.0), seconds: 0.0, easing: Easing::Linear }
+    }
+
+    /// Linear progress in `0..=1`.
+    pub fn progress(&self, now: Time) -> f32 {
+        if self.seconds <= 0.0 {
+            return if now >= self.start { 1.0 } else { 0.0 };
+        }
+        (now.since(self.start) / self.seconds).clamp(0.0, 1.0)
+    }
+
+    /// The value at `now`.
+    pub fn value(&self, now: Time) -> f32 {
+        let progress = self.progress(now);
+        if progress >= 1.0 {
+            return self.to;
+        }
+        self.from + (self.to - self.from) * self.easing.apply(progress)
+    }
+
+    /// Whether the tween has arrived.
+    pub fn done(&self, now: Time) -> bool {
+        self.progress(now) >= 1.0
+    }
+
+    /// Where the tween ends.
+    pub fn target(&self) -> f32 {
+        self.to
+    }
+}
+
+/// A critically damped spring: it approaches its target without overshooting, and can
+/// be given a new target at any moment without a jump in speed. Used for scrolling
+/// and for things that follow the keyboard, where targets change mid-flight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spring {
+    target: f32,
+    /// Offset from the target at `start`.
+    offset: f32,
+    /// Combined speed term at `start`.
+    slope: f32,
+    stiffness: f32,
+    start: Time,
+}
+
+impl Spring {
+    /// Stiffness for scrolling a list or a grid to a new place (settles in about 0.3 s).
+    pub const SCROLL: f32 = 20.0;
+    /// Stiffness for the selection ring (settles in about 0.2 s).
+    pub const RING: f32 = 30.0;
+
+    /// A spring at rest at `value`.
+    pub fn rest(value: f32) -> Self {
+        Self { target: value, offset: 0.0, slope: 0.0, stiffness: Self::SCROLL, start: Time(0.0) }
+    }
+
+    /// The position at `now`.
+    pub fn value(&self, now: Time) -> f32 {
+        let t = now.since(self.start);
+        self.target + (self.offset + self.slope * t) * (-self.stiffness * t).exp()
+    }
+
+    /// The speed at `now`, in units per second.
+    pub fn velocity(&self, now: Time) -> f32 {
+        let t = now.since(self.start);
+        (self.slope - self.stiffness * (self.offset + self.slope * t)) * (-self.stiffness * t).exp()
+    }
+
+    /// Where the spring is heading.
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    /// Whether the spring has come to rest (within a third of a unit).
+    pub fn settled(&self, now: Time) -> bool {
+        (self.value(now) - self.target).abs() < 0.3 && self.velocity(now).abs() < 8.0
+    }
+
+    /// Moves the spring to `value` at once.
+    pub fn snap(&mut self, value: f32) {
+        *self = Self { stiffness: self.stiffness, ..Self::rest(value) };
+    }
+
+    /// Shifts position and target together, as when content is inserted above.
+    pub fn shift(&mut self, delta: f32) {
+        self.target += delta;
+    }
+
+    /// Heads for a new target from the current position and speed.
+    pub fn retarget(&mut self, now: Time, target: f32, stiffness: f32) {
+        let position = self.value(now);
+        let velocity = self.velocity(now);
+        let offset = position - target;
+        *self = Self { target, offset, slope: velocity + stiffness * offset, stiffness, start: now };
+    }
+
+    /// Moves the current position by `delta` without touching the target or the
+    /// speed: the spring then travels the extra distance. This is how something that
+    /// follows a selection is sent after it: displaced back to where it was, it
+    /// springs to the new place.
+    pub fn displace(&mut self, now: Time, delta: f32, stiffness: f32) {
+        let offset = self.value(now) - self.target + delta;
+        let velocity = self.velocity(now);
+        *self = Self { target: self.target, offset, slope: velocity + stiffness * offset, stiffness, start: now };
+    }
+}
+
+/// Linear interpolation.
+pub fn lerp(from: f32, to: f32, t: f32) -> f32 {
+    from + (to - from) * t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MOTION: Motion = Motion { seconds: 0.2, easing: Easing::OutCubic, moves: true };
+
+    #[test]
+    fn easings_start_at_zero_and_end_at_one() {
+        for easing in [Easing::Linear, Easing::OutCubic, Easing::OutQuint, Easing::InOutCubic, Easing::OutBack] {
+            assert!(easing.apply(0.0).abs() < 1e-5, "{easing:?} at 0");
+            assert!((easing.apply(1.0) - 1.0).abs() < 1e-5, "{easing:?} at 1");
+            assert_eq!(easing.apply(-3.0), easing.apply(0.0));
+            assert_eq!(easing.apply(7.0), easing.apply(1.0));
+        }
+        assert!(Easing::OutCubic.apply(0.5) > 0.5, "ease-out is past the midpoint halfway");
+        assert!((Easing::InOutCubic.apply(0.5) - 0.5).abs() < 1e-5);
+        assert!(Easing::OutBack.apply(0.7) > 1.0, "ease-out-back overshoots");
+    }
+
+    #[test]
+    fn tween_runs_from_start_to_end() {
+        let clock = Clock::new();
+        let start = Time(10.0);
+        let tween = clock.tween_at(start, 10.0, 20.0, MOTION);
+        assert_eq!(tween.value(start), 10.0);
+        assert_eq!(tween.value(Time(5.0)), 10.0, "a tween that has not started holds its first value");
+        let middle = tween.value(start.after(0.1));
+        assert!(middle > 15.0 && middle < 20.0, "{middle}");
+        assert_eq!(tween.value(start.after(0.2)), 20.0);
+        assert!(!tween.done(start.after(0.19)));
+        assert!(tween.done(start.after(1.0)));
+        assert_eq!(tween.target(), 20.0);
+    }
+
+    #[test]
+    fn fixed_tween_is_done() {
+        let tween = Tween::fixed(3.0);
+        assert!(tween.done(Time(0.0)));
+        assert_eq!(tween.value(Time(100.0)), 3.0);
+    }
+
+    #[test]
+    fn reduced_motion_skips_moves_but_keeps_fades() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        let start = Time(1.0);
+        let moving = clock.tween_at(start, 0.0, 100.0, MOTION);
+        assert_eq!(moving.value(start), 100.0);
+        assert!(moving.done(start));
+        let fade = clock.tween_at(start, 0.0, 1.0, Motion::FADE);
+        assert!(!fade.done(start.after(0.01)));
+
+        let mut spring = Spring::rest(0.0);
+        clock.spring_to(&mut spring, 50.0, Spring::SCROLL);
+        assert_eq!(spring.value(Time(0.0)), 50.0);
+    }
+
+    #[test]
+    fn time_scale_slows_the_clock_without_a_jump() {
+        let mut clock = Clock::new();
+        let real = clock.anchor + std::time::Duration::from_secs(2);
+        assert!((clock.time_at(real).0 - 2.0).abs() < 1e-9);
+        clock.set_time_scale(10.0);
+        let before = clock.now().0;
+        let later = clock.anchor + std::time::Duration::from_secs(10);
+        let advanced = clock.time_at(later).0 - before;
+        assert!((advanced - 1.0).abs() < 0.01, "ten real seconds are one clock second: {advanced}");
+        clock.set_time_scale(f32::NAN);
+        assert_eq!(clock.time_scale(), 1.0);
+    }
+
+    #[test]
+    fn spring_reaches_its_target_without_overshoot() {
+        let mut spring = Spring::rest(0.0);
+        let start = Time(1.0);
+        spring.retarget(start, 100.0, Spring::SCROLL);
+        assert!((spring.value(start)).abs() < 1e-4);
+        let mut previous = 0.0;
+        for step in 1..=100 {
+            let value = spring.value(start.after(step as f32 * 0.01));
+            assert!(value >= previous - 1e-3 && value <= 100.0 + 1e-3, "monotonic, no overshoot: {value}");
+            previous = value;
+        }
+        assert!(!spring.settled(start.after(0.05)));
+        assert!(spring.settled(start.after(1.0)));
+        assert_eq!(spring.target(), 100.0);
+    }
+
+    #[test]
+    fn spring_keeps_its_speed_when_retargeted() {
+        let mut spring = Spring::rest(0.0);
+        spring.retarget(Time(0.0), 100.0, Spring::SCROLL);
+        let now = Time(0.05);
+        let (position, velocity) = (spring.value(now), spring.velocity(now));
+        assert!(velocity > 0.0);
+        spring.retarget(now, 300.0, Spring::SCROLL);
+        assert!((spring.value(now) - position).abs() < 1e-3);
+        assert!((spring.velocity(now) - velocity).abs() < 1e-2);
+    }
+
+    #[test]
+    fn displaced_spring_returns_to_its_target() {
+        let mut spring = Spring::rest(0.0);
+        let now = Time(2.0);
+        spring.displace(now, -80.0, Spring::RING);
+        assert!((spring.value(now) + 80.0).abs() < 1e-3);
+        assert_eq!(spring.target(), 0.0);
+        assert!(spring.value(now.after(0.05)) > -80.0);
+        assert!(spring.settled(now.after(1.0)));
+    }
+
+    #[test]
+    fn spring_shift_moves_position_and_target() {
+        let mut spring = Spring::rest(10.0);
+        spring.shift(5.0);
+        assert_eq!(spring.value(Time(3.0)), 15.0);
+        assert_eq!(spring.target(), 15.0);
+    }
+}
