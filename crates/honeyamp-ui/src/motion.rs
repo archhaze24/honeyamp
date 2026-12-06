@@ -110,6 +110,12 @@ impl Motion {
     pub const NOTE: Motion = Motion { seconds: 0.45, easing: Easing::InOutCubic, moves: false };
     /// A small floating piece (the command line) popping in.
     pub const POP: Motion = Motion { seconds: 0.26, easing: Easing::OutBack, moves: true };
+    /// The search popup appearing over other applications: quick, with a soft landing,
+    /// as it comes at a key and the next key is already being typed.
+    pub const POPUP_SHOW: Motion = Motion { seconds: 0.16, easing: Easing::OutCubic, moves: false };
+    /// The search popup going away: quicker still, as what was chosen is already
+    /// happening behind it.
+    pub const POPUP_HIDE: Motion = Motion { seconds: 0.11, easing: Easing::InOutCubic, moves: false };
 }
 
 /// Seconds colours that follow a selection ([`Motion::PANEL_TINT`]) wait after it

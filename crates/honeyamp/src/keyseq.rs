@@ -12,15 +12,18 @@
 //!   next key does not continue a binding, or when [`SEQUENCE_TIMEOUT`] runs out
 //!   ([`KeySequencer::timeout`]).
 //! - Escape cancels a pending sequence or count.
-//! - On a keyboard layout without Latin letters, a key that means nothing as typed is
-//!   tried as the Latin letter on the same key, so that `j` works under a Cyrillic
-//!   layout too.
+//! - Outside text input, a key is read as the US key at its place ([`read`]): on a
+//!   Russian layout the `j` key types `о`, the `[` key `х` and the `/` key a full stop,
+//!   and they still do what `j`, `[` and `/` do. What a key types is tried after that.
+//!   Text fields always get what was typed.
+//! - On another keyboard layout without Latin letters, a key that means nothing as
+//!   typed is tried as the Latin letter on the same key.
 //! - Away from macOS, a key with Control that means nothing is tried with Command
 //!   instead: the keymap's Command shortcuts (`<D-q>`) are Control shortcuts there.
 
 use honeyamp_core::command::Command;
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
-use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
+use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
 
 /// How long a sequence that is both bound and the start of a longer one waits for
 /// its next key, as vim's `timeoutlen`.
@@ -264,6 +267,73 @@ pub fn alternate_stroke(keystroke: &gpui::Keystroke) -> Option<KeyStroke> {
             let shift = Modifiers { shift: held.shift, ..Modifiers::NONE };
             Some(KeyStroke::new(shift, Key::Char(letter.to_ascii_lowercase())))
         }
+        _ => None,
+    }
+}
+
+/// The keyboard layout in use, as the platform names it.
+pub fn layout(cx: &gpui::App) -> KeyboardLayout {
+    let layout = cx.keyboard_layout();
+    KeyboardLayout::identify(layout.id(), layout.name())
+}
+
+/// How the keymap reads a keystroke typed with `layout`: the stroke to look up, and
+/// another to try when that one means nothing. `None` for a modifier key alone.
+///
+/// Outside text input (`text_input` false) the key counts by its place: the US key
+/// there comes first ([`positional_stroke`]) and what it typed second. In text input
+/// a character is text and is read as typed; only a shortcut with Control, Alt or
+/// Command, which types nothing, is still read by its place.
+pub fn read(
+    keystroke: &gpui::Keystroke,
+    layout: KeyboardLayout,
+    text_input: bool,
+) -> Option<(KeyStroke, Option<KeyStroke>)> {
+    let typed = key_stroke(keystroke)?;
+    match positional_stroke(keystroke, layout, text_input) {
+        Some(positional) if positional != typed => Some((positional, Some(typed))),
+        _ => Some((typed, alternate_stroke(keystroke))),
+    }
+}
+
+/// The keystroke read as the US key at the place of the key pressed, when that is
+/// another key than the one typed: `[` for the key that types `х`, `{` for `Х`, `/`
+/// for the full stop of the Russian PC layout.
+///
+/// A character the layout table knows comes first (it is right on every platform);
+/// then the key GPUI reports, which on macOS under a layout without Latin letters is
+/// already the US key at that place, and on Linux is for keys that type no ASCII.
+fn positional_stroke(keystroke: &gpui::Keystroke, layout: KeyboardLayout, text_input: bool) -> Option<KeyStroke> {
+    let held = &keystroke.modifiers;
+    if held.control || held.alt || held.platform {
+        // With these the key is read by its name. Only a name no US key has is moved:
+        // an ASCII one may already be the US key (macOS reports Command shortcuts that
+        // way), and moving it again would be wrong.
+        let name = single_char(&keystroke.key)?;
+        let us = if name.is_ascii() { None } else { layout.us_key(name) }?;
+        let modifiers = Modifiers { ctrl: held.control, alt: held.alt, shift: held.shift, cmd: held.platform };
+        return Some(KeyStroke::new(modifiers, Key::Char(us)));
+    }
+    if text_input {
+        return None;
+    }
+    let typed = typed_char(keystroke)?;
+    let us = layout.us_key(typed).or_else(|| {
+        let reported = single_char(&keystroke.key).filter(char::is_ascii_graphic)?;
+        if reported.eq_ignore_ascii_case(&typed) {
+            return None;
+        }
+        // GPUI keeps Shift apart for letters only.
+        Some(if held.shift { reported.to_ascii_uppercase() } else { reported })
+    })?;
+    Some(KeyStroke::new(Modifiers::NONE, Key::Char(us)))
+}
+
+/// The one character of `text`, if it has exactly one.
+fn single_char(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => Some(c),
         _ => None,
     }
 }
@@ -513,5 +583,100 @@ mod tests {
         assert_eq!(alternate_stroke(&gpui_keystroke("g", Some("П"), shift)), Some(stroke("G")));
         assert_eq!(alternate_stroke(&gpui_keystroke("j", Some("j"), none)), None);
         assert_eq!(alternate_stroke(&gpui_keystroke(";", Some("ж"), none)), None);
+    }
+
+    /// What a key typed on the Russian PC layout runs in the grid, from the keystroke
+    /// GPUI reports for it.
+    fn russian(key: &str, typed: &str, shift: bool) -> Option<Command> {
+        let modifiers = gpui::Modifiers { shift, ..gpui::Modifiers::default() };
+        let (stroke, alternate) =
+            read(&gpui_keystroke(key, Some(typed), modifiers), KeyboardLayout::RussianPc, false).expect("a key");
+        match KeySequencer::new().feed(&Keymap::default(), Context::Grid, stroke, alternate) {
+            Step::Run(mut run) => Some(run.remove(0).command),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn russian_punctuation_keys_do_what_their_us_keys_do() {
+        use honeyamp_core::command::Change;
+        // The key GPUI reports differs by platform: the character itself, or the US key
+        // at its place. Both are read the same.
+        for key in ["х", "["] {
+            assert_eq!(russian(key, "х", false), Some(Command::Previous), "{key}");
+        }
+        assert_eq!(russian("ъ", "ъ", false), Some(Command::Next));
+        for key in ["Х", "{"] {
+            assert_eq!(russian(key, "Х", false), Some(Command::PreviousAlbum), "{key}");
+        }
+        assert_eq!(russian("Ъ", "Ъ", false), Some(Command::NextAlbum));
+        assert_eq!(russian("Ж", "Ж", false), Some(Command::CommandLine));
+        // The full stop of the Russian layout is on the US slash key, the comma on `?`.
+        for key in [".", "/"] {
+            assert_eq!(russian(key, ".", false), Some(Command::Filter(None)), "{key}");
+        }
+        for key in [",", "?"] {
+            assert_eq!(russian(key, ",", false), Some(Command::Help(None)), "{key}");
+        }
+        // Letters stay what they were; `!` and `+` are where they are on a US keyboard.
+        assert_eq!(russian("j", "о", false), Some(Command::Move(Direction::Down)));
+        assert_eq!(russian("g", "П", true), Some(Command::Bottom));
+        assert_eq!(russian("+", "+", false), Some(Command::Volume(Change::By(5))));
+        assert_eq!(russian("!", "!", false), Some(Command::TagNotes));
+    }
+
+    #[test]
+    fn russian_keys_continue_sequences_and_the_leader() {
+        let keymap = Keymap::default();
+        let none = gpui::Modifiers::default();
+        let mut keys = KeySequencer::new();
+        // `б` is the comma key: the leader, then `x` (`ч`) stops.
+        for (key, typed) in [("б", "б"), ("x", "ч")] {
+            let (read_as, alternate) =
+                read(&gpui_keystroke(key, Some(typed), none), KeyboardLayout::RussianPc, false).expect("a key");
+            let step = keys.feed(&keymap, Context::Grid, read_as, alternate);
+            if typed == "б" {
+                assert_eq!(step, Step::Pending);
+                // The which-key panel lists what follows the leader, not `б`.
+                assert_eq!(keys.pending().map(|(_, typed)| typed.to_vec()), Some(vec![stroke(",")]));
+            } else {
+                assert_eq!(step, Step::Run(vec![once(Command::Stop)]));
+            }
+        }
+        // `ю` is the full stop key.
+        let (read_as, _) = read(&gpui_keystroke("ю", Some("ю"), none), KeyboardLayout::RussianPc, false).unwrap();
+        assert_eq!(read_as, stroke("."));
+    }
+
+    #[test]
+    fn text_input_gets_what_was_typed() {
+        let none = gpui::Modifiers::default();
+        for (key, typed) in [("х", "х"), ("[", "х"), (".", "."), ("j", "о"), (",", ",")] {
+            let (read_as, _) =
+                read(&gpui_keystroke(key, Some(typed), none), KeyboardLayout::RussianPc, true).expect("a key");
+            let typed = typed.chars().next().unwrap();
+            assert_eq!(read_as, KeyStroke::plain(Key::Char(typed)), "{key} {typed}");
+        }
+        // A shortcut types nothing: it is read by its place there too.
+        let command = gpui::Modifiers { platform: true, ..none };
+        let (read_as, _) = read(&gpui_keystroke("б", None, command), KeyboardLayout::RussianPc, true).unwrap();
+        assert_eq!(read_as, stroke("<D-,>"));
+    }
+
+    #[test]
+    fn other_layouts_keep_their_punctuation() {
+        let none = gpui::Modifiers::default();
+        let read_us = |key: &str, typed: &str| {
+            read(&gpui_keystroke(key, Some(typed), none), KeyboardLayout::Other, false).expect("a key").0
+        };
+        assert_eq!(read_us(".", "."), stroke("."));
+        assert_eq!(read_us(":", ":"), stroke(":"));
+        assert_eq!(read_us("j", "j"), stroke("j"));
+        // A Cyrillic letter can only be a Russian key, whatever layout is reported.
+        assert_eq!(read_us("х", "х"), stroke("["));
+        // With Command, an ASCII name is left alone: macOS may have moved it already.
+        let command = gpui::Modifiers { platform: true, ..none };
+        let (read_as, _) = read(&gpui_keystroke(".", None, command), KeyboardLayout::RussianPc, false).unwrap();
+        assert_eq!(read_as, stroke("<D-.>"));
     }
 }

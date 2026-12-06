@@ -413,9 +413,116 @@ impl fmt::Display for KeySequence {
     }
 }
 
+/// The keyboard layout keys are typed with, as far as reading bindings goes.
+///
+/// Bindings name keys by what they type on a US keyboard, and vim habits are about
+/// where keys are, not what they type: on a Russian layout the `[` key types `х` and
+/// the `/` key a full stop, and both should still do what `[` and `/` do.
+/// [`KeyboardLayout::us_key`] reads a typed character back as the US key at the same
+/// place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyboardLayout {
+    /// The US layout, a layout with the same punctuation, or one not known here.
+    #[default]
+    Other,
+    /// Russian as on Windows and Linux, and "Russian – PC" on macOS.
+    RussianPc,
+    /// The macOS "Russian" layout.
+    RussianMac,
+}
+
+impl KeyboardLayout {
+    /// The layout a platform names: by its identifier (`com.apple.keylayout.RussianWin`
+    /// on macOS, `00000419` on Windows) or its name (`Russian` on Linux).
+    pub fn identify(id: &str, name: &str) -> KeyboardLayout {
+        match id {
+            "com.apple.keylayout.RussianWin" | "00000419" => KeyboardLayout::RussianPc,
+            "com.apple.keylayout.Russian" => KeyboardLayout::RussianMac,
+            // macOS names its layouts in the user's language: only the identifier counts.
+            _ if id.starts_with("com.apple.") => KeyboardLayout::Other,
+            // Linux gives the XKB name of the layout as both.
+            _ => match name {
+                "Russian" => KeyboardLayout::RussianPc,
+                "Russian (Macintosh)" => KeyboardLayout::RussianMac,
+                _ => KeyboardLayout::Other,
+            },
+        }
+    }
+
+    /// The US key at the place of the key that typed `c` on this layout, Shift included
+    /// (`{` for `Х`), when that is another character.
+    ///
+    /// A Cyrillic letter (or `ё`, `№`) can only come from a Russian layout, so it is read
+    /// back whatever layout is reported; a character the US layout types too (`.`, `"`,
+    /// `:`) is moved only on a layout known to put it elsewhere, since elsewhere it means
+    /// itself.
+    pub fn us_key(self, c: char) -> Option<char> {
+        let russian = match self {
+            KeyboardLayout::RussianPc => honeyamp_search::RussianLayout::Pc,
+            KeyboardLayout::RussianMac => honeyamp_search::RussianLayout::Mac,
+            KeyboardLayout::Other if !c.is_ascii() => honeyamp_search::RussianLayout::Pc,
+            KeyboardLayout::Other => return None,
+        };
+        honeyamp_search::us_key(c, russian).filter(|us| *us != c)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn russian_characters_read_as_the_us_keys_at_their_place() {
+        let pc = KeyboardLayout::RussianPc;
+        for (typed, us) in [
+            ('х', '['),
+            ('ъ', ']'),
+            ('Х', '{'),
+            ('Ъ', '}'),
+            ('Ж', ':'),
+            ('ж', ';'),
+            ('э', '\''),
+            ('Э', '"'),
+            ('б', ','),
+            ('ю', '.'),
+            ('Б', '<'),
+            ('Ю', '>'),
+            ('ё', '`'),
+            ('.', '/'),
+            (',', '?'),
+            ('"', '@'),
+            ('№', '#'),
+            (';', '$'),
+            (':', '^'),
+            ('?', '&'),
+            ('о', 'j'),
+            ('П', 'G'),
+        ] {
+            assert_eq!(pc.us_key(typed), Some(us), "{typed}");
+        }
+        // The same characters on both layouts.
+        for same in ['1', '!', '%', '*', '-', '=', '+', 'j'] {
+            assert_eq!(pc.us_key(same), None, "{same}");
+        }
+        // Without a known Russian layout, only what no US key types is moved.
+        assert_eq!(KeyboardLayout::Other.us_key('х'), Some('['));
+        assert_eq!(KeyboardLayout::Other.us_key('.'), None);
+        assert_eq!(KeyboardLayout::Other.us_key(':'), None);
+        assert_eq!(KeyboardLayout::RussianMac.us_key('ё'), Some('\\'));
+    }
+
+    #[test]
+    fn layouts_are_known_by_their_platform_names() {
+        assert_eq!(
+            KeyboardLayout::identify("com.apple.keylayout.RussianWin", "Russian – PC"),
+            KeyboardLayout::RussianPc
+        );
+        assert_eq!(KeyboardLayout::identify("com.apple.keylayout.Russian", "Russian"), KeyboardLayout::RussianMac);
+        assert_eq!(KeyboardLayout::identify("Russian", "Russian"), KeyboardLayout::RussianPc);
+        assert_eq!(KeyboardLayout::identify("00000419", "Русская"), KeyboardLayout::RussianPc);
+        assert_eq!(KeyboardLayout::identify("com.apple.keylayout.US", "U.S."), KeyboardLayout::Other);
+        assert_eq!(KeyboardLayout::identify("English (US)", "English (US)"), KeyboardLayout::Other);
+    }
 
     fn seq(text: &str) -> Vec<KeyToken> {
         text.parse::<KeyTokens>().unwrap_or_else(|e| panic!("{text:?}: {e}")).0

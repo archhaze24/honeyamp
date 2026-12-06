@@ -10,6 +10,7 @@
 //! It goes away on Escape, when it loses the keyboard, or with another click on the
 //! icon. What it shows comes from [`media`]; what it does goes to the dispatcher.
 
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use gpui::{
 use honeyamp_core::command::{Change, Command};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
+use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, link_row};
 use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
 use honeyamp_ui::tint::PanelColors;
@@ -264,48 +266,93 @@ impl Render for TrayPanel {
             Some(track) => (track.title.clone().into(), track.artist.clone().into(), track.album.clone().into()),
             None => ("Nothing is playing".into(), "Pick an album in honeyamp".into(), SharedString::default()),
         };
+        // The track's links, as in the window's player bar: the title and the cover
+        // lead to its album with the track under the cursor, each artist to the artist,
+        // the album to the album and the year to the year. A click closes the panel
+        // and shows the place in the main window.
+        let links = now.as_ref().filter(|_| track.is_some()).map(|now| now.links.clone()).unwrap_or_default();
+        let album_link = links.album_link();
+        let on_link: LinkHandler = Rc::new(|link: u64, window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            dispatch::post(Action::FollowLink(link), Origin::Tray, cx);
+            window.remove_window();
+        });
+        let hover = palette.white(0.12);
+        let title = div()
+            .id("panel-title")
+            .truncate()
+            .font_family(frame.display_font.clone())
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(text::TITLE.size))
+            .line_height(px(text::TITLE.line))
+            .child(title)
+            .when_some(album_link, |title, link| {
+                let on_link = on_link.clone();
+                // A pill on hover as the links beside it have, reaching past the text.
+                title
+                    .px(px(LINK_PAD))
+                    .mx(px(-LINK_PAD))
+                    .rounded(px(5.0))
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(hover))
+                    .on_click(move |_, window, cx| on_link(link, window, cx))
+            });
+        let artists = if links.artists.is_empty() {
+            div().truncate().child(subtitle)
+        } else {
+            link_row("panel-artist", &links.artists, 0, None, Some(on_link.clone()), &palette)
+        };
+        let has_album = !album.is_empty() || !links.album.is_empty();
+        let album = if links.album.is_empty() {
+            div().truncate().child(album)
+        } else {
+            link_row("panel-album", &links.album, 0, None, Some(on_link.clone()), &palette)
+        };
+        let cover = div()
+            .id("panel-cover")
+            .flex_none()
+            .shadow(theme::drop_shadow(6.0, 16.0, 0.0, 0.4))
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                match album_link {
+                    Some(link) => dispatch::post(Action::FollowLink(link), Origin::Tray, cx),
+                    None => post(Command::ShowWindow, cx),
+                }
+                window.remove_window();
+            })
+            .child(cover);
         let heading = div()
             .id("panel-track")
             .flex()
             .items_center()
             .gap(px(14.0))
             .cursor_pointer()
+            // Beside the links, the heading brings the window forward as it is.
             .on_click(|_, window, cx| {
                 post(Command::ShowWindow, cx);
                 window.remove_window();
             })
-            .child(div().flex_none().shadow(theme::drop_shadow(6.0, 16.0, 0.0, 0.4)).child(cover))
+            .child(cover)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
+                    .child(title)
                     .child(
-                        div()
-                            .truncate()
-                            .font_family(frame.display_font.clone())
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(text::TITLE.size))
-                            .line_height(px(text::TITLE.line))
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .truncate()
+                        artists
                             .text_size(px(text::SMALL.size))
                             .line_height(px(text::SMALL.line))
-                            .text_color(palette.text_2)
-                            .child(subtitle),
+                            .text_color(palette.text_2),
                     )
-                    .when(!album.is_empty(), |column| {
+                    .when(has_album, |column| {
                         column.child(
-                            div()
-                                .truncate()
+                            album
                                 .text_size(px(text::SMALL.size))
                                 .line_height(px(text::SMALL.line))
-                                .text_color(palette.text_3)
-                                .child(album),
+                                .text_color(palette.text_3),
                         )
                     }),
             );
@@ -579,6 +626,7 @@ mod tests {
             colors: None,
             peaks: None,
             waveform_shown: true,
+            links: media::TrackLinks::default(),
         };
         assert_eq!(played_share(&showing(30, Some(120))), 0.25);
         assert_eq!(played_share(&showing(500, Some(120))), 1.0, "past the end");

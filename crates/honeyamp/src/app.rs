@@ -437,8 +437,18 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
 
 /// Shows the search popup with `query` typed in it, or hides it if it is shown.
 pub(crate) fn toggle_popup(query: Option<String>, cx: &mut App) -> Outcome {
-    let open = cx.global_mut::<AppState>().popup.take();
-    if open.is_some_and(|popup| popup.update(cx, |_, window, _| window.remove_window()).is_ok()) {
+    // A popup that is fading out counts as hidden: the key brings it back.
+    let shown = state(cx).popup.and_then(|open| {
+        open.update(cx, |popup, window, cx| {
+            let shown = !popup.is_hiding();
+            if shown {
+                popup.hide(window, cx);
+            }
+            shown
+        })
+        .ok()
+    });
+    if shown == Some(true) {
         return Ok(Some("popup hidden".into()));
     }
     show_popup(query, cx)
@@ -448,6 +458,7 @@ pub(crate) fn toggle_popup(query: Option<String>, cx: &mut App) -> Outcome {
 pub(crate) fn show_popup(query: Option<String>, cx: &mut App) -> Outcome {
     if let Some(open) = state(cx).popup {
         let updated = open.update(cx, |popup, window, cx| {
+            popup.reappear(cx);
             if let Some(query) = &query {
                 popup.set_query(query, window, cx);
             }

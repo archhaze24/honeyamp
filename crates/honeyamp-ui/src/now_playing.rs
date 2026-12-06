@@ -42,7 +42,7 @@ const COLUMN_COVER: f32 = 360.0;
 const MARGIN: f32 = 28.0;
 
 /// How far the pill of a hovered or selected link reaches beyond its text.
-pub(crate) const LINK_PAD: f32 = 4.0;
+pub const LINK_PAD: f32 = 4.0;
 
 /// Called with the owner's id of a link ([`MetaPart::link`]) that was clicked.
 pub type LinkHandler = Rc<dyn Fn(u64, &mut Window, &mut App)>;
@@ -186,7 +186,7 @@ struct LayoutState {
 /// A row of text and links: the links hover like those of an open album, the one
 /// under the keyboard cursor is marked, and a click calls `on_link`. `first` is the
 /// count of links before this row, for the cursor.
-pub(crate) fn link_row(
+pub fn link_row(
     id: &'static str,
     parts: &[MetaPart],
     first: usize,

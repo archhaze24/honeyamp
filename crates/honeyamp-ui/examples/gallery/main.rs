@@ -79,7 +79,7 @@ g g / G jump to start / end, ctrl-d / ctrl-u half a page, Enter opens or closes
 the album or plays the track, Esc closes. / search, : command line, [ and ]
 toggle the panels, space play / pause, t play the selected album (the window
 takes its tint), f full-screen lyrics, p search popup, shift-i format info,
-m reduce motion, c tint on / off, ctrl-q or cmd-q quit.
+m reduce motion, c tint on / off, ! tag notes, ctrl-q or cmd-q quit.
 ";
 
 struct Options {
@@ -197,6 +197,7 @@ actions!(
         TogglePopup,
         ToggleReduceMotion,
         ToggleTint,
+        ToggleNotes,
         Back,
         Quit,
     ]
@@ -220,6 +221,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("p", TogglePopup, grid),
         KeyBinding::new("m", ToggleReduceMotion, grid),
         KeyBinding::new("c", ToggleTint, grid),
+        KeyBinding::new("!", ToggleNotes, grid),
         KeyBinding::new("escape", Back, lyrics),
         KeyBinding::new("f", ToggleLyricsScreen, lyrics),
         KeyBinding::new("space", PlayPause, lyrics),
@@ -298,6 +300,16 @@ fn key(index: usize) -> AlbumKey {
     AlbumKey(index as u64)
 }
 
+/// The tag notes of the album at `index`: the second album has some, to show the
+/// warning on its tile and in its panel.
+fn gallery_notes(index: usize) -> Vec<SharedString> {
+    if index == 1 {
+        vec!["No MusicBrainz release ID".into(), "2 of 9 tracks have no loudness tags".into()]
+    } else {
+        Vec::new()
+    }
+}
+
 /// The id of a queue entry: its place and its album. Replacing the queue gives the
 /// entries new ids, so a click on an entry that has moved since finds nothing.
 fn queue_id(place: usize, album: usize) -> u64 {
@@ -368,11 +380,7 @@ impl Gallery {
                     colors: album.colors,
                     collage: Vec::new(),
                     // One album with tag notes, for the warning in its corner.
-                    notes: if index == 1 {
-                        vec!["No MusicBrainz release ID".into(), "2 of 9 tracks have no loudness tags".into()]
-                    } else {
-                        Vec::new()
-                    },
+                    notes: gallery_notes(index),
                 })
                 .collect();
             AlbumGrid::new(grid_albums, cx)
@@ -724,6 +732,7 @@ impl Gallery {
                 .collect(),
             playing: (self.queued.first() == Some(&index)).then_some(self.playing_track),
             reasons: Vec::new(),
+            notes: gallery_notes(index),
         };
         self.grid.update(cx, |grid, cx| grid.open(key(index), details, cx));
         self.load_art(index, false, cx);
@@ -1218,6 +1227,8 @@ impl Gallery {
                 })
                 .detach();
                 popup.read(cx).focus_handle(cx).focus(window, cx);
+                // On macOS the window opens hidden and shows once activated.
+                window.activate_window();
                 cx.new(|_| PopupWindow { popup })
             });
             match opened.and_then(|window| window.read_with(cx, |root, _| root.popup.clone())) {
@@ -1272,6 +1283,9 @@ impl Render for Gallery {
                 cx.update_global::<Clock, _>(|clock, _| clock.set_reduce_motion(!clock.reduce_motion()));
             }))
             .on_action(cx.listener(|this, _: &ToggleTint, _, cx| this.set_tint(!this.tint, cx)))
+            .on_action(cx.listener(|this, _: &ToggleNotes, _, cx| {
+                this.grid.update(cx, |grid, cx| grid.toggle_notes(cx));
+            }))
             .on_action(|_: &Quit, _, cx| cx.quit())
             .child(self.shell.clone())
     }

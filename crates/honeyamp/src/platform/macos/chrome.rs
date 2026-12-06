@@ -7,7 +7,7 @@
 //! soft shadow of their own on a transparent ground, so both would show a rectangle
 //! around them. [`make_frameless`] takes the window's frame and its shadow away.
 
-use objc2_app_kit::{NSView, NSWindowStyleMask};
+use objc2_app_kit::{NSView, NSWindowAnimationBehavior, NSWindowStyleMask};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// Turns an open window into a frameless one: no title bar, no rim, no system shadow.
@@ -30,4 +30,15 @@ pub(crate) fn make_frameless(window: &impl HasWindowHandle) {
         window.makeFirstResponder(Some(view));
     }
     window.setHasShadow(false);
+}
+
+/// Turns off AppKit's own animation of a window ordered in or out (GPUI gives pop-up
+/// panels the utility window's), for a window that fades itself in and out.
+pub(crate) fn animate_itself(window: &impl HasWindowHandle) {
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: as in `make_frameless`.
+    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let Some(window) = view.window() else { return };
+    window.setAnimationBehavior(NSWindowAnimationBehavior::None);
 }

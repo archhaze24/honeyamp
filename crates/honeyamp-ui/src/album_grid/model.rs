@@ -22,7 +22,7 @@ use super::{
     panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
 use crate::{
-    motion::{Clock, Motion, Spring, Time, Tween, lerp},
+    motion::{Clock, Easing, Motion, Spring, Time, Tween, lerp},
     tint::{CoverColors, CoverGlide},
 };
 
@@ -91,6 +91,9 @@ pub(super) struct AlbumBody {
     pub folded: Cell<usize>,
     /// When the content was put in: its lines appear one after the other.
     pub shown_at: Time,
+    /// How far the album's tag notes are open, from 0 to 1: they fade in under the
+    /// warning at the end of the line under the title, and out again.
+    pub notes_shown: Tween,
 }
 
 impl AlbumBody {
@@ -98,7 +101,22 @@ impl AlbumBody {
         let lines = panel::lines(&details.tracks);
         // The cursor starts on the playing track, or else on the first.
         let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
-        Self { key, details, lines, cursor, link: 0, meta_open: false, folded: Cell::new(0), shown_at: now }
+        Self {
+            key,
+            details,
+            lines,
+            cursor,
+            link: 0,
+            meta_open: false,
+            folded: Cell::new(0),
+            shown_at: now,
+            notes_shown: Tween::fixed(0.0),
+        }
+    }
+
+    /// Whether the album's tag notes are open (or opening).
+    pub fn notes_open(&self) -> bool {
+        self.notes_shown.target() > 0.5 && !self.details.notes.is_empty()
     }
 
     /// Takes new details of the same album: the lines stay on screen, the cursor in
@@ -281,6 +299,18 @@ impl Place {
 }
 
 /// What a frame needs from the model once it has been brought up to date.
+/// The pulse of the ring after a jump: waiting for the view to come to rest, then
+/// running from a moment on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pulse {
+    None,
+    AfterScroll,
+    Since(Time),
+}
+
+/// How long the ring's pulse after a jump takes, in seconds.
+const PULSE: f32 = 0.5;
+
 pub(super) struct Prepared {
     pub layout: GridLayout,
     pub scroll: f32,
@@ -333,6 +363,11 @@ pub(super) struct Model {
     reveal_pending: bool,
     /// Whether the selected row was on screen in the last frame.
     selection_on_screen: bool,
+    /// Whether the cursor landed after a jump before the grid was laid out: the view
+    /// is placed for it at the first layout ([`Model::land`]).
+    land_pending: bool,
+    /// The soft pulse of the ring that shows where the cursor landed after a jump.
+    pulse: Pulse,
     /// A scroll offset to show at the first layout instead of bringing the selection
     /// into view: a place the grid comes back to.
     pending_scroll: Option<f32>,
@@ -388,6 +423,8 @@ impl Model {
             cols: 0,
             reveal_pending: true,
             selection_on_screen: false,
+            land_pending: false,
+            pulse: Pulse::None,
             pending_scroll: None,
             focus: GridFocus::Tiles,
             ranges: None,
@@ -422,6 +459,39 @@ impl Model {
     pub fn notes_open(&self) -> Option<usize> {
         let key = self.notes_open?;
         (self.selected_key() == Some(key) && self.focus == GridFocus::Tiles).then_some(self.selected)
+    }
+
+    /// Whether the tag notes to open are those of the album open in the panel rather
+    /// than of the selected tile: the cursor is inside the panel, or the panel is the
+    /// selected tile's own album (its tile's notes would lie over it).
+    pub fn notes_in_panel(&self) -> bool {
+        let Some(panel) = self.open_panel() else { return false };
+        if panel.album_body().is_none() {
+            return false;
+        }
+        matches!(self.focus(), GridFocus::Meta | GridFocus::Tracks)
+            || matches!(panel.content, Content::Album(_)) && self.selected_key() == Some(panel.key)
+    }
+
+    /// Opens the tag notes of the album open in the panel (an album's own panel, or the
+    /// album opened in a group), or closes them. Returns whether anything changed: an
+    /// album without notes has nothing to open.
+    pub fn toggle_panel_notes(&mut self, clock: &Clock, now: Time) -> bool {
+        let Some(body) = self.open_panel_mut().and_then(Panel::album_body_mut) else { return false };
+        let open = !body.notes_open();
+        if open && body.details.notes.is_empty() {
+            return false;
+        }
+        let target = if open { 1.0 } else { 0.0 };
+        body.notes_shown = clock.tween_at(now, body.notes_shown.value(now), target, Motion::FADE);
+        true
+    }
+
+    /// Closes the tag notes of the album open in the panel. Returns whether they were
+    /// open.
+    pub fn close_panel_notes(&mut self, clock: &Clock, now: Time) -> bool {
+        let open = self.open_panel().and_then(Panel::album_body).is_some_and(AlbumBody::notes_open);
+        open && self.toggle_panel_notes(clock, now)
     }
 
     /// Lets go of tag notes whose tile is no longer the selected one under the cursor,
@@ -666,6 +736,8 @@ impl Model {
         if album == self.selected {
             return false;
         }
+        // A step of the cursor is no landing: a pulse still to come is dropped.
+        self.pulse = Pulse::None;
         if let Some(layout) = self.layout(now) {
             // Send the ring after the selection: put it back where it was and let it
             // travel. A jump across more than a screen is not worth watching.
@@ -938,6 +1010,97 @@ impl Model {
             GridFocus::Tracks => self.reveal_track_cursor(clock, now),
         }
         true
+    }
+
+    /// The cursor landed here after a jump (`gp`, a link, a search result, a place come
+    /// back to): places the view by [`GridLayout::scroll_for_jump`] unless `keep_scroll`
+    /// (a place come back to with its own scroll), and once the view is at rest the
+    /// ring pulses once to show where the cursor is. Steps of the cursor do neither.
+    pub fn land(&mut self, keep_scroll: bool, clock: &Clock, now: Time) -> bool {
+        if self.albums.is_empty() {
+            return false;
+        }
+        // The ring arrives with the view rather than flying across it.
+        self.ring = (Spring::rest(0.0), Spring::rest(0.0));
+        self.pulse = Pulse::AfterScroll;
+        if keep_scroll {
+            return true;
+        }
+        match self.layout(now) {
+            Some(layout) if !self.reveal_pending => {
+                if let Some(goal) = self.jump_goal(&layout, self.scroll.target()) {
+                    self.spring_scroll_to(goal, clock, now);
+                }
+            }
+            _ => self.land_pending = true,
+        }
+        true
+    }
+
+    /// Where a jump to the cursor puts the view in `layout`, from `current`.
+    fn jump_goal(&self, layout: &GridLayout, current: f32) -> Option<f32> {
+        let row = layout.row_of(self.selected);
+        let panel = self.open_panel().is_some_and(|panel| layout.row_of(panel.album) == row);
+        layout.scroll_for_jump(row, panel, self.cursor_band(layout), current)
+    }
+
+    /// The band of the keyboard cursor inside the open panel, in content coordinates
+    /// at rest: the track line, the line under the title or the row of a group's
+    /// albums. `None` while the cursor is on the tiles.
+    fn cursor_band(&self, layout: &GridLayout) -> Option<(f32, f32)> {
+        let width = self.panel_width();
+        let panel = self.open_panel()?;
+        let panel_top = layout.panel_top(layout.row_of(panel.album), true);
+        let (top, height) = match self.focus() {
+            GridFocus::Tiles => return None,
+            GridFocus::Tracks => {
+                let (body, (album_top, geometry)) = (panel.album_body()?, panel.album_frame(width)?);
+                let (_, row) = geometry.place(body.cursor_line()?);
+                (album_top + geometry.list_top() + row as f32 * panel::LINE, panel::LINE)
+            }
+            GridFocus::Meta => {
+                let (album_top, _) = panel.album_frame(width)?;
+                (album_top, panel::PAD + panel::TITLE + panel::META)
+            }
+            GridFocus::Strip => {
+                let group = panel.group()?;
+                let geometry = group.geometry(width);
+                (geometry.row_top(geometry.row_of(group.selected)), geometry.cell)
+            }
+        };
+        Some((panel_top + top, height))
+    }
+
+    /// How far the ring's pulse after a jump is, from 0 (at rest) up to 1 and back.
+    pub fn ring_pulse(&self, now: Time) -> f32 {
+        match self.pulse {
+            Pulse::Since(start) => {
+                let t = (now.since(start) / PULSE).clamp(0.0, 1.0);
+                // Up quickly, down softly.
+                (std::f32::consts::PI * Easing::OutCubic.apply(t)).sin().max(0.0)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Starts the ring's pulse once the view is at rest, and ends it when it is over.
+    /// Returns whether it is still to come or running.
+    fn follow_pulse(&mut self, now: Time) -> bool {
+        match self.pulse {
+            Pulse::None => false,
+            Pulse::AfterScroll => {
+                let resting = !self.scroll.moving(now) && self.panels.iter().all(|panel| panel.progress.done(now));
+                if resting {
+                    self.pulse = Pulse::Since(now);
+                }
+                true
+            }
+            Pulse::Since(start) if now.since(start) >= PULSE => {
+                self.pulse = Pulse::None;
+                false
+            }
+            Pulse::Since(_) => true,
+        }
     }
 
     /// Puts the cursor on a track of the open album, if there is one.
@@ -1702,6 +1865,10 @@ impl Model {
             if let Some(open) = self.open_index() {
                 goal = Self::scroll_for_open_row(&layout, layout.row_of(open), goal);
             }
+            // A jump made before this layout places the view by its own rule.
+            if std::mem::take(&mut self.land_pending) {
+                goal = self.jump_goal(&layout, goal).unwrap_or(goal);
+            }
             // A place come back to shows as it was left.
             if let Some(scroll) = self.pending_scroll.take() {
                 goal = scroll;
@@ -1791,7 +1958,9 @@ impl Model {
         }
         self.selection_on_screen = !self.albums.is_empty() && visible.contains(&layout.row_of(self.selected));
 
+        let pulsing = self.follow_pulse(now);
         let moving = self.scroll.moving(now)
+            || pulsing
             || !self.reflow.done(now)
             || ring_moving
             || ring_fading
@@ -1902,6 +2071,7 @@ mod tests {
                 .collect(),
             playing: None,
             reasons: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -2133,6 +2303,42 @@ mod tests {
         let scrolled = model.scroll.target();
         model.prepare(Time(1.1), WIDTH, 500.0, 0.0, &clock);
         assert!((model.scroll.target() - scrolled).abs() < 1.0 || model.scroll.target() <= scrolled);
+    }
+
+    #[test]
+    fn a_landing_places_the_view_and_pulses_the_ring_once_at_rest() {
+        let (mut model, clock) = grid();
+        // `gp` to a tile far down: selected, then landed on.
+        model.select(32, &clock, Time(0.0));
+        model.land(false, &clock, Time(0.0));
+        let layout = model.layout(Time(0.0)).expect("laid out");
+        let row = layout.row_of(32);
+        let middle = layout.row_top(row, true) + layout.cell_height() / 2.0 - model.scroll.target();
+        assert!((middle - layout.clear_height() / 2.0).abs() < 1e-3, "in the middle: {middle}");
+        // No pulse while the view travels; one when it rests, then none.
+        model.prepare(Time(0.05), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.ring_pulse(Time(0.05)), 0.0);
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.ring_pulse(Time(3.0 + f64::from(PULSE) * 0.3)) > 0.5);
+        model.prepare(Time(3.0 + f64::from(PULSE) + 0.01), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.ring_pulse(Time(3.6)), 0.0);
+        // A step of the cursor neither centres nor pulses.
+        model.land(false, &clock, Time(4.0));
+        model.move_by_rows(1, &clock, Time(4.0));
+        model.prepare(Time(8.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.ring_pulse(Time(8.1)), 0.0);
+    }
+
+    #[test]
+    fn a_landing_before_the_first_layout_waits_for_it() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..50));
+        model.select(40, &clock, Time(0.0));
+        model.land(false, &clock, Time(0.0));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        let layout = model.layout(Time(0.0)).expect("laid out");
+        let goal = layout.scroll_for_jump(layout.row_of(40), false, None, 0.0).expect("row 8 is out of view");
+        assert!((model.scroll.target() - goal).abs() < 1e-3);
     }
 
     #[test]

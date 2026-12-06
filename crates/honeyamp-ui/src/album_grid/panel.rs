@@ -147,6 +147,10 @@ pub struct AlbumDetails {
     /// under its title: `artist`, `year 2020`, `genre Math Rock`. Empty without a
     /// filter; matched tracks are marked on their own lines ([`TrackMark`]).
     pub reasons: Vec<SharedString>,
+    /// Notes about the album's tags, a line each, as on its tile
+    /// ([`super::GridAlbum::notes`]): a small warning at the end of the line under the
+    /// title opens them. Empty for an album without any.
+    pub notes: Vec<SharedString>,
 }
 
 /// An album among those of an open group.

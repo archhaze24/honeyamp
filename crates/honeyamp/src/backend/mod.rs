@@ -755,6 +755,11 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let views = link_views(cx);
         (changed, shared.now_playing(&views), peaks, lyrics, albums, feeder)
     };
+    // The menu bar panel offers the same links as the window's player bar.
+    if let (Some(entry), Some(now)) = (entry, now.as_ref()) {
+        let links = media::TrackLinks { artists: now.artists.clone(), album: now.album_parts.clone() };
+        media::track_links(entry, links, cx);
+    }
     let watched = shared.borrow().watched();
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let (albums, playing) = albums;
@@ -1175,7 +1180,8 @@ impl Player for LivePlayer {
         });
         // The links lead to the group views the config has.
         let views = link_views(cx);
-        let (details, links) = convert::album_details(&library, id, playing, matched.as_ref(), &views)?;
+        let (details, links) =
+            convert::album_details(&library, id, playing, matched.as_ref(), &views, without_loudness(cx))?;
         shared.links.extend(links);
         Some(details)
     }

@@ -33,3 +33,12 @@ pub(crate) fn make_frameless(window: &Window) {
     #[cfg(not(target_os = "macos"))]
     let _ = window;
 }
+
+/// Leaves a window's appearing and disappearing to what it draws: no fade or zoom of
+/// the system's own on top of the window's animation (macOS).
+pub(crate) fn animate_itself(window: &Window) {
+    #[cfg(target_os = "macos")]
+    macos::chrome::animate_itself(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}

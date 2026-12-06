@@ -299,14 +299,16 @@ pub(crate) fn album_parts(album: &Album, track: usize, views: &[GroupBy]) -> (Ve
 
 /// The panel of an open album: its line of facts (with links to its artist, year and
 /// genres where `views` has views grouping by them) and its tracks, with the playing one
-/// marked and those `matched` by the live filter. Returns the links made with their
-/// targets.
+/// marked and those `matched` by the live filter, and its tag notes (without the one
+/// about loudness tags while loudness is not normalised, as on its tile). Returns the
+/// links made with their targets.
 pub(crate) fn album_details(
     library: &Library,
     id: AlbumId,
     playing: Option<TrackKey>,
     matched: Option<&AlbumMatch>,
     views: &[GroupBy],
+    without_loudness: bool,
 ) -> Option<(AlbumDetails, Vec<(u64, Link)>)> {
     let album = library.album(id)?;
     let tracks = library.album_tracks(id);
@@ -357,6 +359,7 @@ pub(crate) fn album_details(
             .collect(),
         playing: playing.and_then(|key| tracks.iter().position(|track| track.key == key)),
         reasons,
+        notes: tag_notes(library.album_notes(id), without_loudness),
     };
     Some((details, links))
 }

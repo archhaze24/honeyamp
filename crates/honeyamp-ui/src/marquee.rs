@@ -3,9 +3,10 @@
 //! The text rests at its start, glides until its end is in view, rests there a little,
 //! and returns to the start quickly, over and over: most of the time it reads from the
 //! start. The glide breathes: it starts softly, is a little faster in the middle (at
-//! most [`SWELL`] times its speed near the ends) and slows before it stops. Every
-//! marquee glides at the same pace whatever the length of its text or the width of its
-//! place: a longer text takes longer, never moves faster. A text that fits stays put
+//! most [`SWELL`] times its speed near the ends) and slows before it stops. The pace
+//! grows gently with the distance ([`glide_time`]): a text a little too long for its
+//! place drifts over in a moment instead of crawling, and a very long one takes longer
+//! but not ages, faster on its way. A text that fits stays put
 //! and costs nothing: frames are asked for only while the text moves, and the pauses
 //! are timers. With reduced motion the text is cut off with an ellipsis instead.
 
@@ -21,9 +22,12 @@ use crate::{
 /// Seconds the text rests at its start, where it is read, and at its end.
 const REST_START: f32 = 3.0;
 const REST_END: f32 = 1.2;
-/// The speed of the glide near its ends, in logical pixels per second; the middle is
-/// [`SWELL`] times faster.
-const SPEED: f32 = 27.0;
+/// How long the glide over a distance takes: this many seconds per square root of its
+/// logical pixels, so that four times the distance takes twice the time (and goes
+/// twice as fast), and never less or more than these.
+const GLIDE_PER_ROOT: f32 = 0.26;
+const GLIDE_SHORTEST: f32 = 1.6;
+const GLIDE_LONGEST: f32 = 7.0;
 /// How much faster the middle of the glide is than its ends.
 const SWELL: f32 = 1.3;
 /// Seconds it takes to get up to speed, and to stop.
@@ -35,20 +39,15 @@ const END_GAP: f32 = 6.0;
 /// Steps of the integration of the speed over a glide.
 const STEPS: usize = 256;
 
-/// How long the glide over `distance` takes, such that it moves at [`SPEED`] near its
-/// ends and [`SWELL`] times that in the middle, whatever the distance. The ramps take
-/// a larger share of a short glide, which changes how far it gets at those speeds: the
-/// time is found by a few rounds of refining.
+/// How long the glide over `distance` takes: growing with its square root, between
+/// [`GLIDE_SHORTEST`] and [`GLIDE_LONGEST`]. A constant speed would make the time grow
+/// with the distance itself: ages for a long title, a sluggish crawl for one that is
+/// only a few pixels too long.
 fn glide_time(distance: f32) -> f32 {
-    let mut time = distance / (SPEED * (1.0 + SWELL) / 2.0);
-    for _ in 0..4 {
-        if time <= 0.0 {
-            return 0.0;
-        }
-        let ramp = (RAMP / time).min(0.5);
-        time = distance / (SPEED * covered(1.0, ramp));
+    if distance <= 0.0 {
+        return 0.0;
     }
-    time
+    (GLIDE_PER_ROOT * distance.sqrt()).clamp(GLIDE_SHORTEST, GLIDE_LONGEST)
 }
 
 /// The speed of a glide `u` of the way through it (0 to 1), relative to its ends:
@@ -269,35 +268,44 @@ mod tests {
         (glide(distance, t + step) - glide(distance, t)) / step
     }
 
+    /// The speed of the glide over `distance` near its ends, between the ramps.
+    fn edge_speed(distance: f32) -> f32 {
+        let total = glide_time(distance);
+        distance / (total * covered(1.0, (RAMP / total).min(0.5)))
+    }
+
     #[test]
     fn the_speed_swells_a_little_in_the_middle() {
         for overflow in [80.0, 300.0, 1200.0] {
             let distance = overflow + END_GAP;
             let total = glide_time(distance);
+            let edge = edge_speed(distance);
             // Between the ramps it never drops below its speed near the ends, and the
             // middle is SWELL times that, not more.
             let middle = speed_at(distance, total / 2.0);
-            assert!((middle / (SPEED * SWELL) - 1.0).abs() < 0.03, "{overflow}: middle {middle}");
+            assert!((middle / (edge * SWELL) - 1.0).abs() < 0.03, "{overflow}: middle {middle}");
             let slowest = (1..100)
                 .map(|step| RAMP + 0.1 + (total - 2.0 * RAMP - 0.2) * step as f32 / 100.0)
                 .map(|t| speed_at(distance, t))
                 .fold(f32::MAX, f32::min);
-            assert!(slowest > SPEED * 0.94, "{overflow}: slowest {slowest}");
+            assert!(slowest > edge * 0.94, "{overflow}: slowest {slowest}");
         }
     }
 
     #[test]
-    fn every_text_glides_at_the_same_pace() {
-        let fastest = |distance: f32| {
-            let total = glide_time(distance);
-            (0..200).map(|step| speed_at(distance, total * step as f32 / 200.0)).fold(0.0, f32::max)
-        };
-        let reference = fastest(300.0);
-        for overflow in [40.0, 80.0, 1200.0] {
-            let speed = fastest(overflow + END_GAP);
-            assert!((speed - reference).abs() / reference < 0.06, "{overflow}: {speed} vs {reference}");
-        }
-        assert!(glide_time(1200.0) > glide_time(300.0) * 3.5, "a longer text takes longer");
+    fn the_pace_grows_gently_with_the_distance() {
+        // A text a few pixels too long drifts over in the shortest glide, not a crawl.
+        assert_eq!(glide_time(4.0 + END_GAP), GLIDE_SHORTEST);
+        // A medium one: between, longer than a short one but by less than its length.
+        let (short, medium) = (glide_time(80.0 + END_GAP), glide_time(300.0 + END_GAP));
+        assert!(GLIDE_SHORTEST < short && short < medium && medium < GLIDE_LONGEST, "{short} {medium}");
+        assert!(medium / short < 300.0 / 80.0 / 1.5, "time grows slower than the distance");
+        // A very long one takes the longest glide, never more.
+        assert_eq!(glide_time(1500.0 + END_GAP), GLIDE_LONGEST);
+        assert_eq!(glide_time(20_000.0), GLIDE_LONGEST);
+        // A longer text goes faster.
+        let speeds = [20.0, 80.0, 300.0, 1500.0].map(|overflow: f32| edge_speed(overflow + END_GAP));
+        assert!(speeds.windows(2).all(|pair| pair[0] < pair[1]), "{speeds:?}");
         assert!((glide(3.0, 10.0) - 3.0).abs() < 1e-4, "a short glide lands");
     }
 

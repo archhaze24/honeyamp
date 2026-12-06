@@ -17,7 +17,7 @@ use honeyamp_core::queue::Placement;
 
 use crate::main_window::{MainWindow, Topic, queued};
 use crate::platform::window_actions;
-use crate::player::{self, Pick, PlayerCommand, PlayerError};
+use crate::player::{self, LinkTarget, Pick, PlayerCommand, PlayerError};
 use crate::{app, log};
 
 /// What the user asked for.
@@ -34,6 +34,10 @@ pub enum Action {
     /// its track under the cursor; or with a facet what it belongs to, its album, its
     /// artist, its year or its genre.
     ShowInWindow(Pick, Option<Facet>),
+    /// Bring the main window forward and show where a link of the playing track leads
+    /// (from the menu bar panel): its album with the track under the cursor, an artist,
+    /// its year. The same way as [`Action::ShowInWindow`], with Esc back.
+    FollowLink(u64),
     /// Add an album, a track or a search result to the queue.
     Enqueue(Pick, Placement),
     /// Take a track out of the queue.
@@ -254,9 +258,16 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
                 None => player.locate(pick, cx),
                 Some(facet) => player.locate_related(pick, facet, cx),
             });
-            if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
-                window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
+            show_target(target, cx);
+            Ok(None)
+        }
+        Action::FollowLink(link) => {
+            app::show_main_window(cx)?;
+            let target = player::with(cx, |player, cx| player.follow_link(link, cx));
+            if target.is_none() {
+                return Err(DispatchError::NotHere("that link leads nowhere now"));
             }
+            show_target(target, cx);
             Ok(None)
         }
         Action::Enqueue(pick, placement) => {
@@ -288,6 +299,13 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
                 },
             }
         }
+    }
+}
+
+/// Shows a place found for the main window there, if it is open, with Esc back.
+fn show_target(target: Option<LinkTarget>, cx: &mut App) {
+    if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
+        window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
     }
 }
 

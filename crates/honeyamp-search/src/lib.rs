@@ -69,6 +69,7 @@ mod vocab;
 pub use engine::{Cancel, QueryChannel, SearchEngine, SearchOptions, SearchResults};
 pub use error::{Cancelled, Error};
 pub use fold::fold;
+pub use layout::{RussianLayout, us_key};
 pub use lyrics::{LyricHit, LyricIndex, LyricMatches, LyricResults, LyricSource, TrackLyrics};
 pub use names::{Item, Kind, MatchedIn, NameHit, NameIndex, NameMatches, NameResults, SectionResults};
 pub use query::{Filter, FilterField, Interpretation, MAX_QUERY_CHARS, Query};

@@ -118,6 +118,7 @@ command line or the search popup.
 | `i` | `play-next` | Play this track next |
 | `a` | `queue-add` | Add this track to the end of the queue |
 | `<D-Enter>` | `play-from-line` | Play the track from the lyric line the filter found in it |
+| `!` | `tag-notes` | Show or hide the album's [tag warnings](library.md#tag-warnings) |
 
 ## The queue
 

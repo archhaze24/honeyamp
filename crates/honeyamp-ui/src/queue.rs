@@ -226,6 +226,20 @@ impl Geometry {
         Some(goal.clamp(0.0, self.max_scroll(viewport)))
     }
 
+    /// The scroll offset a jump to a stop goes to (the playing track, `gq`): the stop
+    /// in the middle of the view, as far as the list allows, unless it shows already
+    /// with a few rows of room from either edge; `None` then.
+    fn scroll_for_jump(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> Option<f32> {
+        let top = self.stop_top(album, stop);
+        let height = self.stop_height(album, stop);
+        let zone = (3.0 * ROW).min(((viewport - height) / 2.0 - 1.0).max(0.0));
+        if top - scroll >= zone && top + height - scroll <= viewport - zone {
+            return None;
+        }
+        let goal = (top + height / 2.0 - viewport / 2.0).clamp(0.0, self.max_scroll(viewport));
+        ((goal - scroll).abs() >= 0.5).then_some(goal)
+    }
+
     /// The stops of a block.
     fn stops(&self, album: usize) -> usize {
         self.first_track_stop(album) + self.counts[album]
@@ -399,7 +413,12 @@ impl QueueView {
     pub fn cursor_to_playing(&mut self, cx: &mut Context<Self>) {
         let Some((album, stop)) = self.playing_stop() else { return };
         self.cursor = Some((self.albums[album].id, stop));
-        self.reveal(album, stop, cx);
+        // A jump: the playing track goes to the middle, not to an edge.
+        if self.viewport > 0.0
+            && let Some(goal) = self.geometry.scroll_for_jump(album, stop, self.scroll.target(), self.viewport)
+        {
+            Clock::global(cx).spring_to(&mut self.scroll, goal, Spring::SCROLL);
+        }
         cx.notify();
     }
 
@@ -1024,5 +1043,22 @@ mod tests {
         assert_eq!(geometry.scroll_to_reveal(1, 0, 3000.0, 300.0), Some(geometry.tops[1] - PAD_TOP));
         let up = geometry.scroll_to_reveal(0, 20, 3000.0, 300.0).expect("row 20 is above the viewport");
         assert!(up <= geometry.stop_top(0, 20));
+    }
+
+    #[test]
+    fn a_jump_puts_the_playing_track_in_the_middle() {
+        let geometry = open(&[40, 40]);
+        let viewport = 300.0;
+        // Far below: in the middle of the view.
+        let goal = geometry.scroll_for_jump(0, 30, 0.0, viewport).expect("row 30 is out of view");
+        let middle = geometry.stop_top(0, 30) + geometry.stop_height(0, 30) / 2.0 - goal;
+        assert!((middle - viewport / 2.0).abs() < 1.0, "{middle}");
+        // Shown well already: the view stays, and a centred row stays centred.
+        assert_eq!(geometry.scroll_for_jump(0, 30, goal, viewport), None);
+        // At the very start or end the middle is out of reach: as far as the list goes.
+        assert_eq!(geometry.scroll_for_jump(0, 0, 500.0, viewport), Some(0.0));
+        let last_stop = geometry.stops(1) - 1;
+        let last = geometry.scroll_for_jump(1, last_stop, 0.0, viewport).expect("the last row is out of view");
+        assert_eq!(last, geometry.max_scroll(viewport));
     }
 }

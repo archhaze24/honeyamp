@@ -271,8 +271,28 @@ impl Feedback {
     }
 }
 
+/// A note or an error as a toast says it: a sentence, with a capital first letter.
+/// The player and the dispatcher word their messages in lower case, as command-line
+/// replies are; the toast is where they are read as sentences.
+pub(crate) fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) if first.is_lowercase() => first.to_uppercase().chain(chars).collect(),
+        _ => text.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn notes_read_as_sentences() {
+        assert_eq!(super::sentence("there is no view named \"x\""), "There is no view named \"x\"");
+        assert_eq!(super::sentence("нет такого вида"), "Нет такого вида");
+        assert_eq!(super::sentence("Already a sentence"), "Already a sentence");
+        assert_eq!(super::sentence("`foo` is not a command"), "`foo` is not a command");
+        assert_eq!(super::sentence(""), "");
+    }
+
     use super::*;
     use honeyamp_core::command::{Change, LyricsVisual, Zoom};
 

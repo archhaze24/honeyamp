@@ -10,7 +10,7 @@
 //! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
 //! popup out inside it.
 
-use std::{ops::Range, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, KeyBinding,
@@ -23,7 +23,7 @@ use crate::{
     highlight::highlighted,
     icon::{Icon, icon},
     images::ImageStore,
-    motion::Clock,
+    motion::{Clock, Motion, Spring, Tween},
     sized::sized,
     text_input::{TextInput, TextInputEvent},
     theme::{self, Frame, Theme, radius, tabular, text},
@@ -307,6 +307,13 @@ pub struct SearchPopup {
     /// Whether the user moved the selection (keys, a click) since the query changed:
     /// only then does it stay on its result when the results are shown again.
     moved: bool,
+    /// How far the popup has appeared, from 0 to 1: it fades in when made and out
+    /// when hidden ([`SearchPopup::hide`]).
+    presence: Tween,
+    hiding: bool,
+    /// The height of the popup on screen, following the height its results need:
+    /// `None` until the first frame, which takes that height at once.
+    height: Cell<Option<Spring>>,
 }
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
@@ -350,7 +357,43 @@ impl SearchPopup {
             command_held: false,
             option_held: false,
             moved: false,
+            // It fades in from its first frame on: nothing shows before it is ready.
+            presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            hiding: false,
+            height: Cell::new(None),
         }
+    }
+
+    /// Fades the popup out. Returns how long that takes in real time: the window can
+    /// go once it has passed. A popup that is fading out already keeps fading.
+    pub fn hide(&mut self, cx: &mut Context<Self>) -> Duration {
+        let clock = Clock::global(cx);
+        let (now, scale) = (clock.now(), clock.time_scale());
+        if !self.hiding {
+            self.hiding = true;
+            // From wherever it is: a popup hidden while it appears goes back the short way.
+            let from = self.presence.value(now);
+            self.presence = clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE);
+            cx.notify();
+        }
+        let left = (1.0 - self.presence.progress(now)) * Motion::POPUP_HIDE.seconds;
+        Duration::from_secs_f32(left * scale)
+    }
+
+    /// Brings back a popup that is fading out, from where it is.
+    pub fn reappear(&mut self, cx: &mut Context<Self>) {
+        if self.hiding {
+            self.hiding = false;
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.presence = clock.tween_at(now, self.presence.value(now), 1.0, Motion::POPUP_SHOW);
+            cx.notify();
+        }
+    }
+
+    /// Whether the popup is fading out.
+    pub fn is_hiding(&self) -> bool {
+        self.hiding
     }
 
     /// Sets the keys the footer lists while Command is held, for the selected result:
@@ -939,7 +982,7 @@ fn option_hints() -> FooterHints {
 /// Which hints of these widths fit in `width` with the equalizer, taken by rank (a
 /// rank of 0 always), and whether the name of `name_width` does too at `name_rank`.
 fn fit(hints: &[(u8, f32)], name: (u8, f32), width: f32) -> (Vec<bool>, bool) {
-    let mut used = EQUALIZER_SIDE;
+    let mut used = EQUALIZER_WIDTH;
     let mut shown = vec![false; hints.len()];
     let mut with_name = false;
     let mut ranks: Vec<(u8, Option<usize>)> =
@@ -970,8 +1013,14 @@ fn fit(hints: &[(u8, f32)], name: (u8, f32), width: f32) -> (Vec<bool>, bool) {
 /// Space between the hints of the footer, and between a hint's keys and its label.
 const HINT_GAP: f32 = 18.0;
 const HINT_INNER_GAP: f32 = 6.0;
-/// The equalizer's side, and the space between it and the name beside it.
-const EQUALIZER_SIDE: f32 = 12.0;
+/// The equalizer's bars: their width, the room between them, and their full height,
+/// the cap height of the footer's text, so that the bars stand as tall as the letters
+/// of the name beside them. Wide enough to read as bars at that size, with round ends.
+const EQUALIZER_BAR: f32 = 2.6;
+const EQUALIZER_BAR_GAP: f32 = 1.5;
+const EQUALIZER_HEIGHT: f32 = 9.0;
+/// The equalizer's width, and the space between it and the name beside it.
+const EQUALIZER_WIDTH: f32 = EQUALIZER_BARS as f32 * EQUALIZER_BAR + (EQUALIZER_BARS - 1) as f32 * EQUALIZER_BAR_GAP;
 const EQUALIZER_GAP: f32 = 7.0;
 
 /// The footer's content `width` wide: the equalizer with the name of the app at the
@@ -1010,8 +1059,14 @@ fn footer_row(
     let name_width = measure(NAME, text::SMALL.size) + EQUALIZER_GAP;
     let (shown, with_name) = fit(&measured, (hints.name_rank, name_width), width);
 
+    // A quiet bar is a round dot, never shorter than it is wide.
     let bars = equalizer.map(|share| {
-        div().w(px(1.8)).h(px((share * (EQUALIZER_SIDE - 1.0)).max(1.5))).flex_none().rounded(px(0.6)).bg(accent)
+        div()
+            .w(px(EQUALIZER_BAR))
+            .h(px((share * EQUALIZER_HEIGHT).max(EQUALIZER_BAR)))
+            .flex_none()
+            .rounded(px(EQUALIZER_BAR / 2.0))
+            .bg(accent)
     });
     let left = div()
         .flex()
@@ -1022,13 +1077,12 @@ fn footer_row(
         .gap(px(EQUALIZER_GAP))
         .child(
             div()
-                .size(px(EQUALIZER_SIDE))
+                .w(px(EQUALIZER_WIDTH))
+                .h(px(EQUALIZER_HEIGHT))
                 .flex()
                 .flex_none()
                 .items_end()
-                .justify_center()
-                .gap(px(0.75))
-                .pb(px(1.0))
+                .gap(px(EQUALIZER_BAR_GAP))
                 .children(bars),
         )
         .when(with_name, |left| left.child(div().flex_none().child(NAME)));
@@ -1113,7 +1167,13 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
         // No title bar: on macOS that also leaves out the window buttons.
         titlebar: None,
         focus: true,
-        show: true,
+        // macOS: GPUI orders a window in as it creates it, before its first frame and
+        // as a titled window with the system's frame and shadow, which the app takes
+        // away only afterwards. Shown that way, the popup flashed for a frame. It opens
+        // hidden instead and is shown by activating it once ready
+        // (`Window::activate_window`), which draws its first frame as it orders it in.
+        // Elsewhere the window shows with its first frame anyway.
+        show: !cfg!(target_os = "macos"),
         kind,
         is_movable: false,
         is_resizable: false,
@@ -1127,7 +1187,8 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
 }
 
 /// The ways to open the popup's window on this platform, best first, each with a name
-/// for messages. Try them in order until one opens.
+/// for messages. Try them in order until one opens, and activate the window that did
+/// (`Window::activate_window`): on macOS it opens hidden, to show with its first frame.
 ///
 /// - macOS: a non-activating panel ([`gpui::WindowKind::PopUp`]) that floats over
 ///   other applications without bringing the rest of the application forward.
@@ -1171,16 +1232,42 @@ pub fn prepare_window(window: &mut Window) {
     window.set_native_titlebar_visibility(false);
 }
 
+/// How far below its place the popup starts as it fades in (and ends as it fades
+/// out), in logical pixels: it rises into place. Reduced motion leaves only the fade.
+const POPUP_RISE: f32 = 6.0;
+
 /// The root of the popup's window: the popup, as tall as its results need, with its
 /// shadow in the transparent room around it. A click in that room dismisses the
 /// popup ([`SearchPopupEvent::Dismissed`]), as a click outside the window would.
+///
+/// The popup fades in as it rises a few pixels into place, and fades out when hidden;
+/// its height follows its results smoothly instead of jumping as they change.
 pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) -> gpui::Div {
+    let clock = Clock::global(cx);
+    let now = clock.now();
     let room = f32::from(window.viewport_size().height) - MARGIN_TOP - MARGIN_BOTTOM;
-    let height = popup.read(cx).content_height().min(room.max(FIELD + FOOTER));
+    let view = popup.read(cx);
+    let wanted = view.content_height().min(room.max(FIELD + FOOTER));
+    let mut height = view.height.get().unwrap_or_else(|| Spring::rest(wanted));
+    if !view.presence.done(now) && !view.hiding {
+        // While it appears it takes the height it needs at once: the window's first
+        // frames may still be sized by the compositor, and the popup must not be seen
+        // growing into its place.
+        height.snap(wanted);
+    } else if height.target() != wanted {
+        clock.spring_to_at(now, &mut height, wanted, Spring::RING);
+    }
+    let growing = height.settle(now);
+    view.height.set(Some(height));
+    let shown = view.presence.value(now).clamp(0.0, 1.0);
+    if growing || !view.presence.done(now) {
+        window.request_animation_frame();
+    }
+    let rise = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * POPUP_RISE };
     let dismissed = popup.clone();
     div()
         .size_full()
-        .pt(px(MARGIN_TOP))
+        .pt(px(MARGIN_TOP + rise))
         .px(px(MARGIN_X))
         .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
         .child(
@@ -1188,7 +1275,8 @@ pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) ->
                 // The popup itself takes its own clicks.
                 .occlude()
                 .w_full()
-                .h(px(height))
+                .h(px(height.value(now).round()))
+                .opacity(shown)
                 .rounded(px(radius::BAR))
                 .shadow(theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
                 .child(popup.clone()),
@@ -1270,7 +1358,7 @@ mod tests {
         // Every hint 90 wide, the name 70: what fits is taken by rank.
         let sized: Vec<(u8, f32)> = hints.hints.iter().map(|hint| (hint.rank, 90.0)).collect();
         let used = |shown: &[bool], name: bool| {
-            EQUALIZER_SIDE
+            EQUALIZER_WIDTH
                 + shown.iter().filter(|shown| **shown).count() as f32 * (HINT_GAP + 90.0)
                 + if name { 70.0 } else { 0.0 }
         };

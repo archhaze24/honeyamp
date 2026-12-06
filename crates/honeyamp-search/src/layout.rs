@@ -23,7 +23,7 @@ const MAC_OTHER: [(char, char); 9] =
 
 /// A Russian keyboard layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RussianLayout {
+pub enum RussianLayout {
     /// Windows, Linux and the macOS "Russian - PC" layout.
     Pc,
     /// The macOS "Russian" layout.
@@ -48,6 +48,14 @@ fn ru_letter(c: char) -> Option<char> {
         return None;
     }
     US_KEYS.chars().position(|us| us == c).and_then(|at| RU_KEYS.chars().nth(at))
+}
+
+/// The key that types `c` on a Russian layout, as the US layout prints it, Shift
+/// included: `[` for `х`, `{` for `Х`, `j` for `о`, and on the PC layout `/` for `.`
+/// and `^` for `:`. `None` for a character typed by the key that types it on the US
+/// layout too (digits, `-`, `!`) or not typed at all.
+pub fn us_key(c: char, layout: RussianLayout) -> Option<char> {
+    us_letter_key(c).or_else(|| layout.other().iter().find(|pair| pair.1 == c).map(|pair| pair.0))
 }
 
 /// What the key presses that typed `text` on a Russian layout produce on the US layout.
@@ -148,6 +156,17 @@ mod tests {
         // The slash key is a full stop on the PC layout only.
         assert_eq!(to_us("фс.вс", RussianLayout::Pc).as_deref(), Some("ac/dc"));
         assert_eq!(to_us("фс/вс", RussianLayout::Mac).as_deref(), Some("ac/dc"));
+    }
+
+    #[test]
+    fn single_keys_find_their_us_key() {
+        assert_eq!(us_key('х', RussianLayout::Pc), Some('['));
+        assert_eq!(us_key('Ъ', RussianLayout::Mac), Some('}'));
+        assert_eq!(us_key('.', RussianLayout::Pc), Some('/'));
+        assert_eq!(us_key('.', RussianLayout::Mac), Some('&'));
+        assert_eq!(us_key('ё', RussianLayout::Mac), Some('\\'));
+        assert_eq!(us_key('1', RussianLayout::Pc), None);
+        assert_eq!(us_key('-', RussianLayout::Pc), None);
     }
 
     #[test]

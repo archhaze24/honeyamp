@@ -42,7 +42,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
-    motion::{Clock, Motion, Time},
+    motion::{Clock, Motion, Time, Tween},
     sized::{WidthHint, sized_rows},
     theme::{self, Frame, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, placeholder},
@@ -259,10 +259,78 @@ const NOTES_INSET: f32 = 7.0;
 const NOTES_AMBER: Rgba = Rgba { r: 0.94, g: 0.78, b: 0.47, a: 1.0 };
 /// The widest the list of notes gets.
 const NOTES_WIDTH: f32 = 300.0;
+/// The warning at the end of the line under an open album's title: its side (a
+/// little smaller than on a tile, to sit in a line of text) and its room before it.
+const NOTES_BADGE_INLINE: f32 = 16.0;
+const NOTES_BADGE_GAP: f32 = 8.0;
+
+/// The tag notes of a tile on screen, while they show or fade out.
+struct TileNotes {
+    key: AlbumKey,
+    notes: Vec<SharedString>,
+    left: f32,
+    top: f32,
+    width: f32,
+    shown: Tween,
+}
+
+/// The card that lists an album's tag notes, the same on a tile and in its panel: a
+/// small heading with the warning, and a line per note. The caller places it.
+fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(5.0))
+        .px(px(12.0))
+        .py(px(10.0))
+        .rounded(px(radius::ROW + 4.0))
+        .bg(Rgba { a: 0.96, ..palette.overlay })
+        .border_1()
+        .border_color(palette.white(0.14))
+        .shadow(theme::drop_shadow(12.0, 28.0, -10.0, 0.7))
+        .occlude()
+        .text_size(px(text::SMALL.size))
+        .line_height(px(text::SMALL.line))
+        .text_color(palette.text)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .text_size(px(text::TINY.size))
+                .line_height(px(text::TINY.line))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(palette.text_3)
+                .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
+                .child("TAG NOTES"),
+        )
+        .children(notes.into_iter().map(|note| div().text_color(palette.text_2).child(note)))
+}
+
+/// The warning that opens an album's tag notes, `side` across: the amber triangle on
+/// a dark round backing, which reads on a white cover as on a black one, brighter
+/// while the notes are open.
+fn notes_badge(side: f32, open: bool, palette: &Palette) -> Div {
+    div()
+        .size(px(side))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(palette.black(if open { 0.78 } else { 0.58 }))
+        .border_1()
+        .border_color(palette.white(if open { 0.3 } else { 0.16 }))
+        .cursor_pointer()
+        .child(icon(Icon::Warning, (side * 0.55).round(), NOTES_AMBER))
+}
 
 /// Space between a cover and the selection ring, and the ring's width.
 const RING_GAP: f32 = 3.0;
 const RING_WIDTH: f32 = 2.0;
+/// How much the ring grows at the height of its pulse after a jump, as a share of
+/// its side.
+const PULSE_GROWTH: f32 = 0.06;
 /// Seconds before the first track line of an opening panel appears, the delay
 /// between lines, and how long a line takes to appear.
 const LINES_DELAY: f32 = 0.06;
@@ -277,6 +345,8 @@ pub struct AlbumGrid {
     model: Model,
     focus: FocusHandle,
     width_hint: WidthHint,
+    /// The tag notes of a tile on screen, opening, open or fading out.
+    tile_notes: Option<TileNotes>,
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
@@ -290,7 +360,7 @@ impl Focusable for AlbumGrid {
 impl AlbumGrid {
     /// A grid of the given tiles, with the first one selected.
     pub fn new(albums: Vec<GridAlbum>, cx: &mut Context<Self>) -> Self {
-        Self { model: Model::new(albums), focus: cx.focus_handle(), width_hint: WidthHint::new() }
+        Self { model: Model::new(albums), focus: cx.focus_handle(), width_hint: WidthHint::new(), tile_notes: None }
     }
 
     /// Runs a change of the model, then reports its events and redraws if needed.
@@ -439,6 +509,16 @@ impl AlbumGrid {
         }
     }
 
+    /// Tells the grid that the cursor got where it is by a jump (`gp`, a link, a search
+    /// result shown, a place come back to), after the selection, the panel and the
+    /// cursor inside it are set. The view goes where a jump puts it: the row near the
+    /// top when its panel is open, else in the middle, and not at all when it shows
+    /// well already. With `keep_scroll` (a place come back to with its own scroll) the
+    /// view stays. Either way the ring pulses once the view is at rest.
+    pub fn land(&mut self, keep_scroll: bool, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.land(keep_scroll, clock, clock.now()));
+    }
+
     /// Shows the grid scrolled `offset` logical pixels down at once: a place the grid
     /// comes back to ([`AlbumGrid::scroll_offset`]).
     pub fn restore_scroll(&mut self, offset: f32, cx: &mut Context<Self>) {
@@ -507,6 +587,8 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| {
             closed = if model.notes_open().is_some() {
                 model.close_notes()
+            } else if model.close_panel_notes(clock, clock.now()) {
+                true
             } else if model.group_album_open() {
                 model.close_group_album(clock, clock.now())
             } else {
@@ -517,12 +599,18 @@ impl AlbumGrid {
         closed
     }
 
-    /// Opens the tag notes of the selected tile, or closes them. Returns `false` when
-    /// the tile has no notes (nor are any open).
+    /// Opens the tag notes of the selected tile, or closes them; with the cursor in an
+    /// open album's panel (or on the tile of the album open below it), those of that
+    /// album, under the line beneath its title. Returns `false` when the album has no
+    /// notes (nor are any open).
     pub fn toggle_notes(&mut self, cx: &mut Context<Self>) -> bool {
         let mut changed = false;
-        self.apply(cx, |model, _| {
-            changed = model.toggle_notes(model.selected);
+        self.apply(cx, |model, clock| {
+            changed = if model.notes_in_panel() {
+                model.toggle_panel_notes(clock, clock.now())
+            } else {
+                model.toggle_notes(model.selected)
+            };
             changed
         });
         changed
@@ -776,17 +864,21 @@ impl AlbumGrid {
             let shown = model.ring_shown(now);
             if top + side > 0.0 && top < height && shown > 0.0 {
                 let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
-                let visible = if on_tile { 1.0 } else { 0.55 } * shown;
+                // After a jump the ring swells a little and glows once, where the
+                // cursor landed; with reduced motion it only brightens.
+                let pulse = model.ring_pulse(now);
+                let grow = if Clock::global(cx).reduce_motion() { 0.0 } else { pulse * side * PULSE_GROWTH / 2.0 };
+                let visible = (if on_tile { 1.0 } else { 0.55 } + 0.45 * pulse).min(1.0) * shown;
                 content.push(
                     div()
                         .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .size(px(side))
-                        .rounded(px(radius::COVER + outset))
+                        .left(px(left - grow))
+                        .top(px(top - grow))
+                        .size(px(side + 2.0 * grow))
+                        .rounded(px(radius::COVER + outset + grow))
                         .border(px(RING_WIDTH))
                         .border_color(Rgba { a: visible, ..palette.text })
-                        .shadow(theme::glow(palette.white(0.3 * visible), 30.0, 0.0))
+                        .shadow(theme::glow(palette.white((0.3 + 0.35 * pulse) * visible), 30.0 + 16.0 * pulse, 0.0))
                         .into_any_element(),
                 );
             }
@@ -794,47 +886,47 @@ impl AlbumGrid {
 
         // The open tag notes, over the covers below their tile: drawn after every cell
         // and panel, so that nothing hides them.
-        let mut notes_card = None;
-        if let (Some(index), Some(place)) = (model.notes_open(), selected_place) {
-            let notes = model.albums[index].notes.clone();
+        // They fade in and out: the card that closes stays where it was while it fades.
+        let open_card = model.notes_open().zip(selected_place).map(|(index, place)| {
             let card_width = NOTES_WIDTH.min(width - 16.0).max(120.0);
-            let left = place.left.min(width - card_width - 8.0).max(8.0);
-            let top = place.top + NOTES_INSET + NOTES_BADGE + 6.0;
-            notes_card = Some(
-                div()
-                    .absolute()
-                    .left(px(left))
-                    .top(px(top))
-                    .w(px(card_width))
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.0))
-                    .px(px(12.0))
-                    .py(px(10.0))
-                    .rounded(px(radius::ROW + 4.0))
-                    .bg(Rgba { a: 0.96, ..palette.overlay })
-                    .border_1()
-                    .border_color(palette.white(0.14))
-                    .shadow(theme::drop_shadow(12.0, 28.0, -10.0, 0.7))
-                    .occlude()
-                    .text_size(px(text::SMALL.size))
-                    .line_height(px(text::SMALL.line))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .text_size(px(text::TINY.size))
-                            .line_height(px(text::TINY.line))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(palette.text_3)
-                            .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
-                            .child("TAG NOTES"),
-                    )
-                    .children(notes.into_iter().map(|note| div().text_color(palette.text_2).child(note)))
-                    .into_any_element(),
-            );
-        }
+            TileNotes {
+                key: model.albums[index].key,
+                notes: model.albums[index].notes.clone(),
+                left: place.left.min(width - card_width - 8.0).max(8.0),
+                top: place.top + NOTES_INSET + NOTES_BADGE + 6.0,
+                width: card_width,
+                shown: Tween::fixed(0.0),
+            }
+        });
+        let clock = Clock::global(cx);
+        self.tile_notes = match (open_card, self.tile_notes.take()) {
+            (Some(open), Some(card)) if card.key == open.key => {
+                let shown = if card.shown.target() < 1.0 {
+                    clock.tween_at(now, card.shown.value(now), 1.0, Motion::FADE)
+                } else {
+                    card.shown
+                };
+                Some(TileNotes { shown, ..open })
+            }
+            (Some(open), _) => Some(TileNotes { shown: clock.tween_at(now, 0.0, 1.0, Motion::FADE), ..open }),
+            (None, Some(card)) if card.shown.target() > 0.0 => {
+                Some(TileNotes { shown: clock.tween_at(now, card.shown.value(now), 0.0, Motion::FADE), ..card })
+            }
+            (None, Some(card)) if !card.shown.done(now) => Some(card),
+            (None, _) => None,
+        };
+        let notes_card = self.tile_notes.as_ref().map(|card| {
+            let shown = card.shown.value(now);
+            animating |= !card.shown.done(now);
+            let lift = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * 4.0 };
+            notes_card(card.notes.clone(), &palette)
+                .absolute()
+                .left(px(card.left))
+                .top(px(card.top - lift))
+                .w(px(card.width))
+                .opacity(shown)
+                .into_any_element()
+        });
 
         // The cursor inside a panel shows only while the grid has the keyboard.
         let focus = grid_focused.then(|| model.focus());
@@ -963,21 +1055,11 @@ impl AlbumGrid {
         let open = self.model.notes_open() == Some(index);
         let art = art.when(!album.notes.is_empty(), |art| {
             art.child(
-                div()
+                notes_badge(NOTES_BADGE, open, palette)
                     .id(("notes", index))
                     .absolute()
                     .top(px(NOTES_INSET))
                     .left(px(NOTES_INSET))
-                    .size(px(NOTES_BADGE))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    // A dark backing reads on a white cover as on a black one.
-                    .bg(palette.black(if open { 0.78 } else { 0.58 }))
-                    .border_1()
-                    .border_color(palette.white(if open { 0.3 } else { 0.16 }))
-                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         cx.stop_propagation();
                         window.focus(&this.focus, cx);
@@ -986,8 +1068,7 @@ impl AlbumGrid {
                             model.select(index, clock, clock.now());
                             model.toggle_notes(index)
                         });
-                    }))
-                    .child(icon(Icon::Warning, 11.0, NOTES_AMBER)),
+                    })),
             )
         });
 
@@ -1208,7 +1289,12 @@ impl AlbumGrid {
         let separator = measure("·") + 2.0 * META_SEPARATOR;
         let widths: Vec<f32> = meta_parts.iter().map(|part| measure(&part.text)).collect();
         let foldable: Vec<usize> = (0..meta_parts.len()).filter(|index| meta_parts[*index].foldable).collect();
+        // The warning of an album with tag notes ends the line; its room is kept.
+        let notes = &body.details.notes;
+        let badge_room = if notes.is_empty() { 0.0 } else { NOTES_BADGE_GAP + NOTES_BADGE_INLINE };
+        let text_width = (text_width - badge_room).max(0.0);
         let mut folded = 0;
+        let mut line_width;
         loop {
             let layout = panel::MetaLayout::new(meta_parts, folded, false);
             let width: f32 = layout
@@ -1220,6 +1306,7 @@ impl AlbumGrid {
                 })
                 .sum::<f32>()
                 + separator * layout.first.len().saturating_sub(1) as f32;
+            line_width = width.min(text_width);
             if width <= text_width || folded >= foldable.len() {
                 break;
             }
@@ -1310,6 +1397,20 @@ impl AlbumGrid {
             }
             second
         });
+        let has_second = second.is_some();
+        let notes_open = body.notes_open();
+        if !notes.is_empty() {
+            first = first.child(
+                notes_badge(NOTES_BADGE_INLINE, notes_open, palette)
+                    .id(("panel-notes", id_base))
+                    .ml(px(NOTES_BADGE_GAP))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        window.focus(&this.focus, cx);
+                        this.apply(cx, |model, clock| model.toggle_panel_notes(clock, clock.now()));
+                    })),
+            );
+        }
         let meta = div()
             .text_size(px(META_SIZE))
             .line_height(px(panel::META - 3.0))
@@ -1407,7 +1508,30 @@ impl AlbumGrid {
                 children.push(line);
             }
         }
-        settling
+
+        // The tag notes, under their warning and over the track list, as a tile's are
+        // under its warning and over the covers below. They fade in and out.
+        let notes_shown = body.notes_shown.value(frame.now);
+        let notes_moving = !body.notes_shown.done(frame.now);
+        if !notes.is_empty() && (notes_shown > 0.0 || notes_moving) {
+            let column = (at.width - geometry.text_left() - panel::PAD).max(0.0);
+            let card_width = NOTES_WIDTH.min(column).max(120.0);
+            let badge_left = text_left + line_width + NOTES_BADGE_GAP;
+            let left = (badge_left - 8.0).min(text_left + column - card_width).max(text_left);
+            let below_meta = panel::META + if has_second { panel::META - 3.0 } else { 0.0 };
+            let top = at.top + panel::PAD + panel::TITLE + below_meta + 6.0;
+            let lift = if reduce { 0.0 } else { (1.0 - notes_shown) * 4.0 };
+            children.push(
+                notes_card(notes.clone(), palette)
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top - lift))
+                    .w(px(card_width))
+                    .opacity(notes_shown)
+                    .into_any_element(),
+            );
+        }
+        settling || notes_moving
     }
 
     /// The title of an album shown in a panel: its tile's, or its title in the row of

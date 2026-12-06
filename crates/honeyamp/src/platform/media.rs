@@ -19,6 +19,7 @@ use honeyamp_core::command::{Change, Command};
 use honeyamp_core::library::AlbumKey;
 use honeyamp_core::player::{Playback, PlayerState};
 use honeyamp_core::queue::EntryId;
+use honeyamp_ui::album_grid::MetaPart;
 use honeyamp_ui::tint::{CoverColors, Rgb};
 
 use crate::app::AppEvent;
@@ -58,6 +59,8 @@ struct State {
     cover: Option<(AlbumKey, Arc<RenderImage>)>,
     /// The waveform of a queue entry, as the bars of a seek bar from 0 to 1.
     waveform: Option<(EntryId, Arc<[f32]>)>,
+    /// The links of a queue entry's track, as the main window has them.
+    links: Option<(EntryId, TrackLinks)>,
     /// Whether seek bars show the waveform (`toggle-waveform`).
     waveform_shown: bool,
 }
@@ -91,6 +94,24 @@ pub(crate) struct NextTrack {
     pub artist: SharedString,
 }
 
+/// The playing track's artists, album and year as text and links, the same as the
+/// main window's player bar and left panel show: the links lead into the window
+/// ([`crate::dispatch::Action::FollowLink`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct TrackLinks {
+    /// Each credited artist a link, in the track's own artist text (`A feat. B`).
+    pub artists: Vec<MetaPart>,
+    /// The album (a link to it with the track under the cursor), then its year.
+    pub album: Vec<MetaPart>,
+}
+
+impl TrackLinks {
+    /// Where the track itself leads: its album, with it under the cursor.
+    pub fn album_link(&self) -> Option<u64> {
+        self.album.first().and_then(|part| part.link)
+    }
+}
+
 /// What the menu bar panel shows.
 #[derive(Clone)]
 pub(crate) struct NowShowing {
@@ -110,6 +131,8 @@ pub(crate) struct NowShowing {
     pub peaks: Option<Arc<[f32]>>,
     /// Whether the seek bar shows the waveform, or a plain row of dots.
     pub waveform_shown: bool,
+    /// The current track's links, once known.
+    pub links: TrackLinks,
 }
 
 /// Starts following the player and takes the system's media controls; their commands
@@ -247,7 +270,14 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
     let cover = held.cover.as_ref().filter(|(album, _)| Some(*album) == held.album).map(|(_, image)| image.clone());
     let current = held.snapshot.track.as_ref().map(|track| track.id);
     let peaks = held.waveform.as_ref().filter(|(entry, _)| Some(entry.0) == current).map(|(_, peaks)| peaks.clone());
+    let links = held
+        .links
+        .as_ref()
+        .filter(|(entry, _)| Some(entry.0) == current)
+        .map(|(_, links)| links.clone())
+        .unwrap_or_default();
     Some(NowShowing {
+        links,
         status: held.snapshot.status,
         track: held.snapshot.track.clone(),
         position: held.position_now(),
@@ -275,6 +305,24 @@ pub(crate) fn waveform(entry: EntryId, peaks: Arc<[f32]>, cx: &mut App) {
     };
     if current {
         // Asking for the global mutably is what notifies its observers (the panel).
+        cx.global_mut::<Media>();
+    }
+}
+
+/// The links of the track of queue entry `entry` are known, as the main window shows
+/// them; the panel offers them while that entry plays. Call it whenever the backend
+/// makes them for the window.
+pub(crate) fn track_links(entry: EntryId, links: TrackLinks, cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let current = {
+        let mut held = media.state.borrow_mut();
+        if held.links.as_ref().is_some_and(|(known, shown)| *known == entry && *shown == links) {
+            return;
+        }
+        held.links = Some((entry, links));
+        held.snapshot.track.as_ref().is_some_and(|track| track.id == entry.0)
+    };
+    if current {
         cx.global_mut::<Media>();
     }
 }

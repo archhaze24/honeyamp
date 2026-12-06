@@ -105,6 +105,15 @@ struct Place {
     focus: Option<Area>,
 }
 
+impl Place {
+    /// Whether the grid can be brought back here: it names a view. A window that has
+    /// just opened has shown none yet, and asking the player for the view named ""
+    /// only earns an error.
+    fn can_return(&self) -> bool {
+        !self.view.is_empty()
+    }
+}
+
 /// The which-key panel: the keys it is shown for, and its fade.
 struct WhichKeyPanel {
     context: KeyContext,
@@ -287,7 +296,12 @@ impl MainWindow {
         cx.subscribe_in(&center, window, |this, _, event: &CenterEvent, window, cx| match *event {
             CenterEvent::LetterPicked(index) => {
                 this.focus_grid(window, cx);
-                this.grid.update(cx, |grid, cx| grid.select_at_top(index, cx));
+                // The letter's first row goes to the top, not the middle: the index marks
+                // the letter of the row at the top. The ring still shows the landing.
+                this.grid.update(cx, |grid, cx| {
+                    grid.select_at_top(index, cx);
+                    grid.land(true, cx);
+                });
             }
             CenterEvent::SuggestionPicked(index) => {
                 this.suggestion = Some(index);
@@ -558,7 +572,10 @@ impl MainWindow {
                 let tile = self.playing_group.or(self.playing_album).ok_or(DispatchError::NothingSelected)?;
                 self.end_takeover(window, cx);
                 self.focus_grid(window, cx);
-                self.grid.update(cx, |grid, cx| grid.select_key(tile, cx));
+                self.grid.update(cx, |grid, cx| {
+                    grid.select_key(tile, cx);
+                    grid.land(false, cx);
+                });
             }
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
@@ -588,7 +605,8 @@ impl MainWindow {
             }
             Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.lyrics_fullscreen, window, cx)?,
             Command::TagNotes => {
-                if area != Area::Grid || in_tracks {
+                // On a tile, or in the open album's panel (its track list included).
+                if area != Area::Grid {
                     return Err(DispatchError::NotHere("tag notes open on an album of the grid"));
                 }
                 if !self.grid.update(cx, |grid, cx| grid.toggle_notes(cx)) {
@@ -674,12 +692,12 @@ impl MainWindow {
 
     /// Shows a message in the window for a few seconds.
     pub(crate) fn notify_user(&mut self, text: String, _: &mut Window, cx: &mut Context<Self>) {
-        self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
+        self.show_toast(ToastText::Note(feedback::sentence(&text).into()), NOTE_TIME, cx);
     }
 
     /// Shows why something did not work for a few seconds, in the colour of errors.
     pub(crate) fn notify_error(&mut self, text: String, cx: &mut Context<Self>) {
-        self.show_toast(ToastText::Error(text.into()), NOTE_TIME, cx);
+        self.show_toast(ToastText::Error(feedback::sentence(&text).into()), NOTE_TIME, cx);
     }
 
     /// Shows what a key changed for a moment, while the window has the keyboard: a
@@ -937,7 +955,11 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(stroke) = keyseq::key_stroke(&event.keystroke) else { return };
+        let context = self.key_context(window, cx);
+        let layout = keyseq::layout(cx);
+        let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
+            return;
+        };
         // The sheet of keys goes with Escape or the `?` that brought it.
         let question = KeyStroke::new(Modifiers::NONE, Key::Char('?'));
         if self.key_help && (stroke == KeyStroke::plain(Key::Escape) || stroke == question) {
@@ -947,8 +969,6 @@ impl MainWindow {
             self.update_which_key(window, cx);
             return;
         }
-        let alternate = keyseq::alternate_stroke(&event.keystroke);
-        let context = self.key_context(window, cx);
         // A key may move the cursor without the grid saying so (within a track list).
         self.schedule_save(cx);
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
@@ -1096,7 +1116,11 @@ impl MainWindow {
             self.set_lyrics_fullscreen(false, window, cx).ok();
         }
         let here = self.place(cx);
-        self.back.push(here);
+        // A window that has just opened (for this very result) shows no view yet:
+        // there is nothing to come back to.
+        if here.can_return() {
+            self.back.push(here);
+        }
         let there = match target {
             LinkTarget::Unit { view, unit } => {
                 let (selected, open) = (Some(unit), Some(unit));
@@ -1195,8 +1219,12 @@ impl MainWindow {
     }
 
     /// Goes to a place: its view and its filter, then its tiles.
-    fn go_to(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to(&mut self, mut place: Place, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
+        if !place.can_return() {
+            // A place without a view is one in the view shown.
+            place.view = self.view_name.clone();
+        }
         let view = place.view.clone();
         let filter = place.filter.clone();
         self.pending_place = Some(place);
@@ -1251,6 +1279,9 @@ impl MainWindow {
         if let Some(scroll) = place.scroll {
             grid.update(cx, |grid, cx| grid.restore_scroll(scroll, cx));
         }
+        // A place reached by a jump: the view goes where jumps put it, or stays at the
+        // scroll it was left with, and the ring shows where the cursor is.
+        grid.update(cx, |grid, cx| grid.land(place.scroll.is_some(), cx));
         // The keyboard goes back where it was, once this update is over: giving it
         // needs the window.
         if let Some(area) = place.focus.filter(|area| *area != Area::Grid) {
@@ -1313,6 +1344,8 @@ impl MainWindow {
     /// the first match; nothing opens.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_grid(window, cx);
+        // The keyboard lands on the grid: where its cursor is shows as after a jump.
+        self.grid.update(cx, |grid, cx| grid.land(false, cx));
     }
 
     /// Empties the filter field, shows the whole view and gives the grid the keyboard.
@@ -1551,5 +1584,31 @@ impl Render for MainWindow {
             .children(toast)
             .children(which_key)
             .children(sheet)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn place(view: &str) -> Place {
+        Place {
+            view: view.into(),
+            filter: String::new(),
+            selected: None,
+            open: None,
+            inner: None,
+            track: None,
+            scroll: None,
+            focus: None,
+        }
+    }
+
+    #[test]
+    fn a_window_without_a_view_yet_leaves_no_way_back() {
+        // The search popup's Command-2 opened a closed window on the result's artist:
+        // the window had shown no view, so Esc must not ask for the view named "".
+        assert!(!place("").can_return());
+        assert!(place("Albums").can_return());
     }
 }

@@ -572,6 +572,7 @@ impl Player for DemoPlayer {
                 .collect(),
             playing,
             reasons: Vec::new(),
+            notes: Vec::new(),
         })
     }
 

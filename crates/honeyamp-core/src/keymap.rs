@@ -231,6 +231,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // filter found in it.
     (Context::Album, "<S-Enter>", "play-album"),
     (Context::Album, "<D-Enter>", "play-from-line"),
+    (Context::Album, "!", "tag-notes"),
     (Context::Album, "i", "play-next"),
     (Context::Album, "a", "queue-add"),
     // The queue.

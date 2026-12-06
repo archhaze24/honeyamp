@@ -226,8 +226,11 @@ impl GridLayout {
     /// The scroll offset that brings a row fully into view from `current`, or `None`
     /// if it already is. Answers for the state at rest.
     pub fn scroll_to_reveal(&self, row: usize, current: f32) -> Option<f32> {
-        let top = self.row_top(row, true) - self.metrics.pad_top;
-        let bottom = self.row_top(row, true) + self.cell_height() + self.metrics.pad_top;
+        // The cursor keeps a little room from the edges, so that what lies beyond
+        // shows before it gets there (vim's `scrolloff`).
+        let margin = self.metrics.pad_top + self.scrolloff();
+        let top = self.row_top(row, true) - margin;
+        let bottom = self.row_top(row, true) + self.cell_height() + margin;
         let clear = self.clear_height();
         let goal = if top < current {
             top
@@ -236,14 +239,69 @@ impl GridLayout {
         } else {
             return None;
         };
-        Some(goal.clamp(0.0, self.max_scroll(true)))
+        // At the start or the end of the grid there may be no room to give.
+        let goal = goal.clamp(0.0, self.max_scroll(true));
+        (goal != current).then_some(goal)
     }
 
     /// Height of the part of the viewport above the bottom inset.
     pub fn clear_height(&self) -> f32 {
         (self.height - self.metrics.bottom_inset).max(self.height / 2.0)
     }
+
+    /// The room a cursor moved step by step keeps from the edges of the view: half a
+    /// row, where the view has room for it beside a row. A whole row would scroll at
+    /// every step in a view three rows high.
+    pub fn scrolloff(&self) -> f32 {
+        let room = (self.clear_height() - self.cell_height()) / 2.0 - self.metrics.pad_top;
+        (SCROLLOFF_ROWS * self.row_pitch()).min(room.max(0.0))
+    }
+
+    /// Where a jump to `row` puts the view (`gp`, a link, a search result shown in the
+    /// window, a place come back to), from `current`; `None` leaves it where it is.
+    ///
+    /// - With the row's panel open (`panel`), the row goes near the top, a quarter of a
+    ///   row below the edge, so that as much as possible of the panel shows; a panel
+    ///   taller than the view still keeps its row at the top. A row and panel that
+    ///   show whole already stay.
+    /// - Without a panel, the row goes to the middle of the view (vim's `zz`), unless
+    ///   it shows already, a row's distance from either edge.
+    /// - `cursor`, the band of the cursor inside the panel (a track line, a row of a
+    ///   group's albums, in content coordinates), must show too: when the placement
+    ///   above leaves it out, the band goes to the middle instead.
+    ///
+    /// Near the start and the end of the grid the view goes as far as it can.
+    pub fn scroll_for_jump(&self, row: usize, panel: bool, cursor: Option<(f32, f32)>, current: f32) -> Option<f32> {
+        let (pitch, cell, clear) = (self.row_pitch(), self.cell_height(), self.clear_height());
+        let top_margin = self.metrics.pad_top.max(JUMP_TOP_ROWS * pitch);
+        let row_top = self.row_top(row, true);
+        let mut goal = if panel {
+            let panel_end = self.row_top(row + 1, true) - self.metrics.row_gap;
+            let shows = row_top - current >= self.metrics.pad_top && panel_end - current <= clear;
+            (!shows).then_some(row_top - top_margin)
+        } else {
+            // A row centred by this rule counts as comfortable: a second jump to it
+            // never moves the view again.
+            let zone = pitch.min(((clear - cell) / 2.0 - 1.0).max(0.0));
+            let comfortable = row_top - current >= zone && row_top + cell - current <= clear - zone;
+            (!comfortable).then_some(row_top + cell / 2.0 - clear / 2.0)
+        };
+        if let Some((top, height)) = cursor {
+            let view = goal.unwrap_or(current);
+            if top < view + self.metrics.pad_top || top + height > view + clear - self.metrics.pad_top {
+                goal = Some(top + height / 2.0 - clear / 2.0);
+            }
+        }
+        let goal = goal?.clamp(0.0, self.max_scroll(true));
+        ((goal - current).abs() >= 0.5).then_some(goal)
+    }
 }
+
+/// The share of a row the cursor keeps from the edges when it moves step by step
+/// ([`GridLayout::scrolloff`]).
+const SCROLLOFF_ROWS: f32 = 0.5;
+/// How far below the top edge a jump puts a row whose panel is open, in rows.
+const JUMP_TOP_ROWS: f32 = 0.25;
 
 /// The album a move of `rows` rows up or down lands on, or `None` when there is
 /// nowhere to go. Stepping down into a shorter last row lands on its last album.
@@ -399,11 +457,68 @@ mod tests {
         assert_eq!(grid.scroll_to_reveal(0, 0.0), None);
         assert_eq!(grid.scroll_to_reveal(0, 300.0), Some(0.0));
         let goal = grid.scroll_to_reveal(5, 0.0).expect("row 5 is below the viewport");
-        assert!((goal + grid.height - (grid.row_top(5, true) + grid.cell_height() + 6.0)).abs() < 1e-3);
+        // With half a row of room below it.
+        assert!((grid.scrolloff() - grid.row_pitch() / 2.0).abs() < 1e-3);
+        let margin = 6.0 + grid.scrolloff();
+        assert!((goal + grid.height - (grid.row_top(5, true) + grid.cell_height() + margin)).abs() < 1e-3);
         let last = grid.scroll_to_reveal(9, 0.0).expect("the last row is below the viewport");
         assert!(last <= grid.max_scroll(true));
         assert_eq!(grid.visible_rows(last).end, 10);
         assert_eq!(grid.scroll_to_reveal(9, 1.0e9), Some(grid.max_scroll(true)), "the goal never exceeds the content");
+    }
+
+    #[test]
+    fn a_jump_centres_a_row_without_a_panel() {
+        let grid = layout(&[]);
+        let (pitch, cell, clear) = (grid.row_pitch(), grid.cell_height(), grid.clear_height());
+        // Row 6 is far below: it goes to the middle.
+        let goal = grid.scroll_for_jump(6, false, None, 0.0).expect("row 6 is out of view");
+        let middle = grid.row_top(6, true) + cell / 2.0 - goal;
+        assert!((middle - clear / 2.0).abs() < 1e-3, "{middle}");
+        // Centred, it stays: a second jump does not move the view.
+        assert_eq!(grid.scroll_for_jump(6, false, None, goal), None);
+        // Fully in view but touching an edge: centred too.
+        let at_bottom = grid.row_top(3, true) + cell - clear;
+        assert!(grid.scroll_for_jump(3, false, None, at_bottom).is_some());
+        // Near the start and the end the middle is out of reach.
+        assert_eq!(grid.scroll_for_jump(0, false, None, 500.0), Some(0.0));
+        assert_eq!(grid.scroll_for_jump(9, false, None, 0.0), Some(grid.max_scroll(true)));
+        // A view a single row high: the row still goes to the middle and stays there.
+        let short = GridLayout::new(GridMetrics::default(), 50, 5, 776.0, pitch * 1.2, Vec::new());
+        let goal = short.scroll_for_jump(5, false, None, 0.0).expect("row 5 is out of view");
+        assert_eq!(short.scroll_for_jump(5, false, None, goal), None);
+    }
+
+    #[test]
+    fn a_jump_to_an_open_panel_puts_its_row_near_the_top() {
+        // A 300 px panel under row 4, and one taller than the view.
+        for panel in [300.0, 900.0] {
+            let grid = layout(&[(4, panel, panel)]);
+            let goal = grid.scroll_for_jump(4, true, None, 0.0).expect("row 4 is out of view");
+            let row_on_screen = grid.row_top(4, true) - goal;
+            assert!((row_on_screen - grid.row_pitch() * JUMP_TOP_ROWS).abs() < 1e-3, "{panel}: {row_on_screen}");
+        }
+        // Row and panel in view whole: the view stays.
+        let grid = layout(&[(1, 200.0, 200.0)]);
+        assert_eq!(grid.scroll_for_jump(1, true, None, 0.0), None);
+        // The first row's panel: the view cannot go above the start.
+        let grid = layout(&[(0, 900.0, 900.0)]);
+        assert_eq!(grid.scroll_for_jump(0, true, None, 300.0), Some(0.0));
+    }
+
+    #[test]
+    fn a_jump_keeps_the_cursor_in_a_tall_panel_in_view() {
+        // The playing track far down a long album: the row would go to the top and the
+        // track line be left out, so the line goes to the middle instead.
+        let grid = layout(&[(2, 2000.0, 2000.0)]);
+        let line = (grid.panel_top(2, true) + 1500.0, 30.0);
+        let goal = grid.scroll_for_jump(2, true, Some(line), 0.0).expect("the line is out of view");
+        let middle = line.0 + line.1 / 2.0 - goal;
+        assert!((middle - grid.clear_height() / 2.0).abs() < 1e-3, "{middle}");
+        // A line that shows with the row at the top changes nothing about it.
+        let near = (grid.panel_top(2, true) + 40.0, 30.0);
+        let goal = grid.scroll_for_jump(2, true, Some(near), 0.0).expect("row 2 is out of view");
+        assert!((grid.row_top(2, true) - goal - grid.row_pitch() * JUMP_TOP_ROWS).abs() < 1e-3);
     }
 
     #[test]
