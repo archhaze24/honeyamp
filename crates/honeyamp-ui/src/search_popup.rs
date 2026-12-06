@@ -721,7 +721,8 @@ pub fn window_candidates(app_id: &str, cx: &App) -> Vec<(&'static str, gpui::Win
         candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
         return candidates;
     }
-    if cfg!(target_os = "linux") && cx.compositor_name() == "Wayland" {
+    #[cfg(target_os = "linux")]
+    if cx.compositor_name() == "Wayland" {
         use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
         // Anchored to the top edge only, the surface is centred horizontally; the
         // margin puts it a fifth of the way down the screen.
