@@ -86,27 +86,33 @@ pub(crate) struct Palette {
     /// A message for the line under the field, until the text changes: an error, or
     /// what a command answered. Without one the line shows the usage of the command.
     message: Option<PaletteHint>,
+    /// The arguments typed after a name that is no command (`30` of `vol 30`): the
+    /// command suggested for the name takes them.
+    arguments: Option<String>,
 }
 
 impl Palette {
     /// A palette opened from `context`, listing every command.
     pub(crate) fn new(context: Context, cx: &App) -> Self {
-        let mut palette = Self { suggestions: Vec::new(), recent: 0, selected: None, context, message: None };
+        let mut palette =
+            Self { suggestions: Vec::new(), recent: 0, selected: None, context, message: None, arguments: None };
         palette.refresh("", cx);
         palette
     }
 
-    /// Lists what fits `text`, the whole content of the field, with nothing selected
-    /// and no message.
+    /// Lists what fits `text`, the whole content of the field, and clears the message.
+    /// Unless the text is empty or a whole command already, the best suggestion is
+    /// selected: Return runs it.
     pub(crate) fn refresh(&mut self, text: &str, cx: &App) {
         let views: Vec<String> = app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
-        let mut found = suggestions(text, &names);
+        let (mut found, arguments) = matching(text, &names);
         let recent = if text.trim().is_empty() { recent(cx) } else { Vec::new() };
         found.retain(|suggestion| !recent.iter().any(|known| known.line == suggestion.line));
         self.recent = recent.len();
         self.suggestions = recent.into_iter().chain(found).collect();
-        self.selected = None;
+        self.arguments = arguments;
+        self.selected = first_selected(text, &self.suggestions);
         self.message = None;
     }
 
@@ -143,15 +149,22 @@ impl Palette {
         assist(text, &self.suggestions, self.selected).completion
     }
 
-    /// What Return takes for `typed`: the selected suggestion, or the text; text that
-    /// is no command yet but that the best suggestion continues (its rest shown dimmed
-    /// in the field) takes that suggestion, as what is seen is what runs.
+    /// What Return takes for `typed`: the selected suggestion (the best one, unless the
+    /// text is a whole command or another was chosen), or the text; text that is no
+    /// command yet but that the best suggestion continues (its rest shown dimmed in the
+    /// field) takes that suggestion, as what is seen is what runs. Arguments typed after
+    /// a name that is no command go with the command taken (`vol 30` runs
+    /// `volume 30`).
     pub(crate) fn take(&mut self, typed: &str) -> Taken {
         let completed = self.suggestions.first().filter(|best| {
             let typed = typed.trim_start();
             !typed.is_empty() && best.line != typed && best.line.starts_with(typed) && command::parse(typed).is_err()
         });
         let line = match self.selected.and_then(|index| self.suggestions.get(index)).or(completed) {
+            Some(suggestion) if suggestion.kind == SuggestionKind::Command && self.arguments.is_some() => {
+                let arguments = self.arguments.as_deref().unwrap_or_default();
+                format!("{} {arguments}", suggestion.line.trim_end())
+            }
             Some(suggestion) if suggestion.line.ends_with(' ') => return Taken::Fill(suggestion.line.clone()),
             Some(suggestion) => suggestion.line.clone(),
             None => typed.to_string(),
@@ -162,7 +175,14 @@ impl Palette {
         match command::parse(&line) {
             Ok(command) => Taken::Run(command),
             Err(error) => {
-                self.message = Some(PaletteHint::Error(error.to_string().into()));
+                let name = line.split_whitespace().next().unwrap_or_default();
+                // Nothing fits the name: say so, without guesses of another matcher
+                // than the palette's own (which found nothing).
+                let error = match command::find(name) {
+                    None if self.suggestions.is_empty() => format!("unknown command `{name}`"),
+                    _ => error.to_string(),
+                };
+                self.message = Some(PaletteHint::Error(error.into()));
                 Taken::Invalid
             }
         }
@@ -190,10 +210,13 @@ impl Palette {
             .collect();
         let assist = assist(text, &self.suggestions, self.selected);
         let hint = self.message.clone().or_else(|| assist.hint.map(|hint| PaletteHint::Usage(hint.into())));
-        let taking_a_command = self
-            .selected
-            .and_then(|index| self.suggestions.get(index))
-            .is_some_and(|suggestion| suggestion.line.ends_with(' '));
+        // A command that still needs its argument goes into the field, unless the
+        // arguments are typed already (`vol 30`).
+        let taking_a_command = self.arguments.is_none()
+            && self
+                .selected
+                .and_then(|index| self.suggestions.get(index))
+                .is_some_and(|suggestion| suggestion.line.ends_with(' '));
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
             format!("{} commands", command::commands().len()).into()
@@ -295,6 +318,32 @@ fn suggestions(text: &str, views: &[&str]) -> Vec<Suggestion> {
     let mut found = command::suggest(text, views);
     found.truncate(LISTED);
     found
+}
+
+/// The suggestions for `text`, and the arguments typed after its first word when that
+/// word is no command: then the commands that fit the word are suggested, and the one
+/// taken gets the arguments (`vol 30`: `volume`, with `30`).
+fn matching(text: &str, views: &[&str]) -> (Vec<Suggestion>, Option<String>) {
+    let typed = text.trim_start();
+    if let Some((name, rest)) = typed.split_once(char::is_whitespace)
+        && command::find(name).is_none()
+        && !rest.trim().is_empty()
+    {
+        let mut found = suggestions(name, views);
+        found.retain(|suggestion| suggestion.kind == SuggestionKind::Command);
+        if !found.is_empty() {
+            return (found, Some(rest.trim().to_string()));
+        }
+    }
+    (suggestions(text, views), None)
+}
+
+/// Which suggestion is selected as `text` is typed: the best one, so that Return runs
+/// it, unless nothing is typed or the text is a whole command already (Return runs
+/// what is typed).
+fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
+    let typed = text.trim();
+    (!typed.is_empty() && !suggestions.is_empty() && command::parse(typed).is_err()).then_some(0)
 }
 
 /// The keys that run what `suggestion` stands for, as the key sheet names them, at most
@@ -476,13 +525,37 @@ mod tests {
 
     /// A palette as it would be with `text` typed, outside a running app.
     fn palette_for(text: &str) -> Palette {
-        Palette {
-            suggestions: suggestions(text, &[]),
-            recent: 0,
-            selected: None,
-            context: Context::Grid,
-            message: None,
-        }
+        let (suggestions, arguments) = matching(text, &[]);
+        let selected = first_selected(text, &suggestions);
+        Palette { suggestions, recent: 0, selected, context: Context::Grid, message: None, arguments }
+    }
+
+    #[test]
+    fn the_best_suggestion_is_selected_and_return_runs_it() {
+        // Not a command: the best suggestion is selected and runs, no error.
+        let mut typed = palette_for("pp");
+        assert_eq!(typed.selected, Some(0));
+        let best = typed.suggestions[0].line.clone();
+        assert_eq!(typed.take("pp"), Taken::Run(command::parse(&best).expect("a command")));
+        assert!(typed.message.is_none());
+        // Arguments typed after the name go with the command taken.
+        let mut volume = palette_for("vol 30");
+        assert_eq!(volume.suggestions[0].label, "volume");
+        assert_eq!(volume.take("vol 30"), Taken::Run(Command::Volume(command::Change::To(30))));
+        // A whole command selects nothing: it runs as typed.
+        assert_eq!(palette_for("play").selected, None);
+        assert_eq!(palette_for("").selected, None);
+        // The arrows still move the selection; an edit puts it back on the first row.
+        let mut moved = palette_for("togg");
+        assert_eq!(moved.selected, Some(0));
+        moved.step(true);
+        assert_eq!(moved.selected, Some(1));
+        assert_eq!(palette_for("toggl").selected, Some(0));
+        // Nothing fits: the palette says so, without guesses.
+        let mut nothing = palette_for("zzqqxx");
+        assert!(nothing.suggestions.is_empty());
+        assert_eq!(nothing.take("zzqqxx"), Taken::Invalid);
+        assert_eq!(nothing.message, Some(PaletteHint::Error("unknown command `zzqqxx`".into())));
     }
 
     #[test]

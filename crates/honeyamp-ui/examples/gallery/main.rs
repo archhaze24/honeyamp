@@ -10,9 +10,11 @@ mod library;
 mod views;
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     path::PathBuf,
     process::ExitCode,
+    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -30,7 +32,7 @@ use honeyamp_ui::{
     lyrics::{LyricLine, LyricsEvent, LyricsStyle, LyricsView},
     lyrics_screen::{LyricsScreen, ScreenTrack},
     motion::Clock,
-    player_bar::{PlayerBar, PlayerBarEvent, PlayerTrack, SPECTRUM_BARS},
+    player_bar::{PlayerBar, PlayerBarEvent, PlayerTrack},
     queue::{QueueAlbum, QueueEvent, QueueTrack, QueueView},
     search_popup::{self, SearchMeta, SearchPopup, SearchPopupEvent, SearchRow, SearchSection},
     shell::{self, Shell, ShellSlots},
@@ -282,6 +284,8 @@ struct Gallery {
     last_tick: Instant,
     ticker: Option<Task<()>>,
     peaks: Arc<[f32]>,
+    /// Where the made-up track is and how loud, for the spectrum, while it plays.
+    spectrum_feed: Rc<Cell<Option<(f32, f32)>>>,
     /// The lyrics of the playing track.
     lines: Vec<LyricLine>,
     /// The format of the playing track, and whether it is shown (hidden at first).
@@ -350,6 +354,15 @@ fn letter_index(albums: &[Album]) -> (Vec<SharedString>, Vec<usize>) {
 
 impl Gallery {
     fn new(options: &Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The spectra follow the made-up track while it plays, as decibels a little
+        // below full scale.
+        let spectrum_feed: Rc<Cell<Option<(f32, f32)>>> = Rc::new(Cell::new(None));
+        let feed = spectrum_feed.clone();
+        honeyamp_ui::spectrum::set_source(cx, move || {
+            let (position, loudness) = feed.get()?;
+            let levels = data::spectrum(position, loudness, honeyamp_ui::spectrum::BANDS);
+            Some(std::array::from_fn(|band| -60.0 + 54.0 * levels[band]))
+        });
         let (albums, folders) = match &options.covers {
             Some(root) => {
                 let folders = library::scan(root);
@@ -478,6 +491,7 @@ impl Gallery {
             last_tick: Instant::now(),
             ticker: None,
             peaks: Arc::from(Vec::new()),
+            spectrum_feed,
             lines: Vec::new(),
             format_line: SharedString::default(),
             format_info: false,
@@ -903,8 +917,9 @@ impl Gallery {
             })
         });
         if !playing {
-            self.player.update(cx, |player, cx| player.set_spectrum(&[0.0; SPECTRUM_BARS], cx));
+            self.spectrum_feed.set(None);
         }
+        honeyamp_ui::spectrum::wake(cx);
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
@@ -954,13 +969,9 @@ impl Gallery {
         let duration = self.track_duration();
         let progress = if duration > 0.0 { position / duration } else { 0.0 };
         let second = format::position(position);
-        self.player.update(cx, |player, cx| {
-            player.set_position(position, cx);
-            if player.spectrum_visible() {
-                let loudness = self.peaks.get((progress * self.peaks.len() as f32) as usize).copied().unwrap_or(0.0);
-                player.set_spectrum(&data::spectrum(position, loudness, SPECTRUM_BARS), cx);
-            }
-        });
+        self.player.update(cx, |player, cx| player.set_position(position, cx));
+        let loudness = self.peaks.get((progress * self.peaks.len() as f32) as usize).copied().unwrap_or(0.0);
+        self.spectrum_feed.set(self.playing.then_some((position, loudness)));
         self.panel_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
         self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
         self.screen.update(cx, |screen, cx| screen.set_position(position, cx));

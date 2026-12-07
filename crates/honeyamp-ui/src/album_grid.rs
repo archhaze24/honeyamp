@@ -24,7 +24,7 @@ pub mod layout;
 mod model;
 mod panel;
 
-use std::{cell::Cell, ops::Range, sync::Arc};
+use std::{ops::Range, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
@@ -348,12 +348,10 @@ pub struct AlbumGrid {
     width_hint: WidthHint,
     /// The tag notes of a tile on screen, opening, open or fading out.
     tile_notes: Option<TileNotes>,
-    /// The marker of the playing track in an open album, its heights in the frame
-    /// being built, and whether the last frame drew it: the music moves it only while
-    /// it is on screen.
+    /// The marker of the playing track in an open album and its heights in the frame
+    /// being built: the music moves it only while it is on screen.
     bars: PlayingBars,
     bars_frame: [f32; playing_bars::BARS],
-    drew_bars: Cell<bool>,
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
@@ -367,6 +365,8 @@ impl Focusable for AlbumGrid {
 impl AlbumGrid {
     /// A grid of the given tiles, with the first one selected.
     pub fn new(albums: Vec<GridAlbum>, cx: &mut Context<Self>) -> Self {
+        // Music starting or stopping moves the marker of the playing track.
+        crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
             focus: cx.focus_handle(),
@@ -374,30 +374,12 @@ impl AlbumGrid {
             tile_notes: None,
             bars: PlayingBars::default(),
             bars_frame: playing_bars::REST,
-            drew_bars: Cell::new(false),
         }
     }
 
-    /// Moves the marker of the playing track (in an open album) to the loudness of
-    /// the bass, the middle and the treble (from 0 to 1). Costs a frame only while the
-    /// marker is on screen and moved visibly.
-    pub fn set_playing_levels(&mut self, levels: [f32; playing_bars::BARS], cx: &mut Context<Self>) {
-        if self.bars.follow(levels, Clock::global(cx)) && self.drew_bars.get() {
-            cx.notify();
-        }
-    }
-
-    /// The music stopped: the marker eases back to the still bars icon.
-    pub fn settle_playing_marker(&mut self, cx: &mut Context<Self>) {
-        if self.bars.settle(Clock::global(cx)) && self.drew_bars.get() {
-            cx.notify();
-        }
-    }
-
-    /// Whether the last frame showed the marker of the playing track: worth feeding
-    /// it the music.
+    /// Whether the last frame showed the marker of the playing track.
     pub fn shows_playing_marker(&self) -> bool {
-        self.drew_bars.get()
+        self.bars.is_drawn()
     }
 
     /// Runs a change of the model, then reports its events and redraws if needed.
@@ -859,8 +841,7 @@ impl AlbumGrid {
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
         let mut animating = prepared.moving;
-        self.bars_frame = self.bars.frame(now, window, cx);
-        self.drew_bars.set(false);
+        self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
         let grid_focused = self.focus.is_focused(window);
@@ -988,6 +969,7 @@ impl AlbumGrid {
         if animating {
             crate::debug::animate(window, cx, "grid");
         }
+        self.bars.finish(window, cx);
 
         div()
             .w(px(width))
@@ -1540,7 +1522,7 @@ impl AlbumGrid {
                         let track_index = *track_index;
                         let cursor = in_tracks && body.cursor == track_index;
                         if body.details.playing == Some(track_index) {
-                            self.drew_bars.set(true);
+                            self.bars.drew();
                         }
                         track_line(line, body, track_index, cursor, self.bars_frame, dim_shift, palette)
                             .id(("track", id_base + track_index))

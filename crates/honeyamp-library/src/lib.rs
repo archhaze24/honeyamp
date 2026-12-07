@@ -66,6 +66,7 @@ pub mod lyrics;
 pub mod model;
 pub mod names;
 pub mod notes;
+mod priority;
 pub mod problem;
 mod scan;
 mod snapshot;

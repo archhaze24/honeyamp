@@ -12,9 +12,9 @@ shortcuts portal to recognise honeyamp.
 honeyamp keeps running when you close its window, with an icon in the system tray (a StatusNotifierItem). KDE Plasma
 shows it; GNOME needs an extension for tray icons, such as AppIndicator support.
 
-- **Click** the icon for a small panel: the cover, the track, play/pause, previous and next, the waveform seek bar
-  and the track that comes next. It opens in the top-right corner of the screen. Esc, a click elsewhere
-  or another click on the icon closes it.
+- **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum
+  beside them, the waveform seek bar and the track that comes next. It opens in the top-right corner of the screen.
+  Esc, a click elsewhere or another click on the icon closes it.
 - **Middle-click** plays or pauses.
 - **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
 

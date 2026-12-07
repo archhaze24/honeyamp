@@ -301,10 +301,8 @@ pub struct QueueView {
     /// Whether the highlight glides to where the playing track is now (it changed)
     /// rather than jumping there (the rows moved).
     highlight_glides: bool,
-    /// The marker of the playing track, and whether the last frame drew it: the music
-    /// moves it only while it is on screen.
+    /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
-    drew_bars: bool,
 }
 
 impl EventEmitter<QueueEvent> for QueueView {}
@@ -319,6 +317,8 @@ impl QueueView {
     /// An empty queue.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        // Music starting or stopping moves the marker of the playing track.
+        crate::spectrum::observe(cx);
         Self {
             albums: Vec::new(),
             playing: None,
@@ -335,30 +335,12 @@ impl QueueView {
             highlight: Spring::rest(0.0),
             highlight_glides: false,
             bars: PlayingBars::default(),
-            drew_bars: false,
         }
     }
 
-    /// Moves the marker of the playing track to the loudness of the bass, the middle
-    /// and the treble (from 0 to 1). Costs a frame only while the marker is on screen
-    /// and moved visibly.
-    pub fn set_playing_levels(&mut self, levels: [f32; playing_bars::BARS], cx: &mut Context<Self>) {
-        if self.bars.follow(levels, Clock::global(cx)) && self.drew_bars {
-            cx.notify();
-        }
-    }
-
-    /// The music stopped: the marker eases back to the still bars icon.
-    pub fn settle_playing_marker(&mut self, cx: &mut Context<Self>) {
-        if self.bars.settle(Clock::global(cx)) && self.drew_bars {
-            cx.notify();
-        }
-    }
-
-    /// Whether the last frame showed the marker of the playing track: worth feeding
-    /// it the music.
+    /// Whether the last frame showed the marker of the playing track.
     pub fn shows_playing_marker(&self) -> bool {
-        self.drew_bars
+        self.bars.is_drawn()
     }
 
     /// Whether the album at `index` can fold: it is queued whole and does not play.
@@ -719,8 +701,7 @@ impl QueueView {
             crate::debug::animate(window, cx, "queue scroll");
         }
         let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
-        let bars = self.bars.frame(now, window, cx);
-        self.drew_bars = false;
+        let bars = self.bars.frame(window, cx);
         // A track's grey number and duration stand on the baseline of its title.
         let dim_shift = theme::baseline_shift(window, &frame.font, TRACK_TITLE, TRACK_DIM);
 
@@ -882,7 +863,7 @@ impl QueueView {
                     .line_height(px(TRACK_DIM.line))
                     .text_color(dim);
                 let number = if is_playing {
-                    self.drew_bars = true;
+                    self.bars.drew();
                     number.child(playing_bars::marker(bars, 12.0, palette.accent))
                 } else {
                     number.relative().top(px(dim_shift)).child(track.number.clone())
@@ -939,6 +920,7 @@ impl QueueView {
         if let Some(thumb) = scrollbar::thumb(height, self.geometry.total(), scroll) {
             content.push(scrollbar::bar(thumb, palette.white(0.16)).into_any_element());
         }
+        self.bars.finish(window, cx);
 
         div()
             .w(px(width))

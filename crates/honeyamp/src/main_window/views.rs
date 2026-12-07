@@ -16,7 +16,7 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
-use honeyamp_ui::now_playing::{NowPlaying, PanelTrack};
+use honeyamp_ui::now_playing::{NowPlaying, PanelFades, PanelTrack};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
@@ -392,13 +392,12 @@ pub(crate) enum NowPlayingEvent {
 }
 
 /// The playing track with its cover, its artists and album as links, and its lyrics
-/// below. A new track cross-fades with the one before. With the keyboard, the cursor
-/// walks the links.
+/// below. A new cover fades in over the old one and the texts that differ fade out,
+/// then in. With the keyboard, the cursor walks the links.
 pub(crate) struct NowPlayingView {
     shown: Option<Shown>,
-    /// The track shown before, fading out.
-    previous: Option<Shown>,
-    change: Tween,
+    /// The change from the track shown before.
+    fades: PanelFades,
     lyrics: Entity<LyricsView>,
     /// Whether the format chip is shown; hidden at first.
     format_shown: bool,
@@ -422,8 +421,7 @@ impl NowPlayingView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             shown: None,
-            previous: None,
-            change: Tween::fixed(1.0),
+            fades: PanelFades::new(&PanelTrack::plain("Nothing playing", NOTHING_PLAYING)),
             lyrics,
             format_shown: false,
             no_lyrics: false,
@@ -448,25 +446,35 @@ impl NowPlayingView {
         }
     }
 
-    /// Shows another track, or nothing; the one before fades out.
+    /// Shows another track, or nothing.
     pub(crate) fn set_shown(&mut self, shown: Option<Shown>, cx: &mut Context<Self>) {
-        if let Some(shown) = &shown {
+        self.shown = shown;
+        self.link_cursor = 0;
+        self.show(cx);
+    }
+
+    /// Brings the shown track up to date (its cover arrived): only what differs
+    /// changes, a cover that arrived fades in over its colour.
+    pub(crate) fn update_shown(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        self.shown = Some(shown);
+        self.show(cx);
+    }
+
+    fn show(&mut self, cx: &mut Context<Self>) {
+        if let Some(shown) = &self.shown {
             ImageStore::track_option(cx, shown.hero.as_ref());
             ImageStore::track_option(cx, shown.cover.as_ref());
         }
-        self.previous = self.shown.take();
-        self.change = Clock::global(cx).tween(0.0, 1.0, Motion::TRACK_CHANGE);
-        self.shown = shown;
-        self.link_cursor = 0;
+        let track = self.current_track();
+        self.fades.show(&track, Clock::global(cx));
         cx.notify();
     }
 
-    /// Brings the shown track up to date (its cover arrived) without a cross-fade.
-    pub(crate) fn update_shown(&mut self, shown: Shown, cx: &mut Context<Self>) {
-        ImageStore::track_option(cx, shown.hero.as_ref());
-        ImageStore::track_option(cx, shown.cover.as_ref());
-        self.shown = Some(shown);
-        cx.notify();
+    fn current_track(&self) -> PanelTrack {
+        match &self.shown {
+            Some(shown) => self.panel_track(shown),
+            None => PanelTrack::plain("Nothing playing", NOTHING_PLAYING),
+        }
     }
 
     /// The ids of the links of the shown track, in the order the cursor walks them.
@@ -521,18 +529,12 @@ impl NowPlayingView {
 impl Render for NowPlayingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
-        let change = self.change.value(now);
-        if self.change.done(now) {
-            self.previous = None;
-        } else {
-            honeyamp_ui::debug::animate(window, cx, "title change");
+        if self.fades.is_animating(now) {
+            honeyamp_ui::debug::animate(window, cx, "left panel track change");
         }
-        let track = match &self.shown {
-            Some(shown) => self.panel_track(shown),
-            None => PanelTrack::plain("Nothing playing", NOTHING_PLAYING),
-        };
-        let previous = self.previous.as_ref().map(|previous| (self.panel_track(previous), change));
-        let has_lyrics = !self.lyrics.read(cx).is_empty();
+        let track = self.current_track();
+        let fades = self.fades.frame(now);
+        let has_lyrics = self.lyrics.read(cx).has_content();
         let focused = self.focus.is_focused(window);
         let entity = cx.entity();
         // Made from the config each time: a reloaded config shows at once.
@@ -540,7 +542,7 @@ impl Render for NowPlayingView {
             self.shown.as_ref().map(|shown| shown.tags.links(&app::state(cx).config.links)).unwrap_or_default();
         div().track_focus(&self.focus).size_full().child(
             NowPlaying::new(track)
-                .previous(previous)
+                .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
                 .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))
                 .link_cursor(focused.then_some(self.link_cursor))

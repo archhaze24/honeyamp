@@ -527,12 +527,13 @@ struct Queues {
 }
 
 impl Queues {
-    fn take(&mut self) -> Option<CoverRequest> {
-        for queue in [&mut self.urgent, &mut self.background] {
+    /// The next request to serve, and whether it is urgent.
+    fn take(&mut self) -> Option<(CoverRequest, bool)> {
+        for (queue, urgent) in [(&mut self.urgent, true), (&mut self.background, false)] {
             if let Some(at) = queue.iter().position(|request| !self.busy.contains(&request.source().key)) {
                 let request = queue.remove(at)?;
                 self.busy.insert(request.source().key);
-                return Some(request);
+                return Some((request, urgent));
             }
         }
         None
@@ -667,19 +668,22 @@ pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
 }
 
 fn work(shared: &Shared) {
+    // The workers yield to the interface and the audio (see the priority module).
+    crate::priority::worker_started();
     loop {
-        let request = {
+        let (request, urgent) = {
             let mut queues = shared.queues();
             loop {
                 if queues.shutdown {
                     return;
                 }
-                if let Some(request) = queues.take() {
-                    break request;
+                if let Some(taken) = queues.take() {
+                    break taken;
                 }
                 queues = shared.wake.wait(queues).unwrap_or_else(PoisonError::into_inner);
             }
         };
+        crate::priority::serving(urgent);
         let key = request.source().key;
         // A decoder that panics on a strange image must not take the worker down, nor
         // leave the cover marked as busy for ever.

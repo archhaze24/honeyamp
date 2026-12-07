@@ -1,80 +1,511 @@
-//! The small spectrum of the player bar: a handful of bars that follow the music.
+//! One spectrum for everything that moves with the music: the player bar's bars, the
+//! marker of the playing track, the equalizer of the search popup, the glow behind
+//! the full-screen lyrics and the menu bar panel.
 //!
-//! The view draws what it is given. Whoever analyses the audio calls
-//! [`Spectrum::set_levels`] once per frame while music plays; nothing is drawn, and
-//! no frame is requested, between calls.
+//! The application installs a [source](set_source) that analyses what is heard into
+//! the loudness of [`BANDS`] bands, in decibels. Views ask for [`levels`] while they
+//! draw; that is what drives the engine, so nothing is analysed while no view that
+//! shows a spectrum is on screen, and the engine itself owns no timer:
+//!
+//! - It analyses at most every [`ANALYSIS_EVERY`], however many views and windows ask.
+//! - Each band is set against its own recent loudness, its mean over a few seconds
+//!   ([`AVERAGE_TIME`]): louder than that, its bar rises towards the top, quieter, it
+//!   sinks. So quiet and loud passages both move. A band's mean counts as no lower
+//!   than [`SPREAD_DB`] below the loudest band's, so that a band that is near silent
+//!   stays low instead of being lifted into noise.
+//! - Between two analyses the bars glide from where they were to the new values over
+//!   the time between analyses, and on every frame they rise quickly ([`ATTACK`]) and
+//!   fall slowly ([`DECAY`]) after a short hold at their peak ([`HOLD`]): drawn at the
+//!   display's rate, they move smoothly.
+//! - While music plays the views keep asking for frames ([`levels`] asks for the next
+//!   one); when it stops the bars settle and the views ease back to their resting
+//!   shapes ([`Levels::live`]), then no more frames are asked for. With reduced motion
+//!   every view stays at rest.
+
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Instant,
+};
 
 use gpui::{
-    Bounds, Context, Pixels, Window, canvas, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    App, Bounds, Canvas, Context, Global, Pixels, Rgba, Window, canvas, fill, linear_color_stop, linear_gradient,
+    point, prelude::*, px, size,
 };
 
 use crate::{
+    motion::{Clock, lerp},
     theme::{Frame, Theme},
     tint::mix,
 };
+
+/// Bands of an analysis, low frequencies first.
+pub const BANDS: usize = 12;
+
+/// The loudness of each band in decibels, low frequencies first: one analysis of what
+/// is heard.
+pub type Analysis = [f32; BANDS];
+
+/// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
+pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
+/// How quickly a bar rises and falls: the time constants of its approach, in seconds.
+pub const ATTACK: f32 = 0.03;
+/// See [`ATTACK`].
+pub const DECAY: f32 = 0.15;
+/// How long a bar stays at a peak before it falls, in seconds.
+pub const HOLD: f32 = 0.06;
+/// Over how long a band's mean loudness is taken (a time constant, in seconds): the
+/// auto-gain that lets quiet passages move as much as loud ones.
+pub const AVERAGE_TIME: f32 = 2.5;
+/// How far below the loudest band's mean a band's own counts at the lowest, in
+/// decibels.
+pub const SPREAD_DB: f32 = 9.0;
+/// What a bar shows below and above its band's mean, in decibels: the mean stands at
+/// about half the height, and a beat some decibels over it reaches the top.
+const BELOW_DB: f32 = 13.0;
+const ABOVE_DB: f32 = 11.0;
+/// The lowest mean: anything quieter is silence, not something to lift.
+const QUIETEST_DB: f32 = -62.0;
+/// How long the views take to ease into their resting shapes when the music stops,
+/// and out of them when it starts, in seconds.
+const LIVE_EASE: f32 = 0.45;
+/// A bar lower than this is at rest.
+const REST: f32 = 0.002;
+
+/// The bars of the engine at one moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Levels {
+    /// The level of each band from 0 to 1, low frequencies first.
+    pub bands: [f32; BANDS],
+    /// How much the views follow the music, from 0 (at rest: they show their resting
+    /// shape) to 1 (playing).
+    pub live: f32,
+}
+
+impl Levels {
+    /// Everything at rest.
+    pub const REST: Levels = Levels { bands: [0.0; BANDS], live: 0.0 };
+
+    /// The heights of `N` bars, as shares of the full height: the bands shared out
+    /// among them ([`group`]), each at least `floor` while music plays, and eased into
+    /// `rest` (the view's resting shape) as the music stops.
+    pub fn bars<const N: usize>(&self, rest: [f32; N], floor: f32) -> [f32; N] {
+        let grouped: [f32; N] = group(&self.bands);
+        std::array::from_fn(|bar| lerp(rest[bar], meter_target(grouped[bar], floor), self.live))
+    }
+}
+
+/// The height a bar aims for at a level from 0 to 1, as a share of its full height,
+/// never below `floor`.
+pub fn meter_target(level: f32, floor: f32) -> f32 {
+    let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
+    floor + (1.0 - floor) * level
+}
+
+/// The bands shared out evenly among `N` bars, each as loud as its loudest band: a
+/// mean of several bands would hardly move.
+pub fn group<const N: usize>(levels: &[f32]) -> [f32; N] {
+    let count = levels.len();
+    std::array::from_fn(|bar| {
+        let start = bar * count / N;
+        let end = ((bar + 1) * count / N).max(start + 1).min(count);
+        levels.get(start..end).unwrap_or_default().iter().copied().fold(0.0, f32::max)
+    })
+}
+
+/// The state of the bars between frames; [`levels`] drives the one the application
+/// shares. Times are seconds on any steady clock.
+#[derive(Clone, Debug)]
+pub struct Meter {
+    levels: [f32; BANDS],
+    /// Where the bars aim, gliding from `from` to `to` over `interval` after `to_at`.
+    from: [f32; BANDS],
+    to: [f32; BANDS],
+    to_at: f64,
+    interval: f32,
+    /// Each band's mean loudness, in decibels.
+    averages: [f32; BANDS],
+    /// Since when each bar has stood at or above its aim.
+    held: [f32; BANDS],
+    /// When the last analysis came, and the last step.
+    analysed: Option<f64>,
+    stepped: Option<f64>,
+    live: f32,
+    playing: bool,
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        Self {
+            levels: [0.0; BANDS],
+            from: [0.0; BANDS],
+            to: [0.0; BANDS],
+            to_at: 0.0,
+            interval: ANALYSIS_EVERY as f32,
+            averages: [QUIETEST_DB; BANDS],
+            held: [0.0; BANDS],
+            analysed: None,
+            stepped: None,
+            live: 0.0,
+            playing: false,
+        }
+    }
+}
+
+impl Meter {
+    /// Bars at rest.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes an analysis made at `at`.
+    pub fn push(&mut self, analysis: &Analysis, at: f64) {
+        let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
+        self.analysed = Some(at);
+        let first = !self.playing;
+        let follow = 1.0 - (-since.max(0.0) / AVERAGE_TIME).exp();
+        for (average, &db) in self.averages.iter_mut().zip(analysis) {
+            let db = if db.is_finite() { db.max(QUIETEST_DB - BELOW_DB) } else { QUIETEST_DB - BELOW_DB };
+            // Music starting (again) is its own mean at first, not that of before.
+            *average = if first { db } else { *average + (db - *average) * follow };
+        }
+        let loudest = self.averages.iter().copied().fold(f32::MIN, f32::max);
+        let targets = std::array::from_fn(|band| {
+            let mean = self.averages[band].max(loudest - SPREAD_DB).max(QUIETEST_DB);
+            let db = analysis[band];
+            if db.is_finite() { ((db - (mean - BELOW_DB)) / (BELOW_DB + ABOVE_DB)).clamp(0.0, 1.0) } else { 0.0 }
+        });
+        self.aim(targets, at, since);
+        self.playing = true;
+    }
+
+    /// Nothing plays at `at`: the bars fall to rest and the views ease into their
+    /// resting shapes.
+    pub fn silence(&mut self, at: f64) {
+        if self.playing || self.to.iter().any(|&to| to > 0.0) {
+            let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
+            self.aim([0.0; BANDS], at, since);
+        }
+        self.analysed = Some(at);
+        self.playing = false;
+    }
+
+    /// Glides from where the bars aim now to `targets`, over the time the last
+    /// analysis took to come.
+    fn aim(&mut self, targets: [f32; BANDS], at: f64, since: f32) {
+        self.from = std::array::from_fn(|band| self.target(band, at));
+        self.to = targets;
+        self.to_at = at;
+        self.interval = since.clamp(1.0 / 240.0, 0.1);
+    }
+
+    /// Where a band aims at `at`.
+    fn target(&self, band: usize, at: f64) -> f32 {
+        let t = (((at - self.to_at) as f32) / self.interval).clamp(0.0, 1.0);
+        lerp(self.from[band], self.to[band], t)
+    }
+
+    /// Moves the bars on to `at`.
+    pub fn step(&mut self, at: f64) {
+        let dt = self.stepped.map_or(0.0, |last| ((at - last) as f32).clamp(0.0, 0.1));
+        self.stepped = Some(at);
+        if dt <= 0.0 {
+            return;
+        }
+        let rise = 1.0 - (-dt / ATTACK).exp();
+        let fall = 1.0 - (-dt / DECAY).exp();
+        for band in 0..BANDS {
+            let target = self.target(band, at);
+            let level = &mut self.levels[band];
+            if target >= *level {
+                *level += (target - *level) * rise;
+                self.held[band] = 0.0;
+            } else {
+                self.held[band] += dt;
+                if self.held[band] > HOLD {
+                    *level += (target - *level) * fall;
+                }
+            }
+            if *level < REST && target <= 0.0 {
+                *level = 0.0;
+            }
+        }
+        let goal = if self.playing { 1.0 } else { 0.0 };
+        let way = dt / LIVE_EASE;
+        self.live = if goal > self.live { (self.live + way).min(goal) } else { (self.live - way).max(goal) };
+    }
+
+    /// The bars now.
+    pub fn levels(&self) -> Levels {
+        Levels { bands: self.levels, live: self.live }
+    }
+
+    /// Whether the bars move: music plays, or the bars and the views are still on
+    /// their way to rest.
+    pub fn is_active(&self) -> bool {
+        self.playing || self.live > 0.0 || self.levels.iter().any(|&level| level > 0.0)
+    }
+}
+
+/// What analyses the music: the loudness of each band while music plays, `None`
+/// while it does not.
+pub type Source = Rc<dyn Fn() -> Option<Analysis>>;
+
+/// The engine the application shares, a GPUI global.
+pub struct Engine {
+    source: Option<Source>,
+    meter: RefCell<Meter>,
+    anchor: Instant,
+    /// When the source was last asked.
+    asked: Cell<Option<f64>>,
+}
+
+impl Global for Engine {}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self { source: None, meter: RefCell::new(Meter::new()), anchor: Instant::now(), asked: Cell::new(None) }
+    }
+}
+
+/// Installs what analyses the music ([`Source`]). Without one every spectrum stays at
+/// rest.
+pub fn set_source(cx: &mut App, source: impl Fn() -> Option<Analysis> + 'static) {
+    cx.default_global::<Engine>().source = Some(Rc::new(source));
+    wake(cx);
+}
+
+/// Music started or stopped: the views that show a spectrum draw a frame, which
+/// gets them following it (or settling) again. Views observe the [`Engine`] global
+/// for this ([`observe`]).
+pub fn wake(cx: &mut App) {
+    cx.update_default_global::<Engine, _>(|_, _| {});
+}
+
+/// Makes a view draw a frame whenever music starts or stops ([`wake`]).
+pub fn observe<V: 'static>(cx: &mut Context<V>) {
+    cx.observe_global::<Engine>(|_, cx| cx.notify()).detach();
+}
+
+/// The bars for the frame `window` draws, for the view animation `what` (named in the
+/// debug overlay). While the bars move it asks for the next frame of the view that
+/// draws; at rest, and with reduced motion, it asks for nothing.
+pub fn levels(window: &Window, cx: &App, what: &'static str) -> Levels {
+    let Some(engine) = cx.try_global::<Engine>() else { return Levels::REST };
+    if Clock::global(cx).reduce_motion() {
+        return Levels::REST;
+    }
+    let now = engine.anchor.elapsed().as_secs_f64();
+    let Ok(mut meter) = engine.meter.try_borrow_mut() else { return Levels::REST };
+    if engine.asked.get().is_none_or(|asked| now - asked >= ANALYSIS_EVERY) {
+        engine.asked.set(Some(now));
+        match engine.source.as_ref().and_then(|source| source()) {
+            Some(analysis) => meter.push(&analysis, now),
+            None => meter.silence(now),
+        }
+    }
+    meter.step(now);
+    if meter.is_active() {
+        crate::debug::animate(window, cx, what);
+    }
+    meter.levels()
+}
 
 /// Space between bars, as a share of a bar's width.
 const GAP_SHARE: f32 = 0.7;
 /// The shortest bar, as a share of the height.
 const FLOOR: f32 = 0.08;
 
-/// The spectrum view.
+/// The small spectrum of the player bar: one bar per band, rising from the floor.
 pub struct Spectrum {
-    levels: Vec<f32>,
+    bars: usize,
 }
 
 impl Spectrum {
-    /// A spectrum of `bars` bars at rest.
+    /// A spectrum of `bars` bars (the bands are shared out among them).
     pub fn new(bars: usize, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        Self { levels: vec![0.0; bars] }
+        observe(cx);
+        Self { bars: bars.max(1) }
     }
 
     /// Number of bars.
     pub fn bars(&self) -> usize {
-        self.levels.len()
-    }
-
-    /// Sets the level of each bar, from 0 to 1, low frequencies first. Missing
-    /// values count as silence; extra ones are ignored.
-    pub fn set_levels(&mut self, levels: &[f32], cx: &mut Context<Self>) {
-        let mut changed = false;
-        for (index, slot) in self.levels.iter_mut().enumerate() {
-            let level = levels.get(index).copied().filter(|level| level.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0);
-            // A change of less than half a pixel on a 34 px bar is not worth a frame.
-            changed |= (*slot - level).abs() > 0.012;
-            *slot = level;
-        }
-        if changed {
-            cx.notify();
-        }
+        self.bars
     }
 }
 
 impl Render for Spectrum {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Frame::begin(window, cx).palette;
-        let levels = self.levels.clone();
+        let levels = self::levels(window, cx, "spectrum");
         let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
-        canvas(
-            |_, _, _| (),
-            move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
-                let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                let count = levels.len().max(1) as f32;
-                let bar = width / (count + (count - 1.0) * GAP_SHARE);
-                for (index, level) in levels.iter().enumerate() {
-                    let bar_height = level.max(FLOOR) * height;
-                    let origin = point(
-                        bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
-                        bounds.origin.y + px(height - bar_height),
-                    );
-                    let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
-                    window.paint_quad(
-                        fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient).corner_radii(px(bar / 2.0)),
-                    );
-                }
-            },
-        )
-        .size_full()
+        bars(&levels, self.bars, low, high)
+    }
+}
+
+/// `count` bars of `levels` rising from a floor, filling their parent, coloured from
+/// `low` at the bottom to `high` at the top: the look of the player bar's spectrum.
+pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> {
+    let count = count.max(1);
+    let heights: Vec<f32> = (0..count)
+        .map(|bar| {
+            let start = bar * BANDS / count;
+            let end = ((bar + 1) * BANDS / count).max(start + 1).min(BANDS);
+            let level = levels.bands[start..end].iter().copied().fold(0.0, f32::max);
+            lerp(FLOOR, meter_target(level, FLOOR), levels.live)
+        })
+        .collect();
+    canvas(
+        |_, _, _| (),
+        move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
+            let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let count = heights.len().max(1) as f32;
+            let bar = width / (count + (count - 1.0) * GAP_SHARE);
+            for (index, share) in heights.iter().enumerate() {
+                let bar_height = share * height;
+                let origin = point(
+                    bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
+                    bounds.origin.y + px(height - bar_height),
+                );
+                let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
+                window.paint_quad(
+                    fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient).corner_radii(px(bar / 2.0)),
+                );
+            }
+        },
+    )
+    .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs the meter for `seconds` at 60 frames a second, an analysis per frame.
+    fn run(meter: &mut Meter, start: f64, seconds: f64, analysis: impl Fn(f64) -> Option<Analysis>) -> f64 {
+        let mut at = start;
+        while at < start + seconds {
+            match analysis(at) {
+                Some(analysis) => meter.push(&analysis, at),
+                None => meter.silence(at),
+            }
+            meter.step(at);
+            at += 1.0 / 60.0;
+        }
+        at
+    }
+
+    #[test]
+    fn quiet_and_loud_passages_both_move() {
+        // A beat at 120 bpm: the bands swing 12 dB, loud at first, then 30 dB quieter.
+        let beat = |offset: f32| {
+            move |at: f64| {
+                let swing = if (at * 2.0).fract() < 0.5 { 0.0 } else { -12.0 };
+                Some([offset + swing; BANDS])
+            }
+        };
+        let mut meter = Meter::new();
+        let at = run(&mut meter, 0.0, 6.0, beat(-10.0));
+        let (low, high) = swing(&mut meter, at, beat(-10.0));
+        assert!(high - low > 0.25, "loud: {low}..{high}");
+        let at = run(&mut meter, at + 1.0, 10.0, beat(-40.0));
+        let (low, high) = swing(&mut meter, at, beat(-40.0));
+        assert!(high - low > 0.25, "quiet, after the gain caught up: {low}..{high}");
+    }
+
+    /// The lowest and highest level of band 0 over a second.
+    fn swing(meter: &mut Meter, start: f64, analysis: impl Fn(f64) -> Option<Analysis>) -> (f32, f32) {
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        let mut at = start;
+        while at < start + 1.0 {
+            meter.push(&analysis(at).expect("music"), at);
+            meter.step(at);
+            low = low.min(meter.levels().bands[0]);
+            high = high.max(meter.levels().bands[0]);
+            at += 1.0 / 60.0;
+        }
+        (low, high)
+    }
+
+    #[test]
+    fn a_quiet_band_stays_low_beside_a_loud_one() {
+        let mut meter = Meter::new();
+        let mut analysis = [-20.0; BANDS];
+        analysis[BANDS - 1] = -70.0;
+        run(&mut meter, 0.0, 8.0, |_| Some(analysis));
+        let levels = meter.levels();
+        assert!(levels.bands[0] > 0.5, "steady music stands a little over the middle: {levels:?}");
+        assert!(levels.bands[BANDS - 1] < 0.05, "near silence is not lifted into noise: {levels:?}");
+    }
+
+    #[test]
+    fn bars_rise_quickly_hold_and_fall_slowly() {
+        let mut meter = Meter::new();
+        run(&mut meter, 0.0, 1.0, |_| Some([-80.0; BANDS]));
+        meter.push(&[-10.0; BANDS], 1.0);
+        meter.step(1.0);
+        for step in 1..=6 {
+            meter.step(1.0 + f64::from(step) / 60.0);
+        }
+        let risen = meter.levels().bands[0];
+        assert!(risen > 0.8, "up within 0.1 s: {risen}");
+        meter.push(&[-80.0; BANDS], 1.1);
+        meter.step(1.1 + 1.0 / 60.0);
+        meter.step(1.1 + 2.0 / 60.0);
+        let held = meter.levels().bands[0];
+        assert!((held - risen).abs() < 0.05, "held at the peak a moment: {held}");
+        for step in 3..=9 {
+            meter.step(1.1 + f64::from(step) / 60.0);
+        }
+        let falling = meter.levels().bands[0];
+        assert!(falling < held && falling > 0.3, "falls slowly: {falling}");
+    }
+
+    #[test]
+    fn between_analyses_the_bars_glide() {
+        let mut meter = Meter::new();
+        meter.push(&[-80.0; BANDS], 0.0);
+        meter.step(0.0);
+        meter.push(&[-10.0; BANDS], 0.1);
+        // Halfway to the next analysis, the aim is halfway there.
+        let halfway = meter.target(0, 0.15);
+        let end = meter.target(0, 0.2);
+        assert!(halfway > 0.0 && halfway < end, "{halfway} {end}");
+    }
+
+    #[test]
+    fn silence_settles_and_stops() {
+        let mut meter = Meter::new();
+        let at = run(&mut meter, 0.0, 2.0, |_| Some([-15.0; BANDS]));
+        assert!(meter.is_active());
+        assert!((meter.levels().live - 1.0).abs() < 1e-6);
+        run(&mut meter, at, 3.0, |_| None);
+        assert!(!meter.is_active(), "at rest: {:?}", meter.levels());
+        assert_eq!(meter.levels(), Levels::REST);
+    }
+
+    #[test]
+    fn views_ease_into_their_resting_shape() {
+        let rest = [0.4, 0.9, 0.6];
+        assert_eq!(Levels::REST.bars(rest, 0.2), rest);
+        let playing = Levels { bands: [1.0; BANDS], live: 1.0 };
+        assert_eq!(playing.bars(rest, 0.2), [1.0; 3]);
+        let half = Levels { bands: [0.0; BANDS], live: 0.5 };
+        assert!((half.bars(rest, 0.2)[1] - 0.55).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bars_take_the_loudest_band_of_their_share() {
+        let mut levels = [0.0; BANDS];
+        levels[0] = 0.9;
+        levels[BANDS / 2] = 0.5;
+        levels[BANDS - 1] = 0.7;
+        assert_eq!(group::<3>(&levels), [0.9, 0.5, 0.7]);
+        assert_eq!(group::<4>(&[0.25, 0.75]), [0.25, 0.25, 0.75, 0.75]);
+        assert_eq!(group::<2>(&[]), [0.0, 0.0]);
+        assert_eq!(meter_target(0.0, 0.2), 0.2);
+        assert_eq!(meter_target(f32::NAN, 0.2), 0.2);
+        assert_eq!(meter_target(1.0, 0.2), 1.0);
     }
 }

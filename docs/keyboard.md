@@ -168,7 +168,7 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Run the command, or take the chosen one that still needs an argument |
+| `<Enter>` | `activate` | Run the selected suggestion, or a whole command as typed; a command that still needs an argument goes into the field |
 | `<S-Enter>` | | Run the command and keep the palette open (not rebindable) |
 | `<Tab>`, `<Down>` | `move down` | Next suggestion |
 | `<S-Tab>`, `<Up>` | `move up` | Previous suggestion |

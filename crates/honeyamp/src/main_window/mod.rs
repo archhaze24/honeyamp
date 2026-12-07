@@ -32,9 +32,9 @@
 //! view, filtered or not), [`MainWindow::set_cover`], [`MainWindow::set_queue`],
 //! [`MainWindow::set_now_playing`], [`MainWindow::set_playing`],
 //! [`MainWindow::set_position`], [`MainWindow::set_volume`], [`MainWindow::set_peaks`],
-//! [`MainWindow::set_spectrum`], [`MainWindow::set_lyrics`] and
-//! [`MainWindow::set_ui_settings`]; while music plays, [`MainWindow::set_feeder`]
-//! hands it the position and the spectrum at a steady pace. Every key
+//! [`MainWindow::set_lyrics`] and [`MainWindow::set_ui_settings`]; while music plays,
+//! [`MainWindow::set_feeder`] hands it the position at a steady pace. The spectra
+//! follow the shared engine of [`honeyamp_ui::spectrum`] on their own. Every key
 //! and click comes back to it through the [dispatcher](crate::dispatch).
 
 mod about;

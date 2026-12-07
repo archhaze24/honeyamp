@@ -1,0 +1,370 @@
+//! Changes of what a place shows, without double images.
+//!
+//! Two pictures of the same kind on top of each other, both half there, read as a
+//! glitch: two covers bleeding into each other, two titles overlapping. So a change
+//! is one of two kinds:
+//!
+//! - [`Layers`]: a new picture (a cover) fades in over the old one, which stays fully
+//!   opaque under it until the new one is fully there, and is then dropped. The same
+//!   picture again changes nothing.
+//! - [`Swap`]: a new text replaces the old one in two steps: the old one fades out,
+//!   then the new one fades in. The two are never on screen together. The same text
+//!   again changes nothing.
+//!
+//! Both are plain state that a view keeps and samples once per frame.
+
+use std::sync::Arc;
+
+use gpui::{Div, ObjectFit, Pixels, RenderImage, div, img, prelude::*, px};
+
+use crate::{
+    motion::{Clock, Easing, Motion, Time, Tween},
+    tint::{Rgb, placeholder},
+};
+
+/// One half of a [`Swap`]: the old text fading out, or the new one fading in.
+pub const SWAP_HALF: Motion = Motion { seconds: 0.16, easing: Easing::InOutCubic, moves: false };
+
+/// How long a missing cover waits before its placeholder starts to show: the cover
+/// usually arrives within it, and then there is one fade from the old cover to the new
+/// one instead of two (old cover, placeholder, new cover).
+pub const COVER_GRACE: f32 = 0.25;
+
+/// The pictures of a place: the newest on top, fading in over the ones it replaces.
+#[derive(Clone, Debug)]
+pub struct Layers<T> {
+    layers: Vec<Layer<T>>,
+}
+
+#[derive(Clone, Debug)]
+struct Layer<T> {
+    value: T,
+    opacity: Tween,
+}
+
+impl<T> Default for Layers<T> {
+    fn default() -> Self {
+        Self { layers: Vec::new() }
+    }
+}
+
+impl<T> Layers<T> {
+    /// A place that shows nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The picture shown last (or about to show).
+    pub fn top(&self) -> Option<&T> {
+        self.layers.last().map(|layer| &layer.value)
+    }
+
+    /// The top picture, to bring it up to date in place (a sharper image of the same
+    /// cover, say) without a transition.
+    pub fn top_mut(&mut self) -> Option<&mut T> {
+        self.layers.last_mut().map(|layer| &mut layer.value)
+    }
+
+    /// Shows `value`, starting at `start` (now, or later for a delay).
+    ///
+    /// When `same` says it is the picture on top, the top takes it in place, with no
+    /// transition. A top that has not begun to show yet is replaced. Otherwise the new
+    /// picture fades in over the others (from nothing, if nothing showed).
+    pub fn show(&mut self, value: T, same: impl Fn(&T, &T) -> bool, start: Time, motion: Motion, clock: &Clock) {
+        if let Some(top) = self.layers.last_mut()
+            && same(&top.value, &value)
+            && top.opacity.target() > 0.0
+        {
+            top.value = value;
+            return;
+        }
+        if let Some(top) = self.layers.last()
+            && top.opacity.target() > 0.0
+            && top.opacity.value(start) <= 0.0
+        {
+            self.layers.pop();
+        }
+        self.layers.push(Layer { value, opacity: clock.tween_at(start, 0.0, 1.0, motion) });
+    }
+
+    /// Shows `value` at once, without a transition, in place of everything.
+    pub fn snap(&mut self, value: T) {
+        self.layers = vec![Layer { value, opacity: Tween::fixed(1.0) }];
+    }
+
+    /// How much of the place is covered at `now`, from 0 to 1: the most opaque
+    /// picture's opacity. A view that draws something around the pictures (a shadow)
+    /// draws it at this opacity, and each picture at its own opacity divided by it, so
+    /// that the shadow does not darken while one picture fades in over another.
+    pub fn presence(&self, now: Time) -> f32 {
+        self.layers.iter().map(|layer| layer.opacity.value(now)).fold(0.0, f32::max)
+    }
+
+    /// Fades everything out, from where it is.
+    pub fn clear(&mut self, now: Time, motion: Motion, clock: &Clock) {
+        for layer in &mut self.layers {
+            if layer.opacity.target() > 0.0 {
+                layer.opacity = clock.tween_at(now, layer.opacity.value(now), 0.0, motion);
+            }
+        }
+    }
+
+    /// Whether a fade is running at `now`.
+    pub fn is_animating(&self, now: Time) -> bool {
+        self.layers.iter().any(|layer| !layer.opacity.done(now))
+    }
+
+    /// The pictures to draw at `now`, bottom first, each with its opacity. Pictures
+    /// fully covered or faded out are forgotten first.
+    pub fn frame(&mut self, now: Time) -> Vec<(&T, f32)> {
+        self.layers.retain(|layer| !(layer.opacity.done(now) && layer.opacity.target() <= 0.0));
+        if let Some(top_opaque) =
+            self.layers.iter().rposition(|layer| layer.opacity.done(now) && layer.opacity.target() >= 1.0)
+        {
+            self.layers.drain(..top_opaque);
+        }
+        self.layers
+            .iter()
+            .map(|layer| (&layer.value, layer.opacity.value(now)))
+            .filter(|(_, opacity)| *opacity > 0.0)
+            .collect()
+    }
+}
+
+/// A text that changes in two steps: the old one fades out, then the new one fades
+/// in.
+///
+/// Each text has a key of its own that stays with it while it fades out: a view
+/// names the element state of the text with it (a scrolling title's place in its
+/// cycle), so the text fading out goes on as it was instead of starting over.
+#[derive(Clone, Debug)]
+pub struct Swap<T> {
+    current: T,
+    key: usize,
+    shown: Tween,
+    /// The text before, fading out, with its key.
+    previous: Option<(T, usize, Tween)>,
+}
+
+/// A text of a [`Swap`] as one frame shows it.
+#[derive(Debug, PartialEq)]
+pub struct Swapped<'a, T> {
+    /// The text.
+    pub value: &'a T,
+    /// Its opacity.
+    pub opacity: f32,
+    /// Its key, the same for as long as it is on screen.
+    pub key: usize,
+    /// Whether it is the current text (the one that stays), not the one fading out.
+    pub current: bool,
+}
+
+impl<T> Swap<T> {
+    /// A text shown at once.
+    pub fn new(value: T) -> Self {
+        Self { current: value, key: 0, shown: Tween::fixed(1.0), previous: None }
+    }
+
+    /// The text shown, or about to show.
+    pub fn current(&self) -> &T {
+        &self.current
+    }
+
+    /// Changes the text. The same text again (by `same`) is taken in place without a
+    /// transition. A text that has not begun to show yet is replaced without one; a
+    /// text that shows fades out from where it is, then the new one fades in.
+    pub fn set(&mut self, value: T, same: impl Fn(&T, &T) -> bool, clock: &Clock) {
+        if same(&self.current, &value) {
+            self.current = value;
+            return;
+        }
+        let now = clock.now();
+        let shown = self.shown.value(now);
+        let key = self.key.wrapping_add(1);
+        let start = if shown > 0.0 {
+            // A text half faded in fades out in half the time.
+            let out = Motion { seconds: SWAP_HALF.seconds * shown, ..SWAP_HALF };
+            let fade = clock.tween_at(now, shown, 0.0, out);
+            let old = std::mem::replace(&mut self.current, value);
+            self.previous = Some((old, self.key, fade));
+            now.after(out.seconds)
+        } else {
+            // Not visible yet: whatever fades out still does, and this one waits for it.
+            self.current = value;
+            self.previous.as_ref().map_or(now, |(_, _, fade)| fade.end().max_with(now))
+        };
+        self.key = key;
+        self.shown = clock.tween_at(start, 0.0, 1.0, SWAP_HALF);
+    }
+
+    /// Whether a change is running at `now`.
+    pub fn is_animating(&self, now: Time) -> bool {
+        !self.shown.done(now) || self.previous.as_ref().is_some_and(|(_, _, fade)| !fade.done(now))
+    }
+
+    /// The texts to draw at `now`: the one fading out, if any, then the current one.
+    /// At most one of them is partly visible; texts that are not visible at all are
+    /// left out.
+    pub fn frame(&mut self, now: Time) -> Vec<Swapped<'_, T>> {
+        if self.previous.as_ref().is_some_and(|(_, _, fade)| fade.done(now)) {
+            self.previous = None;
+        }
+        let previous = self.previous.as_ref().map(|(value, key, fade)| Swapped {
+            value,
+            opacity: fade.value(now),
+            key: *key,
+            current: false,
+        });
+        let current = Swapped { value: &self.current, opacity: self.shown.value(now), key: self.key, current: true };
+        previous.into_iter().chain([current]).filter(|text| text.opacity > 0.0).collect()
+    }
+}
+
+/// What a cover's place shows: the image, or the colour of a cover still missing.
+#[derive(Clone, Debug)]
+pub struct CoverPicture {
+    /// The image.
+    pub image: Option<Arc<RenderImage>>,
+    /// The cover's colour, shown while the image is missing.
+    pub color: Rgb,
+}
+
+impl CoverPicture {
+    /// The picture of a cover.
+    pub fn new(image: Option<Arc<RenderImage>>, color: Rgb) -> Self {
+        Self { image, color }
+    }
+
+    /// Whether two pictures look the same: the same image, or both missing with the
+    /// same colour. The same cover of another track of the album is the same picture.
+    pub fn same(&self, other: &Self) -> bool {
+        match (&self.image, &other.image) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.id == b.id,
+            (None, None) => self.color == other.color,
+            _ => false,
+        }
+    }
+}
+
+/// One picture of a cover's place, `side` wide, at `opacity`: the image, or a fill of
+/// its colour while it is missing. It fills its parent, which should be `relative`.
+pub fn cover_layer(picture: &CoverPicture, side: f32, corner: Pixels, opacity: f32) -> Div {
+    let layer = div().absolute().inset_0().rounded(corner).opacity(opacity);
+    match &picture.image {
+        Some(image) => layer.child(img(image.clone()).size(px(side)).rounded(corner).object_fit(ObjectFit::Cover)),
+        None => layer.bg(placeholder(picture.color)),
+    }
+}
+
+/// Shows a cover's picture in `layers`: a new image fades in over the old one at once;
+/// a missing one waits [`COVER_GRACE`] for its image before its colour shows. The same
+/// picture again changes nothing.
+pub fn show_cover(layers: &mut Layers<CoverPicture>, picture: CoverPicture, clock: &Clock) {
+    let now = clock.now();
+    let start = if picture.image.is_none() && layers.top().is_some() { now.after(COVER_GRACE) } else { now };
+    layers.show(picture, CoverPicture::same, start, Motion::TRACK_CHANGE, clock);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn same(a: &u32, b: &u32) -> bool {
+        a == b
+    }
+
+    #[test]
+    fn a_new_picture_fades_in_over_the_old_one_which_stays_opaque() {
+        let clock = Clock::new();
+        let mut layers = Layers::new();
+        let start = Time(1.0);
+        layers.snap(1);
+        assert_eq!(layers.frame(start), vec![(&1, 1.0)]);
+        layers.show(2, same, start, Motion::TRACK_CHANGE, &clock);
+        let middle = layers.frame(start.after(Motion::TRACK_CHANGE.seconds / 2.0));
+        assert_eq!(middle.len(), 2);
+        assert_eq!(middle[0], (&1, 1.0), "the old picture is fully there under the new one");
+        assert!(middle[1].1 > 0.0 && middle[1].1 < 1.0);
+        let end = start.after(Motion::TRACK_CHANGE.seconds + 0.01);
+        assert_eq!(layers.frame(end), vec![(&2, 1.0)], "then it is gone");
+    }
+
+    #[test]
+    fn the_same_picture_again_changes_nothing() {
+        let clock = Clock::new();
+        let mut layers = Layers::new();
+        layers.show(1, same, Time(1.0), Motion::TRACK_CHANGE, &clock);
+        layers.show(1, same, Time(2.0), Motion::TRACK_CHANGE, &clock);
+        assert!(!layers.is_animating(Time(2.0)));
+        assert_eq!(layers.frame(Time(2.0)), vec![(&1, 1.0)]);
+    }
+
+    #[test]
+    fn a_picture_that_has_not_begun_to_show_is_replaced() {
+        let clock = Clock::new();
+        let mut layers = Layers::new();
+        layers.show(1, same, Time(1.0), Motion::TRACK_CHANGE, &clock);
+        // A missing cover waits; its image comes before it shows.
+        layers.show(2, same, Time(5.0), Motion::TRACK_CHANGE, &clock);
+        layers.show(3, same, Time(4.9), Motion::TRACK_CHANGE, &clock);
+        let frame = layers.frame(Time(4.9).after(0.1));
+        assert_eq!(frame.iter().map(|(value, _)| **value).collect::<Vec<_>>(), vec![1, 3], "2 never showed");
+    }
+
+    #[test]
+    fn cleared_pictures_fade_out() {
+        let clock = Clock::new();
+        let mut layers = Layers::new();
+        layers.show(1, same, Time(1.0), Motion::TRACK_CHANGE, &clock);
+        layers.clear(Time(2.0), Motion::TRACK_CHANGE, &clock);
+        let middle = layers.frame(Time(2.1));
+        assert!(middle[0].1 < 1.0 && middle[0].1 > 0.0);
+        assert!(layers.frame(Time(3.0)).is_empty());
+        assert!(layers.top().is_none());
+    }
+
+    #[test]
+    fn a_swap_never_shows_both_texts_partly() {
+        let clock = Clock::new();
+        let mut swap = Swap::new("old");
+        swap.set("old", |a, b| a == b, &clock);
+        assert!(!swap.is_animating(clock.now()), "the same text changes nothing");
+        let old_key = swap.frame(clock.now())[0].key;
+        swap.set("new", |a, b| a == b, &clock);
+        let start = clock.now();
+        let total = 2.0 * SWAP_HALF.seconds;
+        for step in 0..=40 {
+            let now = start.after(total * step as f32 / 40.0);
+            let shown = swap.frame(now);
+            assert_eq!(shown.len(), 1, "one text at a time at {step}");
+            let text = &shown[0];
+            assert_eq!(text.key == old_key, !text.current, "the old text keeps its key");
+        }
+        let end = swap.frame(start.after(total + 0.05));
+        assert_eq!(end.len(), 1);
+        assert_eq!((end[0].value, end[0].opacity, end[0].current), (&"new", 1.0, true));
+    }
+
+    #[test]
+    fn a_text_not_shown_yet_is_replaced_quietly() {
+        let clock = Clock::new();
+        let mut swap = Swap::new(1);
+        swap.set(2, same, &clock);
+        // Still fading out the first: the second has not shown, the third takes its turn.
+        swap.set(3, same, &clock);
+        let shown = swap.frame(clock.now());
+        assert_eq!(shown.iter().map(|text| *text.value).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(*swap.current(), 3);
+    }
+
+    #[test]
+    fn covers_compare_by_image_or_colour() {
+        let image = crate::images::render_image(2, 2, vec![0; 16]).expect("an image");
+        let red = Rgb::new(200, 0, 0);
+        let a = CoverPicture::new(Some(image.clone()), red);
+        let b = CoverPicture::new(Some(image), Rgb::new(0, 0, 200));
+        assert!(a.same(&b), "the same image, whatever colour was measured");
+        assert!(CoverPicture::new(None, red).same(&CoverPicture::new(None, red)));
+        assert!(!a.same(&CoverPicture::new(None, red)));
+    }
+}

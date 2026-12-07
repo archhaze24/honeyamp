@@ -313,7 +313,7 @@ pub struct LyricsView {
     /// The lyrics of the track before, fading out after a change of track.
     outgoing: Option<Outgoing>,
     /// How far the change of track has come: the old lines fade out and drift up,
-    /// the new ones fade in from a little below.
+    /// then the new ones fade in from a little below.
     change: Tween,
     /// The playback position last told and when, to count down an instrumental gap
     /// between feeds.
@@ -335,6 +335,17 @@ struct Outgoing {
 
 /// How far the old lines drift up, and the new ones come up, while the track changes.
 const CHANGE_DRIFT: f32 = 14.0;
+
+/// The change of track in the lyrics, linear: the old lines go in the first half,
+/// the new ones come in the second ([`swap_halves`]), never both on screen.
+const TRACK_SWAP: Motion = Motion { seconds: 0.44, easing: crate::motion::Easing::Linear, moves: false };
+
+/// How far the old lines have gone and the new ones have come, each from 0 to 1,
+/// `change` of the way through a change of track.
+fn swap_halves(change: f32) -> (f32, f32) {
+    let ease = |t: f32| crate::motion::Easing::InOutCubic.apply(t.clamp(0.0, 1.0));
+    (ease(2.0 * change), ease(2.0 * change - 1.0))
+}
 
 impl EventEmitter<LyricsEvent> for LyricsView {}
 
@@ -419,11 +430,21 @@ impl LyricsView {
     }
 
     /// Shows the lyrics of another track, positioned at `position` seconds. Lines
-    /// must be ordered by time. The lines shown before fade out while the new ones
-    /// fade in; the same lines again change nothing.
+    /// must be ordered by time. The lines shown before fade out, then the new ones fade
+    /// in; the same lines again change nothing, and the same lines at other times (a
+    /// new lyrics offset) only move the current line on.
     pub fn set_lines(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
         let lines = with_intro(lines);
         if lines == self.lines {
+            self.set_position(position, cx);
+            return;
+        }
+        // The same lines at other times (the lyrics offset changed): they keep their
+        // places, and the current line moves on as it does when the song moves on.
+        let same_text =
+            lines.len() == self.lines.len() && lines.iter().zip(&self.lines).all(|(new, old)| new.text == old.text);
+        if same_text && !self.lines.is_empty() {
+            self.lines = lines;
             self.set_position(position, cx);
             return;
         }
@@ -431,20 +452,29 @@ impl LyricsView {
         let now = clock.now();
         let gap_progress = self.gap_progress(now);
         let old = std::mem::take(&mut self.lines);
-        self.outgoing = match &self.measured_for {
-            Some((text_width, _, _)) if !old.is_empty() => Some(Outgoing {
-                lines: old,
-                geometry: std::mem::take(&mut self.geometry),
-                shapes: std::mem::take(&mut self.shapes),
-                current: self.current,
-                gap_progress,
-                scroll: self.scroll.value(now) + self.manual.value(now),
-                style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
-                text_width: *text_width,
-            }),
-            _ => None,
-        };
-        self.change = clock.tween_at(now, 0.0, 1.0, Motion::TRACK_CHANGE);
+        let still_going = self.outgoing.is_some() && !self.change.done(now);
+        match &self.measured_for {
+            Some((text_width, _, _)) if !old.is_empty() => {
+                self.outgoing = Some(Outgoing {
+                    lines: old,
+                    geometry: std::mem::take(&mut self.geometry),
+                    shapes: std::mem::take(&mut self.shapes),
+                    current: self.current,
+                    gap_progress,
+                    scroll: self.scroll.value(now) + self.manual.value(now),
+                    style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
+                    text_width: *text_width,
+                });
+                self.change = clock.tween_at(now, 0.0, 1.0, TRACK_SWAP);
+            }
+            // A change of track clears the lines before the new track's arrive: the
+            // old lines go on fading out, and the new ones take their turn after.
+            _ if old.is_empty() && still_going => {}
+            _ => {
+                self.outgoing = None;
+                self.change = clock.tween_at(now, 0.0, 1.0, TRACK_SWAP);
+            }
+        }
         self.lines = lines;
         self.current = line_at(&self.lines, position);
         self.emphasis.clear();
@@ -470,6 +500,13 @@ impl LyricsView {
     /// Whether there are lyrics to show.
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
+    }
+
+    /// Whether there is anything to draw: lines, or the lines of the track before
+    /// while they fade out. A view that hides the lyrics while they are empty keeps
+    /// them on screen for that.
+    pub fn has_content(&self) -> bool {
+        !self.lines.is_empty() || self.outgoing.is_some()
     }
 
     /// The current line.
@@ -502,10 +539,11 @@ impl LyricsView {
             self.emphasis.push((new, clock.tween_at(now, from, 1.0, Motion::LYRIC)));
         }
         self.current = current;
-        // While the cursor is out, the list stays with it.
+        // While the cursor is out, the list stays with it. It follows a little slower
+        // than the line grows ([`Motion::LYRIC`]), so the growth leads.
         if self.measured_for.is_some() && self.cursor.is_none() {
             let goal = self.geometry.scroll_for(current, self.viewport, self.style.anchor);
-            clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.45);
+            clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.6);
         }
         cx.notify();
     }
@@ -616,9 +654,9 @@ impl LyricsView {
             emphasized.push((current, 1.0));
         }
 
-        // A change of track: the old lines fade out drifting up, the new ones fade in
-        // coming up from a little below.
-        let change = self.change.value(now);
+        // A change of track: the old lines fade out drifting up, then the new ones fade
+        // in coming up from a little below.
+        let (gone, come) = swap_halves(self.change.value(now));
         if self.change.done(now) {
             self.outgoing = None;
         }
@@ -626,9 +664,14 @@ impl LyricsView {
 
         let scrolling = self.scroll.settle(now);
         let manual = self.manual.settle(now);
-        let animating = self.emphasis.iter().any(|(_, tween)| !tween.done(now)) || scrolling || manual;
-        if animating || !self.change.done(now) {
-            window.request_animation_frame();
+        if self.emphasis.iter().any(|(_, tween)| !tween.done(now)) {
+            crate::debug::animate(window, cx, "lyrics line");
+        }
+        if scrolling || manual {
+            crate::debug::animate(window, cx, "lyrics scroll");
+        }
+        if !self.change.done(now) {
+            crate::debug::animate(window, cx, "lyrics track change");
         }
 
         let scroll = self.scroll.value(now) + self.manual.value(now);
@@ -636,7 +679,7 @@ impl LyricsView {
 
         if let Some(old) = &self.outgoing {
             let emphasized: Vec<(usize, f32)> = old.current.map(|current| (current, 1.0)).into_iter().collect();
-            let lines = Placed::all(&old.geometry, &emphasized, old.scroll - drift * change, height, old.style);
+            let lines = Placed::all(&old.geometry, &emphasized, old.scroll + drift * gone, height, old.style);
             for placed in lines {
                 let index = placed.index;
                 let past = old.current.is_some_and(|current| index < current);
@@ -644,7 +687,7 @@ impl LyricsView {
                     text: shown_text(&old.lines[index]),
                     dim: if past { palette.text_4 } else { palette.text_3 },
                     bright: palette.text,
-                    opacity: placed.edge * (1.0 - change),
+                    opacity: placed.edge * (1.0 - gone),
                     gap: is_gap(&old.lines[index]).then_some(gap_fill(index, old.current, old.gap_progress)),
                 };
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
@@ -653,12 +696,12 @@ impl LyricsView {
             }
         }
 
-        let placed = Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - change), height, style);
+        let placed = Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style);
         // A gap that is the current line counts down to the next line: it moves while
         // it is on screen, and only then.
         let gap = self.current.filter(|current| self.in_gap() && placed.iter().any(|line| line.index == *current));
         if gap.is_some() {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "lyrics gap");
         }
         let gap_progress = self.gap_progress(now);
         for placed in placed {
@@ -675,7 +718,7 @@ impl LyricsView {
                 text: shown_text(&self.lines[index]),
                 dim,
                 bright: palette.text,
-                opacity: placed.edge * change,
+                opacity: placed.edge * come,
                 gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
             };
             let shape = self.shapes.get(index).and_then(Option::as_ref);
@@ -1041,6 +1084,16 @@ mod tests {
         // With slack the range starts earlier, never later.
         assert_eq!(geometry.visible(300.0, 90.0, 40.0).start, 8);
         assert!(Geometry::default().visible(0.0, 100.0, 0.0).is_empty());
+    }
+
+    #[test]
+    fn a_change_of_track_shows_one_set_of_lines_at_a_time() {
+        assert_eq!(swap_halves(0.0), (0.0, 0.0));
+        assert_eq!(swap_halves(1.0), (1.0, 1.0));
+        for step in 0..=100 {
+            let (gone, come) = swap_halves(step as f32 / 100.0);
+            assert!(gone >= 1.0 || come <= 0.0, "old lines still there as new ones come at {step}: {gone} {come}");
+        }
     }
 
     #[test]

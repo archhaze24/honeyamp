@@ -95,7 +95,10 @@ The seek bar shows the track's waveform: its loudness from start to end as a row
 can see the quiet intro and the loud chorus. Click or drag on it to seek. The waveform is computed in the background
 when a track starts and kept in the cache. `,w` switches it off and on; without it the bar is a plain row of dots.
 
-The small spectrum in the player bar follows the music; `,v` switches it off and on. `I` shows the format of the
+The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar follows its band
+against the band's own loudness of the last few seconds, so quiet passages move as much as loud ones. The marker of
+the playing track, the equalizer in the search popup's footer and the menu bar (or tray) panel move with the same
+spectrum, and only while they are on screen; paused, they settle and stop drawing. `I` shows the format of the
 playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 ## Output delay

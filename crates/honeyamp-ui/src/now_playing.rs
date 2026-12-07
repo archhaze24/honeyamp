@@ -6,9 +6,10 @@
 //! screen of a narrow window the cover stands beside the track in a header with the
 //! lyrics below, and in a wide, short window the cover and the track make a column
 //! beside the lyrics. A cover is never drawn larger than its image has pixels for.
-//! When the track changes, the old cover and text fade out while the new ones fade in
-//! ([`NowPlaying::previous`]); when the layout changes with the window, the new one
-//! fades in.
+//! When the track changes, a new cover fades in over the old one and each text that
+//! differs fades out, then in ([`PanelFades`]); the same cover of the next track of an
+//! album stays as it is. When the layout changes with the window, the old one fades
+//! out, then the new one in.
 
 use std::{rc::Rc, sync::Arc};
 
@@ -20,11 +21,12 @@ use gpui::{
 use crate::{
     album_grid::MetaPart,
     controls::{Chip, palette},
+    fades::{self, CoverPicture, Layers, Swap, cover_layer},
     icon::{Icon, icon},
     images::ImageStore,
     lyrics::{LyricsStyle, lyrics_note},
     marquee::marquee,
-    motion::{Clock, Motion, Time},
+    motion::{Clock, Easing, Motion, Time},
     sized::sized,
     theme::{self, TextSize, Theme, radius, size, text},
     tint::{CoverColors, Palette, placeholder},
@@ -97,12 +99,153 @@ impl PanelTrack {
     }
 }
 
+/// The covers of a track in the panel: the dissolving one of the side panel and the
+/// whole one of the main screen, or the cover's colour while they are missing.
+#[derive(Clone, Debug)]
+pub struct PanelCover {
+    /// The cover of the side panel.
+    pub hero: Option<Arc<RenderImage>>,
+    /// The whole cover.
+    pub full: Option<Arc<RenderImage>>,
+    /// The cover's colour.
+    pub color: crate::tint::Rgb,
+}
+
+impl PanelCover {
+    fn of(track: &PanelTrack) -> Self {
+        Self { hero: track.cover.clone(), full: track.full.clone(), color: track.colors.primary }
+    }
+
+    /// The same images (the album's cover for its next track), or no images and the
+    /// same colour.
+    fn same(&self, other: &Self) -> bool {
+        let same_image = |a: &Option<Arc<RenderImage>>, b: &Option<Arc<RenderImage>>| match (a, b) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.id == b.id,
+            (None, None) => true,
+            _ => false,
+        };
+        let missing = self.hero.is_none() && self.full.is_none();
+        same_image(&self.hero, &other.hero)
+            && same_image(&self.full, &other.full)
+            && (!missing || self.color == other.color)
+    }
+}
+
+/// How the panel changes from one track to the next, kept by the view that shows it:
+/// a new cover fades in over the old one (the same cover stays as it is), and the
+/// title, the artists and the album line each fade out and then in when they differ.
+#[derive(Default)]
+pub struct PanelFades {
+    covers: Layers<PanelCover>,
+    title: Option<Swap<SharedString>>,
+    artists: Option<Swap<Vec<MetaPart>>>,
+    album: Option<Swap<Vec<MetaPart>>>,
+}
+
+/// One frame of [`PanelFades`]: what to draw, each with its opacity.
+#[derive(Clone, Default)]
+pub struct PanelFrame {
+    covers: Vec<(PanelCover, f32)>,
+    titles: Vec<Faded<SharedString>>,
+    artists: Vec<Faded<Vec<MetaPart>>>,
+    albums: Vec<Faded<Vec<MetaPart>>>,
+}
+
+/// A text of a [`PanelFrame`].
+#[derive(Clone)]
+struct Faded<T> {
+    value: T,
+    opacity: f32,
+    key: usize,
+    current: bool,
+}
+
+fn faded<T: Clone>(swap: &mut Option<Swap<T>>, now: Time) -> Vec<Faded<T>> {
+    swap.as_mut().map_or_else(Vec::new, |swap| {
+        swap.frame(now)
+            .into_iter()
+            .map(|text| Faded {
+                value: text.value.clone(),
+                opacity: text.opacity,
+                key: text.key,
+                current: text.current,
+            })
+            .collect()
+    })
+}
+
+impl PanelFades {
+    /// Fades that show `track` at once.
+    pub fn new(track: &PanelTrack) -> Self {
+        let mut covers = Layers::new();
+        covers.snap(PanelCover::of(track));
+        Self {
+            covers,
+            title: Some(Swap::new(track.title.clone())),
+            artists: Some(Swap::new(track.artists.clone())),
+            album: Some(Swap::new(track.album.clone())),
+        }
+    }
+
+    /// Shows `track`: a new track, or the same one brought up to date (its cover
+    /// arrived), which then changes only what differs.
+    pub fn show(&mut self, track: &PanelTrack, clock: &Clock) {
+        let cover = PanelCover::of(track);
+        let now = clock.now();
+        let missing = cover.hero.is_none() && cover.full.is_none();
+        let start = if missing && self.covers.top().is_some() { now.after(fades::COVER_GRACE) } else { now };
+        self.covers.show(cover, PanelCover::same, start, Motion::TRACK_CHANGE, clock);
+        let set = |swap: &mut Option<Swap<SharedString>>, value: SharedString| match swap {
+            Some(swap) => swap.set(value, |a, b| a == b, clock),
+            None => *swap = Some(Swap::new(value)),
+        };
+        set(&mut self.title, track.title.clone());
+        let set_parts = |swap: &mut Option<Swap<Vec<MetaPart>>>, value: Vec<MetaPart>| match swap {
+            Some(swap) => swap.set(value, |a, b| crate::player_bar::same_text(a, b), clock),
+            None => *swap = Some(Swap::new(value)),
+        };
+        set_parts(&mut self.artists, track.artists.clone());
+        set_parts(&mut self.album, track.album.clone());
+    }
+
+    /// Whether a change is running at `now`.
+    pub fn is_animating(&self, now: Time) -> bool {
+        self.covers.is_animating(now)
+            || self.title.as_ref().is_some_and(|swap| swap.is_animating(now))
+            || self.artists.as_ref().is_some_and(|swap| swap.is_animating(now))
+            || self.album.as_ref().is_some_and(|swap| swap.is_animating(now))
+    }
+
+    /// What to draw at `now`, for [`NowPlaying::fades`].
+    pub fn frame(&mut self, now: Time) -> PanelFrame {
+        PanelFrame {
+            covers: self.covers.frame(now).into_iter().map(|(cover, opacity)| (cover.clone(), opacity)).collect(),
+            titles: faded(&mut self.title, now),
+            artists: faded(&mut self.artists, now),
+            albums: faded(&mut self.album, now),
+        }
+    }
+}
+
+impl PanelFrame {
+    /// A frame that shows `track` as it is.
+    fn still(track: &PanelTrack) -> Self {
+        let text = |value| Faded { value, opacity: 1.0, key: 0, current: true };
+        Self {
+            covers: vec![(PanelCover::of(track), 1.0)],
+            titles: vec![text(track.title.clone())],
+            artists: vec![Faded { value: track.artists.clone(), opacity: 1.0, key: 0, current: true }],
+            albums: vec![Faded { value: track.album.clone(), opacity: 1.0, key: 0, current: true }],
+        }
+    }
+}
+
 /// The content of the left panel.
 #[derive(IntoElement)]
 pub struct NowPlaying {
     track: PanelTrack,
-    /// The track before, fading out, with how far the change has come (0 to 1).
-    previous: Option<(PanelTrack, f32)>,
+    /// What the change of track shows of the old track and the new one.
+    fades: Option<PanelFrame>,
     lyrics: Option<AnyView>,
     note: Option<SharedString>,
     link_cursor: Option<usize>,
@@ -116,7 +259,7 @@ impl NowPlaying {
     pub fn new(track: PanelTrack) -> Self {
         Self {
             track,
-            previous: None,
+            fades: None,
             lyrics: None,
             note: None,
             link_cursor: None,
@@ -138,9 +281,10 @@ impl NowPlaying {
         self
     }
 
-    /// The track that was shown before, fading out as the change runs from 0 to 1.
-    pub fn previous(mut self, previous: Option<(PanelTrack, f32)>) -> Self {
-        self.previous = previous.filter(|(_, change)| *change < 1.0);
+    /// Shows the covers and texts of a change of track ([`PanelFades::frame`]) instead
+    /// of the track as it is.
+    pub fn fades(mut self, frame: PanelFrame) -> Self {
+        self.fades = Some(frame);
         self
     }
 
@@ -214,10 +358,22 @@ fn cover_side(shape: Shape, width: f32, height: f32, image: Option<&Arc<RenderIm
     }
 }
 
-/// When the layout last changed, so that the new one fades in.
+/// The layout and the change to it: the old one fades out, then the new one in.
 struct LayoutState {
+    /// The layout wanted now.
     shape: Shape,
+    /// The layout drawn before the change.
+    from: Shape,
     since: Time,
+}
+
+impl LayoutState {
+    /// The layout to draw at `now` and its opacity.
+    fn drawn(&self, now: Time) -> (Shape, f32) {
+        let half = fades::SWAP_HALF;
+        let t = now.since(self.since) / half.seconds;
+        if t < 1.0 { (self.from, 1.0 - half.easing.apply(t)) } else { (self.shape, half.easing.apply(t - 1.0)) }
+    }
 }
 
 /// A row of text and links: the links hover like those of an open album, the one
@@ -304,40 +460,40 @@ fn type_of(shape: Shape) -> (TextSize, TextSize) {
 impl RenderOnce for NowPlaying {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
-        for track in std::iter::once(&self.track).chain(self.previous.as_ref().map(|(track, _)| track)) {
-            ImageStore::track_option(cx, track.cover.as_ref());
-            ImageStore::track_option(cx, track.full.as_ref());
+        let fades = self.fades.clone().unwrap_or_else(|| PanelFrame::still(&self.track));
+        for (cover, _) in &fades.covers {
+            ImageStore::track_option(cx, cover.hero.as_ref());
+            ImageStore::track_option(cx, cover.full.as_ref());
         }
         let theme = Theme::global(cx);
         let (font, display) = (theme.font_family(), theme.display_font_family());
         sized(move |bounds, window, cx| {
             let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            let shape = Shape::of(width, height);
-            // A new layout fades in, so that a resize across a breakpoint does not jump.
+            // A new layout replaces the old one in two steps, so that a resize across a
+            // breakpoint does not jump: the old layout fades out, then the new one in.
             let clock = Clock::global(cx);
             let now = clock.now();
-            let state =
-                window.use_keyed_state("now-playing-layout", cx, |_, _| LayoutState { shape, since: Time(f64::MIN) });
-            let since = state.update(cx, |state, _| {
-                if state.shape != shape {
-                    state.shape = shape;
+            let wanted = Shape::of(width, height);
+            let state = window.use_keyed_state("now-playing-layout", cx, |_, _| LayoutState {
+                shape: wanted,
+                from: wanted,
+                since: Time(f64::MIN),
+            });
+            let (shape, arrival) = state.update(cx, |state, _| {
+                if state.shape != wanted {
+                    state.from = state.drawn(now).0;
+                    state.shape = wanted;
                     state.since = now;
                 }
-                state.since
+                state.drawn(now)
             });
-            let arrival = (now.since(since) / Motion::FADE.seconds).min(1.0);
             if arrival < 1.0 {
-                crate::debug::animate(window, cx, "left panel cover");
+                crate::debug::animate(window, cx, "left panel layout");
             }
             let scale = window.scale_factor();
-            let change = self.previous.as_ref().map_or(1.0, |(_, change)| *change);
             let links = (self.link_cursor, self.on_link.clone());
-            let tracks: Vec<(&PanelTrack, f32, bool)> = self
-                .previous
-                .iter()
-                .map(|(track, _)| (track, 1.0 - change, false))
-                .chain(std::iter::once((&self.track, change, true)))
-                .collect();
+            // The current texts' opacity: a note in place of the lyrics goes with them.
+            let change = fades.titles.iter().find(|text| text.current).map_or(0.0, |text| text.opacity);
 
             // A note in place of the lyrics fades in softly from when it first shows.
             let note_shown = self.note.as_ref().map(|_| {
@@ -384,19 +540,23 @@ impl RenderOnce for NowPlaying {
                 Shape::Panel => {
                     let side = cover_side(shape, width, height, None, scale);
                     let mut hero = div().w(px(side)).h(px(HERO)).flex_none().relative();
-                    for (track, opacity, current) in &tracks {
-                        hero = hero.child(hero_cover(track, side, *opacity));
-                        let links = if *current { links.clone() } else { (None, None) };
-                        let id = if *current { "title" } else { "previous-title" };
-                        hero = hero.child(
-                            track_text(id, track, shape, &display, links, &palette)
-                                .absolute()
-                                .left(px(20.0))
-                                .right(px(20.0))
-                                .bottom_0()
-                                .opacity(*opacity),
-                        );
+                    // The side panel's cover dissolves towards its bottom, so the cover
+                    // under a new one shows through that part: it fades out over the
+                    // last part of the new one's fade instead of vanishing at its end.
+                    let top = fades.covers.last().map_or(1.0, |(_, opacity)| *opacity);
+                    let under = 1.0 - Easing::InOutCubic.apply((top - 0.6) / 0.4);
+                    let count = fades.covers.len();
+                    for (index, (cover, opacity)) in fades.covers.iter().enumerate() {
+                        let opacity = if index + 1 < count { opacity * under } else { *opacity };
+                        hero = hero.child(hero_cover(cover, side, opacity));
                     }
+                    hero = hero.child(
+                        track_text(&fades, shape, &display, links, &palette)
+                            .absolute()
+                            .left(px(20.0))
+                            .right(px(20.0))
+                            .bottom_0(),
+                    );
                     root.flex()
                         .flex_col()
                         .items_center()
@@ -409,21 +569,12 @@ impl RenderOnce for NowPlaying {
                 Shape::Header => {
                     let image = self.track.full.as_ref();
                     let side = cover_side(shape, width, height, image, scale);
-                    let mut covers = div().size(px(side)).flex_none().relative();
-                    let mut texts = div().flex_1().min_w_0().relative().h(px(side));
-                    for (track, opacity, current) in &tracks {
-                        covers = covers.child(full_cover(track, side, *opacity));
-                        let links = if *current { links.clone() } else { (None, None) };
-                        let id = if *current { "title" } else { "previous-title" };
-                        texts = texts.child(
-                            track_text(id, track, shape, &display, links, &palette)
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .opacity(*opacity),
-                        );
-                    }
+                    let covers = full_covers(&fades.covers, side);
+                    let texts = div()
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(side))
+                        .child(track_text(&fades, shape, &display, links, &palette));
                     root.flex()
                         .flex_col()
                         .px(px(MARGIN))
@@ -437,23 +588,15 @@ impl RenderOnce for NowPlaying {
                 Shape::Columns => {
                     let image = self.track.full.as_ref();
                     let side = cover_side(shape, width, height, image, scale);
-                    let mut covers = div().size(px(side)).flex_none().relative();
+                    let covers = full_covers(&fades.covers, side);
                     let (title, line) = type_of(shape);
                     let text_height = title.line + 2.0 * (line.line + 1.0) + 8.0;
-                    let mut texts = div().w(px(side)).h(px(text_height)).flex_none().relative().mt(px(18.0));
-                    for (track, opacity, current) in &tracks {
-                        covers = covers.child(full_cover(track, side, *opacity));
-                        let links = if *current { links.clone() } else { (None, None) };
-                        let id = if *current { "title" } else { "previous-title" };
-                        texts = texts.child(
-                            track_text(id, track, shape, &display, links, &palette)
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .right_0()
-                                .opacity(*opacity),
-                        );
-                    }
+                    let texts = div()
+                        .w(px(side))
+                        .h(px(text_height))
+                        .flex_none()
+                        .mt(px(18.0))
+                        .child(track_text(&fades, shape, &display, links, &palette));
                     root.flex()
                         .items_center()
                         .gap(px(40.0))
@@ -479,9 +622,9 @@ impl RenderOnce for NowPlaying {
 /// The dissolving cover of a side panel, at `opacity`: the cover itself, or a wash of
 /// its colour fading down while it is missing. The panel clips to a rectangle, so the
 /// cover rounds its own top corners.
-fn hero_cover(track: &PanelTrack, side: f32, opacity: f32) -> AnyElement {
+fn hero_cover(cover: &PanelCover, side: f32, opacity: f32) -> AnyElement {
     let corner = px(radius::CARD - 1.0);
-    match &track.cover {
+    match &cover.hero {
         Some(image) => img(image.clone())
             .absolute()
             .top_0()
@@ -492,7 +635,7 @@ fn hero_cover(track: &PanelTrack, side: f32, opacity: f32) -> AnyElement {
             .opacity(opacity)
             .into_any_element(),
         None => {
-            let tint = placeholder(track.colors.primary);
+            let tint = placeholder(cover.color);
             div()
                 .absolute()
                 .top_0()
@@ -510,29 +653,32 @@ fn hero_cover(track: &PanelTrack, side: f32, opacity: f32) -> AnyElement {
     }
 }
 
-/// The whole cover of the main screen, rounded and lifted off the ground, at
-/// `opacity`; its colour while it is missing.
-fn full_cover(track: &PanelTrack, side: f32, opacity: f32) -> AnyElement {
+/// The whole covers of the main screen, rounded and lifted off the ground, each at
+/// its opacity (its colour while it is missing). The shadow is drawn once around
+/// them, so that it does not darken while one cover fades in over another.
+fn full_covers(covers: &[(PanelCover, f32)], side: f32) -> Div {
     let corner = px(radius::CARD);
-    div()
-        .absolute()
-        .inset_0()
+    let presence = covers.iter().map(|(_, opacity)| *opacity).fold(0.0, f32::max);
+    let mut place = div()
+        .size(px(side))
+        .flex_none()
+        .relative()
         .rounded(corner)
-        .bg(placeholder(track.colors.primary))
         .shadow(theme::drop_shadow(24.0, 60.0, -20.0, 0.8))
-        .opacity(opacity)
-        .when_some(track.full.clone(), |cover, image| {
-            cover.child(img(image).size(px(side)).rounded(corner).object_fit(ObjectFit::Cover))
-        })
-        .into_any_element()
+        .opacity(presence);
+    for (cover, opacity) in covers {
+        let picture = CoverPicture::new(cover.full.clone(), cover.color);
+        place = place.child(cover_layer(&picture, side, corner, opacity / presence.max(1e-3)));
+    }
+    place
 }
 
-/// The title, artists and album line of a track; `id` tells the scrolling title of
-/// the track apart from that of the track fading out. `links` is the cursor among
-/// the links and what a click on one calls, for the track that stays.
+/// The title, artists and album line; each row shows the text fading out and the one
+/// fading in of a change. The scrolling title of each keeps its state while it
+/// fades. `links` is the cursor among the links and what a click on one calls, for
+/// the texts that stay.
 fn track_text(
-    id: &'static str,
-    track: &PanelTrack,
+    fades: &PanelFrame,
     shape: Shape,
     display: &SharedString,
     links: (Option<usize>, Option<LinkHandler>),
@@ -540,31 +686,48 @@ fn track_text(
 ) -> Div {
     let (title, line) = type_of(shape);
     let (cursor, on_link) = links;
-    let artist_links = track.artists.iter().filter(|part| part.link.is_some()).count();
+    let mut titles = div()
+        .h(px(title.line))
+        .relative()
+        .font_family(display.clone())
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(title.size))
+        .line_height(px(title.line))
+        .text_color(palette.text);
+    for text in &fades.titles {
+        titles = titles.child(
+            div().absolute().inset_0().opacity(text.opacity).child(marquee(("title", text.key), text.value.clone())),
+        );
+    }
+    let artist_links = fades
+        .artists
+        .iter()
+        .find(|text| text.current)
+        .map_or(0, |text| text.value.iter().filter(|part| part.link.is_some()).count());
+    let row = |texts: &[Faded<Vec<MetaPart>>], id: &'static str, first: usize| {
+        let mut row = div().h(px(line.line + 1.0)).relative();
+        for text in texts {
+            let (cursor, on_link) = if text.current { (cursor, on_link.clone()) } else { (None, None) };
+            let id = if text.current { id } else { "old-link" };
+            row = row.child(
+                link_row(id, &text.value, first, cursor, on_link, palette)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .opacity(text.opacity),
+            );
+        }
+        row.text_size(px(line.size)).line_height(px(line.line + 1.0))
+    };
     div()
+        .child(titles)
         .child(
-            div()
-                .h(px(title.line))
-                .font_family(display.clone())
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(title.size))
-                .line_height(px(title.line))
-                .text_color(palette.text)
-                .child(marquee(id, track.title.clone())),
-        )
-        .child(
-            link_row("artist-link", &track.artists, 0, cursor, on_link.clone(), palette)
+            row(&fades.artists, "artist-link", 0)
                 .mt(px(if shape == Shape::Panel { 5.0 } else { 8.0 }))
-                .text_size(px(line.size))
-                .line_height(px(line.line + 1.0))
                 .text_color(palette.text_2),
         )
-        .child(
-            link_row("album-link", &track.album, artist_links, cursor, on_link, palette)
-                .text_size(px(line.size))
-                .line_height(px(line.line + 1.0))
-                .text_color(palette.text_3),
-        )
+        .child(row(&fades.albums, "album-link", artist_links).text_color(palette.text_3))
 }
 
 #[cfg(test)]

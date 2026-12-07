@@ -119,12 +119,13 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     })?;
 
     let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, started)));
-    // The small equalizer of the search popup follows the music while it plays.
+    // Every spectrum on screen follows the music while it plays; the views ask for it
+    // while they draw.
     let levels = Rc::downgrade(&shared);
-    honeyamp_ui::search_popup::set_level_source(cx, move |_| {
+    honeyamp_ui::spectrum::set_source(cx, move || {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
-        shared.fed.then(|| spectrum::bands(&shared.analyser.levels()))
+        shared.fed.then(|| shared.analyser.analysis())
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
@@ -790,6 +791,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     if let Some(watched) = &watched {
         palette::publish_state(watched.clone(), cx);
     }
+    if feeder.is_some() {
+        // Music started or stopped: the spectra on screen follow it, or settle.
+        honeyamp_ui::spectrum::wake(cx);
+    }
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let (albums, playing) = albums;
     let remaining = convert::remaining(&state.queue, state.position);
@@ -820,11 +825,11 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
 }
 
-/// What feeds the main window while music plays: the player's latest
-/// position, fresher than the updates it sends, and the spectrum while it is shown.
+/// What feeds the main window while music plays: the player's latest position,
+/// fresher than the updates it sends.
 fn frame_feeder(shared: &Rc<RefCell<Shared>>) -> Feeder {
     let shared = Rc::downgrade(shared);
-    Rc::new(move |spectrum_wanted| {
+    Rc::new(move || {
         let Some(shared) = shared.upgrade() else { return FrameFeed::default() };
         let mut shared = shared.borrow_mut();
         let latest = shared.core.as_ref().and_then(CorePlayer::position);
@@ -832,10 +837,7 @@ fn frame_feeder(shared: &Rc<RefCell<Shared>>) -> Feeder {
         if let Some(position) = position {
             shared.position = position;
         }
-        FrameFeed {
-            position: position.map(convert::seconds),
-            spectrum: spectrum_wanted.then(|| shared.analyser.levels()),
-        }
+        FrameFeed { position: position.map(convert::seconds) }
     })
 }
 

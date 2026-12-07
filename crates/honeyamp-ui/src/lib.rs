@@ -39,6 +39,7 @@ pub mod command_line;
 pub mod command_palette;
 pub mod controls;
 pub mod debug;
+pub mod fades;
 pub mod format;
 pub mod highlight;
 pub mod icon;

@@ -7,9 +7,9 @@ How honeyamp fits into macOS. Installing is in [Getting started](getting-started
 honeyamp keeps running when you close its window. While the window is closed it leaves the Dock and the app switcher
 and lives in the menu bar; it comes back to the Dock when the window opens again.
 
-- **Click** the icon for a small panel: the cover, the track, play/pause, previous and next, the waveform seek bar
-  (click or drag to seek) and the track that comes next. Esc, a click elsewhere or another click on the icon closes
-  it.
+- **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum
+  beside them, the waveform seek bar (click or drag to seek) and the track that comes next. Esc, a click elsewhere or
+  another click on the icon closes it.
 - **Middle-click** plays or pauses.
 - **Right-click** or Control-click for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
 

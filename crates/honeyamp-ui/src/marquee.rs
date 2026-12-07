@@ -107,10 +107,42 @@ struct MarqueeState {
     since: Time,
     /// When the pending timer fires, and the timer.
     wake: Option<(Time, Task<()>)>,
-    /// Whether it scrolls, and how far the scrolling text has replaced the cut-off one.
+    /// Whether it scrolls.
     active: bool,
-    shown: Tween,
+    /// How far the hidden part is revealed: 0 cut off with an ellipsis, 1 whole (see
+    /// [`reveal_looks`]).
+    reveal: Tween,
+    /// Where the text was in its cycle when the marquee stopped scrolling, and when:
+    /// it glides back to its start from there before the ellipsis returns.
+    back: (f32, Time),
 }
+
+/// How the ellipsis and the hidden part of the text look `reveal` of the way from
+/// cut off (0) to whole (1): the ellipsis fades out in the first half, then the hidden
+/// letters fade in. Returns their opacities; never both partly there.
+fn reveal_looks(reveal: f32) -> (f32, f32) {
+    let ease = |t: f32| Easing::InOutCubic.apply(t.clamp(0.0, 1.0));
+    (1.0 - ease(2.0 * reveal), ease(2.0 * reveal - 1.0))
+}
+
+/// Where the text is on its way back to its start, `t` seconds after it left `from`.
+fn back_offset(from: f32, t: f32) -> f32 {
+    if from <= 0.0 || t >= RETURN { 0.0 } else { from * (1.0 - back(t)) }
+}
+
+/// Where a text `width` wide is cut with an ellipsis, as GPUI's `truncate` cuts it:
+/// the byte index the visible part ends at (trailing spaces and punctuation dropped
+/// before the ellipsis).
+fn cut_index(text: &str, width: f32, font: gpui::Font, size: gpui::Pixels, cx: &gpui::App) -> usize {
+    let mut wrapper = cx.text_system().line_wrapper(font, size);
+    match wrapper.should_truncate_line(text, px(width), ELLIPSIS, gpui::TruncateFrom::End) {
+        Some(index) => text[..index].trim_end_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation()).len(),
+        None => text.len(),
+    }
+}
+
+/// What a cut-off text ends with.
+const ELLIPSIS: &str = "…";
 
 /// Where the text is in its cycle at `elapsed` seconds: its offset from the start,
 /// whether it is moving, and when it starts to move again if it rests.
@@ -139,57 +171,56 @@ pub fn marquee(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Canva
     marquee_when(id, text, true)
 }
 
-/// How the cut-off text and the scrolling one cross-fade into each other.
-const REVEAL: Motion = Motion { seconds: 0.28, easing: Easing::InOutCubic, moves: false };
+/// The whole way from cut off to whole: the ellipsis fading out, then the hidden
+/// letters fading in (see [`reveal_looks`]); the same way back.
+const REVEAL: Motion = Motion { seconds: 0.36, easing: Easing::Linear, moves: false };
 
 /// A line of text that scrolls when it is wider than its place while `active` (the
-/// tile under the cursor, say), and is cut off with an ellipsis otherwise. The two
-/// cross-fade when `active` changes: the ellipsis gives way to the rest of the text,
-/// which then starts its cycle at rest; the scrolling text fades back into the cut-off
-/// one. An inactive marquee costs what a cut-off text does.
+/// tile under the cursor, say), and is cut off with an ellipsis otherwise.
+///
+/// There is always one text at full opacity; only its end changes. Turned active, the
+/// ellipsis fades out, then the hidden letters fade in, and the text starts its cycle
+/// at rest. Turned inactive, the text glides back to its start, the hidden letters
+/// fade out, then the ellipsis fades in. An inactive marquee costs what a cut-off text
+/// does.
 pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Canvas<AnyElement> {
     let id = id.into();
     let text = text.into();
     sized(move |bounds, window, cx| {
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let still = |text: SharedString| div().w(px(width)).h(px(height)).truncate().child(text).into_any_element();
-        let clock = Clock::global(cx);
-        let (now, reduce, scale) = (clock.now(), clock.reduce_motion(), clock.time_scale());
+        let (now, reduce, scale) = {
+            let clock = Clock::global(cx);
+            (clock.now(), clock.reduce_motion(), clock.time_scale())
+        };
         let start = if active { 1.0 } else { 0.0 };
         let state = window.use_keyed_state(id, cx, |_, _| MarqueeState {
             text: text.clone(),
             since: now,
             wake: None,
             active,
-            shown: Tween::fixed(start),
+            reveal: Tween::fixed(start),
+            back: (0.0, Time(f64::MIN)),
         });
-        let turned = {
+        let (turned, resting) = {
             let state = state.read(cx);
-            (state.active != active).then(|| Clock::global(cx).tween_at(now, state.shown.value(now), start, REVEAL))
+            let resting = state.reveal.value(now) <= 0.0 && state.reveal.done(now);
+            (state.active != active, resting && !active)
         };
-        let (since, shown) = state.update(cx, |state, _| {
-            if state.text != text {
-                // A new text starts its cycle from the beginning.
+        if state.read(cx).text != text {
+            // A new text starts its cycle from the beginning.
+            state.update(cx, |state, _| {
                 state.text = text.clone();
                 state.since = now;
                 state.wake = None;
-            }
-            if let Some(shown) = turned {
-                state.active = active;
-                state.shown = shown;
-                if active {
-                    // Revealed, it rests at its start before it moves.
-                    state.since = now;
-                    state.wake = None;
-                }
-            }
-            (state.since, state.shown)
-        });
-        if !shown.done(now) {
-            crate::debug::animate(window, cx, "marquee reveal");
+                state.back = (0.0, Time(f64::MIN));
+            });
         }
-        let shown = shown.value(now);
-        if shown <= 0.0 || reduce {
+        // Cut off and staying so: what a plain cut-off text costs.
+        if reduce || (resting && !turned) {
+            if turned {
+                state.update(cx, |state, _| state.active = active);
+            }
             return still(text);
         }
         let style = window.text_style();
@@ -197,12 +228,48 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
         let shaped = window.text_system().shape_line(text.clone(), size, &[style.to_run(text.len())], None);
         let overflow = f32::from(shaped.width) - width;
         if overflow <= 0.5 {
+            state.update(cx, |state, _| {
+                state.active = active;
+                state.reveal = Tween::fixed(start);
+            });
             return still(text);
         }
 
-        let (offset, rest) = cycle(now.since(since), overflow);
+        let (since, reveal, back_from) = state.update(cx, |state, cx| {
+            let clock = Clock::global(cx);
+            if turned {
+                let from = state.reveal.value(now);
+                let returning = back_offset(state.back.0, now.since(state.back.1));
+                if active {
+                    // Revealed, it rests at its start before it moves, once it is back
+                    // there from an earlier glide.
+                    let back_end = state.back.1.after(RETURN);
+                    state.since = if returning > 0.0 { back_end.max_with(now) } else { now };
+                    state.reveal = clock.tween_at(now, from, 1.0, scaled(REVEAL, 1.0 - from));
+                } else {
+                    // Back to the start first, then the ellipsis returns.
+                    let offset = if state.active { cycle(now.since(state.since), overflow).0 } else { 0.0 };
+                    let offset = offset.max(returning);
+                    state.back = (offset, now);
+                    let wait = if offset > 0.5 { RETURN } else { 0.0 };
+                    state.reveal = clock.tween_at(now.after(wait), from, 0.0, scaled(REVEAL, from));
+                }
+                state.active = active;
+                state.wake = None;
+            }
+            (state.since, state.reveal, state.back)
+        });
+        let returning = back_offset(back_from.0, now.since(back_from.1));
+        if !reveal.done(now) || returning > 0.0 {
+            crate::debug::animate(window, cx, "marquee reveal");
+        }
+        let reveal = reveal.value(now);
+
+        let (cycled, rest) = if active { cycle(now.since(since), overflow) } else { (0.0, None) };
+        let offset = cycled + returning;
         match rest {
-            None => crate::debug::animate(window, cx, "marquee"),
+            None if active => crate::debug::animate(window, cx, "marquee"),
+            None => {}
             Some(_) if !active => {}
             Some(seconds) => {
                 // A timer ends the pause; no frames are drawn meanwhile.
@@ -223,21 +290,57 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
                 });
             }
         }
-        let moving = div().absolute().top_0().left(px(-offset)).h(px(height)).whitespace_nowrap().child(text.clone());
         let line = div().w(px(width)).h(px(height)).relative().overflow_hidden();
-        if shown >= 1.0 {
-            return line.child(moving).into_any_element();
+        let moving = div().absolute().top_0().left(px(-offset)).h(px(height)).whitespace_nowrap();
+        if reveal >= 1.0 {
+            return line.child(moving.child(text.clone())).into_any_element();
         }
-        // Between the two: the cut-off text fades as the scrolling one appears.
-        line.child(div().absolute().inset_0().opacity(1.0 - shown).truncate().child(text))
-            .child(moving.opacity(shown))
+        // On the way between cut off and whole: one text, its visible part at full
+        // opacity, the hidden part and the ellipsis after the cut fading in turn.
+        let (ellipsis, hidden) = reveal_looks(reveal);
+        let cut = cut_index(&text, width, style.font(), size, cx);
+        let cut_x = f32::from(shaped.x_for_index(cut));
+        let fade = gpui::HighlightStyle { fade_out: Some(1.0 - hidden), ..Default::default() };
+        let styled = gpui::StyledText::new(text.clone()).with_highlights([(cut..text.len(), fade)]);
+        line.child(moving.child(styled))
+            .when(ellipsis > 0.0, |line| {
+                line.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(cut_x - offset))
+                        .h(px(height))
+                        .whitespace_nowrap()
+                        .opacity(ellipsis)
+                        .child(ELLIPSIS),
+                )
+            })
             .into_any_element()
     })
+}
+
+/// `motion` over `share` of its time: the rest of a way that was partly gone.
+fn scaled(motion: Motion, share: f32) -> Motion {
+    Motion { seconds: motion.seconds * share.clamp(0.0, 1.0), ..motion }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ellipsis_and_the_hidden_letters_take_turns() {
+        assert_eq!(reveal_looks(0.0), (1.0, 0.0), "cut off: the ellipsis, no hidden letters");
+        assert_eq!(reveal_looks(1.0), (0.0, 1.0), "whole");
+        for step in 0..=100 {
+            let (ellipsis, hidden) = reveal_looks(step as f32 / 100.0);
+            assert!(ellipsis <= 0.0 || hidden <= 0.0, "both partly there at {step}: {ellipsis} {hidden}");
+        }
+        // The way back to the start is quick and ends at the start.
+        assert_eq!(back_offset(80.0, 0.0), 80.0);
+        assert!(back_offset(80.0, RETURN / 2.0) < 80.0);
+        assert_eq!(back_offset(80.0, RETURN), 0.0);
+    }
 
     #[test]
     fn the_text_rests_glides_rests_and_returns() {

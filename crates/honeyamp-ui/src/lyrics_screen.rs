@@ -5,27 +5,29 @@
 //! The view is laid over the whole window ([`crate::shell::Shell::set_overlay`]). It is
 //! told the track, the position and the waveform like the player bar, shows a
 //! [`LyricsView`] the owner feeds, and reports what the user asks for as
-//! [`PlayerBarEvent`]s. A new track does not end it: the cover and the text cross-fade,
+//! [`PlayerBarEvent`]s. A new track does not end it: a new cover fades in over the old
+//! one, the texts that differ fade out and then in,
 //! and a track without lyrics says so quietly.
 
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ObjectFit, RenderImage,
-    SharedString, StyleRefinement, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, SharedString,
+    StyleRefinement, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
     controls::Kbd,
+    fades::{self, CoverPicture, Layers, Swap, cover_layer},
     format,
     images::ImageStore,
     lyrics::{LyricsStyle, LyricsView, lyrics_note},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
-    motion::{Clock, Motion, Time, Tween},
+    motion::{Clock, Motion, Time},
     player_bar::{PlayerBarEvent, seek_position, transport_row},
     theme::{self, Frame, Theme, tabular, text},
-    tint::{CoverColors, placeholder},
+    tint::CoverColors,
     waveform::{Waveform, WaveformEvent},
 };
 
@@ -70,9 +72,12 @@ pub struct UpNextTrack {
 pub struct LyricsScreen {
     focus: FocusHandle,
     track: Option<ScreenTrack>,
-    /// The track before, fading out after a change.
-    previous: Option<ScreenTrack>,
-    change: Tween,
+    /// The cover: a new one fades in over the old one, the same one stays.
+    cover: Layers<CoverPicture>,
+    /// The title, the artist and the album line: each that differs fades out, then in.
+    title: Swap<SharedString>,
+    artist: Swap<SharedString>,
+    album: Swap<SharedString>,
     lyrics: Entity<LyricsView>,
     visual: Entity<LyricsVisualView>,
     waveform: Entity<Waveform>,
@@ -119,8 +124,10 @@ impl LyricsScreen {
         Self {
             focus: cx.focus_handle(),
             track: None,
-            previous: None,
-            change: Tween::fixed(1.0),
+            cover: Layers::new(),
+            title: Swap::new(SharedString::default()),
+            artist: Swap::new(SharedString::default()),
+            album: Swap::new(SharedString::default()),
             lyrics,
             visual: cx.new(LyricsVisualView::new),
             waveform,
@@ -134,13 +141,22 @@ impl LyricsScreen {
         }
     }
 
-    /// Shows another track, or nothing; the one shown before fades out. The waveform
-    /// is cleared until [`LyricsScreen::set_peaks`].
+    /// Shows another track, or nothing: a new cover fades in over the old one (the
+    /// same cover stays), the texts that differ fade out and then in. The waveform is
+    /// cleared until [`LyricsScreen::set_peaks`].
     pub fn set_track(&mut self, track: Option<ScreenTrack>, cx: &mut Context<Self>) {
         ImageStore::track_option(cx, track.as_ref().and_then(|track| track.cover.as_ref()));
         let clock = Clock::global(cx);
-        self.previous = self.track.take();
-        self.change = clock.tween(0.0, 1.0, Motion::TRACK_CHANGE);
+        match &track {
+            Some(track) => {
+                fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
+            }
+            None => self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock),
+        }
+        let text = |pick: fn(&ScreenTrack) -> &SharedString| track.as_ref().map(pick).cloned().unwrap_or_default();
+        self.title.set(text(|track| &track.title), |a, b| a == b, clock);
+        self.artist.set(text(|track| &track.artist), |a, b| a == b, clock);
+        self.album.set(text(|track| &track.album), |a, b| a == b, clock);
         self.track = track;
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
@@ -159,8 +175,9 @@ impl LyricsScreen {
     pub fn set_cover(&mut self, cover: Option<Arc<RenderImage>>, colors: CoverColors, cx: &mut Context<Self>) {
         ImageStore::track_option(cx, cover.as_ref());
         if let Some(track) = &mut self.track {
-            track.cover = cover;
+            track.cover = cover.clone();
             track.colors = colors;
+            fades::show_cover(&mut self.cover, CoverPicture::new(cover, colors.primary), Clock::global(cx));
             cx.notify();
         }
     }
@@ -213,12 +230,6 @@ impl LyricsScreen {
         self.visual.update(cx, |view, cx| view.set_visual(visual, cx));
     }
 
-    /// Feeds the spectrum to the visual, one level per band from 0 to 1, low
-    /// frequencies first. Only the visuals that move with it take it.
-    pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
-        self.visual.update(cx, |visual, cx| visual.set_levels(levels, cx));
-    }
-
     /// Shows the pause symbol (`true`) or the play symbol.
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         if self.playing != playing {
@@ -250,18 +261,50 @@ impl LyricsScreen {
         }
     }
 
-    /// The cover and the text of a track in the column at the left, `pad` from the
-    /// window's edge, at `opacity`.
-    fn side(track: &ScreenTrack, id: &'static str, opacity: f32, pad: f32, frame: &Frame) -> AnyElement {
+    /// The cover and the text of the track in the column at the left, `pad` from the
+    /// window's edge. A new cover fades in over the old one; each text that changed
+    /// fades out, then in.
+    fn side(&mut self, pad: f32, frame: &Frame) -> AnyElement {
         let palette = &frame.palette;
+        let now = frame.now;
+        let corner = px(18.0);
+        // The shadow is drawn once around the pictures, so that it does not darken
+        // while one cover fades in over another.
+        let presence = self.cover.presence(now);
         let mut cover = div()
             .size(px(COVER))
             .flex_none()
-            .rounded(px(18.0))
-            .bg(placeholder(track.colors.primary))
-            .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9));
-        if let Some(image) = &track.cover {
-            cover = cover.child(img(image.clone()).size(px(COVER)).rounded(px(18.0)).object_fit(ObjectFit::Cover));
+            .relative()
+            .rounded(corner)
+            .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9))
+            .opacity(presence);
+        for (picture, opacity) in self.cover.frame(now) {
+            cover = cover.child(cover_layer(picture, COVER, corner, opacity / presence.max(1e-3)));
+        }
+        let line = |swap: &mut Swap<SharedString>, color: gpui::Rgba| {
+            let mut row = div().w(px(COVER)).h(px(22.0)).relative().text_color(color);
+            for text in swap.frame(now) {
+                row = row.child(div().absolute().inset_0().truncate().opacity(text.opacity).child(text.value.clone()));
+            }
+            row
+        };
+        let mut title = div()
+            .mt(px(30.0))
+            .w(px(COVER))
+            .h(px(40.0))
+            .relative()
+            .font_family(frame.display_font.clone())
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(32.0))
+            .line_height(px(40.0));
+        for text in self.title.frame(now) {
+            title = title.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .opacity(text.opacity)
+                    .child(marquee(("screen-title", text.key), text.value.clone())),
+            );
         }
         div()
             .absolute()
@@ -272,38 +315,21 @@ impl LyricsScreen {
             .flex()
             .flex_col()
             .justify_center()
-            .opacity(opacity)
             .child(cover)
-            .child(
-                div()
-                    .mt(px(30.0))
-                    .w(px(COVER))
-                    .h(px(40.0))
-                    .font_family(frame.display_font.clone())
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(32.0))
-                    .line_height(px(40.0))
-                    .child(marquee(id, track.title.clone())),
-            )
+            .child(title)
             .child(
                 div()
                     .mt(px(8.0))
-                    .w(px(COVER))
                     .text_size(px(16.0))
                     .line_height(px(22.0))
-                    .text_color(palette.text_2)
-                    .truncate()
-                    .child(track.artist.clone()),
+                    .child(line(&mut self.artist, palette.text_2)),
             )
             .child(
                 div()
                     .mt(px(2.0))
-                    .w(px(COVER))
                     .text_size(px(16.0))
                     .line_height(px(22.0))
-                    .text_color(palette.text_3)
-                    .truncate()
-                    .child(track.album.clone()),
+                    .child(line(&mut self.album, palette.text_3)),
             )
             .into_any_element()
     }
@@ -386,23 +412,17 @@ impl Render for LyricsScreen {
         let entity = cx.entity();
         let track = self.track.clone();
         let duration = track.as_ref().map_or(0.0, |track| track.duration);
-        let change = self.change.value(frame.now);
-        if self.change.done(frame.now) {
-            self.previous = None;
-        } else {
-            window.request_animation_frame();
+        let now = frame.now;
+        let changing = self.cover.is_animating(now)
+            || self.title.is_animating(now)
+            || self.artist.is_animating(now)
+            || self.album.is_animating(now);
+        if changing {
+            crate::debug::animate(window, cx, "full-screen lyrics track change");
         }
 
-        let side = with_side.then(|| {
-            let mut column = div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative();
-            if let Some(previous) = &self.previous {
-                column = column.child(Self::side(previous, "screen-previous-title", 1.0 - change, pad, &frame));
-            }
-            if let Some(track) = &track {
-                column = column.child(Self::side(track, "screen-title", change, pad, &frame));
-            }
-            column
-        });
+        let side = with_side
+            .then(|| div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame)));
 
         let pointer = self.waveform.read(cx).pointer_position();
         let elapsed = match pointer {
@@ -470,7 +490,7 @@ impl Render for LyricsScreen {
             .when_some(self.lyrics_note.clone(), |column, note| {
                 let shown = (frame.now.since(self.note_since) / Motion::NOTE.seconds).min(1.0);
                 if shown < 1.0 {
-                    window.request_animation_frame();
+                    crate::debug::animate(window, cx, "full-screen lyrics note");
                 }
                 let fonts = (frame.font.clone(), frame.display_font.clone());
                 column.child(

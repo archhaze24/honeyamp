@@ -10,12 +10,12 @@
 //! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
 //! popup out inside it.
 
-use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, KeyBinding,
-    ObjectFit, Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window, actions, div, img,
-    linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ObjectFit,
+    Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions, div, img, linear_color_stop,
+    linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -25,7 +25,6 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     motion::{Clock, Motion, Spring, Tween},
-    playing_bars,
     sized::sized,
     text_input::{TextInput, TextInputEvent},
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
@@ -273,28 +272,8 @@ pub const EQUALIZER_BARS: usize = 5;
 /// The heights of the equalizer's bars at rest, as shares of its height: an uneven
 /// skyline, as of the bars icon.
 pub const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.38, 0.66, 0.5, 0.78, 0.44];
-/// How often the equalizer follows the music, and how often it looks whether music
-/// plays again while it stands still.
-const EQUALIZER_TICK: Duration = Duration::from_millis(33);
-const EQUALIZER_IDLE: Duration = Duration::from_millis(250);
-
-type LevelFn = Rc<dyn Fn(&mut App) -> Option<[f32; EQUALIZER_BARS]>>;
-
-/// What the small equalizer in the popup's footer follows: the loudness of the bass,
-/// the middle and the treble from 0 to 1 while music plays, `None` while it does not.
-/// Installed by the application with [`set_level_source`]; without one the bars stand
-/// still. It is asked only while a popup is open.
-struct LevelSource(LevelFn);
-
-impl Global for LevelSource {}
-
-/// Gives the popups the music's levels for the equalizer in their footer (see
-/// [`EQUALIZER_BARS`]): `source` returns them while music plays and `None` while it
-/// does not. An open popup asks about thirty times a second while music plays and four
-/// times a second while it does not; a closed one never asks.
-pub fn set_level_source(cx: &mut App, source: impl Fn(&mut App) -> Option<[f32; EQUALIZER_BARS]> + 'static) {
-    cx.set_global(LevelSource(Rc::new(source)));
-}
+/// The lowest bar of the equalizer while music plays, as a share of its height.
+const EQUALIZER_FLOOR: f32 = 0.2;
 
 /// The search popup view.
 pub struct SearchPopup {
@@ -307,9 +286,6 @@ pub struct SearchPopup {
     viewport: f32,
     /// The colours glowing behind the field, following the selected result.
     glow: Option<CoverGlide>,
-    /// The heights of the equalizer's bars, as shares of its height.
-    equalizer: [f32; EQUALIZER_BARS],
-    _equalizer_task: Task<()>,
     /// The keys that show what the selected result belongs to, and whether Command is
     /// held: the footer then lists them instead of its usual hints.
     related: Vec<RelatedHint>,
@@ -353,12 +329,9 @@ impl SearchPopup {
             TextInputEvent::CompletionAccepted => {}
         })
         .detach();
-        // The task ends with the popup: a closed popup asks for nothing.
-        let equalizer_task = cx.spawn(async move |this, cx| {
-            while let Ok(wait) = this.update(cx, |this, cx| this.follow_music(cx)) {
-                cx.background_executor().timer(wait).await;
-            }
-        });
+        // The equalizer of the footer follows the shared spectrum while the popup is
+        // drawn; music starting or stopping sets it going.
+        crate::spectrum::observe(cx);
         Self {
             input,
             sections: Vec::new(),
@@ -368,8 +341,6 @@ impl SearchPopup {
             scroll: 0.0,
             viewport: 0.0,
             glow: None,
-            equalizer: EQUALIZER_REST,
-            _equalizer_task: equalizer_task,
             related: Vec::new(),
             command_held: false,
             option_held: false,
@@ -443,27 +414,6 @@ impl SearchPopup {
             self.related = related;
             cx.notify();
         }
-    }
-
-    /// Moves the equalizer's bars one step towards the music's levels, or back to the
-    /// bars icon when nothing plays, and says when to look again. Redraws only when a
-    /// bar moved visibly.
-    fn follow_music(&mut self, cx: &mut Context<Self>) -> Duration {
-        let source = cx.try_global::<LevelSource>().map(|source| source.0.clone());
-        let levels = source.and_then(|source| source(cx));
-        let reduce = Clock::global(cx).reduce_motion();
-        let targets = match levels {
-            // A quiet band is a dot, never shorter.
-            Some(levels) if !reduce => levels.map(|level| playing_bars::meter_target(level, 0.2)),
-            _ => EQUALIZER_REST,
-        };
-        // Bars rise quickly and settle slowly, as meters do: the same steps as the
-        // marker of the playing track.
-        let (moved, resting) = playing_bars::step_bars(&mut self.equalizer, &targets, 0.004);
-        if moved {
-            cx.notify();
-        }
-        if levels.is_some() && !reduce || !resting { EQUALIZER_TICK } else { EQUALIZER_IDLE }
     }
 
     /// The text field, for setting the query or focusing it.
@@ -833,7 +783,7 @@ impl Render for SearchPopup {
                 )))
         });
 
-        let equalizer = self.equalizer;
+        let equalizer = crate::spectrum::levels(window, cx, "popup equalizer").bars(EQUALIZER_REST, EQUALIZER_FLOOR);
         let accent = palette.accent;
         let dim = palette.text_4;
         let command = self.command.clone();

@@ -20,12 +20,15 @@ use gpui::{
     WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use honeyamp_core::command::{Change, Command};
+use honeyamp_ui::fades::{self, CoverPicture, Layers};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
+use honeyamp_ui::motion::Clock;
 use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, link_row};
 use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
+use honeyamp_ui::spectrum;
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
-use honeyamp_ui::tint::PanelColors;
+use honeyamp_ui::tint::{PanelColors, Rgb, mix};
 use honeyamp_ui::waveform::{Waveform, WaveformEvent};
 
 use crate::app::APP_ID;
@@ -65,6 +68,9 @@ const _: () = assert!(SHADOW_REACH - SHADOW_Y <= MARGIN_TOP, "the shadow must no
 const SEEK_BAR: f32 = 28.0;
 /// The cover's side.
 const COVER: f32 = 64.0;
+/// The size of the spectrum beside the transport.
+const SPECTRUM_WIDTH: f32 = 44.0;
+const SPECTRUM_HEIGHT: f32 = 18.0;
 /// How often the seek bar may move at most, and how long it may stand still at most
 /// while playing.
 const TICK_MIN: Duration = Duration::from_millis(250);
@@ -93,6 +99,8 @@ pub(crate) struct TrayPanel {
     /// Where the seek bar is dragged to, as a share of the track, while the button is
     /// held down on it: the times show it.
     seeking: Option<f32>,
+    /// The cover: a new one fades in over the old one, the same one stays.
+    cover: Layers<CoverPicture>,
     _subscriptions: [gpui::Subscription; 3],
 }
 
@@ -103,6 +111,8 @@ impl TrayPanel {
         honeyamp_ui::debug::name_window(window, cx, "panel");
         let seek_bar = cx.new(Waveform::new);
         sync_seek_bar(&seek_bar, cx);
+        // The spectrum beside the transport starts or settles with the music.
+        spectrum::observe(cx);
         let subscriptions = [
             cx.observe_global::<Media>(|this, cx| {
                 // A new state: the seek bar is timed anew.
@@ -125,6 +135,7 @@ impl TrayPanel {
             tick: None,
             seek_bar,
             seeking: None,
+            cover: Layers::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -249,20 +260,40 @@ impl Render for TrayPanel {
                 )))
         });
 
-        let cover = match now.as_ref().and_then(|now| now.cover.clone()) {
-            Some(image) => {
-                img(image).size(px(COVER)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover).into_any_element()
-            }
-            None => div()
-                .size(px(COVER))
-                .rounded(px(radius::COVER))
-                .bg(palette.white(0.08))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon(Icon::Playing, 22.0, palette.text_3))
-                .into_any_element(),
-        };
+        // A new cover fades in over the old one; the same cover (the next track of the
+        // album) stays as it is. The panel opens with the cover already there.
+        let picture = CoverPicture::new(
+            now.as_ref().and_then(|now| now.cover.clone()),
+            now.as_ref().and_then(|now| now.colors).map_or(Rgb::new(0, 0, 0), |colors| colors.primary),
+        );
+        if self.cover.top().is_none() {
+            self.cover.snap(picture);
+        } else {
+            fades::show_cover(&mut self.cover, picture, Clock::global(cx));
+        }
+        if self.cover.is_animating(frame.now) {
+            honeyamp_ui::debug::animate(window, cx, "panel cover");
+        }
+        let mut cover = div().size(px(COVER)).relative();
+        for (picture, opacity) in self.cover.frame(frame.now) {
+            let layer = div().absolute().inset_0().opacity(opacity);
+            cover = cover.child(match &picture.image {
+                Some(image) => layer
+                    .child(img(image.clone()).size(px(COVER)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover)),
+                // On the panel's own colour, so that the cover before does not show
+                // through while it fades in.
+                None => layer.rounded(px(radius::COVER)).bg(Rgba { a: 1.0, ..surface }).child(
+                    div()
+                        .size_full()
+                        .rounded(px(radius::COVER))
+                        .bg(palette.white(0.08))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon(Icon::Playing, 22.0, palette.text_3)),
+                ),
+            });
+        }
         let (title, subtitle, album): (SharedString, SharedString, SharedString) = match &track {
             Some(track) => (track.title.clone().into(), track.artist.clone().into(), track.album.clone().into()),
             None => ("Nothing is playing".into(), "Pick an album in honeyamp".into(), SharedString::default()),
@@ -382,7 +413,20 @@ impl Render for TrayPanel {
             .child(if track.is_some() { format::position(position.as_secs_f32()) } else { String::new() })
             .child(remaining.map(|left| format!("-{}", format::duration(left.as_secs_f32()))).unwrap_or_default());
 
-        let controls = div().flex().justify_center().child(transport_row(
+        // The player bar's spectrum, small, at the right of the transport: it moves
+        // with the music while the panel is open, and stands as a row of dots paused.
+        let levels = track.is_some().then(|| spectrum::levels(window, cx, "panel spectrum"));
+        let spectrum = levels.map(|levels| {
+            let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
+            div()
+                .absolute()
+                .right_0()
+                .top(px((44.0 - SPECTRUM_HEIGHT) / 2.0))
+                .w(px(SPECTRUM_WIDTH))
+                .h(px(SPECTRUM_HEIGHT))
+                .child(spectrum::bars(&levels, spectrum::BANDS, low, high))
+        });
+        let controls = div().relative().flex().justify_center().children(spectrum).child(transport_row(
             playing,
             |event, _, cx| match event {
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),

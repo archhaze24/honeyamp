@@ -12,9 +12,12 @@ Each suggestion shows what it does, the keys bound to it and, for a command that
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
 marks the one in use as `current`. With nothing typed, the commands you ran recently come first.
 
-Tab and Shift+Tab (or Down and Up) move through the suggestions. Enter runs the line as the field shows it, its dimmed
-completion included, or puts the chosen command in the field when it still needs an argument. Shift+Enter runs it and keeps the palette open for another command. Esc,
-Control+C or a click outside closes the palette. A command that cannot run says why under the field.
+Unless what you typed is already a whole command, the best suggestion is selected as you type, and Enter runs it:
+`pp` runs `play-pause`. Arguments typed after a name go to that command: `vol 30` runs `volume 30`. Tab and
+Shift+Tab (or Down and Up) choose another suggestion; typing again selects the best one again. When the chosen
+command still needs an argument, Enter puts it in the field instead. Shift+Enter runs it and keeps the palette open
+for another command. Esc, Control+C or a click outside closes the palette. A command that cannot run says why under
+the field.
 
 In a usage, `<…>` is a required argument and `[…]` an optional one; `a|b` means one of them. Names are lower case.
 Aliases are shorter names for the same command. `:help` shows the keys; `:help seek` shows the usage of one command;
@@ -132,8 +135,8 @@ something feels slow or the fans spin up. It is updated four times a second and 
   how many took longer than 20 ms, and, for the main window, how long a frame took to lay out and paint, with a graph
   of the latest frame intervals (the line marks 60 frames a second);
 - what the frames of the last second were drawn for: the animation that asked for each (`grid`, `toast`, `panels`,
-  `marquee`…), `playback feed` for the position and the spectrum while music plays, `other` for a view that changed
-  for another reason;
+  `marquee`, `spectrum`, `playing marker`, `lyrics line`…), `playback feed` for the position while music plays,
+  `other` for a view that changed for another reason;
 - the CPU used by honeyamp, as a share of one core, and by each kind of thread (UI, audio engine and decoding, audio
   output, waveform, covers, search, library scan…), the memory it holds (RSS) and the images of the views;
 - the audio engine: how much audio is decoded ahead of the device, underruns, and the output's latency and delay;

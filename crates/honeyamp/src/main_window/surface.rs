@@ -14,9 +14,7 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::LyricLine;
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
-use honeyamp_ui::motion::Clock;
-use honeyamp_ui::player_bar::{PlayerTrack, SPECTRUM_BARS};
-use honeyamp_ui::playing_bars;
+use honeyamp_ui::player_bar::PlayerTrack;
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
@@ -40,11 +38,9 @@ fn zoomed_cover(zoom: u16) -> f32 {
 const NO_LYRICS: &str = "No lyrics";
 const NO_LYRICS_DELAY: Duration = Duration::from_millis(700);
 
-/// How often the window takes a feed while the spectrum is on screen: 30 times a
-/// second, smooth for bars that jump with the beat.
-pub const SPECTRUM_FEED: Duration = Duration::from_millis(33);
-/// How often the window takes a feed while it shows only the position: enough for
-/// the lit edge of the waveform and the lyrics to move smoothly.
+/// How often the window takes a feed of the position: enough for the lit edge of the
+/// waveform and the lyrics to move smoothly. The spectra draw at the display's rate
+/// on their own ([`honeyamp_ui::spectrum`]).
 pub const POSITION_FEED: Duration = Duration::from_millis(66);
 
 /// What the player has for one feed of the window while it plays.
@@ -52,13 +48,10 @@ pub const POSITION_FEED: Duration = Duration::from_millis(66);
 pub struct FrameFeed {
     /// The playback position in seconds, if it is known for the shown track.
     pub position: Option<f32>,
-    /// The levels of the spectrum, low frequencies first, when they were asked for.
-    pub spectrum: Option<[f32; SPECTRUM_BARS]>,
 }
 
-/// Gives the window a [`FrameFeed`] each time it asks. It is told whether the spectrum
-/// is on screen: only then are levels wanted, and worth computing.
-pub type Feeder = Rc<dyn Fn(bool) -> FrameFeed>;
+/// Gives the window a [`FrameFeed`] each time it asks.
+pub type Feeder = Rc<dyn Fn() -> FrameFeed>;
 
 /// The track that plays, as the window shows it.
 #[derive(Clone)]
@@ -294,7 +287,7 @@ impl MainWindow {
         self.playing_album = now.as_ref().map(|now| now.album);
         self.playing_group = now.as_ref().and_then(|now| now.group);
         // The same track again brings what arrived since (its cover, its links): the
-        // views take it without the cross-fade of a new track.
+        // views take it without the change of a new track.
         let shown = now.as_ref().map(|now| (now.album, now.track, now.title.clone()));
         let same = shown.is_some() && shown == self.shown_track;
         self.shown_track = shown;
@@ -384,29 +377,6 @@ impl MainWindow {
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_playing(playing, cx));
         self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
-        // Paused, the markers of the playing track ease back to the still icon.
-        if !playing {
-            self.settle_playing_markers(cx);
-        }
-    }
-
-    /// The markers of the playing track in the queue and the open album go still.
-    fn settle_playing_markers(&mut self, cx: &mut Context<Self>) {
-        self.queue.update(cx, |queue, cx| queue.settle_playing_marker(cx));
-        self.grid.update(cx, |grid, cx| grid.settle_playing_marker(cx));
-    }
-
-    /// Whether a marker of the playing track that follows the music is on screen: in
-    /// the queue, or in the album open in the grid, with nothing laid over them and
-    /// motion not reduced.
-    fn playing_marker_visible(&self, cx: &gpui::App) -> bool {
-        if self.lyrics_fullscreen || Clock::global(cx).reduce_motion() {
-            return false;
-        }
-        let shell = self.shell.read(cx);
-        let queue = shell.right_visible() && self.queue.read(cx).shows_playing_marker();
-        let grid = shell.takeover().is_none() && self.grid.read(cx).shows_playing_marker();
-        queue || grid
     }
 
     /// Follows the playback position, in seconds. Cheap enough for every feed: the
@@ -422,26 +392,13 @@ impl MainWindow {
         }
     }
 
-    /// Feeds the window from `feeder` (the position, and the spectrum while it is on
-    /// screen) at a steady pace, or stops with `None`. Give it one while music plays
-    /// and take it away when it stops: a window without a feeder draws no frames for
-    /// it.
-    ///
-    /// The pace is that of the spectrum, [`SPECTRUM_FEED`], while it is on screen, and
-    /// the slower [`POSITION_FEED`] otherwise: every feed that changes something costs
-    /// a frame of the whole window, and the eye asks no more.
+    /// Feeds the window the position from `feeder` at a steady pace
+    /// ([`POSITION_FEED`]), or stops with `None`. Give it one while music plays and
+    /// take it away when it stops: a window without a feeder draws no frames for it.
+    /// Every feed that changes something costs a frame of the whole window, and the
+    /// eye asks no more.
     pub fn set_feeder(&mut self, feeder: Option<Feeder>, cx: &mut Context<Self>) {
-        let stopped = feeder.is_none() && self.feeder.is_some();
         self.feeder = feeder;
-        if stopped {
-            // The spectrum settles instead of freezing mid-beat, and the markers of the
-            // playing track go back to the icon.
-            self.player_bar.update(cx, |bar, cx| bar.set_spectrum(&[0.0; SPECTRUM_BARS], cx));
-            if self.lyrics_fullscreen {
-                self.screen.update(cx, |screen, cx| screen.set_spectrum(&[0.0; SPECTRUM_BARS], cx));
-            }
-            self.settle_playing_markers(cx);
-        }
         self.feed_task = self.feeder.is_some().then(|| {
             cx.spawn(async move |this, cx| {
                 while let Ok(Some(wait)) = this.update(cx, |this, cx| this.feed(cx)) {
@@ -454,17 +411,12 @@ impl MainWindow {
     /// Takes one feed and says how long until the next, or `None` without a feeder.
     fn feed(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
         let feeder = self.feeder.clone()?;
-        let spectrum = self.spectrum_visible(cx);
-        let feed = feeder(spectrum);
-        let what = if spectrum { "playback feed: spectrum" } else { "playback feed: position" };
-        honeyamp_ui::debug::frame_for(self.window_handle.window_id(), cx, what);
+        let feed = feeder();
+        honeyamp_ui::debug::frame_for(self.window_handle.window_id(), cx, "playback feed: position");
         if let Some(position) = feed.position {
             self.set_position(position, cx);
         }
-        if let Some(levels) = feed.spectrum {
-            self.set_spectrum(&levels, cx);
-        }
-        Some(if spectrum { SPECTRUM_FEED } else { POSITION_FEED })
+        Some(POSITION_FEED)
     }
 
     /// Shows the volume, from 0 to 1.
@@ -476,30 +428,6 @@ impl MainWindow {
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
         self.screen.update(cx, |screen, cx| screen.set_peaks(peaks.clone(), cx));
         self.player_bar.update(cx, |bar, cx| bar.set_peaks(peaks, cx));
-    }
-
-    /// Whether the spectrum is on screen; while it is not, there is no need to
-    /// analyse audio for [`MainWindow::set_spectrum`].
-    pub fn spectrum_visible(&self, cx: &gpui::App) -> bool {
-        let screen = self.lyrics_fullscreen && self.screen.read(cx).visual(cx).wants_spectrum();
-        screen || self.player_bar.read(cx).spectrum_visible() || self.playing_marker_visible(cx)
-    }
-
-    /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first
-    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar, to
-    /// the visual of the full-screen lyrics while they are shown, and to the markers
-    /// of the playing track while one is on screen.
-    pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
-        self.player_bar.update(cx, |bar, cx| bar.set_spectrum(levels, cx));
-        if self.lyrics_fullscreen {
-            self.screen.update(cx, |screen, cx| screen.set_spectrum(levels, cx));
-        }
-        if self.playing_marker_visible(cx) {
-            // Each view redraws only if its marker is on screen and moved.
-            let bands: [f32; playing_bars::BARS] = crate::backend::spectrum::bands(levels);
-            self.queue.update(cx, |queue, cx| queue.set_playing_levels(bands, cx));
-            self.grid.update(cx, |grid, cx| grid.set_playing_levels(bands, cx));
-        }
     }
 
     /// Shows the synced lyrics of the playing track, ordered by time, at `position`

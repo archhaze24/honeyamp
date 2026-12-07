@@ -28,6 +28,11 @@ impl Time {
     pub fn after(self, seconds: f32) -> Time {
         Time(self.0 + f64::from(seconds))
     }
+
+    /// The later of this moment and `other`.
+    pub fn max_with(self, other: Time) -> Time {
+        if other.0 > self.0 { other } else { self }
+    }
 }
 
 /// The shape of a transition.
@@ -101,11 +106,10 @@ impl Motion {
     /// cursor is on, the search popup's glow following the selected result. They wait
     /// [`FOLLOW_DELAY`] after each change before they set off.
     pub const PANEL_TINT: Motion = Motion { seconds: 0.55, easing: Easing::InOutCubic, moves: false };
-    /// What shows one track giving way to the next: covers, titles and lyrics
-    /// cross-fading.
+    /// A new cover fading in over the old one when the track changes.
     pub const TRACK_CHANGE: Motion = Motion { seconds: 0.3, easing: Easing::InOutCubic, moves: false };
     /// A lyric line taking or losing the emphasis, and the list following it.
-    pub const LYRIC: Motion = Motion { seconds: 0.5, easing: Easing::OutCubic, moves: true };
+    pub const LYRIC: Motion = Motion { seconds: 0.32, easing: Easing::OutCubic, moves: true };
     /// A quiet message taking its place, such as `No lyrics`: a soft, slow fade.
     pub const NOTE: Motion = Motion { seconds: 0.45, easing: Easing::InOutCubic, moves: false };
     /// A small floating piece (the command line) popping in.
@@ -257,6 +261,11 @@ impl Tween {
     /// Where the tween ends.
     pub fn target(&self) -> f32 {
         self.to
+    }
+
+    /// When the tween arrives.
+    pub fn end(&self) -> Time {
+        self.start.after(self.seconds)
     }
 }
 

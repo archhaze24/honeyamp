@@ -21,6 +21,7 @@ use gpui::{
 };
 
 use crate::{
+    fades,
     images::ImageStore,
     motion::{Clock, Motion, Time, Tween},
 };
@@ -87,14 +88,37 @@ impl Backdrop {
         Self::default()
     }
 
-    /// Fades to a new image, or to the plain ground colour with `None`.
+    /// Fades to a new image, or to the plain ground colour with `None`. The image
+    /// shown already (the album's cover for its next track) changes nothing. The plain
+    /// ground waits a moment ([`fades::COVER_GRACE`]) before it fades in over an
+    /// image: the next cover usually arrives meanwhile and takes its place, so the
+    /// window goes from one cover to the next in one fade.
     pub fn set(&mut self, image: Option<Arc<RenderImage>>, cx: &gpui::App) {
         ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
+        let now = clock.now();
+        if let Some(top) = self.layers.last() {
+            let same = match (&top.image, &image) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.id == b.id,
+                (None, None) => true,
+                _ => false,
+            };
+            if same {
+                return;
+            }
+            if top.opacity.value(now) <= 0.0 && top.opacity.target() > 0.0 {
+                // It has not begun to show: the new image takes its turn.
+                self.layers.pop();
+            }
+        }
+        let start = match self.layers.last() {
+            Some(top) if image.is_none() && top.image.is_some() => now.after(fades::COVER_GRACE),
+            _ => now,
+        };
         let opacity = if self.layers.is_empty() && image.is_none() {
             Tween::fixed(1.0)
         } else {
-            clock.tween(0.0, 1.0, Motion::TINT)
+            clock.tween_at(start, 0.0, 1.0, Motion::TINT)
         };
         self.layers.push(Layer { image, opacity });
     }

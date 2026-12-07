@@ -454,6 +454,11 @@ fn next_and_previous_album_skip_by_albums() {
     h.wait_ready();
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
     h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
+    // Paused, the tracks never end by themselves and each one stays "just started":
+    // what follows depends on the commands alone, not on how fast a loaded machine
+    // gets to them (the tracks are 3 s long, as long as "previous" restarts within).
+    h.player.command(Command::Pause).expect("a player command");
+    h.wait("paused", |h| h.state.playback == Playback::Paused);
     h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
     h.player.send(Request::Enqueue(Target::Album(h.album("Copper Lake")), Placement::End));
     h.wait("three albums queued", |h| h.queue_titles().last().is_some_and(|title| title.starts_with("Charlie")));

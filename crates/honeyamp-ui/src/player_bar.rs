@@ -7,30 +7,31 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, ObjectFit, Pixels, RenderImage, Rgba,
-    SharedString, StyleRefinement, Window, canvas, div, fill, img, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
+    StyleRefinement, Window, canvas, div, fill, prelude::*, px,
 };
 
 use crate::{
     album_grid::MetaPart,
     controls::Tooltip,
+    fades::{self, CoverPicture, Layers, Swap, cover_layer},
     format,
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee,
-    motion::{Clock, Motion, Tween},
+    motion::{Clock, Motion},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     shell::Obscured,
     sized::sized,
     spectrum::Spectrum,
     theme::{self, Frame, Theme, radius, tabular, text},
-    tint::{CoverColors, Palette, placeholder},
+    tint::{CoverColors, Palette},
     waveform::{Waveform, WaveformEvent},
 };
 
-/// Bars of the spectrum.
-pub const SPECTRUM_BARS: usize = 12;
+/// Bars of the spectrum: one per band of the shared spectrum.
+pub const SPECTRUM_BARS: usize = crate::spectrum::BANDS;
 
 /// The track shown in the player bar.
 #[derive(Clone)]
@@ -85,9 +86,13 @@ pub struct PlayerBarLink(pub u64);
 /// The player bar view.
 pub struct PlayerBar {
     track: Option<PlayerTrack>,
-    /// The track before, fading out after a change.
-    previous: Option<PlayerTrack>,
-    change: Tween,
+    /// The cover: a new one fades in over the old one; the same cover of the next
+    /// track of the album stays as it is.
+    cover: Layers<CoverPicture>,
+    /// The title with the mark of a track without loudness tags, and the line under
+    /// it: each changes in two steps (out, then in), and only when it differs.
+    title: Swap<Option<(SharedString, bool)>>,
+    line: Swap<Vec<MetaPart>>,
     playing: bool,
     position: f32,
     volume: f32,
@@ -149,8 +154,9 @@ impl PlayerBar {
         .detach();
         Self {
             track: None,
-            previous: None,
-            change: Tween::fixed(1.0),
+            cover: Layers::new(),
+            title: Swap::new(None),
+            line: Swap::new(Vec::new()),
             playing: false,
             position: 0.0,
             volume: 1.0,
@@ -183,12 +189,19 @@ impl PlayerBar {
     /// the new track arrive ([`PlayerBar::set_peaks`]). A duration that is not a
     /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
-        self.previous = self.track.take();
-        self.change = Clock::global(cx).tween(0.0, 1.0, Motion::TRACK_CHANGE);
         self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
-        if let Some(cover) = self.track.as_ref().and_then(|track| track.cover.as_ref()) {
-            ImageStore::track(cx, cover);
+        let clock = Clock::global(cx);
+        match &self.track {
+            Some(track) => {
+                ImageStore::track_option(cx, track.cover.as_ref());
+                fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
+            }
+            None => self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock),
         }
+        let title = self.track.as_ref().map(|track| (track.title.clone(), track.no_gain));
+        self.title.set(title, |a, b| a == b, clock);
+        let line = self.track.as_ref().map(line_of).unwrap_or_default();
+        self.line.set(line, |a, b| same_text(a, b), clock);
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
             waveform.set_peaks(Arc::from(Vec::new()), cx);
@@ -201,7 +214,9 @@ impl PlayerBar {
     pub fn set_cover(&mut self, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         if let Some(track) = &mut self.track {
             ImageStore::track(cx, &cover);
-            track.cover = Some(cover);
+            track.cover = Some(cover.clone());
+            let picture = CoverPicture::new(Some(cover), track.colors.primary);
+            fades::show_cover(&mut self.cover, picture, Clock::global(cx));
             cx.notify();
         }
     }
@@ -256,65 +271,59 @@ impl PlayerBar {
     }
 
     /// Whether the spectrum is on screen: switched on, with room for it in the bar,
-    /// and not hidden under a view laid over the window. While it is not, there is
-    /// no point in analysing audio for it.
+    /// and not hidden under a view laid over the window. It follows the shared
+    /// [spectrum](crate::spectrum) only while it is.
     pub fn spectrum_visible(&self) -> bool {
         self.spectrum_enabled && self.spectrum_shown && !self.obscured.get()
     }
 
-    /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first.
-    /// Does nothing while the spectrum is not on screen.
-    pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
-        if self.spectrum_visible() {
-            self.spectrum.update(cx, |spectrum, cx| spectrum.set_levels(levels, cx));
-        }
+    /// The title of a track at `opacity`, with the mark of a track without loudness
+    /// tags: it scrolls when it does not fit. `key` names the scrolling state, which
+    /// stays with the title while it fades out.
+    fn title_text(title: &SharedString, no_gain: bool, key: usize, opacity: f32, palette: &Palette) -> AnyElement {
+        div()
+            .absolute()
+            .inset_0()
+            .opacity(opacity)
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(text::TITLE.line))
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(text::TITLE.size))
+                    .line_height(px(text::TITLE.line))
+                    .child(marquee(("bar-title", key), title.clone())),
+            )
+            .when(no_gain, |row| row.child(no_gain_mark(palette.text_3)))
+            .into_any_element()
     }
 
-    /// The title and the line under it of a track, at `opacity`: the title scrolls
-    /// when it does not fit, the artists and the album are links.
-    fn track_text(
-        &self,
-        track: &PlayerTrack,
-        id: &'static str,
+    /// The line under the title at `opacity`: the artists and the album as links,
+    /// which only the line that stays (`current`) takes clicks on.
+    fn line_text(
+        line: &[MetaPart],
+        current: bool,
         opacity: f32,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let entity = cx.entity();
-        // Only the track that stays takes clicks.
-        let on_link: Option<LinkHandler> = (id == "bar-title").then(|| {
+        let on_link: Option<LinkHandler> = current.then(|| {
             Rc::new(move |link: u64, _: &mut Window, cx: &mut App| {
                 entity.update(cx, |_, cx| cx.emit(PlayerBarLink(link)));
             }) as LinkHandler
         });
-        let line = if track.line.is_empty() {
-            vec![MetaPart::text(track.artist.clone()), MetaPart::text(format!(" · {}", track.album))]
-        } else {
-            track.line.clone()
-        };
+        let id = if current { "bar-link" } else { "bar-old-link" };
         div()
             .absolute()
             .inset_0()
             .opacity(opacity)
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h(px(text::TITLE.line))
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(text::TITLE.size))
-                            .line_height(px(text::TITLE.line))
-                            .child(marquee(id, track.title.clone())),
-                    )
-                    .when(track.no_gain, |row| row.child(no_gain_mark(palette.text_3))),
-            )
-            .child(
-                link_row(if on_link.is_some() { "bar-link" } else { "bar-old-link" }, &line, 0, None, on_link, palette)
+                link_row(id, line, 0, None, on_link, palette)
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
                     .text_color(palette.text_2),
@@ -387,46 +396,45 @@ impl PlayerBar {
         };
 
         // ---- what plays --------------------------------------------------------
-        // A new track cross-fades with the one before.
-        let change = self.change.value(frame.now);
-        if self.change.done(frame.now) {
-            self.previous = None;
-        } else {
+        // A new track: a new cover fades in over the old one, the texts that differ
+        // fade out and then in. The same cover stays as it is.
+        let now = frame.now;
+        if self.cover.is_animating(now) || self.title.is_animating(now) || self.line.is_animating(now) {
             crate::debug::animate(window, cx, "player bar track change");
         }
         let mut now_playing =
             div().w(px(now_playing_width)).flex_none().flex().items_center().gap(px(13.0)).pl(px(14.0));
-        let shown: Vec<(&PlayerTrack, f32, &'static str)> = self
-            .previous
-            .iter()
-            .map(|track| (track, 1.0 - change, "bar-previous-title"))
-            .chain(self.track.iter().map(|track| (track, change, "bar-title")))
-            .collect();
-        if !shown.is_empty() {
-            let mut covers = div().size(px(64.0)).flex_none().relative();
-            let mut texts = div().flex_1().min_w_0().h(px(text::TITLE.line + text::SMALL.line)).relative();
-            for (track, opacity, id) in shown {
-                let mut cover = div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(radius::COVER))
-                    .bg(placeholder(track.colors.primary))
-                    .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8))
-                    .opacity(opacity);
-                if let Some(image) = &track.cover {
-                    cover = cover.child(
-                        img(image.clone()).size(px(64.0)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover),
-                    );
-                }
-                covers = covers.child(cover);
-                if show_title {
-                    texts = texts.child(self.track_text(track, id, opacity, &palette, cx));
-                }
+        let presence = self.cover.presence(now);
+        let pictures = self.cover.frame(now);
+        if !pictures.is_empty() {
+            // The shadow is drawn once around the pictures, so that it does not darken
+            // while one cover fades in over another.
+            let mut covers = div()
+                .size(px(64.0))
+                .flex_none()
+                .relative()
+                .rounded(px(radius::COVER))
+                .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8))
+                .opacity(presence);
+            for (picture, opacity) in pictures {
+                covers = covers.child(cover_layer(picture, 64.0, px(radius::COVER), opacity / presence.max(1e-3)));
             }
             now_playing = now_playing.child(covers);
-            if show_title {
-                now_playing = now_playing.child(texts);
+        }
+        if show_title {
+            let mut titles = div().h(px(text::TITLE.line)).relative();
+            for title in self.title.frame(now) {
+                if let Some((text, no_gain)) = title.value {
+                    titles = titles.child(Self::title_text(text, *no_gain, title.key, title.opacity, &palette));
+                }
             }
+            let mut lines = div().h(px(text::SMALL.line)).relative();
+            let shown: Vec<(Vec<MetaPart>, bool, f32)> =
+                self.line.frame(now).into_iter().map(|line| (line.value.clone(), line.current, line.opacity)).collect();
+            for (line, current, opacity) in shown {
+                lines = lines.child(Self::line_text(&line, current, opacity, &palette, cx));
+            }
+            now_playing = now_playing.child(div().flex_1().min_w_0().child(titles).child(lines));
         }
 
         // ---- transport and seek bar --------------------------------------------
@@ -576,6 +584,22 @@ impl Render for PlayerBar {
         let entity: Entity<Self> = cx.entity();
         sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
     }
+}
+
+/// The line under the title of a track: its artists and album as links, or as plain
+/// text when it has no links.
+fn line_of(track: &PlayerTrack) -> Vec<MetaPart> {
+    if track.line.is_empty() {
+        vec![MetaPart::text(track.artist.clone()), MetaPart::text(format!(" · {}", track.album))]
+    } else {
+        track.line.clone()
+    }
+}
+
+/// Whether two lines read the same. Their links may lead elsewhere (each track's
+/// links get ids of their own); the line that stays takes the new ones in place.
+pub(crate) fn same_text(a: &[MetaPart], b: &[MetaPart]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.text == b.text && a.link.is_some() == b.link.is_some())
 }
 
 /// The small mark beside the title of a track without loudness tags, with a tooltip

@@ -123,6 +123,16 @@ pub(crate) fn run(setup: CoreSetup, inputs: &Receiver<Input>) {
     let _ = catch_unwind(AssertUnwindSafe(|| core.shutdown()));
 }
 
+/// Where the start generation sits in the id of a track handed to the engine: the bits
+/// below are the queue entry's id, those above count the starts (wrapping).
+const START_SHIFT: u32 = 48;
+const START_GENERATIONS: u64 = (1 << (64 - START_SHIFT)) - 1;
+
+/// The queue entry of a track the engine reports on.
+fn entry_of(id: &honeyamp_audio::TrackId) -> EntryId {
+    EntryId(id.0 & ((1 << START_SHIFT) - 1))
+}
+
 /// The listening of the entry the engine plays.
 struct Listening {
     entry: EntryId,
@@ -202,6 +212,10 @@ struct Core {
     /// The last entry the engine reported on since the last start: at the end of its
     /// queue, the engine has been through the queue up to this one.
     last_reported: Option<EntryId>,
+    /// How many starts the engine was given, in the top bits of the ids of the tracks
+    /// handed to it ([`START_SHIFT`]): a track start the engine reports from a start
+    /// that a later one overtook is told apart from the same entry started again.
+    start_generation: u64,
     /// Entries whose files failed since the last start: the engine went past them.
     failed: HashSet<EntryId>,
     volume: u8,
@@ -302,6 +316,7 @@ impl Core {
             current_gain: None,
             heard_since_start: false,
             last_reported: None,
+            start_generation: 0,
             failed: HashSet::new(),
             volume,
             muted,
@@ -617,7 +632,7 @@ impl Core {
     /// Reads the engine's position: counts heard time and publishes the position.
     fn follow_position(&mut self) {
         let Some(position) = self.engine.position() else { return };
-        let entry = EntryId(position.id.0);
+        let entry = entry_of(&position.id);
         let time = position.time();
         if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry) {
             listening.listen.reached(time);
@@ -640,7 +655,7 @@ impl Core {
             return None;
         }
         match self.engine.position() {
-            Some(position) if position.id.0 == entry.0 => Some(position.time()),
+            Some(position) if entry_of(&position.id) == entry => Some(position.time()),
             _ => self.start_position.filter(|(start, _)| *start == entry).map(|(_, at)| at),
         }
     }
@@ -652,7 +667,7 @@ impl Core {
         let entry = self.queue.entry_id(index)?;
         let (loudness, _) = self.gain_of(index);
         Some(honeyamp_audio::Track {
-            id: honeyamp_audio::TrackId(entry.0),
+            id: honeyamp_audio::TrackId(entry.0 | (self.start_generation << START_SHIFT)),
             path: track.path.clone(),
             gain: loudness.linear,
         })
@@ -704,6 +719,8 @@ impl Core {
             self.stop_engine();
             return;
         };
+        // The tracks of this start are told apart from those of the starts before.
+        self.start_generation = (self.start_generation + 1) & START_GENERATIONS;
         let tracks: Vec<honeyamp_audio::Track> =
             std::iter::once(index).chain(self.queue.upcoming()).filter_map(|i| self.engine_track(i)).collect();
         let entry = self.queue.entry_id(index);
@@ -751,13 +768,13 @@ impl Core {
             .queue
             .upcoming()
             .filter_map(|index| self.engine_track(index))
-            .filter(|track| !self.failed.contains(&EntryId(track.id.0)))
+            .filter(|track| !self.failed.contains(&entry_of(&track.id)))
             .collect();
         self.engine.set_upcoming(upcoming);
         if let Some(index) = self.queue.current_index()
             && let Some(track) = self.engine_track(index)
         {
-            let entry = EntryId(track.id.0);
+            let entry = entry_of(&track.id);
             if self.current_gain != Some((entry, track.gain)) {
                 self.engine.set_gain(track.id, track.gain);
                 self.current_gain = Some((entry, track.gain));
@@ -780,6 +797,13 @@ impl Core {
     // Engine events.
 
     fn engine_event(&mut self, event: Event) {
+        if let Event::TrackStarted { id, .. } = &event
+            && id.0 >> START_SHIFT != self.start_generation
+        {
+            // A start that a later one overtook (the engine reports in order, but the
+            // core may have moved on meanwhile): the track it started is not playing.
+            return;
+        }
         self.state_dirty = true;
         // Anything more about tracks means the pending one has been reached (or left).
         if matches!(
@@ -796,11 +820,11 @@ impl Core {
             self.heard(pending);
         }
         match event {
-            Event::TrackStarted { id, info } => self.engine_started(EntryId(id.0), info.duration()),
-            Event::TrackFinished { id } => self.end_listen(EntryId(id.0), None),
-            Event::TrackSkipped { id, position } => self.end_listen(EntryId(id.0), Some(position)),
+            Event::TrackStarted { id, info } => self.engine_started(entry_of(&id), info.duration()),
+            Event::TrackFinished { id } => self.end_listen(entry_of(&id), None),
+            Event::TrackSkipped { id, position } => self.end_listen(entry_of(&id), Some(position)),
             Event::TrackError { id, error } => {
-                let entry = EntryId(id.0);
+                let entry = entry_of(&id);
                 // The engine opens files ahead of time, so the error can come before the
                 // start of the track it plays first; either way the file is broken.
                 self.failed.insert(entry);
@@ -818,13 +842,14 @@ impl Core {
                 }));
             }
             Event::Seeked { id, position } => {
-                if let Some(listening) = self.listening.as_mut().filter(|l| l.entry.0 == id.0) {
+                if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry_of(&id)) {
                     listening.listen.landed(position);
                 }
             }
             Event::SeekFailed { id, .. } => {
                 let at = self.engine.position().filter(|p| p.id == id).map(|p| p.time());
-                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.entry.0 == id.0), at) {
+                if let (Some(listening), Some(at)) = (self.listening.as_mut().filter(|l| l.entry == entry_of(&id)), at)
+                {
                     listening.listen.landed(at);
                 }
             }
@@ -880,7 +905,7 @@ impl Core {
     /// [`MAX_SWITCH_DELAY`] and the output delay.
     fn switch_when_heard(&mut self) {
         let Some(pending) = &self.pending_start else { return };
-        let heard = self.engine.position().is_some_and(|position| position.id.0 == pending.entry.0);
+        let heard = self.engine.position().is_some_and(|position| entry_of(&position.id) == pending.entry);
         let patience = MAX_SWITCH_DELAY + self.engine.presentation_delay();
         if (heard || self.engine.state() != PlaybackState::Playing || pending.since.elapsed() >= patience)
             && let Some(pending) = self.pending_start.take()
@@ -1848,7 +1873,7 @@ impl Core {
 
     fn shutdown(&mut self) {
         if let Some(listening) = self.listening.as_mut()
-            && let Some(position) = self.engine.position().filter(|p| p.id.0 == listening.entry.0)
+            && let Some(position) = self.engine.position().filter(|p| entry_of(&p.id) == listening.entry)
         {
             listening.listen.reached(position.time());
         }
