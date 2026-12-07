@@ -4,14 +4,16 @@
 mod common;
 
 use std::fs;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
 use honeyamp_core::browse::{GroupKey, UnitKey};
-use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Zoom};
+use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Switch, Zoom};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::gain::{GainMode, GainSetting};
-use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
+use honeyamp_core::net::{Http, HttpError, HttpResponse};
+use honeyamp_core::player::{LyricsSource, Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::{BrowseState, UserStore, WindowFrame};
 
@@ -477,6 +479,64 @@ fn next_and_previous_album_skip_by_albums() {
     h.wait("Charlie 1", |h| h.now() == Some("Charlie 1"));
 }
 
+/// Answers like LRCLIB, from memory: synced lyrics for "Charlie 1", nothing for the rest.
+#[derive(Default)]
+struct FakeLrclib {
+    asked: Mutex<Vec<String>>,
+}
+
+impl Http for FakeLrclib {
+    fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+        self.asked.lock().expect("lock").push(url.to_string());
+        let body = if url.contains("track_name=Charlie%201") {
+            r#"{"trackName":"Charlie 1","artistName":"Tin Foxes","syncedLyrics":"[00:00.10] From the web\n[00:00.20] Second"}"#
+        } else if url.contains("/api/search") {
+            "[]"
+        } else {
+            return Ok(HttpResponse { status: 404, body: br#"{"code":404}"#.to_vec() });
+        };
+        Ok(HttpResponse { status: 200, body: body.as_bytes().to_vec() })
+    }
+}
+
+#[test]
+fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
+    require_encoders!();
+    let fixture = Fixture::new(1_500);
+    let lrclib = Arc::new(FakeLrclib::default());
+    let mut options = fixture.options(fixture.config());
+    options.http = Some(lrclib.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    h.wait("lyrics from LRCLIB", |h| {
+        h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib && l.lines.len() == 2)
+    });
+    assert_eq!(h.lyrics.as_ref().expect("lyrics").lines[0].text, "From the web");
+    let cached = fs::read_dir(fixture.cache.join("lyrics-lrclib")).expect("the cache folder").count();
+    // Charlie 1, and Charlie 2 asked ahead because it plays next.
+    // LRCLIB is asked once a second at most.
+    h.settle(Duration::from_millis(2_500));
+    let asked = lrclib.asked.lock().expect("lock").clone();
+    assert!(asked.iter().any(|u| u.contains("Charlie%202")), "{asked:?}");
+    assert!(cached >= 1);
+
+    // A track with an .lrc file keeps its own, and LRCLIB is not asked for it.
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    h.wait("the file's lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File));
+    assert!(!lrclib.asked.lock().expect("lock").iter().any(|u| u.contains("Bravo%201")));
+
+    // Off, nothing is asked.
+    h.player.command(Command::Network(Switch::Off)).expect("a player command");
+    h.wait("offline", |h| !h.state.ui.network);
+    let asked = lrclib.asked.lock().expect("lock").len();
+    h.player.send(Request::FetchAlbumLyrics(h.album("Amber Fields")));
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
+    h.settle(Duration::from_millis(300));
+    assert_eq!(lrclib.asked.lock().expect("lock").len(), asked);
+}
+
 #[test]
 fn interface_settings_survive_a_restart() {
     require_encoders!();
@@ -492,6 +552,8 @@ fn interface_settings_survive_a_restart() {
         Command::LyricsVisual(Some(LyricsVisual::Off)),
         Command::FilterOrder(None),
         Command::Power(None),
+        Command::Network(Switch::Toggle),
+        Command::MusicbrainzWarnings(Switch::Off),
     ] {
         h.player.command(command).expect("a player command");
     }
@@ -502,6 +564,8 @@ fn interface_settings_survive_a_restart() {
         lyrics_visual: LyricsVisual::Off,
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
+        network: false,
+        musicbrainz_warnings: false,
         ..UiSettings::default()
     };
     h.wait("the settings", |h| h.state.ui == expected);
@@ -541,4 +605,12 @@ fn interface_settings_survive_a_restart() {
     h.wait("the zoom reset", |h| h.state.ui.zoom == 100);
     h.player.command(Command::LyricsVisual(None)).expect("a player command");
     h.wait("round to the first", |h| h.state.ui.lyrics_visual == LyricsVisual::Glow);
+    h.player.shutdown();
+
+    // A value set by command wins over the config's starting value.
+    let mut config = fixture.config();
+    config.network.enabled = true;
+    config.library.musicbrainz_warnings = true;
+    let mut h = Harness::start(fixture.options(config));
+    h.wait("the kept switches", |h| !h.state.ui.network && !h.state.ui.musicbrainz_warnings);
 }

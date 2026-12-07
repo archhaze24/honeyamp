@@ -92,7 +92,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the [visual behind the full-screen lyrics](playback.md#lyrics), or switch it off; without an argument or with `next`, go to the next one |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
-| `power [next\|auto\|full\|saver]` | | How often what moves with the music draws: `auto` follows the power source, `full` always draws at the display's rate, `saver` always at the lowest rates (see [Frame rates and battery](playback.md#frame-rates-and-battery)); without an argument or with `next`, go to the next one |
+| `power [next\|auto\|full\|saver]` | | How often what moves with the music draws: `auto` follows the power source, `full` always draws at the display's rate, `saver` keeps what would move with the music still (see [Frame rates and battery](playback.md#frame-rates-and-battery)); without an argument or with `next`, go to the next one |
 | `zoom <in\|out\|reset>` | | Make the interface larger or smaller by 10 %, or reset it to 100 % (50 % to 200 %) |
 | `view <NAME\|N>` | | Switch to the browse view with this name (any letter case) or number, from 1: `view Recently added`, `view 2` |
 | `next-view` | | Switch to the next browse view |
@@ -109,6 +109,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `filter-order [relevance\|view]` | | Order what the filter keeps by relevance or as the view; without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |
 | `output-delay <+MS\|-MS\|MS\|reset>` | | Correct the [output delay](playback.md#output-delay) of the output device in use, in milliseconds: `+20` shows lyrics and the spectrum later, `-20` earlier, `reset` back to what the system reports. Kept per device |
+| `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track, even if it found none before; with `album`, for every track of the selected album that has no `.lrc` file. Needs the network on |
 
 ## App
 
@@ -117,6 +118,8 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `command-line` | | Open the command palette |
 | `about` | | Show the version of honeyamp, its links and its thanks |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login) and [Linux](linux.md#launch-at-login) |
+| `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. The choice is kept and wins over `network.enabled` in the config. See [The network](configuration.md#network) |
+| `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs, for a library that was never tagged with them; the other notes stay. Without an argument, switch. The choice is kept and wins over `library.musicbrainz_warnings` in the config |
 | `help [COMMAND]` | | Show the keys (the palette's keys mode, in the window) or the commands (from a terminal), or the usage of one command |
 | `show-window` | | Bring the main window to the front |
 | `show-in-window [artist\|year\|genre\|album]` | | Close the search popup and show the selected result, or its artist, year, genre or album, in the main window |
@@ -147,8 +150,10 @@ long it takes, for example "Missing: waveforms of 9,120 tracks and 40 covers. Ab
 waveform and cover while it works out the estimate. Enter (or Start) starts the build, Esc (or Cancel) leaves
 it. When nothing is missing, a message says so instead.
 
-The build runs in the background on one or two threads at the lowest priority, so the music, the window and the
-covers on screen always come first; on a laptop it uses the efficiency cores where there are some. It takes the
+The build runs in the background below the window, so the music, the window and the covers on screen always come
+first. On mains power it uses half of the processor's cores (two to six) at a priority just below the window's; on
+battery, in Low Power Mode and with `power = "saver"` it slows down to one or two threads at the lowest priority (on
+a Mac, the efficiency cores), and it follows a change of the power source while it runs. It takes the
 copies of the albums that play now (see
 [the same album in two folders](library.md#the-same-album-in-two-library-folders)). While it runs, a chip in the
 player bar says how far it is and about how long it still takes; the menu bar (or tray) panel says the same beside

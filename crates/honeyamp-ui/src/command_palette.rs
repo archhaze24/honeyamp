@@ -204,9 +204,10 @@ pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode) -> FooterHint
         FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
             .or(6, vec![search_popup::control_cap("J"), search_popup::control_cap("K")]),
     );
-    hints.push(FooterHint::new(2, vec![HintKey::Text("esc".into())], "Close"));
-    // Short of room, the name of the app goes first, then the Control keys.
-    FooterHints { hints, name_rank: 7 }
+    hints.push(FooterHint::new(7, vec![HintKey::Text("esc".into())], "Close"));
+    // Short of room, the name of the app goes first, then Close (Esc closing goes without
+    // saying), then the Control keys.
+    FooterHints { hints, name_rank: 8 }
 }
 
 /// A key cap of a row, as [`Kbd`](crate::controls::Kbd) draws one; a lit cap (a key the keys mode found)

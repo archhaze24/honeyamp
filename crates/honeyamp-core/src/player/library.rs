@@ -50,7 +50,8 @@ pub(crate) enum LibraryMessage {
     /// The library cache cannot be used at all; the player has no library.
     Failed(String),
     /// A rescan finished.
-    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary },
+    /// `moves` are the keys that gained MusicBrainz IDs in it.
+    Rescanned { catalog: Arc<Catalog>, summary: ScanSummary, moves: honeyamp_library::KeyMoves },
     /// The same library with cover colours filled in.
     Coloured(Arc<Catalog>),
     /// The same library with other folders reachable: a drive came or went.
@@ -422,6 +423,7 @@ impl Worker {
         send(LibraryMessage::Rescanned {
             catalog: self.catalog(outcome.library.clone()),
             summary: ScanSummary::of(outcome),
+            moves: outcome.changes.key_moves(&outcome.previous, &outcome.library),
         });
     }
 

@@ -22,10 +22,13 @@ use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
 use crate::command::CommandUsage;
 use crate::command::usage::COMMAND_USAGE_SETTING;
-use crate::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Zoom};
+use crate::command::{Change, Command, FilterOrder, LyricsFetchScope, LyricsVisual, PowerSetting, Zoom};
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
+use crate::net::lrclib::Query as LyricsQuery;
+use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
+use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
 use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Track};
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING};
@@ -76,6 +79,8 @@ const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 const POWER_SETTING: &str = "ui.power";
+const NETWORK_SETTING: &str = "network";
+const MUSICBRAINZ_WARNINGS_SETTING: &str = "ui.musicbrainz_warnings";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -104,6 +109,10 @@ pub(crate) struct CoreSetup {
     pub(crate) jobs: Sender<LibraryJob>,
     pub(crate) library_thread: LibraryThread,
     pub(crate) publish: Publish,
+    /// Whether the network may be used, shared with everything that fetches.
+    pub(crate) network: NetworkSwitch,
+    /// The way to the network; `None` when the player has no HTTP client.
+    pub(crate) gate: Option<Gate>,
 }
 
 /// The thread's body.
@@ -202,6 +211,10 @@ struct Core {
     data: UserData,
     catalog: Arc<Catalog>,
     lyrics: Option<LyricsStore>,
+    /// Whether the network may be used.
+    network: NetworkSwitch,
+    /// Lyrics from LRCLIB for tracks without an `.lrc` file; `None` without a network.
+    online_lyrics: Option<OnlineLyrics>,
     view_index: usize,
     view: Arc<ArrangedView>,
     /// The order the queue continues in with `next-album`: the view as the user chose it,
@@ -257,6 +270,9 @@ struct Core {
     input: Sender<Input>,
     /// The cache build, while one runs.
     cache_build: Option<CacheBuild>,
+    /// Whether the machine runs at full power, as the interface last said
+    /// ([`Request::FullPower`]): the cache build follows it.
+    full_power: Arc<std::sync::atomic::AtomicBool>,
     jobs: Sender<LibraryJob>,
     library_thread: Option<LibraryThread>,
     publish: Publish,
@@ -310,6 +326,15 @@ impl Core {
             data.setting(COMMAND_USAGE_SETTING).map(|text| CommandUsage::from_setting(&text)).unwrap_or_default(),
         );
         let picks = Picks::new(data.search_picks());
+        setup.network.set(ui.network);
+        let online_lyrics = setup.gate.and_then(|gate| {
+            let input = setup.input.clone();
+            OnlineLyrics::start(gate, &setup.cache_dir, move |done| {
+                // The player thread outlives the fetcher's answers it cares about.
+                let _ = input.send(Input::LyricsFetched(done));
+            })
+            .ok()
+        });
         setup.search.set_filter_order(ui.filter_order);
         setup.search.set_picks(Arc::new(picks.clone()));
         setup.search.set_view(view.clone());
@@ -328,6 +353,8 @@ impl Core {
             data,
             catalog,
             lyrics: None,
+            network: setup.network,
+            online_lyrics,
             view_index,
             order_view: view.clone(),
             view,
@@ -358,6 +385,7 @@ impl Core {
             covers: CoverCache::new(setup.covers),
             input: setup.input,
             cache_build: None,
+            full_power: Arc::default(),
             jobs: setup.jobs,
             library_thread: Some(setup.library_thread),
             publish,
@@ -409,6 +437,7 @@ impl Core {
                     Input::Engine(event) => self.engine_event(event),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
+                    Input::LyricsFetched(done) => self.lyrics_fetched(&done),
                     Input::CacheBuilt(report) => {
                         // The build's thread has ended, or is about to: dropping it waits.
                         self.cache_build = None;
@@ -470,9 +499,15 @@ impl Core {
 
     fn build_state(&self) -> PlayerState {
         let current = self.shown_index();
+        let now_playing = current.and_then(|index| self.now_playing(index));
+        let lyrics_fetching = now_playing
+            .as_ref()
+            .zip(self.online_lyrics.as_ref())
+            .is_some_and(|(now, online)| online.is_asking(&now.track));
         PlayerState {
             playback: self.playback(),
-            now_playing: current.and_then(|index| self.now_playing(index)),
+            now_playing,
+            lyrics_fetching,
             position: self.position().unwrap_or_default(),
             volume: self.volume,
             muted: self.muted,
@@ -581,16 +616,150 @@ impl Core {
     fn publish_lyrics(&mut self) {
         let lyrics = self.current_lyrics().map(Arc::new);
         self.send(Update::Lyrics(lyrics));
+        self.want_next_lyrics();
     }
 
+    /// The lyrics of the track shown: its `.lrc` file's, else those fetched from LRCLIB,
+    /// which are asked for when the cache has no answer for the track yet.
     fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
         let (id, track) = self.catalog.queued(self.queue.track(index)?)?;
-        let lyrics = self.lyrics.as_ref()?.get(self.catalog.library(), id).ok()??;
         let key = track.key;
-        let offset = self.data.lyric_offset(&key.to_string());
-        Some(CurrentLyrics::new(entry, key, &lyrics, offset))
+        // Before the lyrics of the library are loaded, a track's own file is not known yet.
+        let lyrics = self.lyrics.as_ref()?.get(self.catalog.library(), id).ok()?;
+        if let Some(lyrics) = lyrics {
+            let offset = self.data.lyric_offset(&key.to_string());
+            return Some(CurrentLyrics::new(entry, key, &lyrics, offset));
+        }
+        let query = self.lyrics_query(id);
+        let online = self.online_lyrics.as_mut()?;
+        match online.synced(&key) {
+            Some(fetched) => {
+                let offset = self.data.lyric_offset(&key.to_string());
+                Some(CurrentLyrics::fetched(entry, key, &fetched, offset))
+            }
+            None => {
+                online.want(key, || query, Urgency::Now);
+                // Whether it is being asked for shows in the state.
+                self.state_dirty = true;
+                None
+            }
+        }
+    }
+
+    /// Asks LRCLIB ahead for the lyrics of the track that plays next, when it has no
+    /// `.lrc` file.
+    fn want_next_lyrics(&mut self) {
+        let Some(index) = self.shown_index().and_then(|shown| {
+            let current = self.queue.current_index()?;
+            if current == shown { self.queue.upcoming().next() } else { Some(current) }
+        }) else {
+            return;
+        };
+        let Some((id, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track)) else { return };
+        let key = track.key;
+        let Some(store) = &self.lyrics else { return };
+        if !matches!(store.get(self.catalog.library(), id), Ok(None)) {
+            return;
+        }
+        let query = self.lyrics_query(id);
+        if let Some(online) = self.online_lyrics.as_mut() {
+            online.want(key, || query, Urgency::Soon);
+        }
+    }
+
+    /// What LRCLIB is asked for a track.
+    fn lyrics_query(&self, id: honeyamp_library::TrackId) -> Option<LyricsQuery> {
+        let library = self.catalog.library();
+        let track = library.track(id)?;
+        let album = library
+            .album(track.album)
+            .filter(|album| album.kind != honeyamp_library::AlbumKind::NonAlbumTracks)
+            .map_or(String::new(), |album| album.title.clone());
+        Some(LyricsQuery {
+            artist: track.artist.clone(),
+            title: track.title.clone(),
+            album,
+            duration_s: (track.duration_ms > 0).then(|| (track.duration_ms + 500) / 1000),
+        })
+    }
+
+    /// `lyrics-fetch`: asks LRCLIB again for the playing track, whatever the cache holds.
+    fn fetch_current_lyrics(&mut self) {
+        let Some(index) = self.shown_index() else {
+            self.notice("nothing is playing to fetch lyrics for".to_string());
+            return;
+        };
+        let Some((id, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track)) else { return };
+        let key = track.key;
+        if self.lyrics.as_ref().is_some_and(|store| matches!(store.get(self.catalog.library(), id), Ok(Some(_)))) {
+            self.notice("this track has lyrics of its own".to_string());
+            return;
+        }
+        let Some(query) = self.lyrics_query(id) else { return };
+        let Some(online) = self.online_lyrics.as_mut() else { return };
+        if online.refetch(key, query) {
+            self.notice("asking LRCLIB for the lyrics of this track".to_string());
+        } else {
+            self.notice("the network is off: lyrics are not fetched".to_string());
+        }
+    }
+
+    /// `lyrics-fetch album`: asks LRCLIB for the tracks of an album without `.lrc` files.
+    fn fetch_album_lyrics(&mut self, album: AlbumKey) {
+        let library = self.catalog.library().clone();
+        let Some(id) = self.catalog.album(album) else { return };
+        let Some(model) = library.album(id) else { return };
+        let title = model.title.clone();
+        let tracks: Vec<(TrackKey, LyricsQuery)> = model
+            .track_ids()
+            .filter(|track_id| {
+                self.lyrics.as_ref().is_none_or(|store| matches!(store.get(&library, *track_id), Ok(None)))
+            })
+            .filter_map(|track_id| Some((library.track(track_id)?.key, self.lyrics_query(track_id)?)))
+            .collect();
+        let Some(online) = self.online_lyrics.as_mut() else { return };
+        match online.fetch_album(title.clone(), tracks) {
+            None => self.notice("the network is off: lyrics are not fetched".to_string()),
+            Some(0) => self.notice(format!("every track of {title} has lyrics already")),
+            Some(count) => {
+                let tracks = if count == 1 { "1 track".to_string() } else { format!("{count} tracks") };
+                self.notice(format!("asking LRCLIB for the lyrics of {tracks} of {title}"));
+            }
+        }
+    }
+
+    /// LRCLIB answered for a track: the lyrics shown change when it is the one playing.
+    fn lyrics_fetched(&mut self, done: &LyricsDone) {
+        let Some(online) = self.online_lyrics.as_mut() else { return };
+        if let Some(text) = online.done(done) {
+            self.notice(text);
+        }
+        self.state_dirty = true;
+        let shown = self
+            .shown_index()
+            .and_then(|index| self.queue.track(index))
+            .and_then(|track| self.catalog.queued(track))
+            .map(|(_, track)| track.key);
+        if done.synced == Some(true) && shown == Some(done.track) {
+            self.publish_lyrics();
+        }
+    }
+
+    /// Takes up the `network` setting: everything that fetches follows it at once.
+    fn apply_network(&mut self) {
+        let was_on = self.network.is_on();
+        self.network.set(self.ui.network);
+        if was_on != self.ui.network
+            && let Some(online) = self.online_lyrics.as_mut()
+        {
+            online.network_changed();
+            if self.ui.network {
+                // The playing track without lyrics is asked for now.
+                self.publish_lyrics();
+            }
+        }
     }
 
     // What is shown.
@@ -1164,6 +1333,8 @@ impl Core {
             }
             Request::OutputDelayCorrection(change) => self.output_delay_correction(change),
             Request::EstimateCaches => self.estimate_caches(),
+            Request::FetchAlbumLyrics(album) => self.fetch_album_lyrics(album),
+            Request::FullPower(full) => self.full_power.store(full, std::sync::atomic::Ordering::Relaxed),
         }
     }
 
@@ -1183,6 +1354,7 @@ impl Core {
             covers: self.covers.clone(),
             input: self.input.clone(),
             publish: self.publish.clone(),
+            fast: self.full_power.clone(),
         }
     }
 
@@ -1344,6 +1516,16 @@ impl Core {
                 self.ui.power = setting.unwrap_or_else(|| self.ui.power.next());
                 self.save_setting(POWER_SETTING, self.ui.power.name().to_string());
             }
+            Command::Network(switch) => {
+                self.ui.network = switch.apply(self.ui.network);
+                self.save_setting(NETWORK_SETTING, self.ui.network.to_string());
+                self.apply_network();
+            }
+            Command::MusicbrainzWarnings(switch) => {
+                self.ui.musicbrainz_warnings = switch.apply(self.ui.musicbrainz_warnings);
+                self.save_setting(MUSICBRAINZ_WARNINGS_SETTING, self.ui.musicbrainz_warnings.to_string());
+            }
+            Command::LyricsFetch(LyricsFetchScope::Current) => self.fetch_current_lyrics(),
             // Commands of the interface.
             _ => {}
         }
@@ -1782,6 +1964,7 @@ impl Core {
         // changed by command.
         self.ui = load_ui(&mut self.data, &self.config);
         self.search.set_filter_order(self.ui.filter_order);
+        self.apply_network();
         if views_changed {
             self.view_index = find_view(&self.config.views, &view_name)
                 .and_then(|view| self.config.views.iter().position(|v| v == view))
@@ -1807,7 +1990,10 @@ impl Core {
                 }
             }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
-            LibraryMessage::Rescanned { catalog, summary } => {
+            LibraryMessage::Rescanned { catalog, summary, moves } => {
+                if !moves.is_empty() {
+                    self.move_keys(moves);
+                }
                 // A new library, or the same one with other roots reachable.
                 if catalog.library().generation() != self.catalog.library().generation()
                     || !catalog.same_availability(&self.catalog)
@@ -1845,6 +2031,34 @@ impl Core {
             }
             LibraryMessage::Notice(text) => self.notice(text),
         }
+    }
+
+    /// Keys that gained MusicBrainz IDs: the queue and the user data follow them, so that
+    /// the plays, lyric offsets and picks of a track tagged later stay its own.
+    fn move_keys(&mut self, moves: honeyamp_library::KeyMoves) {
+        let tracks: HashMap<String, String> =
+            moves.tracks.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();
+        let albums: HashMap<String, String> =
+            moves.albums.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();
+        self.queue.retain_tracks(|track| {
+            if let Some(new) = tracks.get(&track.key) {
+                track.key = new.clone();
+            }
+            if let Some(new) = albums.get(&track.album_key) {
+                track.album_key = new.clone();
+            }
+            true
+        });
+        for (old, new) in &moves.albums {
+            if let Some(time) = self.last_played.remove(old) {
+                let kept = self.last_played.entry(*new).or_insert(time);
+                *kept = (*kept).max(time);
+            }
+        }
+        if let Err(error) = self.data.write(Write::MoveKeys(moves)) {
+            self.error(format!("the plays of retagged tracks were not moved to their new keys: {error}"));
+        }
+        self.session_dirty = true;
     }
 
     /// Takes up a new version of the library, or the same library with other roots
@@ -2057,7 +2271,20 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .unwrap_or(config.appearance.filter_order);
     let power =
         data.setting(POWER_SETTING).and_then(|name| PowerSetting::from_name(&name)).unwrap_or(config.appearance.power);
-    UiSettings { format_info, waveform, spectrum, zoom, lyrics_visual, filter_order, power }
+    let network = data.setting(NETWORK_SETTING).map_or(config.network.enabled, |value| value == "true");
+    let musicbrainz_warnings =
+        data.setting(MUSICBRAINZ_WARNINGS_SETTING).map_or(config.library.musicbrainz_warnings, |value| value == "true");
+    UiSettings {
+        format_info,
+        waveform,
+        spectrum,
+        zoom,
+        lyrics_visual,
+        filter_order,
+        power,
+        network,
+        musicbrainz_warnings,
+    }
 }
 
 /// Brings a queued track up to date with the catalog; `false` when it is gone. A track

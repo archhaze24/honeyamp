@@ -49,6 +49,19 @@ year's or a genre's by release date.
 
 Esc closes what is open, one step at a time. Shift+Enter on a closed album tile plays it without opening it.
 
+### Artist pictures
+
+In a view that groups by artist, an artist's tile shows a photo of the artist instead of their covers, when one can be
+found, while the [network](configuration.md#network) is on. honeyamp looks for the pictures of the artists on screen
+first, in the background: by the artist's MusicBrainz ID it finds the artist on Wikidata and the picture there on
+Wikimedia Commons. An artist without an ID (a library not tagged with MusicBrainz) is first looked up on MusicBrainz
+by name, and only a single, unambiguous match is taken: two artists of the same name get no picture rather than the
+wrong one. The photo fades in over the covers, cropped to a square from its upper part, where faces are.
+
+Pictures are kept in honeyamp's cache ([The cache](library.md#the-cache)) and shown from there, also with the network
+off; they are looked up again after half a year. An artist without a picture keeps the tile of covers and is looked up
+again after a month. MusicBrainz is asked at most once a second.
+
 To make the covers larger or smaller, pinch on the trackpad, scroll with Command held (Control on Linux), or use
 Command+= and Command+- (`zoom in`, `zoom out`). Each step is 10 %, from 50 % to 200 %; Command+0 goes back to
 100 %. The zoom scales the whole interface, so the covers in the grid change size with it.

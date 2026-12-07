@@ -278,6 +278,7 @@ impl Harness {
             Update::Event(event) => self.events.push(event),
             Update::Task(progress) => self.tasks.push(progress),
             Update::CacheEstimate(estimate) => self.estimate = Some(estimate),
+            Update::ArtistPicture { .. } => {}
         }
     }
 

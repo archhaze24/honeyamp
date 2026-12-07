@@ -28,11 +28,22 @@ const MAX_RETRY_PAUSE: Duration = Duration::from_millis(500);
 #[derive(Debug)]
 pub(crate) enum Write {
     Play(Play),
-    LyricOffset { track: String, offset_ms: i64 },
+    LyricOffset {
+        track: String,
+        offset_ms: i64,
+    },
     Session(Session),
-    Setting { key: String, value: String },
+    Setting {
+        key: String,
+        value: String,
+    },
     SearchPick(SearchPick),
-    OutputDelayCorrection { device: String, correction_ms: i32 },
+    OutputDelayCorrection {
+        device: String,
+        correction_ms: i32,
+    },
+    /// Keys that gained MusicBrainz IDs: their data moves to the new keys.
+    MoveKeys(honeyamp_library::KeyMoves),
 }
 
 enum Message {
@@ -169,6 +180,13 @@ impl UserData {
             Write::OutputDelayCorrection { device, correction_ms } => {
                 self.corrections.insert(device.clone(), *correction_ms);
             }
+            Write::MoveKeys(moves) => {
+                for (old, new) in &moves.tracks {
+                    if let Some(offset) = self.offsets.remove(&old.to_string()) {
+                        self.offsets.entry(new.to_string()).or_insert(offset);
+                    }
+                }
+            }
             Write::Play(_) | Write::Session(_) | Write::SearchPick(_) => {}
         }
         match &mut self.backend {
@@ -208,6 +226,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
         Write::OutputDelayCorrection { device, correction_ms } => {
             store.set_output_delay_correction(device, *correction_ms)
         }
+        Write::MoveKeys(moves) => store.move_keys(moves),
     }
 }
 
@@ -242,7 +261,7 @@ impl Backlog {
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
-            Write::Play(_) | Write::LyricOffset { .. } => {}
+            Write::Play(_) | Write::LyricOffset { .. } | Write::MoveKeys(_) => {}
         }
         self.0.push_back(write);
     }
@@ -330,6 +349,7 @@ fn describe(write: &Write) -> &'static str {
         Write::Setting { .. } => "a setting",
         Write::SearchPick(_) => "a pick from the search results",
         Write::OutputDelayCorrection { .. } => "the output delay correction",
+        Write::MoveKeys(_) => "the move of retagged tracks' data to their new keys",
     }
 }
 

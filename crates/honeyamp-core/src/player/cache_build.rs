@@ -2,9 +2,12 @@
 //! every track, which is otherwise computed when the track first plays, and the images
 //! and colour of every cover, otherwise made when the cover first shows.
 //!
-//! The build runs on a few threads of the lowest priority
-//! ([`background_worker`](honeyamp_library::priority::background_worker)), so that the
-//! music, the interface and covers on screen always come first. It skips what is cached
+//! The build runs on threads below the interface
+//! ([`cache_builder`](honeyamp_library::priority::cache_builder)), so that the music, the
+//! interface and covers on screen always come first: at full power (mains power, no saver
+//! mode) on half of the cores, 2 to 6, at a priority just below the interface; otherwise
+//! on one or two threads of the lowest priority. A build that runs follows a change of
+//! the power ([`Request::FullPower`]). It skips what is cached
 //! and valid already, so a build that was stopped (or a library that grew) goes on where
 //! the last one ended. Covers come first, as the grid shows them, after one waveform for
 //! each builder: the time left is worked out from how fast each kind of work goes.
@@ -29,11 +32,15 @@ use crate::task::{self, Eta, TaskKind, TaskProgress};
 
 use super::{Input, Publish, Request, Update, waveform};
 
-/// How many threads build: a few, never most of the processor.
-fn workers() -> usize {
+/// How many threads build: on mains power (`fast`) half of the cores, at least 2 and at
+/// most 6; otherwise a quarter of them, 1 or 2. Never most of the processor.
+fn workers(fast: bool) -> usize {
     let cores = thread::available_parallelism().map_or(2, std::num::NonZero::get);
-    (cores / 4).clamp(1, 2)
+    if fast { (cores / 2).clamp(2, 6) } else { (cores / 4).clamp(1, 2) }
 }
+
+/// How long a builder that is not needed in the gentle mode waits before it looks again.
+const IDLE_BUILDER_NAP: Duration = Duration::from_millis(500);
 
 /// What a cover weighs against a waveform, in seconds of audio: about what decoding that
 /// much audio takes while one cover is made.
@@ -48,6 +55,8 @@ const REPORT_EVERY: Duration = Duration::from_millis(500);
 const COLOURS_EVERY: Duration = Duration::from_secs(5);
 /// The most missing waveforms tried for timing before giving up on measuring.
 const PROBES: usize = 3;
+/// How much of a builder's speed each builder adds when several run at once.
+const SCALING: f64 = 0.85;
 
 /// What building the caches would take.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +173,9 @@ pub(crate) struct CacheSetup {
     pub(crate) covers: CoverCache,
     pub(crate) input: Sender<Input>,
     pub(crate) publish: Publish,
+    /// Whether the machine runs at full power (mains power, no saver mode): the build
+    /// then uses more builders at a higher priority. Followed while it runs.
+    pub(crate) fast: Arc<AtomicBool>,
 }
 
 /// A track whose waveform is missing.
@@ -259,7 +271,8 @@ fn cover_bytes(covers: &CoverCache, key: CoverKey) -> u64 {
 /// cover (which then stay built). Runs for a second or so: call it on a thread of its
 /// own.
 pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
-    honeyamp_library::priority::background_worker();
+    let fast = setup.fast.load(Ordering::Relaxed);
+    honeyamp_library::priority::cache_builder(fast);
     let never = AtomicBool::new(false);
     let survey = Survey::take(setup, &never).unwrap_or_default();
     // How fast waveforms come, in seconds of audio a second.
@@ -292,8 +305,9 @@ pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
         .iter()
         .filter(|job| !setup.covers.cached_path(job.source.key, Variant::Large).is_file())
         .count();
-    let threads = workers() as f64;
-    let seconds = (survey.seconds() / speed + survey.missing_covers.len() as f64 * cover_seconds) / (threads * 0.9);
+    // Builders share the disk and the memory bus: they do not scale perfectly.
+    let threads = workers(fast) as f64;
+    let seconds = (survey.seconds() / speed + survey.missing_covers.len() as f64 * cover_seconds) / (threads * SCALING);
     let bytes = survey.missing_tracks.len() as u64 * waveform::cache_file_len(setup.buckets)
         + covers_without_images as u64 * cover_room;
     CacheEstimate {
@@ -441,7 +455,10 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
         return;
     }
     let work_ms = (survey.work() * 1000.0).max(1.0);
-    let threads = workers();
+    // As many builders as full power allows; those beyond what the power of the moment
+    // allows wait.
+    let threads = workers(true);
+    let active = || workers(setup.fast.load(Ordering::Relaxed));
     let covers_left = survey.missing_covers.len();
     let audio_left_ms = survey.missing_tracks.iter().map(TrackJob::millis).sum();
     // A track for each builder first, so that the speed of both kinds of work is known
@@ -449,7 +466,7 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
     let mut tracks = survey.missing_tracks.into_iter();
     let jobs: VecDeque<Job> = tracks
         .by_ref()
-        .take(threads)
+        .take(active())
         .map(Job::Track)
         .collect::<Vec<_>>()
         .into_iter()
@@ -461,8 +478,9 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
     for number in 0..threads {
         let shared = shared.clone();
         let setup = setup.clone();
-        let spawned =
-            thread::Builder::new().name(format!("honeyamp-cache-{number}")).spawn(move || build(&setup, &shared));
+        let spawned = thread::Builder::new()
+            .name(format!("honeyamp-cache-{number}"))
+            .spawn(move || build(&setup, &shared, number));
         if let Ok(builder) = spawned {
             builders.push(builder);
         }
@@ -472,7 +490,7 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
     let fraction = |shared: &Shared, now: Instant| {
         let by_weight = (shared.work_done_ms.load(Ordering::Relaxed) as f64 / work_ms).min(1.0);
         let elapsed = now.duration_since(started).as_secs_f64();
-        let by_time = shared.time_left(threads).map(|left| elapsed / (elapsed + left.as_secs_f64()).max(1e-9));
+        let by_time = shared.time_left(active()).map(|left| elapsed / (elapsed + left.as_secs_f64()).max(1e-9));
         by_time.unwrap_or(by_weight) as f32
     };
     let mut eta = Eta::new(started, None);
@@ -481,7 +499,7 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
         thread::sleep(REPORT_EVERY);
         let now = Instant::now();
         let done_fraction = fraction(&shared, now);
-        let known = shared.time_left(threads).is_some();
+        let known = shared.time_left(active()).is_some();
         publish(TaskProgress {
             kind: TaskKind::CacheBuild,
             done: shared.done.load(Ordering::Relaxed) as u64,
@@ -519,12 +537,25 @@ fn send_colours(setup: &CacheSetup, shared: &Shared) {
     }
 }
 
-/// A builder thread: takes work until there is none or the build stops.
-fn build(setup: &CacheSetup, shared: &Shared) {
-    honeyamp_library::priority::background_worker();
+/// A builder thread, the `number`th: takes work until there is none or the build stops.
+/// Its priority follows the power; a builder beyond what the power allows waits.
+fn build(setup: &CacheSetup, shared: &Shared, number: usize) {
+    let mut priority = None;
     loop {
         if shared.cancel.load(Ordering::Relaxed) {
             return;
+        }
+        let fast = setup.fast.load(Ordering::Relaxed);
+        if number >= workers(fast) {
+            if shared.jobs.lock().unwrap_or_else(PoisonError::into_inner).is_empty() {
+                return;
+            }
+            thread::sleep(IDLE_BUILDER_NAP);
+            continue;
+        }
+        if priority != Some(fast) {
+            priority = Some(fast);
+            honeyamp_library::priority::cache_builder(fast);
         }
         let Some(job) = shared.jobs.lock().unwrap_or_else(PoisonError::into_inner).pop_front() else { return };
         let started = Instant::now();

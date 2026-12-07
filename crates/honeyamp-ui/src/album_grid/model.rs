@@ -1833,13 +1833,11 @@ impl Model {
         }
     }
 
-    /// The covers worth loading for the tiles in `tiles`: their own, or those of
-    /// their collages.
+    /// The covers worth loading for the tiles in `tiles`: their own (a group's own is
+    /// a picture that replaces its collage, such as an artist's), then those of their
+    /// collages.
     fn cover_keys(&self, tiles: Range<usize>) -> impl Iterator<Item = AlbumKey> + '_ {
-        self.albums[tiles].iter().flat_map(|album| {
-            let own = album.collage.is_empty().then_some(album.key);
-            own.into_iter().chain(album.collage.iter().copied())
-        })
+        self.albums[tiles].iter().flat_map(|album| std::iter::once(album.key).chain(album.collage.iter().copied()))
     }
 
     /// Brings the state up to date for a frame of the given size and returns its
@@ -2808,8 +2806,10 @@ mod tests {
                 _ => None,
             })
             .expect("a range is reported");
-        assert_eq!(&nearby[..3], &[AlbumKey(100), AlbumKey(101), AlbumKey(1)]);
+        // The group's own picture first, then its collage.
+        assert_eq!(&nearby[..4], &[AlbumKey(0), AlbumKey(100), AlbumKey(101), AlbumKey(1)]);
         assert!(model.set_cover(AlbumKey(101), image(), Time(1.0)));
+        assert!(model.set_cover(AlbumKey(0), image(), Time(1.0)), "the group's own picture");
         assert!(!model.set_cover(AlbumKey(555), image(), Time(1.0)), "nothing shows that one");
     }
 

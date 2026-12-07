@@ -18,6 +18,13 @@ dirs = "6"
 fastrand = "2"
 percent-encoding = "2"
 rusqlite = { version = "0.43", features = ["bundled"] }
+# HTTPS for lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia: rustls
+# with ring and the bundled Mozilla roots, so no system TLS library is linked.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = "1"
+# Decodes, crops and re-encodes artist pictures; the same version as the library's.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }
 serde_ignored = "0.1"
 thiserror = "2"

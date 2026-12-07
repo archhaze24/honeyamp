@@ -12,7 +12,7 @@
 //! input, which GPUI allows only once that handling is over.
 
 use gpui::App;
-use honeyamp_core::command::{self, CacheBuildAction, Change, Command, Facet};
+use honeyamp_core::command::{self, CacheBuildAction, Change, Command, Facet, LyricsFetchScope};
 use honeyamp_core::queue::Placement;
 
 use crate::main_window::{MainWindow, Topic, queued};
@@ -193,8 +193,14 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
         | Command::Power(_)
+        | Command::MusicbrainzWarnings(_)
+        // The player owns everything that fetches, and the lyrics of the playing track.
+        | Command::Network(_)
+        | Command::LyricsFetch(LyricsFetchScope::Current)
         | Command::CacheBuild(CacheBuildAction::Start | CacheBuildAction::Stop)
         | Command::Zoom(_) => Route::Player,
+        // The selected album, which the window resolves.
+        Command::LyricsFetch(LyricsFetchScope::Album) => Route::Window,
     }
 }
 
@@ -313,9 +319,14 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
         | Command::Power(_)
+        | Command::Network(_)
+        | Command::MusicbrainzWarnings(_)
+        | Command::LyricsFetch(LyricsFetchScope::Current)
         | Command::SeekLine(_)
         | Command::CacheBuild(_)
         | Command::Zoom(_) => OverLyrics::Keep,
+        // It acts on the grid's selection, hidden under them.
+        Command::LyricsFetch(LyricsFetchScope::Album) => OverLyrics::Inert,
     }
 }
 
@@ -388,6 +399,7 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
         | Command::ShowInWindow(_)
         // What acts on the selection of the grid.
         | Command::TagNotes
+        | Command::LyricsFetch(LyricsFetchScope::Album)
         | Command::PlayAlbum
         | Command::PlayNext
         | Command::QueueAdd => OverPanel::Leave,

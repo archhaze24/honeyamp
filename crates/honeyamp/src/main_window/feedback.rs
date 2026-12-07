@@ -53,6 +53,10 @@ pub(crate) enum Topic {
     FilterOrder,
     /// `power`: frame rates change where nothing says so.
     Power,
+    /// `network`: nothing on screen says whether honeyamp may fetch.
+    Network,
+    /// `musicbrainz-warnings`: the notes of albums out of view change.
+    MusicbrainzWarnings,
     /// `lyrics-offset`: the lines move by a tenth of a second.
     LyricsOffset,
     /// `output-delay`: everything shown moves by a few milliseconds.
@@ -80,6 +84,8 @@ impl Topic {
             Command::Zoom(_) => Topic::Zoom,
             Command::FilterOrder(_) => Topic::FilterOrder,
             Command::Power(_) => Topic::Power,
+            Command::Network(_) => Topic::Network,
+            Command::MusicbrainzWarnings(_) => Topic::MusicbrainzWarnings,
             Command::LyricsOffset(_) => Topic::LyricsOffset,
             Command::OutputDelay(_) => Topic::OutputDelay,
             Command::QueueRandomAlbum => Topic::RandomAlbum,
@@ -107,6 +113,8 @@ impl Topic {
             Topic::Zoom => old.ui.zoom != new.ui.zoom,
             Topic::FilterOrder => old.ui.filter_order != new.ui.filter_order,
             Topic::Power => old.ui.power != new.ui.power,
+            Topic::Network => old.ui.network != new.ui.network,
+            Topic::MusicbrainzWarnings => old.ui.musicbrainz_warnings != new.ui.musicbrainz_warnings,
             Topic::LyricsOffset => old.lyrics_offset != new.lyrics_offset,
             Topic::OutputDelay => old.output != new.output,
             Topic::RandomAlbum => {
@@ -148,6 +156,12 @@ impl Topic {
                     PowerSetting::Saver => "saver",
                 },
             ),
+            Topic::Network => {
+                value("Network", if state.ui.network { "on · lyrics and artist pictures" } else { "off" })
+            }
+            Topic::MusicbrainzWarnings => {
+                value("MusicBrainz ID notes", if state.ui.musicbrainz_warnings { "shown" } else { "hidden" })
+            }
             Topic::LyricsOffset => match state.lyrics_offset {
                 Some(offset) => value("Lyrics offset", seconds(offset)),
                 None => value("No lyrics to shift", ""),
@@ -519,6 +533,8 @@ mod tests {
         assert_eq!(says(Topic::Zoom).as_deref(), Some("Zoom 120%"));
         assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Filter order as in the view"));
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
+        assert_eq!(says(Topic::Network).as_deref(), Some("Network on · lyrics and artist pictures"));
+        assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));
         assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));
         assert_eq!(says(Topic::RandomAlbum).as_deref(), Some("Queued Loveless — My Bloody Valentine"));
         assert_eq!(says(Topic::QueueClear).as_deref(), Some("Queue cleared"));

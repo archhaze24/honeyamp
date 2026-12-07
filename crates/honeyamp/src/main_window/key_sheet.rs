@@ -176,7 +176,7 @@ pub(crate) fn key_rows(
 }
 
 /// The rows before anything is typed: the commands run most from the palettes (the
-/// essentials while there are few), then those of `context` itself.
+/// essentials while there are few), then those of `context` itself, then all the others.
 fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: SystemTime) -> Vec<KeyRow> {
     let usable = |row: &KeyRow| row.context == Context::Global || row.context == context;
     let mut shown: Vec<KeyRow> = Vec::new();
@@ -199,18 +199,20 @@ fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: 
     for line in ESSENTIALS {
         take(line, &mut shown);
     }
-    if context != Context::Global {
-        for row in rows.iter().filter(|row| row.context == context) {
-            if !shown.iter().any(|known| known.command == row.command && known.context == row.context) {
-                shown.push(row.clone());
-            }
+    // Then those of the place, then every other binding, place by place in the order of
+    // [`CONTEXTS`]: with nothing typed the list holds every key.
+    let here = rows.iter().filter(|row| row.context == context);
+    let elsewhere = rows.iter().filter(|row| row.context != context);
+    for row in here.chain(elsewhere) {
+        if !shown.iter().any(|known| known.command == row.command && known.context == row.context) {
+            shown.push(row.clone());
         }
     }
     shown
 }
 
 /// The contexts of the keymap shown, in order, with the names their rows say.
-const CONTEXTS: [(Context, &str); 7] = [
+const CONTEXTS: [(Context, &str); 9] = [
     (Context::Global, ""),
     (Context::Grid, "grid"),
     (Context::Album, "open album"),
@@ -218,6 +220,8 @@ const CONTEXTS: [(Context, &str); 7] = [
     (Context::Lyrics, "lyrics"),
     (Context::LyricsFullscreen, "full-screen lyrics"),
     (Context::Filter, "filter field"),
+    (Context::CommandLine, "command line"),
+    (Context::Search, "search popup"),
 ];
 
 /// Where the keys of a row work, as the row says it: `None` for everywhere.
@@ -459,13 +463,33 @@ mod tests {
     fn nothing_typed_shows_the_essentials_then_the_keys_of_the_place() {
         let grid = rows(Context::Grid, "");
         assert_eq!(lines(&grid[..MOST_USED]), ESSENTIALS);
-        // Then the grid's own keys, and nothing else.
-        let own: Vec<String> = lines(&grid[MOST_USED..]);
+        // Then the grid's own keys, then every other place's, place by place.
+        let own_end = MOST_USED + grid[MOST_USED..].iter().take_while(|row| row.context == Context::Grid).count();
+        let own: Vec<String> = lines(&grid[MOST_USED..own_end]);
         assert!(own.contains(&"queue-add".to_string()) && own.contains(&"tag-notes".to_string()), "{own:?}");
-        assert!(grid[MOST_USED..].iter().all(|row| row.context == Context::Grid));
+        let places: Vec<Context> = grid[own_end..].iter().map(|row| row.context).collect();
+        let mut order: Vec<Context> = places.clone();
+        order.dedup();
+        assert_eq!(
+            order,
+            [
+                Context::Global,
+                Context::Album,
+                Context::Queue,
+                Context::Lyrics,
+                Context::LyricsFullscreen,
+                Context::Filter,
+                Context::CommandLine,
+                Context::Search
+            ],
+            "the other places in order, each once"
+        );
+        // Every binding is there, each once.
+        let all = all_rows(&Keymap::default());
+        assert_eq!(grid.len(), all.len());
         let queue = rows(Context::Queue, "");
-        assert!(lines(&queue).contains(&"queue-remove".to_string()));
-        assert!(!lines(&queue).contains(&"queue-add".to_string()), "the grid's keys are not the queue's");
+        assert!(lines(&queue[..MOST_USED + 3]).iter().all(|line| line != "queue-add"), "the queue's own come first");
+        assert!(queue.iter().any(|row| row.command.to_string() == "queue-remove" && row.context == Context::Queue));
     }
 
     #[test]

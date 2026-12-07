@@ -1069,3 +1069,63 @@ fn nothing_is_written_into_the_library() {
     listing(&fixture.root, &mut after);
     assert_eq!(before, after, "the library folder is exactly as it was");
 }
+
+#[test]
+fn keys_that_gain_musicbrainz_ids_are_reported_as_moved() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let water = "The Tin Foxes/1997 - Quiet Water";
+    let plain = |number: u16, title: &str| -> Vec<(String, String)> {
+        [
+            ("TITLE", title.to_string()),
+            ("ARTIST", "The Tin Foxes".to_string()),
+            ("ALBUM", "Quiet Water".to_string()),
+            ("ALBUMARTIST", "The Tin Foxes".to_string()),
+            ("DISCNUMBER", "1".to_string()),
+            ("TRACKNUMBER", number.to_string()),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect()
+    };
+    for (number, title) in [(1, "Lanterns"), (2, "Harbour"), (3, "Tide")] {
+        fixture.opus(&format!("{water}/1-0{number}. {title}.opus"), &plain(number, title));
+    }
+    let mut store = fixture.store();
+    let first = rescan(&mut store);
+    assert!(first.changes.key_moves(&first.previous, &first.library).is_empty());
+    let before = first.library.clone();
+    let old_album = album(&before, "Quiet Water").1.key;
+    assert_eq!(old_album, AlbumKey::from_names("The Tin Foxes", "Quiet Water"));
+
+    // Tagged with MusicBrainz: two files in place, one renamed on the way.
+    let release_track = |n: u16| format!("99999999-0000-4000-8000-00000000000{n}");
+    for (number, title) in [(1, "Lanterns"), (2, "Harbour")] {
+        let tags = with(
+            picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, number, title),
+            &[("MUSICBRAINZ_RELEASETRACKID", &release_track(number))],
+        );
+        fixture.opus(&format!("{water}/1-0{number}. {title}.opus"), &tags);
+    }
+    fs::remove_file(fixture.root.join(water).join("1-03. Tide.opus")).expect("remove");
+    let tags = with(
+        picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, 3, "Tide"),
+        &[("MUSICBRAINZ_RELEASETRACKID", &release_track(3))],
+    );
+    fixture.opus(&format!("{water}/1-03. The Tin Foxes - Tide.opus"), &tags);
+    let outcome = rescan(&mut store);
+    let moves = outcome.changes.key_moves(&outcome.previous, &outcome.library);
+    let new_album = album(&outcome.library, "Quiet Water").1.key;
+    assert_eq!(new_album, AlbumKey::from_mbid(id(RELEASE_1)));
+    assert_eq!(moves.albums, [(old_album, new_album)]);
+    let mut tracks = moves.tracks.clone();
+    tracks.sort_by_key(|(_, new)| *new);
+    let expected: Vec<(TrackKey, TrackKey)> = [(1, "Lanterns"), (2, "Harbour"), (3, "Tide")]
+        .into_iter()
+        .map(|(number, title)| (track(&before, title).1.key, TrackKey::from_mbid(id(&release_track(number)))))
+        .collect();
+    assert_eq!(tracks, expected);
+
+    // Nothing moves the other way, or again.
+    assert!(rescan(&mut store).changes.key_moves(&outcome.library, &outcome.library).is_empty());
+}

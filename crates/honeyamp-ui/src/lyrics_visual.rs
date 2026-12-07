@@ -68,7 +68,10 @@ const FLOW_GAIN: f32 = 1.6;
 
 /// The visual behind the full-screen lyrics.
 pub struct LyricsVisualView {
-    visual: LyricsVisual,
+    /// The variant chosen, kept while the power tier holds what moves still.
+    chosen: LyricsVisual,
+    /// The variant drawn: the chosen one, or none in the saver tier.
+    drawn: LyricsVisual,
     /// The visual shown before, fading out, and the fade of the new one.
     previous: Option<LyricsVisual>,
     fade: Tween,
@@ -87,7 +90,8 @@ impl LyricsVisualView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         spectrum::observe(cx);
         Self {
-            visual: LyricsVisual::default(),
+            chosen: LyricsVisual::default(),
+            drawn: LyricsVisual::default(),
             previous: None,
             fade: Tween::fixed(1.0),
             flow: 0.0,
@@ -96,9 +100,9 @@ impl LyricsVisualView {
         }
     }
 
-    /// The variant shown.
+    /// The variant chosen; in the saver tier none is drawn meanwhile.
     pub fn visual(&self) -> LyricsVisual {
-        self.visual
+        self.chosen
     }
 
     /// Says where the cover stands, from the view's top left corner, or that none is
@@ -110,12 +114,23 @@ impl LyricsVisualView {
 
     /// Shows another variant: the one shown fades out as the new one fades in.
     pub fn set_visual(&mut self, visual: LyricsVisual, cx: &mut Context<Self>) {
-        if self.visual != visual {
-            self.previous = Some(self.visual);
-            self.visual = visual;
-            self.fade = Clock::global(cx).tween(0.0, 1.0, SWITCH);
+        self.chosen = visual;
+        if self.show(cx) {
             cx.notify();
         }
+    }
+
+    /// Draws the chosen variant, or none while the power tier holds what moves still
+    /// ([`crate::power::still`]), fading from the one drawn. Returns whether it changed.
+    fn show(&mut self, cx: &App) -> bool {
+        let wanted = if crate::power::still(cx) { LyricsVisual::None } else { self.chosen };
+        if self.drawn == wanted {
+            return false;
+        }
+        self.previous = Some(self.drawn);
+        self.drawn = wanted;
+        self.fade = Clock::global(cx).tween(0.0, 1.0, SWITCH);
+        true
     }
 
     /// Moves the slow clock on to `now`, at the pace the music sets.
@@ -174,12 +189,14 @@ impl Render for LyricsVisualView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let root = div().absolute().inset_0();
+        // The power tier may have changed since the last frame.
+        self.show(cx);
         let now = frame.now;
         let fading = !self.fade.done(now);
         if !fading {
             self.previous = None;
         }
-        if self.visual == LyricsVisual::None && self.previous.is_none_or(|previous| previous == LyricsVisual::None) {
+        if self.drawn == LyricsVisual::None && self.previous.is_none_or(|previous| previous == LyricsVisual::None) {
             self.flowed = None;
             return root;
         }
@@ -197,7 +214,7 @@ impl Render for LyricsVisualView {
             light_2: frame.palette.light_2,
         };
         let shown = self.fade.value(now);
-        let layers = [(self.previous, 1.0 - shown), (Some(self.visual), shown)];
+        let layers = [(self.previous, 1.0 - shown), (Some(self.drawn), shown)];
         let cover = self.cover;
         root.child(
             canvas(

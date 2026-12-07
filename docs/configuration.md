@@ -35,6 +35,34 @@ comments included.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
+| `musicbrainz_warnings` | boolean | `true` | Show the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs: an album without a release ID, artists without an ID. Set it to `false` for a library that was never tagged with MusicBrainz; the other notes stay. |
+
+`musicbrainz_warnings` is a starting value: once you change it with `musicbrainz-warnings`, honeyamp keeps your
+choice and no longer reads the file's value.
+
+## `[network]`
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `enabled` | boolean | `true` | Let honeyamp use the network: [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) for tracks without an `.lrc` file, and [artist pictures](browsing.md#artist-pictures) for the artists view. With `false`, honeyamp makes no network request at all. |
+
+`enabled` is a starting value: the file's value applies until you switch the network with the `network` command;
+from then on honeyamp keeps your choice and no longer reads the file's value. `:network off` in the command palette
+(`:`) always works; the palette shows the value in use next to `network`. There is one switch for everything: cached
+lyrics and pictures still show while it is off.
+
+What is sent where, and only while the network is on:
+
+- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without an `.lrc` file, when it
+  plays or is about to, or when `lyrics-fetch` asks.
+- **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID whose tile is on screen in
+  a view that groups by artist.
+- **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**
+  (`commons.wikimedia.org`, `upload.wikimedia.org`) the name of the picture file Wikidata gives for it.
+
+Every request names honeyamp and its version in its `User-Agent`, and nothing else about you or your library: no
+account, no file names, no play history. The answers are kept in honeyamp's cache folder (`lyrics-lrclib/` and
+`artist-pictures/`), never in the music folders; see [The cache](library.md#the-cache).
 
 ## `[playback]`
 
@@ -62,7 +90,7 @@ comments included.
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
-| `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or always at the lowest rates. See [Frame rates and battery](playback.md#frame-rates-and-battery). |
+| `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or never (the saver mode: it stands still). See [Frame rates and battery](playback.md#frame-rates-and-battery). |
 | `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
 
 `waveform`, `spectrum`, `filter_order` and `power` are starting values. Once you change one with its command

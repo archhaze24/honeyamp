@@ -107,15 +107,21 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 What moves with the music (the spectrum, the playing markers, the visuals behind the full-screen lyrics) draws at
 the display's full rate on mains power. On battery the small markers (the playing track's bars in the grid and the
 queue, the search popup's equalizer, the menu bar or tray panel) draw 30 frames a second; the player bar's spectrum
-and the visuals stay at the full rate. For the longest battery life, `:power saver` (below). In the system's Low Power
-Mode (macOS) or power-saver profile (Linux), the markers draw 20 frames a second and the player bar's spectrum and the
-visuals 30. Transitions (a panel opening, a cover fading in) always run at the full rate while the window is in front.
+and the visuals stay at the full rate.
+
+For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
+power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then
+stands still: the spectrum and the playing markers settle into their resting shapes, the visual behind the
+full-screen lyrics fades out (your choice of visual is kept and comes back when the saver mode ends), the About card's
+ambience stops, and titles too long for their place end in an ellipsis instead of scrolling. What moves once, on an
+event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in. Transitions always run
+at the full rate while the window is in front.
 
 A window in the background draws at the full rate on mains power and at most 30 frames a second otherwise;
 `inactive_fps` in the [config](configuration.md#appearance) sets a fixed rate instead.
 
-`:power` switches between `auto` (all of the above), `full` (the full rate whatever the power) and `saver` (the
-lowest rates whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
+`:power` switches between `auto` (all of the above), `full` (the full rate whatever the power) and `saver` (the saver
+mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
 system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
 debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
 
@@ -183,3 +189,23 @@ drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks on
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
 that goes somewhere in the library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them
 first. Esc or `f` goes back, also where they stand for the left panel.
+
+### Lyrics from LRCLIB
+
+For a track without a `.lrc` file, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
+lyrics, while the [network](configuration.md#network) is on (the default). The playing track is asked for when it
+starts and the next one just before, in the background, so an album played in order has its lyrics ready track after
+track. They show like those of a `.lrc` file, offset and the output delay included, with a faint "Lyrics from
+LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
+before it says it has no lyrics.
+
+- A `.lrc` file always wins; LRCLIB is not asked for a track that has one.
+- Only synced lyrics show, as with files: a track for which LRCLIB has only plain lyrics counts as having none, and
+  so does one it marks as instrumental.
+- The answers are kept in honeyamp's cache ([The cache](library.md#the-cache)), never in the music folders. Lyrics
+  found are kept for good; "nothing found" and plain-only answers are asked again after a week, instrumental tracks
+  after three months, and a request that got no answer (no connection) after a quarter of an hour.
+- LRCLIB is asked at most once a second.
+- `:lyrics-fetch` asks again for the playing track, even when it found nothing before; `:lyrics-fetch album` asks
+  for every track of the selected album that has no `.lrc` file, and a note says how many were found.
+- Fetched lyrics are not searched by the search popup and the filter; those cover the `.lrc` files of the library.

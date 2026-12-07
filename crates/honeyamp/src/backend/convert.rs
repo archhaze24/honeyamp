@@ -49,7 +49,7 @@ pub(crate) fn seconds(duration: Duration) -> f32 {
 
 /// The albums of a view for the grid, in order. An album that a view lists more than
 /// once (in two genres) is shown at its first place: the grid needs unique keys.
-pub(crate) fn grid_albums(view: &ArrangedView, without_loudness: bool) -> Vec<GridAlbum> {
+pub(crate) fn grid_albums(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     let mut seen = HashSet::new();
     view.albums()
@@ -65,20 +65,35 @@ pub(crate) fn grid_albums(view: &ArrangedView, without_loudness: bool) -> Vec<Gr
             artist: album.artist.clone().into(),
             colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
             collage: Vec::new(),
-            notes: tag_notes(library.album_notes(id), without_loudness),
+            notes: tag_notes(library.album_notes(id), notes),
         })
         .collect()
 }
 
-/// The tag notes of an album as lines to read. Missing loudness tags matter only
-/// while loudness is normalised: with `without_loudness` (the gain setting off) that
-/// note is left out.
-pub(crate) fn tag_notes(notes: &[TagNote], without_loudness: bool) -> Vec<SharedString> {
-    notes
-        .iter()
-        .filter(|note| !(without_loudness && matches!(note, TagNote::MissingLoudness { .. })))
-        .map(|note| SharedString::from(note.to_string()))
-        .collect()
+/// Which tag notes are left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NoteFilter {
+    /// Missing loudness tags matter only while loudness is normalised: with the gain
+    /// setting off, that note is left out.
+    pub without_loudness: bool,
+    /// The notes about missing MusicBrainz IDs (no release ID, artists without an ID),
+    /// left out for a library never tagged with them (`musicbrainz-warnings off`).
+    pub without_musicbrainz: bool,
+}
+
+impl NoteFilter {
+    fn keeps(self, note: &TagNote) -> bool {
+        match note {
+            TagNote::MissingLoudness { .. } => !self.without_loudness,
+            TagNote::NoAlbumMbid | TagNote::NoArtistMbid { .. } => !self.without_musicbrainz,
+            _ => true,
+        }
+    }
+}
+
+/// The tag notes of an album as lines to read, without those `filter` leaves out.
+pub(crate) fn tag_notes(notes: &[TagNote], filter: NoteFilter) -> Vec<SharedString> {
+    notes.iter().filter(|note| filter.keeps(note)).map(|note| SharedString::from(note.to_string())).collect()
 }
 
 /// The grid key of a group tile. Group keys are hashed apart from album keys, so that
@@ -92,10 +107,10 @@ pub(crate) fn group_key(key: &GroupKey) -> AlbumKey {
 
 /// The tiles of a view, in its order: its albums, or its groups with collages of their
 /// covers.
-pub(crate) fn tiles(view: &ArrangedView, without_loudness: bool) -> Vec<GridAlbum> {
+pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
     let library = view.catalog.library();
     match view.units() {
-        Units::Albums(_) => grid_albums(view, without_loudness),
+        Units::Albums(_) => grid_albums(view, notes),
         Units::Groups(groups) => groups
             .iter()
             .enumerate()
@@ -299,8 +314,8 @@ pub(crate) fn album_parts(album: &Album, track: usize, views: &[GroupBy]) -> (Ve
 
 /// The panel of an open album: its line of facts (with links to its artist, year and
 /// genres where `views` has views grouping by them) and its tracks, with the playing one
-/// marked and those `matched` by the live filter, and its tag notes (without the one
-/// about loudness tags while loudness is not normalised, as on its tile). Returns the
+/// marked and those `matched` by the live filter, and its tag notes (without those
+/// `note_filter` leaves out, as on its tile). Returns the
 /// links made with their targets.
 pub(crate) fn album_details(
     library: &Library,
@@ -308,7 +323,7 @@ pub(crate) fn album_details(
     playing: Option<TrackKey>,
     matched: Option<&AlbumMatch>,
     views: &[GroupBy],
-    without_loudness: bool,
+    note_filter: NoteFilter,
 ) -> Option<(AlbumDetails, Vec<(u64, Link)>)> {
     let album = library.album(id)?;
     let tracks = library.album_tracks(id);
@@ -359,7 +374,7 @@ pub(crate) fn album_details(
             .collect(),
         playing: playing.and_then(|key| tracks.iter().position(|track| track.key == key)),
         reasons,
-        notes: tag_notes(library.album_notes(id), without_loudness),
+        notes: tag_notes(library.album_notes(id), note_filter),
     };
     Some((details, links))
 }
@@ -620,13 +635,25 @@ mod tests {
 
     #[test]
     fn tag_notes_read_as_lines_and_loudness_only_counts_with_gain() {
-        let notes = [TagNote::NoAlbumMbid, TagNote::MissingLoudness { tracks: 2, total: 9 }];
-        let lines = tag_notes(&notes, false);
-        assert_eq!(lines.len(), 2);
+        let notes = [
+            TagNote::NoAlbumMbid,
+            TagNote::MissingLoudness { tracks: 2, total: 9 },
+            TagNote::NoArtistMbid { names: vec!["Dusk".into()] },
+            TagNote::MissingCover,
+        ];
+        let lines = tag_notes(&notes, NoteFilter::default());
+        assert_eq!(lines.len(), 4);
         assert_eq!(lines[0].as_ref(), TagNote::NoAlbumMbid.to_string());
-        let without = tag_notes(&notes, true);
-        assert_eq!(without, vec![SharedString::from(TagNote::NoAlbumMbid.to_string())]);
-        assert!(tag_notes(&[], false).is_empty());
+        let without = tag_notes(&notes, NoteFilter { without_loudness: true, ..NoteFilter::default() });
+        assert_eq!(without.len(), 3);
+        assert!(!without.contains(&SharedString::from(notes[1].to_string())));
+        // Without the MusicBrainz notes, the other notes stay.
+        let untagged = tag_notes(&notes, NoteFilter { without_musicbrainz: true, ..NoteFilter::default() });
+        assert_eq!(
+            untagged,
+            vec![SharedString::from(notes[1].to_string()), SharedString::from(TagNote::MissingCover.to_string())]
+        );
+        assert!(tag_notes(&[], NoteFilter::default()).is_empty());
     }
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {

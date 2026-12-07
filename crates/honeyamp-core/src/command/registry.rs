@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{CacheBuildAction, Command, DebugAction, Facet, FilterOrder, PowerSetting, Switch};
+use super::{CacheBuildAction, Command, DebugAction, Facet, FilterOrder, LyricsFetchScope, PowerSetting, Switch};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -249,6 +249,8 @@ const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle
 const CACHE_BUILD_ARG: &[ArgSpec] = &[ArgSpec { name: "action", forms: "start|stop", optional: true }];
 const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> =
     &[("start", CacheBuildAction::Start), ("stop", CacheBuildAction::Stop)];
+const LYRICS_FETCH_ARG: &[ArgSpec] = &[ArgSpec { name: "scope", forms: "album", optional: true }];
+const LYRICS_FETCH_SCOPES: Choices<LyricsFetchScope> = &[("album", LyricsFetchScope::Album)];
 const DEBUG_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "action", forms: "on|off|toggle|trace", optional: true },
     ArgSpec { name: "seconds", forms: "1-120", optional: true },
@@ -491,6 +493,14 @@ static COMMANDS: &[CommandSpec] = &[
         "Correct the output delay of this device in ms: +20 shows lyrics later, -20 earlier",
         |a| a.required(args::delay).map(Command::OutputDelay),
     ),
+    spec(
+        "lyrics-fetch",
+        &[],
+        SearchAndLyrics,
+        LYRICS_FETCH_ARG,
+        "Ask LRCLIB again for the playing track's lyrics, or for the selected album's tracks",
+        |a| Ok(Command::LyricsFetch(a.optional(|word| args::choice(LYRICS_FETCH_SCOPES, word))?.unwrap_or_default())),
+    ),
     spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
     spec(
         "help",
@@ -558,6 +568,24 @@ static COMMANDS: &[CommandSpec] = &[
         SWITCH_ARG,
         "Start the player at login in the menu bar or tray, without its window; or stop",
         |a| Ok(Command::LaunchAtLogin(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
+    ),
+    spec(
+        "network",
+        &[],
+        App,
+        SWITCH_ARG,
+        "Let honeyamp use the network for lyrics and artist pictures, or keep it offline",
+        |a| Ok(Command::Network(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
+    ),
+    spec(
+        "musicbrainz-warnings",
+        &[],
+        App,
+        SWITCH_ARG,
+        "Show or hide the tag notes about missing MusicBrainz IDs",
+        |a| {
+            Ok(Command::MusicbrainzWarnings(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
+        },
     ),
     spec("about", &[], App, NO_ARGS, "Show the version of honeyamp, its thanks and links", |_| Ok(Command::About)),
     spec(
@@ -800,6 +828,12 @@ mod tests {
         assert_eq!(ok("launch-at-login off"), Command::LaunchAtLogin(Switch::Off));
         assert!(matches!(parse("launch-at-login maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("about"), Command::About);
+        assert_eq!(ok("network"), Command::Network(Switch::Toggle));
+        assert_eq!(ok("network OFF"), Command::Network(Switch::Off));
+        assert_eq!(ok("musicbrainz-warnings off"), Command::MusicbrainzWarnings(Switch::Off));
+        assert_eq!(ok("lyrics-fetch"), Command::LyricsFetch(LyricsFetchScope::Current));
+        assert_eq!(ok("lyrics-fetch album"), Command::LyricsFetch(LyricsFetchScope::Album));
+        assert!(matches!(parse("lyrics-fetch artist"), Err(ParseError::InvalidArgument { argument: "scope", .. })));
         assert_eq!(ok("power"), Command::Power(None));
         assert_eq!(ok("power next"), Command::Power(None));
         assert_eq!(ok("power Full"), Command::Power(Some(PowerSetting::Full)));
@@ -907,6 +941,11 @@ mod tests {
             Command::OutputDelay(Change::By(-20)),
             Command::OutputDelay(Change::To(-30)),
             Command::OutputDelay(Change::To(140)),
+            Command::LyricsFetch(LyricsFetchScope::Current),
+            Command::LyricsFetch(LyricsFetchScope::Album),
+            Command::Network(Switch::Off),
+            Command::Network(Switch::Toggle),
+            Command::MusicbrainzWarnings(Switch::On),
         ];
         for command in samples {
             assert_eq!(parse(&command.to_string()), Ok(command.clone()), "{command}");

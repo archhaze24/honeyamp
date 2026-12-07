@@ -189,9 +189,11 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
     sized(move |bounds, window, cx| {
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let still = |text: SharedString| div().w(px(width)).h(px(height)).truncate().child(text).into_any_element();
+        // In the saver tier titles do not scroll, as with reduced motion: they end in an
+        // ellipsis.
         let (now, reduce, scale) = {
             let clock = Clock::global(cx);
-            (clock.now(), clock.reduce_motion(), clock.time_scale())
+            (clock.now(), clock.reduce_motion() || crate::power::still(cx), clock.time_scale())
         };
         let start = if active { 1.0 } else { 0.0 };
         let state = window.use_keyed_state(id, cx, |_, _| MarqueeState {

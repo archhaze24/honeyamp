@@ -163,7 +163,8 @@ pub struct GridAlbum {
     /// the tile's panel.
     pub colors: CoverColors,
     /// For a group, the albums whose covers make up its tile (up to four); empty for
-    /// an album, which shows its own cover.
+    /// an album, which shows its own cover. A cover given for the group's own key (an
+    /// artist's picture) fades in over the collage and takes its place.
     pub collage: Vec<AlbumKey>,
     /// Notes about the album's tags, a line each (`No MusicBrainz release ID`): a small
     /// warning in the corner of the cover opens them. Empty for none, and for a group.
@@ -1088,8 +1089,22 @@ impl AlbumGrid {
             cell
         };
         let half = side / 2.0;
+        // A group's own picture (an artist's photo) covers its collage once it is there,
+        // fading in over it; the collage stays under it until the fade is over.
+        if !album.collage.is_empty()
+            && let Some(own) = self.model.covers.get(&album.key)
+            && now.since(own.since) >= Motion::COVER.seconds
+        {
+            let art = div()
+                .size(px(side))
+                .relative()
+                .rounded(px(radius::COVER))
+                .shadow(theme::drop_shadow(10.0, 26.0, -12.0, 0.75))
+                .child(piece(album.key, 0.0, 0.0, side, side, [true; 4]));
+            return (art, fading);
+        }
         // Corners: top left, top right, bottom right, bottom left.
-        let pieces: Vec<Div> = match album.collage.as_slice() {
+        let mut pieces: Vec<Div> = match album.collage.as_slice() {
             [] => vec![piece(album.key, 0.0, 0.0, side, side, [true; 4])],
             [one] => vec![piece(*one, 0.0, 0.0, side, side, [true; 4])],
             [a, b] => vec![
@@ -1108,6 +1123,21 @@ impl AlbumGrid {
                 piece(*d, half, half, half, half, [false, false, true, false]),
             ],
         };
+        if !album.collage.is_empty()
+            && let Some(own) = self.model.covers.get(&album.key)
+        {
+            let opacity = (now.since(own.since) / Motion::COVER.seconds).min(1.0);
+            fading = true;
+            pieces.push(
+                div().absolute().left_0().top_0().size(px(side)).child(
+                    img(own.image.clone())
+                        .size(px(side))
+                        .rounded(px(radius::COVER))
+                        .object_fit(ObjectFit::Cover)
+                        .opacity(Motion::COVER.easing.apply(opacity)),
+                ),
+            );
+        }
         let art = div()
             .size(px(side))
             .relative()

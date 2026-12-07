@@ -38,11 +38,35 @@ pub use views::{GroupBy, SortKey, SortOrder, View, default_views, find_view, res
 use locate::{Segment, Target};
 
 /// `[library]`: where the music is.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct LibraryConfig {
     /// The library folders, as written; see [`LibraryConfig::resolved_roots`].
     pub roots: Vec<PathBuf>,
+    /// Show the tag notes about missing MusicBrainz IDs (no release ID, artists without
+    /// an ID), until `musicbrainz-warnings` changes it.
+    pub musicbrainz_warnings: bool,
+}
+
+impl Default for LibraryConfig {
+    fn default() -> Self {
+        LibraryConfig { roots: Vec::new(), musicbrainz_warnings: true }
+    }
+}
+
+/// `[network]`: whether honeyamp may use the network at all.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct NetworkConfig {
+    /// Fetch lyrics from LRCLIB and artist pictures from MusicBrainz and Wikimedia,
+    /// until `network` changes it. Off, honeyamp makes no network request at all.
+    pub enabled: bool,
+}
+
+impl Default for NetworkConfig {
+    fn default() -> Self {
+        NetworkConfig { enabled: true }
+    }
 }
 
 impl LibraryConfig {
@@ -304,6 +328,8 @@ pub struct Config {
     pub playback: PlaybackConfig,
     /// `[appearance]`.
     pub appearance: AppearanceConfig,
+    /// `[network]`.
+    pub network: NetworkConfig,
     /// `[[links]]`, in file order. None by default.
     pub links: Vec<LinkTemplate>,
     /// `[[views]]`, in file order; the first is the main view. Never empty.
@@ -320,6 +346,7 @@ impl Default for Config {
             library: LibraryConfig::default(),
             playback: PlaybackConfig::default(),
             appearance: AppearanceConfig::default(),
+            network: NetworkConfig::default(),
             links: Vec::new(),
             views: default_views(),
             keymap: Keymap::default(),
@@ -335,6 +362,7 @@ struct RawConfig {
     library: LibraryConfig,
     playback: PlaybackConfig,
     appearance: AppearanceConfig,
+    network: NetworkConfig,
     links: Vec<LinkTemplate>,
     views: Option<Vec<View>>,
     keymap: RawKeymap,
@@ -496,6 +524,7 @@ fn parse(text: &str, file: Option<&Path>) -> Result<LoadedConfig, ConfigError> {
         library: raw.library,
         playback: raw.playback,
         appearance: raw.appearance,
+        network: raw.network,
         links: raw.links,
         views,
         keymap,

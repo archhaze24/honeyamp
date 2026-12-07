@@ -344,6 +344,27 @@ impl CacheBuildAction {
     }
 }
 
+/// What `lyrics-fetch` asks LRCLIB for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LyricsFetchScope {
+    /// The playing track, asked again even when an earlier answer is in the cache.
+    #[default]
+    Current,
+    /// Every track of the selected album without lyrics of its own, asked again even
+    /// when an earlier answer found nothing.
+    Album,
+}
+
+impl LyricsFetchScope {
+    /// The argument that writes the scope: none for [`LyricsFetchScope::Current`].
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            LyricsFetchScope::Current => None,
+            LyricsFetchScope::Album => Some("album"),
+        }
+    }
+}
+
 impl DebugAction {
     /// The longest trace, in seconds: a trace is for a moment that misbehaves, and its
     /// events are kept in memory until it is written.
@@ -498,8 +519,16 @@ pub enum Command {
     /// Set or change the correction of the output delay kept for the output device in
     /// use, in milliseconds: how much later than the system reports the sound is heard.
     OutputDelay(Change),
+    /// Ask LRCLIB for synced lyrics: for the playing track, or for the tracks of the
+    /// selected album that have none of their own.
+    LyricsFetch(LyricsFetchScope),
 
     // App.
+    /// Let honeyamp use the network (lyrics from LRCLIB, artist pictures), or not.
+    Network(Switch),
+    /// Show or hide the tag notes about missing MusicBrainz IDs, for libraries that
+    /// were never tagged with them.
+    MusicbrainzWarnings(Switch),
     /// Open the `:` command line.
     CommandLine,
     /// Show help, for one command or all of them.
@@ -613,6 +642,9 @@ impl Command {
             Command::FilterOrder(_) => "filter-order",
             Command::LyricsOffset(_) => "lyrics-offset",
             Command::OutputDelay(_) => "output-delay",
+            Command::LyricsFetch(_) => "lyrics-fetch",
+            Command::Network(_) => "network",
+            Command::MusicbrainzWarnings(_) => "musicbrainz-warnings",
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
@@ -718,9 +750,16 @@ impl fmt::Display for Command {
             Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
-            Command::LaunchAtLogin(switch) | Command::Debug(DebugAction::Overlay(switch)) => {
+            Command::LaunchAtLogin(switch)
+            | Command::Network(switch)
+            | Command::MusicbrainzWarnings(switch)
+            | Command::Debug(DebugAction::Overlay(switch)) => {
                 write!(f, " {}", args::switch_name(*switch))
             }
+            Command::LyricsFetch(scope) => match scope.name() {
+                Some(name) => write!(f, " {name}"),
+                None => Ok(()),
+            },
             Command::Debug(DebugAction::Trace(seconds)) => write!(f, " trace {seconds}"),
             Command::CacheBuild(action) => match action.name() {
                 Some(name) => write!(f, " {name}"),

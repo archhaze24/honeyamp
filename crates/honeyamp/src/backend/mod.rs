@@ -16,6 +16,7 @@ pub(crate) mod spectrum;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -24,10 +25,11 @@ use gpui::{App, AppContext, RenderImage, WeakEntity};
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
 use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverRequest, CoverSource, Variant};
-use honeyamp_core::library::{AlbumKey as LibraryKey, CoverKey, Rgb as LibraryRgb};
+use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey, Rgb as LibraryRgb};
+use honeyamp_core::net::ArtistWish;
 use honeyamp_core::player::{
-    CurrentLyrics, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState, Request,
-    Target, Update, ViewFilter, Waveform,
+    CurrentLyrics, LyricsSource, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState,
+    Request, Target, Update, ViewFilter, Waveform,
 };
 use honeyamp_core::queue::{EntryId, Placement};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
@@ -235,6 +237,11 @@ struct Shared {
     tasks: BTreeMap<TaskKind, (Instant, TaskProgress)>,
     /// Who waits for an estimate of the caches.
     estimates: Vec<EstimateDone>,
+    /// The artist pictures the player answered: the file in its cache, or `None` for an
+    /// artist without one. Asked for once per artist and run.
+    artist_pictures: HashMap<ArtistKey, Option<PathBuf>>,
+    /// Whether the machine runs at full power, as last told to the player.
+    full_power_told: Option<bool>,
 }
 
 impl Shared {
@@ -282,6 +289,8 @@ impl Shared {
             filter_sent: None,
             tasks: BTreeMap::new(),
             estimates: Vec::new(),
+            artist_pictures: HashMap::new(),
+            full_power_told: None,
         }
     }
 
@@ -614,10 +623,14 @@ impl Shared {
     }
 }
 
-/// Whether loudness is not normalised (the gain setting is off): missing gain tags
-/// are then nothing to note.
-fn without_loudness(cx: &App) -> bool {
-    app::state(cx).config.playback.gain == honeyamp_core::gain::GainSetting::Off
+/// Which tag notes are left out: missing gain tags while loudness is not normalised
+/// (the gain setting is off), and the MusicBrainz ID notes while `musicbrainz-warnings`
+/// is off.
+fn note_filter(shared: &Shared, cx: &App) -> convert::NoteFilter {
+    convert::NoteFilter {
+        without_loudness: app::state(cx).config.playback.gain == honeyamp_core::gain::GainSetting::Off,
+        without_musicbrainz: shared.state.as_ref().is_some_and(|state| !state.ui.musicbrainz_warnings),
+    }
 }
 
 /// A name with the artist after it, `Loveless — My Bloody Valentine`, or the name alone.
@@ -675,6 +688,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
                 done(Some(estimate.clone()), cx);
             }
         }
+        Event::Update(Update::ArtistPicture { artist, picture }) => artist_picture(shared, artist, picture, cx),
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
@@ -690,7 +704,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     if clashes > 0 {
         log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
     }
-    let tiles = convert::tiles(&view, without_loudness(cx));
+    let tiles = convert::tiles(&view, note_filter(&shared.borrow(), cx));
     let shown = {
         let mut state = shared.borrow_mut();
         if !state.first_view_logged && !tiles.is_empty() {
@@ -744,7 +758,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             // A filter of a view that has been replaced: the new one's is on its way.
             return;
         }
-        let all = convert::tiles(&view, without_loudness(cx));
+        let all = convert::tiles(&view, note_filter(&state, cx));
         if filter.active {
             let places: Vec<usize> = filter.units.iter().map(|unit| unit.index).filter(|i| *i < all.len()).collect();
             // Units by relevance follow no letters: the index hides meanwhile.
@@ -793,6 +807,14 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now);
     media::player_state(&state, cx);
+    // The tiles show their tag notes anew when the MusicBrainz ID notes are switched.
+    let renotes = {
+        let shared = shared.borrow();
+        let before = shared.state.as_ref().map(|old| old.ui.musicbrainz_warnings);
+        before
+            .is_some_and(|before| before != state.ui.musicbrainz_warnings)
+            .then(|| (shared.view.clone(), shared.filter.clone().filter(|filter| filter.active)))
+    };
     let (changed, now, peaks, lyrics, albums, feeder) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
@@ -805,7 +827,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         shared.shown_path = path;
         let peaks =
             shared.waveform.as_ref().filter(|waveform| Some(waveform.entry) == entry).map(|w| convert::peaks(w));
-        let lyrics = shared.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == entry).map(|l| convert::lyrics(l));
+        let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == entry);
+        let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l))));
         let albums = shared.queue_albums(&state.queue);
         shared.request_thumbs();
         // The window is fed while music plays, and only then.
@@ -826,6 +849,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
     // Every window draws at the rates of the player's `power` setting.
     crate::platform::power::apply_setting(state.ui.power, cx);
+    tell_power(shared, cx);
     if feeder.is_some() {
         // Music started or stopped: the spectra on screen follow it, or settle.
         honeyamp_ui::spectrum::wake(cx);
@@ -839,12 +863,15 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             window.set_feeder(feeder, cx);
         }
         window.set_queue(albums, playing, remaining, cx);
+        window.set_lyrics_fetching(state.lyrics_fetching, cx);
         if changed {
             window.set_now_playing(now, cx);
             if let Some(peaks) = peaks {
                 window.set_peaks(peaks, cx);
             }
-            window.set_lyrics(lyrics.unwrap_or_default(), position, cx);
+            let (lines, credit) = lyrics.unwrap_or_default();
+            window.set_lyrics_credit(credit, cx);
+            window.set_lyrics(lines, position, cx);
         }
         window.set_playing(state.playback == Playback::Playing, cx);
         window.set_ui_settings(state.ui, cx);
@@ -857,6 +884,11 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     });
     if changed {
         load_art(shared, cx);
+    }
+    match renotes {
+        Some((_, Some(filter))) => show_filter(shared, filter, cx),
+        Some((Some(view), None)) => show_view(shared, view, cx),
+        _ => {}
     }
 }
 
@@ -897,12 +929,12 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
 }
 
 fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>, cx: &mut App) {
-    let (lines, position) = {
+    let (lines, credit, position) = {
         let mut shared = shared.borrow_mut();
         shared.lyrics = lyrics.clone();
-        let lines =
-            lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry).map(|l| convert::lyrics(l));
-        (lines.unwrap_or_default(), convert::seconds(shared.position))
+        let shown = lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry);
+        let lines = shown.map(|l| convert::lyrics(l));
+        (lines.unwrap_or_default(), lyrics_credit(shown.map(Arc::as_ref)), convert::seconds(shared.position))
     };
     // A changed lyric offset comes with the lyrics.
     let watched = shared.borrow().watched();
@@ -910,11 +942,21 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
         palette::publish_state(watched.clone(), cx);
     }
     with_window(shared, cx, |window, cx| {
+        window.set_lyrics_credit(credit, cx);
         window.set_lyrics(lines, position, cx);
         if let Some(watched) = watched {
             window.set_watched(watched, cx);
         }
     });
+}
+
+/// The faint line that says where lyrics come from, for those not from the track's own
+/// `.lrc` file.
+fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
+    match lyrics?.source {
+        LyricsSource::File => None,
+        LyricsSource::Lrclib => Some("Lyrics from LRCLIB".into()),
+    }
 }
 
 fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut App) {
@@ -974,7 +1016,20 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
 
 /// Keeps how far long-running work is and shows it: the chip of the player bar, the
 /// menu bar panel and the value the palettes show beside `cache-build`.
+/// Tells the player whether the machine runs at full power, when that changed: the
+/// cache build follows it. Looked at with every state and every report of a task, so
+/// a build that runs follows the power source within a second.
+fn tell_power(shared: &Rc<RefCell<Shared>>, cx: &App) {
+    let full = honeyamp_ui::power::tier(cx) == honeyamp_ui::power::Tier::Full;
+    let mut state = shared.borrow_mut();
+    if state.full_power_told != Some(full) {
+        state.full_power_told = Some(full);
+        state.send(Request::FullPower(full));
+    }
+}
+
 fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App) {
+    tell_power(shared, cx);
     let (shown, watched) = {
         let mut state = shared.borrow_mut();
         if progress.finished {
@@ -1242,6 +1297,18 @@ impl Player for LivePlayer {
         Ok(())
     }
 
+    fn fetch_album_lyrics(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
+        let shared = self.shared.borrow();
+        let album = match pick {
+            Pick::Album { album } | Pick::AlbumTrack { album, .. } => {
+                shared.album(album).and_then(|(library, id)| Some(library.album(id)?.key))
+            }
+            _ => None,
+        };
+        shared.send(Request::FetchAlbumLyrics(album.ok_or(PlayerError::Gone { what: "that album" })?));
+        Ok(())
+    }
+
     fn enqueue(&mut self, pick: Pick, placement: Placement, _: &mut App) -> Result<(), PlayerError> {
         let shared = self.shared.borrow();
         let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
@@ -1283,7 +1350,7 @@ impl Player for LivePlayer {
         // The links lead to the group views the config has.
         let views = link_views(cx);
         let (details, links) =
-            convert::album_details(&library, id, playing, matched.as_ref(), &views, without_loudness(cx))?;
+            convert::album_details(&library, id, playing, matched.as_ref(), &views, note_filter(&shared, cx))?;
         shared.links.extend(links);
         Some(details)
     }
@@ -1480,12 +1547,33 @@ struct LiveCovers {
 }
 
 impl CoverProvider for LiveCovers {
-    fn request(&mut self, albums: Vec<AlbumKey>, sink: CoverSink, _: &mut App) {
+    fn request(&mut self, albums: Vec<AlbumKey>, sink: CoverSink, cx: &mut App) {
         let mut shared = self.shared.borrow_mut();
         shared.sink = Some(sink);
         let Some(view) = shared.view.clone() else { return };
         let library = view.catalog.library();
         let mut requests = Vec::new();
+        // The tiles of artists ask for the artists' pictures: those known are loaded,
+        // the others wished for, nearest first.
+        let mut wishes = Vec::new();
+        let mut known = Vec::new();
+        for album in &albums {
+            let Some(GroupKey::Artist(artist)) = shared.group(*album).map(|group| &group.key) else { continue };
+            match shared.artist_pictures.get(artist) {
+                Some(Some(path)) => known.push((*album, path.clone())),
+                Some(None) => {}
+                None => wishes.push(ArtistWish {
+                    artist: *artist,
+                    name: shared.group(*album).map_or_else(String::new, |g| g.title.clone()),
+                }),
+            }
+        }
+        if let Some(core) = &shared.core {
+            core.artist_pictures(wishes);
+        }
+        for (tile, path) in known {
+            load_picture(&self.shared, tile, path, cx);
+        }
         for album in albums {
             let Some(id) = shared.keys.album(album) else { continue };
             let Some(source) = CoverSource::of_album(library, id) else { continue };
@@ -1502,6 +1590,40 @@ impl CoverProvider for LiveCovers {
         shared.grid_requests = requests;
         shared.request_thumbs();
     }
+}
+
+/// The player answered for an artist's picture: kept for the run, and shown on the
+/// artist's tile when the current view has one.
+fn artist_picture(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, picture: Option<PathBuf>, cx: &mut App) {
+    let tile = {
+        let mut state = shared.borrow_mut();
+        state.artist_pictures.insert(artist, picture.clone());
+        let key = convert::group_key(&GroupKey::Artist(artist));
+        state.groups.contains_key(&key).then_some(key)
+    };
+    if let (Some(tile), Some(path)) = (tile, picture) {
+        load_picture(shared, tile, path, cx);
+    }
+}
+
+/// Decodes an artist's picture in the background and hands it to the grid as the
+/// cover of the artist's tile, which fades it in over the collage.
+fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cx: &mut App) {
+    let task = cx.background_spawn(async move {
+        let picture = honeyamp_core::net::load_picture(&path)?;
+        honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)
+    });
+    let shared = shared.clone();
+    cx.spawn(async move |cx| {
+        let Some(image) = task.await else { return };
+        cx.update(|cx| {
+            let sink = shared.borrow().sink.clone();
+            if let Some(sink) = sink {
+                sink.deliver(tile, Cover { image, colors: None }, cx);
+            }
+        });
+    })
+    .detach();
 }
 
 /// Asks the cover pool, behind whatever is on screen, for the colours of the covers

@@ -137,6 +137,10 @@ the reason, then how many more. A folder that cannot be listed keeps what was kn
 When files move or are re-encoded, your play counts and lyric offsets stay with the music: they are stored under the
 MusicBrainz IDs, or, without IDs, under the names of the album, its artist and the track.
 
+When you tag such an album with MusicBrainz later, the next scan notices that its tracks gained IDs and moves their
+plays, lyric offsets and search history from the names to the IDs by itself, also when the tagger renamed the files
+on the way (as long as the album title, disc, number and title still match one track that went).
+
 ## The cache
 
 What honeyamp learns from the music folders is kept in its cache folder (`~/Library/Caches/honeyamp` on macOS,
@@ -146,7 +150,11 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
 - `covers/`: three images of each cover (the grid thumbnail, the large cover, a tiny blurred one that tints the
   window), made when the cover first shows; the colour of each cover goes into the index;
 - `waveforms/`: the waveform of each track for the seek bar, about 12 KB per track, made when the track first plays.
-  It also tells the track's peak, which the [loudness](playback.md#loudness) of Opus files needs.
+  It also tells the track's peak, which the [loudness](playback.md#loudness) of Opus files needs;
+- `lyrics-lrclib/`: what [LRCLIB](playback.md#lyrics-from-lrclib) answered for tracks without an `.lrc` file, one
+  small file per track, also when it had nothing;
+- `artist-pictures/`: the [artist pictures](browsing.md#artist-pictures), about 50 KB each, and a note for the
+  artists without one.
 
 Each cover and waveform belongs to its file as it is: a file that changes gets a new one. `:cache-build` makes all
 of them for the whole library ahead of time, in the background; it says first how much room that takes and how long
@@ -175,3 +183,8 @@ The warnings:
 | Track 1-04 appears more than once; track 1-07 is missing; disc 2 is missing; 1 of 12 tracks has no track number tag | Numbering that does not add up. |
 
 A playing track without loudness tags also shows a small mark beside its title in the player bar.
+
+A library that was never tagged with MusicBrainz would show the two kinds of "no MusicBrainz ID" warning on every
+album. `:musicbrainz-warnings off`, or `musicbrainz_warnings = false` in [`[library]`](configuration.md#library),
+hides them: "No MusicBrainz release ID" and "Artist(s) … have no MusicBrainz ID". Every other warning stays, the
+two about artists matched by name included, since those only come up when some artists do have IDs.

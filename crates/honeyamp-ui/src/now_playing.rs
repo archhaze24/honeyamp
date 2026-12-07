@@ -354,6 +354,7 @@ pub struct NowPlaying {
     fades: Option<PanelFrame>,
     lyrics: Option<AnyView>,
     note: Option<SharedString>,
+    credit: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
     web_links: Vec<WebLink>,
@@ -369,6 +370,7 @@ impl NowPlaying {
             fades: None,
             lyrics: None,
             note: None,
+            credit: None,
             link_cursor: None,
             on_link: None,
             web_links: Vec::new(),
@@ -412,6 +414,13 @@ impl NowPlaying {
     /// A quiet line in place of the lyrics, such as `No lyrics`.
     pub fn note(mut self, note: Option<SharedString>) -> Self {
         self.note = note;
+        self
+    }
+
+    /// Where the lyrics come from, such as `Lyrics from LRCLIB`: a small, faint line in
+    /// the bottom corner of the lyrics, for lyrics that are not the track's own.
+    pub fn credit(mut self, credit: Option<SharedString>) -> Self {
+        self.credit = credit;
         self
     }
 
@@ -637,8 +646,24 @@ impl RenderOnce for NowPlaying {
                 }
                 Motion::NOTE.easing.apply(shown)
             });
+            let credit = self.credit.clone();
             let lyrics = |area: Div| match (self.lyrics.clone(), self.note.clone()) {
-                (Some(lyrics), _) => Some(area.child(lyrics.cached(StyleRefinement::default().size_full()))),
+                (Some(lyrics), _) => {
+                    Some(area.relative().child(lyrics.cached(StyleRefinement::default().size_full())).when_some(
+                        credit.clone(),
+                        |area, credit| {
+                            area.child(
+                                div()
+                                    .absolute()
+                                    .right(px(12.0))
+                                    .bottom(px(4.0))
+                                    .text_size(px(10.0))
+                                    .text_color(palette.white(0.3))
+                                    .child(credit),
+                            )
+                        },
+                    ))
+                }
                 // Set like the current line of the lyrics it stands for, in the middle
                 // of their place.
                 (None, Some(note)) => Some(

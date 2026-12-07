@@ -470,6 +470,10 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
             Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
             Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
             Command::Power(Some(setting)) => live?.ui.power == setting,
+            Command::Network(Switch::On) => live?.ui.network,
+            Command::Network(Switch::Off) => !live?.ui.network,
+            Command::MusicbrainzWarnings(Switch::On) => live?.ui.musicbrainz_warnings,
+            Command::MusicbrainzWarnings(Switch::Off) => !live?.ui.musicbrainz_warnings,
             _ => false,
         };
         return current.then(|| "current".to_string());
@@ -497,6 +501,8 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
         "filter-order" => live.ui.filter_order.name().to_string(),
         "power" => live.ui.power.name().to_string(),
+        "network" => on_off(live.ui.network),
+        "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
         "cache-build" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
         _ => return None,
     })

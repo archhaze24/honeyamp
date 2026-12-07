@@ -22,6 +22,8 @@
 //! - [`command`]: the registry of named commands shared by the keymap, the `:` command
 //!   line, the command line interface and global hotkeys.
 //! - [`keys`] and [`keymap`]: vim-style key notation and the bindings per context.
+//! - [`net`]: what is fetched from the network (lyrics from LRCLIB, artist pictures) and
+//!   the one switch over all of it.
 //! - [`paths`]: where the config, the user data and the cache live.
 //!
 //! Tracks and albums are identified by their stable keys ([`library::TrackKey`],
@@ -64,6 +66,7 @@ pub mod gain;
 pub mod history;
 pub mod keymap;
 pub mod keys;
+pub mod net;
 pub mod paths;
 pub mod player;
 pub mod queue;

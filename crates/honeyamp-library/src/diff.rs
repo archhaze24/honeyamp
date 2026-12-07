@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::ids::AlbumKey;
+use crate::ids::{AlbumKey, TrackKey, fold_name};
 use crate::model::{Album, AlbumId, Library, Track, TrackId, index_u32};
 
 /// The difference between the library before and after a rescan.
@@ -37,6 +37,83 @@ impl Changes {
             && self.tracks_added.is_empty()
             && self.tracks_changed.is_empty()
             && self.tracks_removed.is_empty()
+    }
+}
+
+/// Stable keys that changed because the tags gained MusicBrainz IDs: a track or album
+/// keyed by its names before a rescan is keyed by its IDs after it. Whoever keeps data
+/// under the keys (plays, lyric offsets) moves it from the old key to the new one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeyMoves {
+    /// `(old key, new key)` of tracks.
+    pub tracks: Vec<(TrackKey, TrackKey)>,
+    /// `(old key, new key)` of albums.
+    pub albums: Vec<(AlbumKey, AlbumKey)>,
+}
+
+impl KeyMoves {
+    /// Whether no key moved.
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.albums.is_empty()
+    }
+}
+
+/// Whether a track's key comes from MusicBrainz IDs (as the model builds it): the
+/// release-track ID, or the release and recording IDs.
+fn keyed_by_ids(library: &Library, track: &Track) -> bool {
+    track.release_track_mbid.is_some()
+        || (track.recording_mbid.is_some() && library.album(track.album).is_some_and(|album| album.mbid.is_some()))
+}
+
+/// Where a track sits by its names, to find it again after its file was renamed.
+fn place_of(library: &Library, track: &Track) -> Option<(String, u16, Option<u16>, String)> {
+    let album = library.album(track.album)?;
+    Some((fold_name(&album.title), track.disc, track.number, fold_name(&track.title)))
+}
+
+impl Changes {
+    /// The keys that moved from names to MusicBrainz IDs between `old` (the library these
+    /// changes were made from) and `new`.
+    ///
+    /// A track counts when its file was keyed by names before and by IDs now; a file
+    /// renamed in the same go (a tagger that also renames) is found by its album title,
+    /// disc, number and title, when exactly one track that went had them. The album of
+    /// such a file moves when it had no release ID before and has one now.
+    pub fn key_moves(&self, old: &Library, new: &Library) -> KeyMoves {
+        let mut moves = KeyMoves::default();
+        let mut pair = |old_track: &Track, new_track: &Track| {
+            if old_track.key != new_track.key && !keyed_by_ids(old, old_track) && keyed_by_ids(new, new_track) {
+                moves.tracks.push((old_track.key, new_track.key));
+            }
+            if let (Some(old_album), Some(new_album)) = (old.album(old_track.album), new.album(new_track.album))
+                && old_album.mbid.is_none()
+                && new_album.mbid.is_some()
+                && old_album.key != new_album.key
+                && !moves.albums.contains(&(old_album.key, new_album.key))
+            {
+                moves.albums.push((old_album.key, new_album.key));
+            }
+        };
+        for (old_id, new_id) in &self.tracks_changed {
+            if let (Some(old_track), Some(new_track)) = (old.track(*old_id), new.track(*new_id)) {
+                pair(old_track, new_track);
+            }
+        }
+        if !self.tracks_added.is_empty() && !self.tracks_removed.is_empty() {
+            // The tracks that went, by their places; a place two of them shared is no clue.
+            let mut gone: HashMap<(String, u16, Option<u16>, String), Option<&Track>> = HashMap::new();
+            for track in self.tracks_removed.iter().filter_map(|id| old.track(*id)) {
+                if let Some(place) = place_of(old, track) {
+                    gone.entry(place).and_modify(|seen| *seen = None).or_insert(Some(track));
+                }
+            }
+            for new_track in self.tracks_added.iter().filter_map(|id| new.track(*id)) {
+                if let Some(Some(old_track)) = place_of(new, new_track).and_then(|place| gone.get(&place)) {
+                    pair(old_track, new_track);
+                }
+            }
+        }
+        moves
     }
 }
 

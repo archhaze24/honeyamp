@@ -228,6 +228,8 @@ pub struct MainWindow {
     lyrics_track: Option<(AlbumKey, usize, SharedString)>,
     /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
     lyrics_note_timer: Option<Task<()>>,
+    /// Whether LRCLIB is being asked for the lyrics of the playing track.
+    lyrics_fetching: bool,
     /// Tells the player where the listener is a moment after the last change.
     save_timer: Option<Task<()>>,
     /// Tells the player at once when the app quits within that moment.
@@ -409,6 +411,7 @@ impl MainWindow {
             shown_track: None,
             lyrics_track: None,
             lyrics_note_timer: None,
+            lyrics_fetching: false,
             save_timer: None,
             _quit_flush: None,
             focused_area: Area::Grid,
@@ -822,6 +825,20 @@ impl MainWindow {
                 }
                 let pick = self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)?;
                 dispatch::post(Action::Play(pick), Origin::Window, cx);
+            }
+            Command::LyricsFetch(_) => {
+                if area != Area::Grid {
+                    return Err(DispatchError::NotHere("fetching an album's lyrics works on an album of the grid"));
+                }
+                let pick = match self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)? {
+                    Pick::Group { .. } => {
+                        return Err(DispatchError::NotHere("open the group and pick one of its albums"));
+                    }
+                    pick => pick,
+                };
+                if let Err(error) = player::with(cx, |player, cx| player.fetch_album_lyrics(pick, cx)) {
+                    return Ok(Some(error.to_string()));
+                }
             }
             Command::PlayNext | Command::QueueAdd => {
                 let placement = if command == Command::PlayNext { Placement::Next } else { Placement::End };

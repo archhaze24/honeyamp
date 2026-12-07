@@ -5,8 +5,10 @@ Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` l
 (made from the bindings in use) and finds a command by what it does or by its keys. After the first key of a
 sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
 
-With nothing typed, the keys mode lists the commands you run most from the palette (a few essentials until you have
-run enough), then the keys of the place you are in: the grid, an open album, the queue, the lyrics.
+With nothing typed, the keys mode lists every key: first the commands you run most from the palette (a few
+essentials until you have run enough), then the keys of the place you are in (the grid, an open album, the queue,
+the lyrics), then all the others, place by place: those that work everywhere, the grid, an open album, the queue,
+the lyrics, the full-screen lyrics, the filter field, the command line and the search popup.
 
 - What you type finds commands two ways at once. Commands whose keys start with what you typed come first, their keys
   lit (typing `gp` finds "grid: playing album"); the others are found by what they do, as the `:` palette finds

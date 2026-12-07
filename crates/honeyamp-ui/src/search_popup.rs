@@ -985,8 +985,11 @@ fn usual_hints(action: SharedString, from_line: bool) -> FooterHints {
     hints.extend([
         FooterHint::new(2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue"),
         FooterHint::new(3, vec![command_cap(), HintKey::Text("O".into())], "Open in honeyamp"),
-        FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"),
-        FooterHint::new(4, vec![HintKey::Text("esc".into())], "Close"),
+        // Control with J and K select too, shown while there is room; short of room,
+        // Close goes first (Esc closing the popup goes without saying), then they do.
+        FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
+            .or(7, vec![control_cap("J"), control_cap("K")]),
+        FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"),
     ]);
     FooterHints { hints, name_rank: 5 }
 }
@@ -1493,6 +1496,18 @@ mod tests {
         let select = palette.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
         let (rank, keys) = select.more.clone().expect("Control keys");
         assert!(rank > select.rank);
+        assert_eq!(keys, [control_cap("J"), control_cap("K")]);
+        // Short of room, Close goes before them.
+        let close = palette.hints.iter().find(|hint| hint.label.as_ref() == "Close").expect("listed");
+        assert!(close.rank > rank);
+        // And so do the search's: after Close, before anything else.
+        let usual = usual_hints("Play album".into(), true);
+        let select = usual.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
+        let (rank, keys) = select.more.clone().expect("Control keys");
+        let close = usual.hints.iter().find(|hint| hint.label.as_ref() == "Close").expect("listed");
+        assert!(close.rank > rank, "Close goes first");
+        let others = usual.hints.iter().filter(|hint| hint.label.as_ref() != "Close");
+        assert!(others.into_iter().all(|hint| hint.rank < rank) && usual.name_rank < rank, "then they go");
         assert_eq!(keys, [control_cap("J"), control_cap("K")]);
     }
 

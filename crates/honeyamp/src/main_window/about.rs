@@ -495,8 +495,9 @@ impl MainWindow {
         let reduce = Clock::global(cx).reduce_motion();
         // The ambience moves while the card is open, the window in front or not (in the
         // background at the power policy's rate for such windows), and never with
-        // reduced motion: then the cards are a still image.
-        let alive = self.about && !reduce;
+        // reduced motion or in the saver tier: then the cards are a still image (the
+        // opening flare still plays in the saver tier: it is short).
+        let alive = self.about && !reduce && !honeyamp_ui::power::still(cx);
         let ambience = {
             let state = &mut self.about_state;
             let step = state.last_frame.map_or(0.0, |last| now.since(last).min(0.1));

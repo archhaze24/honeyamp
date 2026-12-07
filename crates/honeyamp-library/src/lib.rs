@@ -77,7 +77,7 @@ mod tags;
 mod walk;
 pub mod watch;
 
-pub use diff::Changes;
+pub use diff::{Changes, KeyMoves};
 pub use error::{Error, Result};
 pub use ids::{AlbumKey, ArtistKey, Mbid, StableKey, TrackKey};
 pub use lyrics::{LyricLine, LyricsReport, LyricsStore, StaleLyrics, TrackLyrics};

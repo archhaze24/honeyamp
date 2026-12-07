@@ -5,6 +5,40 @@ All notable changes to honeyamp are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The release workflow publishes the section of a
 tag as the notes of its GitHub release.
 
+## [0.1.1] - 2026-12-07
+
+### Added
+
+- Synced lyrics from [LRCLIB](https://lrclib.net) for tracks without a `.lrc` file, fetched in
+  the background and kept in the cache; a `.lrc` file always wins. `:lyrics-fetch` asks again
+  for the playing track, `:lyrics-fetch album` for the selected album.
+- Artist pictures on the tiles of the Artists view, from Wikidata and Wikimedia Commons, found
+  by MusicBrainz ID or, for untagged libraries, by an unambiguous name on MusicBrainz.
+- One switch for everything that uses the network, on by default: `:network off` in the
+  command palette (`:`), or `[network] enabled = false` in the config. Off, honeyamp makes no
+  network request at all. The configuration page says what is sent where.
+- `:musicbrainz-warnings off` and `library.musicbrainz_warnings = false` hide the tag notes
+  about missing MusicBrainz IDs, for libraries never tagged with them.
+
+### Changed
+
+- Play counts, lyric offsets and search history follow albums and tracks tagged with
+  MusicBrainz later: the next scan moves them from the names to the IDs.
+- The saver mode (`:power saver`, or Low Power Mode with `power = "auto"`) now really saves:
+  the spectrum, the playing markers and the About card stand still, the visual behind the
+  full-screen lyrics fades out (and comes back after), and long titles no longer scroll.
+- `:cache-build` is faster on mains power: it uses half of the cores at a priority just below
+  the window, and slows down to the old gentle pace on battery.
+
+### Fixed
+
+- Removing a track or an album from the queue leaves the cursor on the one that took its
+  place, or on the one before at the end, instead of losing it.
+- With nothing typed, the keys mode (`?`) lists every key, place by place after the most used
+  ones and those of the place you are in, instead of only a few.
+- The search popup's footer says that Control+J and Control+K select too, while there is
+  room; short of room, "Close" now gives way first, in the palette too.
+
 ## [0.1.0] - 2026-12-07
 
 The first release: a music player for people who listen to albums, for macOS and Linux. It

@@ -243,6 +243,7 @@ impl App {
             Update::Task(progress) if progress.finished => println!("  {}: done", progress.kind.label()),
             Update::Task(_) => {}
             Update::CacheEstimate(estimate) => println!("  {}", estimate.describe()),
+            Update::ArtistPicture { .. } => {}
         }
     }
 

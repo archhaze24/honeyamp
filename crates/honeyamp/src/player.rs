@@ -196,6 +196,12 @@ pub trait Player: 'static {
     /// tracks goes with it.
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
 
+    /// Asks LRCLIB for the lyrics of the picked album's tracks that have no `.lrc` file
+    /// (`lyrics-fetch album`). Only sends the request: safe while a window is updated.
+    fn fetch_album_lyrics(&mut self, _pick: Pick, _cx: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "fetching lyrics".into() })
+    }
+
     /// The tracks and the line of facts of an album the user opens in the grid (a tile,
     /// or an album of an open group), or `None` if it is not an album. Tracks that the
     /// live filter matched are marked.

@@ -300,17 +300,19 @@ pub fn observe<V: 'static>(cx: &mut Context<V>) {
 /// debug overlay) of `pace`. While the bars move it asks for the next frame of the
 /// view that draws, as often as the power tier allows `pace`
 /// ([`crate::power::request_frame`]); at rest, and with reduced motion, it asks for
-/// nothing.
+/// nothing. Where the power tier holds what moves still ([`crate::power::still`]),
+/// the music is not analysed and the bars settle as if it had stopped.
 pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Levels {
     let Some(engine) = cx.try_global::<Engine>() else { return Levels::REST };
     if Clock::global(cx).reduce_motion() {
         return Levels::REST;
     }
+    let still = crate::power::still(cx);
     let now = engine.anchor.elapsed().as_secs_f64();
     let Ok(mut meter) = engine.meter.try_borrow_mut() else { return Levels::REST };
     if engine.asked.get().is_none_or(|asked| now - asked >= ANALYSIS_EVERY) {
         engine.asked.set(Some(now));
-        match engine.source.as_ref().and_then(|source| source()) {
+        match engine.source.as_ref().filter(|_| !still).and_then(|source| source()) {
             Some(analysis) => meter.push(&analysis, now),
             None => meter.silence(now),
         }

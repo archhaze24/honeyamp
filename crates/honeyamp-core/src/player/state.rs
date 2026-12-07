@@ -35,6 +35,9 @@ pub struct PlayerState {
     pub playback: Playback,
     /// The current track, also while paused, and after a stop until the queue changes.
     pub now_playing: Option<NowPlaying>,
+    /// Whether LRCLIB is being asked for the lyrics of the current track, which has no
+    /// `.lrc` file: they may arrive in a moment.
+    pub lyrics_fetching: bool,
     /// The position in the current track when the state was published.
     pub position: Duration,
     /// The volume in percent, 0 to 100.
@@ -71,7 +74,7 @@ pub struct PlayerState {
 
 /// Settings of the interface that the player keeps in the user data, changed by the
 /// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
-/// `lyrics-visual`, `filter-order` and `power`.
+/// `lyrics-visual`, `filter-order`, `power`, `network` and `musicbrainz-warnings`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
     /// The visualization behind the full-screen lyrics.
@@ -95,6 +98,12 @@ pub struct UiSettings {
     /// How often what moves with the music draws. Until `power` changes it, the
     /// config's `appearance.power`.
     pub power: PowerSetting,
+    /// Whether honeyamp may use the network: lyrics from LRCLIB, artist pictures. Until
+    /// `network` changes it, the config's `network.enabled`.
+    pub network: bool,
+    /// Whether the tag notes about missing MusicBrainz IDs are shown. Until
+    /// `musicbrainz-warnings` changes it, the config's `library.musicbrainz_warnings`.
+    pub musicbrainz_warnings: bool,
 }
 
 impl UiSettings {
@@ -110,7 +119,7 @@ impl UiSettings {
 
 impl Default for UiSettings {
     /// No format info, waveform and spectrum shown, 100 %, a glow behind the full-screen
-    /// lyrics, the filter by relevance.
+    /// lyrics, the filter by relevance, the network used, every tag note shown.
     fn default() -> UiSettings {
         UiSettings {
             format_info: false,
@@ -120,6 +129,8 @@ impl Default for UiSettings {
             lyrics_visual: LyricsVisual::default(),
             filter_order: FilterOrder::default(),
             power: PowerSetting::default(),
+            network: true,
+            musicbrainz_warnings: true,
         }
     }
 }

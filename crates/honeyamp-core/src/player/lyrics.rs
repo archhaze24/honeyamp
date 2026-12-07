@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use honeyamp_library::lrc::shift_time_ms;
+use honeyamp_library::lrc::{Lrc, shift_time_ms};
 use honeyamp_library::{TrackKey, TrackLyrics};
 
 use crate::queue::EntryId;
@@ -21,6 +21,18 @@ pub struct CurrentLyrics {
     pub lines: Vec<LyricLine>,
     /// The user's offset for this track in milliseconds; positive shows lines later.
     pub offset_ms: i64,
+    /// Where the lyrics come from.
+    pub source: LyricsSource,
+}
+
+/// Where the lyrics of a track come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LyricsSource {
+    /// The track's own `.lrc` file.
+    #[default]
+    File,
+    /// LRCLIB, fetched because the track has no `.lrc` file.
+    Lrclib,
 }
 
 /// One line of [`CurrentLyrics`].
@@ -43,7 +55,21 @@ impl CurrentLyrics {
                 text: line.text.to_string(),
             })
             .collect();
-        CurrentLyrics { entry, track, lines, offset_ms }
+        CurrentLyrics { entry, track, lines, offset_ms, source: LyricsSource::File }
+    }
+
+    /// Builds the lines from lyrics fetched from LRCLIB and the user's offset.
+    pub(crate) fn fetched(entry: EntryId, track: TrackKey, lyrics: &Lrc, offset_ms: i64) -> CurrentLyrics {
+        let file_offset = lyrics.offset_ms.unwrap_or(0);
+        let lines = lyrics
+            .lines
+            .iter()
+            .map(|line| LyricLine {
+                time: apply_user_offset(shift_time_ms(line.time_ms, file_offset), offset_ms),
+                text: line.text.clone(),
+            })
+            .collect();
+        CurrentLyrics { entry, track, lines, offset_ms, source: LyricsSource::Lrclib }
     }
 
     /// The line to highlight at `position`: the last one that has started. `None` before
@@ -73,6 +99,7 @@ mod tests {
             track: "h:00000000000000000000000000000000".parse().expect("key"),
             lines: vec![line(1_000), line(2_000), line(2_000), line(5_000)],
             offset_ms: 0,
+            source: LyricsSource::File,
         };
         assert_eq!(lyrics.line_at(Duration::from_millis(999)), None);
         assert_eq!(lyrics.line_at(Duration::from_millis(1_000)), Some(0));

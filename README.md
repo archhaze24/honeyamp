@@ -28,7 +28,8 @@ crossfade) to get the rest right:
   albums, artists, tracks and lyrics, with `year:` and `genre:` filters. From any application with Option+Space.
 - **Sound done properly.** Gapless playback, album or track gain from ReplayGain and Opus R128 tags, FLAC, Opus and
   MP3.
-- **Synced lyrics** from `.lrc` files, in a side panel or over the whole window.
+- **Synced lyrics** from `.lrc` files, or from [LRCLIB](https://lrclib.net) for tracks without one, in a side
+  panel or over the whole window.
 - **A window that takes its colours from the cover** of the playing album, with a waveform seek bar.
 - **At home on the desktop.** Menu bar panel, media keys and Now Playing on macOS; tray icon, MPRIS media controls,
   Wayland and X11 on Linux.

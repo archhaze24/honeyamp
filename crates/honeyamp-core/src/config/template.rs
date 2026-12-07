@@ -27,6 +27,16 @@ pub fn default_config_text() -> String {
 [library]
 # Folders with music. They are only ever read. A leading ~ is the home folder.
 roots = []
+# Note albums whose tags lack MusicBrainz IDs (no release ID, artists without an ID). Set it to
+# false for a library that was never tagged with MusicBrainz; the other tag notes stay. The
+# musicbrainz-warnings command switches it, and the choice is kept.
+musicbrainz_warnings = true
+
+[network]
+# Fetch synced lyrics from LRCLIB for tracks without an .lrc file, and artist pictures from
+# MusicBrainz, Wikidata and Wikimedia Commons. With false, honeyamp never uses the network.
+# The network command switches it, and the choice is kept.
+enabled = true
 
 [playback]
 # Loudness normalisation from ReplayGain and Opus R128 tags: "auto" uses the album gain while
@@ -75,8 +85,8 @@ spectrum = {spectrum}
 filter_order = {filter_order}
 # How often what moves with the music draws (the spectrum, the playing markers, the visuals
 # behind the full-screen lyrics): "auto" draws at the display's full rate on mains power, holds
-# the small markers to 30 frames a second on battery and everything to fewer in Low Power Mode;
-# "full" and "saver" keep the full or the lowest rates whatever the power. The power command
+# the small markers to 30 frames a second on battery and keeps all of it still in Low Power Mode;
+# "full" and "saver" draw at the full rate or keep it still whatever the power. The power command
 # switches it, and the choice is kept.
 power = {power}
 # The most frames a second a window draws while it is in the background: "auto" (as many as in

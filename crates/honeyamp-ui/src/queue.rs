@@ -269,6 +269,13 @@ impl Geometry {
     fn total_stops(&self) -> usize {
         (0..self.counts.len()).map(|block| self.stops(block)).sum()
     }
+
+    /// Where a cursor that was at `place` (counted across all blocks) lands when what
+    /// it was on is gone: on what took its place, or on the last stop when it was at
+    /// the end. `None` for a queue without stops.
+    fn landing(&self, place: usize) -> Option<(usize, usize)> {
+        self.unflat(place.min(self.total_stops().checked_sub(1)?))
+    }
 }
 
 /// The queue view: a heading with the time left, and the albums below it.
@@ -370,15 +377,25 @@ impl QueueView {
         });
     }
 
-    /// Replaces the albums of the queue. The cursor stays on its track if the entry
-    /// is still there.
+    /// Replaces the albums of the queue. The cursor stays on its stop while its entry is
+    /// there (a track removed from the entry leaves it on the one that took the
+    /// removed one's place, or on the one before at the end). When the entry is gone
+    /// (removed whole, or regrouped after one of its tracks was removed), the cursor
+    /// lands where the removed stop was: on what took its place, or on the stop before
+    /// when it was the last. It goes only with the last track of the queue.
     pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
         for album in &albums {
             ImageStore::track_option(cx, album.cover.as_ref());
         }
+        let place = self.cursor.and_then(|(entry, stop)| Some(self.geometry.flat(self.position_of(entry)?, stop)));
         self.unfolded.retain(|id, _| albums.iter().any(|album| album.id == *id));
         self.albums = albums;
         self.relayout();
+        if self.cursor.is_none()
+            && let Some((album, stop)) = place.and_then(|place| self.geometry.landing(place))
+        {
+            self.cursor = Some((self.albums[album].id, stop));
+        }
         cx.notify();
     }
 
@@ -1018,6 +1035,40 @@ mod tests {
         // The empty album is skipped.
         assert_eq!(geometry.unflat(3), Some((2, 0)));
         assert_eq!(geometry.unflat(5), None);
+    }
+
+    #[test]
+    fn a_removed_entry_leaves_the_cursor_on_its_neighbour() {
+        // Three albums of 3, 2 and 2 tracks; the cursor on the first track of the
+        // second (place 3).
+        let before = open(&[3, 2, 2]);
+        let place = before.flat(1, 0);
+        assert_eq!(place, 3);
+        // The second album removed: the cursor is on the album that took its place.
+        assert_eq!(open(&[3, 2]).landing(place), Some((1, 0)));
+        // The last track of the second album removed, the album regrouped under another
+        // id: the next track, the first of the third album.
+        assert_eq!(open(&[3, 1, 2]).landing(before.flat(1, 1)), Some((2, 0)));
+        // Its first track removed instead: the track after it, now first.
+        assert_eq!(open(&[3, 1, 2]).landing(before.flat(1, 0)), Some((1, 0)));
+        // The last entry removed: the stop before it.
+        let last = before.flat(2, 1);
+        assert_eq!(open(&[3, 2, 1]).landing(last), Some((2, 0)));
+        assert_eq!(open(&[3, 2]).landing(last), Some((1, 1)));
+        // A folded album removed: the head of the next one, whatever its shape.
+        let folded = Geometry::new(vec![
+            Block { tracks: 3, folded: false, foldable: false },
+            Block { tracks: 5, folded: true, foldable: true },
+            Block { tracks: 4, folded: true, foldable: true },
+        ]);
+        let head = folded.flat(1, 0);
+        let after = Geometry::new(vec![
+            Block { tracks: 3, folded: false, foldable: false },
+            Block { tracks: 4, folded: true, foldable: true },
+        ]);
+        assert_eq!(after.landing(head), Some((1, 0)));
+        // Nothing left: no cursor.
+        assert_eq!(open(&[]).landing(place), None);
     }
 
     #[test]

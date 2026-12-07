@@ -461,6 +461,8 @@ pub(crate) struct NowPlayingView {
     format_shown: bool,
     /// Whether the track turned out to have no lyrics: a quiet line says so.
     no_lyrics: bool,
+    /// Where the lyrics come from, when not from the track's own file.
+    lyrics_credit: Option<SharedString>,
     focus: FocusHandle,
     /// The link under the keyboard cursor while the panel has the keyboard.
     link_cursor: usize,
@@ -485,6 +487,7 @@ impl NowPlayingView {
             lyrics,
             format_shown: false,
             no_lyrics: false,
+            lyrics_credit: None,
             focus: cx.focus_handle(),
             link_cursor: 0,
             web_rows: WebLinkRows::new(),
@@ -503,6 +506,14 @@ impl NowPlayingView {
     pub(crate) fn set_no_lyrics(&mut self, no_lyrics: bool, cx: &mut Context<Self>) {
         if self.no_lyrics != no_lyrics {
             self.no_lyrics = no_lyrics;
+            cx.notify();
+        }
+    }
+
+    /// Says where the lyrics come from, when not from the track's own file.
+    pub(crate) fn set_lyrics_credit(&mut self, credit: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.lyrics_credit != credit {
+            self.lyrics_credit = credit;
             cx.notify();
         }
     }
@@ -659,6 +670,7 @@ impl Render for NowPlayingView {
                 .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
                 .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))
+                .credit(self.lyrics_credit.clone().filter(|_| has_lyrics))
                 .link_cursor(focused.then_some(self.link_cursor))
                 .web_links(web_links, |url, _, cx| cx.open_url(url))
                 .web_link_rows(self.web_rows.clone())

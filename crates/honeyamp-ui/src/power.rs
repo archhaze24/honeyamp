@@ -59,8 +59,8 @@ pub enum Tier {
     Full,
     /// On battery: the small markers at half rate.
     Battery,
-    /// Low Power Mode, or the `saver` setting: everything that moves with the music
-    /// at a lower rate.
+    /// Low Power Mode, or the `saver` setting: what moves with the music stands still
+    /// ([`Tier::draws_continuously`]).
     Saver,
 }
 
@@ -72,6 +72,20 @@ impl Tier {
             Tier::Battery => "battery",
             Tier::Saver => "saver",
         }
+    }
+
+    /// Whether what would draw on every frame for as long as music plays does so: the
+    /// spectra, the playing markers, the popup's equalizer, the menu bar panel's
+    /// spectrum, the visual behind the full-screen lyrics, the About card's ambience,
+    /// titles that scroll because they do not fit. Not in the saver tier: there they
+    /// settle into their resting shapes and stand still (the visual is not drawn, the
+    /// titles end in an ellipsis), so that a window that shows them costs next to
+    /// nothing. What moves once, on an event (a panel opening, the lyrics moving to the
+    /// next line), still moves.
+    ///
+    /// The one rule for it: everything that draws continuously asks [`still`].
+    pub fn draws_continuously(self) -> bool {
+        self != Tier::Saver
     }
 }
 
@@ -181,12 +195,30 @@ impl Power {
 
 /// Uses another setting.
 pub fn set_setting(cx: &mut App, setting: PowerSetting) {
+    let before = tier(cx);
     cx.default_global::<Power>().setting = setting;
+    tier_changed(cx, before);
 }
 
 /// Says where the power comes from now.
 pub fn set_source(cx: &mut App, source: Source) {
+    let before = tier(cx);
     cx.default_global::<Power>().source = source;
+    tier_changed(cx, before);
+}
+
+/// After a change that may have moved the tier: what stood still starts moving again,
+/// or what moves settles, with the next frame of every window.
+fn tier_changed(cx: &mut App, before: Tier) {
+    if tier(cx).draws_continuously() != before.draws_continuously() {
+        crate::spectrum::wake(cx);
+        cx.refresh_windows();
+    }
+}
+
+/// Whether what draws continuously stands still now ([`Tier::draws_continuously`]).
+pub fn still(cx: &App) -> bool {
+    !tier(cx).draws_continuously()
 }
 
 /// Uses another rate for windows in the background.
@@ -263,7 +295,11 @@ pub fn describe(cx: &App) -> String {
         PowerSetting::Full => "full",
         PowerSetting::Saver => "saver",
     };
-    let rate = |fps: Option<u32>| fps.map_or("full".to_string(), |fps| format!("{fps}"));
+    let rate = |fps: Option<u32>| match fps {
+        _ if !tier.draws_continuously() => "still".to_string(),
+        None => "full".to_string(),
+        Some(fps) => format!("{fps}"),
+    };
     format!(
         "{setting} · {}{} → {}\nfps: markers {} · spectrum {} · background {}",
         source.name(),
@@ -299,6 +335,13 @@ mod tests {
         assert_eq!(max_fps(Tier::Saver, Pace::Marker), Some(20));
         assert_eq!(max_fps(Tier::Saver, Pace::Visual), Some(30));
         assert_eq!(max_fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
+    }
+
+    #[test]
+    fn only_the_saver_tier_keeps_what_moves_still() {
+        assert!(Tier::Full.draws_continuously());
+        assert!(Tier::Battery.draws_continuously(), "battery keeps today's reduced rates");
+        assert!(!Tier::Saver.draws_continuously());
     }
 
     #[test]

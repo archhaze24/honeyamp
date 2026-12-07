@@ -107,8 +107,10 @@ use honeyamp_audio::{EngineConfig, OutputError, SpectrumTap};
 use honeyamp_library::{AlbumKey, ArtistKey, CoverKey, Rgb, TrackKey};
 
 use crate::browse::ArrangedView;
-use crate::command::{CacheBuildAction, Change, Command};
+use crate::command::{CacheBuildAction, Change, Command, LyricsFetchScope};
 use crate::config::Config;
+use crate::net::pictures::PictureFinder;
+use crate::net::{self, ArtistWish, Gate, Http, NetworkSwitch};
 use crate::paths;
 use crate::queue::{EntryId, Placement};
 use crate::store::{BrowseState, WindowFrame};
@@ -117,7 +119,7 @@ use honeyamp_library::covers::CoverOptions;
 pub use self::cache_build::CacheEstimate;
 pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
-pub use self::lyrics::{CurrentLyrics, LyricLine};
+pub use self::lyrics::{CurrentLyrics, LyricLine, LyricsSource};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
 pub use self::state::{
     GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings,
@@ -210,6 +212,15 @@ pub enum Request {
     /// (positive: the sound comes later than the system reports), and keep it for that
     /// device. See [`Player::set_output_delay_correction`].
     OutputDelayCorrection(Change),
+    /// Ask LRCLIB for the lyrics of the album's tracks that have no `.lrc` file, also
+    /// those it found nothing for before: `lyrics-fetch album`. A notice says how it went.
+    FetchAlbumLyrics(AlbumKey),
+    /// Whether the machine runs at full power: on mains power, and not in a saver mode
+    /// (the `power` setting, Low Power Mode). Until told so, the player assumes it does
+    /// not. With full power, `cache-build` uses half of the cores (2 to 6) at a priority
+    /// just below the interface; without, one or two builders at the lowest priority. A
+    /// build that runs follows a change within a second.
+    FullPower(bool),
 }
 
 /// Something that happened that is not part of the state.
@@ -274,6 +285,15 @@ pub enum Update {
     Task(crate::task::TaskProgress),
     /// What building the caches would take, as asked with [`Request::EstimateCaches`].
     CacheEstimate(Arc<CacheEstimate>),
+    /// The picture of an artist wished for with [`Player::artist_pictures`]: a square JPEG
+    /// in the cache folder ([`crate::net::load_picture`] decodes it), or `None` when there
+    /// is none to be had.
+    ArtistPicture {
+        /// The artist.
+        artist: ArtistKey,
+        /// The picture.
+        picture: Option<PathBuf>,
+    },
 }
 
 /// Where the sound goes.
@@ -334,6 +354,10 @@ pub struct PlayerOptions {
     /// An interface that reads [`Player::position`] when it draws can switch it off, so
     /// that nothing piles up while it does not take in updates.
     pub position_updates: bool,
+    /// How the player reaches the network (lyrics from LRCLIB, artist pictures), while
+    /// the `network` setting allows it; `None` never touches the network.
+    /// [`PlayerOptions::new`] gives [`net::default_client`].
+    pub http: Option<Arc<dyn Http>>,
 }
 
 impl PlayerOptions {
@@ -347,10 +371,12 @@ impl PlayerOptions {
         let user_store = paths::user_store_file().ok_or(PlayerError::NoHome)?;
         let mut options = PlayerOptions::with_paths(config, cache_dir, user_store);
         options.config_file = paths::config_file();
+        options.http = Some(net::default_client());
         Ok(options)
     }
 
-    /// Options with the given folders, no config file and everything switched on.
+    /// Options with the given folders, no config file, no network and everything else
+    /// switched on.
     pub fn with_paths(config: Config, cache_dir: PathBuf, user_store: PathBuf) -> PlayerOptions {
         let covers = CoverOptions::new(cache_dir.join("covers"));
         PlayerOptions {
@@ -369,6 +395,7 @@ impl PlayerOptions {
             session_interval: Duration::from_secs(30),
             waveform_buckets: 1024,
             search_threads: None,
+            http: None,
         }
     }
 }
@@ -424,6 +451,9 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::LyricsVisual(_)
             | Command::FilterOrder(_)
             | Command::Power(_)
+            | Command::Network(_)
+            | Command::MusicbrainzWarnings(_)
+            | Command::LyricsFetch(LyricsFetchScope::Current)
             | Command::NextAlbum
             | Command::PreviousAlbum
             | Command::Rescan
@@ -440,6 +470,8 @@ pub(crate) enum Input {
     Peak(PathBuf, f32),
     /// The cache build ended.
     CacheBuilt(cache_build::BuildReport),
+    /// LRCLIB answered for a track, or did not.
+    LyricsFetched(crate::net::lyrics::LyricsDone),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
@@ -457,6 +489,7 @@ pub struct Player {
     position: core::PositionSlot,
     spectrum: SpectrumTap,
     engine_stats: honeyamp_audio::EngineStats,
+    pictures: Option<PictureFinder>,
 }
 
 impl std::fmt::Debug for Player {
@@ -514,6 +547,19 @@ impl Player {
             },
         )?;
 
+        // Off until the player thread has read the setting.
+        let network = NetworkSwitch::new(false);
+        let gate = options.http.map(|http| Gate::new(http, network.clone()));
+        let pictures = match &gate {
+            Some(gate) => {
+                let publish = publish.clone();
+                Some(PictureFinder::start(gate.clone(), &options.cache_dir, move |artist, picture| {
+                    publish(Update::ArtistPicture { artist, picture });
+                })?)
+            }
+            None => None,
+        };
+
         let (jobs, job_receiver) = mpsc::channel();
         let stopping = Arc::new(AtomicBool::new(false));
         let setup = library::LibrarySetup {
@@ -553,10 +599,12 @@ impl Player {
             jobs,
             library_thread,
             publish,
+            network,
+            gate,
         };
         let thread =
             thread::Builder::new().name("honeyamp-player".into()).spawn(move || core::run(core_setup, &inputs))?;
-        Ok(Player { input, search, thread: Some(thread), position, spectrum, engine_stats })
+        Ok(Player { input, search, thread: Some(thread), position, spectrum, engine_stats, pictures })
     }
 
     /// Like [`start`](Player::start), with the updates delivered through a channel.
@@ -642,6 +690,18 @@ impl Player {
     /// [`PlayerState::output`].
     pub fn set_output_delay_correction(&self, change: Change) {
         self.send(Request::OutputDelayCorrection(change));
+    }
+
+    /// Wishes for the pictures of the artists whose tiles are on screen, nearest first;
+    /// each call replaces the wishes before. Each one is answered with
+    /// [`Update::ArtistPicture`] once it is known: at once from the cache, else after a
+    /// lookup in the background (MusicBrainz, Wikidata, Wikimedia Commons), which happens
+    /// only while the `network` setting allows it. Answered pictures need not be wished
+    /// for again.
+    pub fn artist_pictures(&self, wishes: Vec<ArtistWish>) {
+        if let Some(pictures) = &self.pictures {
+            pictures.wish(wishes);
+        }
     }
 
     /// Whether the player thread is still running. It ends only at shutdown, or after an

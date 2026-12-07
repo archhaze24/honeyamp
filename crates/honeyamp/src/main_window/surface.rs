@@ -40,6 +40,9 @@ const NO_LYRICS: &str = "No lyrics";
 /// they go away: the player rereads them after the library changed, which takes some
 /// tens of milliseconds (about 25 for 12 thousand tracks, 200 for 100 thousand).
 const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
+/// How long a new track whose lyrics are being fetched from LRCLIB waits before it
+/// says it has none, unless the answer comes first.
+const LYRICS_FETCH_WAIT: Duration = Duration::from_secs(4);
 
 /// How often the window takes a feed of the position: enough for the lit edge of the
 /// waveform and the lyrics to move smoothly. The spectra draw at the display's rate
@@ -479,19 +482,41 @@ impl MainWindow {
         // says so at once. Lyrics that go away from a track already shown (the library
         // is being reread, or the lyrics of the next track came first) may be back in a
         // moment: the line waits for that, and never flashes up.
+        // Lyrics being fetched from LRCLIB for a new track wait like that too, longer:
+        // the line shows when the answer is that there are none.
         let new_track = self.lyrics_track != self.shown_track;
         self.lyrics_track = self.shown_track.clone();
         self.lyrics_note_timer = None;
         if !none {
             self.show_lyrics_note(false, cx);
-        } else if new_track {
+        } else if new_track && !self.lyrics_fetching {
             self.show_lyrics_note(true, cx);
         } else {
+            let wait = if self.lyrics_fetching { LYRICS_FETCH_WAIT } else { LYRICS_BACK_WITHIN };
             self.lyrics_note_timer = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(LYRICS_BACK_WITHIN).await;
+                cx.background_executor().timer(wait).await;
                 this.update(cx, |this, cx| this.show_lyrics_note(true, cx)).ok();
             }));
         }
+    }
+
+    /// Says whether LRCLIB is being asked for the lyrics of the playing track: until it
+    /// answers, a track without lyrics does not say so yet. Give it before the lyrics of
+    /// a new track.
+    pub fn set_lyrics_fetching(&mut self, fetching: bool, cx: &mut Context<Self>) {
+        let answered = self.lyrics_fetching && !fetching;
+        self.lyrics_fetching = fetching;
+        // The answer was that there are none: the line need not wait any longer.
+        if answered && self.lyrics_note_timer.is_some() && self.lyrics.read(cx).is_empty() {
+            self.lyrics_note_timer = None;
+            self.show_lyrics_note(true, cx);
+        }
+    }
+
+    /// Says where the lyrics shown come from, when not from the track's own file: a
+    /// faint line in the corner of the lyrics (`Lyrics from LRCLIB`).
+    pub fn set_lyrics_credit(&mut self, credit: Option<SharedString>, cx: &mut Context<Self>) {
+        self.now_playing.update(cx, |view, cx| view.set_lyrics_credit(credit, cx));
     }
 
     /// Shows or hides the line that says the track has no lyrics.

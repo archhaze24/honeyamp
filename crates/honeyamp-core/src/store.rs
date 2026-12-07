@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use honeyamp_library::{AlbumKey, TrackKey};
+use honeyamp_library::{AlbumKey, KeyMoves, TrackKey};
 
 use crate::browse::{GroupKey, UnitKey};
 use crate::history::Play;
@@ -666,6 +666,34 @@ impl UserStore {
         Ok(())
     }
 
+    /// Moves everything kept under the old keys to the new ones, in one transaction: the
+    /// plays, the lyric offsets, the saved session and the search picks. For a track that
+    /// has a lyric offset under both keys, the one under the new key stays. What the
+    /// library reports when tags gain MusicBrainz IDs ([`KeyMoves`]).
+    pub fn move_keys(&mut self, moves: &KeyMoves) -> Result<(), StoreError> {
+        let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (old, new) in &moves.tracks {
+            let (old, new) = (old.to_string(), new.to_string());
+            transaction.execute("UPDATE plays SET track_key = ?2 WHERE track_key = ?1", [&old, &new])?;
+            transaction.execute(
+                "INSERT OR IGNORE INTO lyric_offsets(track_key, offset_ms) \
+                 SELECT ?2, offset_ms FROM lyric_offsets WHERE track_key = ?1",
+                [&old, &new],
+            )?;
+            transaction.execute("DELETE FROM lyric_offsets WHERE track_key = ?1", [&old])?;
+            transaction.execute("UPDATE session_entries SET track_key = ?2 WHERE track_key = ?1", [&old, &new])?;
+            move_pick_target(&transaction, &format!("track:{old}"), &format!("track:{new}"))?;
+        }
+        for (old, new) in &moves.albums {
+            let (old, new) = (old.to_string(), new.to_string());
+            transaction.execute("UPDATE plays SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
+            transaction.execute("UPDATE session_entries SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
+            move_pick_target(&transaction, &format!("album:{old}"), &format!("album:{new}"))?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// The correction of the output delay for the output device named `device`, in
     /// milliseconds: what the sound is later (positive) or earlier than the system reports
     /// for it. 0 when none was set.
@@ -877,6 +905,14 @@ fn identity_in(conn: &Connection) -> Result<Identity, StoreError> {
 /// Applies the migrations the database lacks, all in one write transaction. The identity
 /// is checked again inside it, so two processes opening a new file at once neither both
 /// migrate it nor take each other's work for a foreign database.
+/// Moves the search picks of one target to another; a query that picked both keeps the
+/// weight of the new one.
+fn move_pick_target(transaction: &rusqlite::Transaction<'_>, old: &str, new: &str) -> Result<(), StoreError> {
+    transaction.execute("UPDATE OR IGNORE search_picks SET target = ?2 WHERE target = ?1", [old, new])?;
+    transaction.execute("DELETE FROM search_picks WHERE target = ?1", [old])?;
+    Ok(())
+}
+
 fn migrate(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
     let transaction = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let identity = identity_in(&transaction)?;
@@ -923,6 +959,9 @@ fn millis_to_time(millis: i64) -> Result<SystemTime, StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ID_A: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+    const ID_B: &str = "1f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
 
     fn temp() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -1032,6 +1071,47 @@ mod tests {
         assert_eq!(store.lyric_offset("t").expect("offset"), 0);
         let rows: i64 = store.conn.query_row("SELECT COUNT(*) FROM lyric_offsets", [], |r| r.get(0)).expect("count");
         assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn data_follows_keys_that_gained_musicbrainz_ids() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).expect("opens");
+        let old_track = TrackKey::from_names("The Tin Foxes", "Quiet Water", 1, Some(1), "Lanterns");
+        let other_track = TrackKey::from_names("The Tin Foxes", "Quiet Water", 1, Some(2), "Harbour");
+        let new_track = TrackKey::from_mbid(honeyamp_library::Mbid::parse(ID_A).expect("id"));
+        let old_album = AlbumKey::from_names("The Tin Foxes", "Quiet Water");
+        let new_album = AlbumKey::from_mbid(honeyamp_library::Mbid::parse(ID_B).expect("id"));
+        let (ot, nt, xt, oa, na) = (
+            old_track.to_string(),
+            new_track.to_string(),
+            other_track.to_string(),
+            old_album.to_string(),
+            new_album.to_string(),
+        );
+        store.record_play(&play(&ot, &oa, 1_000)).expect("play");
+        store.record_play(&play(&ot, &oa, 2_000)).expect("play");
+        store.record_play(&play(&xt, &oa, 3_000)).expect("play");
+        store.set_lyric_offset(&ot, 250).expect("offset");
+        let pick = |target: String| SearchPick { query: "lan".into(), target, weight: 1.0, picked_at: at(5_000) };
+        store.save_search_pick(&pick(format!("track:{ot}"))).expect("pick");
+        store.save_search_pick(&pick(format!("album:{oa}"))).expect("pick");
+
+        let moves = KeyMoves { tracks: vec![(old_track, new_track)], albums: vec![(old_album, new_album)] };
+        store.move_keys(&moves).expect("moved");
+        assert_eq!(store.track_play_count(&nt).expect("count"), 2);
+        assert_eq!(store.track_play_count(&ot).expect("count"), 0);
+        assert_eq!(store.track_play_count(&xt).expect("count"), 1, "the other track keeps its plays");
+        assert_eq!(store.album_play_count(&na).expect("count"), 3, "the album takes every play of its tracks");
+        assert_eq!(store.album_play_count(&oa).expect("count"), 0);
+        assert_eq!(store.lyric_offset(&nt).expect("offset"), 250);
+        assert_eq!(store.lyric_offset(&ot).expect("offset"), 0);
+        let mut targets: Vec<String> = store.search_picks().expect("picks").into_iter().map(|p| p.target).collect();
+        targets.sort();
+        assert_eq!(targets, [format!("album:{na}"), format!("track:{nt}")]);
+        // Moving again finds nothing to move.
+        store.move_keys(&moves).expect("moved");
+        assert_eq!(store.track_play_count(&nt).expect("count"), 2);
     }
 
     #[test]

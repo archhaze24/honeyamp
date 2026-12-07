@@ -54,6 +54,40 @@ pub fn background_worker() {
     }
 }
 
+/// Gives the calling thread the priority of a builder of the caches of the whole library:
+/// with `fast` (on mains power) the utility quality of service on macOS, which runs on
+/// every core but below the interface, and on Linux a nice value of [`LINUX_NICE`] with
+/// the lowest best-effort class of disk access; without it, [`background_worker`]. Call
+/// it on the thread, again when `fast` changes. A failure leaves the priority as it was:
+/// on Linux an ordinary user cannot lower a thread's nice value again, so a builder that
+/// was slowed down stays at the lowest priority.
+pub fn cache_builder(fast: bool) {
+    if !fast {
+        background_worker();
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: sets the quality of service of the calling thread; no pointers.
+        unsafe {
+            let _ = libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        /// `IOPRIO_WHO_PROCESS`, which on Linux names a single thread by its id.
+        const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+        /// `IOPRIO_CLASS_BE` with its lowest level, 7.
+        const IOPRIO_BEST_EFFORT_LOWEST: libc::c_int = (2 << 13) | 7;
+        // SAFETY: plain system calls on the calling thread, with no pointers.
+        unsafe {
+            let thread = libc::gettid();
+            let _ = libc::setpriority(libc::PRIO_PROCESS, thread as libc::id_t, LINUX_NICE);
+            let _ = libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, thread, IOPRIO_BEST_EFFORT_LOWEST);
+        }
+    }
+}
+
 /// Called once by each worker when it starts.
 pub(crate) fn worker_started() {
     #[cfg(target_os = "linux")]
