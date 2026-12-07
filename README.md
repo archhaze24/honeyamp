@@ -10,7 +10,7 @@
   <a href="https://github.com/archhaze24/honeyamp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/archhaze24/honeyamp/ci.yml?branch=main&style=flat&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Rust-edition%202024-orange?style=flat&logo=rust" alt="Rust edition 2024">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20(experimental)-lightgrey?style=flat" alt="Platforms: macOS, Linux, Windows (experimental)">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20and%20Windows%20(experimental)-lightgrey?style=flat" alt="Platforms: macOS; Linux and Windows (experimental)">
   <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow?style=flat" alt="Status: work in progress">
 </p>
 
@@ -38,9 +38,9 @@ crossfade) to get the rest right:
 ## Status
 
 Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
-honeyamp is developed on and for macOS first. Linux builds and runs, but expect a lot of bugs for now; it gets its
-turn once macOS is in good shape. Windows support is experimental and barely tested: it starts, plays and has a
-tray icon, but expect more rough edges there still.
+honeyamp is developed on and for macOS first, and tested mostly there. Linux and Windows support is experimental:
+both build, but neither has been tried in depth yet, so expect bugs there, and please
+[open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
 
 ## Install
 
@@ -50,7 +50,7 @@ tray icon, but expect more rough edges there still.
 brew install --cask archhaze24/tap/honeyamp
 ```
 
-**Linux** on x86_64 or arm64: the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
+**Linux** on x86_64 or arm64 (experimental): the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
 [latest release](https://github.com/archhaze24/honeyamp/releases/latest). With Nix flakes:
 
 ```sh

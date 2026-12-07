@@ -10,9 +10,9 @@ tag as the notes of its GitHub release.
 Lyrics from the internet for tracks without `.lrc` files, artist pictures, and a first build for
 Windows.
 
-Windows builds are new: they compile and start, but almost nothing has been tried on Windows
-yet, so expect anything. Please [open an issue](https://github.com/archhaze24/honeyamp/issues)
-for what you find. To install it: `scoop bucket add archhaze24
+Windows builds are new: they compile, but almost nothing has been tried on Windows yet, so
+expect anything. Linux is experimental too: it builds and installs, but has not been tried in
+depth. Please [open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find. To install it: `scoop bucket add archhaze24
 https://github.com/archhaze24/scoop-bucket`, then `scoop install honeyamp`; or unpack the zip
 and run `honeyamp.exe`. The exe is not signed, so SmartScreen may warn the first time: More
 info, then Run anyway.

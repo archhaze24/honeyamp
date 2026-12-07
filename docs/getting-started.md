@@ -49,6 +49,8 @@ own Mac opens normally. [packaging/README.md](../packaging/README.md) has the de
 
 ### Linux
 
+Linux support is experimental and has not been tried in depth yet: see [Linux](linux.md).
+
 The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has packages for x86_64 and arm64
 (also called aarch64). They need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) and a Vulkan
 driver, which Mesa provides for most graphics cards.

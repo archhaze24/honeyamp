@@ -3,6 +3,9 @@
 How honeyamp fits into a Linux desktop, on Wayland and X11. Installing is in
 [Getting started](getting-started.md#linux).
 
+Linux support is experimental and has not been tried in depth yet: expect bugs, and please
+[open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
+
 The app id is `io.github.archhaze24.honeyamp`: the name of the desktop entry and the icons, the Wayland app id and
 the X11 window class. Install the desktop entry: the desktop needs it to show the icon and, on Wayland, for the global
 shortcuts portal to recognise honeyamp.
