@@ -10,6 +10,10 @@
 //! version and an empty `HONEYAMP_DEV`. Any other build is a development build:
 //! `HONEYAMP_DEV` is the short hash of the checked-out commit, or `dev` without a
 //! repository (a source archive), and the version says so: `0.1.0-dev+a3b75ad`.
+//!
+//! For Windows it also compiles `packaging/windows/honeyamp.rc` into the executable:
+//! the app icon, which GPUI gives the windows, and the version information that
+//! Explorer and Task Manager show. GPUI embeds the manifest of the process itself.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,6 +25,27 @@ fn main() {
     let workspace = manifest.join("../..");
     crates(&workspace);
     version(&workspace);
+    windows_resources(&workspace);
+}
+
+fn windows_resources(workspace: &Path) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let folder = workspace.join("packaging/windows");
+    for file in ["honeyamp.rc", "honeyamp.ico"] {
+        println!("cargo:rerun-if-changed={}", folder.join(file).display());
+    }
+    let part = |name: &str| env::var(name).ok().and_then(|value| value.parse::<u16>().ok()).unwrap_or(0);
+    let macros = [
+        format!("VERSION_MAJOR={}", part("CARGO_PKG_VERSION_MAJOR")),
+        format!("VERSION_MINOR={}", part("CARGO_PKG_VERSION_MINOR")),
+        format!("VERSION_PATCH={}", part("CARGO_PKG_VERSION_PATCH")),
+    ];
+    // Only the binary: the test executables need neither.
+    embed_resource::compile_for(folder.join("honeyamp.rc"), ["honeyamp"], &macros)
+        .manifest_optional()
+        .expect("the Windows resources compile");
 }
 
 fn crates(workspace: &Path) {

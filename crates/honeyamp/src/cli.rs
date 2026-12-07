@@ -14,7 +14,7 @@ honeyamp, an album-centric, keyboard-first music player.
 Run without a command, `honeyamp` starts the player. Only one player runs per user: when one \
 is already running, `honeyamp` brings its window to the front instead, and the commands \
 below control it. Closing the window keeps the player running in the menu bar (macOS) or \
-the system tray (Linux); quit it from there or with `honeyamp quit`.";
+the system tray (Linux, Windows); quit it from there or with `honeyamp quit`.";
 
 const AFTER_HELP: &str = "\
 Examples:
@@ -27,8 +27,9 @@ Examples:
   honeyamp commands         list every command `cmd` accepts
 
 Global hotkeys:
-  Option+Space (macOS) or Alt+Space (Linux) shows the search popup. Where the desktop does \
-not let applications register global hotkeys (many Wayland compositors), bind keys to \
+  Option+Space (macOS), Alt+Space (Linux) or Ctrl+Alt+Space (Windows) shows the search \
+popup. Where the desktop does not let applications register global hotkeys (many Wayland \
+compositors), bind keys to \
 these commands in the desktop's own keyboard settings instead, for example \
 `honeyamp toggle-popup` and `honeyamp play-pause`.
 
@@ -38,7 +39,7 @@ one with every setting explained.";
 
 /// The arguments of `honeyamp`.
 #[derive(Debug, Parser)]
-#[command(name = "honeyamp", version = crate::build_info::VERSION, about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP)]
+#[command(name = "honeyamp", bin_name = "honeyamp", version = crate::build_info::VERSION, about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP)]
 pub struct Cli {
     /// Keep the search popup open when it loses the keyboard focus; for testing. Only
     /// has an effect when this command starts the player.
@@ -55,7 +56,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     null_audio: bool,
 
-    /// Start in the menu bar (macOS) or the tray (Linux) without opening the window, as
+    /// Start in the menu bar (macOS) or the tray (Linux, Windows) without opening the window, as
     /// at login (see `:launch-at-login`). A player already running is left as it is.
     #[arg(long)]
     background: bool,

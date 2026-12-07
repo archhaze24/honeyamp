@@ -117,7 +117,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 |---|---|---|
 | `command-line` | | Open the command palette |
 | `about` | | Show the version of honeyamp, its links and its thanks |
-| `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login) and [Linux](linux.md#launch-at-login) |
+| `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. The choice is kept and wins over `network.enabled` in the config. See [The network](configuration.md#network) |
 | `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs, for a library that was never tagged with them; the other notes stay. Without an argument, switch. The choice is kept and wins over `library.musicbrainz_warnings` in the config |
 | `help [COMMAND]` | | Show the keys (the palette's keys mode, in the window) or the commands (from a terminal), or the usage of one command |

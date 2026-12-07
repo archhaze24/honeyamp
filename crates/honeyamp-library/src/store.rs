@@ -657,8 +657,9 @@ mod tests {
         let cover_stamp = FileStamp { size: 4_000, mtime_ns: 77, changed_ns: 78 };
         let cover = Sidecar { file_name: "cover.jpg".to_string(), stamp: cover_stamp };
         covers.insert((0, "The Tin Foxes/1997 - Quiet Water".to_string()), cover);
+        // Joined as the library joins it: Windows puts its own separator between the parts.
         let key = crate::assemble::cover_key(
-            Path::new("/music/The Tin Foxes/1997 - Quiet Water/cover.jpg"),
+            &Path::new("/music").join("The Tin Foxes/1997 - Quiet Water").join("cover.jpg"),
             cover_stamp,
             false,
         );
@@ -670,11 +671,14 @@ mod tests {
 
         let bytes = postcard::to_stdvec(&library).expect("encode");
         assert_eq!(postcard::from_bytes::<Library>(&bytes).expect("decode"), library);
-        assert_eq!(
-            (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
-            (3, 9_146_758_479_165_015_463),
-            "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
-        );
+        // The cover's key hashes its path, which Windows joins with its own separator.
+        if cfg!(unix) {
+            assert_eq!(
+                (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
+                (3, 9_146_758_479_165_015_463),
+                "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
+            );
+        }
     }
 
     /// A store over a temporary cache whose database holds one album with a cover.

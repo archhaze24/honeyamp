@@ -1,9 +1,11 @@
 //! Global hotkeys: the keys of the config's `[hotkeys]` table, which work while other
-//! applications have the focus. By default Option-Space (macOS) or Alt-Space opens
-//! the search popup.
+//! applications have the focus. By default Option-Space (macOS), Ctrl-Alt-Space
+//! (Windows, where Alt-Space opens the window menu) or Alt-Space opens the search popup.
 //!
-//! - macOS and X11: the `global-hotkey` crate (Carbon hotkeys on macOS, key grabs on
-//!   X11).
+//! - macOS, Windows and X11: the `global-hotkey` crate (Carbon hotkeys on macOS,
+//!   `RegisterHotKey` on Windows, key grabs on X11). On Windows the media keys (Play/Pause,
+//!   Next, Previous, Stop) are registered the same way, as honeyamp does not offer
+//!   itself to the system's media controls there.
 //! - Wayland: the GlobalShortcuts interface of the desktop portal, where the desktop
 //!   offers it; it may ask the user to confirm the keys. Where it does not, the user
 //!   binds `honeyamp toggle-popup` or `honeyamp cmd <command>` to keys in the
@@ -31,6 +33,18 @@ fn pressed(command: Command) -> AppEvent {
     AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Hotkey }
 }
 
+/// The media keys, which honeyamp registers like hotkeys where the system's media
+/// controls do not reach it (Windows), and the commands they run.
+#[cfg(target_os = "windows")]
+const MEDIA_KEYS: [(&str, Command); 4] = [
+    ("MediaPlayPause", Command::PlayPause),
+    ("MediaTrackNext", Command::Next),
+    ("MediaTrackPrevious", Command::Previous),
+    ("MediaStop", Command::Stop),
+];
+#[cfg(not(target_os = "windows"))]
+const MEDIA_KEYS: [(&str, Command); 0] = [];
+
 /// Registers the hotkeys. Runs on the main thread: the macOS backend installs its
 /// handler there.
 pub(crate) fn register(
@@ -40,7 +54,8 @@ pub(crate) fn register(
 ) -> Option<HotkeyGuard> {
     let bindings: Vec<(KeyStroke, Command)> =
         hotkeys.bindings().map(|(key, command)| (*key, command.clone())).collect();
-    if bindings.is_empty() {
+    // Windows registers the media keys even without hotkeys.
+    if bindings.is_empty() && !cfg!(target_os = "windows") {
         return None;
     }
     #[cfg(target_os = "linux")]
@@ -104,6 +119,15 @@ fn native(
 
     let manager = GlobalHotKeyManager::new().map_err(|error| format!("cannot set up hotkeys: {error}"))?;
     let mut registered: Vec<(u32, Command)> = Vec::new();
+    // A media key the system or another player has taken stays theirs.
+    let mut media: Vec<(u32, Command)> = Vec::new();
+    for (name, command) in MEDIA_KEYS {
+        let Ok(hotkey) = name.parse::<HotKey>() else { continue };
+        match manager.register(hotkey) {
+            Ok(()) => media.push((hotkey.id(), command)),
+            Err(error) => log::info(format_args!("the media key {name} is not available: {error}")),
+        }
+    }
     for (stroke, command) in bindings {
         let Some(name) = native_name(stroke) else {
             log::warn(format_args!("the hotkey {stroke} cannot be registered: no such key for the system"));
@@ -132,6 +156,9 @@ fn native(
         }
         if let Some((_, command)) = registered.iter().find(|(id, _)| *id == event.id) {
             let _ = events.try_send(pressed(command.clone()));
+        } else if let Some((_, command)) = media.iter().find(|(id, _)| *id == event.id) {
+            let action = Action::Command(command.clone());
+            let _ = events.try_send(AppEvent::Dispatch { action, origin: Origin::System });
         }
     }));
     Ok(manager)
@@ -280,6 +307,13 @@ mod tests {
 
     fn stroke(text: &str) -> KeyStroke {
         text.parse().expect("valid key")
+    }
+
+    #[test]
+    fn the_media_keys_have_names() {
+        for (name, _) in MEDIA_KEYS {
+            name.parse::<global_hotkey::hotkey::HotKey>().unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
     }
 
     #[test]

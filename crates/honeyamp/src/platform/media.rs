@@ -1,5 +1,7 @@
 //! What plays, for what shows it or controls it outside the main window: the media
 //! keys and the Now Playing widget of macOS, MPRIS on Linux, and the menu bar panel.
+//! Windows has only the panel here: its media keys are global hotkeys (`hotkey`), and
+//! the system's media controls do not show honeyamp yet.
 //!
 //! The backend reports the player's state here ([`player_state`], [`position`],
 //! [`artwork`], [`waveform`]). The [`Media`] global keeps the latest of it, sends what changed to
@@ -154,6 +156,11 @@ pub(crate) fn install(events: async_channel::Sender<AppEvent>, cx: &mut App) {
     };
     #[cfg(target_os = "linux")]
     let media = Media { state: RefCell::default(), mpris: super::mpris::Mpris::start(handler, cx) };
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let media = {
+        let _ = handler;
+        Media { state: RefCell::default() }
+    };
     cx.set_global(media);
 }
 
@@ -372,6 +379,8 @@ fn publish(seeked: bool, cx: &mut App) {
         let mpris = media.mpris.clone();
         mpris.update(&snapshot, seeked, cx);
     }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = (seeked, snapshot);
     // Asking for the global mutably is what notifies its observers.
     cx.global_mut::<Media>();
 }

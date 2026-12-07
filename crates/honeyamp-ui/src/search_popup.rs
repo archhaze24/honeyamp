@@ -1271,15 +1271,19 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
 ///
 /// - macOS: a non-activating panel ([`gpui::WindowKind::PopUp`]) that floats over
 ///   other applications without bringing the rest of the application forward.
+/// - Windows: the same kind of window, which is a topmost tool window there: out of the
+///   taskbar and the window switcher; an undecorated window if it cannot open.
 /// - Wayland: a layer-shell overlay with the keyboard to itself, as launchers are;
 ///   where the compositor has no layer shell (GNOME), an undecorated window.
 /// - X11 and elsewhere: an undecorated window. (A pop-up there is a window that the
 ///   window manager never gives the keyboard.)
 pub fn window_candidates(app_id: &str, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
     let mut candidates = Vec::new();
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
         candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
-        return candidates;
+        if cfg!(target_os = "macos") {
+            return candidates;
+        }
     }
     #[cfg(target_os = "linux")]
     if cx.compositor_name() == "Wayland" {

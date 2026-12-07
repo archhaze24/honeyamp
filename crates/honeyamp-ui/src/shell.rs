@@ -15,11 +15,12 @@ use gpui::{
 use crate::{
     backdrop::Backdrop,
     controls::IconButton,
-    icon::Icon,
+    icon::{Icon, icon},
     images::ImageStore,
     motion::{Clock, Motion, Time, Tween},
     sized::WidthHint,
     theme::{self, Frame, Theme, radius, size as sizes},
+    tint::Palette,
 };
 
 /// Where the macOS window buttons sit inside the title strip.
@@ -43,6 +44,52 @@ pub fn window_options(title: &str) -> WindowOptions {
         window_min_size: Some(size(px(560.0), px(420.0))),
         ..Default::default()
     }
+}
+
+/// The size of each window button of Windows, as the system draws them.
+const WINDOW_BUTTON: (f32, f32) = (46.0, 32.0);
+/// The red under the close button of Windows while the pointer is on it.
+const CLOSE_HOVER: u32 = 0xc42b1c;
+
+/// Whether the window draws the window buttons itself: on Windows, where the shell
+/// takes the place of the system's title bar.
+pub fn draws_window_buttons(window: &Window) -> bool {
+    cfg!(target_os = "windows") && !window.is_fullscreen()
+}
+
+/// The minimize, maximize (or restore) and close buttons of Windows, for the top-right
+/// corner of a window that hides the system's title bar ([`window_options`]). Each is
+/// marked as that part of the window, so the system hit-tests and clicks them as it
+/// does a title bar's own buttons (snap layouts on the maximize button included).
+pub fn window_buttons(window: &Window, palette: Palette) -> Div {
+    let glyph = palette.text_2;
+    let button = |area: WindowControlArea, hover: Rgba| {
+        div()
+            .w(px(WINDOW_BUTTON.0))
+            .h(px(WINDOW_BUTTON.1))
+            .flex()
+            .items_center()
+            .justify_center()
+            .window_control_area(area)
+            .hover(move |style| style.bg(hover))
+    };
+    let soft = Rgba { a: 0.08, ..palette.text };
+    let square = |side: f32| div().size(px(side)).border_1().border_color(glyph);
+    let maximize = if window.is_maximized() {
+        // Two windows, one behind the other.
+        div()
+            .size(px(10.0))
+            .relative()
+            .child(square(8.0).absolute().left_0().bottom_0())
+            .child(div().absolute().right_0().top_0().size(px(8.0)).border_t_1().border_r_1().border_color(glyph))
+    } else {
+        square(10.0)
+    };
+    div()
+        .flex()
+        .child(button(WindowControlArea::Min, soft).child(div().w(px(10.0)).h(px(1.0)).bg(glyph)))
+        .child(button(WindowControlArea::Max, soft).child(maximize))
+        .child(button(WindowControlArea::Close, gpui::rgb(CLOSE_HOVER)).child(icon(Icon::Close, 16.0, glyph)))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
@@ -482,6 +529,8 @@ impl Render for Shell {
         let toolbar_end = sizes::GAP + 6.0 + lights + 28.0;
         let title_left = (toolbar_end + 14.0) + (TITLE_LEFT_OPEN - toolbar_end - 14.0).max(0.0) * left;
 
+        // The window buttons of Windows take the top-right corner.
+        let buttons = draws_window_buttons(window);
         let entity = cx.entity();
         let toggle_left = entity.clone();
         let toggle_right = entity;
@@ -491,6 +540,7 @@ impl Render for Shell {
             .flex()
             .items_center()
             .px(px(sizes::GAP + 6.0))
+            .when(buttons, |strip| strip.pr(px(sizes::WINDOW_BUTTONS + 6.0)))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
                 IconButton::new("toggle-left", Icon::PanelLeft)
@@ -633,6 +683,8 @@ impl Render for Shell {
                         .child(div().absolute().inset_0().child(overlay)),
                 )
             })
+            // Over the overlay too: the full-screen lyrics keep the window's buttons.
+            .when(buttons, |root| root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette))))
     }
 }
 

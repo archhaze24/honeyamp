@@ -1853,7 +1853,9 @@ pub(crate) mod tests {
         let stamp = FileStamp { size: 4_000, mtime_ns: 77, changed_ns: 78 };
         let mut covers = HashMap::new();
         covers.insert((0, "x/2001 - One".to_string()), Sidecar { file_name: "cover.jpg".to_string(), stamp });
-        let key = cover_key(std::path::Path::new("/music/x/2001 - One/cover.jpg"), stamp, false);
+        // Joined as the library joins it: Windows puts its own separator between the parts.
+        let cover = std::path::Path::new("/music").join("x/2001 - One").join("cover.jpg");
+        let key = cover_key(&cover, stamp, false);
         let mut colours = HashMap::new();
         colours.insert(key, Rgb { r: 1, g: 2, b: 3 });
         let library = assemble(roots, records(), &covers, &colours);
@@ -1861,10 +1863,7 @@ pub(crate) mod tests {
         assert_eq!((file.embedded, file.file_name.as_str(), file.key), (false, "cover.jpg", key));
         assert_eq!(file.colour, Some(Rgb { r: 1, g: 2, b: 3 }));
         assert_ne!(key, embedded.key);
-        assert_ne!(
-            key,
-            cover_key(std::path::Path::new("/music/x/2001 - One/cover.jpg"), FileStamp { size: 4_001, ..stamp }, false)
-        );
+        assert_ne!(key, cover_key(&cover, FileStamp { size: 4_001, ..stamp }, false));
     }
 
     #[test]

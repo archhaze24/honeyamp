@@ -42,7 +42,7 @@ use crate::{
     motion::{Clock, Easing, Motion, Time, Tween},
     now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
     player_bar::{PlayerBarEvent, PlayerBarLink, same_text, seek_position, transport_row},
-    shell::drag_area,
+    shell::{self, drag_area},
     theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Rgb},
     waveform::{Waveform, WaveformEvent},
@@ -1085,7 +1085,8 @@ impl Render for LyricsScreen {
             .child(
                 div()
                     .absolute()
-                    .right(px(40.0))
+                    // Clear of the window buttons, where the window draws them.
+                    .right(px(if shell::draws_window_buttons(window) { 40.0 + size::WINDOW_BUTTONS } else { 40.0 }))
                     .top(px(30.0))
                     .flex()
                     .items_center()

@@ -2,8 +2,9 @@
 //!
 //! [`install`] tells [`honeyamp_ui::power`] whether the machine runs on mains power or
 //! on its battery, and again whenever that changes: macOS reports it through IOKit's
-//! power source notifications, Linux through `/sys/class/power_supply`, read every
-//! few seconds. The system's Low Power Mode GPUI reads itself.
+//! power source notifications, Linux through `/sys/class/power_supply` and Windows
+//! through `GetSystemPowerStatus`, both read every few seconds. The system's Low Power
+//! Mode GPUI reads itself.
 //!
 //! The frame rates of what moves follow at once ([`honeyamp_ui::power`] reads the
 //! state with every frame it asks for). GPUI's own limits of a window, which also
@@ -71,11 +72,11 @@ pub(crate) fn limit_frames(options: &mut WindowOptions, cx: &App) {
     options.thermal_frame_interval = Some(THERMAL_INTERVAL);
 }
 
-/// How often Linux is asked where the power comes from.
-#[cfg(target_os = "linux")]
+/// How often Linux and Windows are asked where the power comes from.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 const POLL: Duration = Duration::from_secs(10);
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn watch(cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
@@ -152,10 +153,20 @@ fn current() -> Source {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// Where the power comes from, as `GetSystemPowerStatus` says.
+#[cfg(target_os = "windows")]
+fn current() -> Source {
+    match super::windows::on_mains_power() {
+        Some(true) => Source::Ac,
+        Some(false) => Source::Battery,
+        None => Source::Unknown,
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn watch(_: &mut App) {}
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn current() -> Source {
     Source::Unknown
 }

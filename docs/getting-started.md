@@ -105,6 +105,39 @@ cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
 `sh packaging/linux/package.sh` builds the `.deb`, `.rpm` and `.tar.gz` instead: see
 [packaging/README.md](../packaging/README.md).
 
+### Windows
+
+Windows 10 or 11 on x86_64. Windows support is experimental and barely tested yet: see [Windows](windows.md). With
+[Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
+scoop install honeyamp
+```
+
+This puts honeyamp in the Start menu and the `honeyamp` command on your `PATH`. Update with `scoop update honeyamp`.
+
+Without Scoop, download `honeyamp-<version>-windows-x86_64.zip` from the
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest), unzip it into a folder of its own and
+start `honeyamp.exe`. Add the folder to your `PATH` to use the `honeyamp` command in a terminal.
+
+honeyamp is not signed, so SmartScreen warns before the first start ("Windows protected your PC"): choose More info,
+then Run anyway. For a downloaded zip you can instead unblock it first, in its Properties (Unblock) or in PowerShell
+with `Unblock-File honeyamp-*-windows-x86_64.zip`.
+
+#### Building on Windows
+
+You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools that `rustup` offers to install, and
+[CMake](https://cmake.org) (it compiles the Opus decoder). Then:
+
+```powershell
+git clone https://github.com/archhaze24/honeyamp
+cd honeyamp
+cargo build --release -p honeyamp
+```
+
+The program is `target\release\honeyamp.exe`; it needs nothing next to it.
+
 ### Development builds
 
 Until version 1.0, honeyamp shows a small `dev` badge at the right end of the title bar: things will still change.
@@ -137,22 +170,23 @@ To try the interface without music, start it with `honeyamp --demo`: made-up alb
 | Space | Play or pause |
 | `]` `[` | Next and previous track |
 | `/` | Filter the view as you type |
-| Option+Space (macOS), Alt+Space (Linux) | Search from any application |
+| Option+Space (macOS), Alt+Space (Linux), Ctrl+Alt+Space (Windows) | Search from any application |
 | `:` | The command line |
 | `?` | All keys |
 
-Closing the window does not stop the music: honeyamp stays in the menu bar (macOS) or the tray (Linux). Quit it from
-there, with Command+Q in the window (Control+Q on Linux), or with `honeyamp quit`. More in [Keyboard](keyboard.md).
+Closing the window does not stop the music: honeyamp stays in the menu bar (macOS) or the tray (Linux, Windows). Quit
+it from there, with Command+Q in the window (Control+Q on Linux and Windows), or with `honeyamp quit`. More in
+[Keyboard](keyboard.md).
 
 ## Where honeyamp keeps its files
 
-| What | macOS | Linux |
-|---|---|---|
-| Config file | `~/.config/honeyamp/config.toml` | `~/.config/honeyamp/config.toml` |
-| Your data: play history, lyric offsets, the queue, settings, window place | `~/Library/Application Support/honeyamp/` | `~/.local/share/honeyamp/` |
-| Cache: the library index, covers, waveforms | `~/Library/Caches/honeyamp/` | `~/.cache/honeyamp/` |
+| What | macOS | Linux | Windows |
+|---|---|---|---|
+| Config file | `~/.config/honeyamp/config.toml` | `~/.config/honeyamp/config.toml` | `%USERPROFILE%\.config\honeyamp\config.toml` |
+| Your data: play history, lyric offsets, the queue, settings, window place | `~/Library/Application Support/honeyamp/` | `~/.local/share/honeyamp/` | `%APPDATA%\honeyamp\` |
+| Cache: the library index, covers, waveforms | `~/Library/Caches/honeyamp/` | `~/.cache/honeyamp/` | `%LOCALAPPDATA%\honeyamp\` |
 
-On both systems the config file honours `$XDG_CONFIG_HOME` when it is set. On Linux the data and cache folders
+On every system the config file honours `$XDG_CONFIG_HOME` when it is set. On Linux the data and cache folders
 follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
 The cache can be deleted at any time; honeyamp rebuilds it from the music folders, a piece at a time as it needs it,

@@ -10,7 +10,7 @@
   <a href="https://github.com/archhaze24/honeyamp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/archhaze24/honeyamp/ci.yml?branch=main&style=flat&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Rust-edition%202024-orange?style=flat&logo=rust" alt="Rust edition 2024">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey?style=flat" alt="Platforms: macOS, Linux">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20(experimental)-lightgrey?style=flat" alt="Platforms: macOS, Linux, Windows (experimental)">
   <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow?style=flat" alt="Status: work in progress">
 </p>
 
@@ -39,7 +39,8 @@ crossfade) to get the rest right:
 
 Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
 honeyamp is developed on and for macOS first. Linux builds and runs, but expect a lot of bugs for now; it gets its
-turn once macOS is in good shape. Windows is not supported yet.
+turn once macOS is in good shape. Windows support is experimental and barely tested: it starts, plays and has a
+tray icon, but expect more rough edges there still.
 
 ## Install
 
@@ -56,24 +57,33 @@ brew install --cask archhaze24/tap/honeyamp
 nix run github:archhaze24/honeyamp
 ```
 
+**Windows** 10 or 11 on x86_64 (experimental), with [Scoop](https://scoop.sh), or the `.zip` from the latest
+release:
+
+```powershell
+scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
+scoop install honeyamp
+```
+
 **From source**, with [Rust](https://rustup.rs) and CMake:
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
 cd honeyamp
 sh packaging/macos/bundle.sh          # macOS: builds target/release/honeyamp.app
-cargo build --release -p honeyamp     # Linux: builds target/release/honeyamp
+cargo build --release -p honeyamp     # Linux and Windows: builds target/release/honeyamp(.exe)
 ```
 
 [Getting started](docs/getting-started.md) has the full steps: the app without Homebrew, installing each Linux
-package, Nix without flakes, and the development packages Linux needs to build.
+package, Nix without flakes, the development packages Linux needs to build, and the Windows zip.
 
 ## First steps
 
 1. Start honeyamp. The window is empty.
 2. Type `:library-add ~/Music` (your music folder) and Enter. Your albums appear when the scan is done.
 3. Move with the arrow keys or `h` `j` `k` `l`, Enter opens an album, Shift+Enter plays it, Space pauses.
-4. `/` filters the view as you type. Option+Space (Alt+Space on Linux) searches from anywhere.
+4. `/` filters the view as you type. Option+Space (Alt+Space on Linux, Ctrl+Alt+Space on Windows) searches from
+   anywhere.
 5. `?` shows every key.
 
 honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)
@@ -89,7 +99,7 @@ See [The library](docs/library.md).
 - [Playback](docs/playback.md)
 - [Keyboard](docs/keyboard.md) and [Commands](docs/commands.md)
 - [Configuration](docs/configuration.md)
-- [macOS](docs/macos.md), [Linux](docs/linux.md), [Command line](docs/cli.md)
+- [macOS](docs/macos.md), [Linux](docs/linux.md), [Windows](docs/windows.md), [Command line](docs/cli.md)
 
 ## Thanks
 

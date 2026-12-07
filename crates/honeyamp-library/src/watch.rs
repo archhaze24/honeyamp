@@ -188,25 +188,53 @@ impl Drop for LibraryWatcher {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RootIdentity {
     Missing,
-    /// Device and inode on Unix; elsewhere only that it exists.
+    /// Device and inode on Unix, volume serial number and file index on Windows;
+    /// elsewhere only that it exists.
     Present(u64, u64),
 }
 
 fn identity(root: &Path) -> RootIdentity {
     match std::fs::metadata(root) {
-        Ok(metadata) if metadata.is_dir() => present(&metadata),
+        Ok(metadata) if metadata.is_dir() => present(root, &metadata),
         _ => RootIdentity::Missing,
     }
 }
 
 #[cfg(unix)]
-fn present(metadata: &std::fs::Metadata) -> RootIdentity {
+fn present(_root: &Path, metadata: &std::fs::Metadata) -> RootIdentity {
     use std::os::unix::fs::MetadataExt;
     RootIdentity::Present(metadata.dev(), metadata.ino())
 }
 
-#[cfg(not(unix))]
-fn present(_metadata: &std::fs::Metadata) -> RootIdentity {
+#[cfg(windows)]
+fn present(root: &Path, _metadata: &std::fs::Metadata) -> RootIdentity {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, GetFileInformationByHandle,
+    };
+
+    // A folder opens only with backup semantics; reading its attributes is enough, and
+    // the handle shares everything, so the folder can still be moved or deleted.
+    let opened = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(root);
+    let Ok(folder) = opened else { return RootIdentity::Present(0, 0) };
+    // SAFETY: an all-zero struct of plain integers is valid; the call fills it from a
+    // handle that `folder` keeps open.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: as above.
+    if unsafe { GetFileInformationByHandle(folder.as_raw_handle(), &mut info) } == 0 {
+        return RootIdentity::Present(0, 0);
+    }
+    let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    RootIdentity::Present(u64::from(info.dwVolumeSerialNumber), index)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn present(_root: &Path, _metadata: &std::fs::Metadata) -> RootIdentity {
     RootIdentity::Present(0, 0)
 }
 

@@ -16,8 +16,13 @@
 //!   in the Background", where it can be switched off: the system then says the agent
 //!   needs approval ([`LoginState::Blocked`]), which is shown instead of "on".
 //!
+//! - Windows: a value in the registry's `Run` key ([`super::windows::login`]); the files
+//!   below are not used there.
+//!
 //! The file names the binary by its path; when that binary is gone (the app moved),
 //! [`refresh`] at start writes the current path.
+
+#![cfg_attr(windows, allow(dead_code, reason = "Windows keeps the login entry in the registry"))]
 
 use std::path::{Path, PathBuf};
 
@@ -31,8 +36,8 @@ pub(crate) enum LoginState {
     /// It does not.
     Off,
     /// It is set to, but the system has it switched off (macOS: Login Items in System
-    /// Settings).
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "only macOS can switch a login item off"))]
+    /// Settings; Windows: Startup apps in Task Manager).
+    #[cfg_attr(target_os = "linux", allow(dead_code, reason = "Linux cannot switch a login item off"))]
     Blocked,
 }
 
@@ -57,15 +62,33 @@ pub(crate) const BACKGROUND_FLAG: &str = "--background";
 
 /// Whether honeyamp starts at login now.
 pub(crate) fn state() -> LoginState {
-    let Some(path) = entry_path() else { return LoginState::Off };
-    match std::fs::read_to_string(&path) {
-        Ok(text) if enabled(&text) => system_state(&path),
-        _ => LoginState::Off,
+    #[cfg(windows)]
+    {
+        super::windows::login::state()
+    }
+    #[cfg(not(windows))]
+    {
+        let Some(path) = entry_path() else { return LoginState::Off };
+        match std::fs::read_to_string(&path) {
+            Ok(text) if enabled(&text) => system_state(&path),
+            _ => LoginState::Off,
+        }
     }
 }
 
 /// Makes honeyamp start at login, or stop doing so. Returns the state afterwards.
 pub(crate) fn set(on: bool) -> Result<LoginState, String> {
+    #[cfg(windows)]
+    {
+        super::windows::login::set(on)
+    }
+    #[cfg(not(windows))]
+    {
+        set_entry(on)
+    }
+}
+
+fn set_entry(on: bool) -> Result<LoginState, String> {
     let path = entry_path().ok_or("no home folder is known")?;
     if on {
         let program = std::env::current_exe().map_err(|error| format!("cannot tell where honeyamp is: {error}"))?;
@@ -85,6 +108,13 @@ pub(crate) fn set(on: bool) -> Result<LoginState, String> {
 /// so that running another build (from a terminal, say) does not take it over. Errors
 /// are only logged.
 pub(crate) fn refresh() {
+    #[cfg(windows)]
+    super::windows::login::refresh();
+    #[cfg(not(windows))]
+    refresh_entry();
+}
+
+fn refresh_entry() {
     let (Some(path), Ok(program)) = (entry_path(), std::env::current_exe()) else { return };
     let Ok(text) = std::fs::read_to_string(&path) else { return };
     let named = entry_program(&text);
@@ -126,8 +156,16 @@ fn entry_program(text: &str) -> Option<PathBuf> {
 /// What a login start says: whether it is set and allowed.
 pub(crate) fn describe(state: LoginState) -> String {
     match state {
+        LoginState::On if cfg!(windows) => {
+            "honeyamp starts at login, in the notification area without its window".into()
+        }
         LoginState::On => "honeyamp starts at login, in the menu bar without its window".into(),
         LoginState::Off => "honeyamp does not start at login".into(),
+        LoginState::Blocked if cfg!(windows) => {
+            "honeyamp is set to start at login, but the system has it switched off: allow it in Task Manager, \
+             Startup apps"
+                .into()
+        }
         LoginState::Blocked => {
             "honeyamp is set to start at login, but the system has it switched off: allow it in System Settings, \
              General, Login Items"

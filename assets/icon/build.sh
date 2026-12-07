@@ -10,6 +10,7 @@
 #   ../../packaging/macos/honeyamp.icns           the macOS app icon, 16..1024 incl. @2x
 #   ../../packaging/linux/icons/hicolor/<size>x<size>/apps/$APP_ID.png, and
 #   ../../packaging/linux/icons/hicolor/scalable/apps/$APP_ID.svg
+#   ../../packaging/windows/honeyamp.ico            the Windows app icon, 16..256
 #
 # With --layers DIR it also writes full-bleed 1024 px layers for Icon Composer into
 # DIR, as SVG and PNG: 0-background, 1-wings, 2-note-stem, 3-bee, and glyph.
@@ -23,6 +24,7 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$SRC/../.." && pwd)
 MACOS="$ROOT/packaging/macos"
 HICOLOR="$ROOT/packaging/linux/icons/hicolor"
+WINDOWS="$ROOT/packaging/windows"
 LAYERS=
 if [ "${1:-}" = "--layers" ]; then
   LAYERS=${2:?--layers needs a directory}
@@ -60,6 +62,31 @@ icns() {
   { printf 'icns'; be32 "$total"; printf 'TOC '; be32 "$toclen"; cat "$TMP/toc" "$TMP/elems"; } > "$1"
 }
 
+# little-endian integers of 8, 16 and 32 bits as raw bytes
+byte() {
+  # shellcheck disable=SC2059 # the format is an octal escape on purpose
+  printf "\\$(printf '%03o' $(($1 & 255)))"
+}
+le16() { byte "$1"; byte $(($1 >> 8)); }
+le32() { le16 $(($1 & 65535)); le16 $(($1 >> 16)); }
+
+# ico out.ico dir-with-<size>.png size...
+# One PNG-compressed image per size (Windows Vista and later); 256 is written as 0.
+ico() {
+  out=$1 dir=$2
+  shift 2
+  : > "$TMP/ico-dir"
+  : > "$TMP/ico-data"
+  offset=$((6 + 16 * $#))
+  for s in "$@"; do
+    len=$(wc -c < "$dir/$s.png")
+    { byte $((s & 255)); byte $((s & 255)); byte 0; byte 0; le16 1; le16 32; le32 "$len"; le32 "$offset"; } >> "$TMP/ico-dir"
+    cat "$dir/$s.png" >> "$TMP/ico-data"
+    offset=$((offset + len))
+  done
+  { le16 0; le16 1; le16 $#; cat "$TMP/ico-dir" "$TMP/ico-data"; } > "$out"
+}
+
 M="$SRC/honeyamp.svg"
 
 # --- menu bar ----------------------------------------------------------------
@@ -82,6 +109,14 @@ for s in 16 22 24 32 48 64 96 128 256 512; do
 done
 mkdir -p "$HICOLOR/scalable/apps"
 cp "$M" "$HICOLOR/scalable/apps/$APP_ID.svg"
+
+# --- Windows -----------------------------------------------------------------
+
+mkdir -p "$TMP/ico" "$WINDOWS"
+for s in 16 20 24 32 40 48 64 256; do
+  render "$M" "$s" "$TMP/ico/$s.png"
+done
+ico "$WINDOWS/honeyamp.ico" "$TMP/ico" 16 20 24 32 40 48 64 256
 
 # --- Icon Composer layers ----------------------------------------------------
 

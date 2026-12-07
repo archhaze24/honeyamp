@@ -2610,6 +2610,7 @@ dependencies = [
  "async-channel",
  "block2 0.6.2",
  "clap",
+ "embed-resource",
  "futures-util",
  "global-hotkey",
  "gpui-unofficial",
@@ -2629,6 +2630,7 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
  "tray-icon",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2682,6 +2684,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "windows-sys 0.61.2",
  "xxhash-rust",
 ]
 

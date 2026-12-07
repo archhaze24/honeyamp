@@ -56,6 +56,7 @@ pub(crate) struct Snapshot {
 
 /// What a media control asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(windows, allow(dead_code, reason = "Windows has no system media controls here yet"))]
 pub(crate) enum RemoteCommand {
     /// Start or resume playback.
     Play,

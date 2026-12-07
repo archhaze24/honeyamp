@@ -15,8 +15,9 @@ The app icon is an eighth note whose head is a striped bee and whose flag is a p
 
 - `packaging/macos/honeyamp.icns`, the macOS app icon
 - `packaging/linux/icons/hicolor/<size>x<size>/apps/io.github.archhaze24.honeyamp.png` for 16–512, and `packaging/linux/icons/hicolor/scalable/apps/io.github.archhaze24.honeyamp.svg`
+- `packaging/windows/honeyamp.ico`, the Windows app icon: PNG images of 16, 20, 24, 32, 40, 48, 64 and 256 px
 
-The Linux tray icon, compiled into the app, is the 48 px PNG from that set.
+The tray icon of Linux and Windows, compiled into the app, is the 48 px PNG from the hicolor set.
 
 ## Rebuild
 

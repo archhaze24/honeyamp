@@ -540,11 +540,13 @@ fn window_bounds_under(icon: Bounds<Pixels>, display_width: Pixels) -> Bounds<Pi
 }
 
 /// Where the panel's window goes without an icon to hang under: the top-right corner
-/// of the usable part of a display.
+/// of the usable part of a display, or on Windows the bottom-right one, above the
+/// taskbar's notification area.
 fn window_bounds_in_corner(visible: Bounds<Pixels>) -> Bounds<Pixels> {
     let size = window_size();
     let right = visible.origin.x + visible.size.width;
-    Bounds { origin: point(right - size.width, visible.origin.y), size }
+    let top = if cfg!(windows) { visible.origin.y + visible.size.height - size.height } else { visible.origin.y };
+    Bounds { origin: point(right - size.width, top), size }
 }
 
 /// Window options for the panel in a window of `kind` with these bounds.
@@ -583,9 +585,12 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
     };
     let display_id = display.as_ref().map(|display| display.id());
     let mut candidates = Vec::new();
-    if cfg!(target_os = "macos") {
+    // A pop-up stays out of the Dock and the taskbar (on Windows a topmost tool window).
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
         candidates.push(("pop-up panel", options(WindowKind::PopUp, bounds, display_id)));
-        return candidates;
+        if cfg!(target_os = "macos") {
+            return candidates;
+        }
     }
     #[cfg(target_os = "linux")]
     if cx.compositor_name() == "Wayland" {
@@ -692,6 +697,10 @@ mod tests {
     fn without_an_icon_the_panel_takes_the_top_right_corner() {
         let window = window_bounds_in_corner(bounds(0.0, 30.0, 1920.0, 1050.0));
         assert_eq!(window.origin.x + window.size.width, px(1920.0), "at the right edge");
-        assert_eq!(window.origin.y, px(30.0), "under the top bar");
+        if cfg!(windows) {
+            assert_eq!(window.origin.y + window.size.height, px(1080.0), "above the taskbar");
+        } else {
+            assert_eq!(window.origin.y, px(30.0), "under the top bar");
+        }
     }
 }

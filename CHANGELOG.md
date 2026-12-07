@@ -7,6 +7,16 @@ tag as the notes of its GitHub release.
 
 ## [0.1.1] - 2026-12-07
 
+Lyrics from the internet for tracks without `.lrc` files, artist pictures, and a first build for
+Windows.
+
+Windows builds are new: they compile and start, but almost nothing has been tried on Windows
+yet, so expect anything. Please [open an issue](https://github.com/archhaze24/honeyamp/issues)
+for what you find. To install it: `scoop bucket add archhaze24
+https://github.com/archhaze24/scoop-bucket`, then `scoop install honeyamp`; or unpack the zip
+and run `honeyamp.exe`. The exe is not signed, so SmartScreen may warn the first time: More
+info, then Run anyway.
+
 ### Added
 
 - Synced lyrics from [LRCLIB](https://lrclib.net) for tracks without a `.lrc` file, fetched in
@@ -19,6 +29,10 @@ tag as the notes of its GitHub release.
   network request at all. The configuration page says what is sent where.
 - `:musicbrainz-warnings off` and `library.musicbrainz_warnings = false` hide the tag notes
   about missing MusicBrainz IDs, for libraries never tagged with them.
+- Windows 10 and 11 (x86_64), experimental and barely tested: a zip on the release page and a
+  Scoop manifest, with the tray icon, launch at login, `honeyamp cmd`, the media keys and the
+  window buttons of Windows; the search popup opens with Ctrl+Alt+Space there. See
+  [Windows](docs/windows.md).
 
 ### Changed
 

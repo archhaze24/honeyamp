@@ -67,6 +67,23 @@ goes into the `.deb` and the `.rpm` is set in `crates/honeyamp/Cargo.toml`.
 | `linux/package.sh` | Builds the `.deb`, `.rpm` and `.tar.gz` (POSIX `sh`). |
 | `linux/rpm-requires.sh` | Lists the `.rpm`'s library dependencies: the libraries the binary links directly. |
 
+## Windows
+
+```powershell
+cargo build --release -p honeyamp
+```
+
+This builds `target\release\honeyamp.exe` with the app icon and its version information compiled in (by
+`crates/honeyamp/build.rs` from `windows/honeyamp.rc`). The program needs nothing next to it: the release build links
+the C runtime statically (`RUSTFLAGS=-C target-feature=+crt-static`), and every other library it uses is part of
+Windows 10 and later. The release zip holds `honeyamp.exe`, `LICENSE` and `README.md`.
+
+| File | What it is |
+|---|---|
+| `windows/honeyamp.rc` | The resources of the executable: the icon and the version information. |
+| `windows/honeyamp.ico` | The app icon, 16 to 256 px (generated). |
+| `windows/honeyamp.json` | The Scoop manifest, with placeholders for the version and the checksum. |
+
 ## Nix
 
 `package.nix` at the top of the repository builds honeyamp with `rustPlatform.buildRustPackage` and installs the
@@ -77,7 +94,8 @@ client library are added to the binary's library path, since honeyamp loads them
 ## Releases
 
 Pushing a tag `vX.Y.Z` that equals the version in `Cargo.toml` runs `.github/workflows/release.yml`. It builds the
-app for Apple silicon and Intel Macs and the Linux packages for x86_64 and arm64, writes `SHA256SUMS`, and creates
+app for Apple silicon and Intel Macs, the Linux packages for x86_64 and arm64 and the Windows zip for x86_64 (with
+the MSVC toolchain), writes `SHA256SUMS`, and creates
 the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag with a suffix, such as
 `v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
 files as artifacts of the run.
@@ -90,4 +108,6 @@ for the build.
 
 The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
 ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homebrew-tap) as `Casks/honeyamp.rb`.
-`.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release.
+`.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release. Likewise the Scoop manifest
+(the `scoop-manifest` artifact) goes to [archhaze24/scoop-bucket](https://github.com/archhaze24/scoop-bucket) as
+`bucket/honeyamp.json`, and `.github/scripts/render-scoop.sh vX.Y.Z` renders it from a published release.

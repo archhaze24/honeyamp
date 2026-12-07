@@ -876,7 +876,7 @@ mod tests {
         let key = |text: &str| text.parse::<KeyStroke>().expect("key");
         assert_eq!(config.hotkeys.get(&key("<A-Space>")), None);
         assert_eq!(config.hotkeys.get(&key("<C-A-p>")), Some(&Command::PlayPause));
-        assert_eq!(Config::default().hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+        assert_eq!(Config::default().hotkeys.get(&key(DEFAULT_HOTKEYS[0].0)), Some(&Command::ToggleSearchPopup));
         let (location, problem) = error("[hotkeys]\n\"g g\" = \"next\"\n");
         assert_eq!(location, Some((2, 1)));
         assert!(matches!(&problem, ConfigProblem::Hotkey(e) if matches!(**e, HotkeyError::Keys { .. })), "{problem}");

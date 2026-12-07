@@ -23,7 +23,13 @@ const WARN: Rgba = Rgba { r: 1.0, g: 0.62, b: 0.4, a: 1.0 };
 /// A monospaced family the system has, so that numbers that change four times a second
 /// do not make the lines shift.
 fn mono() -> &'static str {
-    if cfg!(target_os = "macos") { "Menlo" } else { "DejaVu Sans Mono" }
+    if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(target_os = "windows") {
+        "Consolas"
+    } else {
+        "DejaVu Sans Mono"
+    }
 }
 
 /// The overlay, `shown` from 0 (hidden) to 1, for its fade.

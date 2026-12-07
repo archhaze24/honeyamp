@@ -12,8 +12,15 @@ use crate::command::{self, Command, ParseError};
 use crate::keys::{KeyError, KeyStroke};
 
 /// The default hotkeys: key and command. Playback has none by default, since any key
-/// taken here is taken from every other application.
+/// taken here is taken from every other application. On Windows Alt-Space opens the
+/// window menu of the active window, so the search popup is on Ctrl-Alt-Space there.
+#[cfg(not(windows))]
 pub const DEFAULT_HOTKEYS: &[(&str, &str)] = &[("<A-Space>", "toggle-search-popup")];
+/// The default hotkeys: key and command. Playback has none by default, since any key
+/// taken here is taken from every other application. On Windows Alt-Space opens the
+/// window menu of the active window, so the search popup is on Ctrl-Alt-Space there.
+#[cfg(windows)]
+pub const DEFAULT_HOTKEYS: &[(&str, &str)] = &[("<C-A-Space>", "toggle-search-popup")];
 
 /// Commands that are useful as hotkeys, offered as commented examples in the default
 /// config file.
@@ -114,7 +121,8 @@ mod tests {
         }
         let hotkeys = Hotkeys::default();
         assert_eq!(hotkeys.bindings().count(), DEFAULT_HOTKEYS.len());
-        assert_eq!(hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+        let popup = if cfg!(windows) { "<C-A-Space>" } else { "<A-Space>" };
+        assert_eq!(hotkeys.get(&key(popup)), Some(&Command::ToggleSearchPopup));
         assert_eq!(hotkeys.get(&key("<C-A-p>")), None, "playback is unbound by default");
     }
 

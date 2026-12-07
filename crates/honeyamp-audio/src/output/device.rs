@@ -76,7 +76,8 @@ fn extra_latency_frames() -> u32 {
     #[cfg(not(target_os = "macos"))]
     {
         // ALSA's delay, which cpal uses, covers the whole way to the device, PipeWire and
-        // PulseAudio behind it included.
+        // PulseAudio behind it included. On Windows cpal's timestamps come from WASAPI's
+        // stream latency and buffer padding, which is all the system tells.
         0
     }
 }

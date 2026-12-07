@@ -1,13 +1,15 @@
 //! Where honeyamp keeps its files.
 //!
-//! - The config file is `~/.config/honeyamp/config.toml` on every system, macOS included,
-//!   so that it is easy to find and to keep with other dotfiles. `$XDG_CONFIG_HOME` is
-//!   honoured when it is set to an absolute path.
+//! - The config file is `~/.config/honeyamp/config.toml` on every system, macOS and
+//!   Windows (`%USERPROFILE%\.config`) included, so that it is easy to find and to keep
+//!   with other dotfiles. `$XDG_CONFIG_HOME` is honoured when it is set to an absolute
+//!   path.
 //! - The user data (history, lyric offsets, session) lives in the platform data folder:
 //!   `~/.local/share/honeyamp` on Linux, `~/Library/Application Support/honeyamp` on
-//!   macOS.
+//!   macOS, `%APPDATA%\honeyamp` on Windows.
 //! - The cache lives in the platform cache folder: `~/.cache/honeyamp` on Linux,
-//!   `~/Library/Caches/honeyamp` on macOS. It can be deleted at any time.
+//!   `~/Library/Caches/honeyamp` on macOS, `%LOCALAPPDATA%\honeyamp` on Windows. It can
+//!   be deleted at any time.
 //!
 //! Each function returns `None` when the home folder cannot be determined.
 
@@ -88,9 +90,11 @@ mod tests {
     fn config_lives_in_dot_config() {
         let home = Some(PathBuf::from("/home/me"));
         assert_eq!(config_file_in(None, home.clone()), Some(PathBuf::from("/home/me/.config/honeyamp/config.toml")));
+        // An absolute path has a drive on Windows.
+        let xdg = if cfg!(windows) { "C:/xdg" } else { "/xdg" };
         assert_eq!(
-            config_file_in(Some(PathBuf::from("/xdg")), home.clone()),
-            Some(PathBuf::from("/xdg/honeyamp/config.toml"))
+            config_file_in(Some(PathBuf::from(xdg)), home.clone()),
+            Some(PathBuf::from(xdg).join("honeyamp/config.toml"))
         );
         // A relative XDG_CONFIG_HOME is invalid by the spec and ignored.
         assert_eq!(

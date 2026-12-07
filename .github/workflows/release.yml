@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the macOS app and the Linux packages. Runs on a `v*` tag push, which also creates the
+# Builds the macOS app, the Linux packages and the Windows zip. Runs on a `v*` tag push, which also creates the
 # GitHub release, or manually, which only builds and keeps the files as workflow artifacts.
 # On a tag push the tag must equal the version of the honeyamp crate, and CHANGELOG.md must
 # have a section for it: that section becomes the release notes.
@@ -152,9 +152,49 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows:
+    name: Windows x86_64
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # The C runtime linked in (libopus and SQLite included), so that the exe needs no
+      # Visual C++ redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the app
+        run: cargo build --release --locked -p honeyamp
+
+      # A GUI program: bash waits for it, and its output goes to the pipe.
+      - name: Check the app
+        shell: bash
+        run: |
+          target/release/honeyamp.exe --version
+          target/release/honeyamp.exe --help > /dev/null
+
+      - name: Zip the app
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist zip
+          cp target/release/honeyamp.exe LICENSE README.md zip/
+          (cd zip && 7z a -tzip "../dist/honeyamp-$VERSION-windows-x86_64.zip" honeyamp.exe LICENSE README.md)
+          7z l "dist/honeyamp-$VERSION-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
   assets:
-    name: checksums and cask
-    needs: [version, macos, linux]
+    name: checksums, cask and Scoop manifest
+    needs: [version, macos, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -190,6 +230,24 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The manifest for archhaze24/scoop-bucket with this version's checksum: in the run
+      # summary, ready to copy, and as the `scoop-manifest` artifact.
+      - name: Render the Scoop manifest
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bash .github/scripts/render-scoop.sh "v$VERSION" dist "$RUNNER_TEMP/scoop"
+          cat "$RUNNER_TEMP/scoop/honeyamp.json"
+          {
+            echo "### Scoop manifest"
+            echo
+            echo "\`bucket/honeyamp.json\` in archhaze24/scoop-bucket:"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/scoop/honeyamp.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -200,6 +258,12 @@ jobs:
         with:
           name: homebrew-cask
           path: ${{ runner.temp }}/cask/honeyamp.rb
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scoop-manifest
+          path: ${{ runner.temp }}/scoop/honeyamp.json
           if-no-files-found: error
 
   publish:

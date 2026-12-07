@@ -219,7 +219,8 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 |---|---|---|
 | `<A-Space>` | `toggle-search-popup` | Open or close the search popup, from any application |
 
-More can be added under [`[hotkeys]`](configuration.md#hotkeys).
+On Windows the default is `<C-A-Space>` instead: Alt+Space opens the window menu there. More can be added under
+[`[hotkeys]`](configuration.md#hotkeys).
 
 ## Changing the keys
 

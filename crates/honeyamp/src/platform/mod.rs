@@ -7,7 +7,7 @@
 //! - [`menu`]: the application menu of macOS and its standard shortcuts;
 //!   [`window_actions`]: what they do with the windows and the app.
 //! - `macos`: AppKit and the MediaPlayer framework; `mpris`: the session bus on
-//!   Linux.
+//!   Linux; `windows`: the console, the registry and the power status of Windows.
 //! - [`window_state`]: where the main window was, across closes and restarts.
 //! - [`login`]: starting at login, without the window.
 //! - [`power`]: mains power or the battery, and the frame rates that follow.
@@ -25,6 +25,8 @@ pub(crate) mod power;
 pub(crate) mod remote;
 pub(crate) mod window_actions;
 pub(crate) mod window_state;
+#[cfg(windows)]
+pub(crate) mod windows;
 
 #[cfg(target_os = "macos")]
 use std::time::Duration;

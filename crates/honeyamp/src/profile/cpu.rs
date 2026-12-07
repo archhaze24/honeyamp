@@ -1,5 +1,6 @@
 //! How much CPU the process and each of its threads use, and its resident memory: read
-//! from `/proc` on Linux and from the Mach thread list on macOS.
+//! from `/proc` on Linux, from the Mach thread list on macOS and from a Tool Help
+//! snapshot of the threads on Windows (the working set as the resident memory).
 //!
 //! A reading is the CPU time used between two samples divided by the time between
 //! them, so 100 % is one core kept busy. Threads are grouped by what they do, from the
@@ -239,7 +240,76 @@ fn sample() -> Option<Sample> {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "windows")]
+fn sample() -> Option<Sample> {
+    use std::mem::size_of;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE, LocalFree};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, GetThreadDescription, GetThreadTimes, OpenThread,
+        THREAD_QUERY_LIMITED_INFORMATION,
+    };
+
+    // FILETIME counts 100 ns.
+    let time = |time: FILETIME| {
+        Duration::from_nanos(((u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)) * 100)
+    };
+    let at = Instant::now();
+    // SAFETY: Win32 calls with structs and buffers of the sizes they are told; every
+    // handle opened here is closed, and the description is freed as documented.
+    unsafe {
+        let process = GetCurrentProcessId();
+        // The sample is taken on the UI thread.
+        let main = GetCurrentThreadId();
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut entry: THREADENTRY32 = std::mem::zeroed();
+        entry.dwSize = size_of::<THREADENTRY32>() as u32;
+        let mut threads = Vec::new();
+        let mut more = Thread32First(snapshot, &mut entry) != 0;
+        while more {
+            if entry.th32OwnerProcessID == process {
+                let id = entry.th32ThreadID;
+                let thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, id);
+                if !thread.is_null() {
+                    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+                    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+                    if GetThreadTimes(thread, &mut created, &mut exited, &mut kernel, &mut user) != 0 {
+                        let mut description = std::ptr::null_mut();
+                        let mut name = String::new();
+                        if GetThreadDescription(thread, &mut description) >= 0 && !description.is_null() {
+                            let length = (0..).take_while(|&index| *description.add(index) != 0).count();
+                            name = String::from_utf16_lossy(std::slice::from_raw_parts(description, length));
+                            LocalFree(description.cast());
+                        }
+                        threads.push(ThreadTime {
+                            id: u64::from(id),
+                            name,
+                            main: id == main,
+                            cpu: time(kernel) + time(user),
+                        });
+                    }
+                    CloseHandle(thread);
+                }
+            }
+            more = Thread32Next(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+        let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let resident = (K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) != 0)
+            .then_some(counters.WorkingSetSize as u64);
+        Some(Sample { at, threads, resident })
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn sample() -> Option<Sample> {
     None
 }
@@ -305,7 +375,7 @@ mod tests {
         assert_eq!(reading.resident, Some(1 << 20));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     #[test]
     fn this_process_can_be_sampled() {
         let mut meter = CpuMeter::default();

@@ -27,13 +27,13 @@ honeyamp [OPTIONS] [COMMAND]
 | `--demo` | Show made-up albums with simulated playback instead of your library, to try the interface |
 | `--null-audio` | Play into nothing, at the pace of a sound card, for machines without one |
 | `--no-autohide` | Keep the search popup open when it loses the keyboard focus |
-| `--background` | Start in the menu bar (macOS) or the tray (Linux) without opening the window; a running player is left as it is |
+| `--background` | Start in the menu bar (macOS) or the tray (Linux, Windows) without opening the window; a running player is left as it is |
 | `-h`, `--help` | Print help (`--help` prints more than `-h`) |
 | `-V`, `--version` | Print the version; a build from source adds its commit, as in `0.1.0-dev+a3b75ad` |
 
 `--demo`, `--null-audio`, `--no-autohide` and `--background` only matter when the command starts the player.
-`--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login)
-and [Linux](linux.md#launch-at-login)).
+`--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login),
+[Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login)).
 
 ## Running commands
 

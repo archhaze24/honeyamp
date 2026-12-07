@@ -1,16 +1,17 @@
-//! The menu bar icon (macOS) or tray icon (Linux).
+//! The menu bar icon (macOS) or tray icon (Linux, and the notification area of Windows).
 //!
 //! A left click opens the [panel](crate::platform::panel) with the playing track and
 //! the transport buttons, a middle click plays or pauses, and a right click (or a
 //! Control-click on macOS) opens the menu: Show honeyamp, Play/Pause, Next, Previous,
 //! Launch at Login (checked while it is set), Quit, under the version of a development
 //! build or of a release from before 1.0. On macOS the icon is the bee-note as a
-//! template image, which the system draws in the colour of the menu bar; on Linux it is
-//! the colour app icon.
+//! template image, which the system draws in the colour of the menu bar; on Linux and
+//! Windows it is the colour app icon.
 //!
-//! `tray-icon` draws an `NSStatusItem` on macOS and, with its `ksni` feature, offers a
-//! StatusNotifierItem over D-Bus on Linux, without GTK. The icon shows only where the
-//! desktop has a tray: KDE has one, GNOME needs an extension for it.
+//! `tray-icon` draws an `NSStatusItem` on macOS, a notification area icon on Windows
+//! and, with its `ksni` feature, offers a StatusNotifierItem over D-Bus on Linux,
+//! without GTK. The icon shows only where the desktop has a tray: KDE has one, GNOME
+//! needs an extension for it.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -49,7 +50,7 @@ const ICON_SCALE: f64 = 1.0;
 
 /// The mouse button state on which a left click opens the panel: macOS reports both
 /// and status items react as the button goes down; the StatusNotifierItem host only
-/// reports a click once it is over.
+/// reports a click once it is over, and notification area icons act on it then.
 #[cfg(target_os = "macos")]
 const CLICK_STATE: MouseButtonState = MouseButtonState::Down;
 #[cfg(not(target_os = "macos"))]
@@ -70,7 +71,8 @@ impl Tray {
     }
 
     /// Where the icon is on the screen, for hanging the panel under it; `None` where
-    /// the system does not tell (Linux).
+    /// the system does not tell (Linux) or the panel goes to the corner anyway
+    /// (Windows).
     pub(crate) fn anchor(&self) -> Option<Anchor> {
         #[cfg(target_os = "macos")]
         {

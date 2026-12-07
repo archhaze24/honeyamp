@@ -1,0 +1,33 @@
+// The resources of honeyamp.exe, compiled by crates/honeyamp/build.rs. The build script
+// defines VERSION_MAJOR, VERSION_MINOR and VERSION_PATCH. (A string macro would not
+// survive the shell that windres runs the preprocessor in.)
+
+#pragma code_page(65001)
+
+// GPUI loads the window icon as resource 1. Explorer, the taskbar and the Start menu
+// take the first icon of the file. (GPUI brings the manifest of the process itself.)
+1 ICON "honeyamp.ico"
+
+1 VERSIONINFO
+FILEVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, 0
+PRODUCTVERSION VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, 0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      // Task Manager and the list of startup apps show the description.
+      VALUE "FileDescription", "honeyamp"
+      VALUE "ProductName", "honeyamp"
+      VALUE "OriginalFilename", "honeyamp.exe"
+      VALUE "InternalName", "honeyamp"
+      VALUE "LegalCopyright", "GPL-3.0-or-later"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

@@ -4,7 +4,8 @@
 //! the player plugs into through [`player::Player`]:
 //!
 //! - [`cli`]: the command line, which starts the app or controls the running one.
-//! - [`instance`]: one instance per user, controlled over a Unix domain socket.
+//! - [`instance`]: one instance per user, controlled over a Unix domain socket (a
+//!   named pipe on Windows).
 //! - [`app`]: start-up, the state the windows share, the events from other threads.
 //! - [`dispatch`]: the one dispatcher that every input ends in, and where each core
 //!   command goes.
@@ -24,8 +25,8 @@
 
 #![warn(missing_docs)]
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-compile_error!("honeyamp runs on macOS and Linux only for now");
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+compile_error!("honeyamp runs on macOS, Linux and Windows only for now");
 
 pub mod app;
 pub mod backend;
@@ -59,6 +60,8 @@ use crate::instance::{Endpoint, Reply, Request, SendError};
 /// returns its exit status: 0 on success, 1 when the running player could not do
 /// what was asked, 2 for invalid arguments.
 pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
+    #[cfg(windows)]
+    platform::windows::attach_console();
     let invocation = match Cli::try_parse_from(args) {
         Ok(cli) => cli.invocation(),
         Err(error) => {
