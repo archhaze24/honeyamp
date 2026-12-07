@@ -269,7 +269,7 @@ impl QueueView {
         let mut previous_group = None;
         for (index, track) in queue.tracks().enumerate() {
             let Some(entry) = queue.entry_id(index) else { continue };
-            let found = catalog.track_by_text(&track.key);
+            let found = catalog.queued(track);
             let album = found.and_then(|(_, t)| library.album(t.album));
             let queue_track = QueueTrack {
                 entry,

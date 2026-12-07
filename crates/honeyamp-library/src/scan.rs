@@ -166,6 +166,16 @@ fn unavailable_reason(root: &Path, with_content: &HashSet<&Path>) -> Option<Stri
     }
 }
 
+/// Which roots of `library` can be reached right now, in the order of
+/// [`Library::roots`]: a root is unreachable when it is missing, cannot be listed, or is
+/// empty where music used to be (the mount point of a drive that is not connected), the
+/// same test a rescan makes before it walks. Only the roots themselves are looked at, so
+/// it is cheap; a network share that does not answer may hold it up, as it would a scan.
+pub fn available_roots(library: &Library) -> Vec<bool> {
+    let with_content = roots_with_content(library);
+    library.roots.iter().map(|root| unavailable_reason(root, &with_content).is_none()).collect()
+}
+
 /// Decides what to do with each root.
 pub(crate) fn check_roots(roots: &[PathBuf], library: &Library) -> (Vec<RootUse>, Vec<Problem>) {
     let mut problems = Vec::new();

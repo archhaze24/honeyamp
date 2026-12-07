@@ -319,6 +319,31 @@ pub enum DebugAction {
     Trace(u32),
 }
 
+/// What `cache-build` does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CacheBuildAction {
+    /// Work out what building the caches would take (disk space, time, where they go)
+    /// and ask whether to start: in the main window a card that Return confirms; from
+    /// the command line interface, the estimate printed.
+    #[default]
+    Ask,
+    /// Start building at once, in the background.
+    Start,
+    /// Stop the build that runs. What was built stays; the next build goes on from there.
+    Stop,
+}
+
+impl CacheBuildAction {
+    /// The argument that writes the action: none for [`CacheBuildAction::Ask`].
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            CacheBuildAction::Ask => None,
+            CacheBuildAction::Start => Some("start"),
+            CacheBuildAction::Stop => Some("stop"),
+        }
+    }
+}
+
 impl DebugAction {
     /// The longest trace, in seconds: a trace is for a moment that misbehaves, and its
     /// events are kept in memory until it is written.
@@ -509,6 +534,9 @@ pub enum Command {
     ReloadConfig,
     /// Scan the library folders again for changes.
     Rescan,
+    /// Build the caches of the whole library in the background (waveforms, covers), ask
+    /// first, or stop the build.
+    CacheBuild(CacheBuildAction),
     /// Add a folder to the library folders in the config file and scan it.
     LibraryAdd(String),
     /// Remove a folder from the library folders in the config file and rescan.
@@ -597,6 +625,7 @@ impl Command {
             Command::OpenConfig => "open-config",
             Command::ReloadConfig => "reload-config",
             Command::Rescan => "rescan",
+            Command::CacheBuild(_) => "cache-build",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
             Command::LaunchAtLogin(_) => "launch-at-login",
@@ -693,6 +722,10 @@ impl fmt::Display for Command {
                 write!(f, " {}", args::switch_name(*switch))
             }
             Command::Debug(DebugAction::Trace(seconds)) => write!(f, " trace {seconds}"),
+            Command::CacheBuild(action) => match action.name() {
+                Some(name) => write!(f, " {name}"),
+                None => Ok(()),
+            },
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {
                 write!(f, " {text}")

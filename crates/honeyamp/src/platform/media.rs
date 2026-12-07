@@ -19,6 +19,7 @@ use honeyamp_core::command::{Change, Command};
 use honeyamp_core::library::AlbumKey;
 use honeyamp_core::player::{Playback, PlayerState};
 use honeyamp_core::queue::EntryId;
+use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::MetaPart;
 use honeyamp_ui::tint::{CoverColors, Rgb};
 
@@ -63,6 +64,8 @@ struct State {
     links: Option<(EntryId, TrackLinks)>,
     /// Whether seek bars show the waveform (`toggle-waveform`).
     waveform_shown: bool,
+    /// What the work running in the background says of itself, in a few words.
+    task: Option<SharedString>,
 }
 
 impl State {
@@ -133,6 +136,8 @@ pub(crate) struct NowShowing {
     pub waveform_shown: bool,
     /// The current track's links, once known.
     pub links: TrackLinks,
+    /// The work running in the background, in a few words: `Building caches · 42%`.
+    pub task: Option<SharedString>,
 }
 
 /// Starts following the player and takes the system's media controls; their commands
@@ -286,7 +291,32 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
         colors: held.colors,
         peaks,
         waveform_shown: held.waveform_shown,
+        task: held.task.clone(),
     })
+}
+
+/// The work running in the background, as the main window shows it (the cache build
+/// before a rescan): the panel says it in a few words. Only the panel is told; the
+/// system's media controls have nothing to do with it.
+pub(crate) fn tasks(shown: &[TaskProgress], cx: &mut App) {
+    let Some(media) = cx.try_global::<Media>() else { return };
+    let progress =
+        shown.iter().find(|task| task.kind == TaskKind::CacheBuild).or_else(|| shown.first()).map(|progress| {
+            SharedString::from(format!(
+                "{} · {}",
+                progress.kind.label(),
+                crate::main_window::tasks::progress_text(progress)
+            ))
+        });
+    {
+        let mut held = media.state.borrow_mut();
+        if held.task == progress {
+            return;
+        }
+        held.task = progress;
+    }
+    // Asking for the global mutably is what notifies its observers.
+    cx.global_mut::<Media>();
 }
 
 /// The waveform of the track of queue entry `entry` is known: `peaks`, the heights of

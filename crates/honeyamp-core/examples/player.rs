@@ -240,6 +240,9 @@ impl App {
             Update::Search(response) => self.results(&response),
             Update::Filter(_) => {}
             Update::Event(event) => self.event(event),
+            Update::Task(progress) if progress.finished => println!("  {}: done", progress.kind.label()),
+            Update::Task(_) => {}
+            Update::CacheEstimate(estimate) => println!("  {}", estimate.describe()),
         }
     }
 

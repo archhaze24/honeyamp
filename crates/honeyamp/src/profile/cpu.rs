@@ -101,8 +101,11 @@ fn group_of(name: &str, main: bool) -> &'static str {
         "search"
     } else if starts("honeyamp-librar") {
         "library scan"
-    } else if starts("library-watch") {
+    } else if starts("library-watch") || starts("library-mounts") {
         "library watcher"
+    } else if starts("honeyamp-cache-") {
+        // The cache build, its builders and its estimate.
+        "cache build"
     } else if starts("cover-") {
         "covers"
     } else if starts("honeyamp-userda") {
@@ -263,6 +266,8 @@ mod tests {
         assert_eq!(group_of("com.apple.audio.IOThread.client", false), "audio output");
         assert_eq!(group_of("cpal_alsa_out", false), "audio output");
         assert_eq!(group_of("cover-3", false), "covers");
+        assert_eq!(group_of("honeyamp-cache-", false), "cache build");
+        assert_eq!(group_of("library-mounts", false), "library watcher");
         assert_eq!(group_of("llvmpipe-4", false), "graphics driver");
         assert_eq!(group_of("honeyamp", false), "unnamed workers");
         assert_eq!(group_of("tokio-runtime-w", false), "other");

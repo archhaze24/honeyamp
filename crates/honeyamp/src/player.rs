@@ -13,10 +13,14 @@
 //! [`StubPlayer`] stands in until a real player is wired in: it plays nothing, knows
 //! no albums and answers every request with [`PlayerError::NotWired`].
 
+use std::sync::Arc;
+
 use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
 use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
+use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::queue::Placement;
+use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 use honeyamp_ui::search_popup::SearchSection;
 
@@ -270,7 +274,22 @@ pub trait Player: 'static {
     fn engine_stats(&mut self, _cx: &mut App) -> Option<honeyamp_core::audio::EngineReading> {
         None
     }
+
+    /// Works out what building the caches of the whole library would take, and hands
+    /// it to `done` (after a second or so); `None` for a player without a library cache.
+    /// Call it outside of any window update: `done` may run at once.
+    fn estimate_caches(&mut self, done: EstimateDone, cx: &mut App) {
+        done(None, cx);
+    }
+
+    /// How far long-running work of this kind is, while it runs.
+    fn task(&mut self, _kind: TaskKind, _cx: &mut App) -> Option<TaskProgress> {
+        None
+    }
 }
+
+/// Takes what building the caches would take ([`Player::estimate_caches`]).
+pub type EstimateDone = Box<dyn FnOnce(Option<Arc<CacheEstimate>>, &mut App)>;
 
 /// The player of an app without one: plays nothing and knows no albums.
 #[derive(Clone, Copy, Debug, Default)]

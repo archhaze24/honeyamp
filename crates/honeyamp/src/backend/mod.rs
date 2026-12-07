@@ -15,7 +15,7 @@ mod keys;
 pub(crate) mod spectrum;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,11 +23,8 @@ use std::time::{Duration, Instant};
 use gpui::{App, AppContext, RenderImage, WeakEntity};
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
-use honeyamp_core::library::covers::{
-    CoverCache, CoverEvent, CoverOptions, CoverPool, CoverRequest, CoverSource, Variant,
-};
+use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverRequest, CoverSource, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, CoverKey, Rgb as LibraryRgb};
-use honeyamp_core::paths;
 use honeyamp_core::player::{
     CurrentLyrics, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState, Request,
     Target, Update, ViewFilter, Waveform,
@@ -39,17 +36,20 @@ use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
-use crate::player::{BrowsePlace, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use crate::player::{BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
 use crate::{log, nap, palette};
 use art::{Art, Thumbnail};
 use honeyamp_core::browse::UnitKey;
 use honeyamp_core::command::{Area, Facet, FilterOrder};
 use honeyamp_core::store::BrowseState;
+use honeyamp_core::task::{TaskKind, TaskProgress};
 use keys::{KeyTable, grid_key};
 use spectrum::Analyser;
 
 /// Threads that make covers.
 const COVER_WORKERS: usize = 2;
+/// How long a rescan runs before the window shows it.
+const RESCAN_SHOWN_AFTER: Duration = Duration::from_millis(400);
 /// How long measured cover colours are collected before they go to the library.
 const COLOUR_BATCH: Duration = Duration::from_secs(5);
 
@@ -66,9 +66,6 @@ pub enum BackendError {
     /// The core player refused to start.
     #[error(transparent)]
     Player(#[from] honeyamp_core::player::PlayerError),
-    /// The cache folder for covers is unknown.
-    #[error("the cache folder cannot be determined")]
-    NoCache,
     /// The cover workers cannot be started.
     #[error("the cover workers cannot be started: {0}")]
     Covers(#[from] std::io::Error),
@@ -91,13 +88,15 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     if options.null_audio {
         player_options.output = OutputChoice::Null;
     }
+    let cover_options = player_options.covers.clone();
     let to_main = events.clone();
     let core = CorePlayer::start(player_options, move |update| {
         // The app is gone when nobody listens: nothing to do.
         let _ = to_main.try_send(Event::Update(update));
     })?;
 
-    let cache = CoverCache::new(CoverOptions::new(paths::cache_dir().ok_or(BackendError::NoCache)?.join("covers")));
+    // The same cover cache as the player's, which `cache-build` fills.
+    let cache = CoverCache::new(cover_options);
     let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
         let event = match event {
             CoverEvent::Image { key, variant: Variant::Small, loaded } => {
@@ -189,6 +188,9 @@ struct Shared {
     /// The entry whose track the window shows, and the position in it.
     shown_entry: Option<EntryId>,
     position: Duration,
+    /// The file of the track the window shows: the same entry plays another copy after a
+    /// drive went away.
+    shown_path: Option<std::path::PathBuf>,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<(LibraryKey, Art)>,
     art_loading: Option<LibraryKey>,
@@ -229,6 +231,10 @@ struct Shared {
     /// shows how long the answer took to come back.
     search_sent: Option<(String, Instant)>,
     filter_sent: Option<(String, Instant)>,
+    /// Long-running work that runs, with when it was first heard of.
+    tasks: BTreeMap<TaskKind, (Instant, TaskProgress)>,
+    /// Who waits for an estimate of the caches.
+    estimates: Vec<EstimateDone>,
 }
 
 impl Shared {
@@ -252,6 +258,7 @@ impl Shared {
             waveform: None,
             shown_entry: None,
             position: Duration::ZERO,
+            shown_path: None,
             art: None,
             art_loading: None,
             search: SearchResults::default(),
@@ -273,7 +280,19 @@ impl Shared {
             rescan_asked: false,
             search_sent: None,
             filter_sent: None,
+            tasks: BTreeMap::new(),
+            estimates: Vec::new(),
         }
+    }
+
+    /// The work the window shows: a rescan only once it has run for a moment, so that
+    /// the many short rescans of the file watcher never flash by.
+    fn shown_tasks(&self) -> Vec<TaskProgress> {
+        self.tasks
+            .values()
+            .filter(|(since, progress)| progress.kind != TaskKind::Rescan || since.elapsed() >= RESCAN_SHOWN_AFTER)
+            .map(|(_, progress)| progress.clone())
+            .collect()
     }
 
     /// The parts of the state the window's toasts speak of: the settings, the volume,
@@ -292,6 +311,7 @@ impl Shared {
             queue_tracks: state.queue.track_count,
             last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist))),
             output: state.output.clone(),
+            cache_build: self.tasks.get(&TaskKind::CacheBuild).map(|(_, progress)| progress.clone()),
         })
     }
 
@@ -648,6 +668,13 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
             app::update_search_results(&response.query, results, cx);
         }
         Event::Update(Update::Event(event)) => show_event(shared, event, cx),
+        Event::Update(Update::Task(progress)) => show_task(shared, progress, cx),
+        Event::Update(Update::CacheEstimate(estimate)) => {
+            let waiting = std::mem::take(&mut shared.borrow_mut().estimates);
+            for done in waiting {
+                done(Some(estimate.clone()), cx);
+            }
+        }
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
@@ -770,8 +797,12 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
         shared.state = Some(state.clone());
-        let changed = shared.shown_entry != entry;
+        let path = state.now_playing.as_ref().map(|now| now.path.clone());
+        // Another copy of the same track (its drive went away) is shown anew too: its
+        // format differs. The waveform and the lyrics go back in as they are.
+        let changed = shared.shown_entry != entry || shared.shown_path != path;
         shared.shown_entry = entry;
+        shared.shown_path = path;
         let peaks =
             shared.waveform.as_ref().filter(|waveform| Some(waveform.entry) == entry).map(|w| convert::peaks(w));
         let lyrics = shared.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == entry).map(|l| convert::lyrics(l));
@@ -941,6 +972,31 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
     }
 }
 
+/// Keeps how far long-running work is and shows it: the chip of the player bar, the
+/// menu bar panel and the value the palettes show beside `cache-build`.
+fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App) {
+    let (shown, watched) = {
+        let mut state = shared.borrow_mut();
+        if progress.finished {
+            state.tasks.remove(&progress.kind);
+        } else {
+            let since = state.tasks.get(&progress.kind).map_or_else(Instant::now, |(since, _)| *since);
+            state.tasks.insert(progress.kind, (since, progress));
+        }
+        (state.shown_tasks(), state.watched())
+    };
+    media::tasks(&shown, cx);
+    if let Some(watched) = &watched {
+        palette::publish_state(watched.clone(), cx);
+    }
+    with_window(shared, cx, |window, cx| {
+        window.set_tasks(&shown, cx);
+        if let Some(watched) = watched {
+            window.set_watched(watched, cx);
+        }
+    });
+}
+
 /// Hands a small cover to the queue entries and search results that show it, if any.
 fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &mut App) {
     let (entries, search) = {
@@ -1093,6 +1149,7 @@ impl Player for LivePlayer {
             let mut shared = self.shared.borrow_mut();
             shared.window = Some(window);
             shared.shown_entry = None;
+            shared.shown_path = None;
             // A new window has no feeder yet.
             shared.fed = false;
             let browse = shared.browse.clone();
@@ -1118,6 +1175,8 @@ impl Player for LivePlayer {
             if let Some(waveform) = waveform {
                 show_waveform(&shared, waveform, cx);
             }
+            let tasks = shared.borrow().shown_tasks();
+            with_window(&shared, cx, |window, cx| window.set_tasks(&tasks, cx));
         });
     }
 
@@ -1373,6 +1432,19 @@ impl Player for LivePlayer {
 
     fn engine_stats(&mut self, _: &mut App) -> Option<honeyamp_core::audio::EngineReading> {
         self.shared.borrow().core.as_ref().map(CorePlayer::engine_stats)
+    }
+
+    fn estimate_caches(&mut self, done: EstimateDone, _: &mut App) {
+        let mut shared = self.shared.borrow_mut();
+        // One estimate answers everybody who asked meanwhile.
+        if shared.estimates.is_empty() {
+            shared.send(Request::EstimateCaches);
+        }
+        shared.estimates.push(done);
+    }
+
+    fn task(&mut self, kind: TaskKind, _: &mut App) -> Option<TaskProgress> {
+        self.shared.borrow().tasks.get(&kind).map(|(_, progress)| progress.clone())
     }
 
     fn config_changed(&mut self, config: &Config, _: &mut App) {

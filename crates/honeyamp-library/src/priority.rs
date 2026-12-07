@@ -12,10 +12,47 @@
 //!   made at that priority too. It only matters while the processor is busy, and
 //!   then the interface should win anyway.
 //! - Elsewhere the workers run as they are.
+//!
+//! [`background_worker`] is for threads that do nothing anybody waits for at all, such
+//! as building the caches of a whole library: the lowest priority for the processor,
+//! and on Linux also for the disk.
 
 /// The nice value of a cover worker on Linux: well below normal work, above idle.
 #[cfg(target_os = "linux")]
 const LINUX_NICE: libc::c_int = 10;
+
+/// The nice value of a [`background_worker`] on Linux: the lowest there is.
+#[cfg(target_os = "linux")]
+const LINUX_NICE_LOWEST: libc::c_int = 19;
+
+/// Gives the calling thread the lowest priority for work nobody waits for: on macOS the
+/// background quality of service (the efficiency cores, throttled disk access), on Linux
+/// the lowest nice value and the idle class of disk access, which reads only while no
+/// other program does. Elsewhere it does nothing. A failure leaves the priority as it
+/// was. Call it once, first thing on the thread.
+pub fn background_worker() {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: sets the quality of service of the calling thread; no pointers.
+        unsafe {
+            let _ = libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        /// `IOPRIO_WHO_PROCESS`, which on Linux names a single thread by its id.
+        const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+        /// `IOPRIO_CLASS_IDLE` in the class bits of an I/O priority.
+        const IOPRIO_IDLE: libc::c_int = 3 << 13;
+        // SAFETY: plain system calls on the calling thread, with no pointers. A thread's
+        // nice value and I/O priority are its own on Linux.
+        unsafe {
+            let thread = libc::gettid();
+            let _ = libc::setpriority(libc::PRIO_PROCESS, thread as libc::id_t, LINUX_NICE_LOWEST);
+            let _ = libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, thread, IOPRIO_IDLE);
+        }
+    }
+}
 
 /// Called once by each worker when it starts.
 pub(crate) fn worker_started() {

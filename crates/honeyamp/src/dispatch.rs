@@ -12,7 +12,7 @@
 //! input, which GPUI allows only once that handling is over.
 
 use gpui::App;
-use honeyamp_core::command::{self, Change, Command, Facet};
+use honeyamp_core::command::{self, CacheBuildAction, Change, Command, Facet};
 use honeyamp_core::queue::Placement;
 
 use crate::main_window::{MainWindow, Topic, queued};
@@ -120,7 +120,9 @@ pub fn route(command: &Command) -> Route {
         // The system keeps it, not the player or the config.
         | Command::LaunchAtLogin(_)
         // It watches every window and the player.
-        | Command::Debug(_) => Route::App,
+        | Command::Debug(_)
+        // Asking first: a card in the window, or the estimate for the terminal.
+        | Command::CacheBuild(CacheBuildAction::Ask) => Route::App,
         Command::CommandLine
         | Command::Move(_)
         | Command::Top
@@ -191,6 +193,7 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
         | Command::Power(_)
+        | Command::CacheBuild(CacheBuildAction::Start | CacheBuildAction::Stop)
         | Command::Zoom(_) => Route::Player,
     }
 }
@@ -311,6 +314,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::LyricsVisual(_)
         | Command::Power(_)
         | Command::SeekLine(_)
+        | Command::CacheBuild(_)
         | Command::Zoom(_) => OverLyrics::Keep,
     }
 }
@@ -600,6 +604,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
         Command::OpenConfig => window_actions::open_config(cx),
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
+        Command::CacheBuild(_) => app::ask_cache_build(cx),
         Command::Debug(action) => crate::profile::run(action, cx),
         Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
             SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
@@ -673,6 +678,7 @@ mod tests {
             Command::ToggleFullscreen,
             Command::OpenConfig,
             Command::LaunchAtLogin(command::Switch::Toggle),
+            Command::CacheBuild(CacheBuildAction::Ask),
         ];
         for command in app {
             assert_eq!(route(&command), Route::App, "{command}");
@@ -705,6 +711,8 @@ mod tests {
             assert_eq!(route(&command), Route::Window, "{command}");
         }
         let player = [
+            Command::CacheBuild(CacheBuildAction::Start),
+            Command::CacheBuild(CacheBuildAction::Stop),
             Command::PlayPause,
             Command::Next,
             Command::Previous,

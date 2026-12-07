@@ -68,7 +68,7 @@ portal does not recognise honeyamp when it asks for the global hotkey. See [Linu
 
 #### Nix
 
-From a clone of the repository, without flakes:
+From a clone of the repository (`git clone https://github.com/archhaze24/honeyamp`), without flakes:
 
 ```sh
 nix-build          # builds ./result/bin/honeyamp
@@ -76,8 +76,9 @@ nix-env -if .      # installs it into your profile
 nix-shell          # a shell for working on honeyamp
 ```
 
-On NixOS, add `(pkgs.callPackage /path/to/honeyamp/package.nix { })` to `environment.systemPackages`. This needs a
-nixpkgs with Rust 1.92 or newer, such as nixos-unstable. With flakes, `nix run github:archhaze24/honeyamp` starts it
+On NixOS, add `(pkgs.callPackage /path/to/the/clone/package.nix { })` to `environment.systemPackages`. This needs a nixpkgs with
+Rust 1.92 or newer, such as nixos-unstable; `nix-instantiate --eval -E '(import <nixpkgs> {}).rustc.version'` shows
+yours. With flakes, `nix run github:archhaze24/honeyamp` starts it
 and `nix profile add github:archhaze24/honeyamp` installs it; the flake also has `overlays.default`.
 
 #### Building on Linux
@@ -148,8 +149,9 @@ there, with Command+Q in the window (Control+Q on Linux), or with `honeyamp quit
 On both systems the config file honours `$XDG_CONFIG_HOME` when it is set. On Linux the data and cache folders
 follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
-The cache can be deleted at any time; honeyamp rebuilds it from the music folders. Your data cannot be rebuilt:
-keep it if you reinstall.
+The cache can be deleted at any time; honeyamp rebuilds it from the music folders, a piece at a time as it needs it,
+or all at once in the background with `:cache-build` ([The cache](library.md#the-cache)). Your data cannot be
+rebuilt: keep it if you reinstall.
 
 Your data is an SQLite database. Do not sync the data folder between computers (with Syncthing, Dropbox, iCloud
 Drive and the like) while honeyamp runs on more than one of them: copies written at the same time can conflict or

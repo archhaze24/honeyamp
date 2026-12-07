@@ -1,5 +1,6 @@
-//! The player bar: what plays, the transport, the waveform seek bar, a small
-//! spectrum, the format and the volume.
+//! The player bar: what plays, the transport, the waveform seek bar, the status of
+//! long-running work ([`crate::task_chip`]), a small spectrum, the format and the
+//! volume.
 //!
 //! The bar is told the track, the position and the spectrum levels, and reports
 //! what the user asks for. It drops its less important parts as the window narrows.
@@ -25,6 +26,7 @@ use crate::{
     shell::Obscured,
     sized::sized,
     spectrum::Spectrum,
+    task_chip::{ChipSlot, TaskChip},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette},
     waveform::{Waveform, WaveformEvent},
@@ -104,6 +106,8 @@ pub struct PlayerBar {
     spectrum_shown: bool,
     /// Whether the codec and the sample rate are shown.
     format_shown: bool,
+    /// The status of long-running work, while there is some.
+    task: ChipSlot,
     obscured: Obscured,
 }
 
@@ -166,8 +170,15 @@ impl PlayerBar {
             spectrum_enabled: true,
             spectrum_shown: false,
             format_shown: false,
+            task: ChipSlot::default(),
             obscured: Obscured::default(),
         }
+    }
+
+    /// Shows the status of long-running work, or takes it away; it fades in and out.
+    pub fn set_task(&mut self, task: Option<TaskChip>, cx: &mut Context<Self>) {
+        self.task.set(task, Clock::global(cx));
+        cx.notify();
     }
 
     /// Shows or hides the format of the track (codec, sample rate, bitrate) at the
@@ -496,8 +507,16 @@ impl PlayerBar {
             )
             .child(time_chip(format::duration(duration), palette.text_2));
 
-        // ---- spectrum, format, volume ------------------------------------------
+        // ---- work in the background, spectrum, format, volume --------------------
         let mut aux = div().flex().flex_none().items_center().gap(px(14.0)).pl(px(14.0)).pr(px(18.0));
+        if self.task.is_animating(now) {
+            crate::debug::animate(window, cx, "task chip");
+        }
+        // The chip brings its own gap, which opens and closes with it; the volume after
+        // it keeps the group's width from jumping as it does.
+        if show_volume && let Some(chip) = self.task.element(now, &palette) {
+            aux = aux.child(div().flex_none().mr(px(-14.0)).child(chip));
+        }
         if show_spectrum {
             aux = aux.child(
                 div()

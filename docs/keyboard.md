@@ -53,7 +53,7 @@ command line or the search popup.
 | `}`, `<D-S-Right>` | `next-album` | Next album in the queue |
 | `{`, `<D-S-Left>` | `previous-album` | Restart the album, or the previous album |
 | `<S-Right>`, `<S-Left>` | `seek +10`, `seek -10` | Seek 10 seconds ahead or back |
-| `)`, `(` | `seek-line next`, `seek-line previous` | Next lyric line; back to the start of this line, or the line before in its first second and a half |
+| `)`, `(` | `seek-line next`, `seek-line previous` | Next lyric line; back to the start of this line, or the line before in its first second and a half. Instrumental gaps and the start of the track count as lines |
 | `+`, `=`, `<D-Up>` | `volume +5` | Volume up |
 | `-`, `<D-Down>` | `volume -5` | Volume down |
 | `m` | `mute` | Mute or unmute |

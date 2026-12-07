@@ -49,6 +49,20 @@ pub fn expand_home(path: &Path) -> PathBuf {
     expand_home_in(path, dirs::home_dir().as_deref())
 }
 
+/// A path to show a person: the home folder written as `~`, as in
+/// `~/Library/Caches/honeyamp`. Other paths are shown as they are.
+pub fn display(path: &Path) -> String {
+    display_in(path, dirs::home_dir().as_deref())
+}
+
+fn display_in(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 fn expand_home_in(path: &Path, home: Option<&Path>) -> PathBuf {
     let mut components = path.components();
     match (components.next(), home) {
@@ -60,6 +74,15 @@ fn expand_home_in(path: &Path, home: Option<&Path>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_are_shown_from_home() {
+        let home = Some(Path::new("/home/me"));
+        assert_eq!(display_in(Path::new("/home/me/.cache/honeyamp"), home), "~/.cache/honeyamp");
+        assert_eq!(display_in(Path::new("/home/me"), home), "~");
+        assert_eq!(display_in(Path::new("/home/meow/x"), home), "/home/meow/x", "whole components only");
+        assert_eq!(display_in(Path::new("/var/cache"), None), "/var/cache");
+    }
 
     #[test]
     fn config_lives_in_dot_config() {

@@ -34,7 +34,7 @@ comments included.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays. See [The library](library.md). |
+| `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
 
 ## `[playback]`
 

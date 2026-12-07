@@ -22,9 +22,10 @@ use gpui::{
     ActivationPolicy, AnyWindowHandle, App, AsyncApp, BorrowAppContext, Global, QuitMode, SharedString, Subscription,
     WindowHandle, WindowId,
 };
-use honeyamp_core::command::{self, Command};
+use honeyamp_core::command::{self, CacheBuildAction, Command};
 use honeyamp_core::config::{Config, ConfigWarning};
 use honeyamp_core::paths;
+use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::theme::Theme;
 
@@ -33,7 +34,7 @@ use crate::dispatch::{self, Action, DispatchError, Origin, Outcome};
 use crate::hotkey::{self, HotkeyGuard};
 use crate::instance::{Claim, Endpoint, Guard, Primary, Reply, Request, SendError};
 use crate::log;
-use crate::main_window::MainWindow;
+use crate::main_window::{MainWindow, tasks};
 use crate::platform::login;
 use crate::platform::panel::{self, TrayPanel};
 use crate::platform::{media, menu, window_state};
@@ -279,6 +280,13 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             }
             Ok(_) => show_then_answer(text, reply, cx),
         },
+        // Asking before the cache build: the terminal gets the estimate, which takes a
+        // moment, instead of a card in the window.
+        AppEvent::Remote { request: Request::Command(text), reply }
+            if matches!(command::parse(&text), Ok(Command::CacheBuild(CacheBuildAction::Ask))) =>
+        {
+            answer_cache_estimate(reply, cx);
+        }
         AppEvent::Remote { request, reply } => {
             // The client may have given up waiting; nothing to do about that.
             let _ = reply.send(answer_remote(request, cx));
@@ -536,6 +544,59 @@ pub(crate) fn set_launch_at_login(switch: command::Switch, cx: &mut App) -> Outc
     let state = login::set(wanted).map_err(DispatchError::LoginItem)?;
     show_launch_at_login(cx);
     Ok(Some(login::describe(state)))
+}
+
+/// `cache-build` without `start`: says how far a build that runs is; otherwise brings
+/// the main window forward with the card that asks first, which the estimate fills in
+/// a second later.
+pub(crate) fn ask_cache_build(cx: &mut App) -> Outcome {
+    if let Some(progress) = player::with(cx, |player, cx| player.task(TaskKind::CacheBuild, cx)) {
+        return Ok(Some(building(&progress)));
+    }
+    show_main_window(cx)?;
+    let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
+    main.update(cx, |view, _, cx| view.ask_cache_build(cx)).map_err(|_| DispatchError::NoWindow)?;
+    // Outside of the window's update: the answer may come at once.
+    player::with(cx, |player, cx| {
+        player.estimate_caches(
+            Box::new(move |estimate, cx| {
+                main.update(cx, |view, _, cx| view.set_cache_estimate(estimate, cx)).ok();
+            }),
+            cx,
+        );
+    });
+    Ok(None)
+}
+
+/// What to say of a cache build that runs.
+fn building(progress: &TaskProgress) -> String {
+    format!("the caches are being built: {}; cache-build stop stops it", tasks::progress_text(progress))
+}
+
+/// `honeyamp cmd cache-build`: replies with what building the caches would take, once
+/// the estimate is in, and how to start; or how far a build that runs is.
+fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
+    if let Some(progress) = player::with(cx, |player, cx| player.task(TaskKind::CacheBuild, cx)) {
+        let _ = reply.send(Reply::Ok(Some(building(&progress))));
+        return;
+    }
+    player::with(cx, |player, cx| {
+        player.estimate_caches(
+            Box::new(move |estimate, _| {
+                let answer = match estimate {
+                    Some(estimate) if estimate.is_complete() => Reply::Ok(Some(estimate.describe())),
+                    Some(estimate) => Reply::Ok(Some(format!(
+                        "{}\nRun `honeyamp cmd cache-build start` to build them.",
+                        estimate.describe()
+                    ))),
+                    None => Reply::Error("there is no library cache to build".into()),
+                };
+                // The client may have given up waiting; nothing to do about that.
+                let _ = reply.send(answer);
+            }),
+            cx,
+        );
+    });
 }
 
 /// Shows whether honeyamp starts at login in the check marks of the tray menu and the

@@ -42,6 +42,7 @@ pub(crate) mod feedback;
 mod gesture;
 pub(crate) mod key_sheet;
 mod surface;
+pub(crate) mod tasks;
 mod views;
 
 use std::collections::HashSet;
@@ -207,6 +208,8 @@ pub struct MainWindow {
     about_state: about::AboutState,
     /// The toast at the bottom, while there is one.
     toast: Option<ToastSlot>,
+    /// The card that asks before the cache build.
+    cache_card: tasks::CacheCard,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
     toast_room: Tween,
@@ -221,6 +224,8 @@ pub struct MainWindow {
     feed_task: Option<Task<()>>,
     /// The track shown as playing: its album, its place and its title.
     shown_track: Option<(AlbumKey, usize, SharedString)>,
+    /// The track shown when the lyrics last came, as `shown_track` names it.
+    lyrics_track: Option<(AlbumKey, usize, SharedString)>,
     /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
     lyrics_note_timer: Option<Task<()>>,
     /// Tells the player where the listener is a moment after the last change.
@@ -394,6 +399,7 @@ impl MainWindow {
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
             toast: None,
+            cache_card: tasks::CacheCard::default(),
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
             feedback_timer: None,
@@ -401,6 +407,7 @@ impl MainWindow {
             feeder: None,
             feed_task: None,
             shown_track: None,
+            lyrics_track: None,
             lyrics_note_timer: None,
             save_timer: None,
             _quit_flush: None,
@@ -936,30 +943,31 @@ impl MainWindow {
     }
 
     /// `seek-line`: seeks to the start of the next lyric line, or of the line sung now
-    /// (the one before it near that start). The lyrics move on as they do when the song
-    /// reaches the line. Lines asked for in a row (a count, keys pressed quickly) go on
-    /// from the line asked for last, not from where the seek has not arrived yet. Says
-    /// why nothing moves, if nothing does.
+    /// (the one before it near that start). Instrumental gaps count as lines, and so
+    /// does the start of the track before the first line. The lyrics move on as they do
+    /// when the song reaches the line. Lines asked for in a row (a count, keys pressed
+    /// quickly or held) go on from the line asked for last, not from where the seek has
+    /// not arrived yet. At either end nothing moves. Says why without synced lyrics.
     fn seek_line(&mut self, step: LineStep, cx: &mut Context<Self>) -> Option<String> {
         let lines = self.lyrics.read(cx).line_starts();
         if !lines.iter().any(|(_, sung)| *sung) {
             return Some("No synced lyrics".into());
         }
+        let stops = line_stops(&lines);
         // The line asked for last, if that was a moment ago and on these lines.
         let pending = self
             .line_seek
-            .filter(|(line, time, at)| at.elapsed() < LINE_SEEK_HOLD && lines.get(*line).is_some_and(|l| l.0 == *time))
+            .filter(|(line, time, at)| at.elapsed() < LINE_SEEK_HOLD && stops.get(*line) == Some(time))
             .map(|(line, _, _)| line);
-        let Some(target) = line_target(&lines, self.position, pending, step) else {
-            return Some(
-                match step {
-                    LineStep::Next => "This is the last line",
-                    LineStep::Previous => "The singing has not started",
-                }
-                .into(),
-            );
+        let Some(target) = line_target(&stops, self.position, pending, step) else {
+            // At an end: a key held there keeps counting from it, so that it stays put
+            // rather than starting over from where the seek has not arrived yet.
+            if let Some((_, _, at)) = self.line_seek.as_mut().filter(|_| pending.is_some()) {
+                *at = Instant::now();
+            }
+            return None;
         };
-        let time = lines[target].0;
+        let time = stops[target];
         self.line_seek = Some((target, time, Instant::now()));
         let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
         dispatch::post(Action::Command(position), Origin::Window, cx);
@@ -1374,6 +1382,12 @@ impl MainWindow {
         };
         // The About card takes the keys that choose and open its links, and Escape.
         if self.about && context != KeyContext::CommandLine && self.about_key(stroke, window, cx) {
+            cx.stop_propagation();
+            self.keys.reset();
+            return;
+        }
+        // The card that asks before the cache build takes Return and Esc.
+        if context != KeyContext::CommandLine && self.cache_card_key(stroke, cx) {
             cx.stop_propagation();
             self.keys.reset();
             return;
@@ -2149,7 +2163,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let which_key_up = self.which_key.as_ref().is_some_and(|panel| !panel.closing);
-        let room = if which_key_up || self.command_open { 0.0 } else { 1.0 };
+        let room = if which_key_up || self.command_open || self.cache_card.is_open() { 0.0 } else { 1.0 };
         if self.toast_room.target() != room {
             let clock = Clock::global(cx);
             self.toast_room = clock.tween_at(now, self.toast_room.value(now), room, Motion::FADE);
@@ -2201,6 +2215,7 @@ impl Render for MainWindow {
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
         let toast = self.toast_element(now, window, cx);
+        let cache_card = self.cache_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
         let (debug, painted) = self.debug_elements(now, window, cx);
@@ -2214,6 +2229,7 @@ impl Render for MainWindow {
             .child(self.zoom_gestures(cx))
             .child(self.shell.clone())
             .children(toast)
+            .children(cache_card)
             .children(which_key)
             .children(palette)
             .children(about)
@@ -2228,23 +2244,40 @@ const LINE_RESTART: f32 = 1.5;
 /// How long the line asked for by `seek-line` is where the next one counts from.
 const LINE_SEEK_HOLD: Duration = Duration::from_millis(1000);
 
-/// The line `seek-line` goes to among `lines` (each line's start and whether it is
-/// sung; gaps and the intro are passed over), at `position` seconds, or from the line
-/// asked for a moment ago (`pending`). `None` when there is no such line.
-fn line_target(lines: &[(f32, bool)], position: f32, pending: Option<usize>, step: LineStep) -> Option<usize> {
-    let sung = |index: &usize| lines[*index].1;
-    // The line sung now: the last sung line that has started.
-    let current = pending.or_else(|| lines.iter().rposition(|(start, sung)| *sung && *start <= position));
+/// How far into the start of the track `seek-line previous` still goes back to it;
+/// nearer, it is there already.
+const LINE_AT_START: f32 = 0.5;
+
+/// Where `seek-line` stops among `lines` (each line's start and whether it is sung), in
+/// seconds: at every line, the instrumental gaps among them, and at the start of the
+/// track when the first line comes later.
+fn line_stops(lines: &[(f32, bool)]) -> Vec<f32> {
+    let starts = lines.iter().map(|(start, _)| *start);
+    let track_start = lines.first().is_none_or(|(first, _)| *first > 0.0).then_some(0.0);
+    track_start.into_iter().chain(starts).collect()
+}
+
+/// The stop `seek-line` goes to among `stops` (their starts, see [`line_stops`]), at
+/// `position` seconds, or from the stop asked for a moment ago (`pending`). `None` at
+/// either end: past the last stop, or at the start of the track.
+fn line_target(stops: &[f32], position: f32, pending: Option<usize>, step: LineStep) -> Option<usize> {
+    // The line sung now (or the gap): the last stop that has started.
+    let current = pending.or_else(|| stops.iter().rposition(|start| *start <= position));
     match step {
         LineStep::Next => {
-            let from = current.map_or(0, |line| line + 1);
-            (from..lines.len()).find(sung)
+            let next = current.map_or(0, |line| line + 1);
+            (next < stops.len()).then_some(next)
         }
         LineStep::Previous => {
             let line = current?;
-            let restart = pending.is_none() && position - lines[line].0 > LINE_RESTART;
-            let before = (0..line).rev().find(sung);
-            if restart { Some(line) } else { before.or(pending.is_none().then_some(line)) }
+            if pending.is_some() {
+                return line.checked_sub(1);
+            }
+            // Well into a line it starts again; near its start, the line before. At the
+            // first stop there is none before: it starts again unless it has just begun.
+            let into = position - stops[line];
+            let restart = into > if line == 0 { LINE_AT_START } else { LINE_RESTART };
+            if restart { Some(line) } else { line.checked_sub(1) }
         }
     }
 }
@@ -2296,27 +2329,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn seek_line_goes_by_the_sung_lines() {
-        // The intro (a gap at 0), lines at 10, 14 and 20, a pause at 24, a line at 30.
-        let lines = [(0.0, false), (10.0, true), (14.0, true), (20.0, true), (24.0, false), (30.0, true)];
-        let next = |position, pending| line_target(&lines, position, pending, LineStep::Next);
-        let previous = |position, pending| line_target(&lines, position, pending, LineStep::Previous);
-        // Next: the line after the one sung now, over the pause; during the intro, the first.
-        assert_eq!(next(3.0, None), Some(1));
+    fn seek_line_goes_by_the_lines_and_the_gaps() {
+        // The intro (a gap at 0), lines at 10, 14 and 20, a gap at 24, a line at 30 and a
+        // gap after it at 34.
+        let lines =
+            [(0.0, false), (10.0, true), (14.0, true), (20.0, true), (24.0, false), (30.0, true), (34.0, false)];
+        let stops = line_stops(&lines);
+        assert_eq!(stops, [0.0, 10.0, 14.0, 20.0, 24.0, 30.0, 34.0], "the intro is the start of the track");
+        let next = |position, pending| line_target(&stops, position, pending, LineStep::Next);
+        let previous = |position, pending| line_target(&stops, position, pending, LineStep::Previous);
+        // Next: the line or the gap after the one sung now.
+        assert_eq!(next(3.0, None), Some(1), "from the intro, the first line");
         assert_eq!(next(11.0, None), Some(2));
-        assert_eq!(next(21.0, None), Some(5));
-        assert_eq!(next(26.0, None), Some(5), "in the pause");
-        assert_eq!(next(31.0, None), None, "the last line");
-        // Previous: well into a line restarts it; near its start, the line before.
+        assert_eq!(next(21.0, None), Some(4), "the gap after a line");
+        assert_eq!(next(26.0, None), Some(5), "from the gap, the line after it");
+        assert_eq!(next(31.0, None), Some(6), "the gap at the end");
+        assert_eq!(next(35.0, None), None, "past the last stop: nothing");
+        // Previous: well into a line or a gap restarts it; near its start, the stop before.
         assert_eq!(previous(17.0, None), Some(2));
         assert_eq!(previous(14.5, None), Some(1));
-        assert_eq!(previous(10.5, None), Some(1), "the first line restarts: nothing is before it");
-        assert_eq!(previous(27.0, None), Some(3), "in the pause, the line that ended");
-        assert_eq!(previous(3.0, None), None, "nothing is sung yet");
-        // In a row, from the line asked for last: a count, or keys pressed quickly.
+        assert_eq!(previous(10.5, None), Some(0), "from the first line, the start of the track");
+        assert_eq!(previous(27.0, None), Some(4), "well into a gap, the gap again");
+        assert_eq!(previous(30.5, None), Some(4), "from the line after a gap, the gap");
+        assert_eq!(previous(3.0, None), Some(0), "the intro starts again");
+        assert_eq!(previous(0.3, None), None, "at the start already: nothing");
+        // In a row, from the stop asked for last: a count, keys pressed quickly or held.
         assert_eq!(next(11.0, Some(2)), Some(3));
+        assert_eq!(next(11.0, Some(6)), None);
         assert_eq!(previous(17.0, Some(2)), Some(1), "no restart once on the way");
-        assert_eq!(previous(10.5, Some(1)), None);
+        assert_eq!(previous(17.0, Some(1)), Some(0));
+        assert_eq!(previous(17.0, Some(0)), None, "a held key stops at the start");
+    }
+
+    #[test]
+    fn seek_line_stops_at_the_start_of_a_track_that_sings_late() {
+        // A short intro has no gap of its own: the start of the track stands in for it.
+        let stops = line_stops(&[(1.5, true), (6.0, true)]);
+        assert_eq!(stops, [0.0, 1.5, 6.0]);
+        assert_eq!(line_target(&stops, 2.0, None, LineStep::Previous), Some(0));
+        assert_eq!(line_target(&stops, 0.2, None, LineStep::Next), Some(1));
+        // Singing from the very start: the first line is the start.
+        assert_eq!(line_stops(&[(0.0, true), (6.0, true)]), [0.0, 6.0]);
+        assert_eq!(line_target(&[0.0, 6.0], 0.8, None, LineStep::Previous), Some(0));
+        assert_eq!(line_target(&[0.0, 6.0], 0.2, None, LineStep::Previous), None);
     }
 
     #[test]

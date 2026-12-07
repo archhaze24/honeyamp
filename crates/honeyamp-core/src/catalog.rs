@@ -2,9 +2,15 @@
 //!
 //! A library can hold the same album more than once: the FLAC masters in one root and the
 //! Opus copies in another share their stable keys. The player shows, plays and indexes
-//! each album once, and picks the copy deterministically: **the copy in the root listed
-//! first** (the order of `roots` in the config file), and within one root the copy whose
-//! folder sorts first. Reordering the roots therefore chooses which copy plays.
+//! each album once, and picks the copy deterministically: **the first copy that can be
+//! reached, in the order of the roots** (the order of `roots` in the config file), and
+//! within one root the copy whose folder sorts first. Reordering the roots therefore
+//! chooses which copy plays; a root on a drive that is not connected is passed over
+//! until it is back ([`Catalog::with_available_roots`]).
+//!
+//! The catalog also knows every copy of a track, so that a queued track that keeps
+//! playing the copy it was queued with is described by that copy
+//! ([`Catalog::queued`]).
 //!
 //! The catalog is built once per [`Library`] value, off the interface thread; lookups by
 //! stable key are hash lookups.
@@ -12,6 +18,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::path::Path;
 use std::sync::Arc;
 
 use honeyamp_library::ids::fold_name;
@@ -23,16 +30,30 @@ use crate::queue;
 #[derive(Debug)]
 pub struct Catalog {
     library: Arc<Library>,
+    /// Whether each root of the library can be reached; roots past its end can.
+    available: Arc<[bool]>,
     /// The chosen copies, in library order.
     albums: Vec<AlbumId>,
     album_by_key: HashMap<AlbumKey, AlbumId>,
     track_by_key: HashMap<TrackKey, TrackId>,
+    /// Every copy of the tracks the library holds more than once.
+    other_copies: HashMap<TrackKey, Vec<TrackId>>,
 }
 
 impl Catalog {
-    /// Chooses one copy of every album of `library`.
+    /// Chooses one copy of every album of `library`, taking every root as reachable.
     pub fn new(library: Arc<Library>) -> Catalog {
+        Catalog::with_available_roots(library, Arc::from([]))
+    }
+
+    /// Chooses one copy of every album of `library`: a copy in a root that can be reached
+    /// before one in a root that cannot, then by the order of the roots. `available` says
+    /// for each root of the library, in order, whether it can be reached
+    /// ([`available_roots`](honeyamp_library::available_roots)); a root it does not
+    /// mention counts as reachable.
+    pub fn with_available_roots(library: Arc<Library>, available: Arc<[bool]>) -> Catalog {
         let mut album_by_key: HashMap<AlbumKey, AlbumId> = HashMap::with_capacity(library.albums.len());
+        let reachable = |album: &Album| available.get(album.root as usize).copied().unwrap_or(true);
         for (position, album) in library.albums.iter().enumerate() {
             let id = AlbumId(u32::try_from(position).unwrap_or(u32::MAX));
             match album_by_key.entry(album.key) {
@@ -41,7 +62,9 @@ impl Catalog {
                 }
                 Entry::Occupied(mut slot) => {
                     let current = library.album(*slot.get());
-                    if current.is_some_and(|current| preferred(album, current)) {
+                    if current
+                        .is_some_and(|current| preferred((album, reachable(album)), (current, reachable(current))))
+                    {
                         slot.insert(id);
                     }
                 }
@@ -57,12 +80,67 @@ impl Catalog {
                 }
             }
         }
-        Catalog { library, albums, album_by_key, track_by_key }
+        // Copies exist only where some album is there twice: then every track of the
+        // library is looked at once more.
+        let mut other_copies: HashMap<TrackKey, Vec<TrackId>> = HashMap::new();
+        if albums.len() < library.albums.len() {
+            for (position, track) in library.tracks.iter().enumerate() {
+                let id = TrackId(u32::try_from(position).unwrap_or(u32::MAX));
+                if track_by_key.get(&track.key) != Some(&id) {
+                    other_copies.entry(track.key).or_default().push(id);
+                }
+            }
+        }
+        Catalog { library, available, albums, album_by_key, track_by_key, other_copies }
     }
 
     /// The library the catalog was built from. Ids handed out by the catalog index it.
     pub fn library(&self) -> &Arc<Library> {
         &self.library
+    }
+
+    /// Whether each root of the library could be reached when the catalog was built, in
+    /// the order of its roots; empty when every root was taken as reachable.
+    pub fn available_roots(&self) -> &[bool] {
+        &self.available
+    }
+
+    /// Whether the roots that could be reached are the same as in `other`, root by root.
+    pub fn same_availability(&self, other: &Catalog) -> bool {
+        let roots = self.library.roots.len().max(other.library.roots.len());
+        (0..roots).all(|root| self.root_available(root) == other.root_available(root))
+    }
+
+    fn root_available(&self, root: usize) -> bool {
+        self.available.get(root).copied().unwrap_or(true)
+    }
+
+    /// Whether a file of the library lies in a root that could be reached; a file in no
+    /// root counts as reachable.
+    pub fn is_reachable(&self, path: &Path) -> bool {
+        self.library
+            .roots
+            .iter()
+            .enumerate()
+            .all(|(root, folder)| self.root_available(root) || !path.starts_with(folder))
+    }
+
+    /// The copy of the track that a queued track plays: the one at its file when the
+    /// library still has that file, otherwise the chosen copy of the track.
+    pub fn queued(&self, track: &queue::Track) -> Option<(TrackId, &Track)> {
+        let key: TrackKey = track.key.parse().ok()?;
+        let chosen = self.track(key);
+        let copies = self.other_copies.get(&key).map_or(&[][..], Vec::as_slice);
+        let at_file = (!copies.is_empty())
+            .then(|| {
+                chosen
+                    .into_iter()
+                    .chain(copies.iter().copied())
+                    .find(|&id| self.library.track_path(id).is_some_and(|path| path == track.path))
+            })
+            .flatten();
+        let id = at_file.or(chosen)?;
+        Some((id, self.library.track(id)?))
     }
 
     /// The chosen copy of every album, in library order.
@@ -194,10 +272,11 @@ impl ReleaseOrder {
     }
 }
 
-/// Whether `candidate` is the better copy of an album than `current`: an earlier root,
-/// then a folder that sorts first.
-fn preferred(candidate: &Album, current: &Album) -> bool {
-    (candidate.root, &candidate.dir) < (current.root, &current.dir)
+/// Whether `candidate` is the better copy of an album than `current`, each with whether
+/// its root can be reached: one that can be reached, then an earlier root, then a folder
+/// that sorts first.
+fn preferred((candidate, candidate_reachable): (&Album, bool), (current, current_reachable): (&Album, bool)) -> bool {
+    (!candidate_reachable, candidate.root, &candidate.dir) < (!current_reachable, current.root, &current.dir)
 }
 
 #[cfg(test)]
@@ -253,5 +332,53 @@ mod tests {
         );
         assert_eq!(titles(&catalog, &catalog.genre_albums("folk")), ["Early"]);
         assert!(catalog.genre_albums("Rock").is_empty(), "the folded name");
+    }
+
+    /// A library with the album in two roots: `/music` (FLAC) first, `/opus` second.
+    fn two_copies() -> Arc<Library> {
+        use crate::testlib::{AlbumSpec, library};
+        let mut library = (**library(&[AlbumSpec::new("Loveless", "My Bloody Valentine", 1991)]).library()).clone();
+        library.roots.push("/opus".into());
+        let mut copy = library.albums[0].clone();
+        copy.root = 1;
+        copy.first_track = library.tracks.len() as u32;
+        let tracks: Vec<Track> =
+            library.tracks.iter().map(|track| Track { album: AlbumId(1), ..track.clone() }).collect();
+        library.tracks.extend(tracks);
+        library.albums.push(copy);
+        Arc::new(library)
+    }
+
+    #[test]
+    fn the_first_reachable_copy_is_chosen() {
+        let library = two_copies();
+        let key = library.albums[0].key;
+        let catalog = Catalog::new(library.clone());
+        assert_eq!(catalog.album(key), Some(AlbumId(0)), "the first root");
+        assert_eq!(catalog.albums().len(), 1);
+        let away = Catalog::with_available_roots(library.clone(), Arc::from([false, true]));
+        assert_eq!(away.album(key), Some(AlbumId(1)), "the first root cannot be reached");
+        assert!(!away.same_availability(&catalog));
+        assert!(!away.is_reachable(Path::new("/music/x/01.flac")));
+        assert!(away.is_reachable(Path::new("/opus/x/01.flac")));
+        assert!(away.is_reachable(Path::new("/elsewhere/01.flac")));
+        let back = Catalog::with_available_roots(library.clone(), Arc::from([true, true]));
+        assert!(back.same_availability(&catalog), "every root reachable either way");
+        assert_eq!(back.album(key), Some(AlbumId(0)));
+        // Neither can be reached: the order of the roots decides.
+        let none = Catalog::with_available_roots(library, Arc::from([false, false]));
+        assert_eq!(none.album(key), Some(AlbumId(0)));
+    }
+
+    #[test]
+    fn a_queued_track_is_described_by_the_copy_it_plays() {
+        let library = two_copies();
+        let catalog = Catalog::new(library.clone());
+        let chosen = catalog.queue_track(TrackId(0)).expect("a track");
+        assert_eq!(catalog.queued(&chosen).map(|(id, _)| id), Some(TrackId(0)));
+        let other = queue::Track { path: library.track_path(TrackId(2)).expect("a path"), ..chosen.clone() };
+        assert_eq!(catalog.queued(&other).map(|(id, _)| id), Some(TrackId(2)), "the other copy, at its file");
+        let gone = queue::Track { path: "/gone/01.flac".into(), ..chosen };
+        assert_eq!(catalog.queued(&gone).map(|(id, _)| id), Some(TrackId(0)), "the chosen copy");
     }
 }

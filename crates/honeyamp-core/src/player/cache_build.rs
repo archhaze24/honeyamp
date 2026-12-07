@@ -1,0 +1,622 @@
+//! Building the caches of the whole library ahead of time (`cache-build`): the waveform of
+//! every track, which is otherwise computed when the track first plays, and the images
+//! and colour of every cover, otherwise made when the cover first shows.
+//!
+//! The build runs on a few threads of the lowest priority
+//! ([`background_worker`](honeyamp_library::priority::background_worker)), so that the
+//! music, the interface and covers on screen always come first. It skips what is cached
+//! and valid already, so a build that was stopped (or a library that grew) goes on where
+//! the last one ended. Covers come first, as the grid shows them, after one waveform for
+//! each builder: the time left is worked out from how fast each kind of work goes.
+//!
+//! [`estimate`] works out beforehand what is missing, how much room it takes and about
+//! how long it takes: it times the first missing waveform and cover for real (they stay
+//! in the cache) and scales by what is left.
+
+use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use honeyamp_library::covers::{CoverCache, CoverSource, Variant};
+use honeyamp_library::{CoverKey, Rgb};
+
+use crate::catalog::Catalog;
+use crate::task::{self, Eta, TaskKind, TaskProgress};
+
+use super::{Input, Publish, Request, Update, waveform};
+
+/// How many threads build: a few, never most of the processor.
+fn workers() -> usize {
+    let cores = thread::available_parallelism().map_or(2, std::num::NonZero::get);
+    (cores / 4).clamp(1, 2)
+}
+
+/// What a cover weighs against a waveform, in seconds of audio: about what decoding that
+/// much audio takes while one cover is made.
+const COVER_WEIGHT_SECONDS: f64 = 8.0;
+/// The room the images of a cover take when none was measured.
+const COVER_BYTES_GUESS: u64 = 220_000;
+/// How many seconds of audio a second of decoding gets through when it was not measured.
+const SPEED_GUESS: f64 = 60.0;
+/// How often a build reports its progress.
+const REPORT_EVERY: Duration = Duration::from_millis(500);
+/// How often the colours measured meanwhile go to the library.
+const COLOURS_EVERY: Duration = Duration::from_secs(5);
+/// The most missing waveforms tried for timing before giving up on measuring.
+const PROBES: usize = 3;
+
+/// What building the caches would take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CacheEstimate {
+    /// Tracks in the library (the copies that play).
+    pub tracks: usize,
+    /// Tracks whose waveform is not cached.
+    pub tracks_missing: usize,
+    /// Covers in the library.
+    pub covers: usize,
+    /// Covers whose images or colour are not cached.
+    pub covers_missing: usize,
+    /// About how much room the missing caches take, in bytes.
+    pub bytes: u64,
+    /// About how long building them takes.
+    pub time: Duration,
+    /// The cache folder they go to.
+    pub dir: PathBuf,
+}
+
+impl CacheEstimate {
+    /// Whether everything is cached already.
+    pub fn is_complete(&self) -> bool {
+        self.tracks_missing == 0 && self.covers_missing == 0
+    }
+
+    /// What is missing, in a few words: `waveforms of 9,120 tracks and 40 covers`.
+    pub fn missing(&self) -> String {
+        let tracks = (self.tracks_missing > 0).then(|| {
+            let noun = if self.tracks_missing == 1 { "track" } else { "tracks" };
+            format!("waveforms of {} {noun}", task::count(self.tracks_missing as u64))
+        });
+        let covers = (self.covers_missing > 0).then(|| {
+            let noun = if self.covers_missing == 1 { "cover" } else { "covers" };
+            format!("{} {noun}", task::count(self.covers_missing as u64))
+        });
+        match (tracks, covers) {
+            (Some(tracks), Some(covers)) => format!("{tracks} and {covers}"),
+            (Some(one), None) | (None, Some(one)) => one,
+            (None, None) => "nothing".to_string(),
+        }
+    }
+
+    /// The estimate in one sentence, for a terminal.
+    pub fn describe(&self) -> String {
+        if self.tracks == 0 && self.covers == 0 {
+            return "There is no music in the library to build caches for.".to_string();
+        }
+        if self.is_complete() {
+            return format!(
+                "Every cache is built already: {} tracks and {} covers, in {}.",
+                task::count(self.tracks as u64),
+                task::count(self.covers as u64),
+                crate::paths::display(&self.dir)
+            );
+        }
+        format!(
+            "Building the caches makes the {}: about {} in {}, about {} in the background.",
+            self.missing(),
+            task::size(self.bytes),
+            crate::paths::display(&self.dir),
+            task::rough_duration(self.time)
+        )
+    }
+}
+
+/// What a build did, for the player to tell.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BuildReport {
+    pub(crate) waveforms: usize,
+    pub(crate) covers: usize,
+    pub(crate) failed: usize,
+    pub(crate) elapsed: Duration,
+    /// The share done when it was stopped; `None` when it ran to its end.
+    pub(crate) stopped_at: Option<f32>,
+    /// Whether there was nothing to build.
+    pub(crate) nothing: bool,
+}
+
+impl BuildReport {
+    /// What to tell the listener.
+    pub(crate) fn message(&self) -> String {
+        if self.nothing {
+            return "every cache is built already".to_string();
+        }
+        if let Some(fraction) = self.stopped_at {
+            let percent = (fraction.clamp(0.0, 1.0) * 100.0).floor();
+            return format!("the cache build stopped at {percent}%; cache-build goes on from there");
+        }
+        let mut made = Vec::new();
+        if self.waveforms > 0 {
+            made.push(format!("{} waveforms", task::count(self.waveforms as u64)));
+        }
+        if self.covers > 0 {
+            made.push(format!("{} covers", task::count(self.covers as u64)));
+        }
+        let made = if made.is_empty() { "nothing new".to_string() } else { made.join(" and ") };
+        let failed = match self.failed {
+            0 => String::new(),
+            1 => "; 1 file could not be read".to_string(),
+            n => format!("; {} files could not be read", task::count(n as u64)),
+        };
+        format!("caches built: {made} in {}{failed}", task::rough_duration(self.elapsed))
+    }
+}
+
+/// Where the caches are and how the build reports.
+#[derive(Clone)]
+pub(crate) struct CacheSetup {
+    pub(crate) catalog: Arc<Catalog>,
+    pub(crate) cache_dir: PathBuf,
+    pub(crate) waveform_dir: PathBuf,
+    pub(crate) buckets: usize,
+    pub(crate) covers: CoverCache,
+    pub(crate) input: Sender<Input>,
+    pub(crate) publish: Publish,
+}
+
+/// A track whose waveform is missing.
+#[derive(Clone, Debug)]
+struct TrackJob {
+    path: PathBuf,
+    seconds: f64,
+}
+
+impl TrackJob {
+    /// Its length in whole milliseconds.
+    fn millis(&self) -> u64 {
+        (self.seconds * 1000.0) as u64
+    }
+}
+
+/// A cover whose images or colour are missing.
+#[derive(Clone, Debug)]
+struct CoverJob {
+    source: CoverSource,
+    need_colour: bool,
+}
+
+/// What is in the library and what of it is missing from the caches.
+#[derive(Default)]
+struct Survey {
+    tracks: usize,
+    covers: usize,
+    missing_tracks: Vec<TrackJob>,
+    missing_covers: Vec<CoverJob>,
+}
+
+impl Survey {
+    /// Looks at every track and cover of the copies that play; `None` when cancelled.
+    fn take(setup: &CacheSetup, cancel: &AtomicBool) -> Option<Survey> {
+        let library = setup.catalog.library();
+        let mut survey = Survey::default();
+        let mut seen: HashSet<CoverKey> = HashSet::new();
+        for (at, &album_id) in setup.catalog.albums().iter().enumerate() {
+            if at % 64 == 0 && cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let Some(album) = library.album(album_id) else { continue };
+            if let Some(source) = CoverSource::of_album(library, album_id)
+                && seen.insert(source.key)
+            {
+                survey.covers += 1;
+                let need_colour = album.cover.as_ref().is_some_and(|cover| cover.colour.is_none());
+                let cached = [Variant::Small, Variant::Large, Variant::Backdrop]
+                    .iter()
+                    .all(|&variant| setup.covers.cached_path(source.key, variant).is_file());
+                if !cached || need_colour {
+                    survey.missing_covers.push(CoverJob { source, need_colour });
+                }
+            }
+            for id in album.track_ids() {
+                let (Some(track), Some(path)) = (library.track(id), library.track_path(id)) else { continue };
+                survey.tracks += 1;
+                if !waveform::is_cached(&setup.waveform_dir, &path, setup.buckets) {
+                    survey.missing_tracks.push(TrackJob { path, seconds: f64::from(track.duration_ms) / 1000.0 });
+                }
+            }
+        }
+        Some(survey)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.missing_tracks.iter().map(|job| job.seconds).sum()
+    }
+
+    /// All the work in seconds of audio, a cover counted as [`COVER_WEIGHT_SECONDS`].
+    fn work(&self) -> f64 {
+        self.seconds() + self.missing_covers.len() as f64 * COVER_WEIGHT_SECONDS
+    }
+}
+
+/// Makes the images of a cover (and its colour, if asked): the colour when one was
+/// measured, `Err` when the cover cannot be made.
+fn build_cover(covers: &CoverCache, job: &CoverJob) -> Result<Option<Rgb>, ()> {
+    covers.prepare(&job.source, job.need_colour).map(|prepared| prepared.colour).map_err(|_| ())
+}
+
+/// The room the cached images of a cover take.
+fn cover_bytes(covers: &CoverCache, key: CoverKey) -> u64 {
+    [Variant::Small, Variant::Large, Variant::Backdrop]
+        .iter()
+        .filter_map(|&variant| std::fs::metadata(covers.cached_path(key, variant)).ok())
+        .map(|metadata| metadata.len())
+        .sum()
+}
+
+/// Works out what building the caches would take, timing the first missing waveform and
+/// cover (which then stay built). Runs for a second or so: call it on a thread of its
+/// own.
+pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
+    honeyamp_library::priority::background_worker();
+    let never = AtomicBool::new(false);
+    let survey = Survey::take(setup, &never).unwrap_or_default();
+    // How fast waveforms come, in seconds of audio a second.
+    let mut speed = None;
+    for job in survey.missing_tracks.iter().take(PROBES) {
+        let started = Instant::now();
+        if let Some(peak) = waveform::cache_one(&setup.waveform_dir, &job.path, setup.buckets, &never) {
+            let _ = setup.input.send(Input::Peak(job.path.clone(), peak));
+            let took = started.elapsed().as_secs_f64();
+            if job.seconds > 0.0 && took > 0.0 {
+                speed = Some(job.seconds / took);
+            }
+            break;
+        }
+    }
+    let speed = speed.unwrap_or(SPEED_GUESS);
+    // How long a cover takes and how much room it needs.
+    let (mut cover_seconds, mut cover_room) = (COVER_WEIGHT_SECONDS / speed, COVER_BYTES_GUESS);
+    if let Some(job) =
+        survey.missing_covers.iter().find(|job| !setup.covers.cached_path(job.source.key, Variant::Large).is_file())
+    {
+        let started = Instant::now();
+        if build_cover(&setup.covers, job).is_ok() {
+            cover_seconds = started.elapsed().as_secs_f64();
+            cover_room = cover_bytes(&setup.covers, job.source.key).max(1);
+        }
+    }
+    let covers_without_images = survey
+        .missing_covers
+        .iter()
+        .filter(|job| !setup.covers.cached_path(job.source.key, Variant::Large).is_file())
+        .count();
+    let threads = workers() as f64;
+    let seconds = (survey.seconds() / speed + survey.missing_covers.len() as f64 * cover_seconds) / (threads * 0.9);
+    let bytes = survey.missing_tracks.len() as u64 * waveform::cache_file_len(setup.buckets)
+        + covers_without_images as u64 * cover_room;
+    CacheEstimate {
+        tracks: survey.tracks,
+        tracks_missing: survey.missing_tracks.len(),
+        covers: survey.covers,
+        covers_missing: survey.missing_covers.len(),
+        bytes,
+        time: Duration::from_secs_f64(seconds.max(0.0)),
+        dir: setup.cache_dir.clone(),
+    }
+}
+
+/// A piece of work for a builder thread.
+enum Job {
+    Cover(CoverJob),
+    Track(TrackJob),
+}
+
+/// What the builder threads share.
+struct Shared {
+    jobs: Mutex<VecDeque<Job>>,
+    cancel: Arc<AtomicBool>,
+    /// Items done, and the work done in milliseconds of audio.
+    done: AtomicUsize,
+    work_done_ms: AtomicU64,
+    waveforms: AtomicUsize,
+    covers: AtomicUsize,
+    failed: AtomicUsize,
+    colours: Mutex<Vec<(CoverKey, Rgb)>>,
+    /// What is left: covers, and milliseconds of audio.
+    covers_left: AtomicUsize,
+    audio_left_ms: AtomicU64,
+    /// How long the builders took for the covers they made, and for the waveforms they
+    /// computed with how much audio: the speed the time left is worked out from.
+    cover_ns: AtomicU64,
+    covers_timed: AtomicUsize,
+    track_ns: AtomicU64,
+    audio_timed_ms: AtomicU64,
+}
+
+impl Shared {
+    fn new(jobs: VecDeque<Job>, cancel: Arc<AtomicBool>, covers_left: usize, audio_left_ms: u64) -> Shared {
+        Shared {
+            jobs: Mutex::new(jobs),
+            cancel,
+            done: AtomicUsize::new(0),
+            work_done_ms: AtomicU64::new(0),
+            waveforms: AtomicUsize::new(0),
+            covers: AtomicUsize::new(0),
+            failed: AtomicUsize::new(0),
+            colours: Mutex::new(Vec::new()),
+            covers_left: AtomicUsize::new(covers_left),
+            audio_left_ms: AtomicU64::new(audio_left_ms),
+            cover_ns: AtomicU64::new(0),
+            covers_timed: AtomicUsize::new(0),
+            track_ns: AtomicU64::new(0),
+            audio_timed_ms: AtomicU64::new(0),
+        }
+    }
+
+    /// About how long the rest takes with `workers` builders, from how fast covers and
+    /// waveforms went so far; `None` until both speeds that the rest needs are known.
+    fn time_left(&self, workers: usize) -> Option<Duration> {
+        let covers_left = self.covers_left.load(Ordering::Relaxed) as f64;
+        let audio_left = self.audio_left_ms.load(Ordering::Relaxed) as f64 / 1000.0;
+        let covers_timed = self.covers_timed.load(Ordering::Relaxed);
+        let cover_seconds = match covers_timed {
+            _ if covers_left == 0.0 => 0.0,
+            0 => return None,
+            timed => self.cover_ns.load(Ordering::Relaxed) as f64 / 1e9 / timed as f64,
+        };
+        let audio_timed = self.audio_timed_ms.load(Ordering::Relaxed) as f64 / 1000.0;
+        let track_seconds = self.track_ns.load(Ordering::Relaxed) as f64 / 1e9;
+        let decoding = match audio_timed {
+            _ if audio_left == 0.0 => 0.0,
+            timed if timed > 0.0 && track_seconds > 0.0 => audio_left * track_seconds / timed,
+            _ => return None,
+        };
+        Some(Duration::from_secs_f64((covers_left * cover_seconds + decoding) / workers.max(1) as f64))
+    }
+}
+
+/// A build running in the background. Dropping it stops the build and waits for it.
+pub(crate) struct CacheBuild {
+    cancel: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl CacheBuild {
+    /// Starts building; the progress goes out as [`Update::Task`], and the end as
+    /// [`Input::CacheBuilt`] to the player.
+    pub(crate) fn start(setup: CacheSetup) -> std::io::Result<CacheBuild> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let thread = thread::Builder::new().name("honeyamp-cache-build".into()).spawn(move || run(&setup, &stop))?;
+        Ok(CacheBuild { cancel, thread: Some(thread) })
+    }
+
+    /// Asks the build to stop; it reports when it has.
+    pub(crate) fn stop(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for CacheBuild {
+    fn drop(&mut self) {
+        self.stop();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The build's own thread: surveys, hands the work to the builders and reports.
+fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
+    let started = Instant::now();
+    let publish = |progress: TaskProgress| (setup.publish)(Update::Task(progress));
+    publish(TaskProgress::started(TaskKind::CacheBuild));
+    let finish = |report: BuildReport| {
+        publish(TaskProgress::finished(TaskKind::CacheBuild));
+        let _ = setup.input.send(Input::CacheBuilt(report));
+    };
+    let Some(survey) = Survey::take(setup, cancel) else {
+        finish(BuildReport {
+            waveforms: 0,
+            covers: 0,
+            failed: 0,
+            elapsed: started.elapsed(),
+            stopped_at: Some(0.0),
+            nothing: false,
+        });
+        return;
+    };
+    let total = survey.missing_covers.len() + survey.missing_tracks.len();
+    if total == 0 {
+        finish(BuildReport {
+            waveforms: 0,
+            covers: 0,
+            failed: 0,
+            elapsed: started.elapsed(),
+            stopped_at: None,
+            nothing: true,
+        });
+        return;
+    }
+    let work_ms = (survey.work() * 1000.0).max(1.0);
+    let threads = workers();
+    let covers_left = survey.missing_covers.len();
+    let audio_left_ms = survey.missing_tracks.iter().map(TrackJob::millis).sum();
+    // A track for each builder first, so that the speed of both kinds of work is known
+    // early; then the covers, which the grid shows; then the other tracks.
+    let mut tracks = survey.missing_tracks.into_iter();
+    let jobs: VecDeque<Job> = tracks
+        .by_ref()
+        .take(threads)
+        .map(Job::Track)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .chain(survey.missing_covers.into_iter().map(Job::Cover))
+        .chain(tracks.map(Job::Track))
+        .collect();
+    let shared = Arc::new(Shared::new(jobs, cancel.clone(), covers_left, audio_left_ms));
+    let mut builders = Vec::new();
+    for number in 0..threads {
+        let shared = shared.clone();
+        let setup = setup.clone();
+        let spawned =
+            thread::Builder::new().name(format!("honeyamp-cache-{number}")).spawn(move || build(&setup, &shared));
+        if let Ok(builder) = spawned {
+            builders.push(builder);
+        }
+    }
+    // The share done: from the time it took and the time left once the speeds are
+    // known, by the work's weight in seconds of audio before.
+    let fraction = |shared: &Shared, now: Instant| {
+        let by_weight = (shared.work_done_ms.load(Ordering::Relaxed) as f64 / work_ms).min(1.0);
+        let elapsed = now.duration_since(started).as_secs_f64();
+        let by_time = shared.time_left(threads).map(|left| elapsed / (elapsed + left.as_secs_f64()).max(1e-9));
+        by_time.unwrap_or(by_weight) as f32
+    };
+    let mut eta = Eta::new(started, None);
+    let mut colours_sent = Instant::now();
+    while builders.iter().any(|builder| !builder.is_finished()) {
+        thread::sleep(REPORT_EVERY);
+        let now = Instant::now();
+        let done_fraction = fraction(&shared, now);
+        let known = shared.time_left(threads).is_some();
+        publish(TaskProgress {
+            kind: TaskKind::CacheBuild,
+            done: shared.done.load(Ordering::Relaxed) as u64,
+            total: Some(total as u64),
+            fraction: Some(done_fraction),
+            // Smoothed, and only once the speeds are measured.
+            eta: eta.update(done_fraction, now).filter(|_| known),
+            finished: false,
+        });
+        if now.duration_since(colours_sent) >= COLOURS_EVERY {
+            colours_sent = now;
+            send_colours(setup, &shared);
+        }
+    }
+    for builder in builders {
+        let _ = builder.join();
+    }
+    send_colours(setup, &shared);
+    let stopped = cancel.load(Ordering::Relaxed) && shared.done.load(Ordering::Relaxed) < total;
+    finish(BuildReport {
+        waveforms: shared.waveforms.load(Ordering::Relaxed),
+        covers: shared.covers.load(Ordering::Relaxed),
+        failed: shared.failed.load(Ordering::Relaxed),
+        elapsed: started.elapsed(),
+        stopped_at: stopped.then(|| fraction(&shared, Instant::now())),
+        nothing: false,
+    });
+}
+
+/// Hands the colours measured so far to the library, which keeps them.
+fn send_colours(setup: &CacheSetup, shared: &Shared) {
+    let colours = std::mem::take(&mut *shared.colours.lock().unwrap_or_else(PoisonError::into_inner));
+    if !colours.is_empty() {
+        let _ = setup.input.send(Input::Request(Request::CoverColours(colours)));
+    }
+}
+
+/// A builder thread: takes work until there is none or the build stops.
+fn build(setup: &CacheSetup, shared: &Shared) {
+    honeyamp_library::priority::background_worker();
+    loop {
+        if shared.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some(job) = shared.jobs.lock().unwrap_or_else(PoisonError::into_inner).pop_front() else { return };
+        let started = Instant::now();
+        let nanos = |started: Instant| u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        let weight = match &job {
+            Job::Cover(job) => {
+                let made = build_cover(&setup.covers, job);
+                shared.cover_ns.fetch_add(nanos(started), Ordering::Relaxed);
+                shared.covers_timed.fetch_add(1, Ordering::Relaxed);
+                shared.covers_left.fetch_sub(1, Ordering::Relaxed);
+                match made {
+                    Ok(colour) => {
+                        shared.covers.fetch_add(1, Ordering::Relaxed);
+                        if let (true, Some(colour)) = (job.need_colour, colour) {
+                            let mut colours = shared.colours.lock().unwrap_or_else(PoisonError::into_inner);
+                            colours.push((job.source.key, colour));
+                        }
+                    }
+                    Err(()) => {
+                        shared.failed.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+                COVER_WEIGHT_SECONDS
+            }
+            Job::Track(job) => {
+                if !waveform::is_cached(&setup.waveform_dir, &job.path, setup.buckets) {
+                    match waveform::cache_one(&setup.waveform_dir, &job.path, setup.buckets, &shared.cancel) {
+                        Some(peak) => {
+                            shared.track_ns.fetch_add(nanos(started), Ordering::Relaxed);
+                            shared.audio_timed_ms.fetch_add(job.millis(), Ordering::Relaxed);
+                            shared.waveforms.fetch_add(1, Ordering::Relaxed);
+                            let _ = setup.input.send(Input::Peak(job.path.clone(), peak));
+                        }
+                        // Stopped in the middle: the track is still to do.
+                        None if shared.cancel.load(Ordering::Relaxed) => return,
+                        None => {
+                            shared.failed.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                }
+                // The total was summed from the same values: it never goes below zero.
+                shared.audio_left_ms.fetch_sub(job.millis(), Ordering::Relaxed);
+                job.seconds
+            }
+        };
+        shared.done.fetch_add(1, Ordering::Relaxed);
+        shared.work_done_ms.fetch_add((weight * 1000.0) as u64, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_left_comes_from_the_speed_of_each_kind_of_work() {
+        // 10 covers and 1000 s of audio left.
+        let shared = Shared::new(VecDeque::new(), Arc::default(), 10, 1_000_000);
+        assert_eq!(shared.time_left(2), None, "nothing timed yet");
+        // A waveform of 100 s in 1 s: a hundred times as fast as it plays.
+        shared.track_ns.store(1_000_000_000, Ordering::Relaxed);
+        shared.audio_timed_ms.store(100_000, Ordering::Relaxed);
+        assert_eq!(shared.time_left(2), None, "covers are left, and none was timed");
+        // Two covers in a second: half a second each.
+        shared.cover_ns.store(1_000_000_000, Ordering::Relaxed);
+        shared.covers_timed.store(2, Ordering::Relaxed);
+        // (10 × 0.5 s + 1000 s / 100) / 2 builders.
+        assert_eq!(shared.time_left(2), Some(Duration::from_secs_f64(7.5)));
+        // The covers done, the covers need no speed.
+        let tracks_only = Shared::new(VecDeque::new(), Arc::default(), 0, 1_000_000);
+        tracks_only.track_ns.store(1_000_000_000, Ordering::Relaxed);
+        tracks_only.audio_timed_ms.store(100_000, Ordering::Relaxed);
+        assert_eq!(tracks_only.time_left(1), Some(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn the_report_says_what_was_made() {
+        let report = BuildReport {
+            waveforms: 9_120,
+            covers: 40,
+            failed: 2,
+            elapsed: Duration::from_secs(25 * 60),
+            stopped_at: None,
+            nothing: false,
+        };
+        assert_eq!(
+            report.message(),
+            "caches built: 9,120 waveforms and 40 covers in 25 min; 2 files could not be read"
+        );
+        let stopped = BuildReport { stopped_at: Some(0.426), ..report.clone() };
+        assert_eq!(stopped.message(), "the cache build stopped at 42%; cache-build goes on from there");
+        let nothing = BuildReport { nothing: true, ..report };
+        assert_eq!(nothing.message(), "every cache is built already");
+    }
+}

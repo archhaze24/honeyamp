@@ -257,6 +257,8 @@ pub(crate) struct Watched {
     pub last_queued: Option<(u64, String)>,
     /// The output delay in use and where it comes from.
     pub output: OutputDelayInfo,
+    /// How far the cache build is, while one runs.
+    pub cache_build: Option<honeyamp_core::task::TaskProgress>,
 }
 
 /// A key that waits for its toast.
@@ -499,6 +501,7 @@ mod tests {
                 correction_ms: 40,
                 ..OutputDelayInfo::default()
             },
+            cache_build: None,
         };
         let says = |topic: Topic| text(topic.message(&state));
         assert_eq!(says(Topic::OutputDelay).as_deref(), Some("Output delay 182 + 40 ms (AirPods Pro)"));

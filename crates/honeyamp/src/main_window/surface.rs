@@ -34,10 +34,12 @@ fn zoomed_cover(zoom: u16) -> f32 {
     (COVER_AT_100 * f32::from(zoom) / 100.0).clamp(COVER_RANGE.0, COVER_RANGE.1)
 }
 
-/// What a track without lyrics shows where they would be, and how long after its
-/// lyrics turned out empty.
+/// What a track without lyrics shows where they would be.
 const NO_LYRICS: &str = "No lyrics";
-const NO_LYRICS_DELAY: Duration = Duration::from_millis(700);
+/// How long the lyrics of a track that is already shown may take to come back when
+/// they go away: the player rereads them after the library changed, which takes some
+/// tens of milliseconds (about 25 for 12 thousand tracks, 200 for 100 thousand).
+const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
 
 /// How often the window takes a feed of the position: enough for the lit edge of the
 /// waveform and the lyrics to move smoothly. The spectra draw at the display's rate
@@ -472,16 +474,23 @@ impl MainWindow {
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());
         // A track without lyrics says so quietly, in the panel and on the full-screen
-        // lyrics, which stay. The line waits a moment: lyrics that are on their way
-        // replace the empty ones within it, and the line never flashes up.
+        // lyrics, which take their layout without lyrics. The player reads a track's
+        // lyrics before it shows the track, so a new track without them has none: it
+        // says so at once. Lyrics that go away from a track already shown (the library
+        // is being reread, or the lyrics of the next track came first) may be back in a
+        // moment: the line waits for that, and never flashes up.
+        let new_track = self.lyrics_track != self.shown_track;
+        self.lyrics_track = self.shown_track.clone();
         self.lyrics_note_timer = None;
-        if none {
+        if !none {
+            self.show_lyrics_note(false, cx);
+        } else if new_track {
+            self.show_lyrics_note(true, cx);
+        } else {
             self.lyrics_note_timer = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(NO_LYRICS_DELAY).await;
+                cx.background_executor().timer(LYRICS_BACK_WITHIN).await;
                 this.update(cx, |this, cx| this.show_lyrics_note(true, cx)).ok();
             }));
-        } else {
-            self.show_lyrics_note(false, cx);
         }
     }
 

@@ -41,7 +41,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `next-album` | | Go to the first track of the next album in the queue |
 | `previous-album` | `prev-album` | Restart the album, or go to the previous album in the queue near its start |
 | `seek <+SECS\|-SECS\|[H:]M:SS>` | | Jump within the track: `seek +10` ahead, `seek -10` back, `seek 1:30` or `seek 90` to a position |
-| `seek-line <next\|previous>` | | Jump to the next line of the synced lyrics; `previous` goes back to the start of the line sung now, or to the line before in its first second and a half. Pauses between lines are passed over |
+| `seek-line <next\|previous>` | | Jump to the next line of the synced lyrics; `previous` goes back to the start of the line sung now, or to the line before in its first second and a half. An instrumental gap counts as a line, and so does the start of the track before the first line; at either end nothing moves |
 | `volume <0-100\|+N\|-N>` | `vol` | Set the volume in percent, or change it by +N or -N |
 | `mute` | | Mute or unmute |
 | `shuffle [off\|tracks\|albums]` | | Set the shuffle mode; without an argument, go to the next one (off, tracks, albums) |
@@ -128,10 +128,43 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `open-config` | `config` | Open the config file in the system's editor, writing the default file first when there is none |
 | `reload-config` | `reload` | Read the config file again |
 | `rescan` | | Scan the library folders again for changes |
+| `cache-build [start\|stop]` | | Build the waveforms and covers of the whole library in the background, after saying what it takes; `start` starts without asking, `stop` stops. See [Building the caches](#building-the-caches) |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
 | `debug [on\|off\|toggle\|trace] [1-120]` | | Show or hide the [debug overlay](#the-debug-overlay); `debug trace 10` records a trace for 10 seconds (5 without a number) |
 | `quit` | `q` | Quit the player |
+
+## Building the caches
+
+honeyamp makes the waveform of a track when the track first plays, and the thumbnails and colours of a cover when the
+cover first shows (see [The cache](library.md#the-cache)). `:cache-build` makes all of them ahead of time, for the
+whole library, so that every seek bar shows its waveform at once and every album plays at its exact
+[loudness](playback.md#loudness) from the first time.
+
+First a card above the player bar says what is missing, about how much room it takes, where it goes and about how
+long it takes, for example "Missing: waveforms of 9,120 tracks and 40 covers. About 120 MB in
+~/Library/Caches/honeyamp. About 25 min in the background." The time is measured: honeyamp makes the first missing
+waveform and cover while it works out the estimate. Enter (or Start) starts the build, Esc (or Cancel) leaves
+it. When nothing is missing, a message says so instead.
+
+The build runs in the background on one or two threads at the lowest priority, so the music, the window and the
+covers on screen always come first; on a laptop it uses the efficiency cores where there are some. It takes the
+copies of the albums that play now (see
+[the same album in two folders](library.md#the-same-album-in-two-library-folders)). While it runs, a chip in the
+player bar says how far it is and about how long it still takes; the menu bar (or tray) panel says the same beside
+"Up next", and the palette shows it beside `cache-build`. A click on the chip or `:cache-build stop` stops it.
+What was built stays: the next `:cache-build` skips everything that is cached and still matches its file, so it
+goes on where the last one stopped. A message says when it is done.
+
+From a terminal, `honeyamp cmd cache-build` prints the estimate, and `honeyamp cmd cache-build start` starts the build
+without asking ([Command line](cli.md)).
+
+## Work in the background
+
+The chip in the player bar (left of the volume) shows any long-running work: a rescan of the library that takes more
+than a moment, and the cache build. It opens its room and fades in when the work starts, and fades out when it ends;
+the line along its bottom fills as the work goes on, and hovering it tells the whole story. The window must be wide
+enough to show the volume for the chip to show.
 
 ## The debug overlay
 
@@ -145,7 +178,8 @@ something feels slow or the fans spin up. It is updated four times a second and 
   `marquee`, `spectrum`, `playing marker`, `lyrics line`…), `playback feed` for the position while music plays,
   `other` for a view that changed for another reason;
 - the CPU used by honeyamp, as a share of one core, and by each kind of thread (UI, audio engine and decoding, audio
-  output, waveform, covers, search, library scan…), the memory it holds (RSS) and the images of the views;
+  output, waveform, covers, search, library scan, cache build…), the memory it holds (RSS) and the images of the
+  views;
 - the audio engine: how much audio is decoded ahead of the device, underruns, and the output's latency and delay;
 - how long the last search, filter and library scan took.
 

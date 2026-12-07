@@ -13,16 +13,13 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Font, FontWeight, Hsla,
-    MouseButton, PathBuilder, Pixels, Rgba, ScrollDelta, ScrollEvent, SharedString, TextRun, Window, canvas, div, font,
-    point, prelude::*, px,
+    MouseButton, Pixels, Rgba, ScrollDelta, ScrollEvent, SharedString, TextRun, Window, div, font, prelude::*, px,
 };
 
 use crate::{
     lyric_text::{LyricLook, LyricShape, lyric_text},
-    lyrics_visual::Bands,
-    motion::{Clock, Easing, Motion, Spring, Time, Tween},
+    motion::{Clock, Motion, Spring, Time, Tween},
     sized::sized,
-    spectrum::{self, Pace},
     theme::{Frame, TextSize, Theme, text},
     tint::mix,
 };
@@ -736,8 +733,6 @@ impl LyricsView {
                     bright: palette.text,
                     opacity: placed.edge * (1.0 - gone),
                     gap: is_gap(&old.lines[index]).then_some(gap_fill(index, old.current, old.gap_progress)),
-                    breath: [0.0; 3],
-                    inhale: false,
                 };
                 let shape = old.shapes.get(index).and_then(Option::as_ref);
                 let line = line_element(&placed, old.style, old.text_width, looks, shape);
@@ -752,17 +747,6 @@ impl LyricsView {
         if gap.is_some() {
             crate::debug::animate(window, cx, "lyrics gap");
         }
-        // Its dots breathe with the music: the bass, the middle and the treble, one
-        // each. The spectrum rests while the music is paused and with reduced motion,
-        // which also keeps the last dot from drawing its breath.
-        let breath = match gap {
-            Some(_) => {
-                let bands = Bands::of(&spectrum::levels(window, cx, "lyrics gap", Pace::Marker));
-                [bands.bass, bands.middle, bands.treble].map(|part| part.clamp(0.0, 1.0))
-            }
-            None => [0.0; 3],
-        };
-        let inhale = !Clock::global(cx).reduce_motion();
         let gap_progress = self.gap_progress(now);
         for placed in placed {
             let index = placed.index;
@@ -780,8 +764,6 @@ impl LyricsView {
                 bright: palette.text,
                 opacity: placed.edge * come,
                 gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
-                breath: if gap == Some(index) { breath } else { [0.0; 3] },
-                inhale,
             };
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
@@ -892,83 +874,39 @@ struct LineLooks {
     opacity: f32,
     /// For a gap: how far it has counted down, 0 to 1.
     gap: Option<f32>,
-    /// For the gap sung now: how far each dot swells with the music (the bass, the
-    /// middle, the treble), from 0 to 1; zero for every other line, paused and with
-    /// reduced motion.
-    breath: [f32; 3],
-    /// Whether the last dot draws a breath before the line after the gap.
-    inhale: bool,
 }
-
-/// How much a dot of the current gap swells with its part of the music, at most.
-const BREATH: f32 = 0.1;
-/// How much the last dot swells as the line after the gap comes, and over what part of
-/// the gap.
-const INHALE: f32 = 0.16;
-const INHALE_FROM: f32 = 0.88;
 
 /// The dots of a gap: three small dim dots like the pause mark while the gap rests,
 /// growing into large ones as it becomes the current line, and shrinking back as the
 /// next line takes over (`emphasis`). As the gap counts down to the next line they
-/// fill one after another, each over its third of the gap (`progress`), from a faint
-/// ring to the colour of a current line; meanwhile they breathe a little with the
-/// music, and the last one draws a breath just before the line comes. They are round
-/// paths, which GPUI places and sizes at fractions of a pixel: a rounded div snaps to
-/// whole device pixels and would step as the dots swell.
-fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> impl IntoElement {
+/// fill one after another (`progress`).
+fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> Div {
     let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
     // At rest the dots sit as the dots of the pause mark do; as the current line they
     // stand apart by most of their size.
     let current_diameter = style.current.size * 0.36;
-    let radius = between(style.line.size * 0.2, current_diameter) / 2.0;
+    let diameter = between(style.line.size * 0.2, current_diameter);
     let pitch = between(style.line.size * 0.62, current_diameter * 1.9);
-    // An empty dot of the current gap is faint, a full one as bright as a current line;
-    // at rest every dot is as dim as the lines around.
-    let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
-    let ring = mix(looks.dim, empty, emphasis);
-    let full = mix(looks.dim, looks.bright, emphasis);
-    let inhale = if looks.inhale { INHALE * smoothstep(INHALE_FROM, 1.0, progress) * emphasis } else { 0.0 };
-    let dots: [(f32, f32, f32); 3] = std::array::from_fn(|dot| {
-        let fill = Easing::InOutCubic.apply((progress * 3.0 - dot as f32).clamp(0.0, 1.0));
-        let breath = looks.breath[dot] * emphasis;
-        let swell = 1.0 + BREATH * breath + if dot == 2 { inhale } else { 0.0 };
-        // The music also lifts a filled dot's light a little.
-        let light = 1.0 - BREATH * (1.0 - breath) * emphasis;
-        (swell, fill, light)
+    let dots = (0..3).map(|dot| {
+        let fill = (progress * 3.0 - dot as f32).clamp(0.0, 1.0);
+        // An empty dot of the current gap is faint, a full one as bright as a current
+        // line; at rest every dot is as dim as the lines around.
+        let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
+        let color = mix(looks.dim, mix(empty, looks.bright, fill), emphasis);
+        div()
+            .w(px(pitch))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().size(px(diameter)).rounded_full().bg(Rgba { a: color.a * looks.opacity, ..color }))
     });
-    let opacity = looks.opacity;
-    let centered = style.align == LyricsAlign::Center;
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let middle = f32::from(bounds.center().y);
-            let left = if centered { f32::from(bounds.center().x) - 1.5 * pitch } else { f32::from(bounds.origin.x) };
-            let disc = |x: f32, r: f32| {
-                let (x, y, r) = (px(x), px(middle), px(r));
-                let mut path = PathBuilder::fill();
-                path.move_to(point(x + r, y));
-                path.arc_to(point(r, r), px(0.0), false, true, point(x - r, y));
-                path.arc_to(point(r, r), px(0.0), false, true, point(x + r, y));
-                path.close();
-                path.build().ok()
-            };
-            for (dot, (swell, fill, light)) in dots.into_iter().enumerate() {
-                let x = left + pitch * (dot as f32 + 0.5);
-                let r = radius * swell;
-                if let Some(path) = disc(x, r) {
-                    window.paint_path(path, Rgba { a: ring.a * opacity, ..ring });
-                }
-                // The fill grows from the dot's middle.
-                if fill > 0.0
-                    && let Some(path) = disc(x, r * fill)
-                {
-                    // At rest a filled dot is as dim as an empty one.
-                    window.paint_path(path, Rgba { a: full.a * opacity * light * emphasis, ..full });
-                }
-            }
-        },
-    )
-    .size_full()
+    let row = div().absolute().inset_0().flex().items_center();
+    match style.align {
+        LyricsAlign::Center => row.justify_center(),
+        LyricsAlign::Left => row,
+    }
+    .children(dots)
 }
 
 /// How far a line growing by `emphasis` has turned from its light face to its heavy

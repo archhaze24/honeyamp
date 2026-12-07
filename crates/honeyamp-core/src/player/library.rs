@@ -1,18 +1,28 @@
 //! The library thread: opens the library from its cache, rescans it, follows the file
 //! watcher, loads the lyrics and builds the search index, all away from the player's own
 //! thread. Results go to the player as [`LibraryMessage`]s.
+//!
+//! It also keeps track of which library folders can be reached: each catalog it hands
+//! out prefers the copies in folders that can ([`Catalog::with_available_roots`]). The
+//! folders are looked at when the library is opened or rescanned and whenever the system
+//! mounts or unmounts a drive ([`honeyamp_library::mounts`]), which it tells without
+//! being asked: nothing is polled.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use honeyamp_library::mounts::{self, MountWatcher};
 use honeyamp_library::watch::{self, LibraryWatcher, WatchOptions};
-use honeyamp_library::{CoverKey, LibraryStore, LyricsStore, Rgb, ScanOptions, ScanOutcome};
+use honeyamp_library::{
+    CoverKey, Library, LibraryStore, LyricsStore, Rgb, ScanOptions, ScanOutcome, ScanProgress, available_roots,
+};
 
 use crate::catalog::Catalog;
+use crate::task::{Eta, TaskKind, TaskProgress};
 
 use super::Input;
 use super::search::{self, IndexJob, SearchShared};
@@ -25,6 +35,8 @@ pub(crate) enum LibraryJob {
     SetRoots(Vec<PathBuf>),
     /// Store cover colours.
     CoverColours(Vec<(CoverKey, Rgb)>),
+    /// The system mounted or unmounted a drive: see which folders can be reached now.
+    Mounts,
     /// Build the search index.
     Index(IndexJob),
     /// Save the cache and end the thread.
@@ -41,6 +53,10 @@ pub(crate) enum LibraryMessage {
     Rescanned { catalog: Arc<Catalog>, summary: ScanSummary },
     /// The same library with cover colours filled in.
     Coloured(Arc<Catalog>),
+    /// The same library with other folders reachable: a drive came or went.
+    Availability(Arc<Catalog>),
+    /// How far a rescan is.
+    Task(TaskProgress),
     /// The lyrics for a library.
     Lyrics(LyricsStore),
     /// A search index is in use.
@@ -175,12 +191,21 @@ pub(crate) fn run(
     {
         send(LibraryMessage::Notice(format!("the library folders cannot be used: {error}")));
     }
-    send(LibraryMessage::Opened(Arc::new(Catalog::new(store.library().clone()))));
-    let (mut lyrics, report) = LyricsStore::load(store.library(), &setup.cache_dir);
+    let mut worker = Worker {
+        store,
+        watcher: None,
+        mounts: None,
+        available: Arc::from([]),
+        setup,
+        own_jobs,
+        player: player.clone(),
+    };
+    worker.available = available_roots(worker.store.library()).into();
+    send(LibraryMessage::Opened(worker.catalog(worker.store.library().clone())));
+    let (mut lyrics, report) = LyricsStore::load(worker.store.library(), &worker.setup.cache_dir);
     lyrics_notes(&send, &report);
     send(LibraryMessage::Lyrics(lyrics.clone()));
 
-    let mut worker = Worker { store, watcher: None, setup, own_jobs };
     if worker.setup.rescan && !worker.stopping() {
         if let Some(fresh) = worker.rescan_with(None, &lyrics, &send) {
             lyrics = fresh;
@@ -215,9 +240,10 @@ pub(crate) fn run(
                     Err(error) => send(LibraryMessage::Notice(format!("the library folders cannot be used: {error}"))),
                 },
                 LibraryJob::CoverColours(colours) => match worker.store.set_cover_colours(&colours) {
-                    Ok(library) => send(LibraryMessage::Coloured(Arc::new(Catalog::new(library)))),
+                    Ok(library) => send(LibraryMessage::Coloured(worker.catalog(library))),
                     Err(error) => send(LibraryMessage::Notice(format!("cover colours were not stored: {error}"))),
                 },
+                LibraryJob::Mounts => worker.check_availability(&send),
                 LibraryJob::Index(job) => match search::index(&worker.setup.search, job) {
                     Ok(generation) => send(LibraryMessage::Indexed { generation }),
                     Err(error) => send(LibraryMessage::Notice(format!("the search index was not built: {error}"))),
@@ -260,13 +286,58 @@ fn coalesce(jobs: Vec<LibraryJob>) -> Vec<LibraryJob> {
 struct Worker {
     store: LibraryStore,
     watcher: Option<LibraryWatcher>,
+    mounts: Option<MountWatcher>,
+    /// Which roots could be reached when last looked at.
+    available: Arc<[bool]>,
     setup: LibrarySetup,
     own_jobs: Sender<LibraryJob>,
+    /// The player thread, for the progress of a rescan, which comes from the scanner's
+    /// threads.
+    player: Sender<Input>,
+}
+
+/// How often a rescan reports how far it is, and how long it runs before its first
+/// report: rescans of a few folders are over long before.
+const SCAN_REPORT_EVERY: Duration = Duration::from_millis(500);
+
+/// What the progress of a rescan has reported so far.
+struct ScanReports {
+    started: Instant,
+    last: Option<Instant>,
+    /// Timing from when the tags began to be read.
+    eta: Option<Eta>,
 }
 
 impl Worker {
     fn stopping(&self) -> bool {
         self.setup.stopping.load(Ordering::Acquire)
+    }
+
+    /// The catalog of `library` with the roots that could be reached when last looked at.
+    fn catalog(&self, library: Arc<Library>) -> Arc<Catalog> {
+        Arc::new(Catalog::with_available_roots(library, self.available.clone()))
+    }
+
+    /// Looks at which roots can be reached; when that changed, hands out the catalog that
+    /// follows from it, and rescans the roots that came back (what changed on a drive
+    /// while it was away).
+    fn check_availability(&mut self, send: &dyn Fn(LibraryMessage)) {
+        let now = available_roots(self.store.library());
+        if *now == *self.available {
+            return;
+        }
+        let roots = &self.store.library().roots;
+        let back: Vec<PathBuf> = now
+            .iter()
+            .enumerate()
+            .filter(|&(root, &reachable)| reachable && !self.available.get(root).copied().unwrap_or(true))
+            .filter_map(|(root, _)| roots.get(root).cloned())
+            .collect();
+        self.available = now.into();
+        send(LibraryMessage::Availability(self.catalog(self.store.library().clone())));
+        if !back.is_empty() {
+            let _ = self.own_jobs.send(LibraryJob::Rescan(Some(back)));
+        }
     }
 
     /// Rescans, and refreshes the lyrics from the ones loaded before when anything
@@ -288,22 +359,68 @@ impl Worker {
         Some(fresh)
     }
 
+    /// Rescans, reporting how far it is a couple of times a second once it has run for
+    /// [`SCAN_REPORT_EVERY`], and that it is over if it reported anything.
     fn scan(&mut self, dirs: Option<Vec<PathBuf>>) -> ScanOutcome {
         let options = ScanOptions::default();
-        match dirs {
-            Some(dirs) => self.store.rescan_dirs(&dirs, &options, &|_| {}),
-            None => self.store.rescan(&options, &|_| {}),
+        let reports = Mutex::new(ScanReports { started: Instant::now(), last: None, eta: None });
+        let player = self.player.clone();
+        let progress = |progress: ScanProgress| {
+            let mut reports = reports.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = Instant::now();
+            let due = reports.last.unwrap_or(reports.started) + SCAN_REPORT_EVERY;
+            let reading = match progress {
+                ScanProgress::Reading { done, total } => Some((done, total)),
+                ScanProgress::Walking { .. } | ScanProgress::Saving => None,
+            };
+            // The timing of the reading starts with it, whether reported or not.
+            if let (Some(_), None) = (reading, &reports.eta) {
+                reports.eta = Some(Eta::new(now, None));
+            }
+            if now < due {
+                return;
+            }
+            reports.last = Some(now);
+            let task = match (progress, reading) {
+                (_, Some((done, total))) => {
+                    let fraction = if total == 0 { 1.0 } else { done as f32 / total as f32 };
+                    TaskProgress {
+                        kind: TaskKind::Rescan,
+                        done: done as u64,
+                        total: Some(total as u64),
+                        fraction: Some(fraction),
+                        eta: reports.eta.as_mut().and_then(|eta| eta.update(fraction, now)),
+                        finished: false,
+                    }
+                }
+                (ScanProgress::Walking { files, .. }, None) => {
+                    TaskProgress { done: files as u64, ..TaskProgress::started(TaskKind::Rescan) }
+                }
+                (_, None) => TaskProgress { fraction: Some(1.0), ..TaskProgress::started(TaskKind::Rescan) },
+            };
+            let _ = player.send(Input::Library(LibraryMessage::Task(task)));
+        };
+        let outcome = match dirs {
+            Some(dirs) => self.store.rescan_dirs(&dirs, &options, &progress),
+            None => self.store.rescan(&options, &progress),
+        };
+        // Only a rescan that said it runs says that it is over.
+        if reports.lock().unwrap_or_else(PoisonError::into_inner).last.is_some() {
+            let _ = self.player.send(Input::Library(LibraryMessage::Task(TaskProgress::finished(TaskKind::Rescan))));
         }
+        outcome
     }
 
-    fn report(&self, outcome: &ScanOutcome, send: &dyn Fn(LibraryMessage)) {
+    fn report(&mut self, outcome: &ScanOutcome, send: &dyn Fn(LibraryMessage)) {
         for error in &outcome.cache_errors {
             send(LibraryMessage::Notice(error.clone()));
         }
+        // A rescan looks at the roots anyway: what it found is what can be reached.
+        self.available = available_roots(&outcome.library).into();
         // Without changes the library value is the same and the player keeps what it has,
         // but still learns that the rescan is done.
         send(LibraryMessage::Rescanned {
-            catalog: Arc::new(Catalog::new(outcome.library.clone())),
+            catalog: self.catalog(outcome.library.clone()),
             summary: ScanSummary::of(outcome),
         });
     }
@@ -311,6 +428,16 @@ impl Worker {
     fn start_watching(&mut self, send: &dyn Fn(LibraryMessage)) {
         if !self.setup.watch || self.store.roots().is_empty() {
             return;
+        }
+        if self.mounts.is_none() {
+            let jobs = self.own_jobs.clone();
+            match mounts::watch_mounts(move || {
+                // The library thread may be gone at shutdown; nothing to do then.
+                let _ = jobs.send(LibraryJob::Mounts);
+            }) {
+                Ok(watcher) => self.mounts = Some(watcher),
+                Err(error) => send(LibraryMessage::Notice(format!("drives coming and going are not noticed: {error}"))),
+            }
         }
         let jobs = self.own_jobs.clone();
         let watched = watch::watch(self.store.roots(), WatchOptions::default(), move |batch| {

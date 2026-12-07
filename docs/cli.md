@@ -58,6 +58,15 @@ honeyamp cmd -w goto-playing
 honeyamp cmd --show-window view Artists
 ```
 
+`cache-build`, which asks first in the window, prints what building the caches would take instead (after a second
+or so, while it times a track); `cache-build start` then starts the build, and `cache-build stop` stops it
+([Building the caches](commands.md#building-the-caches)):
+
+```sh
+honeyamp cmd cache-build
+honeyamp cmd cache-build start
+```
+
 When honeyamp is not running, `honeyamp` and `honeyamp show` start it; every other command fails with "honeyamp is
 not running" (exit code 1); `quit` says so and succeeds. A command the player cannot carry out prints its reason and exits with 1. Invalid arguments
 exit with 2.

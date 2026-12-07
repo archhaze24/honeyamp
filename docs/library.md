@@ -44,9 +44,20 @@ without the ID join the folder's release unless their `ALBUM` tag names another 
 folder. Tracks lying directly in a library folder or in an artist folder are grouped into albums by their release ID
 or `ALBUM` tag; those that name no album become the "non-album tracks" of their artist.
 
-**The same album in two library folders** (FLAC masters in one, an Opus copy in another) is shown and played once.
-The copy in the folder listed first in `roots` plays; reorder `roots` to choose the other copy. Two copies count as
-the same album when they have the same MusicBrainz release ID, or, without IDs, the same album artist and title.
+### The same album in two library folders
+
+The same album in two library folders (FLAC masters in one, an Opus copy in another) is shown and played once. The
+copy in the folder listed first in `roots` plays, as long as that folder can be reached; reorder `roots` in the
+[config file](configuration.md#library) (`:open-config`) to choose the other copy. Two copies count as the same album when they have the same MusicBrainz release ID, or, without IDs, the
+same album artist and title.
+
+A folder on a drive that is not connected (an external SSD, a network share) is passed over: with the Opus folder
+listed after the FLAC one, the FLAC copies play while the drive is plugged in and the Opus copies otherwise. Albums
+that are only on that drive stay in the library and play again once it is back. honeyamp notices when a drive is
+connected or ejected as soon as the system reports it. What is
+queued keeps playing the copy it was queued with while that file can be reached; what you play from then on uses the
+preferred copy. When a drive goes away, the queued tracks that were on it move to the other copy, and the track
+playing goes on from the same place in it.
 
 ## Tags
 
@@ -105,7 +116,7 @@ lyrics, and so does one whose lines have no words: only empty lines, notes such 
 - UTF-8 or UTF-16 text, LF or CRLF line ends, a byte order mark;
 - an `[offset:…]` tag, which is applied;
 - word timing marks inside a line (`<01:23.45>`), which are dropped;
-- timed lines without text, which mark an instrumental gap: three dots that fill one by one until the next line.
+- timed lines without text, which mark an instrumental gap: three dots that light up one by one until the next line.
 
 How the lyrics are shown, and how to shift them when they are early or late, is in
 [Playback](playback.md#lyrics).
@@ -117,13 +128,31 @@ and files whose size or modification time changed are read again.
 
 While it runs, honeyamp watches the folders and rescans what changed once the changes have stopped for about two
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
-scan everything again, run `:rescan` (`,R`).
+scan everything again, run `:rescan` (`,R`). A scan that takes more than a moment shows its progress in the player
+bar ([Work in the background](commands.md#work-in-the-background)).
 
 Files that cannot be read are skipped and listed in the log (standard error) after each scan: the first 20 with
 the reason, then how many more. A folder that cannot be listed keeps what was known about it.
 
 When files move or are re-encoded, your play counts and lyric offsets stay with the music: they are stored under the
 MusicBrainz IDs, or, without IDs, under the names of the album, its artist and the track.
+
+## The cache
+
+What honeyamp learns from the music folders is kept in its cache folder (`~/Library/Caches/honeyamp` on macOS,
+`~/.cache/honeyamp` on Linux; see [Getting started](getting-started.md#where-honeyamp-keeps-its-files)):
+
+- `library/`: the index of the library, which opens it in a moment at the next start;
+- `covers/`: three images of each cover (the grid thumbnail, the large cover, a tiny blurred one that tints the
+  window), made when the cover first shows; the colour of each cover goes into the index;
+- `waveforms/`: the waveform of each track for the seek bar, about 12 KB per track, made when the track first plays.
+  It also tells the track's peak, which the [loudness](playback.md#loudness) of Opus files needs.
+
+Each cover and waveform belongs to its file as it is: a file that changes gets a new one. `:cache-build` makes all
+of them for the whole library ahead of time, in the background; it says first how much room that takes and how long
+([Building the caches](commands.md#building-the-caches)). For 10,000 tracks the waveforms take about 120 MB.
+
+The cache can be deleted at any time: honeyamp makes it again as it needs it.
 
 ## Tag warnings
 

@@ -497,6 +497,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
         "filter-order" => live.ui.filter_order.name().to_string(),
         "power" => live.ui.power.name().to_string(),
+        "cache-build" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
         _ => return None,
     })
 }
@@ -869,6 +870,16 @@ mod tests {
         // Muted, the volume says so.
         let muted = Watched { muted: true, ..live.clone() };
         assert_eq!(state_shown("volume", "volume", &muted).as_deref(), Some("muted"));
+        // The cache build, while it runs.
+        assert_eq!(state_shown("cache-build", "cache-build", &live), None);
+        let mut progress = honeyamp_core::task::TaskProgress::started(honeyamp_core::task::TaskKind::CacheBuild);
+        progress.fraction = Some(0.42);
+        progress.eta = Some(std::time::Duration::from_secs(12 * 60));
+        let building = Watched { cache_build: Some(progress), ..live.clone() };
+        assert_eq!(
+            state_shown("cache-build", "cache-build", &building).as_deref(),
+            Some("running · 42% · 12 min left")
+        );
         // Commands without a state show nothing.
         assert_eq!(state_shown("next", "next", &live), None);
         assert_eq!(state_shown("goto-playing", "goto-playing", &live), None);

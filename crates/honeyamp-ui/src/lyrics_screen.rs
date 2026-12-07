@@ -42,7 +42,8 @@ use crate::{
     motion::{Clock, Easing, Motion, Time, Tween},
     now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
     player_bar::{PlayerBarEvent, PlayerBarLink, same_text, seek_position, transport_row},
-    theme::{self, Frame, Theme, tabular, text},
+    shell::drag_area,
+    theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Rgb},
     waveform::{Waveform, WaveformEvent},
 };
@@ -764,21 +765,31 @@ impl LyricsScreen {
         }
     }
 
-    /// The cover at `place`: a new one fades in over the old one; the shadow, drawn
-    /// once around them, grows with it.
-    fn cover_element(&mut self, place: Bounds<Pixels>, now: Time) -> AnyElement {
+    /// The shadow of the cover at `place`, drawn once around the covers and growing
+    /// with them. It lies under the texts: the title under the cover of a screen
+    /// without lyrics stands in it, and a shadow drawn over the title would dim it.
+    fn cover_shadow(&self, place: Bounds<Pixels>, now: Time) -> AnyElement {
         let side = f32::from(place.size.width);
-        let corner = px(cover_corner(side));
         let scale = side / COVER;
-        let presence = self.cover.presence(now);
-        let mut cover = div()
+        div()
             .absolute()
             .left(place.origin.x)
             .top(place.origin.y)
             .size(px(side))
-            .rounded(corner)
+            .rounded(px(cover_corner(side)))
             .shadow(theme::drop_shadow(40.0 * scale, 90.0 * scale, -30.0 * scale, 0.9))
-            .opacity(presence);
+            .opacity(self.cover.presence(now))
+            .into_any_element()
+    }
+
+    /// The cover at `place`, over the texts as it glides: a new one fades in over the
+    /// old one.
+    fn cover_element(&mut self, place: Bounds<Pixels>, now: Time) -> AnyElement {
+        let side = f32::from(place.size.width);
+        let corner = px(cover_corner(side));
+        let presence = self.cover.presence(now);
+        let mut cover =
+            div().absolute().left(place.origin.x).top(place.origin.y).size(px(side)).rounded(corner).opacity(presence);
         for (picture, opacity) in self.cover.frame(now) {
             cover = cover.child(cover_layer(picture, side, corner, opacity / presence.max(1e-3)));
         }
@@ -1064,9 +1075,13 @@ impl Render for LyricsScreen {
             // Drawn with the screen, not on its own: it lights the cover where the
             // screen has just laid it out.
             .child(self.visual.clone())
+            .child(self.cover_shadow(cover_now, now))
             .child(content)
             .child(row)
             .child(self.cover_element(cover_now, now))
+            // The screen covers the window's title strip: its top edge moves the window
+            // as the strip does. The header's links start below it.
+            .child(drag_area().absolute().top_0().left_0().right_0().h(px(size::TITLE_BAR)).block_mouse_except_scroll())
             .child(
                 div()
                     .absolute()

@@ -17,9 +17,11 @@ use honeyamp_audio::output::NullSink;
 use honeyamp_core::browse::ArrangedView;
 use honeyamp_core::config::Config;
 use honeyamp_core::player::{
-    CurrentLyrics, OutputChoice, Player, PlayerEvent, PlayerOptions, PlayerState, SearchResponse, Update, ViewFilter,
+    CacheEstimate, CurrentLyrics, OutputChoice, Player, PlayerEvent, PlayerOptions, PlayerState, SearchResponse,
+    Update, ViewFilter,
 };
 use honeyamp_core::queue::EntryId;
+use honeyamp_core::task::TaskProgress;
 use honeyamp_library::{AlbumKey, TrackKey};
 
 /// Whether the encoders are installed; prints a note otherwise.
@@ -237,6 +239,9 @@ pub struct Harness {
     pub lyrics: Option<Arc<CurrentLyrics>>,
     pub position: Option<(EntryId, Duration)>,
     pub waveforms: usize,
+    /// Every report of long-running work, in order.
+    pub tasks: Vec<TaskProgress>,
+    pub estimate: Option<Arc<CacheEstimate>>,
 }
 
 /// How long a test waits for something before it fails.
@@ -256,6 +261,8 @@ impl Harness {
             lyrics: None,
             position: None,
             waveforms: 0,
+            tasks: Vec::new(),
+            estimate: None,
         }
     }
 
@@ -269,6 +276,8 @@ impl Harness {
             Update::Search(response) => self.search = Some(response),
             Update::Filter(filter) => self.filter = Some(filter),
             Update::Event(event) => self.events.push(event),
+            Update::Task(progress) => self.tasks.push(progress),
+            Update::CacheEstimate(estimate) => self.estimate = Some(estimate),
         }
     }
 

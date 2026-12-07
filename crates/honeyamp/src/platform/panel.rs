@@ -439,6 +439,9 @@ impl Render for TrayPanel {
         ));
 
         let next = now.as_ref().and_then(|now| now.next.clone());
+        // Work running in the background, the same as the main window's chip says, at
+        // the right of the heading.
+        let task = now.as_ref().and_then(|now| now.task.clone());
         let up_next = div()
             .flex()
             .flex_col()
@@ -447,11 +450,15 @@ impl Render for TrayPanel {
             .border_color(palette.white(0.09))
             .child(
                 div()
+                    .flex()
+                    .justify_between()
+                    .gap(px(10.0))
                     .text_size(px(text::TINY.size))
                     .line_height(px(text::TINY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.text_3)
-                    .child("UP NEXT"),
+                    .child(div().flex_none().child("UP NEXT"))
+                    .children(task.map(|task| div().min_w_0().truncate().font_features(tabular()).child(task))),
             )
             .child(
                 div()
@@ -673,6 +680,7 @@ mod tests {
             peaks: None,
             waveform_shown: true,
             links: media::TrackLinks::default(),
+            task: None,
         };
         assert_eq!(played_share(&showing(30, Some(120))), 0.25);
         assert_eq!(played_share(&showing(500, Some(120))), 1.0, "past the end");

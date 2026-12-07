@@ -36,6 +36,10 @@
 //!   running of the same field (the search popup or the filter).
 //! - The **waveform thread** computes the waveform of the playing track, cancelled when
 //!   the track changes, and hands the player thread the track's sample peak.
+//! - The library thread's **mount watcher** waits for the system to mount or unmount a
+//!   drive; the library then prefers the copies in the folders that can be reached.
+//! - The **cache build** (`cache-build start`) runs on a thread of its own with one or
+//!   two builders at the lowest priority, reporting [`Update::Task`]; quitting stops it.
 //! - The audio engine's own threads decode and play; nothing here ever waits for them.
 //!
 //! # Behaviour
@@ -72,8 +76,12 @@
 //!   a session most of whose tracks are missing (a drive not mounted) is kept as it is
 //!   until a scan finds them.
 //! - After a rescan, queue entries are matched to the new library by their stable keys.
+//!   An entry keeps the copy of its track it plays while that file can be reached, and
+//!   moves to the preferred copy otherwise (a drive unplugged); new plays take the copy
+//!   in the first library folder that can be reached ([`crate::catalog`]).
 //! - The interface settings of [`UiSettings`] are kept in the user data.
 
+mod cache_build;
 mod core;
 mod filter;
 mod library;
@@ -99,12 +107,14 @@ use honeyamp_audio::{EngineConfig, OutputError, SpectrumTap};
 use honeyamp_library::{AlbumKey, ArtistKey, CoverKey, Rgb, TrackKey};
 
 use crate::browse::ArrangedView;
-use crate::command::{Change, Command};
+use crate::command::{CacheBuildAction, Change, Command};
 use crate::config::Config;
 use crate::paths;
 use crate::queue::{EntryId, Placement};
 use crate::store::{BrowseState, WindowFrame};
+use honeyamp_library::covers::CoverOptions;
 
+pub use self::cache_build::CacheEstimate;
 pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine};
@@ -192,6 +202,10 @@ pub enum Request {
     CoverColours(Vec<(CoverKey, Rgb)>),
     /// Save the session now.
     SaveSession,
+    /// Work out what building the caches of the whole library would take: answered with
+    /// [`Update::CacheEstimate`] after a second or so (the first missing waveform and
+    /// cover are made to time them, and stay in the cache).
+    EstimateCaches,
     /// Change the output delay correction of the output device in use, in milliseconds
     /// (positive: the sound comes later than the system reports), and keep it for that
     /// device. See [`Player::set_output_delay_correction`].
@@ -255,6 +269,11 @@ pub enum Update {
     Filter(Arc<ViewFilter>),
     /// Something happened.
     Event(PlayerEvent),
+    /// How far a long-running task is: a rescan, the cache build. A few times a second
+    /// at most while it runs, and once with [`TaskProgress::finished`] at its end.
+    Task(crate::task::TaskProgress),
+    /// What building the caches would take, as asked with [`Request::EstimateCaches`].
+    CacheEstimate(Arc<CacheEstimate>),
 }
 
 /// Where the sound goes.
@@ -300,6 +319,9 @@ pub struct PlayerOptions {
     pub session_interval: Duration,
     /// The number of buckets of a waveform.
     pub waveform_buckets: usize,
+    /// The cover cache, which `cache-build` fills: the same as the interface's cover
+    /// workers use. Below the cache folder by default.
+    pub covers: CoverOptions,
     /// Threads for searching; `None` for the search crate's default.
     pub search_threads: Option<usize>,
     /// The config file, which the `library-add` and `library-remove` commands change;
@@ -330,7 +352,9 @@ impl PlayerOptions {
 
     /// Options with the given folders, no config file and everything switched on.
     pub fn with_paths(config: Config, cache_dir: PathBuf, user_store: PathBuf) -> PlayerOptions {
+        let covers = CoverOptions::new(cache_dir.join("covers"));
         PlayerOptions {
+            covers,
             config_file: None,
             start_timeout: Duration::from_secs(10),
             position_updates: true,
@@ -403,6 +427,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::NextAlbum
             | Command::PreviousAlbum
             | Command::Rescan
+            | Command::CacheBuild(CacheBuildAction::Start | CacheBuildAction::Stop)
     )
 }
 
@@ -413,6 +438,8 @@ pub(crate) enum Input {
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),
+    /// The cache build ended.
+    CacheBuilt(cache_build::BuildReport),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
@@ -519,6 +546,10 @@ impl Player {
             engine,
             waveforms,
             waveform_dir,
+            waveform_buckets: options.waveform_buckets,
+            cache_dir: options.cache_dir.clone(),
+            covers: options.covers,
+            input: input.clone(),
             jobs,
             library_thread,
             publish,

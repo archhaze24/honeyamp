@@ -73,7 +73,8 @@ would clip them. With `prevent_clipping` on (the default), a gain is lowered to 
 peak comes from the ReplayGain peak tags. Opus R128 tags carry none, so honeyamp takes the peak from the track's
 waveform instead: the waveform is computed the first time a track plays, and from then on its peak is known (it is
 kept in the cache with the waveform). The album gain needs the peak of every track of the album, so it is exact once
-each track has played once; until then the peaks known so far set a limit.
+each track has played once; until then the peaks known so far set a limit. `:cache-build` measures every track of the
+library ahead of time ([Building the caches](commands.md#building-the-caches)).
 
 While a track's peak is not known, a positive gain is applied up to `max_gain_without_peak_db`, 6 dB by default.
 Whatever then goes past the device's limit is turned down for a moment by a limiter instead of being clipped. A
@@ -152,9 +153,11 @@ Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earli
 `:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
 applied as well.
 
-During an instrumental gap three dots stand in for a line. They fill one by one, each over a third of the gap, so you
-see how long until the next line; while the music plays they breathe a little with it, and the last one swells
-slightly just before the line comes.
+During an instrumental gap three dots stand in for a line and light up one by one until the next line.
+
+`)` goes to the next line and `(` back to the start of this one, or to the line before in its first second and a
+half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
+walks back to the very beginning and stops there.
 
 `f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
 what plays next on the right when there is room, and a slim transport row with the waveform. In a window narrower than

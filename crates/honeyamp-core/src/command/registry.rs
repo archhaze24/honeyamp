@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{Command, DebugAction, Facet, FilterOrder, PowerSetting, Switch};
+use super::{CacheBuildAction, Command, DebugAction, Facet, FilterOrder, PowerSetting, Switch};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -246,6 +246,9 @@ const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", opti
 const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
 const DELAY_ARG: &[ArgSpec] = &[ArgSpec { name: "correction", forms: "+MS|-MS|MS|reset", optional: false }];
 const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle", optional: true }];
+const CACHE_BUILD_ARG: &[ArgSpec] = &[ArgSpec { name: "action", forms: "start|stop", optional: true }];
+const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> =
+    &[("start", CacheBuildAction::Start), ("stop", CacheBuildAction::Stop)];
 const DEBUG_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "action", forms: "on|off|toggle|trace", optional: true },
     ArgSpec { name: "seconds", forms: "1-120", optional: true },
@@ -529,6 +532,14 @@ static COMMANDS: &[CommandSpec] = &[
     }),
     spec("reload-config", &["reload"], App, NO_ARGS, "Read the config file again", |_| Ok(Command::ReloadConfig)),
     spec("rescan", &[], App, NO_ARGS, "Scan the library folders again for changes", |_| Ok(Command::Rescan)),
+    spec(
+        "cache-build",
+        &[],
+        App,
+        CACHE_BUILD_ARG,
+        "Build the waveforms and covers of the whole library in the background, after asking; start skips asking",
+        |a| Ok(Command::CacheBuild(a.optional(|word| args::choice(CACHE_BUILD_ACTIONS, word))?.unwrap_or_default())),
+    ),
     spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
         a.required_text().map(Command::LibraryAdd)
     }),
@@ -770,6 +781,11 @@ mod tests {
         assert!(parse("pick-result 0").is_err());
         assert!(parse("pick-result 2 later").is_err());
         assert_eq!(ok("rescan"), Command::Rescan);
+        assert_eq!(ok("cache-build"), Command::CacheBuild(CacheBuildAction::Ask));
+        assert_eq!(ok("cache-build start"), Command::CacheBuild(CacheBuildAction::Start));
+        assert_eq!(ok("cache-build STOP"), Command::CacheBuild(CacheBuildAction::Stop));
+        assert_eq!(ok("cache-build stop").to_string(), "cache-build stop");
+        assert_eq!(ok("cache-build").to_string(), "cache-build");
         assert_eq!(ok("filter-order"), Command::FilterOrder(None));
         assert_eq!(ok("filter-order View"), Command::FilterOrder(Some(FilterOrder::View)));
         assert!(matches!(parse("filter-order random"), Err(ParseError::InvalidArgument { .. })));

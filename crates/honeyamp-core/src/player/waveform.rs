@@ -204,6 +204,36 @@ fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update
     }
 }
 
+/// The size of a cache file of `buckets` buckets, in bytes.
+pub(crate) fn cache_file_len(buckets: usize) -> u64 {
+    (MAGIC.len() + 4 + buckets * 12) as u64
+}
+
+/// Whether the waveform of `path`, as the file is now, is in the cache with `buckets`
+/// buckets: two looks at file sizes, nothing read.
+pub(crate) fn is_cached(dir: &Path, path: &Path, buckets: usize) -> bool {
+    cache_file(dir, path)
+        .and_then(|file| fs::metadata(file).ok())
+        .is_some_and(|metadata| metadata.len() == cache_file_len(buckets))
+}
+
+/// Makes sure the waveform of `path` is in the cache, computing it if it is not, and
+/// returns the track's sample peak. `None` when the file cannot be decoded or `cancel`
+/// was set meanwhile.
+pub(crate) fn cache_one(dir: &Path, path: &Path, buckets: usize, cancel: &AtomicBool) -> Option<f32> {
+    let cache_file = cache_file(dir, path);
+    if let Some(columns) = cache_file.as_deref().and_then(|file| read_cache(file, buckets)) {
+        return Some(peak_of(&columns.min, &columns.max));
+    }
+    let peaks = waveform_peaks(path, buckets, cancel).ok()?;
+    let columns = Columns { min: peaks.min, max: peaks.max, rms: peaks.rms };
+    if let Some(file) = &cache_file {
+        // A cache that cannot be written only costs computing it again.
+        let _ = write_cache(file, &columns);
+    }
+    Some(peak_of(&columns.min, &columns.max))
+}
+
 /// The cache file of an audio file: a hash of its path, size and modification time.
 fn cache_file(dir: &Path, path: &Path) -> Option<PathBuf> {
     let metadata = fs::metadata(path).ok()?;

@@ -16,7 +16,8 @@
 //!   is built: missing MusicBrainz IDs, loudness tags, year or cover, numbering that does
 //!   not add up, an artist matched by name.
 //! - [`watch`](mod@watch): optional file system watching that says which folders to
-//!   rescan.
+//!   rescan; [`mounts`] tells when drives come and go, and [`available_roots`] which
+//!   library folders can be reached.
 //! - [`lyrics`]: the synced lyrics of all tracks, loaded apart from the model; [`lrc`] is
 //!   the parser.
 //! - [`covers`]: thumbnails, dominant colours and blurred backdrops, made on worker
@@ -64,9 +65,10 @@ pub mod ids;
 pub mod lrc;
 pub mod lyrics;
 pub mod model;
+pub mod mounts;
 pub mod names;
 pub mod notes;
-mod priority;
+pub mod priority;
 pub mod problem;
 mod scan;
 mod snapshot;
@@ -86,5 +88,5 @@ pub use model::{
 };
 pub use notes::{AlbumNotes, TagNote, TrackPosition};
 pub use problem::{Problem, ProblemKind};
-pub use scan::{ScanOptions, ScanProgress, ScanStats};
+pub use scan::{ScanOptions, ScanProgress, ScanStats, available_roots};
 pub use store::{LibraryStore, OpenReport, OpenSource, ScanOutcome};

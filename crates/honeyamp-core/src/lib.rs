@@ -68,6 +68,7 @@ pub mod paths;
 pub mod player;
 pub mod queue;
 pub mod store;
+pub mod task;
 #[cfg(test)]
 mod testlib;
 

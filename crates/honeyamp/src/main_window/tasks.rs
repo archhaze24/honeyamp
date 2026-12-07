@@ -1,0 +1,333 @@
+//! Work in the background as the main window shows it: the chip in the player bar that
+//! says what runs, and the card that asks before the caches of the whole library are
+//! built.
+//!
+//! `:cache-build` opens the card at once, saying that the library is being looked at;
+//! a second later it says what is missing, how much room it takes, where it goes and
+//! about how long it takes. Return (or its button) starts the build, Esc leaves it; any
+//! other key goes on to the window as usual. Nothing missing, the card does not stay:
+//! a toast says so.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{App, Context, SharedString, Window, div, prelude::*, px};
+use honeyamp_core::command::{CacheBuildAction, Command};
+use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_core::player::CacheEstimate;
+use honeyamp_core::task::{self, TaskKind, TaskProgress};
+use honeyamp_ui::confirm_card::{CardAction, ConfirmCard};
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
+use honeyamp_ui::task_chip::{ChipAction, TaskChip};
+use honeyamp_ui::theme::size as sizes;
+use honeyamp_ui::toast::ToastText;
+
+use super::MainWindow;
+use super::feedback::NOTE_TIME;
+use crate::dispatch::{self, Action, Origin};
+
+/// How far a task is, in a few words: `42% · 12 min left`, `3,412 files`, `starting`;
+/// below one percent, the count: `37 of 12,688 · 2 h left`.
+pub(crate) fn progress_text(progress: &TaskProgress) -> String {
+    let left = |eta| format!(" · {} left", task::rough_duration(eta));
+    if let (Some(0), Some(total)) = (progress.percent(), progress.total) {
+        let eta = progress.eta.map(left).unwrap_or_default();
+        return format!("{} of {}{eta}", task::count(progress.done), task::count(total));
+    }
+    match (progress.percent(), progress.eta) {
+        (Some(percent), Some(eta)) => format!("{percent}% · {} left", task::rough_duration(eta)),
+        (Some(percent), None) => format!("{percent}%"),
+        (None, _) if progress.done > 0 => format!("{} {}", task::count(progress.done), progress.kind.unit()),
+        (None, _) => "starting".to_string(),
+    }
+}
+
+/// The tooltip of a task's chip: the whole story, and how to stop it.
+fn tooltip(progress: &TaskProgress) -> String {
+    let done = match progress.total {
+        Some(total) => format!("{} of {} {}", task::count(progress.done), task::count(total), progress.kind.unit()),
+        None => format!("{} {}", task::count(progress.done), progress.kind.unit()),
+    };
+    let left = progress.eta.map(|eta| format!(", about {} left", task::rough_duration(eta))).unwrap_or_default();
+    match progress.kind {
+        TaskKind::Rescan => format!("Scanning the library folders for changes: {done}{left}"),
+        TaskKind::CacheBuild => format!(
+            "Building the waveforms and covers of the whole library: {done}{left}. Click to stop; the next \
+             cache-build goes on from there"
+        ),
+    }
+}
+
+/// The chip for the work that runs: the cache build before a rescan, which comes and
+/// goes in between.
+fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
+    let progress = tasks
+        .iter()
+        .find(|task| task.kind == TaskKind::CacheBuild)
+        .or_else(|| tasks.iter().find(|task| task.kind == TaskKind::Rescan))?;
+    let on_click = progress.kind.stop_command().map(|command| {
+        Rc::new(move |_: &mut Window, cx: &mut App| {
+            dispatch::post(Action::Command(command.clone()), Origin::Window, cx);
+        }) as ChipAction
+    });
+    let label = match (progress.kind, progress.fraction) {
+        // While it is not known how much there is, it is looking for it.
+        (TaskKind::CacheBuild, None) => "Preparing caches",
+        (kind, _) => kind.label(),
+    };
+    // Below a percent the count moves, and the time left would not fit beside it: the
+    // tooltip has it.
+    let detail = match (progress.percent(), progress.total) {
+        (Some(0), Some(total)) => format!("{} of {}", task::count(progress.done), task::count(total)),
+        _ => progress_text(progress),
+    };
+    Some(TaskChip {
+        key: progress.kind as u64,
+        label: label.into(),
+        detail: detail.into(),
+        fraction: progress.fraction,
+        tooltip: tooltip(progress).into(),
+        on_click,
+    })
+}
+
+/// The card that asks before the cache build.
+pub(super) struct CacheCard {
+    /// Whether it is up (or coming up).
+    open: bool,
+    /// What the estimate found: `None` while it is being worked out, `Some(None)` when
+    /// there is no library cache to build.
+    estimate: Option<Option<Arc<CacheEstimate>>>,
+    shown: Tween,
+    /// The facts fading in once the estimate is in.
+    facts: Tween,
+}
+
+impl Default for CacheCard {
+    fn default() -> Self {
+        Self { open: false, estimate: None, shown: Tween::fixed(0.0), facts: Tween::fixed(1.0) }
+    }
+}
+
+impl CacheCard {
+    /// Whether the card is up and takes Return and Esc.
+    pub(super) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Whether it can be confirmed: something is missing.
+    fn ready(&self) -> bool {
+        matches!(&self.estimate, Some(Some(estimate)) if !estimate.is_complete())
+    }
+}
+
+impl MainWindow {
+    /// Shows the work running in the background in the player bar's chip, or takes the
+    /// chip away.
+    pub(crate) fn set_tasks(&mut self, tasks: &[TaskProgress], cx: &mut Context<Self>) {
+        let chip = chip(tasks);
+        self.player_bar.update(cx, |bar, cx| bar.set_task(chip, cx));
+    }
+
+    /// Opens the card that asks before the cache build, saying that the estimate is
+    /// being worked out; [`MainWindow::set_cache_estimate`] fills it in.
+    pub(crate) fn ask_cache_build(&mut self, cx: &mut Context<Self>) {
+        let card = &mut self.cache_card;
+        card.estimate = None;
+        card.facts = Tween::fixed(1.0);
+        if !card.open {
+            card.open = true;
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            card.shown = clock.tween_at(now, card.shown.value(now), 1.0, Motion::POPUP_SHOW);
+        }
+        cx.notify();
+    }
+
+    /// What building the caches would take, for the card: `None` when there is no
+    /// library cache to build. With nothing missing the card goes and a toast says so.
+    pub(crate) fn set_cache_estimate(&mut self, estimate: Option<Arc<CacheEstimate>>, cx: &mut Context<Self>) {
+        if !self.cache_card.open {
+            return;
+        }
+        if let Some(complete) = estimate.as_ref().filter(|estimate| estimate.is_complete()) {
+            let text = if complete.tracks == 0 {
+                "There is no music in the library to build caches for".to_string()
+            } else {
+                format!(
+                    "Every cache is built already: {} tracks and {} covers",
+                    task::count(complete.tracks as u64),
+                    task::count(complete.covers as u64)
+                )
+            };
+            self.close_cache_card(cx);
+            self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
+            return;
+        }
+        // The line that said it was looking goes, and the facts fade in where it was.
+        self.cache_card.estimate = Some(estimate);
+        self.cache_card.facts = Clock::global(cx).tween(0.0, 1.0, Motion::FADE);
+        cx.notify();
+    }
+
+    /// Takes the card away; it fades.
+    fn close_cache_card(&mut self, cx: &mut Context<Self>) {
+        let card = &mut self.cache_card;
+        if !card.open {
+            return;
+        }
+        card.open = false;
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::POPUP_HIDE);
+        cx.notify();
+    }
+
+    /// Starts the build from the card, and takes the card away.
+    fn confirm_cache_build(&mut self, cx: &mut Context<Self>) {
+        if !self.cache_card.ready() {
+            return;
+        }
+        self.close_cache_card(cx);
+        dispatch::post(Action::Command(Command::CacheBuild(CacheBuildAction::Start)), Origin::Window, cx);
+    }
+
+    /// Takes the keys the card answers to while it is up: Return starts the build, Esc
+    /// leaves it. Returns whether the key was taken; any other key is the window's.
+    pub(super) fn cache_card_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
+        if !self.cache_card.open {
+            return false;
+        }
+        if stroke == KeyStroke::plain(Key::Enter) {
+            // Before the estimate is in, Return waits with the card rather than act.
+            self.confirm_cache_build(cx);
+            return true;
+        }
+        if stroke == KeyStroke::plain(Key::Escape) {
+            self.close_cache_card(cx);
+            return true;
+        }
+        false
+    }
+
+    /// The card while it is up or fading, where the toast floats.
+    pub(super) fn cache_card_element(
+        &mut self,
+        now: Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let card = &self.cache_card;
+        let shown = card.shown.value(now);
+        if !card.shown.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "cache build card");
+        }
+        if !card.open && shown <= 0.0 {
+            return None;
+        }
+        let entity = cx.entity().downgrade();
+        let confirm: CardAction = {
+            let entity = entity.clone();
+            Rc::new(move |_, cx| {
+                entity.update(cx, |this, cx| this.confirm_cache_build(cx)).ok();
+            })
+        };
+        let cancel: CardAction = Rc::new(move |_, cx| {
+            entity.update(cx, |this, cx| this.close_cache_card(cx)).ok();
+        });
+        if !card.facts.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "cache build card");
+        }
+        let mut element = ConfirmCard::new("Build the caches of the whole library?", "Start")
+            .ready(card.ready())
+            .shown(shown)
+            .facts_shown(card.facts.value(now))
+            .on_confirm(confirm)
+            .on_cancel(cancel);
+        for line in card_lines(card.estimate.as_ref()) {
+            element = element.line(line);
+        }
+        element = element.note(CARD_NOTE);
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                .px(px(16.0))
+                .flex()
+                .justify_center()
+                .child(element),
+        )
+    }
+}
+
+/// What the card says for an estimate (`None` while it is worked out): always three
+/// lines, so that the card keeps its height when the estimate arrives.
+fn card_lines(estimate: Option<&Option<Arc<CacheEstimate>>>) -> [SharedString; 3] {
+    match estimate {
+        None => ["Looking at the library and timing a track…".into(), "".into(), "".into()],
+        Some(None) => ["There is no library cache to build here.".into(), "".into(), "".into()],
+        Some(Some(estimate)) => [
+            format!("Missing: {}.", estimate.missing()).into(),
+            format!("About {} in {}.", task::size(estimate.bytes), honeyamp_core::paths::display(&estimate.dir)).into(),
+            format!("About {} in the background.", task::rough_duration(estimate.time)).into(),
+        ],
+    }
+}
+
+/// The note under the facts.
+const CARD_NOTE: &str = "Music comes first · :cache-build stop stops it · the next build goes on from there";
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn progress_reads_in_a_few_words() {
+        let mut progress = TaskProgress::started(TaskKind::CacheBuild);
+        assert_eq!(progress_text(&progress), "starting");
+        progress.done = 3_412;
+        assert_eq!(progress_text(&progress), "3,412 items");
+        progress.total = Some(1_000_000);
+        progress.fraction = Some(0.003);
+        assert_eq!(progress_text(&progress), "3,412 of 1,000,000", "below a percent, the count moves");
+        progress.fraction = Some(0.425);
+        assert_eq!(progress_text(&progress), "42%");
+        progress.eta = Some(Duration::from_secs(30));
+        assert_eq!(progress_text(&progress), "42% · under a minute left");
+    }
+
+    #[test]
+    fn the_cache_build_wins_the_chip_and_can_be_stopped() {
+        let rescan = TaskProgress { done: 10, ..TaskProgress::started(TaskKind::Rescan) };
+        let build = TaskProgress { fraction: Some(0.5), ..TaskProgress::started(TaskKind::CacheBuild) };
+        let shown = chip(&[rescan.clone(), build]).expect("a chip");
+        assert_eq!(shown.label.as_ref(), "Building caches");
+        assert!(shown.on_click.is_some());
+        let alone = chip(&[rescan]).expect("a chip");
+        assert_eq!(alone.label.as_ref(), "Rescanning");
+        assert!(alone.on_click.is_none(), "a rescan cannot be stopped");
+        assert!(chip(&[]).is_none());
+    }
+
+    #[test]
+    fn the_card_says_what_it_will_cost() {
+        let estimate = CacheEstimate {
+            tracks: 11_234,
+            tracks_missing: 9_120,
+            covers: 1_020,
+            covers_missing: 40,
+            bytes: 120_000_000,
+            time: Duration::from_secs(25 * 60),
+            dir: "/var/cache/honeyamp".into(),
+        };
+        let lines = card_lines(Some(&Some(Arc::new(estimate))));
+        assert_eq!(lines[0].as_ref(), "Missing: waveforms of 9,120 tracks and 40 covers.");
+        assert_eq!(lines[1].as_ref(), "About 120 MB in /var/cache/honeyamp.");
+        assert_eq!(lines[2].as_ref(), "About 25 min in the background.");
+        assert_eq!(card_lines(None).len(), 3, "as many lines while it is worked out");
+    }
+}

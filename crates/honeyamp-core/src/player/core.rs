@@ -30,6 +30,7 @@ use crate::paths::expand_home;
 use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Track};
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING};
 
+use super::cache_build::{self, CacheBuild, CacheSetup};
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
 use super::listen::Listen;
 use super::lyrics::{CurrentLyrics, apply_user_offset};
@@ -40,6 +41,7 @@ use super::state::{GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState,
 use super::userdata::{UserData, Write};
 use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
+use honeyamp_library::covers::{CoverCache, CoverOptions};
 
 /// How often the position is published while playing.
 const TICK: Duration = Duration::from_millis(33);
@@ -93,6 +95,12 @@ pub(crate) struct CoreSetup {
     pub(crate) waveforms: WaveformWorker,
     /// The waveform cache, where the peaks of tracks played before are found.
     pub(crate) waveform_dir: PathBuf,
+    pub(crate) waveform_buckets: usize,
+    /// The cache folder, and the cover cache below it, for `cache-build`.
+    pub(crate) cache_dir: PathBuf,
+    pub(crate) covers: CoverOptions,
+    /// The player thread's own input, for the threads it starts.
+    pub(crate) input: Sender<Input>,
     pub(crate) jobs: Sender<LibraryJob>,
     pub(crate) library_thread: LibraryThread,
     pub(crate) publish: Publish,
@@ -242,6 +250,13 @@ struct Core {
     plays: u64,
 
     waveforms: WaveformWorker,
+    waveform_dir: PathBuf,
+    waveform_buckets: usize,
+    cache_dir: PathBuf,
+    covers: CoverCache,
+    input: Sender<Input>,
+    /// The cache build, while one runs.
+    cache_build: Option<CacheBuild>,
     jobs: Sender<LibraryJob>,
     library_thread: Option<LibraryThread>,
     publish: Publish,
@@ -303,7 +318,7 @@ impl Core {
             config,
             config_file: setup.config_file,
             engine: setup.engine,
-            peaks: RefCell::new(PeakBook::new(setup.waveform_dir)),
+            peaks: RefCell::new(PeakBook::new(setup.waveform_dir.clone())),
             gains: RefCell::new(HashMap::new()),
             output_device: None,
             delay_correction_ms: 0,
@@ -337,6 +352,12 @@ impl Core {
             recent_for: None,
             plays: 0,
             waveforms: setup.waveforms,
+            waveform_dir: setup.waveform_dir,
+            waveform_buckets: setup.waveform_buckets,
+            cache_dir: setup.cache_dir,
+            covers: CoverCache::new(setup.covers),
+            input: setup.input,
+            cache_build: None,
             jobs: setup.jobs,
             library_thread: Some(setup.library_thread),
             publish,
@@ -388,6 +409,11 @@ impl Core {
                     Input::Engine(event) => self.engine_event(event),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
+                    Input::CacheBuilt(report) => {
+                        // The build's thread has ended, or is about to: dropping it waits.
+                        self.cache_build = None;
+                        self.notice(report.message());
+                    }
                     #[cfg(test)]
                     Input::Panic => panic!("a test asked for it"),
                 }
@@ -517,7 +543,7 @@ impl Core {
         let queued = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
         let library = self.catalog.library();
-        let (id, track) = self.catalog.track_by_text(&queued.key)?;
+        let (id, track) = self.catalog.queued(queued)?;
         let album = library.album(track.album)?;
         Some(NowPlaying {
             entry,
@@ -560,7 +586,7 @@ impl Core {
     fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
         let index = self.shown_index()?;
         let entry = self.queue.entry_id(index)?;
-        let (id, track) = self.catalog.track_by_text(&self.queue.track(index)?.key)?;
+        let (id, track) = self.catalog.queued(self.queue.track(index)?)?;
         let lyrics = self.lyrics.as_ref()?.get(self.catalog.library(), id).ok()??;
         let key = track.key;
         let offset = self.data.lyric_offset(&key.to_string());
@@ -689,7 +715,7 @@ impl Core {
         let playback = &self.config.playback;
         let mode = self.queue.gain_mode(index, playback.gain).unwrap_or(GainMode::Off);
         let queued = self.queue.track(index);
-        let found = queued.and_then(|track| self.catalog.track_by_text(&track.key));
+        let found = queued.and_then(|track| self.catalog.queued(track));
         let basis = GainBasis {
             mode,
             tags: found.map(|(_, track)| track.loudness),
@@ -747,6 +773,9 @@ impl Core {
         self.engine.play_from(tracks, position, paused);
         self.engine_active = true;
         self.queue_changed();
+        // The track is shown from now on: its lyrics go out before it does, so that the
+        // interface knows at once whether it has any.
+        self.publish_lyrics();
     }
 
     fn stop_engine(&mut self) {
@@ -943,7 +972,7 @@ impl Core {
                     self.listening = Some(carried);
                 }
                 None => {
-                    let library_length = self.catalog.track_by_text(&track.key).map(|(_, t)| u64::from(t.duration_ms));
+                    let library_length = self.catalog.queued(track).map(|(_, t)| u64::from(t.duration_ms));
                     let mut listen = Listen::new(
                         track.key.clone(),
                         track.album_key.clone(),
@@ -1134,12 +1163,64 @@ impl Core {
                 self.save_session();
             }
             Request::OutputDelayCorrection(change) => self.output_delay_correction(change),
+            Request::EstimateCaches => self.estimate_caches(),
         }
     }
 
     fn job(&self, job: LibraryJob) {
         // The library thread ends only at shutdown.
         let _ = self.jobs.send(job);
+    }
+
+    // The caches of the whole library.
+
+    fn cache_setup(&self) -> CacheSetup {
+        CacheSetup {
+            catalog: self.catalog.clone(),
+            cache_dir: self.cache_dir.clone(),
+            waveform_dir: self.waveform_dir.clone(),
+            buckets: self.waveform_buckets,
+            covers: self.covers.clone(),
+            input: self.input.clone(),
+            publish: self.publish.clone(),
+        }
+    }
+
+    fn cache_build(&mut self, action: crate::command::CacheBuildAction) {
+        use crate::command::CacheBuildAction;
+        match action {
+            // Asking is the interface's: it estimates first.
+            CacheBuildAction::Ask => {}
+            CacheBuildAction::Start if self.cache_build.is_some() => {
+                self.notice("the caches are being built already".to_string());
+            }
+            CacheBuildAction::Start if self.catalog.albums().is_empty() => {
+                self.notice("there is no library to build caches for".to_string());
+            }
+            CacheBuildAction::Start => match CacheBuild::start(self.cache_setup()) {
+                Ok(build) => self.cache_build = Some(build),
+                Err(error) => self.error(format!("the cache build cannot start: {error}")),
+            },
+            CacheBuildAction::Stop => match &self.cache_build {
+                // It reports when it has stopped.
+                Some(build) => build.stop(),
+                None => self.notice("no cache build is running".to_string()),
+            },
+        }
+    }
+
+    /// Works out what building the caches would take, on a thread of its own: it decodes
+    /// a track and a cover to time them.
+    fn estimate_caches(&self) {
+        let setup = self.cache_setup();
+        let publish = self.publish.clone();
+        let spawned = std::thread::Builder::new().name("honeyamp-cache-estimate".into()).spawn(move || {
+            let estimate = cache_build::estimate(&setup);
+            publish(Update::CacheEstimate(Arc::new(estimate)));
+        });
+        if let Err(error) = spawned {
+            self.error(format!("the caches cannot be estimated: {error}"));
+        }
     }
 
     fn command(&mut self, command: Command) {
@@ -1162,6 +1243,7 @@ impl Core {
             Command::Previous => self.previous(false),
             Command::NextAlbum => self.next_album(),
             Command::Rescan => self.job(LibraryJob::Rescan(None)),
+            Command::CacheBuild(action) => self.cache_build(action),
             Command::PreviousAlbum => self.previous(true),
             Command::Seek(change) => self.seek(change),
             Command::Volume(change) => {
@@ -1726,7 +1808,10 @@ impl Core {
             }
             LibraryMessage::Failed(error) => self.error(format!("the library cannot be opened: {error}")),
             LibraryMessage::Rescanned { catalog, summary } => {
-                if catalog.library().generation() != self.catalog.library().generation() {
+                // A new library, or the same one with other roots reachable.
+                if catalog.library().generation() != self.catalog.library().generation()
+                    || !catalog.same_availability(&self.catalog)
+                {
                     self.set_catalog(catalog);
                 }
                 self.restore_ready = true;
@@ -1734,11 +1819,19 @@ impl Core {
                 self.send(Update::Event(PlayerEvent::LibraryScanned(summary)));
             }
             LibraryMessage::Coloured(catalog) => {
-                // The same library with colours: the interface sent them and has them, so
-                // the view is not published again; the queue and the state pick them up.
-                self.catalog = catalog;
-                self.queue_dirty = true;
+                if catalog.same_availability(&self.catalog) {
+                    // The same library with colours: the interface sent them and has them,
+                    // so the view is not published again; the queue and the state pick
+                    // them up.
+                    self.catalog = catalog;
+                    self.queue_dirty = true;
+                } else {
+                    self.set_catalog(catalog);
+                }
             }
+            // A drive came or went: other copies may be the ones to play now.
+            LibraryMessage::Availability(catalog) => self.set_catalog(catalog),
+            LibraryMessage::Task(progress) => self.send(Update::Task(progress)),
             LibraryMessage::Lyrics(lyrics) => {
                 if lyrics.is_for(self.catalog.library()) {
                     self.lyrics = Some(lyrics);
@@ -1754,8 +1847,10 @@ impl Core {
         }
     }
 
-    /// Takes up a new version of the library: the queue is matched to it by stable keys,
-    /// the view and the search index are rebuilt.
+    /// Takes up a new version of the library, or the same library with other roots
+    /// reachable: the queue is matched to it by stable keys (a queued track keeps the copy
+    /// it plays while that file is there and reachable, and moves to the chosen copy
+    /// otherwise), the view and the search index are rebuilt.
     fn set_catalog(&mut self, catalog: Arc<Catalog>) {
         self.catalog = catalog;
         // Files may have changed: peaks are read from the cache again when needed.
@@ -1903,6 +1998,8 @@ impl Core {
         self.save_session();
         self.data.shutdown(USER_DATA_PATIENCE);
         self.waveforms.cancel();
+        // Stops the cache build and waits for it: a waveform or a cover at most.
+        self.cache_build = None;
         if let Some(library) = self.library_thread.take() {
             library.stop(&self.jobs, LIBRARY_PATIENCE);
         }
@@ -1963,8 +2060,20 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
     UiSettings { format_info, waveform, spectrum, zoom, lyrics_visual, filter_order, power }
 }
 
-/// Brings a queued track up to date with the catalog; `false` when it is gone.
+/// Brings a queued track up to date with the catalog; `false` when it is gone. A track
+/// whose file is still in the library, in a root that can be reached, keeps that copy
+/// (the FLAC copy of a drive plugged in meanwhile is for the tracks played from now on);
+/// any other moves to the chosen copy of the track.
 fn remap(catalog: &Catalog, track: &mut Track) -> bool {
+    if catalog.is_reachable(&track.path)
+        && let Some((id, found)) = catalog.queued(track)
+        && catalog.library().track_path(id).is_some_and(|path| path == track.path)
+    {
+        if let Some(album) = catalog.library().album(found.album) {
+            track.album_key = album.key.to_string();
+        }
+        return true;
+    }
     match catalog.track_by_text(&track.key) {
         Some((id, found)) => {
             if let Some(path) = catalog.library().track_path(id) {
