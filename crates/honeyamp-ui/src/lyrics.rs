@@ -5,10 +5,11 @@
 //! ([`line_at`]). Lines differ in height (they wrap, and the current one is set
 //! larger), so the view measures every line once per width and then places the
 //! lines by arithmetic; only those inside the viewport become elements. When the
-//! current line changes, the old and the new line cross-fade between their two
-//! sizes while a spring carries the list to its new place.
+//! current line changes, the new one grows out of itself into the emphasized size
+//! and weight and the old one shrinks back ([`crate::lyric_text`]), while a spring
+//! carries the list to its new place.
 
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Font, FontWeight, Hsla,
@@ -16,7 +17,8 @@ use gpui::{
 };
 
 use crate::{
-    motion::{Clock, Easing, Motion, Spring, Time, Tween},
+    lyric_text::{LyricLook, LyricShape, lyric_text},
+    motion::{Clock, Motion, Spring, Time, Tween},
     sized::sized,
     theme::{Frame, TextSize, Theme, text},
     tint::mix,
@@ -209,8 +211,6 @@ const MANUAL_SCROLL_HOLD: Duration = Duration::from_millis(2500);
 struct Extent {
     /// Height with the space above and below.
     height: f32,
-    /// Width of the text box: narrowed so that wrapped lines are balanced.
-    width: f32,
 }
 
 /// Where the lines are, given their measured sizes. Pure arithmetic.
@@ -301,6 +301,8 @@ pub struct LyricsView {
     manual: Spring,
     manual_generation: u64,
     geometry: Geometry,
+    /// Every line shaped for drawing at any size between its two styles.
+    shapes: Vec<Option<Rc<LyricShape>>>,
     /// The width and the two fonts the geometry was measured for.
     measured_for: Option<(f32, SharedString, SharedString)>,
     viewport: f32,
@@ -322,7 +324,10 @@ pub struct LyricsView {
 struct Outgoing {
     lines: Vec<LyricLine>,
     geometry: Geometry,
+    shapes: Vec<Option<Rc<LyricShape>>>,
     current: Option<usize>,
+    /// How far the current line had counted down, if it was a gap.
+    gap_progress: f32,
     scroll: f32,
     style: LyricsStyle,
     text_width: f32,
@@ -353,6 +358,7 @@ impl LyricsView {
             manual: Spring::rest(0.0),
             manual_generation: 0,
             geometry: Geometry::default(),
+            shapes: Vec::new(),
             measured_for: None,
             viewport: 0.0,
             hovered: None,
@@ -423,12 +429,15 @@ impl LyricsView {
         }
         let clock = Clock::global(cx);
         let now = clock.now();
+        let gap_progress = self.gap_progress(now);
         let old = std::mem::take(&mut self.lines);
         self.outgoing = match &self.measured_for {
             Some((text_width, _, _)) if !old.is_empty() => Some(Outgoing {
                 lines: old,
                 geometry: std::mem::take(&mut self.geometry),
+                shapes: std::mem::take(&mut self.shapes),
                 current: self.current,
+                gap_progress,
                 scroll: self.scroll.value(now) + self.manual.value(now),
                 style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
                 text_width: *text_width,
@@ -444,6 +453,18 @@ impl LyricsView {
         self.hovered = None;
         self.cursor = None;
         cx.notify();
+    }
+
+    /// How far the current line, taken as a gap, has counted down to the next line at
+    /// `now`, from 0 to 1.
+    fn gap_progress(&self, now: Time) -> f32 {
+        let Some(current) = self.current.filter(|current| *current < self.lines.len()) else { return 0.0 };
+        let start = self.lines[current].time;
+        let end = self.lines.get(current + 1).map_or(start + LAST_GAP, |next| next.time);
+        // Between feeds the position runs on with the clock, a little way at most.
+        let (position, at) = self.position;
+        let estimate = position + now.since(at).min(POSITION_RUN_ON);
+        if end > start { ((estimate - start) / (end - start)).clamp(0.0, 1.0) } else { 1.0 }
     }
 
     /// Whether there are lyrics to show.
@@ -517,7 +538,11 @@ impl LyricsView {
         cx.notify();
     }
 
-    /// Measures every line in both styles for a text width.
+    /// Measures and shapes every line for a text width.
+    ///
+    /// A line wraps where it wraps as the current line, in both styles: it grows
+    /// and shrinks without its rows changing on the way, so the height of a line is
+    /// its rows times the line height of the moment.
     fn measure(
         &mut self,
         style: LyricsStyle,
@@ -529,14 +554,25 @@ impl LyricsView {
         let normal_font = font(family.clone());
         let current_family = if style.current.size >= 22.0 { display_family } else { family };
         let current_font = Font { weight: FontWeight::BOLD, ..font(current_family.clone()) };
-        let extent = |text: &SharedString, font: &Font, size: TextSize, gap: f32| {
-            let (rows, width) = balanced(text, font, size.size, width, window);
-            Extent { height: rows as f32 * size.line + 2.0 * gap, width }
-        };
-        let texts: Vec<SharedString> = self.lines.iter().map(shown_text).collect();
-        let normal = texts.iter().map(|text| extent(text, &normal_font, style.line, style.gap)).collect();
-        let current = texts.iter().map(|text| extent(text, &current_font, style.current, style.current_gap)).collect();
+        let (mut normal, mut current, mut shapes) = (Vec::new(), Vec::new(), Vec::new());
+        for line in &self.lines {
+            let text = shown_text(line);
+            let (rows, box_width) = balanced(&text, &current_font, style.current.size, width, window);
+            let shape = LyricShape::new(
+                &text,
+                (&normal_font, style.line.size),
+                (&current_font, style.current.size),
+                box_width,
+                window,
+            )
+            .map(Rc::new);
+            let rows = shape.as_ref().map_or(rows, |shape| shape.rows()) as f32;
+            normal.push(Extent { height: rows * style.line.line + 2.0 * style.gap });
+            current.push(Extent { height: rows * style.current.line + 2.0 * style.current_gap });
+            shapes.push(shape);
+        }
         self.geometry = Geometry::new(normal, current);
+        self.shapes = shapes;
     }
 
     fn build(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -596,28 +632,23 @@ impl LyricsView {
         }
 
         let scroll = self.scroll.value(now) + self.manual.value(now);
-        let current_family = |style: LyricsStyle| {
-            if style.current.size >= 22.0 { frame.display_font.clone() } else { frame.font.clone() }
-        };
         let mut content: Vec<AnyElement> = Vec::new();
 
         if let Some(old) = &self.outgoing {
             let emphasized: Vec<(usize, f32)> = old.current.map(|current| (current, 1.0)).into_iter().collect();
             let lines = Placed::all(&old.geometry, &emphasized, old.scroll - drift * change, height, old.style);
             for placed in lines {
+                let index = placed.index;
+                let past = old.current.is_some_and(|current| index < current);
                 let looks = LineLooks {
-                    text: shown_text(&old.lines[placed.index]),
-                    dim: if old.current.is_some_and(|current| placed.index < current) {
-                        palette.text_4
-                    } else {
-                        palette.text_3
-                    },
+                    text: shown_text(&old.lines[index]),
+                    dim: if past { palette.text_4 } else { palette.text_3 },
                     bright: palette.text,
                     opacity: placed.edge * (1.0 - change),
-                    current_family: current_family(old.style),
-                    gap: None,
+                    gap: is_gap(&old.lines[index]).then_some(gap_fill(index, old.current, old.gap_progress)),
                 };
-                let line = line_element(&old.geometry, &placed, old.style, old.text_width, looks);
+                let shape = old.shapes.get(index).and_then(Option::as_ref);
+                let line = line_element(&placed, old.style, old.text_width, looks, shape);
                 content.push(line.into_any_element());
             }
         }
@@ -626,17 +657,10 @@ impl LyricsView {
         // A gap that is the current line counts down to the next line: it moves while
         // it is on screen, and only then.
         let gap = self.current.filter(|current| self.in_gap() && placed.iter().any(|line| line.index == *current));
-        let gap_progress = gap.map(|current| {
-            let start = self.lines[current].time;
-            let end = self.lines.get(current + 1).map_or(start + LAST_GAP, |next| next.time);
-            // Between feeds the position runs on with the clock, a little way at most.
-            let (position, at) = self.position;
-            let estimate = position + now.since(at).min(POSITION_RUN_ON);
-            if end > start { ((estimate - start) / (end - start)).clamp(0.0, 1.0) } else { 1.0 }
-        });
         if gap.is_some() {
             window.request_animation_frame();
         }
+        let gap_progress = self.gap_progress(now);
         for placed in placed {
             let index = placed.index;
             let past = self.current.is_some_and(|current| index < current);
@@ -652,10 +676,10 @@ impl LyricsView {
                 dim,
                 bright: palette.text,
                 opacity: placed.edge * change,
-                current_family: current_family(style),
-                gap: gap_progress.filter(|_| gap == Some(index)),
+                gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
             };
-            let line = line_element(&self.geometry, &placed, style, text_width, looks)
+            let shape = self.shapes.get(index).and_then(Option::as_ref);
+            let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
                 .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09)))
                 .cursor_pointer()
@@ -755,38 +779,42 @@ impl Placed {
     }
 }
 
-/// How a line is drawn: its text, its colours dim and emphasized, its opacity and
-/// the family of its emphasized size.
+/// How a line is drawn: its text, its colours dim and emphasized, and its opacity.
 struct LineLooks {
     text: SharedString,
     dim: Rgba,
     bright: Rgba,
     opacity: f32,
-    current_family: SharedString,
-    /// For a gap that is the current line: how far it has counted down, 0 to 1.
+    /// For a gap: how far it has counted down, 0 to 1.
     gap: Option<f32>,
 }
 
-/// The dots of a gap that is the current line: one after another they fill as the
-/// gap counts down to the next line. They grow in softly as the gap takes over and
-/// shrink away as the next line does (`emphasis`); otherwise they keep their size.
+/// The dots of a gap: three small dim dots like the pause mark while the gap rests,
+/// growing into large ones as it becomes the current line, and shrinking back as the
+/// next line takes over (`emphasis`). As the gap counts down to the next line they
+/// fill one after another (`progress`).
 fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32) -> Div {
-    let diameter = style.current.size * 0.36;
-    let shown = Easing::InOutCubic.apply(emphasis);
+    let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
+    // At rest the dots sit as the dots of the pause mark do; as the current line they
+    // stand apart by most of their size.
+    let current_diameter = style.current.size * 0.36;
+    let diameter = between(style.line.size * 0.2, current_diameter);
+    let pitch = between(style.line.size * 0.62, current_diameter * 1.9);
     let dots = (0..3).map(|dot| {
         let fill = (progress * 3.0 - dot as f32).clamp(0.0, 1.0);
-        let side = diameter * (0.55 + 0.45 * shown);
-        // An empty dot is faint, a full one as bright as a current line.
+        // An empty dot of the current gap is faint, a full one as bright as a current
+        // line; at rest every dot is as dim as the lines around.
         let empty = Rgba { a: looks.dim.a * 0.5, ..looks.dim };
-        let color = mix(empty, looks.bright, fill);
+        let color = mix(looks.dim, mix(empty, looks.bright, fill), emphasis);
         div()
-            .size(px(diameter * 1.4))
+            .w(px(pitch))
+            .h_full()
             .flex()
             .items_center()
             .justify_center()
-            .child(div().size(px(side)).rounded_full().bg(Rgba { a: color.a * looks.opacity * shown, ..color }))
+            .child(div().size(px(diameter)).rounded_full().bg(Rgba { a: color.a * looks.opacity, ..color }))
     });
-    let row = div().absolute().inset_0().flex().items_center().gap(px(diameter * 0.5));
+    let row = div().absolute().inset_0().flex().items_center();
     match style.align {
         LyricsAlign::Center => row.justify_center(),
         LyricsAlign::Left => row,
@@ -794,50 +822,80 @@ fn gap_dots(style: LyricsStyle, looks: &LineLooks, progress: f32, emphasis: f32)
     .children(dots)
 }
 
-/// The element of a placed line, in its two sizes cross-fading by its emphasis.
-fn line_element(geometry: &Geometry, placed: &Placed, style: LyricsStyle, text_width: f32, looks: LineLooks) -> Div {
-    let variant = |extent: Extent, size: TextSize, color: Rgba, opacity: f32| {
-        let text_box = div()
-            .w(px(extent.width))
-            .text_size(px(size.size))
-            .line_height(px(size.line))
-            .text_color(Rgba { a: color.a * opacity, ..color });
-        let text_box = match style.align {
-            LyricsAlign::Center => text_box.text_center(),
-            LyricsAlign::Left => text_box,
-        };
-        let wrapper = div().absolute().inset_0().flex().items_center();
-        match style.align {
-            LyricsAlign::Center => wrapper.justify_center(),
-            LyricsAlign::Left => wrapper,
-        }
-        .child(text_box.child(looks.text.clone()))
-    };
-    let emphasis = placed.emphasis;
-    let mut line = div()
+/// How far a line growing by `emphasis` has turned from its light face to its heavy
+/// one: the change of weight sits in the middle of the growth, where the line moves
+/// fastest, and is over before the line settles.
+fn weight_for(emphasis: f32) -> f32 {
+    smoothstep(0.1, 0.8, emphasis)
+}
+
+/// The element of a placed line: one text, at the size, weight and colour its
+/// emphasis puts it at, between its resting and its current style.
+fn line_element(
+    placed: &Placed,
+    style: LyricsStyle,
+    text_width: f32,
+    looks: LineLooks,
+    shape: Option<&Rc<LyricShape>>,
+) -> Div {
+    let emphasis = placed.emphasis.clamp(0.0, 1.0);
+    let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
+    let line = div()
         .absolute()
         .left(px(style.pad_x))
         .top(px(placed.top))
         .w(px(text_width))
         .h(px(placed.height))
         .rounded(px(10.0));
-    // The two sizes of a line cross-fade. Squaring keeps the one that is on its way
-    // out faint, so the two never read as doubled text.
-    if emphasis < 1.0 {
-        let opacity = (1.0 - emphasis).powi(2) * looks.opacity;
-        line = line.child(variant(geometry.normal[placed.index], style.line, looks.dim, opacity));
+    if let Some(progress) = looks.gap {
+        return line.child(gap_dots(style, &looks, progress, emphasis));
     }
-    if emphasis > 0.0 {
-        line = match looks.gap {
-            Some(progress) => line.child(gap_dots(style, &looks, progress, emphasis)),
-            None => line.child(
-                variant(geometry.current[placed.index], style.current, looks.bright, emphasis.powi(2) * looks.opacity)
-                    .font_family(looks.current_family.clone())
-                    .font_weight(FontWeight::BOLD),
-            ),
-        };
+    let size = between(style.line.size, style.current.size);
+    let line_height = between(style.line.line, style.current.line);
+    let color = mix(looks.dim, looks.bright, emphasis);
+    let color = Rgba { a: color.a * looks.opacity, ..color };
+    let Some(shape) = shape else {
+        // Shaping failed: the plain text, which at least reads.
+        return line.flex().items_center().child(
+            div()
+                .w_full()
+                .text_size(px(size))
+                .line_height(px(line_height))
+                .text_color(color)
+                .when(style.align == LyricsAlign::Center, |text| text.text_center())
+                .child(looks.text),
+        );
+    };
+    // The rows sit in the middle of the line's height, the rest being its gap.
+    let rows_height = shape.rows() as f32 * line_height;
+    let look = LyricLook {
+        size,
+        rest: (style.line.size, style.current.size),
+        weight: weight_for(emphasis),
+        line_height,
+        color,
+        centered: style.align == LyricsAlign::Center,
+    };
+    line.child(
+        div()
+            .absolute()
+            .left_0()
+            .top(px((placed.height - rows_height) / 2.0))
+            .w(px(text_width))
+            .h(px(rows_height))
+            .child(lyric_text(shape.clone(), look)),
+    )
+}
+
+/// How far the dots of the gap at `index` are filled: the current gap as far as it
+/// has counted down (`progress`), a gap that has passed fully, so that it shrinks
+/// back counted down, and a gap still to come not at all.
+fn gap_fill(index: usize, current: Option<usize>, progress: f32) -> f32 {
+    match current {
+        Some(current) if current == index => progress,
+        Some(current) if index < current => 1.0,
+        _ => 0.0,
     }
-    line
 }
 
 /// Whether a line marks an instrumental stretch: it has no words.
@@ -936,8 +994,8 @@ mod tests {
     }
 
     fn geometry() -> Geometry {
-        let normal = vec![Extent { height: 30.0, width: 100.0 }; 5];
-        let current = vec![Extent { height: 50.0, width: 120.0 }; 5];
+        let normal = vec![Extent { height: 30.0 }; 5];
+        let current = vec![Extent { height: 50.0 }; 5];
         Geometry::new(normal, current)
     }
 
@@ -956,8 +1014,8 @@ mod tests {
 
     #[test]
     fn current_line_is_scrolled_to_the_anchor_within_the_lines() {
-        let normal = vec![Extent { height: 30.0, width: 100.0 }; 20];
-        let current = vec![Extent { height: 50.0, width: 120.0 }; 20];
+        let normal = vec![Extent { height: 30.0 }; 20];
+        let current = vec![Extent { height: 50.0 }; 20];
         let geometry = Geometry::new(normal, current);
         // Line 10 starts at 300 and is 50 high when current: its centre is at 325.
         assert_eq!(geometry.scroll_for(Some(10), 200.0, 0.5), 225.0);
@@ -973,7 +1031,7 @@ mod tests {
 
     #[test]
     fn only_lines_in_the_viewport_are_visible() {
-        let normal = vec![Extent { height: 30.0, width: 100.0 }; 100];
+        let normal = vec![Extent { height: 30.0 }; 100];
         let geometry = Geometry::new(normal.clone(), normal);
         assert_eq!(geometry.visible(0.0, 90.0, 0.0), 0..3);
         assert_eq!(geometry.visible(300.0, 90.0, 0.0), 10..13);

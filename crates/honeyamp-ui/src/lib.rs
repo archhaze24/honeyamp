@@ -45,6 +45,7 @@ pub mod icon;
 pub mod images;
 pub mod key_help;
 pub mod letter_index;
+mod lyric_text;
 pub mod lyrics;
 pub mod lyrics_screen;
 pub mod lyrics_visual;
