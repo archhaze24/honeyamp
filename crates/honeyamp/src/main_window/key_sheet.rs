@@ -1,200 +1,246 @@
-//! The keys as the window shows them: the sheet that `?` lays over the main window
-//! and the which-key panel of a pending sequence, both made from the keymap in use, so
-//! that they show the keys as they are bound.
+//! The keys as the window shows them: the rows of the palette's keys mode (`?`) and the
+//! which-key panel of a pending sequence, both made from the keymap in use, so that they
+//! show the keys as they are bound.
 //!
-//! The sheet searches as it is typed into ([`SheetSearch`]): the keys typed find the
-//! commands they are bound to (typing `gp` lights the playing album's line) and the text
-//! finds commands by what they do, with the fuzzy matching of the command palette. A
-//! key pressed with Control, Alt or Command, or a key that types nothing (an arrow, a
-//! function key), is not text: it lights the lines of every context that binds it.
+//! The keys mode lists the commands bound to keys, one row per command and context
+//! ([`key_rows`]). With nothing typed it shows the commands run most from the palettes
+//! (a few essentials until there are enough) and those of the place the keyboard is in.
+//! What is typed finds commands two ways at once: as keys (typing `gp` finds the command
+//! of `g p`, ranked first) and by what they do, with the fuzzy matching of the command
+//! palette. A key pressed with Control, Alt or Command, or a key that types nothing (a
+//! function key, Page Down), is not text: it finds the commands bound to it ([`ReadKey`]).
 
-use std::collections::BTreeMap;
+use std::ops::Range;
+use std::time::SystemTime;
 
 use gpui::SharedString;
-use honeyamp_core::command::{self, Command};
+use honeyamp_core::command::{self, Command, CommandUsage};
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
-use honeyamp_ui::key_help::{KeyHelpRow, KeyHelpSection, KeySearch};
 use honeyamp_ui::which_key::NextKey;
 
 /// A key as the keymap reads it, and the same key read another way (another layout, or
 /// Control for Command away from macOS).
-type ReadKey = (KeyStroke, Option<KeyStroke>);
+pub(crate) type ReadKey = (KeyStroke, Option<KeyStroke>);
 
-/// What was typed into the sheet's search line, or the keys pressed there.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct SheetSearch {
-    text: String,
-    /// Each key typed, with how much of `text` it typed: keys and text go back together.
-    keys: Vec<(ReadKey, usize)>,
-    /// A key that types nothing, pressed in place of text.
-    chord: Option<ReadKey>,
+/// The most rows of commands run often that the keys mode shows before anything is
+/// typed.
+const MOST_USED: usize = 8;
+
+/// What the keys mode shows first while the palettes have run fewer commands than
+/// [`MOST_USED`]: the keys everyone needs.
+const ESSENTIALS: [&str; 8] =
+    ["play-pause", "next", "previous", "goto-playing", "filter", "command-line", "toggle-lyrics-fullscreen", "shuffle"];
+
+/// A command bound to keys in one context, as a row of the keys mode.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeyRow {
+    pub command: Command,
+    /// What it does, in short words ([`Command::label`]).
+    pub label: String,
+    /// The context of the keys; [`Context::Global`] for those that work everywhere.
+    pub context: Context,
+    /// Every key sequence bound to it there.
+    pub keys: Vec<Vec<KeyStroke>>,
+    /// The sequences the keys typed or pressed found, by index.
+    pub hits: Vec<usize>,
+    /// The byte ranges of `label` that match what is typed.
+    pub matches: Vec<Range<usize>>,
 }
 
-impl SheetSearch {
-    /// Whether nothing is searched for.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.chord.is_none()
-    }
-
-    /// A key typed `typed`: it goes on the text, and on the keys looked for.
-    pub(crate) fn type_key(&mut self, typed: &str, key: ReadKey) {
-        if self.chord.take().is_some() {
-            self.text.clear();
-            self.keys.clear();
-        }
-        self.text.push_str(typed);
-        self.keys.push((key, typed.len()));
-    }
-
-    /// Backspace: takes back the last key typed, or the key pressed.
-    pub(crate) fn backspace(&mut self) {
-        if self.chord.take().is_some() {
-            return;
-        }
-        if let Some((_, length)) = self.keys.pop() {
-            self.text.truncate(self.text.len().saturating_sub(length));
-        }
-    }
-
-    /// A key that types nothing: it is looked for in place of the text.
-    pub(crate) fn press(&mut self, key: ReadKey) {
-        self.text.clear();
-        self.keys.clear();
-        self.chord = Some(key);
-    }
-
-    pub(crate) fn clear(&mut self) {
-        *self = SheetSearch::default();
-    }
-}
-
-/// Whether the bound `sequence` starts with the keys looked for, each one as read or
-/// read another way.
-fn starts_with(sequence: &[KeyStroke], keys: &[&ReadKey]) -> bool {
-    sequence.len() >= keys.len()
-        && sequence.iter().zip(keys).all(|(bound, (key, other))| bound == key || Some(*bound) == *other)
-}
-
-/// The sheet for `search`: the sections that show (all of them, or what the search
-/// kept, the lit ones first), and what the search line says. Before a search the
-/// sections are [`sections`].
-pub(super) fn sheet(keymap: &Keymap, search: &SheetSearch) -> (Vec<KeyHelpSection>, KeySearch) {
-    if search.is_empty() {
-        return (sections(keymap), KeySearch::default());
-    }
-    let chord = search.chord.as_ref();
-    let typed: Vec<&ReadKey> = search.keys.iter().map(|(key, _)| key).collect();
-    let mut lit_rows = 0;
-    let mut found: Vec<(bool, KeyHelpSection)> = Vec::new();
-    for (context, title) in CONTEXTS {
-        // One line per command, as on the sheet, with its rank in the search.
-        let mut lines: BTreeMap<String, (Command, Vec<Vec<KeyStroke>>)> = BTreeMap::new();
-        for (keys, command) in keymap.bindings(context) {
-            lines
-                .entry(command.label())
-                .or_insert_with(|| (command.clone(), Vec::new()))
-                .1
-                .push(keys.strokes().to_vec());
-        }
-        let mut rows: Vec<(u32, KeyHelpRow)> = Vec::new();
-        for (label, (command, sequences)) in lines {
-            let hits: Vec<usize> = sequences
-                .iter()
-                .enumerate()
-                .filter(|(_, sequence)| match chord {
-                    Some(chord) => starts_with(sequence, &[chord]),
-                    None => starts_with(sequence, &typed),
-                })
-                .map(|(index, _)| index)
-                .collect();
-            // A key sequence typed whole ranks above one it only starts.
-            let exact = sequences.iter().any(|sequence| sequence.len() == typed.len() && starts_with(sequence, &typed));
-            let found = match chord {
-                None => command::command_matches(&search.text, command.name(), &label),
-                Some(_) => None,
-            };
-            let (rank, matches) = match (hits.is_empty(), chord, found) {
-                (false, _, found) if exact => (3000, found.map(|(_, ranges)| ranges).unwrap_or_default()),
-                (false, _, found) => (2000, found.map(|(_, ranges)| ranges).unwrap_or_default()),
-                // A key pressed keeps every line, the lit ones first.
-                (true, Some(_), _) => (0, Vec::new()),
-                (true, None, Some(found)) => found,
-                (true, None, None) => continue,
-            };
-            let keys = sequences.iter().map(|sequence| caps(keymap, sequence)).collect();
-            rows.push((rank, KeyHelpRow { keys, label: label.into(), matches, hits }));
-        }
-        if rows.is_empty() {
-            continue;
-        }
-        // Best first; the sort is stable, so equal ranks stay in alphabetical order.
-        rows.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
-        let lit = rows.iter().filter(|(_, row)| !row.hits.is_empty()).count();
-        lit_rows += lit;
-        found.push((
-            lit > 0,
-            KeyHelpSection { title: title.into(), rows: rows.into_iter().map(|(_, row)| row).collect() },
-        ));
-    }
-    // The contexts that bind the keys come first, in their usual order.
-    found.sort_by_key(|(lit, _)| !*lit);
-    let shown: usize = found.iter().map(|(_, section)| section.rows.len()).sum();
-    let note = match (chord, lit_rows, shown) {
-        (Some(_), 0, _) => "not bound".to_string(),
-        (Some(_), 1, _) => "1 key".to_string(),
-        (Some(_), count, _) => format!("{count} keys"),
-        (None, _, 0) => "nothing found".to_string(),
-        (None, _, 1) => "1 line".to_string(),
-        (None, _, count) => format!("{count} lines"),
-    };
-    let line = KeySearch { text: search.text.clone().into(), chord: chord.map(|(key, _)| cap(key)), note: note.into() };
-    (found.into_iter().map(|(_, section)| section).collect(), line)
-}
-
-/// The contexts shown, in order, with their headings.
-const CONTEXTS: [(Context, &str); 7] = [
-    (Context::Global, "Everywhere"),
-    (Context::Grid, "Grid"),
-    (Context::Album, "Open album"),
-    (Context::Queue, "Queue"),
-    (Context::Lyrics, "Lyrics"),
-    (Context::LyricsFullscreen, "Full-screen lyrics"),
-    (Context::Filter, "Filter field"),
-];
-
-/// The sections of the sheet: one per context, one line per command with all the keys
-/// bound to it there, the commands in alphabetical order.
-fn sections(keymap: &Keymap) -> Vec<KeyHelpSection> {
-    CONTEXTS
-        .iter()
-        .map(|(context, title)| {
-            let mut by_command: BTreeMap<String, Vec<Vec<SharedString>>> = BTreeMap::new();
-            for (keys, command) in keymap.bindings(*context) {
-                by_command.entry(command.label()).or_default().push(caps(keymap, keys.strokes()));
+/// Every command bound to keys, one row per context it is bound in, in the order of
+/// [`CONTEXTS`] and alphabetical within each.
+fn all_rows(keymap: &Keymap) -> Vec<KeyRow> {
+    let mut rows = Vec::new();
+    for (context, _) in CONTEXTS {
+        let mut found: Vec<KeyRow> = Vec::new();
+        for (keys, bound) in keymap.bindings(context) {
+            match found.iter_mut().find(|row| row.command == *bound) {
+                Some(row) => row.keys.push(keys.strokes().to_vec()),
+                None => found.push(KeyRow {
+                    command: bound.clone(),
+                    label: bound.label(),
+                    context,
+                    keys: vec![keys.strokes().to_vec()],
+                    hits: Vec::new(),
+                    matches: Vec::new(),
+                }),
             }
-            KeyHelpSection {
-                title: (*title).into(),
-                rows: by_command
-                    .into_iter()
-                    .map(|(label, keys)| KeyHelpRow {
-                        keys,
-                        label: label.into(),
-                        matches: Vec::new(),
-                        hits: Vec::new(),
-                    })
-                    .collect(),
+        }
+        found.sort_by(|a, b| a.label.cmp(&b.label));
+        rows.extend(found);
+    }
+    rows
+}
+
+/// The keys of `text` typed one by one: a capital as Shift and its letter, a space as
+/// Space. `None` for text no key types alone.
+fn text_strokes(text: &str) -> Option<Vec<KeyStroke>> {
+    text.chars()
+        .map(|c| match c {
+            ' ' => Some(KeyStroke::plain(Key::Space)),
+            c if c.is_control() => None,
+            c if c.is_uppercase() => {
+                let lower = c.to_lowercase().next()?;
+                Some(KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Char(lower)))
             }
+            c => Some(KeyStroke::plain(Key::Char(c))),
         })
-        .filter(|section| !section.rows.is_empty())
         .collect()
 }
 
-/// A key sequence as the sheet's caps show it: one cap per key (`g`, `p`), a chord as
-/// one cap. On macOS the modifiers are the glyphs of its menus, the letter of a chord a
-/// capital (`⌘L`, `⇧→`); elsewhere they are named (`Ctrl+L`, `Shift+→`). Away from
-/// macOS a key written with Command answers to Control where Control and that key do
-/// nothing of their own, so it shows as Control there, and as Super where they do.
+/// Whether the bound `sequence` starts with `keys`.
+fn starts_with(sequence: &[KeyStroke], keys: &[KeyStroke]) -> bool {
+    sequence.len() >= keys.len() && sequence.iter().zip(keys).all(|(bound, key)| bound == key)
+}
+
+/// How much a command run often from the palettes is lifted among rows that match
+/// alike: at most this many points, far less than between two kinds of match.
+const USAGE_LIFT: f64 = 80.0;
+
+/// The lift for a usage score: more with more use, never more than [`USAGE_LIFT`].
+pub(crate) fn usage_lift(score: f64) -> u32 {
+    (USAGE_LIFT * score / (score + 2.0)).round() as u32
+}
+
+/// The rows of the keys mode opened from `context`, for `text` typed or the key
+/// `chord` pressed (which wins), best first. See the [module documentation](self).
+pub(crate) fn key_rows(
+    keymap: &Keymap,
+    context: Context,
+    text: &str,
+    chord: Option<&ReadKey>,
+    usage: &CommandUsage,
+    now: SystemTime,
+) -> Vec<KeyRow> {
+    let rows = all_rows(keymap);
+    // The rows of this context and the global ones first: their keys work here.
+    let here = |row: &KeyRow| {
+        if row.context == context {
+            40
+        } else if row.context == Context::Global {
+            30
+        } else {
+            0
+        }
+    };
+    let lift = |row: &KeyRow| usage_lift(usage.line_score(&row.command.to_string(), now));
+    if let Some((key, other)) = chord {
+        let mut found: Vec<(u32, KeyRow)> = rows
+            .into_iter()
+            .filter_map(|mut row| {
+                row.hits = (0..row.keys.len())
+                    .filter(|index| {
+                        let first = row.keys[*index].first();
+                        first == Some(key) || (other.is_some() && first == other.as_ref())
+                    })
+                    .collect();
+                (!row.hits.is_empty()).then(|| (here(&row) + lift(&row), row))
+            })
+            .collect();
+        found.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
+        return found.into_iter().map(|(_, row)| row).collect();
+    }
+    let text = text.trim_start();
+    if text.is_empty() {
+        return default_rows(rows, context, usage, now);
+    }
+    let strokes = text_strokes(text).unwrap_or_default();
+    let mut found: Vec<(u32, KeyRow)> = rows
+        .into_iter()
+        .filter_map(|mut row| {
+            if !strokes.is_empty() {
+                row.hits = (0..row.keys.len()).filter(|index| starts_with(&row.keys[*index], &strokes)).collect();
+            }
+            // A key sequence typed whole ranks above one it only starts, and both above
+            // what the words find.
+            let exact = row.keys.contains(&strokes);
+            let words = command::command_matches(text, row.command.name(), &row.label);
+            let rank = match (row.hits.is_empty(), words) {
+                (false, words) => {
+                    row.matches = words.map(|(_, ranges)| ranges).unwrap_or_default();
+                    if exact { 3000 } else { 2000 }
+                }
+                (true, Some((points, ranges))) => {
+                    row.matches = ranges;
+                    points
+                }
+                (true, None) => return None,
+            };
+            Some((rank + here(&row) + lift(&row), row))
+        })
+        .collect();
+    // Best first; the sort is stable, so equal ranks keep the order of the contexts.
+    found.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
+    found.into_iter().map(|(_, row)| row).collect()
+}
+
+/// The rows before anything is typed: the commands run most from the palettes (the
+/// essentials while there are few), then those of `context` itself.
+fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: SystemTime) -> Vec<KeyRow> {
+    let usable = |row: &KeyRow| row.context == Context::Global || row.context == context;
+    let mut shown: Vec<KeyRow> = Vec::new();
+    let take = |line: &str, shown: &mut Vec<KeyRow>| {
+        if shown.len() >= MOST_USED || shown.iter().any(|row| row.command.to_string() == line) {
+            return;
+        }
+        // The row of this context, if the command has one here.
+        let row = rows
+            .iter()
+            .filter(|row| usable(row) && row.command.to_string() == line)
+            .max_by_key(|row| row.context == context);
+        if let Some(row) = row {
+            shown.push(row.clone());
+        }
+    };
+    for line in usage.top(MOST_USED * 2, now) {
+        take(line, &mut shown);
+    }
+    for line in ESSENTIALS {
+        take(line, &mut shown);
+    }
+    if context != Context::Global {
+        for row in rows.iter().filter(|row| row.context == context) {
+            if !shown.iter().any(|known| known.command == row.command && known.context == row.context) {
+                shown.push(row.clone());
+            }
+        }
+    }
+    shown
+}
+
+/// The contexts of the keymap shown, in order, with the names their rows say.
+const CONTEXTS: [(Context, &str); 7] = [
+    (Context::Global, ""),
+    (Context::Grid, "grid"),
+    (Context::Album, "open album"),
+    (Context::Queue, "queue"),
+    (Context::Lyrics, "lyrics"),
+    (Context::LyricsFullscreen, "full-screen lyrics"),
+    (Context::Filter, "filter field"),
+];
+
+/// Where the keys of a row work, as the row says it: `None` for everywhere.
+pub(crate) fn context_name(context: Context) -> Option<&'static str> {
+    CONTEXTS.iter().find(|(known, _)| *known == context).map(|(_, name)| *name).filter(|name| !name.is_empty())
+}
+
+/// A key sequence as the palette shows it on one cap: its keys apart (`g p`), a chord
+/// together (`⌘L`). See [`caps`].
+pub(crate) fn keys_text(keymap: &Keymap, strokes: &[KeyStroke]) -> String {
+    caps(keymap, strokes).iter().map(SharedString::as_ref).collect::<Vec<_>>().join(" ")
+}
+
+/// A key pressed, as the field of the keys mode shows it: as the system names it.
+pub(crate) fn chord_text(stroke: &KeyStroke) -> SharedString {
+    cap(stroke)
+}
+
+/// A key sequence as caps show it: one cap per key (`g`, `p`), a chord as one cap. On
+/// macOS the modifiers are the glyphs of its menus, the letter of a chord a capital
+/// (`⌘L`, `⇧→`); elsewhere they are named (`Ctrl+L`, `Shift+→`). Away from macOS a key
+/// written with Command answers to Control where Control and that key do nothing of
+/// their own, so it shows as Control there, and as Super where they do.
 fn caps(keymap: &Keymap, strokes: &[KeyStroke]) -> Vec<SharedString> {
     let mac = cfg!(target_os = "macos");
     strokes.iter().map(|stroke| cap_for(stroke, mac, mac || !control_taken(keymap, stroke)).into()).collect()
@@ -212,7 +258,7 @@ fn control_taken(keymap: &Keymap, stroke: &KeyStroke) -> bool {
         .any(|(context, _)| keymap.bindings(*context).any(|(keys, _)| keys.strokes().first() == Some(&control)))
 }
 
-/// A key pressed, as the search line shows it: as the system names what was pressed.
+/// A key pressed, as the system names what was pressed.
 fn cap(stroke: &KeyStroke) -> SharedString {
     cap_for(stroke, cfg!(target_os = "macos"), false).into()
 }
@@ -360,6 +406,12 @@ mod tests {
         sequence_text(sequence.strokes())
     }
 
+    fn stroke(keys: &str) -> KeyStroke {
+        let sequence: KeySequence =
+            keys.parse::<KeyTokens>().expect("valid keys").resolve(KeyStroke::plain(Key::Char(',')));
+        sequence.strokes()[0]
+    }
+
     #[test]
     fn keys_are_named_as_on_a_keyboard() {
         assert_eq!(shown("g g"), "g g");
@@ -372,12 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sheet_writes_chords_as_the_system_does() {
-        let stroke = |keys: &str| {
-            let sequence: KeySequence =
-                keys.parse::<KeyTokens>().expect("valid keys").resolve(KeyStroke::plain(Key::Char(',')));
-            sequence.strokes()[0]
-        };
+    fn caps_write_chords_as_the_system_does() {
         let mac = |keys: &str| cap_for(&stroke(keys), true, false);
         let other = |keys: &str| cap_for(&stroke(keys), false, true);
         assert_eq!(mac("<D-l>"), "⌘L");
@@ -394,120 +441,92 @@ mod tests {
         assert_eq!(cap_for(&stroke("<D-l>"), false, false), "Super+L", "Control+L does something else");
         assert_eq!(cap_for(&stroke("<C-D-f>"), false, true), "Ctrl+Super+F");
         let keymap = Keymap::default();
-        assert_eq!(caps(&keymap, &[stroke("g"), stroke("p")]), ["g", "p"]);
+        assert_eq!(keys_text(&keymap, &[stroke("g"), stroke("p")]), "g p");
         // `<C-l>` moves to the queue, so `<D-l>` needs Super away from macOS.
         assert!(control_taken(&keymap, &stroke("<D-l>")));
         assert!(!control_taken(&keymap, &stroke("<D-q>")));
     }
 
-    #[test]
-    fn typed_text_is_marked_in_the_line() {
-        let (found, _) = sheet(&Keymap::default(), &typed("shuffle"));
-        let row =
-            found.iter().flat_map(|section| &section.rows).find(|row| row.label.contains("shuffle")).expect("row");
-        let start = row.label.find("shuffle").expect("the word");
-        assert_eq!(row.matches.len(), 1);
-        assert_eq!(row.matches[0], start..start + "shuffle".len());
+    fn rows(context: Context, text: &str) -> Vec<KeyRow> {
+        key_rows(&Keymap::default(), context, text, None, &CommandUsage::default(), SystemTime::UNIX_EPOCH)
+    }
+
+    fn lines(rows: &[KeyRow]) -> Vec<String> {
+        rows.iter().map(|row| row.command.to_string()).collect()
     }
 
     #[test]
-    fn the_sheet_lists_every_context_of_the_keymap() {
-        let sections = sections(&Keymap::default());
-        let titles: Vec<&str> = sections.iter().map(|section| section.title.as_ref()).collect();
-        assert_eq!(titles[..2], ["Everywhere", "Grid"]);
-        let everywhere = &sections[0].rows;
-        // The lines say what the keys do in short words, not the commands' names.
-        let label = |command: Command| command.label();
-        let next = everywhere.iter().find(|row| *row.label == *label(Command::Next)).expect("next is bound");
-        assert!(next.keys.iter().any(|key| *key == [SharedString::from("]")]));
-        assert!(everywhere.iter().any(|row| *row.label == *label(Command::ToggleFormatInfo)));
+    fn nothing_typed_shows_the_essentials_then_the_keys_of_the_place() {
+        let grid = rows(Context::Grid, "");
+        assert_eq!(lines(&grid[..MOST_USED]), ESSENTIALS);
+        // Then the grid's own keys, and nothing else.
+        let own: Vec<String> = lines(&grid[MOST_USED..]);
+        assert!(own.contains(&"queue-add".to_string()) && own.contains(&"tag-notes".to_string()), "{own:?}");
+        assert!(grid[MOST_USED..].iter().all(|row| row.context == Context::Grid));
+        let queue = rows(Context::Queue, "");
+        assert!(lines(&queue).contains(&"queue-remove".to_string()));
+        assert!(!lines(&queue).contains(&"queue-add".to_string()), "the grid's keys are not the queue's");
     }
 
-    fn typed(text: &str) -> SheetSearch {
-        let mut search = SheetSearch::default();
-        for c in text.chars() {
-            let key = if c == ' ' { Key::Space } else { Key::Char(c.to_ascii_lowercase()) };
-            let shift = Modifiers { shift: c.is_uppercase(), ..Modifiers::NONE };
-            search.type_key(&c.to_string(), (KeyStroke::new(shift, key), None));
+    #[test]
+    fn commands_run_often_come_first() {
+        let mut usage = CommandUsage::default();
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        for _ in 0..3 {
+            usage.record("toggle-waveform", now);
         }
-        search
-    }
-
-    fn lit(sections: &[KeyHelpSection]) -> Vec<(String, String)> {
-        sections
-            .iter()
-            .flat_map(|section| {
-                section
-                    .rows
-                    .iter()
-                    .filter(|row| !row.hits.is_empty())
-                    .map(|row| (section.title.to_string(), row.label.to_string()))
-            })
-            .collect()
+        usage.record("next", now);
+        let found = key_rows(&Keymap::default(), Context::Grid, "", None, &usage, now);
+        assert_eq!(lines(&found[..3]), ["toggle-waveform", "next", "play-pause"]);
+        assert_eq!(found.iter().filter(|row| row.command == Command::Next).count(), 1, "once");
+        // Among matches alike, the one run often first.
+        let found = key_rows(&Keymap::default(), Context::Grid, "toggle-", None, &usage, now);
+        assert_eq!(found[0].command, Command::ToggleWaveform);
     }
 
     #[test]
-    fn typed_keys_light_their_command_first() {
-        let keymap = Keymap::default();
-        let (found, line) = sheet(&keymap, &typed("gp"));
-        let playing = Command::GotoPlaying.label();
-        assert_eq!(found[0].rows[0].label.as_ref(), playing, "the line of `g p` comes first");
-        assert_eq!(found[0].rows[0].hits.len(), 1);
-        assert_eq!(found[0].rows[0].keys[found[0].rows[0].hits[0]], ["g", "p"], "one cap per key");
-        assert!(lit(&found).iter().all(|(_, label)| *label == playing), "{:?}", lit(&found));
-        assert_eq!(line.text.as_ref(), "gp");
-
-        // `g` alone starts many: all of them are lit.
-        let (found, _) = sheet(&keymap, &typed("g"));
-        assert!(lit(&found).len() > 5);
+    fn typed_keys_find_their_command_first() {
+        let found = rows(Context::Grid, "gp");
+        assert_eq!(found[0].command, Command::GotoPlaying);
+        assert_eq!(found[0].keys[found[0].hits[0]], [stroke("g"), stroke("p")]);
+        // `G` is Shift and g.
+        assert_eq!(rows(Context::Grid, "G")[0].command, Command::Bottom);
+        // A key bound here ranks above the same key elsewhere.
+        let j = rows(Context::LyricsFullscreen, "j");
+        assert_eq!(j[0].command.to_string(), "seek-line next");
+        assert_eq!(rows(Context::Grid, "j")[0].command.to_string(), "move down");
     }
 
     #[test]
-    fn text_finds_commands_by_what_they_do() {
-        let keymap = Keymap::default();
-        let (found, line) = sheet(&keymap, &typed("shuffle"));
-        assert!(found.iter().flat_map(|section| &section.rows).any(|row| row.label.contains("shuffle")), "{found:?}");
-        assert!(lit(&found).is_empty(), "no key sequence spells shuffle");
-        assert!(line.note.ends_with("line") || line.note.ends_with("lines"), "{}", line.note);
-        let (found, line) = sheet(&keymap, &typed("qqqzzzq"));
-        assert!(found.is_empty());
-        assert_eq!(line.note.as_ref(), "nothing found");
-        // Backspace takes back what was typed, and Esc clears it all.
-        let mut search = typed("gpx");
-        search.backspace();
-        assert_eq!(search, typed("gp"));
-        search.clear();
-        assert!(search.is_empty());
+    fn words_find_commands_by_what_they_do() {
+        let found = rows(Context::Grid, "shuffle");
+        assert_eq!(found[0].command, Command::Shuffle(None));
+        assert!(found[0].hits.is_empty(), "no key sequence spells shuffle");
+        let start = found[0].label.to_lowercase().find("shuffle").expect("the word");
+        assert_eq!(found[0].matches, vec![start..start + "shuffle".len()]);
+        assert!(rows(Context::Grid, "qqqzzzq").is_empty());
+        // Rows of other places are found too, and say where their keys work.
+        let offset = rows(Context::Grid, "lyrics-offset");
+        assert!(offset.iter().any(|row| row.context == Context::Lyrics));
+        assert_eq!(context_name(Context::Lyrics), Some("lyrics"));
+        assert_eq!(context_name(Context::Global), None);
     }
 
     #[test]
-    fn a_pressed_chord_lights_every_context_that_binds_it() {
+    fn a_pressed_chord_finds_the_commands_bound_to_it() {
         let keymap = Keymap::default();
-        let mut search = typed("abc");
+        let usage = CommandUsage::default();
         let ctrl_d = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('d'));
-        search.press((ctrl_d, None));
-        let (found, line) = sheet(&keymap, &search);
-        assert_eq!(line.chord, Some(cap(&ctrl_d)));
-        assert_eq!(line.text.as_ref(), "", "a chord replaces the text");
-        let lit = lit(&found);
-        assert!(!lit.is_empty());
-        assert_eq!(lit[0].0, "Everywhere");
-        // Every line stays; the lit ones lead their sections.
-        let all: usize = sections(&keymap).iter().map(|section| section.rows.len()).sum();
-        assert_eq!(found.iter().map(|section| section.rows.len()).sum::<usize>(), all);
-        assert!(found[0].rows[0].hits.len() == 1);
+        let found = key_rows(&keymap, Context::Grid, "ignored", Some(&(ctrl_d, None)), &usage, SystemTime::UNIX_EPOCH);
+        assert_eq!(lines(&found), ["half-page down"]);
         // Read another way (Control as Command away from macOS), the key still counts.
         let ctrl_q = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, Key::Char('q'));
         let cmd_q = KeyStroke::new(Modifiers { cmd: true, ..Modifiers::NONE }, Key::Char('q'));
-        search.press((ctrl_q, Some(cmd_q)));
-        let (found, line) = sheet(&keymap, &search);
-        assert_eq!(line.note.as_ref(), "1 key", "{found:?}");
-        // A key nothing binds says so.
-        search.press((KeyStroke::plain(Key::F(13)), None));
-        assert_eq!(sheet(&keymap, &search).1.note.as_ref(), "not bound");
-        // Backspace takes the chord back.
-        search.backspace();
-        assert!(search.is_empty());
+        let found = key_rows(&keymap, Context::Grid, "", Some(&(ctrl_q, Some(cmd_q))), &usage, SystemTime::UNIX_EPOCH);
+        assert_eq!(lines(&found), ["quit"]);
+        // A key nothing binds finds nothing.
+        let f13 = KeyStroke::plain(Key::F(13));
+        assert!(key_rows(&keymap, Context::Grid, "", Some(&(f13, None)), &usage, SystemTime::UNIX_EPOCH).is_empty());
     }
 
     #[test]

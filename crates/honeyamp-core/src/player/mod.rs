@@ -162,6 +162,9 @@ pub enum Request {
     /// and for the next start ([`PlayerState::browse`]; the player then starts in its
     /// view). Send it now and then while it changes and when the window closes.
     SaveBrowseState(BrowseState),
+    /// Remember how often and how lately each command was run from a command palette,
+    /// for its suggestions at the next start ([`PlayerState::command_usage`]).
+    SaveCommandUsage(crate::command::CommandUsage),
     /// The listener chose `target` from the results of `query`, in the search popup
     /// (Enter, Shift+Enter, `play-from-line`) or in the filter (activating a result):
     /// what lifts it within its tier when a similar query is typed again. A query without
@@ -396,6 +399,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::Zoom(_)
             | Command::LyricsVisual(_)
             | Command::FilterOrder(_)
+            | Command::Power(_)
             | Command::NextAlbum
             | Command::PreviousAlbum
             | Command::Rescan

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Area, Change, Command, Direction, LyricsVisual, Panel, Switch, Vertical, Zoom};
+use super::{Area, Change, Command, Direction, LineStep, LyricsVisual, Panel, Switch, Vertical, Zoom};
 
 /// The largest number of whole seconds accepted anywhere (a bit over 31 years), which keeps
 /// every millisecond value far from overflowing.
@@ -243,6 +243,8 @@ pub(super) type Choices<T> = &'static [(&'static str, T)];
 pub(super) const DIRECTIONS: Choices<Direction> =
     &[("left", Direction::Left), ("down", Direction::Down), ("up", Direction::Up), ("right", Direction::Right)];
 pub(super) const VERTICALS: Choices<Vertical> = &[("up", Vertical::Up), ("down", Vertical::Down)];
+pub(super) const LINE_STEPS: Choices<LineStep> =
+    &[("next", LineStep::Next), ("previous", LineStep::Previous), ("prev", LineStep::Previous)];
 pub(super) const PANELS: Choices<Panel> = &[("left", Panel::Left), ("right", Panel::Right)];
 pub(super) const AREAS: Choices<Area> = &[("grid", Area::Grid), ("queue", Area::Queue), ("lyrics", Area::Lyrics)];
 pub(super) const ZOOMS: Choices<Zoom> = &[("in", Zoom::In), ("out", Zoom::Out), ("reset", Zoom::Reset)];
@@ -281,6 +283,10 @@ pub(super) fn direction_name(direction: Direction) -> &'static str {
 
 pub(super) fn vertical_name(vertical: Vertical) -> &'static str {
     name_of(VERTICALS, vertical)
+}
+
+pub(super) fn line_step_name(step: LineStep) -> &'static str {
+    name_of(LINE_STEPS, step)
 }
 
 pub(super) fn panel_name(panel: Panel) -> &'static str {

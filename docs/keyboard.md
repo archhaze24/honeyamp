@@ -1,19 +1,22 @@
 # Keyboard
 
-Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` lays a sheet of every key over the
-window, made from the bindings in use. After the first key of a sequence such as `g` or `,`, a panel at the bottom
-lists the keys that may follow, once you pause for a moment.
+Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` lists them: it opens the
+[command palette](commands.md) in its keys mode, marked `?` instead of `:`, which shows the commands with their keys
+(made from the bindings in use) and finds a command by what it does or by its keys. After the first key of a
+sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
 
-While the sheet is open, keys run nothing: they search the sheet.
+With nothing typed, the keys mode lists the commands you run most from the palette (a few essentials until you have
+run enough), then the keys of the place you are in: the grid, an open album, the queue, the lyrics.
 
-- What you type goes into the search line at the top. Lines whose keys start with what you typed are lit and come
-  first (typing `gp` lights "grid: playing album"); the other lines are found by what they do, as the
-  [command palette](commands.md) finds commands: `shuffle`, `lyrics`.
-- A key pressed with Command, Control or Option (Alt), or a key that types nothing (the arrows, also with Shift, the
-  function keys, Delete, Home, End, Page Up and Page Down, Tab, Enter), is not typed: it lights every line that uses
-  it, in every part of the sheet. Keys the system takes first, such as Command+Q or Command+Tab, never reach it.
-- Space and Backspace edit the search. Esc clears it, and closes the sheet when it is empty; `?` closes the sheet
-  too while nothing is searched for.
+- What you type finds commands two ways at once. Commands whose keys start with what you typed come first, their keys
+  lit (typing `gp` finds "grid: playing album"); the others are found by what they do, as the `:` palette finds
+  commands: `shuffle`, `lyrics`. A row whose keys work only in one place says where: `queue`, `lyrics`.
+- A key pressed with Command, Control or Option (Alt), Shift with an arrow, or a key that neither types nor edits (the
+  function keys, Delete, Page Up and Page Down) is not typed: it shows in the field and finds the commands bound to
+  it. Keys the system takes first, such as Command+Q or Command+Tab, never reach it. Backspace takes it back.
+- `<Up>`, `<Down>`, `<C-j>`, `<C-k>`, Tab and Shift+Tab move through the rows, and the list scrolls with them;
+  Enter runs the selected command, Shift+Enter runs it and keeps the palette open.
+- Esc takes back what you typed or pressed, then closes the palette; `?` closes it too while nothing is searched for.
 
 Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
 Shift+Enter, `<A-1>` Option+1 (Alt+1 on Linux), `<D-q>` Command+Q, `gg` is `g` twice, and `<leader>` is the leader
@@ -50,6 +53,7 @@ command line or the search popup.
 | `}`, `<D-S-Right>` | `next-album` | Next album in the queue |
 | `{`, `<D-S-Left>` | `previous-album` | Restart the album, or the previous album |
 | `<S-Right>`, `<S-Left>` | `seek +10`, `seek -10` | Seek 10 seconds ahead or back |
+| `)`, `(` | `seek-line next`, `seek-line previous` | Next lyric line; back to the start of this line, or the line before in its first second and a half |
 | `+`, `=`, `<D-Up>` | `volume +5` | Volume up |
 | `-`, `<D-Down>` | `volume -5` | Volume down |
 | `m` | `mute` | Mute or unmute |
@@ -94,7 +98,7 @@ command line or the search popup.
 | Key | Command | What it does |
 |---|---|---|
 | `:` | `command-line` | The [command palette](commands.md) |
-| `?` | `help` | The sheet of keys |
+| `?` | `help` | The palette in its keys mode |
 | `n`, `N` | `search-next`, `search-previous` | Next or previous match of the filter |
 | `I` | `toggle-format-info` | Format of the playing track in the player bar |
 | `<leader>h`, `<leader>l` | `toggle-panel left`, `right` | Hide or show the left panel, the queue |
@@ -150,8 +154,15 @@ In the left panel and over the whole window.
 | `<Enter>` | `activate` | Play from this line (in the left panel) |
 | `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show the lyrics 0.1 seconds later, earlier |
 | `<BS>` | `lyrics-offset 0` | Reset the offset |
-| `v` | `lyrics-visual next` | Switch the glow behind the full-screen lyrics |
+| `v` | `lyrics-visual next` | Switch to the next visual behind the full-screen lyrics, or off |
+| `j`, `k` | `seek-line next`, `seek-line previous` | Over the whole window, which has no cursor: the next or previous line, as `)` and `(` |
 | `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
+
+Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go on following the song. The first
+`h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
+Above the lyrics, the cursor walks the links of the playing track (its artists, album and year) and then the buttons
+of your [`[[links]]`](configuration.md#links): left and right go through all of them, up and down between the two rows,
+and Enter follows a link or opens the button's page.
 
 ## The filter field
 
@@ -170,8 +181,8 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 |---|---|---|
 | `<Enter>` | `activate` | Run the selected suggestion, or a whole command as typed; a command that still needs an argument goes into the field |
 | `<S-Enter>` | | Run the command and keep the palette open (not rebindable) |
-| `<Tab>`, `<Down>` | `move down` | Next suggestion |
-| `<S-Tab>`, `<Up>` | `move up` | Previous suggestion |
+| `<Tab>`, `<Down>`, `<C-j>` | `move down` | Next suggestion |
+| `<S-Tab>`, `<Up>`, `<C-k>` | `move up` | Previous suggestion |
 | `<Esc>`, `<C-c>` | `close` | Close the palette (and the popup) |
 | `<BS>` | | In the popup, on an empty line: back to searching (not rebindable) |
 

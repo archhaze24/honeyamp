@@ -73,6 +73,15 @@ spectrum = {spectrum}
 # What the / filter keeps, in what order: "relevance" (the best matches first) or "view" (the
 # order of the view). The filter-order command switches it, and the choice is kept.
 filter_order = {filter_order}
+# How often what moves with the music draws (the spectrum, the playing markers, the visuals
+# behind the full-screen lyrics): "auto" draws at the display's full rate on mains power, holds
+# the small markers to 30 frames a second on battery and everything to fewer in Low Power Mode;
+# "full" and "saver" keep the full or the lowest rates whatever the power. The power command
+# switches it, and the choice is kept.
+power = {power}
+# The most frames a second a window draws while it is in the background: "auto" (as many as in
+# front on mains power, 30 on battery, in Low Power Mode and with power = "saver") or a number.
+inactive_fps = {inactive_fps}
 
 # Links for the playing track, shown as buttons. In the URL, {{artist}}, {{album_artist}},
 # {{album}}, {{title}}, {{year}} and {{genre}} are replaced by the tag, URL-encoded; a link whose
@@ -110,6 +119,8 @@ filter_order = {filter_order}
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
         filter_order = quoted(appearance.filter_order.name()),
+        power = quoted(appearance.power.name()),
+        inactive_fps = appearance.inactive_fps.to_toml(),
     );
     for view in default_views() {
         let _ = write!(

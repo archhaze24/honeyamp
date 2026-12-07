@@ -150,6 +150,8 @@ pub fn route(command: &Command) -> Route {
         | Command::TagNotes
         // A card over the window.
         | Command::About
+        // The window knows the lyric lines and the position it shows them at.
+        | Command::SeekLine(_)
         // These act on what is selected in the window, which the window resolves.
         | Command::PlayAlbum
         | Command::PlayNext
@@ -188,13 +190,14 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleWaveform
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
+        | Command::Power(_)
         | Command::Zoom(_) => Route::Player,
     }
 }
 
 /// Whether `command`, run from outside the main window (the search popup's palette),
-/// needs the window: those of the window itself, and `help`, which is the sheet of keys
-/// over it. The window comes forward first, as with `honeyamp cmd -w`.
+/// needs the window: those of the window itself, and `help`, which is the palette of
+/// keys there. The window comes forward first, as with `honeyamp cmd -w`.
 ///
 /// ```
 /// use honeyamp::dispatch::needs_window;
@@ -214,7 +217,7 @@ pub fn needs_window(command: &Command) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverLyrics {
     /// They stay: the command changes playback or a setting, or shows something that
-    /// is drawn above them (the `:` line, the sheet of keys, a toast).
+    /// is drawn above them (the palette of commands or keys, a toast).
     Keep,
     /// They go first, with their usual fade, and the command acts on the browser
     /// under them: it navigates or shows something of the grid, the panels or the
@@ -306,6 +309,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ToggleWaveform
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
+        | Command::Power(_)
+        | Command::SeekLine(_)
         | Command::Zoom(_) => OverLyrics::Keep,
     }
 }
@@ -340,11 +345,78 @@ fn prepare_lyrics_screen(action: &Action, origin: Origin, cx: &mut App) -> bool 
     }
 }
 
+/// What a command does to a side panel shown in place of the grid (in a window too
+/// narrow for it beside the grid).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverPanel {
+    /// It stays: the command acts in the panel, on playback or a setting, or moves the
+    /// keyboard itself (`focus`, which gives the grid back on its own).
+    Keep,
+    /// The grid comes back first, and the command acts on it: it navigates the browser
+    /// or acts on its selection, which the panel would hide.
+    Leave,
+}
+
+/// What `command` does to the side panel `panel` shown in place of the grid. The one
+/// place that decides it; [`dispatch`] applies it.
+pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPanel {
+    use command::Panel;
+    match command {
+        // The browser: views, the filter and its matches, the playing album, links.
+        Command::Filter(_)
+        | Command::Search(_)
+        | Command::FilterClear
+        | Command::SearchNext
+        | Command::SearchPrevious
+        | Command::GotoPlaying
+        | Command::GotoPlayingIn(_)
+        | Command::Back
+        | Command::View(_)
+        | Command::NextView
+        | Command::PreviousView
+        | Command::ShowInWindow(_)
+        // What acts on the selection of the grid.
+        | Command::TagNotes
+        | Command::PlayAlbum
+        | Command::PlayNext
+        | Command::QueueAdd => OverPanel::Leave,
+        // The queue's own keys, where the queue is the panel.
+        Command::QueueRemove if panel == Panel::Left => OverPanel::Leave,
+        _ => OverPanel::Keep,
+    }
+}
+
+/// What an action does to a side panel shown in place of the grid: showing a result or
+/// following a link is navigation; `search` that opens the popup is not.
+fn action_over_panel(action: &Action, origin: Origin, panel: command::Panel) -> OverPanel {
+    match action {
+        Action::Command(Command::Search(_)) if search_target(origin, true) == SearchTarget::Popup => OverPanel::Keep,
+        Action::Command(command) => over_panel_in_place(command, panel),
+        Action::ShowInWindow(..) | Action::FollowLink(_) => OverPanel::Leave,
+        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) => OverPanel::Keep,
+    }
+}
+
+/// Applies [`over_panel_in_place`] before `action`: gives the grid its place back for
+/// one that navigates.
+fn prepare_panel_in_place(action: &Action, origin: Origin, cx: &mut App) {
+    let Some(main) = app::main_window(cx) else { return };
+    let Some(panel) = main.read(cx).ok().and_then(|main| main.panel_in_place(cx)) else { return };
+    if action_over_panel(action, origin, panel) == OverPanel::Leave {
+        main.update(cx, |main, window, cx| main.leave_panel_in_place(window, cx)).ok();
+    }
+}
+
 /// Whether a count typed before a key binding (`5j`) repeats `command`: commands that
 /// move or adjust by a step do, the others run once.
 pub fn takes_count(command: &Command) -> bool {
     match command {
-        Command::Move(_) | Command::Page(_) | Command::HalfPage(_) | Command::Next | Command::Previous => true,
+        Command::Move(_)
+        | Command::Page(_)
+        | Command::HalfPage(_)
+        | Command::Next
+        | Command::Previous
+        | Command::SeekLine(_) => true,
         Command::Zoom(zoom) => *zoom != command::Zoom::Reset,
         Command::Seek(change)
         | Command::Volume(change)
@@ -418,6 +490,7 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
     if !prepare_lyrics_screen(&action, origin, cx) {
         return Ok(None);
     }
+    prepare_panel_in_place(&action, origin, cx);
     match action {
         Action::Play(pick) => player::with(cx, |player, cx| player.play(pick, cx)).map(|()| None).map_err(Into::into),
         Action::PlayFromLine(pick) => {
@@ -500,7 +573,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
             app::quit(cx);
             Ok(Some("quitting".into()))
         }
-        // In the window, help is the sheet of keys over it.
+        // In the window, help is the palette of keys (`?`).
         Command::Help(None) if origin.in_main_window() => app::toggle_key_help(cx),
         Command::Help(None) => Ok(Some(command::help_text().trim_end().to_string())),
         Command::Help(Some(name)) => {
@@ -619,6 +692,7 @@ mod tests {
             Command::RevealCursor,
             Command::PlayFromLine,
             Command::About,
+            Command::SeekLine(command::LineStep::Previous),
         ];
         for command in window {
             assert_eq!(route(&command), Route::Window, "{command}");
@@ -683,6 +757,8 @@ mod tests {
             "rescan",
             "output-delay +20",
             "launch-at-login",
+            "seek-line next",
+            "seek-line previous",
         ] {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
@@ -710,6 +786,70 @@ mod tests {
     }
 
     #[test]
+    fn a_panel_in_place_of_the_grid_gives_way_to_navigation_only() {
+        use honeyamp_core::command::Panel;
+        let rule = |text: &str, panel: Panel| over_panel_in_place(&command::parse(text).expect("a command"), panel);
+        // What shows something of the browser brings the grid back first, from either panel.
+        for text in [
+            "goto-playing",
+            "goto-playing album",
+            "goto-playing artist",
+            "goto-playing year",
+            "goto-playing genre",
+            "back",
+            "filter",
+            "search-next",
+            "view Albums",
+            "next-view",
+            "tag-notes",
+            "play-album",
+            "queue-add",
+            "show-in-window",
+        ] {
+            assert_eq!(rule(text, Panel::Left), OverPanel::Leave, "{text}");
+            assert_eq!(rule(text, Panel::Right), OverPanel::Leave, "{text}");
+        }
+        // Every other key works in the panel as it is: playback, the panel's own cursor,
+        // the focus keys (which move the panels themselves), the overlays.
+        for text in [
+            "play-pause",
+            "next",
+            "volume +5",
+            "seek-line next",
+            "move down",
+            "activate",
+            "close",
+            "focus grid",
+            "focus left",
+            "focus-next",
+            "goto-queue-current",
+            "goto-lyrics-current",
+            "toggle-panel left",
+            "toggle-lyrics-fullscreen",
+            "command-line",
+            "help",
+            "about",
+        ] {
+            assert_eq!(rule(text, Panel::Left), OverPanel::Keep, "{text}");
+            assert_eq!(rule(text, Panel::Right), OverPanel::Keep, "{text}");
+        }
+        // Removing from the queue is the queue's own key.
+        assert_eq!(rule("queue-remove", Panel::Right), OverPanel::Keep);
+        assert_eq!(rule("queue-remove", Panel::Left), OverPanel::Leave);
+        // Links of the panel, results of the popup: navigation. Playing a pick is not.
+        let pick = Pick::Album { album: honeyamp_ui::album_grid::AlbumKey(1) };
+        assert_eq!(action_over_panel(&Action::FollowLink(7), Origin::Window, Panel::Left), OverPanel::Leave);
+        assert_eq!(
+            action_over_panel(&Action::ShowInWindow(pick, None), Origin::Hotkey, Panel::Right),
+            OverPanel::Leave
+        );
+        assert_eq!(action_over_panel(&Action::Play(pick), Origin::Window, Panel::Left), OverPanel::Keep);
+        let search = Action::Command(Command::Search(None));
+        assert_eq!(action_over_panel(&search, Origin::Remote, Panel::Left), OverPanel::Keep);
+        assert_eq!(action_over_panel(&search, Origin::Keymap, Panel::Left), OverPanel::Leave);
+    }
+
+    #[test]
     fn counts_repeat_steps_only() {
         assert!(takes_count(&Command::Move(Direction::Down)));
         assert!(takes_count(&Command::Next));
@@ -720,6 +860,7 @@ mod tests {
         assert!(!takes_count(&Command::Top));
         assert!(!takes_count(&Command::QueueRandomAlbum));
         assert!(takes_count(&Command::Zoom(command::Zoom::In)));
+        assert!(takes_count(&Command::SeekLine(command::LineStep::Next)), "3) goes three lines on");
         assert!(!takes_count(&Command::Zoom(command::Zoom::Reset)));
     }
 

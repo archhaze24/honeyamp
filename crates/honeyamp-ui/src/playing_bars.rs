@@ -49,7 +49,7 @@ impl PlayingBars {
     pub fn frame(&mut self, window: &Window, cx: &App) -> [f32; BARS] {
         self.was_drawn = self.drawn.replace(false);
         if self.was_drawn {
-            self.heights = spectrum::levels(window, cx, "playing marker").bars(REST, FLOOR);
+            self.heights = spectrum::levels(window, cx, "playing marker", spectrum::Pace::Marker).bars(REST, FLOOR);
         }
         self.heights
     }

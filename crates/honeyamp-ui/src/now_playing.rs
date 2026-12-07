@@ -301,7 +301,8 @@ impl NowPlaying {
     }
 
     /// Marks the link under the keyboard cursor, counted among the links of the
-    /// artists, then those of the album line.
+    /// artists, then those of the album line, then the buttons of the
+    /// [web links](Self::web_links).
     pub fn link_cursor(mut self, cursor: Option<usize>) -> Self {
         self.link_cursor = cursor;
         self
@@ -417,14 +418,18 @@ pub fn link_row(
 }
 
 /// The track's links to pages elsewhere: small quiet buttons with the arrow of a link,
-/// wrapping onto a second line when they do not fit.
-fn web_link_row(links: &[WebLink], on_click: Option<WebLinkHandler>, palette: &Palette) -> Div {
+/// wrapping onto a second line when they do not fit. The one under the keyboard cursor
+/// (`cursor`, counted among the buttons) is lit as a link of the track is, with a ring.
+fn web_link_row(links: &[WebLink], cursor: Option<usize>, on_click: Option<WebLinkHandler>, palette: &Palette) -> Div {
     let hover = palette.white(0.12);
     let hover_text = palette.text_2;
     div().flex().flex_wrap().flex_none().gap(px(6.0)).pt(px(10.0)).children(links.iter().enumerate().map(
         |(index, link)| {
             let url = link.url.clone();
             let on_click = on_click.clone();
+            let under_cursor = cursor == Some(index);
+            let (fill, ink) =
+                if under_cursor { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
             div()
                 .id(("web-link", index))
                 .h(px(22.0))
@@ -434,16 +439,18 @@ fn web_link_row(links: &[WebLink], on_click: Option<WebLinkHandler>, palette: &P
                 .items_center()
                 .gap(px(5.0))
                 .rounded_full()
-                .bg(palette.white(0.06))
+                .bg(fill)
+                .border_1()
+                .border_color(palette.white(if under_cursor { 0.32 } else { 0.0 }))
                 .text_size(px(11.0))
                 .line_height(px(text::TINY.line))
-                .text_color(palette.text_3)
+                .text_color(ink)
                 .cursor_pointer()
-                .hover(move |style| style.bg(hover).text_color(hover_text))
+                .when(!under_cursor, |button| button.hover(move |style| style.bg(hover).text_color(hover_text)))
                 .when_some(on_click, |button, on_click| {
                     button.on_click(move |_, window, cx| on_click(&url, window, cx))
                 })
-                .child(icon(Icon::Link, 10.0, palette.text_3))
+                .child(icon(Icon::Link, 10.0, if under_cursor { palette.text_2 } else { palette.text_3 }))
                 .child(link.label.clone())
         },
     ))
@@ -528,9 +535,13 @@ impl RenderOnce for NowPlaying {
                 })
             };
             // The links go with the format chip: quiet, under the track, in its column.
+            // The cursor reaches them after the links of the track.
+            let track_links =
+                self.track.artists.iter().chain(&self.track.album).filter(|part| part.link.is_some()).count();
+            let web_cursor = self.link_cursor.and_then(|cursor| cursor.checked_sub(track_links));
             let web_links = |width: Option<f32>| {
                 (!self.web_links.is_empty()).then(|| {
-                    web_link_row(&self.web_links, self.on_web_link.clone(), &palette)
+                    web_link_row(&self.web_links, web_cursor, self.on_web_link.clone(), &palette)
                         .when_some(width, |row, width| row.w(px(width)))
                 })
             };

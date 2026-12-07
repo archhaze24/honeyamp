@@ -1,0 +1,17 @@
+# The friends who tested honeyamp, on the Thanks card (`:about`, then Thanks).
+#
+# One [[friends]] table per person. `name` is what their pill says; `url` is
+# optional and makes the pill a link (Enter or a click opens it). The section
+# is hidden while the list is empty.
+#
+# [[friends]]
+# name = "someone"
+# url = "https://github.com/someone"
+
+[[friends]]
+name = "acruxtech"
+url = "https://github.com/acruxtech"
+
+[[friends]]
+name = "MonoBehav1our"
+url = "https://github.com/MonoBehav1our"

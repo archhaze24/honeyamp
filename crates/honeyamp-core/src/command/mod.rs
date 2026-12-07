@@ -28,13 +28,15 @@
 mod args;
 mod registry;
 mod suggest;
+pub mod usage;
 
 use std::fmt;
 
 use crate::queue::Shuffle;
 
 pub use registry::{ArgSpec, Category, CommandSpec, ParseError, commands, complete, find, help_text, parse};
-pub use suggest::{Suggestion, SuggestionKind, command_matches, suggest};
+pub use suggest::{EXACT_MATCH, Suggestion, SuggestionKind, command_matches, suggest, suggest_scored};
+pub use usage::CommandUsage;
 
 /// A value to set or a step to change it by.
 ///
@@ -80,6 +82,15 @@ pub enum Vertical {
     Down,
 }
 
+/// Which way `seek-line` goes through the synced lyrics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineStep {
+    /// To the start of the next line.
+    Next,
+    /// To the start of the line sung now, or of the line before it near that start.
+    Previous,
+}
+
 /// A side panel of the main window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -109,17 +120,28 @@ pub enum LyricsVisual {
     /// A glow in the colour of the cover that follows the loudness.
     #[default]
     Glow,
+    /// Soft clouds of the cover's colours drifting behind everything, swelling with
+    /// the bass, the middle and the treble.
+    Aurora,
+    /// A light behind the cover and a ring of short bars around it.
+    Halo,
+    /// Specks of light rising slowly, faster and brighter with the music.
+    Drift,
 }
 
 impl LyricsVisual {
     /// Every visualization, in the order `lyrics-visual next` goes through them.
-    pub const ALL: [LyricsVisual; 2] = [LyricsVisual::Off, LyricsVisual::Glow];
+    pub const ALL: [LyricsVisual; 5] =
+        [LyricsVisual::Off, LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift];
 
     /// The name used by the `lyrics-visual` command and in the user data.
     pub fn name(self) -> &'static str {
         match self {
             LyricsVisual::Off => "off",
             LyricsVisual::Glow => "glow",
+            LyricsVisual::Aurora => "aurora",
+            LyricsVisual::Halo => "halo",
+            LyricsVisual::Drift => "drift",
         }
     }
 
@@ -176,6 +198,46 @@ impl FilterOrder {
             FilterOrder::Relevance => FilterOrder::View,
             FilterOrder::View => FilterOrder::Relevance,
         }
+    }
+}
+
+/// How often what moves with the music draws: `appearance.power` and the `power`
+/// command, kept in [`UiSettings::power`](crate::player::UiSettings::power).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PowerSetting {
+    /// The full frame rate on mains power, a lower one for the small markers on
+    /// battery, and lower still in the system's Low Power Mode.
+    #[default]
+    Auto,
+    /// The full frame rate, whatever the power.
+    Full,
+    /// The lowest frame rates, whatever the power.
+    Saver,
+}
+
+impl PowerSetting {
+    /// Every setting, in the order `power next` goes through them.
+    pub const ALL: [PowerSetting; 3] = [PowerSetting::Auto, PowerSetting::Full, PowerSetting::Saver];
+
+    /// The name used by the `power` command, the config file and the user data.
+    pub fn name(self) -> &'static str {
+        match self {
+            PowerSetting::Auto => "auto",
+            PowerSetting::Full => "full",
+            PowerSetting::Saver => "saver",
+        }
+    }
+
+    /// The setting with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<PowerSetting> {
+        PowerSetting::ALL.into_iter().find(|setting| setting.name().eq_ignore_ascii_case(name))
+    }
+
+    /// The one after this, going round after the last.
+    pub fn next(self) -> PowerSetting {
+        let at = PowerSetting::ALL.iter().position(|setting| *setting == self).unwrap_or(0);
+        PowerSetting::ALL[(at + 1) % PowerSetting::ALL.len()]
     }
 }
 
@@ -292,6 +354,9 @@ pub enum Command {
     PreviousAlbum,
     /// Seek, in milliseconds.
     Seek(Change),
+    /// Seek to the start of the next line of the synced lyrics, or of the line sung now
+    /// (the one before it, near the start of that line), as `previous` does with tracks.
+    SeekLine(LineStep),
     /// Set or change the volume, in percent.
     Volume(Change),
     /// Mute or unmute.
@@ -379,6 +444,9 @@ pub enum Command {
     ToggleWaveform,
     /// Show or hide the spectrum visualiser.
     ToggleSpectrum,
+    /// Set how often what moves with the music draws, or go to the next setting when
+    /// `None`.
+    Power(Option<PowerSetting>),
     /// Make the interface larger or smaller.
     Zoom(Zoom),
     /// Switch to the browse view with this name, or with this number (`1` is the first)
@@ -469,6 +537,7 @@ impl Command {
             Command::NextAlbum => "next-album",
             Command::PreviousAlbum => "previous-album",
             Command::Seek(_) => "seek",
+            Command::SeekLine(_) => "seek-line",
             Command::Volume(_) => "volume",
             Command::ToggleMute => "mute",
             Command::Shuffle(_) => "shuffle",
@@ -504,6 +573,7 @@ impl Command {
             Command::LyricsVisual(_) => "lyrics-visual",
             Command::ToggleWaveform => "toggle-waveform",
             Command::ToggleSpectrum => "toggle-spectrum",
+            Command::Power(_) => "power",
             Command::Zoom(_) => "zoom",
             Command::View(_) => "view",
             Command::NextView => "next-view",
@@ -569,6 +639,24 @@ impl Command {
             Command::TagNotes => "tag notes of the album",
             Command::NextAlbum => "next album",
             Command::PreviousAlbum => "previous album",
+            Command::SeekLine(LineStep::Next) => "next lyric line",
+            Command::SeekLine(LineStep::Previous) => "previous lyric line",
+            // Commands bound with several arguments: each key says which way it goes.
+            Command::Move(direction) => return format!("move {}", args::direction_name(*direction)),
+            Command::Page(vertical) => return format!("page {}", args::vertical_name(*vertical)),
+            Command::HalfPage(vertical) => return format!("half a page {}", args::vertical_name(*vertical)),
+            Command::Seek(Change::By(step)) if *step > 0 => "seek ahead",
+            Command::Seek(Change::By(_)) => "seek back",
+            Command::Volume(Change::By(step)) if *step > 0 => "volume up",
+            Command::Volume(Change::By(_)) => "volume down",
+            Command::LyricsOffset(Change::By(step)) if *step > 0 => "lyrics later",
+            Command::LyricsOffset(Change::By(_)) => "lyrics earlier",
+            Command::LyricsOffset(Change::To(0)) => "lyrics offset: reset",
+            Command::Zoom(Zoom::In) => "zoom in",
+            Command::Zoom(Zoom::Out) => "zoom out",
+            Command::Zoom(Zoom::Reset) => "zoom: 100 %",
+            Command::TogglePanel(Panel::Left) => "left panel",
+            Command::TogglePanel(Panel::Right) => "right panel",
             Command::Top => "first item",
             Command::NextView => "next view",
             Command::PreviousView => "previous view",
@@ -591,10 +679,12 @@ impl fmt::Display for Command {
             Command::OutputDelay(change) => write!(f, " {}", args::DelayText(*change)),
             Command::Shuffle(Some(mode)) => write!(f, " {}", mode.name()),
             Command::Move(direction) => write!(f, " {}", args::direction_name(*direction)),
+            Command::SeekLine(step) => write!(f, " {}", args::line_step_name(*step)),
             Command::Page(vertical) | Command::HalfPage(vertical) => write!(f, " {}", args::vertical_name(*vertical)),
             Command::Focus(area) => write!(f, " {}", args::area_name(*area)),
             Command::TogglePanel(panel) | Command::FocusPanel(panel) => write!(f, " {}", args::panel_name(*panel)),
             Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
+            Command::Power(setting) => write!(f, " {}", setting.map_or(args::NEXT, PowerSetting::name)),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
             Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),

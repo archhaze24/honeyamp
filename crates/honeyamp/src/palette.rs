@@ -7,27 +7,39 @@
 //! The current values come from the state the player publishes, the same the toasts
 //! speak of: the backend [publishes](publish_state) it as a global, which an open
 //! palette observes to stay live.
+//!
+//! The same palette looks up the keys (`?`, [`Palette::keys`]): its rows are then the
+//! commands bound to keys, found by what is typed or by a key pressed
+//! ([`key_sheet::key_rows`]).
+//!
+//! Both modes rank what fits by how well it matches, then by how often and how lately
+//! it was run from a palette ([`CommandUsage`], kept by the player in the user data): a
+//! command used a lot is lifted among those that match alike, and with nothing typed
+//! the commands run most come first.
+
+use std::time::SystemTime;
 
 use gpui::{App, Global, SharedString};
-use honeyamp_core::command::{self, Command, Suggestion, SuggestionKind, Switch};
+use honeyamp_core::command::{self, Command, CommandUsage, EXACT_MATCH, Suggestion, SuggestionKind, Switch};
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeySequence};
-use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, Suggestion as Item};
+use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, Suggestion as Item};
 
 use crate::app;
 use crate::main_window::Watched;
 use crate::main_window::feedback::{output_delay, seconds};
-use crate::main_window::key_sheet::sequence_text;
+use crate::main_window::key_sheet::{self, KeyRow, ReadKey, keys_text, usage_lift};
 use crate::platform::login::{self, LoginState};
+use crate::player;
 
 /// The most suggestions listed: every command fits.
 const LISTED: usize = 120;
-/// The most keys shown for a suggestion.
+/// The most keys shown for a suggestion or a row of the keys mode.
 const KEYS_SHOWN: usize = 2;
-/// The most commands run before that an empty palette lists first.
+const ROW_KEYS_SHOWN: usize = 3;
+/// The most commands run before that an empty palette lists first, with their
+/// arguments (`volume 30`).
 const RECENT_SHOWN: usize = 5;
-/// The most commands kept in the history.
-const HISTORY_KEPT: usize = 50;
 
 /// The state the player published last, for the current values in the palette.
 #[derive(Default)]
@@ -43,20 +55,47 @@ pub(crate) fn publish_state(state: Watched, cx: &mut App) {
     }
 }
 
-/// The commands run from a palette in this run of the app, the latest last, each once.
+/// How often and how lately each command was run from a palette, and whether what the
+/// player kept from the runs before has been taken up.
 #[derive(Default)]
-struct History(Vec<String>);
+struct Usage {
+    usage: CommandUsage,
+    loaded: bool,
+}
 
-impl Global for History {}
+impl Global for Usage {}
 
-/// Notes a command run from a palette, for the list of an empty palette.
+/// Takes up what the player kept of the commands run from the palettes before (with
+/// every state it publishes; only the first counts).
+pub(crate) fn load_usage(stored: &CommandUsage, cx: &mut App) {
+    let current = cx.default_global::<Usage>();
+    if current.loaded {
+        return;
+    }
+    current.loaded = true;
+    // A command run before the player answered is not lost for that.
+    if current.usage.is_empty() {
+        current.usage = stored.clone();
+    }
+}
+
+/// Notes a command run from a palette, for the ranking of both palettes, and has the
+/// player keep it.
 pub(crate) fn remember(command: &Command, cx: &mut App) {
     let line = command.to_string();
-    let history = &mut cx.default_global::<History>().0;
-    history.retain(|known| *known != line);
-    history.push(line);
-    if history.len() > HISTORY_KEPT {
-        history.remove(0);
+    let usage = {
+        let usage = &mut cx.default_global::<Usage>().usage;
+        usage.record(&line, SystemTime::now());
+        usage.clone()
+    };
+    player::with(cx, |player, cx| player.save_command_usage(usage, cx));
+}
+
+/// Runs `f` with the commands run from the palettes.
+fn with_usage<R>(cx: &App, f: impl FnOnce(&CommandUsage) -> R) -> R {
+    match cx.try_global::<Usage>() {
+        Some(usage) => f(&usage.usage),
+        None => f(&CommandUsage::default()),
     }
 }
 
@@ -89,37 +128,116 @@ pub(crate) struct Palette {
     /// The arguments typed after a name that is no command (`30` of `vol 30`): the
     /// command suggested for the name takes them.
     arguments: Option<String>,
+    /// Whether the palette types commands or looks up the keys.
+    mode: PaletteMode,
+    /// In the keys mode: the rows, and the key pressed in place of text.
+    rows: Vec<KeyRow>,
+    chord: Option<ReadKey>,
 }
 
 impl Palette {
     /// A palette opened from `context`, listing every command.
     pub(crate) fn new(context: Context, cx: &App) -> Self {
-        let mut palette =
-            Self { suggestions: Vec::new(), recent: 0, selected: None, context, message: None, arguments: None };
+        Self::with_mode(PaletteMode::Commands, context, cx)
+    }
+
+    /// The palette looking up the keys, opened from `context`: the commands run most
+    /// and those of `context` until something is typed.
+    pub(crate) fn keys(context: Context, cx: &App) -> Self {
+        Self::with_mode(PaletteMode::Keys, context, cx)
+    }
+
+    fn with_mode(mode: PaletteMode, context: Context, cx: &App) -> Self {
+        let mut palette = Self {
+            suggestions: Vec::new(),
+            recent: 0,
+            selected: None,
+            context,
+            message: None,
+            arguments: None,
+            mode,
+            rows: Vec::new(),
+            chord: None,
+        };
         palette.refresh("", cx);
         palette
     }
 
+    /// Whether the palette looks up the keys rather than typing commands.
+    pub(crate) fn mode(&self) -> PaletteMode {
+        self.mode
+    }
+
+    /// The keymap context the palette was opened from.
+    pub(crate) fn context(&self) -> Context {
+        self.context
+    }
+
+    /// In the keys mode: a key that types nothing was pressed; it is looked for in place
+    /// of the text, which the owner clears.
+    pub(crate) fn press(&mut self, key: ReadKey, cx: &App) {
+        self.chord = Some(key);
+        self.refresh("", cx);
+    }
+
+    /// Takes back the key pressed, if one was. Returns whether there was one.
+    pub(crate) fn clear_chord(&mut self, cx: &App) -> bool {
+        let had = self.chord.take().is_some();
+        if had {
+            self.refresh("", cx);
+        }
+        had
+    }
+
+    /// Whether a key pressed is looked for.
+    pub(crate) fn has_chord(&self) -> bool {
+        self.chord.is_some()
+    }
+
     /// Lists what fits `text`, the whole content of the field, and clears the message.
     /// Unless the text is empty or a whole command already, the best suggestion is
-    /// selected: Return runs it.
+    /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
     pub(crate) fn refresh(&mut self, text: &str, cx: &App) {
+        self.message = None;
+        let now = SystemTime::now();
+        if self.mode == PaletteMode::Keys {
+            if !text.is_empty() {
+                self.chord = None;
+            }
+            let keymap = &app::state(cx).config.keymap;
+            self.rows = with_usage(cx, |usage| {
+                key_sheet::key_rows(keymap, self.context, text, self.chord.as_ref(), usage, now)
+            });
+            let searched = !text.trim().is_empty() || self.chord.is_some();
+            self.selected = (searched && !self.rows.is_empty()).then_some(0);
+            return;
+        }
         let views: Vec<String> = app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
         let names: Vec<&str> = views.iter().map(String::as_str).collect();
-        let (mut found, arguments) = matching(text, &names);
-        let recent = if text.trim().is_empty() { recent(cx) } else { Vec::new() };
+        let (found, arguments) = matching(text, &names);
+        let (mut found, recent) = with_usage(cx, |usage| {
+            let recent = if text.trim().is_empty() { recent(usage, now) } else { Vec::new() };
+            (rank(found, usage, now), recent)
+        });
         found.retain(|suggestion| !recent.iter().any(|known| known.line == suggestion.line));
         self.recent = recent.len();
         self.suggestions = recent.into_iter().chain(found).collect();
         self.arguments = arguments;
         self.selected = first_selected(text, &self.suggestions);
-        self.message = None;
+    }
+
+    /// How many rows the palette lists.
+    fn len(&self) -> usize {
+        match self.mode {
+            PaletteMode::Commands => self.suggestions.len(),
+            PaletteMode::Keys => self.rows.len(),
+        }
     }
 
     /// Selects the next suggestion (`down`) or the previous one, round at the ends;
     /// with none selected, the first or the last.
     pub(crate) fn step(&mut self, down: bool) {
-        let count = self.suggestions.len();
+        let count = self.len();
         if count == 0 {
             return;
         }
@@ -133,7 +251,7 @@ impl Palette {
 
     /// Selects the suggestion at `index` (a click on it).
     pub(crate) fn select(&mut self, index: usize) {
-        if index < self.suggestions.len() {
+        if index < self.len() {
             self.selected = Some(index);
         }
     }
@@ -146,7 +264,10 @@ impl Palette {
     /// The dimmed rest of the selected (or the best) suggestion after `text`, when it
     /// continues it.
     pub(crate) fn completion(&self, text: &str) -> String {
-        assist(text, &self.suggestions, self.selected).completion
+        match self.mode {
+            PaletteMode::Commands => assist(text, &self.suggestions, self.selected).completion,
+            PaletteMode::Keys => String::new(),
+        }
     }
 
     /// What Return takes for `typed`: the selected suggestion (the best one, unless the
@@ -156,6 +277,13 @@ impl Palette {
     /// a name that is no command go with the command taken (`vol 30` runs
     /// `volume 30`).
     pub(crate) fn take(&mut self, typed: &str) -> Taken {
+        // The keys mode runs the row chosen, or the best one; nothing chosen closes it.
+        if self.mode == PaletteMode::Keys {
+            return match self.selected.and_then(|index| self.rows.get(index)) {
+                Some(row) => Taken::Run(row.command.clone()),
+                None => Taken::Nothing,
+            };
+        }
         let completed = self.suggestions.first().filter(|best| {
             let typed = typed.trim_start();
             !typed.is_empty() && best.line != typed && best.line.starts_with(typed) && command::parse(typed).is_err()
@@ -192,6 +320,9 @@ impl Palette {
     /// values, the line of help, what Return does and how many match.
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
         let keymap = &app::state(cx).config.keymap;
+        if self.mode == PaletteMode::Keys {
+            return self.keys_content(text, keymap);
+        }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
         let items = self
@@ -233,25 +364,90 @@ impl Palette {
             hint,
             enter: if taking_a_command { "Complete" } else { "Run" }.into(),
             summary,
+            ..PaletteContent::default()
+        }
+    }
+
+    /// What the keys mode shows: a row per command with its keys (those found lit and
+    /// first) and where they work, unless everywhere.
+    fn keys_content(&self, text: &str, keymap: &Keymap) -> PaletteContent {
+        let items = self
+            .rows
+            .iter()
+            .map(|row| {
+                let mut keys: Vec<(String, bool)> = row
+                    .keys
+                    .iter()
+                    .enumerate()
+                    .map(|(index, strokes)| (keys_text(keymap, strokes), row.hits.contains(&index)))
+                    .collect();
+                // The keys found first (the sort is stable), then the simplest.
+                keys.sort_by_key(|(_, lit)| !*lit);
+                keys.truncate(ROW_KEYS_SHOWN);
+                Item {
+                    name: row.label.clone().into(),
+                    matches: row.matches.clone(),
+                    arguments: SharedString::default(),
+                    description: row.command.to_string().into(),
+                    state: key_sheet::context_name(row.context).map(Into::into),
+                    keys_lit: keys.iter().enumerate().filter(|(_, (_, lit))| *lit).map(|(index, _)| index).collect(),
+                    keys: keys.into_iter().map(|(text, _)| text.into()).collect(),
+                }
+            })
+            .collect();
+        let searched = !text.trim().is_empty() || self.chord.is_some();
+        let summary: SharedString = match (searched, self.rows.len()) {
+            (false, _) => "type, or press a key".into(),
+            (true, 0) => SharedString::default(),
+            (true, 1) => "1 found".into(),
+            (true, found) => format!("{found} found").into(),
+        };
+        PaletteContent {
+            items,
+            selected: self.selected,
+            hint: None,
+            enter: "Run".into(),
+            summary,
+            mode: PaletteMode::Keys,
+            chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
+            empty: if self.chord.is_some() { "No command is bound to this key" } else { "No key does that" }.into(),
         }
     }
 }
 
-/// The commands run before, latest first, as suggestions of an empty palette.
-fn recent(cx: &App) -> Vec<Suggestion> {
-    let Some(history) = cx.try_global::<History>() else { return Vec::new() };
-    history
-        .0
-        .iter()
-        .rev()
+/// `found` (each with how well it matches) in the order the palette lists them: what
+/// is exactly typed first, then by the match lifted by how often and how lately it was
+/// run (a command with any arguments, an argument value as that whole line), then as
+/// found.
+fn rank(found: Vec<(u32, Suggestion)>, usage: &CommandUsage, now: SystemTime) -> Vec<Suggestion> {
+    let mut ranked: Vec<(bool, u32, usize, Suggestion)> = found
+        .into_iter()
+        .enumerate()
+        .map(|(order, (points, suggestion))| {
+            let used = match suggestion.kind {
+                SuggestionKind::Command => usage.name_score(&suggestion.label, now),
+                SuggestionKind::Argument => usage.line_score(&suggestion.line, now),
+            };
+            (points >= EXACT_MATCH, points + usage_lift(used), order, suggestion)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
+    ranked.into_iter().map(|(_, _, _, suggestion)| suggestion).collect()
+}
+
+/// The commands run most and lately, as suggestions of an empty palette.
+fn recent(usage: &CommandUsage, now: SystemTime) -> Vec<Suggestion> {
+    usage
+        .top(RECENT_SHOWN, now)
+        .into_iter()
         .filter_map(|line| {
             let command = command::parse(line).ok()?;
             let spec = command::find(command.name())?;
             Some(Suggestion {
                 kind: SuggestionKind::Command,
-                label: line.clone(),
+                label: line.to_string(),
                 ranges: Vec::new(),
-                line: line.clone(),
+                line: line.to_string(),
                 usage: spec.usage(),
                 description: spec.description,
             })
@@ -273,6 +469,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
             Command::Shuffle(Some(mode)) => live?.shuffle == mode,
             Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
             Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
+            Command::Power(Some(setting)) => live?.ui.power == setting,
             _ => false,
         };
         return current.then(|| "current".to_string());
@@ -299,6 +496,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "toggle-format-info" => on_off(live.ui.format_info),
         "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
         "filter-order" => live.ui.filter_order.name().to_string(),
+        "power" => live.ui.power.name().to_string(),
         _ => return None,
     })
 }
@@ -312,30 +510,36 @@ struct Assist {
     hint: Option<String>,
 }
 
-/// The suggestions for `text`, the whole content of the field, best first; `views` are
-/// the names of the views, for `view`.
-fn suggestions(text: &str, views: &[&str]) -> Vec<Suggestion> {
-    let mut found = command::suggest(text, views);
+/// The suggestions for `text`, the whole content of the field, best first, each with
+/// how well it matches; `views` are the names of the views, for `view`.
+fn scored(text: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
+    let mut found = command::suggest_scored(text, views);
     found.truncate(LISTED);
     found
 }
 
-/// The suggestions for `text`, and the arguments typed after its first word when that
-/// word is no command: then the commands that fit the word are suggested, and the one
-/// taken gets the arguments (`vol 30`: `volume`, with `30`).
-fn matching(text: &str, views: &[&str]) -> (Vec<Suggestion>, Option<String>) {
+/// [`scored`] without the scores.
+#[cfg(test)]
+fn suggestions(text: &str, views: &[&str]) -> Vec<Suggestion> {
+    scored(text, views).into_iter().map(|(_, suggestion)| suggestion).collect()
+}
+
+/// The suggestions for `text` with their scores, and the arguments typed after its
+/// first word when that word is no command: then the commands that fit the word are
+/// suggested, and the one taken gets the arguments (`vol 30`: `volume`, with `30`).
+fn matching(text: &str, views: &[&str]) -> (Vec<(u32, Suggestion)>, Option<String>) {
     let typed = text.trim_start();
     if let Some((name, rest)) = typed.split_once(char::is_whitespace)
         && command::find(name).is_none()
         && !rest.trim().is_empty()
     {
-        let mut found = suggestions(name, views);
-        found.retain(|suggestion| suggestion.kind == SuggestionKind::Command);
+        let mut found = scored(name, views);
+        found.retain(|(_, suggestion)| suggestion.kind == SuggestionKind::Command);
         if !found.is_empty() {
             return (found, Some(rest.trim().to_string()));
         }
     }
-    (suggestions(text, views), None)
+    (scored(text, views), None)
 }
 
 /// Which suggestion is selected as `text` is typed: the best one, so that Return runs
@@ -346,12 +550,12 @@ fn first_selected(text: &str, suggestions: &[Suggestion]) -> Option<usize> {
     (!typed.is_empty() && !suggestions.is_empty() && command::parse(typed).is_err()).then_some(0)
 }
 
-/// The keys that run what `suggestion` stands for, as the key sheet names them, at most
+/// The keys that run what `suggestion` stands for, as the keys mode names them, at most
 /// [`KEYS_SHOWN`]: those of `context` (where the palette was opened) first, then the
 /// global ones that key of `context` does not hide. A suggestion that is a whole command
 /// (`next`, `view Albums`, `shuffle`) shows the keys of exactly that command; one that
 /// still needs an argument (`seek`, `toggle-panel`) shows the keys of the command with
-/// any argument, each command once (`Shift-→` and `Shift-←` for `seek`, not two keys that
+/// any argument, each command once (`⇧→` and `⇧←` for `seek`, not two keys that
 /// both seek forward). The simplest keys come first: fewer keys in the sequence, fewer
 /// modifiers.
 fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<String> {
@@ -385,7 +589,7 @@ fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<
             break;
         }
     }
-    shown.into_iter().map(|(keys, _)| sequence_text(keys.strokes())).collect()
+    shown.into_iter().map(|(keys, _)| keys_text(keymap, keys.strokes())).collect()
 }
 
 /// How much typing a key sequence takes: its keys and the modifiers held, a shifted
@@ -417,6 +621,7 @@ fn item(suggestion: &Suggestion, keys: Vec<String>) -> Item {
         description: suggestion.description.into(),
         state: None,
         keys: keys.into_iter().map(Into::into).collect(),
+        keys_lit: Vec::new(),
     }
 }
 
@@ -466,10 +671,19 @@ mod tests {
         shortcuts(keymap, context, suggestion)
     }
 
+    /// A key as the palette names it on this system (`⌘→`, `Ctrl+→`).
+    fn cap(keymap: &Keymap, keys: &str) -> String {
+        let sequence: KeySequence = keys
+            .parse::<honeyamp_core::keys::KeyTokens>()
+            .expect("valid keys")
+            .resolve(honeyamp_core::keys::KeyStroke::plain(Key::Char(',')));
+        keys_text(keymap, sequence.strokes())
+    }
+
     #[test]
     fn suggestions_show_their_keys() {
         let keymap = Keymap::default();
-        assert_eq!(keys_of(&keymap, Context::Grid, "next", "next"), ["]", "Cmd-→"]);
+        assert_eq!(keys_of(&keymap, Context::Grid, "next", "next"), ["]".to_string(), cap(&keymap, "<D-Right>")]);
         assert_eq!(keys_of(&keymap, Context::Grid, "shuffle", "shuffle"), ["s"]);
         assert_eq!(keys_of(&keymap, Context::Grid, "view al", "Albums"), ["g a"]);
         // The simplest key first.
@@ -483,7 +697,9 @@ mod tests {
         let keymap = Keymap::default();
         let mut seek = keys_of(&keymap, Context::Grid, "seek", "seek");
         seek.sort();
-        assert_eq!(seek, ["Shift-←", "Shift-→"], "not two keys that both seek forward");
+        let mut expected = [cap(&keymap, "<S-Left>"), cap(&keymap, "<S-Right>")];
+        expected.sort();
+        assert_eq!(seek, expected, "not two keys that both seek forward");
         let mut panels = keys_of(&keymap, Context::Grid, "toggle-panel", "toggle-panel");
         panels.sort();
         assert_eq!(panels, [", h", ", l"]);
@@ -525,9 +741,55 @@ mod tests {
 
     /// A palette as it would be with `text` typed, outside a running app.
     fn palette_for(text: &str) -> Palette {
-        let (suggestions, arguments) = matching(text, &[]);
+        palette_used(text, &CommandUsage::default())
+    }
+
+    /// A palette with `text` typed after the commands of `usage` were run.
+    fn palette_used(text: &str, usage: &CommandUsage) -> Palette {
+        let (found, arguments) = matching(text, &[]);
+        let suggestions = rank(found, usage, SystemTime::now());
         let selected = first_selected(text, &suggestions);
-        Palette { suggestions, recent: 0, selected, context: Context::Grid, message: None, arguments }
+        Palette {
+            suggestions,
+            recent: 0,
+            selected,
+            context: Context::Grid,
+            message: None,
+            arguments,
+            mode: PaletteMode::Commands,
+            rows: Vec::new(),
+            chord: None,
+        }
+    }
+
+    #[test]
+    fn commands_run_often_rank_first_among_matches_alike() {
+        let mut usage = CommandUsage::default();
+        let labels = |palette: &Palette| -> Vec<String> {
+            palette.suggestions.iter().map(|suggestion| suggestion.label.clone()).collect()
+        };
+        // Unused, the shortest name that the text begins comes first.
+        assert_eq!(palette_for("toggle-").suggestions[0].label, "toggle-panel");
+        for _ in 0..3 {
+            usage.record("toggle-waveform", SystemTime::now());
+        }
+        let after = palette_used("toggle-", &usage);
+        assert_eq!(after.suggestions[0].label, "toggle-waveform", "{:?}", labels(&after));
+        assert_eq!(after.selected, Some(0), "the best is selected: Enter runs it");
+        // Nothing typed: the commands used first, then the rest in help order.
+        assert_eq!(palette_used("", &usage).suggestions[0].label, "toggle-waveform");
+        // What is typed exactly stays first, however much another is used.
+        let mut used = CommandUsage::default();
+        for _ in 0..20 {
+            used.record("play-pause", SystemTime::now());
+        }
+        assert_eq!(palette_used("play", &used).suggestions[0].label, "play");
+        // A better kind of match is not overtaken: a prefix beats a scattered match.
+        let mut scattered = CommandUsage::default();
+        for _ in 0..50 {
+            scattered.record("toggle-panel left", SystemTime::now());
+        }
+        assert_eq!(palette_used("tog", &scattered).suggestions[0].label.split('-').next(), Some("toggle"));
     }
 
     #[test]

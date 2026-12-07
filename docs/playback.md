@@ -95,11 +95,28 @@ The seek bar shows the track's waveform: its loudness from start to end as a row
 can see the quiet intro and the loud chorus. Click or drag on it to seek. The waveform is computed in the background
 when a track starts and kept in the cache. `,w` switches it off and on; without it the bar is a plain row of dots.
 
-The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar follows its band
-against the band's own loudness of the last few seconds, so quiet passages move as much as loud ones. The marker of
-the playing track, the equalizer in the search popup's footer and the menu bar (or tray) panel move with the same
-spectrum, and only while they are on screen; paused, they settle and stop drawing. `I` shows the format of the
-playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
+The small spectrum in the player bar follows the music; `,v` (`toggle-spectrum`) switches it off and on. Each bar
+follows its band against the band's own loudness of the last few seconds, so quiet passages move as much as loud
+ones. The marker of the playing track, the equalizer in the search popup's footer and the menu bar (or tray) panel
+move with the same spectrum, and only while they are on screen; paused, they settle and stop drawing. `I` shows the
+format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
+
+## Frame rates and battery
+
+What moves with the music (the spectrum, the playing markers, the visuals behind the full-screen lyrics) draws at
+the display's full rate on mains power. On battery the small markers (the playing track's bars in the grid and the
+queue, the search popup's equalizer, the menu bar or tray panel) draw 30 frames a second; the player bar's spectrum
+and the visuals stay at the full rate. For the longest battery life, `:power saver` (below). In the system's Low Power
+Mode (macOS) or power-saver profile (Linux), the markers draw 20 frames a second and the player bar's spectrum and the
+visuals 30. Transitions (a panel opening, a cover fading in) always run at the full rate while the window is in front.
+
+A window in the background draws at the full rate on mains power and at most 30 frames a second otherwise;
+`inactive_fps` in the [config](configuration.md#appearance) sets a fixed rate instead.
+
+`:power` switches between `auto` (all of the above), `full` (the full rate whatever the power) and `saver` (the
+lowest rates whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
+system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
+debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
 
 ## Output delay
 
@@ -136,7 +153,18 @@ Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earli
 applied as well.
 
 `f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
-what plays next on the right when there is room, and a slim transport row with the waveform. `v` there switches the
-glow behind the lyrics (a soft light in the cover's colour that follows the loudness) off and on. `>`, `<` and
-Backspace shift the lyrics there too. Playback keys, `:` and `?` work over them; a key that goes somewhere in the
-library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them first. Esc or `f` goes back.
+what plays next on the right when there is room, and a slim transport row with the waveform. Behind the lyrics moves
+a visual in the cover's colours that follows the music; `v` there goes from one to the next, a short note names it:
+
+- `glow`: a soft light in the middle that swells with the loudness.
+- `aurora`: three soft clouds drifting slowly across the window, swelling with the bass, the middle and the treble.
+- `halo`: the cover casts its colours around itself, and a ring of short bars stands out from its edges, the bass
+  at the top and the treble down the sides. In a window too narrow for the cover, it glows in the middle instead.
+- `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
+- `off`: the lyrics alone.
+
+The visuals stay above the transport row and faint enough to read the lyrics over. Paused, they settle and stop
+drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
+`>`, `<` and Backspace shift the lyrics there too. Playback keys, `:` and `?` work over them; a key that goes
+somewhere in the library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them first. Esc
+or `f` goes back.

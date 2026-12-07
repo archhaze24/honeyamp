@@ -20,7 +20,9 @@ use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
 use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
-use crate::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
+use crate::command::CommandUsage;
+use crate::command::usage::COMMAND_USAGE_SETTING;
+use crate::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Zoom};
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
@@ -71,6 +73,7 @@ const SPECTRUM_SETTING: &str = "ui.spectrum";
 const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
+const POWER_SETTING: &str = "ui.power";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -226,6 +229,8 @@ struct Core {
     ui: UiSettings,
     /// Where the listener was in the browse views, as last saved.
     browse: Option<Arc<BrowseState>>,
+    /// How often and lately each command was run from a palette, as last saved.
+    command_usage: Arc<CommandUsage>,
     /// The listener's picks from search results.
     picks: Picks,
 
@@ -286,6 +291,9 @@ impl Core {
             data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
         let muted = data.setting(MUTED_SETTING).is_some_and(|value| value == "true");
         let ui = load_ui(&mut data, &config);
+        let command_usage = Arc::new(
+            data.setting(COMMAND_USAGE_SETTING).map(|text| CommandUsage::from_setting(&text)).unwrap_or_default(),
+        );
         let picks = Picks::new(data.search_picks());
         setup.search.set_filter_order(ui.filter_order);
         setup.search.set_picks(Arc::new(picks.clone()));
@@ -323,6 +331,7 @@ impl Core {
             paused_at_zero_volume: false,
             ui,
             browse,
+            command_usage,
             picks,
             search: setup.search,
             recent_for: None,
@@ -459,6 +468,7 @@ impl Core {
             view: self.view.name.clone(),
             ui: self.ui,
             browse: self.browse.clone(),
+            command_usage: self.command_usage.clone(),
         }
     }
 
@@ -1083,6 +1093,11 @@ impl Core {
                 self.browse = Some(Arc::new(state));
                 return;
             }
+            Request::SaveCommandUsage(usage) => {
+                self.save_setting(COMMAND_USAGE_SETTING, usage.to_setting());
+                self.command_usage = Arc::new(usage);
+                return;
+            }
             Request::SearchPicked { query, target } => return self.search_picked(&query, &target),
             other => other,
         };
@@ -1098,7 +1113,10 @@ impl Core {
             Request::Command(command) => self.command(command),
             Request::Play(target) => self.play_target(target, false),
             Request::PlayFromLine(target) => self.play_target(target, true),
-            Request::SaveWindowFrame(_) | Request::SaveBrowseState(_) | Request::SearchPicked { .. } => {}
+            Request::SaveWindowFrame(_)
+            | Request::SaveBrowseState(_)
+            | Request::SaveCommandUsage(_)
+            | Request::SearchPicked { .. } => {}
             Request::Enqueue(target, placement) => self.enqueue(target, placement),
             Request::JumpTo(entry) => {
                 if let Some(index) = self.queue.index_of(entry)
@@ -1239,6 +1257,10 @@ impl Core {
                 self.ui.filter_order = order.unwrap_or_else(|| self.ui.filter_order.toggled());
                 self.save_setting(FILTER_ORDER_SETTING, self.ui.filter_order.name().to_string());
                 self.search.set_filter_order(self.ui.filter_order);
+            }
+            Command::Power(setting) => {
+                self.ui.power = setting.unwrap_or_else(|| self.ui.power.next());
+                self.save_setting(POWER_SETTING, self.ui.power.name().to_string());
             }
             // Commands of the interface.
             _ => {}
@@ -1936,7 +1958,9 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .setting(FILTER_ORDER_SETTING)
         .and_then(|name| FilterOrder::from_name(&name))
         .unwrap_or(config.appearance.filter_order);
-    UiSettings { format_info, waveform, spectrum, zoom, lyrics_visual, filter_order }
+    let power =
+        data.setting(POWER_SETTING).and_then(|name| PowerSetting::from_name(&name)).unwrap_or(config.appearance.power);
+    UiSettings { format_info, waveform, spectrum, zoom, lyrics_visual, filter_order, power }
 }
 
 /// Brings a queued track up to date with the catalog; `false` when it is gone.

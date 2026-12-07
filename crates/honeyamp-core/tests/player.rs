@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
 use honeyamp_core::browse::{GroupKey, UnitKey};
-use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
+use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Zoom};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::gain::{GainMode, GainSetting};
 use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
@@ -489,8 +489,9 @@ fn interface_settings_survive_a_restart() {
         Command::ToggleSpectrum,
         Command::Zoom(Zoom::In),
         Command::Zoom(Zoom::In),
-        Command::LyricsVisual(None),
+        Command::LyricsVisual(Some(LyricsVisual::Off)),
         Command::FilterOrder(None),
+        Command::Power(None),
     ] {
         h.player.command(command).expect("a player command");
     }
@@ -500,6 +501,7 @@ fn interface_settings_survive_a_restart() {
         zoom: 120,
         lyrics_visual: LyricsVisual::Off,
         filter_order: FilterOrder::View,
+        power: PowerSetting::Full,
         ..UiSettings::default()
     };
     h.wait("the settings", |h| h.state.ui == expected);

@@ -20,6 +20,7 @@
 //! that names an album, in either direction, names it by its key: an answer that
 //! arrives after the tiles have changed can never reach the wrong one.
 
+mod cursor;
 pub mod layout;
 mod model;
 mod panel;
@@ -352,6 +353,12 @@ pub struct AlbumGrid {
     /// being built: the music moves it only while it is on screen.
     bars: PlayingBars,
     bars_frame: [f32; playing_bars::BARS],
+    /// Where the keyboard cursor is drawn, noted as each frame is prepared, and the
+    /// kind of element it was on in the last frame (`None` without the keyboard).
+    cursor_mark: cursor::Mark,
+    cursor_kind: Option<GridFocus>,
+    /// The cursor gliding from one kind of element to another.
+    morph: Option<cursor::Morph>,
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
@@ -374,6 +381,9 @@ impl AlbumGrid {
             tile_notes: None,
             bars: PlayingBars::default(),
             bars_frame: playing_bars::REST,
+            cursor_mark: cursor::Mark::default(),
+            cursor_kind: None,
+            morph: None,
         }
     }
 
@@ -830,13 +840,16 @@ impl AlbumGrid {
             cx.emit(event);
         }
         let layout = &prepared.layout;
-        let scroll = prepared.scroll;
         let cols = layout.cols;
 
         // Positions land on device pixels of the window, not only of the grid: the
         // grid itself moves by fractions of a pixel while a side panel slides, and
         // cells placed by their offset alone would shimmer on the way.
         let scale = window.scale_factor();
+        // The content moves by whole device pixels, all of it at once: each row
+        // rounded on its own from a fractional offset stepped at its own moment, so
+        // that rows twitched against each other in the slow tail of a scroll.
+        let scroll = layout::device_scroll(prepared.scroll, scale);
         let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
@@ -847,6 +860,35 @@ impl AlbumGrid {
         let grid_focused = self.focus.is_focused(window);
         // Where the selected cell is drawn this frame, for the ring to stay on it.
         let mut selected_place = None;
+
+        // The cursor moved to another kind of element: a stand-in glides from where it
+        // was drawn in the last frame to where it is drawn now (see `cursor`).
+        let last_shape = self.cursor_mark.take();
+        // A stand-in still on its way sets off again from where it is.
+        let last_shape = match (self.morph, last_shape) {
+            (Some(morph), Some(shape)) if morph.moving(now) => Some(morph.at(&shape, now)),
+            (_, shape) => shape,
+        };
+        let kind = grid_focused.then(|| self.model.focus());
+        if kind != self.cursor_kind {
+            let glides = |from: GridFocus, to: GridFocus| {
+                use GridFocus::{Meta, Strip, Tiles, Tracks};
+                from != to && matches!((from, to), (Tiles | Tracks | Meta, Tiles | Tracks | Meta) | (Tiles, Strip))
+            };
+            let clock = Clock::global(cx);
+            self.morph = match (self.cursor_kind, kind, last_shape) {
+                (Some(from), Some(to), Some(shape)) if glides(from, to) && !clock.reduce_motion() => {
+                    Some(cursor::Morph { from: shape, progress: clock.tween_at(now, 0.0, 1.0, cursor::MORPH) })
+                }
+                _ => None,
+            };
+            self.cursor_kind = kind;
+        }
+        if self.morph.is_some_and(|morph| !morph.moving(now)) {
+            self.morph = None;
+        }
+        let morphing = self.morph.is_some();
+        animating |= morphing;
 
         for row in prepared.visible.clone() {
             let top = layout.row_top(row, false) - scroll;
@@ -882,8 +924,16 @@ impl AlbumGrid {
             // Bright while the keyboard is on the tile, dim while it is elsewhere, and
             // gone while the cursor is inside a panel: one cursor on screen.
             let shown = model.ring_shown(now);
-            if top + side > 0.0 && top < height && shown > 0.0 {
-                let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
+            let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
+            if on_tile {
+                let ring = Bounds::new(
+                    point(bounds.origin.x + px(left), bounds.origin.y + px(top)),
+                    gpui::size(px(side), px(side)),
+                );
+                self.cursor_mark.set(Some(cursor::Shape::ring(ring, radius::COVER + outset, RING_WIDTH, 1.0, 0.3)));
+            }
+            // While the cursor glides in from elsewhere, its stand-in is the ring.
+            if top + side > 0.0 && top < height && shown > 0.0 && !(on_tile && morphing) {
                 // After a jump the ring swells a little and glows once, where the
                 // cursor landed; with reduced motion it only brightens.
                 let pulse = model.ring_pulse(now);
@@ -963,6 +1013,24 @@ impl AlbumGrid {
             let (element, settling) = self.render_panel(place, panel, layout, &frame, window, cx);
             animating |= settling;
             content.push(element);
+        }
+        // The stand-in of the cursor, above the panels, on its way to where the cursor
+        // is drawn in this frame (noted while the frame is prepared, before this paints).
+        if let Some(morph) = self.morph {
+            let mark = self.cursor_mark.clone();
+            content.push(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        if let Some(to) = mark.get() {
+                            morph.at(&to, now).paint(window);
+                        }
+                    },
+                )
+                .absolute()
+                .size_full()
+                .into_any_element(),
+            );
         }
         content.extend(notes_card);
 
@@ -1278,6 +1346,7 @@ impl AlbumGrid {
         let settling = !reduce && age < LINES_DELAY + geometry.rows as f32 * stagger + LINE_FADE;
         let in_meta = place.focus == Some(GridFocus::Meta);
         let in_tracks = place.focus == Some(GridFocus::Tracks);
+        let morphing = self.morph.is_some();
         let id_base = place.slot * 100_000;
 
         let text_left = at.left + geometry.text_left();
@@ -1369,7 +1438,13 @@ impl AlbumGrid {
                     let under_cursor = in_meta && body.link == *stop;
                     *stop += 1;
                     pill(index)
-                        .when(under_cursor, |link| link.bg(white(0.22)).text_color(white(1.0)))
+                        .when(under_cursor && !morphing, |link| link.bg(white(0.22)).text_color(white(1.0)))
+                        .when(under_cursor, |link| {
+                            link.child(cursor::marker(
+                                &self.cursor_mark,
+                                cursor::Shape::pill(Bounds::default(), 5.0, 0.22),
+                            ))
+                        })
                         .on_click(cx.listener(move |this, _, window, cx| {
                             window.focus(&this.focus, cx);
                             this.apply(cx, |model, _| {
@@ -1388,8 +1463,15 @@ impl AlbumGrid {
                     pill(99_999)
                         .mx(px(0.0))
                         .px(px(CHIP_PAD))
-                        .bg(white(if under_cursor { 0.3 } else { 0.14 }))
-                        .when(under_cursor, |chip| chip.text_color(white(1.0)))
+                        .bg(white(if under_cursor && !morphing { 0.3 } else { 0.14 }))
+                        .when(under_cursor && !morphing, |chip| chip.text_color(white(1.0)))
+                        .when(under_cursor, |chip| {
+                            let radius = (panel::META - 3.0) / 2.0;
+                            chip.child(cursor::marker(
+                                &self.cursor_mark,
+                                cursor::Shape::pill(Bounds::default(), radius, 0.3),
+                            ))
+                        })
                         .rounded_full()
                         .font_weight(FontWeight::SEMIBOLD)
                         .on_click(cx.listener(move |this, _, window, cx| {
@@ -1524,7 +1606,13 @@ impl AlbumGrid {
                         if body.details.playing == Some(track_index) {
                             self.bars.drew();
                         }
-                        track_line(line, body, track_index, cursor, self.bars_frame, dim_shift, palette)
+                        // While the cursor glides in, its stand-in is the outline.
+                        let drawn = cursor && self.morph.is_none();
+                        track_line(line, body, track_index, drawn, self.bars_frame, dim_shift, palette)
+                            .when(cursor, |line| {
+                                let shape = cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0);
+                                line.child(cursor::marker(&self.cursor_mark, shape))
+                            })
                             .id(("track", id_base + track_index))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
@@ -1667,17 +1755,22 @@ impl AlbumGrid {
             // The cursor's ring, the only one on screen: an album opened here shows
             // that it is open by the notch of its panel, not by a second ring.
             let selected = in_strip && group.selected == index;
-            let ring = selected.then(|| white(0.95 * self.model.inner_shown(now)));
+            // While the cursor glides in from a tile, its stand-in is the ring.
+            let shown = if self.morph.is_some() { 0.0 } else { self.model.inner_shown(now) };
+            let ring = selected.then(|| white(0.95 * shown));
             let cover = cover.when_some(ring, |cover, color| {
+                let ring_radius = radius::COVER + RING_GAP + RING_WIDTH;
+                let shape = cursor::Shape::ring(Bounds::default(), ring_radius, RING_WIDTH, 0.95, 0.0);
                 cover.child(
                     div()
                         .absolute()
                         .top(px(-RING_GAP - RING_WIDTH))
                         .left(px(-RING_GAP - RING_WIDTH))
                         .size(px(side + 2.0 * (RING_GAP + RING_WIDTH)))
-                        .rounded(px(radius::COVER + RING_GAP + RING_WIDTH))
+                        .rounded(px(ring_radius))
                         .border(px(RING_WIDTH))
-                        .border_color(color),
+                        .border_color(color)
+                        .child(cursor::marker(&self.cursor_mark, shape)),
                 )
             });
             let playing = self.model.playing == Some(key);

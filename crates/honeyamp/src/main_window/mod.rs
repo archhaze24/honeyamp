@@ -52,19 +52,18 @@ use gpui::{
     ScrollEvent, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, canvas, div, prelude::*, px,
     size,
 };
-use honeyamp_core::command::{Area, Change, Command, Direction, Panel, Vertical, Zoom};
+use honeyamp_core::command::{Area, Change, Command, Direction, LineStep, Panel, Vertical, Zoom};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridEvent, GridFocus, GridStep};
-use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint};
-use honeyamp_ui::key_help::KeyHelp;
+use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode};
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::LyricsScreen;
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
 use honeyamp_ui::queue::{QueueEvent, QueueView};
-use honeyamp_ui::shell::{self, Shell, ShellSide, ShellSlots};
+use honeyamp_ui::shell::{self, Shell, ShellEvent, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 use honeyamp_ui::theme::size as sizes;
 use honeyamp_ui::toast::{Toast, ToastText};
@@ -151,6 +150,9 @@ pub struct MainWindow {
     lyrics_fullscreen: bool,
     /// The playback position last shown, in seconds.
     position: f32,
+    /// The lyric line `seek-line` asked for last (its place and start) and when: the
+    /// next one counts from it while the seek is on its way.
+    line_seek: Option<(usize, f32, Instant)>,
     /// The filter field of the title strip.
     filter: Entity<TextInput>,
     command: Entity<TextInput>,
@@ -187,9 +189,11 @@ pub struct MainWindow {
     palette_height: Option<Spring>,
     /// What the palette shows, made when something changes.
     palette_content: PaletteContent,
-    /// Whether the About card lies over the window, and its fade.
+    /// Whether the About card lies over the window, and its fade; which card shows and
+    /// what its keys chose.
     about: bool,
     about_shown: Tween,
+    about_state: about::AboutState,
     /// The toast at the bottom, while there is one.
     toast: Option<ToastSlot>,
     /// How far the toast is let show: it gives way to the which-key panel and the
@@ -199,14 +203,8 @@ pub struct MainWindow {
     /// waited long enough for the player's answer.
     feedback: Feedback,
     feedback_timer: Option<Task<()>>,
-    /// Whether the sheet of keys lies over the window, and its fade.
-    key_help: bool,
-    key_help_shown: Tween,
-    /// What is searched for in the sheet of keys, and its scroll.
-    key_search: key_sheet::SheetSearch,
-    key_help_scroll: gpui::ScrollHandle,
-    /// The sheet's height, which follows its lines smoothly.
-    key_help_height: Option<Spring>,
+    /// What had the keyboard before the palette opened, to give it back when it closes.
+    palette_return: Option<gpui::FocusHandle>,
     /// What feeds the window while music plays, and the task that takes the feeds.
     feeder: Option<Feeder>,
     feed_task: Option<Task<()>>,
@@ -237,12 +235,13 @@ impl MainWindow {
         let bounds = Bounds::centered(None, size(px(OPEN_SIZE.0), px(OPEN_SIZE.1)), cx);
         // Where it was last time, if anywhere.
         let (bounds, display_id) = crate::platform::window_state::placement(WindowBounds::Windowed(bounds), cx);
-        let options = WindowOptions {
+        let mut options = WindowOptions {
             window_bounds: Some(bounds),
             display_id,
             app_id: Some(APP_ID.to_string()),
             ..shell::window_options("honeyamp")
         };
+        crate::platform::power::limit_frames(&mut options, cx);
         cx.open_window(options, |window, cx| cx.new(|cx| MainWindow::new(window, cx)))
             .map_err(|error| format!("{error:#}"))
     }
@@ -346,6 +345,7 @@ impl MainWindow {
             screen_lyrics,
             lyrics_fullscreen: false,
             position: 0.0,
+            line_seek: None,
             filter,
             command,
             keys: KeySequencer::new(),
@@ -368,15 +368,12 @@ impl MainWindow {
             palette_content: PaletteContent::default(),
             about: false,
             about_shown: Tween::fixed(0.0),
+            about_state: about::AboutState::default(),
             toast: None,
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
             feedback_timer: None,
-            key_help: false,
-            key_help_shown: Tween::fixed(0.0),
-            key_search: key_sheet::SheetSearch::default(),
-            key_help_scroll: gpui::ScrollHandle::new(),
-            key_help_height: None,
+            palette_return: None,
             feeder: None,
             feed_task: None,
             shown_track: None,
@@ -418,7 +415,81 @@ impl MainWindow {
             cx.on_focus_in(&handle, window, Self::sync_focus).detach();
             cx.on_focus_out(&handle, window, |this, _, window, cx| this.sync_focus(window, cx)).detach();
         }
+        // The keys reach the window only through what has the focus: when that is no
+        // longer drawn (a panel that went with a narrower window, the grid under a panel
+        // shown in its place), the focus goes where the keys belong now.
+        cx.on_focus_lost(window, Self::restore_focus).detach();
+        // A panel shown or hidden with the mouse takes or gives back the keyboard as
+        // its key does.
+        let shell = this.shell.clone();
+        cx.subscribe_in(&shell, window, |this, _, event: &ShellEvent, window, cx| {
+            this.on_shell_event(*event, window, cx)
+        })
+        .detach();
         this
+    }
+
+    /// Gives the keyboard back to what the window shows, when what had it is no longer
+    /// drawn: the area that had it if it is still on screen, else the panel shown in
+    /// place of the grid, else the grid.
+    fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.command_open {
+            window.focus(&self.command.read(cx).focus_handle(cx), cx);
+            return;
+        }
+        if self.lyrics_fullscreen {
+            window.focus(&self.screen.read(cx).focus_handle(cx), cx);
+            return;
+        }
+        let shell = self.shell.read(cx);
+        let shown = PanelsShown {
+            takeover: shell.takeover().map(|side| match side {
+                ShellSide::Left => Panel::Left,
+                ShellSide::Right => Panel::Right,
+            }),
+            left: shell.left_visible(),
+            right: shell.right_visible(),
+            left_content: !self.lyrics.read(cx).is_empty() || self.now_playing.read(cx).has_links(cx),
+        };
+        match focus_home(self.focused_area, shown) {
+            Area::Queue => window.focus(&self.queue.read(cx).focus_handle(cx), cx),
+            Area::Lyrics => self.focus_left(window, cx),
+            Area::Grid => self.focus_grid(window, cx),
+        }
+        self.sync_focus(window, cx);
+    }
+
+    /// A side panel was shown or hidden, by its key or with the mouse: one shown in
+    /// place of the grid takes the keyboard, one that went gives it back to the grid.
+    fn on_shell_event(&mut self, event: ShellEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let area = self.area(window, cx);
+        let takeover = self.shell.read(cx).takeover();
+        match event {
+            ShellEvent::LeftToggled(true) if takeover == Some(ShellSide::Left) && area != Area::Lyrics => {
+                self.focus_left(window, cx);
+            }
+            ShellEvent::RightToggled(true) if takeover == Some(ShellSide::Right) && area != Area::Queue => {
+                window.focus(&self.queue.read(cx).focus_handle(cx), cx);
+            }
+            ShellEvent::LeftToggled(false) if area == Area::Lyrics => self.focus_grid(window, cx),
+            ShellEvent::RightToggled(false) if area == Area::Queue => self.focus_grid(window, cx),
+            _ => {}
+        }
+        self.sync_focus(window, cx);
+    }
+
+    /// The side panel shown in place of the grid, if one is.
+    pub(crate) fn panel_in_place(&self, cx: &App) -> Option<Panel> {
+        self.shell.read(cx).takeover().map(|side| match side {
+            ShellSide::Left => Panel::Left,
+            ShellSide::Right => Panel::Right,
+        })
+    }
+
+    /// Gives the grid its place back before a command that shows something of the
+    /// browser; see [`dispatch::over_panel_in_place`].
+    pub(crate) fn leave_panel_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_takeover(window, cx);
     }
 
     /// Lights the side panel that has the keyboard.
@@ -550,7 +621,7 @@ impl MainWindow {
                     Panel::Right => Area::Queue,
                 };
                 self.focus_area(area, window, cx)?;
-                self.show_cursor(area, window, cx);
+                self.show_cursor(area, cx);
             }
             Command::Close => self.close(area, window, cx),
             Command::PlayAlbum => {
@@ -586,10 +657,10 @@ impl MainWindow {
             }
             Command::Focus(area) => {
                 self.focus_area(area, window, cx)?;
-                self.show_cursor(area, window, cx);
+                self.show_cursor(area, cx);
             }
             Command::FocusNext | Command::FocusPrevious => {
-                let left_shown = !self.lyrics.read(cx).is_empty() || self.now_playing.read(cx).has_links();
+                let left_shown = !self.lyrics.read(cx).is_empty() || self.now_playing.read(cx).has_links(cx);
                 let order = [Area::Grid, Area::Queue, Area::Lyrics];
                 let shown = |area: &Area| *area != Area::Lyrics || left_shown;
                 let areas: Vec<Area> = order.into_iter().filter(shown).collect();
@@ -597,7 +668,7 @@ impl MainWindow {
                 let step = if command == Command::FocusNext { 1 } else { areas.len() - 1 };
                 let next = areas[(at + step) % areas.len()];
                 self.focus_area(next, window, cx)?;
-                self.show_cursor(next, window, cx);
+                self.show_cursor(next, cx);
             }
             Command::GotoPlaying => {
                 let tile = self.playing_group.or(self.playing_album).ok_or(DispatchError::NothingSelected)?;
@@ -661,12 +732,44 @@ impl MainWindow {
                 let place = self.back.pop().ok_or(DispatchError::NotHere("there is nowhere to go back to"))?;
                 self.go_to(place, window, cx);
             }
+            Command::SeekLine(step) => return Ok(self.seek_line(step, cx)),
             other => {
                 // The dispatcher routes nothing else here.
                 log::warn(format_args!("`{other}` reached the main window by mistake"));
             }
         }
         Ok(None)
+    }
+
+    /// `seek-line`: seeks to the start of the next lyric line, or of the line sung now
+    /// (the one before it near that start). The lyrics move on as they do when the song
+    /// reaches the line. Lines asked for in a row (a count, keys pressed quickly) go on
+    /// from the line asked for last, not from where the seek has not arrived yet. Says
+    /// why nothing moves, if nothing does.
+    fn seek_line(&mut self, step: LineStep, cx: &mut Context<Self>) -> Option<String> {
+        let lines = self.lyrics.read(cx).line_starts();
+        if !lines.iter().any(|(_, sung)| *sung) {
+            return Some("No synced lyrics".into());
+        }
+        // The line asked for last, if that was a moment ago and on these lines.
+        let pending = self
+            .line_seek
+            .filter(|(line, time, at)| at.elapsed() < LINE_SEEK_HOLD && lines.get(*line).is_some_and(|l| l.0 == *time))
+            .map(|(line, _, _)| line);
+        let Some(target) = line_target(&lines, self.position, pending, step) else {
+            return Some(
+                match step {
+                    LineStep::Next => "This is the last line",
+                    LineStep::Previous => "The singing has not started",
+                }
+                .into(),
+            );
+        };
+        let time = lines[target].0;
+        self.line_seek = Some((target, time, Instant::now()));
+        let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
+        dispatch::post(Action::Command(position), Origin::Window, cx);
+        None
     }
 
     /// Esc: closes what lies on top, in this order: the full-screen lyrics, a panel in
@@ -858,7 +961,7 @@ impl MainWindow {
                 window.focus(&self.queue.read(cx).focus_handle(cx), cx);
             }
             Area::Lyrics => {
-                if self.lyrics.read(cx).is_empty() && !self.now_playing.read(cx).has_links() {
+                if self.lyrics.read(cx).is_empty() && !self.now_playing.read(cx).has_links(cx) {
                     return Err(DispatchError::NotHere("nothing plays: the left panel has nothing to go to"));
                 }
                 self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
@@ -896,16 +999,28 @@ impl MainWindow {
             Area::Lyrics if self.on_links(window, cx) => match direction {
                 Direction::Left => self.now_playing.update(cx, |view, cx| view.move_link(-1, cx)),
                 Direction::Right => self.now_playing.update(cx, |view, cx| view.move_link(1, cx)),
-                Direction::Down if !self.lyrics.read(cx).is_empty() => {
-                    window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
-                    self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(isize::MIN, cx));
+                // From the links of the track down to the buttons under them, then on
+                // to the first lyric line.
+                Direction::Down => {
+                    if !self.now_playing.update(cx, |view, cx| view.link_row_down(cx))
+                        && !self.lyrics.read(cx).is_empty()
+                    {
+                        window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
+                        self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(isize::MIN, cx));
+                    }
                 }
-                Direction::Up | Direction::Down => {}
+                Direction::Up => {
+                    self.now_playing.update(cx, |view, cx| view.link_row_up(cx));
+                }
             },
+            // The first key shows the cursor on the line sung now; the next ones move it.
+            Area::Lyrics if self.lyrics.read(cx).cursor().is_none() => {
+                self.lyrics.update(cx, |lyrics, cx| lyrics.cursor_to_current(cx));
+            }
             Area::Lyrics => {
                 let at_top = self.lyrics.read(cx).cursor() == Some(0);
-                if direction == Direction::Up && at_top && self.now_playing.read(cx).has_links() {
-                    self.now_playing.update(cx, |view, cx| view.reset_link_cursor(cx));
+                if direction == Direction::Up && at_top && self.now_playing.read(cx).has_links(cx) {
+                    self.now_playing.update(cx, |view, cx| view.link_cursor_from_below(cx));
                     window.focus(&self.now_playing.read(cx).focus_handle(cx), cx);
                 } else if vertical != 0 {
                     self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(vertical, cx));
@@ -914,15 +1029,12 @@ impl MainWindow {
         }
     }
 
-    /// Shows the cursor of the queue or the lyrics at once, on the playing track or
-    /// the current line, instead of with the first move.
-    fn show_cursor(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
-        match area {
-            Area::Queue => self.queue.update(cx, |queue, cx| queue.move_cursor(0, cx)),
-            Area::Lyrics if !self.on_links(window, cx) => {
-                self.lyrics.update(cx, |lyrics, cx| lyrics.move_cursor(0, cx));
-            }
-            Area::Lyrics | Area::Grid => {}
+    /// Shows the cursor of the queue at once, on the playing track, instead of with the
+    /// first move. The lyrics show none: focused, they go on following the song, and
+    /// their cursor appears with the first move, on the line sung now.
+    fn show_cursor(&mut self, area: Area, cx: &mut Context<Self>) {
+        if area == Area::Queue {
+            self.queue.update(cx, |queue, cx| queue.move_cursor(0, cx));
         }
     }
 
@@ -976,63 +1088,66 @@ impl MainWindow {
         }
     }
 
-    /// A key typed while the sheet of keys is open: text goes into its search line, a
-    /// key that types nothing (with Control, Alt or Command, an arrow, a function key)
-    /// is looked up there, Backspace takes back, and Escape clears the search, then
-    /// closes the sheet; `?` closes it too while nothing is searched for.
-    fn key_help_key(
+    /// A key typed while the palette looks up the keys, before the keymap of the
+    /// command line sees it. Returns whether it was taken here:
+    ///
+    /// - Escape takes back the key pressed or the text typed, then closes the palette;
+    ///   `?` closes it too while nothing is searched for.
+    /// - Backspace takes back a key pressed.
+    /// - A key that types nothing and that the command line does not bind (a chord
+    ///   with Control, Alt or Command, Shift with an arrow, a function key, Page Down)
+    ///   is looked up: it stands in the field as its cap, and the commands bound to it
+    ///   are listed.
+    ///
+    /// Everything else goes on: text into the field, the arrows (and Control with `j`
+    /// and `k`, Tab) through the rows, Return to run the one selected.
+    fn keys_palette_key(
         &mut self,
-        event: &KeyDownEvent,
         key: (KeyStroke, Option<KeyStroke>),
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let (stroke, _) = key;
-        let held = &event.keystroke.modifiers;
-        let shortcut = held.control || held.alt || held.platform || held.function;
-        let typed = event.keystroke.key_char.as_deref().filter(|text| {
-            !shortcut && !text.is_empty() && !text.chars().any(char::is_control) && stroke.key != Key::Enter
-        });
-        let before = self.key_search.clone();
+        let text_empty = self.command.read(cx).text().is_empty();
+        let searched = !text_empty || self.palette.has_chord();
         if stroke == KeyStroke::plain(Key::Escape) {
-            if self.key_search.is_empty() {
-                self.toggle_key_help(cx);
-                self.update_which_key(window, cx);
-                return;
+            if !searched {
+                self.close_command_line(window, cx);
+            } else if !self.palette.clear_chord(cx) {
+                self.command.update(cx, |input, cx| input.set_text("", window, cx));
+                self.palette.refresh("", cx);
             }
-            self.key_search.clear();
-        } else if self.key_search.is_empty() && stroke == KeyStroke::new(Modifiers::NONE, Key::Char('?')) {
-            self.toggle_key_help(cx);
-            self.update_which_key(window, cx);
-            return;
-        } else if stroke.key == Key::Backspace && !shortcut {
-            self.key_search.backspace();
-        } else if let Some(text) = typed {
-            self.key_search.type_key(text, key);
-        } else {
-            self.key_search.press(key);
+            self.show_palette(cx);
+            return true;
         }
-        if self.key_search != before {
-            // What was found starts at the top.
-            self.key_help_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
-            cx.notify();
+        if !searched && stroke == KeyStroke::new(Modifiers::NONE, Key::Char('?')) {
+            self.close_command_line(window, cx);
+            return true;
         }
+        if stroke == KeyStroke::plain(Key::Backspace) && self.palette.has_chord() {
+            self.palette.clear_chord(cx);
+            self.show_palette(cx);
+            return true;
+        }
+        let keymap = &app::state(cx).config.keymap;
+        let bound_here = keymap.bindings(KeyContext::CommandLine).any(|(keys, _)| keys.strokes() == [stroke]);
+        if bound_here || !is_chord(stroke) {
+            return false;
+        }
+        self.command.update(cx, |input, cx| input.set_text("", window, cx));
+        self.palette.press(key, cx);
+        self.show_palette(cx);
+        true
     }
 
-    /// Lays the sheet of keys over the window, or takes it away.
-    pub(crate) fn toggle_key_help(&mut self, cx: &mut Context<Self>) {
-        self.key_help = !self.key_help;
-        // Each time it opens, it opens whole.
-        if self.key_help {
-            self.key_search.clear();
-            self.key_help_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
+    /// Opens the palette looking up the keys, or closes it; the `:` palette open turns
+    /// into it.
+    pub(crate) fn toggle_key_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.command_open && self.palette.mode() == PaletteMode::Keys {
+            self.close_command_line(window, cx);
+        } else {
+            self.open_palette(PaletteMode::Keys, window, cx);
         }
-        // The sheet fades in and out.
-        let clock = Clock::global(cx);
-        let now = clock.now();
-        let target = if self.key_help { 1.0 } else { 0.0 };
-        self.key_help_shown = clock.tween_at(now, self.key_help_shown.value(now), target, Motion::FADE);
-        cx.notify();
     }
 
     /// The keymap context of what has the keyboard focus.
@@ -1060,11 +1175,10 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
-        // The About card goes with Escape.
-        if self.about && stroke == KeyStroke::plain(Key::Escape) {
+        // The About card takes the keys that choose and open its links, and Escape.
+        if self.about && context != KeyContext::CommandLine && self.about_key(stroke, window, cx) {
             cx.stop_propagation();
             self.keys.reset();
-            self.set_about(false, cx);
             return;
         }
         // Shift-Return in the palette runs the command and keeps the palette open.
@@ -1075,11 +1189,13 @@ impl MainWindow {
             self.run_command_line(true, window, cx);
             return;
         }
-        // The sheet of keys takes every key while it is open: none runs a command.
-        if self.key_help {
+        // The palette looking up the keys takes the keys it looks up.
+        if context == KeyContext::CommandLine
+            && self.palette.mode() == PaletteMode::Keys
+            && self.keys_palette_key((stroke, alternate), window, cx)
+        {
             cx.stop_propagation();
             self.keys.reset();
-            self.key_help_key(event, (stroke, alternate), window, cx);
             return;
         }
         // A key may move the cursor without the grid saying so (within a track list).
@@ -1490,18 +1606,30 @@ impl MainWindow {
     // ---- the command line ----------------------------------------------------------
 
     fn open_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Opened again while open, it keeps the context it was first opened from.
-        if !self.command_open {
+        self.open_palette(PaletteMode::Commands, window, cx);
+    }
+
+    /// Opens the palette for commands (`:`) or the keys (`?`), empty. Opened again while
+    /// open (in either mode), it keeps the context it was first opened from: its keys are
+    /// those of the place the keyboard was in.
+    fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        let context = if self.command_open {
+            self.palette.context()
+        } else {
             let context = self.key_context(window, cx);
-            self.palette = Palette::new(context, cx);
+            self.palette_return = window.focused(cx);
             let clock = Clock::global(cx);
             let now = clock.now();
             self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 1.0, Motion::POPUP_SHOW);
-        }
+            context
+        };
+        self.palette = match mode {
+            PaletteMode::Commands => Palette::new(context, cx),
+            PaletteMode::Keys => Palette::keys(context, cx),
+        };
         self.command_open = true;
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
-        self.palette.refresh("", cx);
         // The toast gives way.
         self.show_palette(cx);
     }
@@ -1514,11 +1642,13 @@ impl MainWindow {
         }
         self.command_open = false;
         cx.notify();
-        // The keys go back to what lies under the palette.
-        if self.lyrics_fullscreen {
-            window.focus(&self.screen.read(cx).focus_handle(cx), cx);
-        } else {
-            self.focus_grid(window, cx);
+        // The keys go back to what had them before the palette, if it is still there,
+        // or to what lies under the palette.
+        let back = self.palette_return.take().filter(|_| !self.lyrics_fullscreen);
+        match back {
+            Some(handle) if handle != self.command.read(cx).focus_handle(cx) => window.focus(&handle, cx),
+            _ if self.lyrics_fullscreen => window.focus(&self.screen.read(cx).focus_handle(cx), cx),
+            _ => self.focus_grid(window, cx),
         }
     }
 
@@ -1529,7 +1659,15 @@ impl MainWindow {
         let text = self.command.read(cx).text().to_string();
         let completion = self.palette.completion(&text);
         self.palette_content = self.palette.content(&text, cx);
-        self.command.update(cx, |input, cx| input.set_completion(completion, cx));
+        // The field says what to do while it is empty; a key pressed stands there instead.
+        let placeholder = match self.palette.mode() {
+            PaletteMode::Keys if !self.palette.has_chord() => KEYS_PLACEHOLDER,
+            _ => "",
+        };
+        self.command.update(cx, |input, cx| {
+            input.set_completion(completion, cx);
+            input.set_placeholder(placeholder, cx);
+        });
         cx.notify();
     }
 
@@ -1664,9 +1802,11 @@ impl MainWindow {
         let top = (room * 0.2).min(room - wanted - PALETTE_MARGIN).max(PALETTE_MARGIN);
         let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
         let entity = cx.entity();
-        let palette = CommandPalette::new(self.command.clone(), content).on_pick(move |index, window, cx| {
-            entity.update(cx, |this, cx| this.pick_suggestion(index, window, cx));
-        });
+        let palette = CommandPalette::new(self.command.clone(), content)
+            .equalizer(honeyamp_ui::search_popup::footer_equalizer(window, cx))
+            .on_pick(move |index, window, cx| {
+                entity.update(cx, |this, cx| this.pick_suggestion(index, window, cx));
+            });
         let closer = cx.entity();
         Some(
             div().absolute().left_0().right_0().top(px(top)).flex().justify_center().child(
@@ -1693,6 +1833,10 @@ impl MainWindow {
             return;
         }
         self.about = shown;
+        // Each time it opens, it opens on the About card.
+        if shown {
+            self.about_state.reset();
+        }
         let clock = Clock::global(cx);
         let now = clock.now();
         let (target, motion) = if shown { (1.0, Motion::POPUP_SHOW) } else { (0.0, Motion::POPUP_HIDE) };
@@ -1703,6 +1847,8 @@ impl MainWindow {
 
 /// The least room between the palette and the window's edges.
 const PALETTE_MARGIN: f32 = 16.0;
+/// What the empty field of the palette's keys mode says.
+const KEYS_PLACEHOLDER: &str = "What it does, or its keys";
 
 impl MainWindow {
     /// Takes trackpad pinches, and scrolls with Command (Control away from macOS), as
@@ -1740,69 +1886,6 @@ impl MainWindow {
 }
 
 impl MainWindow {
-    /// The sheet of keys while it shows or fades: placed and moving as the command
-    /// palette, as tall as its lines up to the room the window has, its height
-    /// following a search smoothly.
-    fn key_sheet_element(
-        &mut self,
-        now: honeyamp_ui::motion::Time,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
-        let shown = self.key_help_shown.value(now);
-        if !self.key_help_shown.done(now) {
-            honeyamp_ui::debug::animate(window, cx, "key sheet");
-        }
-        if shown <= 0.0 && !self.key_help {
-            self.key_help_height = None;
-            return None;
-        }
-        let keymap = &app::state(cx).config.keymap;
-        let (sections, search) = key_sheet::sheet(keymap, &self.key_search);
-        let viewport = window.viewport_size();
-        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
-        // Higher than the palette, which has a few lines: the sheet has many. It stays
-        // there while a search shortens it, so that only its bottom edge moves.
-        let top = (room * 0.12).max(PALETTE_MARGIN);
-        let wanted = honeyamp_ui::key_help::height(&sections).min(room - top - PALETTE_MARGIN).max(120.0);
-        let clock = Clock::global(cx);
-        let mut height = self.key_help_height.unwrap_or_else(|| Spring::rest(wanted));
-        if !self.key_help_shown.done(now) && self.key_help {
-            // Appearing, it takes its height at once: it must not be seen growing.
-            height.snap(wanted);
-        } else if height.target() != wanted {
-            clock.spring_to_at(now, &mut height, wanted, Spring::RING);
-        }
-        if height.settle(now) {
-            honeyamp_ui::debug::animate(window, cx, "key sheet size");
-        }
-        self.key_help_height = Some(height);
-        let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
-        let entity = cx.entity();
-        let sheet = KeyHelp::new(sections, height.value(now), shown)
-            .search(search)
-            .reduce_motion(clock.reduce_motion())
-            .track_scroll(&self.key_help_scroll)
-            .on_close(move |_, cx| {
-                entity.update(cx, |this, cx| {
-                    // A press outside while it fades out must not bring it back.
-                    if this.key_help {
-                        this.toggle_key_help(cx);
-                    }
-                })
-            });
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(px(top))
-                .flex()
-                .justify_center()
-                .child(div().w(px(card_width)).child(sheet)),
-        )
-    }
-
     /// Shows or hides the debug overlay, with a fade.
     pub(crate) fn set_debug_overlay(&mut self, on: bool, cx: &mut Context<Self>) {
         let clock = Clock::global(cx);
@@ -1890,7 +1973,6 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
-        let sheet = self.key_sheet_element(now, window, cx);
         // A which-key panel that has faded out goes.
         if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
             self.which_key = None;
@@ -1917,7 +1999,7 @@ impl Render for MainWindow {
         let (debug, painted) = self.debug_elements(now, window, cx);
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
-        // command palette, the sheet of keys and the About card.
+        // palette (commands and keys) and the About card.
         div()
             .size_full()
             .relative()
@@ -1927,16 +2009,129 @@ impl Render for MainWindow {
             .children(toast)
             .children(which_key)
             .children(palette)
-            .children(sheet)
             .children(about)
             .children(debug)
             .child(painted)
     }
 }
 
+/// How far into a lyric line `seek-line previous` restarts it rather than going to the
+/// line before, as `previous` does with tracks.
+const LINE_RESTART: f32 = 1.5;
+/// How long the line asked for by `seek-line` is where the next one counts from.
+const LINE_SEEK_HOLD: Duration = Duration::from_millis(1000);
+
+/// The line `seek-line` goes to among `lines` (each line's start and whether it is
+/// sung; gaps and the intro are passed over), at `position` seconds, or from the line
+/// asked for a moment ago (`pending`). `None` when there is no such line.
+fn line_target(lines: &[(f32, bool)], position: f32, pending: Option<usize>, step: LineStep) -> Option<usize> {
+    let sung = |index: &usize| lines[*index].1;
+    // The line sung now: the last sung line that has started.
+    let current = pending.or_else(|| lines.iter().rposition(|(start, sung)| *sung && *start <= position));
+    match step {
+        LineStep::Next => {
+            let from = current.map_or(0, |line| line + 1);
+            (from..lines.len()).find(sung)
+        }
+        LineStep::Previous => {
+            let line = current?;
+            let restart = pending.is_none() && position - lines[line].0 > LINE_RESTART;
+            let before = (0..line).rev().find(sung);
+            if restart { Some(line) } else { before.or(pending.is_none().then_some(line)) }
+        }
+    }
+}
+
+/// Whether a key pressed in the palette looking up the keys is looked up rather than
+/// typed or used to edit the text: a chord with Control, Alt or Command, Shift with a
+/// key that moves, or a key that neither types nor edits (Page Down, a function key).
+fn is_chord(stroke: KeyStroke) -> bool {
+    let held = stroke.modifiers;
+    if held.ctrl || held.alt || held.cmd {
+        return true;
+    }
+    match stroke.key {
+        Key::Char(_) | Key::Space | Key::Enter | Key::Escape | Key::Tab | Key::Backspace => false,
+        Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End => held.shift,
+        Key::PageUp | Key::PageDown | Key::F(_) | Key::Insert | Key::Delete => true,
+    }
+}
+
+/// What of the side panels is on screen, for [`focus_home`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PanelsShown {
+    /// The side panel shown in place of the grid.
+    takeover: Option<Panel>,
+    /// Whether each panel is beside the grid (or on its way there).
+    left: bool,
+    right: bool,
+    /// Whether the left panel has something to go to: lyrics or links.
+    left_content: bool,
+}
+
+/// Where the keyboard goes when what had it is no longer drawn, given the area that
+/// had it last: that area if it is still on screen, else the panel shown in place of
+/// the grid, else the grid.
+fn focus_home(last: Area, shown: PanelsShown) -> Area {
+    let left = (shown.left || shown.takeover == Some(Panel::Left)) && shown.left_content;
+    let right = shown.right || shown.takeover == Some(Panel::Right);
+    match (last, shown.takeover) {
+        (Area::Lyrics, _) if left => Area::Lyrics,
+        (Area::Queue, _) if right => Area::Queue,
+        (_, Some(Panel::Left)) => Area::Lyrics,
+        (_, Some(Panel::Right)) => Area::Queue,
+        (_, None) => Area::Grid,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seek_line_goes_by_the_sung_lines() {
+        // The intro (a gap at 0), lines at 10, 14 and 20, a pause at 24, a line at 30.
+        let lines = [(0.0, false), (10.0, true), (14.0, true), (20.0, true), (24.0, false), (30.0, true)];
+        let next = |position, pending| line_target(&lines, position, pending, LineStep::Next);
+        let previous = |position, pending| line_target(&lines, position, pending, LineStep::Previous);
+        // Next: the line after the one sung now, over the pause; during the intro, the first.
+        assert_eq!(next(3.0, None), Some(1));
+        assert_eq!(next(11.0, None), Some(2));
+        assert_eq!(next(21.0, None), Some(5));
+        assert_eq!(next(26.0, None), Some(5), "in the pause");
+        assert_eq!(next(31.0, None), None, "the last line");
+        // Previous: well into a line restarts it; near its start, the line before.
+        assert_eq!(previous(17.0, None), Some(2));
+        assert_eq!(previous(14.5, None), Some(1));
+        assert_eq!(previous(10.5, None), Some(1), "the first line restarts: nothing is before it");
+        assert_eq!(previous(27.0, None), Some(3), "in the pause, the line that ended");
+        assert_eq!(previous(3.0, None), None, "nothing is sung yet");
+        // In a row, from the line asked for last: a count, or keys pressed quickly.
+        assert_eq!(next(11.0, Some(2)), Some(3));
+        assert_eq!(previous(17.0, Some(2)), Some(1), "no restart once on the way");
+        assert_eq!(previous(10.5, Some(1)), None);
+    }
+
+    #[test]
+    fn lost_keys_go_to_what_is_on_screen() {
+        // The grid under a panel shown in its place (opened with the mouse): the keys go
+        // to that panel, whichever it is.
+        let left_in_place = PanelsShown { takeover: Some(Panel::Left), left_content: true, ..PanelsShown::default() };
+        assert_eq!(focus_home(Area::Grid, left_in_place), Area::Lyrics);
+        let queue_in_place = PanelsShown { takeover: Some(Panel::Right), ..PanelsShown::default() };
+        assert_eq!(focus_home(Area::Grid, queue_in_place), Area::Queue);
+        // A panel with the keys that went with a narrower window: back to the grid.
+        assert_eq!(focus_home(Area::Lyrics, PanelsShown::default()), Area::Grid);
+        assert_eq!(focus_home(Area::Queue, PanelsShown::default()), Area::Grid);
+        // A panel still on screen keeps them (its lyrics went with the track: its links).
+        let both = PanelsShown { left: true, right: true, left_content: true, ..PanelsShown::default() };
+        assert_eq!(focus_home(Area::Lyrics, both), Area::Lyrics);
+        assert_eq!(focus_home(Area::Queue, both), Area::Queue);
+        // A left panel with nothing to go to does not.
+        assert_eq!(focus_home(Area::Lyrics, PanelsShown { left_content: false, ..both }), Area::Grid);
+        // The queue in place of the grid takes the keys of a left panel that went.
+        assert_eq!(focus_home(Area::Lyrics, queue_in_place), Area::Queue);
+    }
 
     fn place(view: &str) -> Place {
         Place {

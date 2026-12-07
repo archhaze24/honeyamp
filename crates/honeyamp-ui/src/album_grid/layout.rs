@@ -335,9 +335,38 @@ pub fn move_rows(selected: usize, rows: isize, cols: usize, count: usize) -> Opt
     Some(target as usize)
 }
 
+/// The scroll offset as drawn: on whole device pixels at `scale` device pixels per
+/// pixel. Rows then sit at the same fraction of a device pixel at every offset, so
+/// that rounding each one to the pixel grid moves them all in the same frame.
+pub fn device_scroll(scroll: f32, scale: f32) -> f32 {
+    if scale > 0.0 { (scroll * scale).round() / scale } else { scroll }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_move_together_on_the_pixel_grid() {
+        // Rows 200.4 apart at twice the pixels: rounded from a free offset, the gap
+        // between two rows drawn was 200 in some frames and 200.5 in others.
+        let pitch = 200.4_f32;
+        let scale = 2.0;
+        let snap = |value: f32| (value * scale).round() / scale;
+        let mut gaps = std::collections::HashSet::new();
+        let mut last = f32::MAX;
+        for step in 0..400 {
+            // The slow tail of a scroll: a few hundredths of a pixel per frame.
+            let scroll = device_scroll(100.0 + step as f32 * 0.037, scale);
+            let (first, second) = (snap(600.0 - scroll), snap(600.0 + pitch - scroll));
+            gaps.insert(((second - first) * scale) as i32);
+            assert!(first <= last, "never back");
+            last = first;
+        }
+        assert_eq!(gaps.len(), 1, "the same gap in every frame: {gaps:?}");
+        assert_eq!(device_scroll(10.3, 2.0), 10.5);
+        assert_eq!(device_scroll(10.3, 0.0), 10.3);
+    }
 
     /// 50 albums in 5 columns in a 776 x 600 viewport, with panels given as
     /// `(row, height now, height at rest)`.

@@ -756,6 +756,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         shared.browse_restored = true;
         state.browse.as_deref().filter(|_| first && shared.browse.is_none()).map(|saved| shared.place_of(saved))
     };
+    // What the palettes ran before the restart, once: they keep it from then on.
+    crate::palette::load_usage(&state.command_usage, cx);
     if let Some(place) = restore {
         shared.borrow_mut().browse = Some(place.clone());
         with_window(shared, cx, |window, cx| window.restore_place(place, cx));
@@ -791,6 +793,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     if let Some(watched) = &watched {
         palette::publish_state(watched.clone(), cx);
     }
+    // Every window draws at the rates of the player's `power` setting.
+    crate::platform::power::apply_setting(state.ui.power, cx);
     if feeder.is_some() {
         // Music started or stopped: the spectra on screen follow it, or settle.
         honeyamp_ui::spectrum::wake(cx);
@@ -1377,6 +1381,10 @@ impl Player for LivePlayer {
 
     fn save_window_frame(&mut self, frame: honeyamp_core::store::WindowFrame, _: &mut App) {
         self.shared.borrow().send(Request::SaveWindowFrame(frame));
+    }
+
+    fn save_command_usage(&mut self, usage: honeyamp_core::command::CommandUsage, _: &mut App) {
+        self.shared.borrow().send(Request::SaveCommandUsage(usage));
     }
 
     fn quitting(&mut self, _: &mut App) {

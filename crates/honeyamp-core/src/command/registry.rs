@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{Command, DebugAction, Facet, FilterOrder, Switch};
+use super::{Command, DebugAction, Facet, FilterOrder, PowerSetting, Switch};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -222,12 +222,15 @@ fn suggest(suggestions: &[&'static str]) -> String {
 const NO_ARGS: &[ArgSpec] = &[];
 const SEEK_ARG: &[ArgSpec] = &[ArgSpec { name: "position", forms: "+SECS|-SECS|[H:]M:SS", optional: false }];
 const VOLUME_ARG: &[ArgSpec] = &[ArgSpec { name: "volume", forms: "0-100|+N|-N", optional: false }];
+const LINE_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "next|previous", optional: false }];
 const SHUFFLE_ARG: &[ArgSpec] = &[ArgSpec { name: "shuffle mode", forms: "off|tracks|albums", optional: true }];
 const DIRECTION_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "left|down|up|right", optional: false }];
 const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down", optional: false }];
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
 const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
-const VISUAL_ARG: &[ArgSpec] = &[ArgSpec { name: "visualization", forms: "next|off|glow", optional: true }];
+const VISUAL_ARG: &[ArgSpec] =
+    &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
+const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
@@ -291,6 +294,14 @@ static COMMANDS: &[CommandSpec] = &[
     spec("seek", &[], Playback, SEEK_ARG, "Jump within the track: +10 ahead, -10 back, 1:30 to a position", |a| {
         a.required(args::seek).map(Command::Seek)
     }),
+    spec(
+        "seek-line",
+        &[],
+        Playback,
+        LINE_ARG,
+        "Jump to the next lyric line, or back to the start of this one or the one before",
+        |a| a.choice(args::LINE_STEPS).map(Command::SeekLine),
+    ),
     spec("volume", &["vol"], Playback, VOLUME_ARG, "Set the volume in percent, or change it by +N or -N", |a| {
         a.required(args::volume).map(Command::Volume)
     }),
@@ -405,6 +416,19 @@ static COMMANDS: &[CommandSpec] = &[
     spec("toggle-spectrum", &["spectrum"], Layout, NO_ARGS, "Show or hide the spectrum visualiser", |_| {
         Ok(Command::ToggleSpectrum)
     }),
+    spec(
+        "power",
+        &[],
+        Layout,
+        POWER_ARG,
+        "Draw what moves with the music at the full frame rate, save power, or follow the power source",
+        |a| {
+            a.optional(|name| {
+                if name.eq_ignore_ascii_case(args::NEXT) { Some(None) } else { PowerSetting::from_name(name).map(Some) }
+            })
+            .map(|setting| Command::Power(setting.flatten()))
+        },
+    ),
     spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
         a.choice(args::ZOOMS).map(Command::Zoom)
     }),
@@ -726,6 +750,9 @@ mod tests {
         assert_eq!(ok("lyrics-visual next"), Command::LyricsVisual(None));
         assert_eq!(ok("lyrics-visual"), Command::LyricsVisual(None));
         assert_eq!(ok("lyrics-visual glow"), Command::LyricsVisual(Some(LyricsVisual::Glow)));
+        assert_eq!(ok("seek-line next"), Command::SeekLine(crate::command::LineStep::Next));
+        assert_eq!(ok("seek-line prev"), Command::SeekLine(crate::command::LineStep::Previous));
+        assert!(parse("seek-line").is_err());
         assert_eq!(ok("next-album"), Command::NextAlbum);
         assert_eq!(ok("prev-album"), Command::PreviousAlbum);
         assert_eq!(ok("goto-queue-current"), Command::GotoQueueCurrent);
@@ -757,6 +784,11 @@ mod tests {
         assert_eq!(ok("launch-at-login off"), Command::LaunchAtLogin(Switch::Off));
         assert!(matches!(parse("launch-at-login maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("about"), Command::About);
+        assert_eq!(ok("power"), Command::Power(None));
+        assert_eq!(ok("power next"), Command::Power(None));
+        assert_eq!(ok("power Full"), Command::Power(Some(PowerSetting::Full)));
+        assert!(matches!(parse("power turbo"), Err(ParseError::InvalidArgument { .. })));
+        assert_eq!(PowerSetting::Saver.next(), PowerSetting::Auto);
         assert_eq!(ok("debug"), Command::Debug(DebugAction::Overlay(Switch::Toggle)));
         assert_eq!(ok("debug off"), Command::Debug(DebugAction::Overlay(Switch::Off)));
         assert_eq!(ok("debug trace"), Command::Debug(DebugAction::Trace(DebugAction::DEFAULT_TRACE_SECONDS)));
@@ -824,8 +856,12 @@ mod tests {
             Command::PlayFromLine,
             Command::LyricsVisual(None),
             Command::LyricsVisual(Some(LyricsVisual::Off)),
+            Command::Power(None),
+            Command::Power(Some(PowerSetting::Saver)),
             Command::NextAlbum,
             Command::PreviousAlbum,
+            Command::SeekLine(crate::command::LineStep::Next),
+            Command::SeekLine(crate::command::LineStep::Previous),
             Command::GotoQueueCurrent,
             Command::GotoLyricsCurrent,
             Command::Back,
@@ -863,7 +899,7 @@ mod tests {
 
     #[test]
     fn every_command_parses_and_names_itself() {
-        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek"];
+        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next"];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {
             for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {
@@ -886,7 +922,10 @@ mod tests {
     #[test]
     fn completion() {
         assert_eq!(complete("queue-r"), vec!["queue-random-album", "queue-remove"]);
-        assert_eq!(complete("se"), vec!["search", "search-next", "search-prev", "search-previous", "seek"]);
+        assert_eq!(
+            complete("se"),
+            vec!["search", "search-next", "search-prev", "search-previous", "seek", "seek-line"]
+        );
         assert!(complete("xyz").is_empty());
         assert_eq!(complete("").len(), commands().iter().map(|s| 1 + s.aliases.len()).sum::<usize>());
     }

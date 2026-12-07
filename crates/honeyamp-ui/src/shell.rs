@@ -482,32 +482,40 @@ impl Render for Shell {
         let scale = window.scale_factor();
         let snap = move |value: f32| (value * scale).round() / scale;
         let focused = self.focused;
+        let outline = |width: f32| div().absolute().top_0().bottom(px(BAR_GAP)).w(px(width)).rounded(px(radius::CARD));
         let card = |view: &AnyView, width: f32, side: ShellSide| {
             // The panel with the keyboard says so with a lit edge.
             let lit = focused == Some(side);
-            div()
-                .absolute()
-                .top_0()
-                .bottom(px(BAR_GAP))
-                .w(px(width))
-                .rounded(px(radius::CARD))
+            outline(width)
                 .bg(palette.glass)
                 .border_1()
                 .border_color(if lit { Rgba { a: 0.55, ..palette.accent_soft } } else { palette.line })
-                .when(lit, |card| card.shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
                 .overflow_hidden()
                 .child(view.clone().cached(StyleRefinement::default().size_full()))
+        };
+        // The glow around the lit panel, drawn outside the room that clips the panel:
+        // clipped there, it ended in a hard edge a gap away from the panel.
+        let glow = |width: f32, side: ShellSide| {
+            (focused == Some(side))
+                .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
         };
         let mut body = div().flex_1().min_h_0().flex().px(px(sizes::GAP));
         // A hidden panel is not built at all. A panel keeps to the window's edge and
         // its room clips it while it opens or closes.
         if left > 0.0 {
+            let offset = px(snap(slide * (1.0 - left_shown)));
             body = body.child(
-                div().w(px(snap(left * left_room))).h_full().flex_none().relative().overflow_hidden().child(
-                    card(&self.slots.left, sizes::LEFT_PANEL, ShellSide::Left)
-                        .left(px(snap(slide * (1.0 - left_shown))))
-                        .opacity(left_shown),
-                ),
+                div()
+                    .w(px(snap(left * left_room)))
+                    .h_full()
+                    .flex_none()
+                    .relative()
+                    .children(
+                        glow(sizes::LEFT_PANEL, ShellSide::Left).map(|glow| glow.left(offset).opacity(left_shown)),
+                    )
+                    .child(div().absolute().inset_0().overflow_hidden().child(
+                        card(&self.slots.left, sizes::LEFT_PANEL, ShellSide::Left).left(offset).opacity(left_shown),
+                    )),
             );
         }
         // A panel taking the content's place is the main screen meanwhile: no card
@@ -541,12 +549,23 @@ impl Render for Shell {
         };
         body = body.child(middle.flex_1().min_w_0().h_full());
         if right > 0.0 {
+            let offset = px(snap(slide * (1.0 - right_shown)));
             body = body.child(
-                div().w(px(snap(right * right_room))).h_full().flex_none().relative().overflow_hidden().child(
-                    card(&self.slots.right, sizes::RIGHT_PANEL, ShellSide::Right)
-                        .right(px(snap(slide * (1.0 - right_shown))))
-                        .opacity(right_shown),
-                ),
+                div()
+                    .w(px(snap(right * right_room)))
+                    .h_full()
+                    .flex_none()
+                    .relative()
+                    .children(
+                        glow(sizes::RIGHT_PANEL, ShellSide::Right).map(|glow| glow.right(offset).opacity(right_shown)),
+                    )
+                    .child(
+                        div().absolute().inset_0().overflow_hidden().child(
+                            card(&self.slots.right, sizes::RIGHT_PANEL, ShellSide::Right)
+                                .right(offset)
+                                .opacity(right_shown),
+                        ),
+                    ),
             );
         }
 

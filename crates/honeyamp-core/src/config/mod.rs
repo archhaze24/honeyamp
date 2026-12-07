@@ -211,6 +211,10 @@ pub struct AppearanceConfig {
     pub spectrum: bool,
     /// The order of what the live filter keeps, until `filter-order` changes it.
     pub filter_order: crate::command::FilterOrder,
+    /// How often what moves with the music draws, until `power` changes it.
+    pub power: crate::command::PowerSetting,
+    /// The frame rate of a window in the background.
+    pub inactive_fps: InactiveFps,
 }
 
 impl Default for AppearanceConfig {
@@ -222,7 +226,72 @@ impl Default for AppearanceConfig {
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,
+            power: crate::command::PowerSetting::Auto,
+            inactive_fps: InactiveFps::Auto,
         }
+    }
+}
+
+/// `appearance.inactive_fps`: the most frames a second a window draws while another
+/// application, or another window, is in front.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InactiveFps {
+    /// `"auto"`: as many as in front on mains power, 30 on battery, in Low Power Mode and
+    /// with `power = "saver"`.
+    #[default]
+    Auto,
+    /// A number of frames a second, from 1 to [`InactiveFps::MAX`], whatever the power.
+    Fps(u32),
+}
+
+impl InactiveFps {
+    /// The highest rate that can be set.
+    pub const MAX: u32 = 240;
+
+    /// The value as the config file writes it: `"auto"` or the number.
+    pub fn to_toml(self) -> String {
+        match self {
+            InactiveFps::Auto => "\"auto\"".to_string(),
+            InactiveFps::Fps(fps) => fps.to_string(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for InactiveFps {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = InactiveFps;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(formatter, "\"auto\" or a number of frames a second from 1 to {}", InactiveFps::MAX)
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<InactiveFps, E> {
+                if value == "auto" {
+                    Ok(InactiveFps::Auto)
+                } else {
+                    Err(E::custom(format!("a frame rate is \"auto\" or a number of frames a second, not {value:?}")))
+                }
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<InactiveFps, E> {
+                match u32::try_from(value) {
+                    Ok(fps) if (1..=InactiveFps::MAX).contains(&fps) => Ok(InactiveFps::Fps(fps)),
+                    _ => Err(E::custom(format!(
+                        "a frame rate must be between 1 and {} frames a second, not {value}",
+                        InactiveFps::MAX
+                    ))),
+                }
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<InactiveFps, E> {
+                self.visit_i64(i64::try_from(value).unwrap_or(i64::MAX))
+            }
+        }
+
+        deserializer.deserialize_any(Visitor)
     }
 }
 
@@ -722,6 +791,23 @@ mod tests {
             assert_eq!(location, Some((2, 16)), "{text}");
             assert!(found.to_string().contains(problem), "{text}: {found}");
         }
+    }
+
+    #[test]
+    fn power_and_background_frame_rate() {
+        let appearance = |text: &str| load(&format!("[appearance]\n{text}\n")).config.appearance;
+        assert_eq!(appearance("").power, crate::command::PowerSetting::Auto);
+        assert_eq!(appearance("power = \"saver\"").power, crate::command::PowerSetting::Saver);
+        assert_eq!(appearance("").inactive_fps, InactiveFps::Auto);
+        assert_eq!(appearance("inactive_fps = 60").inactive_fps, InactiveFps::Fps(60));
+        for value in [InactiveFps::Auto, InactiveFps::Fps(24)] {
+            assert_eq!(appearance(&format!("inactive_fps = {}", value.to_toml())).inactive_fps, value);
+        }
+        for text in ["0", "241", "\"full\"", "-5"] {
+            let (location, _) = error(&format!("[appearance]\ninactive_fps = {text}\n"));
+            assert_eq!(location, Some((2, 16)), "{text}");
+        }
+        assert!(error("[appearance]\npower = \"turbo\"\n").0.is_some());
     }
 
     #[test]

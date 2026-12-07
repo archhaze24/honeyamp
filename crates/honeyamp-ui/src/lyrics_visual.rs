@@ -1,12 +1,39 @@
-//! What moves behind the full-screen lyrics: nothing, or a soft glow that breathes
-//! with the music.
+//! What moves behind the full-screen lyrics: nothing, or one of a few visuals in the
+//! colours of the cover that move with the music.
 //!
-//! The glow follows the shared [spectrum](crate::spectrum) while it is drawn. With
-//! [`LyricsVisual::None`] the view draws nothing and asks for nothing.
+//! - [`LyricsVisual::Glow`]: a wide light in the middle that swells with the music.
+//! - [`LyricsVisual::Aurora`]: three soft clouds of the cover's two colours drifting
+//!   slowly across the window, each swelling with its part of the spectrum: the bass,
+//!   the middle, the treble.
+//! - [`LyricsVisual::Halo`]: the cover casts its colours around itself, the light
+//!   circling slowly and swelling with the bass and the treble, and a ring of short
+//!   bars stands out from its edges, the bass at the top and the treble down the
+//!   sides. Without room for the cover, it glows in the middle instead.
+//! - [`LyricsVisual::Drift`]: specks of light rising slowly from above the transport
+//!   row, faster and brighter with the music.
+//!
+//! Every visual follows the shared [spectrum](crate::spectrum) while it is drawn and
+//! is drawn by one canvas: a handful of quads and blurred shadows per frame. Paused,
+//! a visual settles into its resting shape and asks for no more frames; with reduced
+//! motion it stays at rest. Their light stays above the transport row and behind the
+//! text, faint enough for the lyrics to read over it. Switching from one to another
+//! cross-fades. With [`LyricsVisual::None`] the view draws nothing and asks for
+//! nothing.
 
-use gpui::{Context, Rgba, Window, div, prelude::*, px};
+use std::f32::consts::TAU;
 
-use crate::theme::{self, Frame, Theme};
+use gpui::{
+    App, Bounds, BoxShadow, Context, Corners, Pixels, Rgba, Window, canvas, div, fill, linear_color_stop,
+    linear_gradient, point, prelude::*, px, size,
+};
+
+use crate::{
+    lyrics_screen,
+    motion::{Clock, Motion, Time, Tween},
+    spectrum::{self, BANDS, Levels, Pace},
+    theme::{Frame, Theme},
+    tint::mix,
+};
 
 /// The variants of the visual behind the full-screen lyrics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -16,26 +43,47 @@ pub enum LyricsVisual {
     /// A soft glow behind everything that swells with the music's energy.
     #[default]
     Glow,
+    /// Soft clouds of the cover's colours drifting slowly behind everything.
+    Aurora,
+    /// A light behind the cover and a ring of short bars around it.
+    Halo,
+    /// Specks of light rising slowly.
+    Drift,
 }
 
 impl LyricsVisual {
     /// Whether the variant moves with the spectrum, which then has to be analysed.
     pub fn wants_spectrum(self) -> bool {
-        self == LyricsVisual::Glow
+        self != LyricsVisual::None
     }
 }
+
+/// How long one visual takes to cross-fade into the next.
+const SWITCH: Motion = Motion { seconds: 0.5, ..Motion::NOTE };
+/// How fast the visuals drift, in turns of their slow clock per second: at rest
+/// speed, and what the music's energy adds at its loudest.
+const FLOW_BASE: f32 = 1.0;
+const FLOW_GAIN: f32 = 1.6;
 
 /// The visual behind the full-screen lyrics.
 pub struct LyricsVisualView {
     visual: LyricsVisual,
+    /// The visual shown before, fading out, and the fade of the new one.
+    previous: Option<LyricsVisual>,
+    fade: Tween,
+    /// The slow clock of the drifting visuals: seconds at rest speed, running faster
+    /// with the music and standing still while it is paused.
+    flow: f32,
+    /// When the slow clock last moved on.
+    flowed: Option<Time>,
 }
 
 impl LyricsVisualView {
     /// A visual at rest.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        crate::spectrum::observe(cx);
-        Self { visual: LyricsVisual::default() }
+        spectrum::observe(cx);
+        Self { visual: LyricsVisual::default(), previous: None, fade: Tween::fixed(1.0), flow: 0.0, flowed: None }
     }
 
     /// The variant shown.
@@ -43,42 +91,340 @@ impl LyricsVisualView {
         self.visual
     }
 
-    /// Shows another variant.
+    /// Shows another variant: the one shown fades out as the new one fades in.
     pub fn set_visual(&mut self, visual: LyricsVisual, cx: &mut Context<Self>) {
         if self.visual != visual {
+            self.previous = Some(self.visual);
             self.visual = visual;
+            self.fade = Clock::global(cx).tween(0.0, 1.0, SWITCH);
             cx.notify();
+        }
+    }
+
+    /// Moves the slow clock on to `now`, at the pace the music sets.
+    fn flow_on(&mut self, now: Time, energy: f32, live: f32) -> f32 {
+        let dt = self.flowed.map_or(0.0, |then| now.since(then).clamp(0.0, 0.05));
+        self.flowed = Some(now);
+        self.flow += dt * (FLOW_BASE + FLOW_GAIN * energy) * live;
+        self.flow
+    }
+}
+
+/// The music as the visuals hear it, each part from 0 to 1 and eased to 0 as the
+/// music stops.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bands {
+    /// The lowest quarter of the bands.
+    pub bass: f32,
+    /// The middle.
+    pub middle: f32,
+    /// The highest third.
+    pub treble: f32,
+    /// All of them.
+    pub energy: f32,
+    /// How much the visual follows the music, from 0 (at rest) to 1.
+    pub live: f32,
+}
+
+impl Bands {
+    /// The parts of `levels`.
+    pub fn of(levels: &Levels) -> Bands {
+        let mean = |range: std::ops::Range<usize>| {
+            let count = range.len().max(1) as f32;
+            levels.bands[range].iter().sum::<f32>() / count * levels.live
+        };
+        Bands {
+            bass: mean(0..3),
+            middle: mean(3..8),
+            treble: mean(8..BANDS),
+            energy: mean(0..BANDS),
+            live: levels.live,
         }
     }
 }
 
+/// What one frame of a visual is drawn from.
+#[derive(Clone, Copy, Debug)]
+struct Scene {
+    bands: Bands,
+    levels: [f32; BANDS],
+    flow: f32,
+    light: Rgba,
+    light_2: Rgba,
+}
+
 impl Render for LyricsVisualView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Frame::begin(window, cx).palette;
+        let frame = Frame::begin(window, cx);
         let root = div().absolute().inset_0();
-        match self.visual {
-            LyricsVisual::None => root,
-            LyricsVisual::Glow => {
-                // A wide light in the middle, brighter and larger with the energy of
-                // the music. Only the blurred shadow of the shape shows: a light
-                // without an edge.
-                // The music's energy: the mean of the shared spectrum's bands, which
-                // already rise quickly and fall slowly.
-                let levels = crate::spectrum::levels(window, cx, "lyrics glow");
-                let energy = levels.bands.iter().sum::<f32>() / levels.bands.len() as f32 * levels.live;
-                // The cover's own light: white for a cover without colour.
-                let color = palette.light;
-                let alpha = 0.06 + 0.24 * energy;
-                let spread = 30.0 + 110.0 * energy;
-                root.child(div().absolute().inset_0().flex().items_center().justify_center().child(
-                    div().w(px(640.0)).h(px(200.0)).rounded_full().shadow(theme::glow(
-                        Rgba { a: alpha, ..color },
-                        240.0,
-                        spread,
-                    )),
-                ))
-            }
+        let now = frame.now;
+        let fading = !self.fade.done(now);
+        if !fading {
+            self.previous = None;
         }
+        if self.visual == LyricsVisual::None && self.previous.is_none_or(|previous| previous == LyricsVisual::None) {
+            self.flowed = None;
+            return root;
+        }
+        let levels = spectrum::levels(window, cx, "lyrics visual", Pace::Visual);
+        if fading {
+            crate::debug::animate(window, cx, "lyrics visual change");
+        }
+        let bands = Bands::of(&levels);
+        let flow = self.flow_on(now, bands.energy, bands.live);
+        let scene = Scene {
+            bands,
+            levels: std::array::from_fn(|band| levels.bands[band] * levels.live),
+            flow,
+            light: frame.palette.light,
+            light_2: frame.palette.light_2,
+        };
+        let shown = self.fade.value(now);
+        let layers = [(self.previous, 1.0 - shown), (Some(self.visual), shown)];
+        root.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window: &mut Window, _: &mut App| {
+                    for (visual, alpha) in layers {
+                        if let Some(visual) = visual
+                            && alpha > 0.0
+                        {
+                            paint(visual, &scene, alpha, bounds, window);
+                        }
+                    }
+                },
+            )
+            .size_full(),
+        )
+    }
+}
+
+/// Paints `visual` over `bounds` at `alpha`.
+fn paint(visual: LyricsVisual, scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+    match visual {
+        LyricsVisual::None => {}
+        LyricsVisual::Glow => glow(scene, alpha, bounds, window),
+        LyricsVisual::Aurora => aurora(scene, alpha, bounds, window),
+        LyricsVisual::Halo => match lyrics_screen::cover_bounds(bounds.size) {
+            Some(cover) => halo(scene, alpha, cover + bounds.origin, window),
+            None => glow(scene, alpha, bounds, window),
+        },
+        LyricsVisual::Drift => drift(scene, alpha, bounds, window),
+    }
+}
+
+/// A light with no edge: only the blurred shadow of a shape, which is not drawn.
+fn light(window: &mut Window, shape: Bounds<Pixels>, radius: f32, color: Rgba, blur: f32, spread: f32) {
+    if color.a <= 0.002 {
+        return;
+    }
+    let shadow = BoxShadow {
+        color: color.into(),
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset: false,
+    };
+    window.paint_drop_shadows(shape, Corners::all(px(radius)), &[shadow]);
+}
+
+fn with_alpha(color: Rgba, alpha: f32) -> Rgba {
+    Rgba { a: alpha.clamp(0.0, 1.0), ..color }
+}
+
+/// A rectangle of `width` by `height` centred on `(x, y)`.
+fn centred(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+    Bounds::new(point(px(x - width / 2.0), px(y - height / 2.0)), size(px(width), px(height)))
+}
+
+/// The glow: a wide light in the middle, brighter and larger with the energy of the
+/// music, in the cover's own light.
+fn glow(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+    let energy = scene.bands.energy;
+    let center = bounds.center();
+    let color = with_alpha(scene.light, (0.06 + 0.24 * energy) * alpha);
+    let shape = centred(f32::from(center.x), f32::from(center.y), 640.0, 200.0);
+    light(window, shape, 100.0, color, 240.0, 30.0 + 110.0 * energy);
+}
+
+/// One cloud of the aurora: where it wanders and what moves it.
+struct Cloud {
+    /// Share of the window's width and height of the cloud.
+    size: (f32, f32),
+    /// The middle of its path, as shares of the window above the transport row.
+    home: (f32, f32),
+    /// How far it wanders from there, as shares.
+    reach: (f32, f32),
+    /// Turns of its path per second of the slow clock, across and down.
+    speed: (f32, f32),
+    /// Where on its path it starts, in turns.
+    phase: (f32, f32),
+}
+
+const CLOUDS: [Cloud; 3] = [
+    // The bass: the largest, low and to the left, behind the cover.
+    Cloud { size: (0.5, 0.42), home: (0.36, 0.5), reach: (0.16, 0.12), speed: (0.031, 0.043), phase: (0.0, 0.25) },
+    // The middle: high and to the right, behind the lyrics.
+    Cloud { size: (0.46, 0.38), home: (0.64, 0.36), reach: (0.18, 0.12), speed: (0.027, 0.037), phase: (0.5, 0.6) },
+    // The treble: small and quick, wandering widest.
+    Cloud { size: (0.3, 0.26), home: (0.5, 0.42), reach: (0.3, 0.16), speed: (0.047, 0.053), phase: (0.2, 0.9) },
+];
+
+/// The aurora: three clouds in the cover's colours, each swelling and brightening
+/// with its part of the spectrum.
+fn aurora(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    // Above the transport row, with room for the clouds' soft edges below.
+    let area = (height - lyrics_screen::ROW_HEIGHT).max(1.0);
+    let parts = [scene.bands.bass, scene.bands.middle, scene.bands.treble];
+    let colors = [scene.light, scene.light_2, mix(scene.light, scene.light_2, 0.5)];
+    for ((cloud, part), color) in CLOUDS.iter().zip(parts).zip(colors) {
+        let turn = |speed: f32, phase: f32| ((scene.flow * speed + phase) * TAU).sin();
+        let x = width * (cloud.home.0 + cloud.reach.0 * turn(cloud.speed.0, cloud.phase.0));
+        let y = area * (cloud.home.1 + cloud.reach.1 * turn(cloud.speed.1, cloud.phase.1));
+        let swell = 1.0 + 0.3 * part;
+        let (w, h) = (width * cloud.size.0 * swell, area * cloud.size.1 * swell);
+        let blur = (w.min(h) * 0.45).clamp(60.0, 220.0);
+        let color = with_alpha(color, (0.13 + 0.24 * part) * alpha);
+        let shape = centred(x + f32::from(bounds.origin.x), y + f32::from(bounds.origin.y), w, h);
+        light(window, shape, w.min(h) / 2.0, color, blur, 0.0);
+    }
+}
+
+/// Bars of the halo along each lit edge of the cover.
+const HALO_BARS: usize = 22;
+/// How far the bars stand off the cover, how wide and how long they are at most.
+const HALO_GAP: f32 = 12.0;
+const HALO_BAR_WIDTH: f32 = 3.0;
+const HALO_BAR_LENGTH: f32 = 26.0;
+/// The corner radius of the cover, which the bars leave free.
+const COVER_CORNER: f32 = 18.0;
+
+/// The level of the spectrum at `place` from 0 (the lowest band) to 1 (the highest),
+/// between bands where it falls between them.
+fn level_at(levels: &[f32; BANDS], place: f32) -> f32 {
+    let at = place.clamp(0.0, 1.0) * (BANDS - 1) as f32;
+    let low = at.floor() as usize;
+    let high = (low + 1).min(BANDS - 1);
+    levels[low] + (levels[high] - levels[low]) * (at - low as f32)
+}
+
+/// The halo: the cover's light cast around it, circling slowly, and short bars along
+/// its left, top and right edges (the title is below it).
+fn halo(scene: &Scene, alpha: f32, cover: Bounds<Pixels>, window: &mut Window) {
+    let Bands { bass, treble, live, .. } = scene.bands;
+    // The light: two colours from opposite sides, turning round the cover.
+    let angle = scene.flow * 0.22;
+    let reach = 14.0 + 16.0 * bass;
+    let offset = point(px(angle.cos() * reach), px(angle.sin() * reach));
+    let first = with_alpha(scene.light, (0.22 + 0.3 * bass) * alpha);
+    light(window, cover + offset, COVER_CORNER, first, 70.0, 4.0 + 26.0 * bass);
+    let second = with_alpha(scene.light_2, (0.18 + 0.28 * treble) * alpha);
+    light(window, cover - offset, COVER_CORNER, second, 90.0, 2.0 + 22.0 * treble);
+    if live <= 0.0 {
+        return;
+    }
+    // The bars: up the left edge, across the top and down the right edge, the bass in
+    // the middle of the top and the treble at the bottom of the sides.
+    let (left, top) = (f32::from(cover.origin.x), f32::from(cover.origin.y));
+    let (width, height) = (f32::from(cover.size.width), f32::from(cover.size.height));
+    let along = |length: f32, index: usize| {
+        let free = length - 2.0 * COVER_CORNER;
+        COVER_CORNER + free * (index as f32 + 0.5) / HALO_BARS as f32
+    };
+    // Brighter as they reach further, from the cover's light at the base to the second
+    // light at the tip.
+    let radius = px(HALO_BAR_WIDTH / 2.0);
+    let paint_bar = |window: &mut Window, bar: Bounds<Pixels>, angle: f32, level: f32| {
+        let base = with_alpha(scene.light, (0.35 + 0.5 * level) * alpha * live);
+        let tip = with_alpha(scene.light_2, (0.12 + 0.3 * level) * alpha * live);
+        let gradient = linear_gradient(angle, linear_color_stop(base, 0.0), linear_color_stop(tip, 1.0));
+        window.paint_quad(fill(bar, gradient).corner_radii(radius));
+    };
+    for index in 0..HALO_BARS {
+        // Where in the spectrum each bar is, from 0 (the bass) to 1 (the treble): the
+        // treble at the bottom of the sides, rising to the middle at the top corners,
+        // the bass in the middle of the top edge.
+        let side_place = 1.0 - 0.5 * index as f32 / (HALO_BARS - 1) as f32;
+        let top_place = ((index as f32 + 0.5) / HALO_BARS as f32 - 0.5).abs();
+        let side_level = level_at(&scene.levels, side_place);
+        let top_level = level_at(&scene.levels, top_place);
+        // Squared, so that the bars stay short around the band's mean and reach out on
+        // its peaks: a ring of even bars would read as a ruler.
+        let side_length = 2.0 + HALO_BAR_LENGTH * side_level * side_level;
+        let top_length = 2.0 + HALO_BAR_LENGTH * top_level * top_level;
+        // Left edge, from the bottom up; right edge, the same.
+        let y = top + height - along(height, index);
+        let left_bar = Bounds::new(
+            point(px(left - HALO_GAP - side_length), px(y - HALO_BAR_WIDTH / 2.0)),
+            size(px(side_length), px(HALO_BAR_WIDTH)),
+        );
+        let right_bar = Bounds::new(
+            point(px(left + width + HALO_GAP), px(y - HALO_BAR_WIDTH / 2.0)),
+            size(px(side_length), px(HALO_BAR_WIDTH)),
+        );
+        // Top edge, from the left.
+        let x = left + along(width, index);
+        let top_bar = Bounds::new(
+            point(px(x - HALO_BAR_WIDTH / 2.0), px(top - HALO_GAP - top_length)),
+            size(px(HALO_BAR_WIDTH), px(top_length)),
+        );
+        paint_bar(window, left_bar, 270.0, side_level);
+        paint_bar(window, right_bar, 90.0, side_level);
+        paint_bar(window, top_bar, 0.0, top_level);
+    }
+}
+
+/// Specks of the drift.
+const SPECKS: usize = 56;
+
+/// A number from 0 to 1 that looks random, the same for the same `seed`.
+fn noise(seed: u32) -> f32 {
+    let mut x = seed.wrapping_mul(0x9e37_79b9) ^ 0x85eb_ca6b;
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^= x >> 16;
+    (x & 0x00ff_ffff) as f32 / 0x0100_0000 as f32
+}
+
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The drift: specks of the cover's light rising from above the transport row and
+/// fading out on the way up, swaying a little, brighter with the treble.
+fn drift(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let bottom = height - lyrics_screen::ROW_HEIGHT - 24.0;
+    let top = 40.0;
+    let travel = (bottom - top).max(1.0);
+    let Bands { treble, live, .. } = scene.bands;
+    for index in 0..SPECKS {
+        let seed = index as u32 * 5;
+        let (r1, r2, r3, r4, r5) = (noise(seed), noise(seed + 1), noise(seed + 2), noise(seed + 3), noise(seed + 4));
+        let speed = 0.6 + 0.8 * r2;
+        let rise = (r4 + scene.flow * speed / 26.0).fract();
+        let sway = (6.0 + 16.0 * r5) * ((scene.flow * (0.25 + 0.35 * r1) + r4 * TAU).sin());
+        let x = r1 * width + sway;
+        let y = bottom - rise * travel;
+        let fade = smoothstep(0.0, 0.12, rise) * (1.0 - smoothstep(0.65, 1.0, rise));
+        let twinkle = 0.5 + 0.5 * ((scene.flow * (1.3 + r3) + r5 * TAU).sin());
+        let brightness = 0.22 + live * (0.18 * twinkle + 0.45 * treble);
+        let speck_alpha = fade * brightness * alpha;
+        if speck_alpha <= 0.004 {
+            continue;
+        }
+        let radius = 1.0 + 2.4 * r3 * r3 + 1.2 * treble * r3;
+        let color = if index % 3 == 0 { scene.light_2 } else { scene.light };
+        let origin = bounds.origin;
+        let dot = centred(x + f32::from(origin.x), y + f32::from(origin.y), radius * 2.0, radius * 2.0);
+        if radius > 2.0 {
+            light(window, dot, radius, with_alpha(color, speck_alpha * 0.55), radius * 3.0, 0.0);
+        }
+        window.paint_quad(fill(dot, with_alpha(color, speck_alpha)).corner_radii(px(radius)));
     }
 }
 
@@ -87,9 +433,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_glow_wants_the_spectrum() {
+    fn every_visual_but_none_wants_the_spectrum() {
         assert!(!LyricsVisual::None.wants_spectrum());
-        assert!(LyricsVisual::Glow.wants_spectrum());
+        for visual in [LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift] {
+            assert!(visual.wants_spectrum(), "{visual:?}");
+        }
         assert_eq!(LyricsVisual::default(), LyricsVisual::Glow);
+    }
+
+    #[test]
+    fn bands_ease_out_with_the_music() {
+        let playing = Levels { bands: [0.5; BANDS], live: 1.0 };
+        let bands = Bands::of(&playing);
+        assert!((bands.bass - 0.5).abs() < 1e-6 && (bands.treble - 0.5).abs() < 1e-6);
+        let settling = Levels { bands: [0.5; BANDS], live: 0.5 };
+        assert!((Bands::of(&settling).energy - 0.25).abs() < 1e-6);
+        assert_eq!(Bands::of(&Levels::REST), Bands::default());
+    }
+
+    #[test]
+    fn levels_between_bands() {
+        let mut levels = [0.0; BANDS];
+        levels[0] = 1.0;
+        assert_eq!(level_at(&levels, 0.0), 1.0);
+        assert!(level_at(&levels, 0.5 / (BANDS - 1) as f32) - 0.5 < 1e-6);
+        assert_eq!(level_at(&levels, 1.0), 0.0);
+        assert_eq!(level_at(&levels, 7.0), 0.0, "clamped");
+    }
+
+    #[test]
+    fn noise_is_spread_and_repeatable() {
+        let values: Vec<f32> = (0..1000).map(noise).collect();
+        assert!(values.iter().all(|value| (0.0..1.0).contains(value)));
+        let mean = values.iter().sum::<f32>() / values.len() as f32;
+        assert!((mean - 0.5).abs() < 0.05, "{mean}");
+        assert_eq!(noise(42), noise(42));
     }
 }

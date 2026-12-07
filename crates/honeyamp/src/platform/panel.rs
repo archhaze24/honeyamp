@@ -415,7 +415,7 @@ impl Render for TrayPanel {
 
         // The player bar's spectrum, small, at the right of the transport: it moves
         // with the music while the panel is open, and stands as a row of dots paused.
-        let levels = track.is_some().then(|| spectrum::levels(window, cx, "panel spectrum"));
+        let levels = track.is_some().then(|| spectrum::levels(window, cx, "panel spectrum", spectrum::Pace::Marker));
         let spectrum = levels.map(|levels| {
             let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
             div()
@@ -603,7 +603,8 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
 /// gives it the keyboard.
 pub(crate) fn open(anchor: Option<Anchor>, cx: &mut App) -> Result<WindowHandle<TrayPanel>, String> {
     let mut failures = Vec::new();
-    for (kind, options) in candidates(anchor, cx) {
+    for (kind, mut options) in candidates(anchor, cx) {
+        super::power::limit_frames(&mut options, cx);
         match cx.open_window(options, |window, cx| cx.new(|cx| TrayPanel::new(window, cx))) {
             Ok(handle) => {
                 if !failures.is_empty() {

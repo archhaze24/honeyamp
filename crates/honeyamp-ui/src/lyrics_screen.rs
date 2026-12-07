@@ -12,8 +12,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, SharedString,
-    StyleRefinement, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, RenderImage,
+    SharedString, StyleRefinement, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -33,6 +33,30 @@ use crate::{
 
 /// Side of the cover.
 const COVER: f32 = 380.0;
+/// Height of the column under the cover: the title, the artist and the album line
+/// with the space between them.
+const UNDER_COVER: f32 = 30.0 + 40.0 + 8.0 + 22.0 + 2.0 + 22.0;
+/// The narrowest window that shows the cover column.
+const SIDE_MIN_WIDTH: f32 = 980.0;
+/// Height of the transport row at the bottom.
+pub const ROW_HEIGHT: f32 = 84.0;
+
+/// Space from the window's left edge to the cover column and the transport row.
+fn edge_pad(width: f32) -> f32 {
+    if width >= 1200.0 { 96.0 } else { 40.0 }
+}
+
+/// Where the cover stands on a screen of `size`, or `None` when the window is too
+/// narrow to show it: for what is drawn around it.
+pub fn cover_bounds(size: gpui::Size<Pixels>) -> Option<Bounds<Pixels>> {
+    let (width, height) = (f32::from(size.width), f32::from(size.height));
+    if width < SIDE_MIN_WIDTH {
+        return None;
+    }
+    // The column is centred in the height above the transport row.
+    let top = (height - ROW_HEIGHT - (COVER + UNDER_COVER)) / 2.0;
+    Some(Bounds::new(gpui::point(px(edge_pad(width)), px(top)), gpui::size(px(COVER), px(COVER))))
+}
 /// Width of the column of what plays next.
 const UP_NEXT_WIDTH: f32 = 290.0;
 /// How many of the next tracks it lists at most.
@@ -406,9 +430,9 @@ impl Render for LyricsScreen {
         let width = f32::from(window.viewport_size().width);
         // The cover column gives way when the window is narrow, the column of what
         // plays next before it.
-        let with_side = width >= 980.0;
+        let with_side = width >= SIDE_MIN_WIDTH;
         let with_up_next = !self.up_next.is_empty() && width >= if with_side { 1560.0 } else { 1100.0 };
-        let pad = if width >= 1200.0 { 96.0 } else { 40.0 };
+        let pad = edge_pad(width);
         let entity = cx.entity();
         let track = self.track.clone();
         let duration = track.as_ref().map_or(0.0, |track| track.duration);
@@ -443,7 +467,7 @@ impl Render for LyricsScreen {
             .map(|track| track.format.clone())
             .filter(|format| self.format_shown && width >= 900.0 && !format.is_empty());
         let row = div()
-            .h(px(84.0))
+            .h(px(ROW_HEIGHT))
             .flex_none()
             .flex()
             .items_center()

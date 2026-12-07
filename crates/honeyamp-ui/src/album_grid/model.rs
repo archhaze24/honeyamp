@@ -2824,4 +2824,30 @@ mod tests {
         assert_eq!(model.scroll.value(Time(2.0)), 0.0);
         assert_eq!(model.take_events(), vec![GridEvent::Selected(AlbumKey(0))]);
     }
+
+    #[test]
+    fn a_wheel_scroll_ends_smoothly_at_120_hz() {
+        // Three notches of the wheel, then frames every 8.3 ms on a display with two
+        // device pixels per pixel, as the grid draws them.
+        let (mut model, clock) = grid();
+        let scale = 2.0;
+        let snap = |value: f32| (value * scale).round() / scale;
+        for notch in 0..3 {
+            model.scroll_by(ScrollDelta::Lines(gpui::point(0.0, -1.0)), &clock, Time(0.05 * f64::from(notch)));
+        }
+        let (mut last_scroll, mut last_top) = (0.0, f32::MAX);
+        let mut gaps = HashSet::new();
+        for frame in 12..150 {
+            let prepared = model.prepare(Time(f64::from(frame) / 120.0), WIDTH, HEIGHT, 0.0, &clock);
+            let scroll = layout::device_scroll(prepared.scroll, scale);
+            let layout = &prepared.layout;
+            let (top, next) = (snap(layout.row_top(3, false) - scroll), snap(layout.row_top(4, false) - scroll));
+            assert!(prepared.scroll >= last_scroll, "the offset never goes back (frame {frame})");
+            assert!(top <= last_top, "the rows never go back (frame {frame})");
+            gaps.insert(((next - top) * scale) as i32);
+            (last_scroll, last_top) = (prepared.scroll, top);
+        }
+        assert_eq!(gaps.len(), 1, "the rows move together: {gaps:?}");
+        assert_eq!(model.scroll.value(Time(2.0)), 3.0 * WHEEL_LINE, "and rest on the target");
+    }
 }

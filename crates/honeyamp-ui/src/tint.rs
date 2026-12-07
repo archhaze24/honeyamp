@@ -224,15 +224,20 @@ pub struct Palette {
     /// Light cast over a surface, such as the glow behind full-screen lyrics: the
     /// cover's hue, or a plain white light for a cover without colour.
     pub light: Rgba,
+    /// A second light for what has room for two: the hue of the cover's second
+    /// colour, or a dimmer, warmer white for a cover without colour.
+    pub light_2: Rgba,
 }
 
 /// The light of a window without colour: white, a touch cool like the surfaces.
 const WHITE_LIGHT: Rgb = Rgb::hex(0xe8e8ee);
+/// The second light of a window without colour.
+const SECOND_WHITE_LIGHT: Rgb = Rgb::hex(0xb9b4ae);
 
 impl Palette {
     /// The palette of an untinted window: neutral dark surfaces and a honey accent.
     pub fn neutral() -> Self {
-        Self::build(BASE_GROUND, BASE_GLASS, HONEY, HONEY_SOFT, Rgb::hex(0x17171c), WHITE_LIGHT)
+        Self::build(BASE_GROUND, BASE_GLASS, HONEY, HONEY_SOFT, Rgb::hex(0x17171c), (WHITE_LIGHT, SECOND_WHITE_LIGHT))
     }
 
     /// The palette of a window tinted by a cover.
@@ -269,10 +274,12 @@ impl Palette {
         let (ink_hue, _, _) = colors.secondary.hsl();
         let ink = mix_rgb(Rgb::hex(0x17171c), Rgb::from_hsl(ink_hue, 0.3, 0.12), colourful);
         let light = mix_rgb(WHITE_LIGHT, with_luminance(hue, 1.0, 0.5), colourful);
-        Self::build(ground, glass, accent, accent_soft, ink, light)
+        let second_colourful = smoothstep(0.05, 0.2, colors.secondary.chroma());
+        let light_2 = mix_rgb(SECOND_WHITE_LIGHT, with_luminance(ink_hue, 1.0, 0.42), second_colourful);
+        Self::build(ground, glass, accent, accent_soft, ink, (light, light_2))
     }
 
-    fn build(ground: Rgb, glass: Rgb, accent: Rgb, accent_soft: Rgb, ink: Rgb, light: Rgb) -> Self {
+    fn build(ground: Rgb, glass: Rgb, accent: Rgb, accent_soft: Rgb, ink: Rgb, (light, light_2): (Rgb, Rgb)) -> Self {
         Self {
             ground: ground.opaque(),
             glass: glass.alpha(0.52),
@@ -287,6 +294,7 @@ impl Palette {
             accent_soft: accent_soft.opaque(),
             ink: ink.opaque(),
             light: light.opaque(),
+            light_2: light_2.opaque(),
         }
     }
 
@@ -307,6 +315,7 @@ impl Palette {
             accent_soft: mix(self.accent_soft, other.accent_soft, t),
             ink: mix(self.ink, other.ink, t),
             light: mix(self.light, other.light, t),
+            light_2: mix(self.light_2, other.light_2, t),
         }
     }
 

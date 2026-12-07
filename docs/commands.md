@@ -10,18 +10,23 @@ it suggests commands that match the name, its initials (`tp` for `toggle-panel`)
 Each suggestion shows what it does, the keys bound to it and, for a command that changes a setting, its current value:
 `45%` beside `volume`, `on` beside `toggle-waveform`, the offset of the playing track beside `lyrics-offset`. After the
 name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
-marks the one in use as `current`. With nothing typed, the commands you ran recently come first.
+marks the one in use as `current`.
+
+Suggestions that match alike are ordered by how often and how lately you ran them from the palette, so the commands
+you use come up first; with nothing typed, the commands you run most (with the arguments you gave them) come first,
+then the rest. A command you stop using sinks over a few weeks. What you typed exactly always comes first.
 
 Unless what you typed is already a whole command, the best suggestion is selected as you type, and Enter runs it:
 `pp` runs `play-pause`. Arguments typed after a name go to that command: `vol 30` runs `volume 30`. Tab and
-Shift+Tab (or Down and Up) choose another suggestion; typing again selects the best one again. When the chosen
-command still needs an argument, Enter puts it in the field instead. Shift+Enter runs it and keeps the palette open
-for another command. Esc, Control+C or a click outside closes the palette. A command that cannot run says why under
-the field.
+Shift+Tab (or Down and Up, Control+J and Control+K) choose another suggestion; typing again selects the best one
+again. When the chosen command still needs an argument, Enter puts it in the field instead. Shift+Enter runs it and
+keeps the palette open for another command. Esc, Control+C or a click outside closes the palette. A command that
+cannot run says why under the field.
 
 In a usage, `<…>` is a required argument and `[…]` an optional one; `a|b` means one of them. Names are lower case.
-Aliases are shorter names for the same command. `:help` shows the keys; `:help seek` shows the usage of one command;
-`honeyamp commands` prints this list in a terminal.
+Aliases are shorter names for the same command. `?` (or `:help`) turns the palette to its keys mode, which lists the
+commands with their keys and finds them by what they do or by a key you press ([Keyboard](keyboard.md)); `:help seek`
+shows the usage of one command; `honeyamp commands` prints this list in a terminal.
 
 ## Playback
 
@@ -36,6 +41,7 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `next-album` | | Go to the first track of the next album in the queue |
 | `previous-album` | `prev-album` | Restart the album, or go to the previous album in the queue near its start |
 | `seek <+SECS\|-SECS\|[H:]M:SS>` | | Jump within the track: `seek +10` ahead, `seek -10` back, `seek 1:30` or `seek 90` to a position |
+| `seek-line <next\|previous>` | | Jump to the next line of the synced lyrics; `previous` goes back to the start of the line sung now, or to the line before in its first second and a half. Pauses between lines are passed over |
 | `volume <0-100\|+N\|-N>` | `vol` | Set the volume in percent, or change it by +N or -N |
 | `mute` | | Mute or unmute |
 | `shuffle [off\|tracks\|albums]` | | Set the shuffle mode; without an argument, go to the next one (off, tracks, albums) |
@@ -83,9 +89,10 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `toggle-panel <left\|right>` | `panel` | Show or hide a side panel |
 | `toggle-format-info` | | Show or hide the format of the playing track in the player bar |
 | `toggle-lyrics-fullscreen` | | Show the lyrics over the whole window, or go back |
-| `lyrics-visual [next\|off\|glow]` | | Switch the glow behind the full-screen lyrics off or on; without an argument or with `next`, go to the next one |
+| `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the [visual behind the full-screen lyrics](playback.md#lyrics), or switch it off; without an argument or with `next`, go to the next one |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
+| `power [next\|auto\|full\|saver]` | | How often what moves with the music draws: `auto` follows the power source, `full` always draws at the display's rate, `saver` always at the lowest rates (see [Frame rates and battery](playback.md#frame-rates-and-battery)); without an argument or with `next`, go to the next one |
 | `zoom <in\|out\|reset>` | | Make the interface larger or smaller by 10 %, or reset it to 100 % (50 % to 200 %) |
 | `view <NAME\|N>` | | Switch to the browse view with this name (any letter case) or number, from 1: `view Recently added`, `view 2` |
 | `next-view` | | Switch to the next browse view |
@@ -108,9 +115,9 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | Command | Aliases | What it does |
 |---|---|---|
 | `command-line` | | Open the command palette |
-| `about` | | Show the version of honeyamp, its thanks and links |
+| `about` | | Show the version of honeyamp, its links and its thanks |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login) and [Linux](linux.md#launch-at-login) |
-| `help [COMMAND]` | | Show the keys (in the window) or the commands (from a terminal), or the usage of one command |
+| `help [COMMAND]` | | Show the keys (the palette's keys mode, in the window) or the commands (from a terminal), or the usage of one command |
 | `show-window` | | Bring the main window to the front |
 | `show-in-window [artist\|year\|genre\|album]` | | Close the search popup and show the selected result, or its artist, year, genre or album, in the main window |
 | `pick-result <ROW> [queue]` | | Choose the search result in this row of the popup, counted from 1 across the sections, or add it to the queue |
@@ -154,5 +161,6 @@ is); a message shows the full path. Open it in [Perfetto](https://ui.perfetto.de
 ## Counts
 
 A count typed before a key repeats commands that move or change something by a step: `5j` moves five down, `3]`
-skips three tracks. It applies to `move`, `page`, `half-page`, `next`, `previous`, `zoom in` and `zoom out`, and to
-`seek`, `volume`, `lyrics-offset` and `output-delay` with `+` or `-`. Other commands run once.
+skips three tracks, `3)` three lyric lines. It applies to `move`, `page`, `half-page`, `next`, `previous`,
+`seek-line`, `zoom in` and `zoom out`, and to `seek`, `volume`, `lyrics-offset` and `output-delay` with `+` or `-`.
+Other commands run once.

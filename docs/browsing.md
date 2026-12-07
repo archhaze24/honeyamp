@@ -64,7 +64,8 @@ decade). An artist who has no albums of their own, such as a guest on a track, o
 Links to pages elsewhere, such as the artist on RateYourMusic or the lyrics on Genius, are small buttons under the
 playing track in the left panel. You define them under [`[[links]]`](configuration.md#links) in the config, with the
 track's artist, album artist, album, title, year or genre filled into the address; a click opens the page in the
-browser. A link that needs a tag the track lacks is not shown. For example:
+browser. With the keyboard, the left panel's cursor reaches them after the links of the track: `l` or `j` gets there,
+Enter opens the page. A link that needs a tag the track lacks is not shown. For example:
 
 ```toml
 [[links]]
@@ -115,8 +116,10 @@ except at the edges: `l` at the right edge of the grid goes into the queue, `h` 
 | `gl` | The lyrics, at the line sung now |
 | `zz` | Scroll back to the cursor |
 
-When the window is too narrow for a side panel next to the grid, the panel takes the grid's place; Esc or its toggle
-brings the grid back.
+When the window is too narrow for a side panel next to the grid, the panel takes the grid's place, and the keyboard
+with it, however it was opened. Every key works there as usual. Esc or the panel's toggle brings the grid back, and
+so does anything that shows something of the grid: `gp`, `gA` and the other `g` keys to the playing album, a link
+followed, a view switched to, the filter.
 
 ## The queue
 

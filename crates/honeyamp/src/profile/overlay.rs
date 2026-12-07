@@ -62,6 +62,10 @@ pub(crate) fn overlay(readout: &Readout, shown: f32, palette: Palette, window: &
     }
     let (count, bytes) = readout.images;
     lines.push(line(format!("images {count} · {}", megabytes(bytes as u64)), palette.text_2).into_any_element());
+    for (index, text) in readout.power.lines().enumerate() {
+        let text = if index == 0 { format!("power {text}") } else { format!("      {text}") };
+        lines.push(line(text, palette.text_2).into_any_element());
+    }
 
     // The audio engine.
     if let Some(engine) = &readout.engine {

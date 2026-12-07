@@ -1,10 +1,12 @@
 //! The command palette: where a `:` command is typed, in the main window and in the
-//! search popup alike.
+//! search popup alike, and where `?` looks up the keys.
 //!
 //! A large text field with a `:` prompt, a line of help or an error under it, the
 //! commands and argument values that fit what is typed (each with what it does, the
 //! current value of what it changes, and the keys bound to it), and a footer of key
-//! hints. The look is that of the search popup: in the popup the palette takes the
+//! hints. In the keys mode ([`PaletteMode::Keys`]) the prompt is `?` and the rows are
+//! the commands bound to keys, the keys found by what is typed or pressed lit; a key
+//! pressed shows as a cap in the field. The look is that of the search popup: in the popup the palette takes the
 //! popup's place while a command is typed ([`crate::search_popup::SearchPopup::set_command`]);
 //! in the main window it floats in the upper third in a card of its own
 //! ([`PaletteCard`]).
@@ -17,7 +19,7 @@ use std::{ops::Range, rc::Rc};
 use gpui::{AnyElement, App, Entity, FontWeight, IntoElement, Rgba, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    controls::{Kbd, palette},
+    controls::palette,
     highlight::highlighted,
     icon::Icon,
     search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, HintKey},
@@ -41,9 +43,23 @@ pub struct Suggestion {
     /// The current value of what it changes, such as `45%` for `volume` or `on` for
     /// `toggle-waveform`; `None` for a command that changes no state.
     pub state: Option<SharedString>,
-    /// The keys bound to it, as the keyboard names them (`s`, `Shift-→`): shown as key
+    /// The keys bound to it, as the keyboard names them (`s`, `⇧→`, `g p`): shown as key
     /// caps at the right end. Empty for none.
     pub keys: Vec<SharedString>,
+    /// Which of `keys` the keys typed or pressed in the keys mode found, by index: their
+    /// caps are lit.
+    pub keys_lit: Vec<usize>,
+}
+
+/// What the palette is for, which its prompt shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaletteMode {
+    /// Commands are typed (`:`).
+    #[default]
+    Commands,
+    /// The keys are looked up (`?`): the commands with their keys, found by what they do
+    /// or by a key pressed.
+    Keys,
 }
 
 /// The line under the field.
@@ -72,6 +88,13 @@ pub struct PaletteContent {
     pub enter: SharedString,
     /// The note at the right of the field, such as `62 commands`.
     pub summary: SharedString,
+    /// What the palette is for: its prompt is `:` or `?`.
+    pub mode: PaletteMode,
+    /// A key pressed in the keys mode in place of text, as a cap in the field, such as
+    /// `⌘L`.
+    pub chord: Option<SharedString>,
+    /// What the list says while nothing fits; a default line when empty.
+    pub empty: SharedString,
 }
 
 /// The height of the text field, the same as the search popup's.
@@ -166,19 +189,38 @@ impl CommandPalette {
     }
 }
 
-/// The footer's hints: what Return does, Shift-Return to stay, completing, selecting
-/// and closing.
-fn hints(enter: SharedString) -> FooterHints {
-    FooterHints {
-        hints: vec![
-            FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter),
-            FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"),
-            FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"),
-            FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"),
-            FooterHint::new(2, vec![HintKey::Text("esc".into())], "Close"),
-        ],
-        name_rank: 4,
+/// The footer's hints: what Return does, Shift-Return to stay, completing (not in the
+/// keys mode, where Tab only selects), selecting and closing.
+fn hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
+    let mut hints = vec![
+        FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter),
+        FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"),
+    ];
+    if mode == PaletteMode::Commands {
+        hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"));
     }
+    hints.push(FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"));
+    hints.push(FooterHint::new(2, vec![HintKey::Text("esc".into())], "Close"));
+    FooterHints { hints, name_rank: 4 }
+}
+
+/// A key cap of a row, as [`Kbd`](crate::controls::Kbd) draws one; a lit cap (a key the keys mode found)
+/// takes the accent.
+fn key_cap(label: SharedString, lit: bool, palette: crate::tint::Palette) -> gpui::Div {
+    div()
+        .h(px(20.0))
+        .min_w(px(20.0))
+        .px(px(5.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(px(radius::KEY))
+        .bg(if lit { Rgba { a: 0.55, ..palette.accent } } else { palette.white(0.1) })
+        .text_size(px(11.0))
+        .line_height(px(text::TINY.line))
+        .text_color(if lit { palette.text } else { palette.text_2 })
+        .child(label)
 }
 
 impl RenderOnce for CommandPalette {
@@ -211,8 +253,30 @@ impl RenderOnce for CommandPalette {
                     .justify_center()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.accent)
-                    .child(":"),
+                    .child(match content.mode {
+                        PaletteMode::Commands => ":",
+                        PaletteMode::Keys => "?",
+                    }),
             )
+            // A key pressed stands in the field as its cap, where the text would be.
+            .when_some(content.chord.clone(), |field, chord| {
+                field.child(
+                    div()
+                        .flex_none()
+                        .h(px(30.0))
+                        .px(px(10.0))
+                        .flex()
+                        .items_center()
+                        .rounded(px(radius::KEY + 2.0))
+                        .bg(Rgba { a: 0.55, ..palette.accent })
+                        .border_1()
+                        .border_color(palette.white(0.2))
+                        .text_size(px(17.0))
+                        .line_height(px(22.0))
+                        .text_color(palette.text)
+                        .child(chord),
+                )
+            })
             .child(div().flex_1().min_w_0().child(self.input))
             .child(
                 div()
@@ -316,12 +380,11 @@ impl RenderOnce for CommandPalette {
                     })
                     .when(!item.keys.is_empty(), |row| {
                         row.child(
-                            div()
-                                .flex()
-                                .flex_none()
-                                .items_center()
-                                .gap(px(4.0))
-                                .children(item.keys.iter().cloned().map(Kbd::new)),
+                            div().flex().flex_none().items_center().gap(px(4.0)).children(
+                                item.keys.iter().enumerate().map(|(index, keys)| {
+                                    key_cap(keys.clone(), item.keys_lit.contains(&index), palette)
+                                }),
+                            ),
                         )
                     })
                     .into_any_element()
@@ -337,7 +400,11 @@ impl RenderOnce for CommandPalette {
                 .px(px(LIST_PAD_X + 12.0))
                 .text_size(px(text::SMALL.size))
                 .text_color(palette.text_3)
-                .child("No command fits what is typed")
+                .child(if content.empty.is_empty() {
+                    SharedString::from("No command fits what is typed")
+                } else {
+                    content.empty.clone()
+                })
         } else {
             div()
                 .flex_1()
@@ -352,7 +419,7 @@ impl RenderOnce for CommandPalette {
                 .children(rows)
         };
 
-        let hints = hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() });
+        let hints = hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode);
         let equalizer = self.equalizer;
         let (accent, dim) = (palette.accent, palette.text_4);
         let footer = div()

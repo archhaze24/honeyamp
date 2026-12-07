@@ -72,6 +72,8 @@ The rest of the keys are in [Keyboard](keyboard.md).
 
 - While music plays, honeyamp keeps macOS from putting it to sleep in the background (App Nap), which would make the
   sound late and the animations stutter.
+- On battery and in Low Power Mode, what moves with the music draws fewer frames a second (see
+  [Frame rates and battery](playback.md#frame-rates-and-battery)).
 - The window opens where it was, on the display it was on, maximised or in full screen as you left it. When that
   display is gone, it opens on the main display.
 - Only one honeyamp runs. Starting it again brings the running one forward; the `honeyamp` command controls it from

@@ -18,7 +18,9 @@
 //! [`DEFAULT_BINDINGS`] follow a few rules:
 //!
 //! - Everything done often is one key: `<Space>` plays and pauses, `]` and `[` go to the
-//!   next and previous track and `}` and `{` (with Shift) to the next and previous album,
+//!   next and previous track, `}` and `{` (with Shift) to the next and previous album and
+//!   `)` and `(` to the next and previous lyric line (`j` and `k` over the full-screen
+//!   lyrics, which have no cursor),
 //!   `i` and `a` queue the selection next or at the end, `s` cycles shuffle, `/` filters
 //!   the view, `+` (or `=`) and `-` change the volume everywhere. Over the lyrics, `>`
 //!   and `<` move them later and earlier.
@@ -131,6 +133,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "{", "previous-album"),
     (Context::Global, "<D-S-Right>", "next-album"),
     (Context::Global, "<D-S-Left>", "previous-album"),
+    // The lyric lines, as `]` and `[` the tracks.
+    (Context::Global, ")", "seek-line next"),
+    (Context::Global, "(", "seek-line previous"),
     // The window.
     (Context::Global, "/", "filter"),
     (Context::Global, "n", "search-next"),
@@ -250,6 +255,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Lyrics, "<Esc>", "focus grid"),
     // The lyrics over the whole window.
     (Context::LyricsFullscreen, "v", "lyrics-visual next"),
+    // No cursor here: `j` and `k` go through the song by its lines.
+    (Context::LyricsFullscreen, "j", "seek-line next"),
+    (Context::LyricsFullscreen, "k", "seek-line previous"),
     (Context::LyricsFullscreen, "<lt>", "lyrics-offset -0.1"),
     (Context::LyricsFullscreen, ">", "lyrics-offset +0.1"),
     (Context::LyricsFullscreen, "<BS>", "lyrics-offset 0"),
@@ -302,6 +310,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::CommandLine, "<S-Tab>", "move up"),
     (Context::CommandLine, "<Down>", "move down"),
     (Context::CommandLine, "<Up>", "move up"),
+    (Context::CommandLine, "<C-j>", "move down"),
+    (Context::CommandLine, "<C-k>", "move up"),
     // The filter field: Enter keeps the filter and goes to the grid, Esc removes it.
     (Context::Filter, "<Esc>", "filter-clear"),
     (Context::Filter, "<Enter>", "focus grid"),

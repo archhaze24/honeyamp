@@ -28,6 +28,9 @@ async-channel = "2"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
 # Decodes the tray icon; the same version as GPUI's image decoding.
 png = "0.18"
+# The list of testers on the Thanks card; the same versions as the core's config.
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 thiserror = "2"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]

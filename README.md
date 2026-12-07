@@ -20,8 +20,8 @@ honeyamp leaves out most of what music players usually have (playlists, ratings,
 crossfade) to get the rest right:
 
 - **Albums first.** A dense grid of covers that open in place, a queue of albums, views by artist, year and genre.
-- **Keyboard first.** Vim-style keys everywhere: `hjkl`, `gg`/`G`, counts (`5j`), `,` as a prefix for less frequent keys, a `:` command line, a sheet of
-  every key on `?`. The mouse works too.
+- **Keyboard first.** Vim-style keys everywhere: `hjkl`, `gg`/`G`, counts (`5j`), `,` as a prefix for less frequent keys, a `:` command palette
+  that learns what you use, every key searchable on `?`. The mouse works too.
 - **Instant.** The library opens from its cache at once and keeps itself up to date as files change. Search answers
   on every keystroke.
 - **Search that forgives.** Typos, diacritics, the wrong keyboard layout and Latin letters for Cyrillic names, over

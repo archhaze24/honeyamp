@@ -178,7 +178,13 @@ fn with_state<R>(cx: &App, f: impl FnOnce(&mut State) -> R) -> Option<R> {
 /// `window.request_animation_frame()` would be called; it costs nothing more while
 /// the profiler is off.
 pub fn animate(window: &Window, cx: &App, what: &'static str) {
-    window.request_animation_frame();
+    animate_at(window, cx, what, crate::power::Pace::Motion);
+}
+
+/// [`animate`] for something of `pace`, which the power tier may hold to fewer
+/// frames a second ([`crate::power::request_frame`]).
+pub fn animate_at(window: &Window, cx: &App, what: &'static str, pace: crate::power::Pace) {
+    crate::power::request_frame(window, cx, pace);
     with_state(cx, |state| {
         if !state.collecting() {
             return;

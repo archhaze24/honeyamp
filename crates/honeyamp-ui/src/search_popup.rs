@@ -275,6 +275,14 @@ pub const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.38, 0.66, 0.5, 0.78, 0.44];
 /// The lowest bar of the equalizer while music plays, as a share of its height.
 const EQUALIZER_FLOOR: f32 = 0.2;
 
+/// The heights of the footer equalizer's bars in the frame being drawn: the shared
+/// spectrum while music plays, the resting shape otherwise. The command palette of the
+/// main window draws the same footer.
+pub fn footer_equalizer(window: &Window, cx: &App) -> [f32; EQUALIZER_BARS] {
+    crate::spectrum::levels(window, cx, "palette equalizer", crate::spectrum::Pace::Marker)
+        .bars(EQUALIZER_REST, EQUALIZER_FLOOR)
+}
+
 /// The search popup view.
 pub struct SearchPopup {
     input: Entity<TextInput>,
@@ -783,7 +791,7 @@ impl Render for SearchPopup {
                 )))
         });
 
-        let equalizer = crate::spectrum::levels(window, cx, "popup equalizer").bars(EQUALIZER_REST, EQUALIZER_FLOOR);
+        let equalizer = footer_equalizer(window, cx);
         let accent = palette.accent;
         let dim = palette.text_4;
         let command = self.command.clone();
@@ -1257,8 +1265,9 @@ pub fn prepare_window(window: &mut Window) {
 /// out), in logical pixels: it rises into place. Reduced motion leaves only the fade.
 pub(crate) const POPUP_RISE: f32 = 6.0;
 
-/// The popup's drop shadow, also under the command palette of the main window.
-pub(crate) fn popup_shadow() -> Vec<gpui::BoxShadow> {
+/// The popup's drop shadow, also under the command palette and the About card of the
+/// main window.
+pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
     theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
 }
 

@@ -9,9 +9,11 @@
 //! - [`status_item`]: where the menu bar icon is on the screen.
 //! - [`now_playing`]: the media keys and the Now Playing widget.
 //! - [`login_items`]: whether the system lets the login item run.
+//! - [`power_source`]: mains power or the battery.
 
 pub(crate) mod application;
 pub(crate) mod chrome;
 pub(crate) mod login_items;
 pub(crate) mod now_playing;
+pub(crate) mod power_source;
 pub(crate) mod status_item;

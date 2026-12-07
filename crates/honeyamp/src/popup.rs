@@ -577,7 +577,8 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 /// Opens the popup window with `query` typed in it and gives it the keyboard.
 pub(crate) fn open(query: Option<String>, autohide: bool, cx: &mut App) -> Result<WindowHandle<PopupWindow>, String> {
     let mut failures = Vec::new();
-    for (kind, options) in search_popup::window_candidates(APP_ID, cx) {
+    for (kind, mut options) in search_popup::window_candidates(APP_ID, cx) {
+        crate::platform::power::limit_frames(&mut options, cx);
         let query = query.clone();
         match cx.open_window(options, move |window, cx| cx.new(|cx| PopupWindow::new(query, autohide, window, cx))) {
             Ok(handle) => {

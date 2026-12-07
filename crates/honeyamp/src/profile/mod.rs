@@ -40,6 +40,8 @@ pub(crate) struct Readout {
     pub(crate) engine: Option<EngineReading>,
     /// Images the views hold, and their pixels in bytes.
     pub(crate) images: (usize, usize),
+    /// The power setting, where the power comes from and the frame rates that follow.
+    pub(crate) power: String,
 }
 
 /// The overlay's switch, the sampler and what it read last.
@@ -148,10 +150,11 @@ fn take_readout(cx: &mut App) {
         }
     }
     let shown = overlay_shown(cx);
+    let power = honeyamp_ui::power::describe(cx);
     let profile = cx.default_global::<Profile>();
     // A reading needs two samples: keep the last one while the first comes.
     let cpu = cpu.or_else(|| profile.readout.cpu.take());
-    profile.readout = Readout { frames, cpu, engine, images };
+    profile.readout = Readout { frames, cpu, engine, images, power };
     if shown && let Some(main) = app::main_window(cx) {
         main.update(cx, |view, window, cx| view.debug_tick(window, cx)).ok();
     }

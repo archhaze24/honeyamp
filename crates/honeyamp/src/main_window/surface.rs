@@ -214,6 +214,9 @@ impl MainWindow {
         let visual = match ui.lyrics_visual {
             CoreVisual::Off => LyricsVisual::None,
             CoreVisual::Glow => LyricsVisual::Glow,
+            CoreVisual::Aurora => LyricsVisual::Aurora,
+            CoreVisual::Halo => LyricsVisual::Halo,
+            CoreVisual::Drift => LyricsVisual::Drift,
         };
         self.screen.update(cx, |screen, cx| {
             screen.set_waveform_enabled(ui.waveform, cx);

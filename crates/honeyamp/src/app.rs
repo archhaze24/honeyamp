@@ -204,6 +204,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             _hotkey: hotkey,
         });
         apply_appearance(cx);
+        crate::platform::power::install(cx);
         menu::install(cx);
         window_state::install(cx);
         cx.on_window_closed(window_closed).detach();
@@ -443,6 +444,7 @@ fn apply_appearance(cx: &mut App) {
     Theme::set_font_family(cx, appearance.font_family);
     Theme::set_tint_enabled(cx, appearance.cover_tint);
     cx.update_global::<Clock, _>(|clock, _| clock.set_reduce_motion(appearance.reduce_motion));
+    crate::platform::power::apply_inactive_fps(appearance.inactive_fps, cx);
 }
 
 fn window_closed(cx: &mut App, id: WindowId) {
@@ -461,8 +463,9 @@ fn window_closed(cx: &mut App, id: WindowId) {
     }
     if main_closed {
         log::info("the main window is closed; honeyamp keeps running until `quit`");
-        // Out of the Dock and the app switcher until the window opens again (macOS).
-        cx.set_activation_policy(ActivationPolicy::Accessory);
+        // Out of the Dock and the app switcher until the window opens again (macOS),
+        // once the window is off the screen.
+        crate::platform::leave_dock_after_close(cx, |cx| !main_window_open(cx));
     }
 }
 
@@ -545,10 +548,10 @@ pub(crate) fn show_launch_at_login(cx: &mut App) {
     menu::rebuild(cx);
 }
 
-/// Lays the sheet of keys over the main window, or takes it away.
+/// Opens the palette looking up the keys in the main window, or closes it.
 pub(crate) fn toggle_key_help(cx: &mut App) -> Outcome {
     let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
-    main.update(cx, |view, _, cx| view.toggle_key_help(cx)).map_err(|_| DispatchError::NoWindow)?;
+    main.update(cx, |view, window, cx| view.toggle_key_help(window, cx)).map_err(|_| DispatchError::NoWindow)?;
     Ok(None)
 }
 

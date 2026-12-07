@@ -16,7 +16,7 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
-use honeyamp_ui::now_playing::{NowPlaying, PanelFades, PanelTrack};
+use honeyamp_ui::now_playing::{NowPlaying, PanelFades, PanelTrack, WebLink};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
@@ -477,7 +477,8 @@ impl NowPlayingView {
         }
     }
 
-    /// The ids of the links of the shown track, in the order the cursor walks them.
+    /// The ids of the links of the shown track (its artists, album and year), in the
+    /// order the cursor walks them.
     fn links(&self) -> Vec<u64> {
         self.shown
             .as_ref()
@@ -485,31 +486,78 @@ impl NowPlayingView {
             .unwrap_or_default()
     }
 
-    /// Whether the shown track has links for the cursor.
-    pub(crate) fn has_links(&self) -> bool {
-        !self.links().is_empty()
+    /// The buttons of the config's `[[links]]` under the track, made from the config
+    /// each time: a reloaded config shows at once.
+    fn web_links(&self, cx: &App) -> Vec<WebLink> {
+        self.shown.as_ref().map(|shown| shown.tags.links(&app::state(cx).config.links)).unwrap_or_default()
     }
 
-    /// Moves the cursor over the links by `delta`, stopping at the ends.
+    /// The links the cursor walks: those of the track, then the buttons under it.
+    fn link_rows(&self, cx: &App) -> LinkRows {
+        LinkRows { track: self.links().len(), web: self.web_links(cx).len() }
+    }
+
+    /// Whether the shown track has links or buttons for the cursor.
+    pub(crate) fn has_links(&self, cx: &App) -> bool {
+        self.link_rows(cx).total() > 0
+    }
+
+    /// Moves the cursor over the links and the buttons by `delta`, stopping at the ends.
     pub(crate) fn move_link(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(last) = self.links().len().checked_sub(1) else { return };
+        let Some(last) = self.link_rows(cx).total().checked_sub(1) else { return };
         let target = (self.link_cursor as isize).saturating_add(delta).clamp(0, last as isize) as usize;
+        self.set_link_cursor(target, cx);
+    }
+
+    /// Moves the cursor down from the links of the track to the buttons under them.
+    /// Returns `false` where there is no row below, to leave the cursor to the lyrics.
+    pub(crate) fn link_row_down(&mut self, cx: &mut Context<Self>) -> bool {
+        match self.link_rows(cx).down(self.link_cursor) {
+            Some(target) => {
+                self.set_link_cursor(target, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Moves the cursor up from the buttons to the links of the track. Returns `false`
+    /// where there is no row above.
+    pub(crate) fn link_row_up(&mut self, cx: &mut Context<Self>) -> bool {
+        match self.link_rows(cx).up(self.link_cursor) {
+            Some(target) => {
+                self.set_link_cursor(target, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Puts the cursor on the first link.
+    pub(crate) fn reset_link_cursor(&mut self, cx: &mut Context<Self>) {
+        self.set_link_cursor(0, cx);
+    }
+
+    /// Puts the cursor on the first link of the lowest row, coming up from the lyrics.
+    pub(crate) fn link_cursor_from_below(&mut self, cx: &mut Context<Self>) {
+        let target = self.link_rows(cx).last_row();
+        self.set_link_cursor(target, cx);
+    }
+
+    fn set_link_cursor(&mut self, target: usize, cx: &mut Context<Self>) {
         if target != self.link_cursor {
             self.link_cursor = target;
             cx.notify();
         }
     }
 
-    /// Puts the cursor on the first link.
-    pub(crate) fn reset_link_cursor(&mut self, cx: &mut Context<Self>) {
-        self.link_cursor = 0;
-        cx.notify();
-    }
-
-    /// Follows the link under the cursor.
+    /// Follows the link under the cursor, or opens the page of the button under it.
     pub(crate) fn activate_link(&mut self, cx: &mut Context<Self>) {
-        if let Some(link) = self.links().get(self.link_cursor).copied() {
+        let links = self.links();
+        if let Some(link) = links.get(self.link_cursor).copied() {
             cx.emit(NowPlayingEvent::Link(link));
+        } else if let Some(button) = self.web_links(cx).get(self.link_cursor - links.len()) {
+            cx.open_url(&button.url);
         }
     }
 
@@ -526,6 +574,37 @@ impl NowPlayingView {
     }
 }
 
+/// The links of the left panel as the keyboard cursor walks them: those of the track
+/// (its artists, album and year, `track` of them), then the buttons of the config's
+/// `[[links]]` under it (`web`). Left and right go through all of them in a row; up and
+/// down go between the two rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LinkRows {
+    track: usize,
+    web: usize,
+}
+
+impl LinkRows {
+    fn total(self) -> usize {
+        self.track + self.web
+    }
+
+    /// Where the cursor goes down from `at`: the first button, from a link of the track.
+    fn down(self, at: usize) -> Option<usize> {
+        (at < self.track && self.web > 0).then_some(self.track)
+    }
+
+    /// Where the cursor goes up from `at`: the first link of the track, from a button.
+    fn up(self, at: usize) -> Option<usize> {
+        (at >= self.track && self.track > 0).then_some(0)
+    }
+
+    /// The first link of the lowest row, for the cursor coming up from the lyrics.
+    fn last_row(self) -> usize {
+        if self.web > 0 { self.track } else { 0 }
+    }
+}
+
 impl Render for NowPlayingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
@@ -537,9 +616,11 @@ impl Render for NowPlayingView {
         let has_lyrics = self.lyrics.read(cx).has_content();
         let focused = self.focus.is_focused(window);
         let entity = cx.entity();
-        // Made from the config each time: a reloaded config shows at once.
-        let web_links =
-            self.shown.as_ref().map(|shown| shown.tags.links(&app::state(cx).config.links)).unwrap_or_default();
+        let web_links = self.web_links(cx);
+        // A button gone with a reloaded config leaves the cursor on the last one left.
+        if self.link_cursor >= self.link_rows(cx).total() {
+            self.link_cursor = self.link_rows(cx).total().saturating_sub(1);
+        }
         div().track_focus(&self.focus).size_full().child(
             NowPlaying::new(track)
                 .fades(fades)
@@ -560,6 +641,24 @@ mod tests {
     /// Letters without albums (C to H, J) have no entry at all.
     const STARTS: [usize; 6] = [0, 3, 12, 20, 22, 31];
     const K: usize = 4;
+
+    #[test]
+    fn the_link_cursor_walks_the_links_then_the_buttons() {
+        let rows = LinkRows { track: 3, web: 2 };
+        assert_eq!(rows.total(), 5);
+        // Down from any link of the track: the first button; from a button, the lyrics.
+        assert_eq!(rows.down(1), Some(3));
+        assert_eq!(rows.down(4), None);
+        // Up from a button: the first link of the track; from a link, nothing above.
+        assert_eq!(rows.up(4), Some(0));
+        assert_eq!(rows.up(2), None);
+        assert_eq!(rows.last_row(), 3, "coming up from the lyrics");
+        // Only buttons (nothing plays a track with links), or only links.
+        let buttons = LinkRows { track: 0, web: 2 };
+        assert_eq!((buttons.up(1), buttons.last_row()), (None, 0));
+        let links = LinkRows { track: 2, web: 0 };
+        assert_eq!((links.down(0), links.last_row()), (None, 0));
+    }
 
     #[test]
     fn the_letter_of_the_first_tile_of_the_top_row_is_marked() {

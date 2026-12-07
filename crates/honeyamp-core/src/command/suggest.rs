@@ -55,6 +55,22 @@ pub struct Suggestion {
 /// assert_eq!(found[0].kind, SuggestionKind::Argument);
 /// ```
 pub fn suggest(line: &str, views: &[&str]) -> Vec<Suggestion> {
+    suggest_scored(line, views).into_iter().map(|(_, suggestion)| suggestion).collect()
+}
+
+/// [`suggest`], with how well each suggestion matches: higher is better, and
+/// [`EXACT_MATCH`] for exactly what is typed. Nothing typed scores 0 throughout, in help
+/// order. For a caller that ranks by more than the match, such as how often each
+/// command is used.
+///
+/// ```
+/// use honeyamp_core::command::{EXACT_MATCH, suggest_scored};
+///
+/// let found = suggest_scored("next", &[]);
+/// assert_eq!((found[0].0, found[0].1.label.as_str()), (EXACT_MATCH, "next"));
+/// assert!(found[1].0 < EXACT_MATCH);
+/// ```
+pub fn suggest_scored(line: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
     let line = line.trim_start();
     let (name, rest) = match line.split_once(char::is_whitespace) {
         Some((name, rest)) => (name, Some(rest)),
@@ -66,6 +82,9 @@ pub fn suggest(line: &str, views: &[&str]) -> Vec<Suggestion> {
         (None, _) => command_suggestions(name),
     }
 }
+
+/// The score of a suggestion that is exactly what is typed.
+pub const EXACT_MATCH: u32 = EXACT;
 
 /// How well `typed` matches the command called `name` (with its aliases and description,
 /// ranked as [`suggest`] ranks them) or `label`, a short name the interface shows for it
@@ -144,8 +163,8 @@ fn word_ranges(typed: &str, text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// The commands that match `typed`, best first.
-fn command_suggestions(typed: &str) -> Vec<Suggestion> {
+/// The commands that match `typed`, best first, with their scores.
+fn command_suggestions(typed: &str) -> Vec<(u32, Suggestion)> {
     let typed = typed.trim();
     let mut ranked: Vec<(u32, usize, Suggestion)> = commands()
         .iter()
@@ -156,7 +175,7 @@ fn command_suggestions(typed: &str) -> Vec<Suggestion> {
         })
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    ranked.into_iter().map(|(_, _, suggestion)| suggestion).collect()
+    ranked.into_iter().map(|(score, _, suggestion)| (score, suggestion)).collect()
 }
 
 fn command_suggestion(spec: &CommandSpec, ranges: Vec<Range<usize>>) -> Suggestion {
@@ -186,8 +205,8 @@ fn command_score(spec: &CommandSpec, typed: &str) -> Option<(u32, Vec<Range<usiz
     [by_name, by_alias, by_description].into_iter().flatten().max_by_key(|(points, _)| *points)
 }
 
-/// The values the argument of `spec` takes that match `typed`.
-fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str]) -> Vec<Suggestion> {
+/// The values the argument of `spec` takes that match `typed`, with their scores.
+fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
     let values: Vec<String> = match spec.args.first() {
         Some(_) if spec.name == "help" => commands().iter().map(|spec| spec.name.to_string()).collect(),
         Some(arg) if arg.forms == "NAME|N" => views.iter().map(|view| view.to_string()).collect(),
@@ -200,7 +219,7 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         if typed.is_empty() && !spec.args.is_empty() {
             alone.line.push(' ');
         }
-        return vec![alone];
+        return vec![(EXACT, alone)];
     }
     let mut ranked: Vec<(u32, usize, Suggestion)> = values
         .into_iter()
@@ -219,7 +238,7 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         })
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    ranked.into_iter().map(|(_, _, suggestion)| suggestion).collect()
+    ranked.into_iter().map(|(points, _, suggestion)| (points, suggestion)).collect()
 }
 
 /// The values of a choice argument written as `left|right`; nothing for forms with

@@ -14,7 +14,7 @@
 //!   than [`SPREAD_DB`] below the loudest band's, so that a band that is near silent
 //!   stays low instead of being lifted into noise.
 //! - Between two analyses the bars glide from where they were to the new values over
-//!   the time between analyses, and on every frame they rise quickly ([`ATTACK`]) and
+//!   part of the time between analyses ([`GLIDE`]), and on every frame they rise quickly ([`ATTACK`]) and
 //!   fall slowly ([`DECAY`]) after a short hold at their peak ([`HOLD`]): drawn at the
 //!   display's rate, they move smoothly.
 //! - While music plays the views keep asking for frames ([`levels`] asks for the next
@@ -33,6 +33,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 
+pub use crate::power::Pace;
 use crate::{
     motion::{Clock, lerp},
     theme::{Frame, Theme},
@@ -49,11 +50,15 @@ pub type Analysis = [f32; BANDS];
 /// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
 pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
 /// How quickly a bar rises and falls: the time constants of its approach, in seconds.
-pub const ATTACK: f32 = 0.03;
+pub const ATTACK: f32 = 0.022;
 /// See [`ATTACK`].
-pub const DECAY: f32 = 0.15;
+pub const DECAY: f32 = 0.1;
 /// How long a bar stays at a peak before it falls, in seconds.
-pub const HOLD: f32 = 0.06;
+pub const HOLD: f32 = 0.035;
+/// Over what share of the time between two analyses the bars glide to the newer one:
+/// less than all of it, so that they lag behind the sound as little as they can
+/// without stepping on a display faster than the analyses.
+pub const GLIDE: f32 = 0.6;
 /// Over how long a band's mean loudness is taken (a time constant, in seconds): the
 /// auto-gain that lets quiet passages move as much as loud ones.
 pub const AVERAGE_TIME: f32 = 2.5;
@@ -190,13 +195,13 @@ impl Meter {
         self.playing = false;
     }
 
-    /// Glides from where the bars aim now to `targets`, over the time the last
+    /// Glides from where the bars aim now to `targets`, over part of the time the last
     /// analysis took to come.
     fn aim(&mut self, targets: [f32; BANDS], at: f64, since: f32) {
         self.from = std::array::from_fn(|band| self.target(band, at));
         self.to = targets;
         self.to_at = at;
-        self.interval = since.clamp(1.0 / 240.0, 0.1);
+        self.interval = (since * GLIDE).clamp(1.0 / 240.0, 0.1);
     }
 
     /// Where a band aims at `at`.
@@ -288,9 +293,11 @@ pub fn observe<V: 'static>(cx: &mut Context<V>) {
 }
 
 /// The bars for the frame `window` draws, for the view animation `what` (named in the
-/// debug overlay). While the bars move it asks for the next frame of the view that
-/// draws; at rest, and with reduced motion, it asks for nothing.
-pub fn levels(window: &Window, cx: &App, what: &'static str) -> Levels {
+/// debug overlay) of `pace`. While the bars move it asks for the next frame of the
+/// view that draws, as often as the power tier allows `pace`
+/// ([`crate::power::request_frame`]); at rest, and with reduced motion, it asks for
+/// nothing.
+pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Levels {
     let Some(engine) = cx.try_global::<Engine>() else { return Levels::REST };
     if Clock::global(cx).reduce_motion() {
         return Levels::REST;
@@ -306,7 +313,7 @@ pub fn levels(window: &Window, cx: &App, what: &'static str) -> Levels {
     }
     meter.step(now);
     if meter.is_active() {
-        crate::debug::animate(window, cx, what);
+        crate::debug::animate_at(window, cx, what, pace);
     }
     meter.levels()
 }
@@ -338,7 +345,7 @@ impl Spectrum {
 impl Render for Spectrum {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Frame::begin(window, cx).palette;
-        let levels = self::levels(window, cx, "spectrum");
+        let levels = self::levels(window, cx, "spectrum", Pace::Spectrum);
         let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
         bars(&levels, self.bars, low, high)
     }

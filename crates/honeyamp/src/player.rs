@@ -208,6 +208,10 @@ pub trait Player: 'static {
     /// ([`MainWindow::restore_place`]).
     fn save_place(&mut self, _place: BrowsePlace, _cx: &mut App) {}
 
+    /// Keeps how often and how lately each command was run from a palette, for the
+    /// palettes after a restart ([`crate::palette::load_usage`] hands them back).
+    fn save_command_usage(&mut self, _usage: honeyamp_core::command::CommandUsage, _cx: &mut App) {}
+
     /// Where a search result is in the views, to be shown there: its album with its
     /// track, or an artist's group. `None` when it is nowhere (any more).
     fn locate(&mut self, _pick: Pick, _cx: &mut App) -> Option<LinkTarget> {

@@ -62,10 +62,16 @@ comments included.
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
+| `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or always at the lowest rates. See [Frame rates and battery](playback.md#frame-rates-and-battery). |
+| `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
 
-`waveform`, `spectrum` and `filter_order` are starting values. Once you change one with its command
-(`toggle-waveform`, `toggle-spectrum`, `filter-order`), honeyamp keeps your choice and no longer reads the file's
-value for it.
+`waveform`, `spectrum`, `filter_order` and `power` are starting values. Once you change one with its command
+(`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power`), honeyamp keeps your choice and no longer reads the
+file's value for it.
+
+A changed `inactive_fps` applies at once to the animations; the rest of the window's drawing in the background
+follows it when the window next opens (the search popup and the menu bar panel each time they open, the main window
+after it is closed and opened again).
 
 ## `[[links]]`
 

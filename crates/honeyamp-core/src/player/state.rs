@@ -8,7 +8,7 @@ use std::time::Duration;
 use honeyamp_library::{AlbumKey, CoverKey, Rgb, TrackKey};
 
 use crate::catalog::Catalog;
-use crate::command::{FilterOrder, LyricsVisual};
+use crate::command::{FilterOrder, LyricsVisual, PowerSetting};
 use crate::config::OutputDelaySetting;
 use crate::gain::GainMode;
 use crate::queue::{EntryId, Queue, Shuffle};
@@ -63,11 +63,15 @@ pub struct PlayerState {
     /// ([`Request::SaveBrowseState`](super::Request::SaveBrowseState)), read from the user
     /// data at start: what a window that opens restores. `None` when nothing was saved.
     pub browse: Option<Arc<BrowseState>>,
+    /// How often and how lately each command was run from a command palette, as last
+    /// saved ([`Request::SaveCommandUsage`](super::Request::SaveCommandUsage)), read from
+    /// the user data at start.
+    pub command_usage: Arc<crate::command::CommandUsage>,
 }
 
 /// Settings of the interface that the player keeps in the user data, changed by the
 /// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
-/// `lyrics-visual` and `filter-order`.
+/// `lyrics-visual`, `filter-order` and `power`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
     /// The visualization behind the full-screen lyrics.
@@ -88,6 +92,9 @@ pub struct UiSettings {
     /// The zoom level of the interface in percent, from [`UiSettings::MIN_ZOOM`] to
     /// [`UiSettings::MAX_ZOOM`] in steps of [`UiSettings::ZOOM_STEP`].
     pub zoom: u16,
+    /// How often what moves with the music draws. Until `power` changes it, the
+    /// config's `appearance.power`.
+    pub power: PowerSetting,
 }
 
 impl UiSettings {
@@ -112,6 +119,7 @@ impl Default for UiSettings {
             zoom: UiSettings::DEFAULT_ZOOM,
             lyrics_visual: LyricsVisual::default(),
             filter_order: FilterOrder::default(),
+            power: PowerSetting::default(),
         }
     }
 }

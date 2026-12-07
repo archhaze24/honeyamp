@@ -1,20 +1,33 @@
-//! The About card: the icon, the name and version, the thanks to MusicBee and Poweramp
-//! (the words of the README), and links to the project and its license. It lies over
-//! the window in the app's own look, a card like the search popup tinted by the cover
-//! that plays, and goes with Escape or a click beside it.
+//! The About card and the Thanks card behind it.
+//!
+//! The About card is small and centred over the window: the icon, the name, the
+//! version and licence, what honeyamp is, and three links (GitHub, the licence,
+//! Thanks). Left and right (`h`, `l`, Tab) choose a
+//! link, Return opens it; the mouse works too. Thanks turns the card into the Thanks
+//! card: the friends who tested honeyamp (from `assets/thanks.toml`), what inspired it
+//! and the main libraries it is built with, with a count of the other crates taken
+//! from `Cargo.lock` when it was built. There the keys walk the rows, each a link, and
+//! the list follows; Escape goes back to the About card, and Escape again closes it.
+//!
+//! Both cards have the colours of the rest of the window: the ground of the command
+//! palette and the accent of the cover that plays (neutral for a colourless cover),
+//! following the tint as it changes. They fade and rise in over the window; one card
+//! gives way to the other in two halves, the old one fading out before the new one
+//! fades in, never both at once.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use gpui::{
-    App, Context, FontWeight, Global, RenderImage, Rgba, SharedString, Window, div, img, linear_color_stop,
-    linear_gradient, prelude::*, px,
+    App, Context, FontWeight, Global, MouseButton, RenderImage, Rgba, ScrollHandle, SharedString, Window, div, img,
+    linear_color_stop, linear_gradient, point, prelude::*, px,
 };
-use honeyamp_ui::controls::Kbd;
-use honeyamp_ui::icon::{Icon, icon};
+use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
+use honeyamp_ui::highlight::highlighted;
 use honeyamp_ui::images::{self, ImageStore};
-use honeyamp_ui::motion::{Clock, Time};
-use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
+use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, Tween};
+use honeyamp_ui::theme::{self, Frame, tabular};
 use honeyamp_ui::tint::Palette;
+use serde::Deserialize;
 
 use super::MainWindow;
 use crate::log;
@@ -22,21 +35,356 @@ use crate::log;
 /// The app icon, as large as the card shows it at twice its size.
 const ICON: &[u8] =
     include_bytes!("../../../../packaging/linux/icons/hicolor/256x256/apps/io.github.archhaze24.honeyamp.png");
-/// How large the icon is drawn.
-const ICON_SIZE: f32 = 96.0;
-const CARD_WIDTH: f32 = 400.0;
-/// How far below its place the card starts as it fades in.
-const RISE: f32 = 6.0;
+/// How large the icon is drawn on each card.
+const ICON_SIZE: f32 = 112.0;
+const SMALL_ICON: f32 = 40.0;
+/// The rounded square of the icon within its image, as shares of its side: where its
+/// shadow goes.
+const ICON_INSET: f32 = 20.0 / 256.0;
+const ICON_CORNER: f32 = 0.19;
 
-/// The thanks of the README, word for word.
-const THANKS: &str = "honeyamp is heavily inspired by MusicBee and Poweramp. The name says it too: the bee and \
-                      the amp. Huge thanks to their authors.";
-const LINKS: [(&str, &str); 4] = [
-    ("MusicBee", "https://getmusicbee.com/"),
-    ("Poweramp", "https://powerampapp.com/"),
-    ("honeyamp on GitHub", "https://github.com/archhaze24/honeyamp"),
-    ("GPL-3.0-or-later", "https://github.com/archhaze24/honeyamp/blob/main/LICENSE"),
+const ABOUT_WIDTH: f32 = 340.0;
+const THANKS_WIDTH: f32 = 400.0;
+const RADIUS: f32 = 16.0;
+/// The tallest the list of the Thanks card gets.
+const BODY_HEIGHT: f32 = 400.0;
+/// How far below its place a card starts as it fades in.
+const RISE: f32 = 6.0;
+/// One card giving way to the other: the old one goes in the first half, the new one
+/// comes in the second.
+const PAGE_SWAP: Motion = Motion { seconds: 0.34, easing: Easing::Linear, moves: false };
+/// The room kept around a row the cursor is on when the list follows it.
+const ROW_MARGIN: f32 = 28.0;
+
+const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
+const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE";
+/// The links of the About card, in the order the keys walk them.
+const LINKS: [&str; 3] = ["GitHub", "License", "Thanks"];
+
+/// What inspired honeyamp: the name, what it is, its site.
+const INSPIRED: [(&str, &str, &str); 2] = [
+    ("MusicBee", "music manager and player for Windows", "https://getmusicbee.com/"),
+    ("Poweramp", "music player for Android", "https://powerampapp.com/"),
 ];
+
+/// A library honeyamp is built with, as the Thanks card names it.
+struct Library {
+    name: &'static str,
+    role: &'static str,
+    license: &'static str,
+    url: &'static str,
+    /// Whether a crate of `Cargo.lock` is part of it: it is not counted among the rest.
+    includes: fn(&str) -> bool,
+}
+
+/// The main libraries, by what they do for the player.
+const BUILT_WITH: [Library; 10] = [
+    Library {
+        name: "GPUI",
+        role: "the interface, by the Zed team",
+        license: "Apache-2.0",
+        url: "https://github.com/zed-industries/zed",
+        includes: |name| name == "gpui-unofficial" || name.ends_with("-gpui-unofficial"),
+    },
+    Library {
+        name: "Symphonia",
+        role: "decodes FLAC, MP3 and Ogg",
+        license: "MPL-2.0",
+        url: "https://github.com/pdeljanov/Symphonia",
+        includes: |name| name.starts_with("symphonia") && name != "symphonia-adapter-libopus",
+    },
+    Library {
+        name: "libopus",
+        role: "decodes Opus",
+        license: "BSD-3-Clause",
+        url: "https://opus-codec.org/",
+        includes: |name| matches!(name, "opusic-sys" | "symphonia-adapter-libopus"),
+    },
+    Library {
+        name: "cpal",
+        role: "plays the sound",
+        license: "Apache-2.0",
+        url: "https://github.com/RustAudio/cpal",
+        includes: |name| name == "cpal",
+    },
+    Library {
+        name: "Rubato",
+        role: "resamples",
+        license: "MIT/Apache-2.0",
+        url: "https://github.com/HEnquist/rubato",
+        includes: |name| name == "rubato",
+    },
+    Library {
+        name: "Lofty",
+        role: "reads the tags",
+        license: "MIT/Apache-2.0",
+        url: "https://github.com/Serial-ATA/lofty-rs",
+        includes: |name| name.starts_with("lofty"),
+    },
+    Library {
+        name: "nucleo",
+        role: "the fuzzy matching of search",
+        license: "MPL-2.0",
+        url: "https://github.com/helix-editor/nucleo",
+        includes: |name| name.starts_with("nucleo"),
+    },
+    Library {
+        name: "SQLite",
+        role: "the library and your history",
+        license: "public domain, MIT",
+        url: "https://sqlite.org/",
+        includes: |name| matches!(name, "rusqlite" | "libsqlite3-sys"),
+    },
+    Library {
+        name: "image",
+        role: "decodes the covers",
+        license: "MIT/Apache-2.0",
+        url: "https://github.com/image-rs/image",
+        includes: |name| name == "image",
+    },
+    Library {
+        name: "notify",
+        role: "watches the library folders",
+        license: "CC0-1.0",
+        url: "https://github.com/notify-rs/notify",
+        includes: |name| name.starts_with("notify"),
+    },
+];
+
+/// The crates of `Cargo.lock` from outside the workspace, one per line, listed when
+/// the app was built (see `build.rs`).
+const LOCKED_CRATES: &str = include_str!(concat!(env!("OUT_DIR"), "/crates.txt"));
+
+/// How many crates the app is built from besides those the card names.
+fn more_crates() -> usize {
+    LOCKED_CRATES
+        .lines()
+        .filter(|name| !name.is_empty() && !BUILT_WITH.iter().any(|library| (library.includes)(name)))
+        .count()
+}
+
+/// A friend who tested honeyamp, from `assets/thanks.toml`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+struct Friend {
+    name: String,
+    #[serde(default)]
+    url: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ThanksFile {
+    #[serde(default)]
+    friends: Vec<Friend>,
+}
+
+/// The friends of `assets/thanks.toml`; none if the file cannot be read.
+fn read_friends(text: &str) -> Vec<Friend> {
+    match toml::from_str::<ThanksFile>(text) {
+        Ok(file) => file.friends.into_iter().filter(|friend| !friend.name.trim().is_empty()).collect(),
+        Err(error) => {
+            log::warn(format_args!("assets/thanks.toml cannot be read: {error}"));
+            Vec::new()
+        }
+    }
+}
+
+static FRIENDS: LazyLock<Vec<Friend>> = LazyLock::new(|| read_friends(include_str!("../../assets/thanks.toml")));
+
+/// A row of the Thanks card the cursor stops at: each opens a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThanksRow {
+    Friend(usize),
+    Inspired(usize),
+    Library(usize),
+}
+
+impl ThanksRow {
+    /// Every row the cursor stops at, from the top: the friends with a page, what
+    /// inspired honeyamp, the libraries.
+    fn all() -> Vec<ThanksRow> {
+        let friends = FRIENDS.iter().enumerate().filter(|(_, friend)| friend.url.is_some()).map(|(at, _)| at);
+        friends
+            .map(ThanksRow::Friend)
+            .chain((0..INSPIRED.len()).map(ThanksRow::Inspired))
+            .chain((0..BUILT_WITH.len()).map(ThanksRow::Library))
+            .collect()
+    }
+
+    fn url(self) -> Option<String> {
+        match self {
+            ThanksRow::Friend(at) => FRIENDS.get(at).and_then(|friend| friend.url.clone()),
+            ThanksRow::Inspired(at) => Some(INSPIRED[at].2.to_string()),
+            ThanksRow::Library(at) => Some(BUILT_WITH[at].url.to_string()),
+        }
+    }
+}
+
+/// Which card shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    About,
+    Thanks,
+}
+
+/// What the cards keep while they are shown: the card, the change from the other one,
+/// the link chosen on each and the list of the Thanks card with its smooth scroll.
+pub(super) struct AboutState {
+    page: Page,
+    from: Page,
+    change: Tween,
+    /// The link chosen on the About card (into [`LINKS`]); none until a key chooses one.
+    link: Option<usize>,
+    /// The row chosen on the Thanks card (into [`ThanksRow::all`]).
+    row: Option<usize>,
+    /// For each row of the Thanks card, its place among the children of the list, to
+    /// find it on screen.
+    row_children: Vec<usize>,
+    scroll: ScrollHandle,
+    /// Where the list is going, while the keys move it.
+    glide: Option<Spring>,
+    /// When the card opened (its first frame), for the flare of its glow.
+    opened: Option<Time>,
+    /// How far the ambience (the glow's breath, the flight of the specks) has come, in
+    /// seconds: it moves only while the window is in front, and goes on from there.
+    phase: f32,
+    /// The time of the last frame drawn, to move `phase` on.
+    last_frame: Option<Time>,
+}
+
+impl Default for AboutState {
+    fn default() -> Self {
+        Self {
+            page: Page::About,
+            from: Page::About,
+            change: Tween::fixed(1.0),
+            link: None,
+            row: None,
+            row_children: Vec::new(),
+            scroll: ScrollHandle::new(),
+            glide: None,
+            opened: None,
+            phase: 0.0,
+            last_frame: None,
+        }
+    }
+}
+
+/// How long one breath of the glow behind the icon takes, in seconds.
+const BREATH: f32 = 4.8;
+/// How long the specks take to fly their figure of eight once, and how far it reaches
+/// beside and above the centre of the icon.
+const FLIGHT: f32 = 9.0;
+const FLIGHT_REACH: (f32, f32) = (122.0, 30.0);
+/// How far the icon floats up and down, and how long that takes.
+const BOB: f32 = 2.0;
+const BOB_TIME: f32 = 5.6;
+/// How long the glow flares as a card opens, settling into its breath, in seconds.
+const FLARE_TIME: f32 = 1.3;
+/// The specks: where each is on the loop (a share of it), how bright it is at most, its
+/// size, and how many fading dots trail it, how far apart (radians of the loop).
+const SPECKS: [(f32, f32, f32, usize); 3] = [(0.0, 1.0, 4.0, 8), (0.37, 0.55, 2.6, 5), (0.71, 0.4, 2.2, 4)];
+const TRAIL_STEP: f32 = 0.075;
+
+/// What moves on the cards at one frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ambience {
+    /// The time of the ambience, in seconds; still while the window is in the background
+    /// and with reduced motion.
+    t: f32,
+    /// How loud the low bands of the music are, from 0 (silent, nothing plays) to 1.
+    beat: f32,
+    /// How much of the flare of opening is left, from 1 (just opened) to 0.
+    flare: f32,
+}
+
+impl Ambience {
+    /// How strongly the glow shows: a slow breath, lifted by the music and by the flare
+    /// of a card that has just opened.
+    fn glow(self) -> f32 {
+        let breath = 0.5 - 0.5 * (self.t * std::f32::consts::TAU / BREATH).cos();
+        (0.55 + 0.25 * breath + 0.45 * self.beat + 0.45 * self.flare).min(1.0)
+    }
+
+    /// How far the icon floats above its place.
+    fn bob(self) -> f32 {
+        BOB * (self.t * std::f32::consts::TAU / BOB_TIME).sin()
+    }
+
+    /// Where a point `behind` radians behind the speck at `share` of the loop is, from
+    /// the centre of the icon, and whether it passes in front of the icon.
+    fn speck(self, share: f32, behind: f32) -> (f32, f32, bool) {
+        let angle = (self.t / FLIGHT + share) * std::f32::consts::TAU - behind;
+        let (reach_x, reach_y) = FLIGHT_REACH;
+        (reach_x * angle.sin(), reach_y * (2.0 * angle).sin(), angle.cos() > 0.0)
+    }
+}
+
+/// The loudness of the low bands in `levels`, for the glow's pulse.
+fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
+    let low = &levels.bands[..3];
+    (low.iter().sum::<f32>() / low.len() as f32 * levels.live).clamp(0.0, 1.0)
+}
+
+impl AboutState {
+    /// The About card as it opens: no link chosen.
+    pub(super) fn reset(&mut self) {
+        *self = AboutState::default();
+    }
+
+    fn turn_to(&mut self, page: Page, cx: &App) {
+        if self.page == page {
+            return;
+        }
+        let clock = Clock::global(cx);
+        self.from = self.page;
+        self.page = page;
+        self.change = clock.tween(0.0, 1.0, PAGE_SWAP);
+        // The new card's glow flares as it comes in, halfway through the change.
+        self.opened = Some(clock.now().after(PAGE_SWAP.seconds / 2.0));
+        if page == Page::Thanks {
+            self.row = None;
+            self.glide = None;
+            self.scroll.set_offset(point(px(0.0), px(0.0)));
+        } else {
+            // Back on the About card, Thanks stays chosen.
+            self.link = Some(2);
+        }
+    }
+
+    /// Moves the list so that the row chosen shows whole, with some room around it.
+    fn follow_row(&mut self, cx: &App) {
+        let Some(child) = self.row.and_then(|row| self.row_children.get(row)).copied() else { return };
+        let Some(bounds) = self.scroll.bounds_for_item(child) else { return };
+        let view = self.scroll.bounds();
+        let (top, bottom) = (f32::from(bounds.top() - view.top()), f32::from(bounds.bottom() - view.top()));
+        let height = f32::from(view.size.height);
+        let most = f32::from(self.scroll.max_offset().y).max(0.0);
+        let at = -f32::from(self.scroll.offset().y);
+        let wanted = if top - ROW_MARGIN < at {
+            top - ROW_MARGIN
+        } else if bottom + ROW_MARGIN > at + height {
+            bottom + ROW_MARGIN - height
+        } else {
+            at
+        };
+        // The first row takes the list to its top; the last, to its end.
+        let rows = self.row_children.len();
+        let wanted = match self.row {
+            Some(0) => 0.0,
+            Some(row) if row + 1 == rows => most,
+            _ => wanted,
+        }
+        .clamp(0.0, most);
+        let clock = Clock::global(cx);
+        let mut glide = self.glide.unwrap_or_else(|| Spring::rest(at));
+        if (glide.value(clock.now()) - at).abs() > 1.0 {
+            // Scrolled with the wheel since: from where it is.
+            glide.snap(at);
+        }
+        clock.spring_to(&mut glide, wanted, Spring::SCROLL);
+        self.glide = Some(glide);
+    }
+}
 
 /// The decoded icon, made once.
 struct AboutIcon(Option<Arc<RenderImage>>);
@@ -56,7 +404,75 @@ fn about_icon(cx: &mut App) -> Option<Arc<RenderImage>> {
 }
 
 impl MainWindow {
-    /// The About card over the window, while it shows.
+    /// A key pressed while the About card or the Thanks card is shown. Returns whether
+    /// it was the card's: the keys that choose and open links, and Escape. Other keys
+    /// (Space, the volume) go on as usual.
+    pub(super) fn about_key(&mut self, stroke: KeyStroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let shift = Modifiers { shift: true, ..Modifiers::NONE };
+        let plain = |key| stroke == KeyStroke::plain(key);
+        let char = |c| stroke == KeyStroke::plain(Key::Char(c));
+        let back =
+            plain(Key::Left) || plain(Key::Up) || char('h') || char('k') || stroke == KeyStroke::new(shift, Key::Tab);
+        let on = plain(Key::Right) || plain(Key::Down) || char('l') || char('j') || plain(Key::Tab);
+        let state = &mut self.about_state;
+        match state.page {
+            Page::About => {
+                if plain(Key::Escape) {
+                    self.set_about(false, cx);
+                } else if back || on {
+                    let last = LINKS.len() - 1;
+                    state.link = Some(match (state.link, on) {
+                        (None, true) => 0,
+                        (None, false) => last,
+                        (Some(at), true) => (at + 1) % LINKS.len(),
+                        (Some(at), false) => (at + last) % LINKS.len(),
+                    });
+                } else if plain(Key::Enter) {
+                    if let Some(link) = state.link {
+                        self.open_about_link(link, window, cx);
+                    }
+                } else {
+                    return false;
+                }
+            }
+            Page::Thanks => {
+                let rows = ThanksRow::all().len();
+                if plain(Key::Escape) {
+                    state.turn_to(Page::About, cx);
+                } else if back || on {
+                    state.row = match (state.row, on) {
+                        (None, true) => Some(0),
+                        (None, false) => None,
+                        (Some(at), true) => Some((at + 1).min(rows.saturating_sub(1))),
+                        (Some(at), false) => Some(at.saturating_sub(1)),
+                    };
+                    state.follow_row(cx);
+                } else if plain(Key::Enter) {
+                    if let Some(url) =
+                        state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
+                    {
+                        cx.open_url(&url);
+                    }
+                } else {
+                    return false;
+                }
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    /// Opens a link of the About card: a page, or the Thanks card.
+    fn open_about_link(&mut self, link: usize, _: &mut Window, cx: &mut Context<Self>) {
+        match link {
+            0 => cx.open_url(GITHUB),
+            1 => cx.open_url(LICENSE),
+            _ => self.about_state.turn_to(Page::Thanks, cx),
+        }
+        cx.notify();
+    }
+
+    /// The card over the window, while it shows.
     pub(super) fn about_element(
         &mut self,
         now: Time,
@@ -74,9 +490,78 @@ impl MainWindow {
         let palette = frame.palette;
         let image = about_icon(cx);
         ImageStore::track_option(cx, image.as_ref());
-        let rise = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * RISE };
+        let reduce = Clock::global(cx).reduce_motion();
+        // The ambience moves only while the card is open and the window in front, and
+        // never with reduced motion: then the cards are a still image.
+        let alive = self.about && !reduce && window.is_window_active();
+        let ambience = {
+            let state = &mut self.about_state;
+            let step = state.last_frame.map_or(0.0, |last| now.since(last).min(0.1));
+            state.last_frame = Some(now);
+            if alive {
+                state.phase += step;
+            }
+            let opened = *state.opened.get_or_insert(now);
+            let since = now.since(opened);
+            let flaring = !reduce && since < FLARE_TIME;
+            let flare = if !flaring {
+                0.0
+            } else if since < 0.25 {
+                Easing::OutCubic.apply(since / 0.25)
+            } else {
+                1.0 - Easing::InOutCubic.apply((since - 0.25) / (FLARE_TIME - 0.25))
+            };
+            let beat = if alive {
+                beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual))
+            } else {
+                0.0
+            };
+            if alive || flaring {
+                honeyamp_ui::debug::animate(window, cx, "about ambience");
+            }
+            Ambience { t: state.phase, beat, flare }
+        };
+        // The list of the Thanks card gliding to the row chosen.
+        if let Some(glide) = &mut self.about_state.glide {
+            let moving = glide.settle(now);
+            self.about_state.scroll.set_offset(point(px(0.0), px(-glide.value(now))));
+            if moving {
+                honeyamp_ui::debug::animate(window, cx, "thanks scroll");
+            } else {
+                self.about_state.glide = None;
+            }
+        }
+        // One card gives way to the other in two halves.
+        let state = &self.about_state;
+        let change = state.change.value(now);
+        if !state.change.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "about page");
+        }
+        let (page, presence) = if change < 0.5 {
+            (state.from, 1.0 - Easing::InOutCubic.apply(change * 2.0))
+        } else {
+            (state.page, Easing::InOutCubic.apply(change * 2.0 - 1.0))
+        };
+        let rise = if reduce { 0.0 } else { (1.0 - shown * presence) * RISE };
+        let entity = cx.entity();
+        let card = match page {
+            Page::About => about_card(image, state.link, ambience, &palette, &frame.display_font, entity),
+            Page::Thanks => {
+                let room = f32::from(window.viewport_size().height) - 2.0 * 24.0 - 120.0;
+                let (card, children) = thanks_card(
+                    image,
+                    (state.row, &state.scroll),
+                    room.clamp(160.0, BODY_HEIGHT),
+                    ambience,
+                    &palette,
+                    &frame.display_font,
+                    entity,
+                );
+                self.about_state.row_children = children;
+                card
+            }
+        };
         let closer = cx.entity();
-        let card = card(image, &palette, &frame.display_font).mt(px(rise)).opacity(shown);
         Some(
             div()
                 .absolute()
@@ -86,116 +571,472 @@ impl MainWindow {
                 .justify_center()
                 .bg(palette.black(0.32 * shown))
                 // A click beside the card closes it; the card keeps its own clicks.
-                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     closer.update(cx, |this, cx| this.set_about(false, cx));
                 })
-                .child(card),
+                .child(card.mt(px(rise)).opacity(shown * presence)),
         )
     }
 }
 
-/// The card itself.
-fn card(image: Option<Arc<RenderImage>>, palette: &Palette, display: &SharedString) -> gpui::Div {
-    let surface = Rgba { a: 1.0, ..palette.overlay };
-    let glow = div().absolute().top_0().left_0().right_0().h(px(190.0)).rounded_t(px(radius::BAR)).bg(linear_gradient(
-        180.0,
-        linear_color_stop(Rgba { a: 0.26, ..palette.light }, 0.0),
-        linear_color_stop(Rgba { a: 0.0, ..palette.light }, 1.0),
-    ));
-    let link = |index: usize, (label, url): (&'static str, &'static str)| {
-        let hover = palette.white(0.14);
-        div()
-            .id(("about-link", index))
-            .h(px(24.0))
-            .px(px(10.0))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(5.0))
-            .rounded_full()
-            .bg(palette.white(0.07))
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .text_size(px(text::SMALL.size))
-            .line_height(px(text::SMALL.line))
-            .text_color(palette.text_2)
-            .on_click(move |_, _, cx| cx.open_url(url))
-            .child(label)
-            .child(icon(Icon::Link, 10.0, palette.text_3))
-    };
-    let row = |range: std::ops::Range<usize>| {
-        div().flex().flex_wrap().justify_center().gap(px(8.0)).children(range.map(|index| link(index, LINKS[index])))
-    };
+/// The ground of the cards: that of the command palette and the search popup, tinted
+/// by the cover that plays as the rest of the window is.
+fn ground(palette: &Palette) -> Rgba {
+    Rgba { a: 1.0, ..palette.overlay }
+}
+
+/// The ground, border and shadow both cards share, `width` wide: those of the command
+/// palette.
+///
+/// Around its edge a soft glow in the accent breathes with the glow behind the icon
+/// (`glow`, from [`Ambience::glow`], scaled by `strength`: calmer on the Thanks card),
+/// over the drop shadow.
+fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::Div {
+    let mut shadows = honeyamp_ui::search_popup::popup_shadow();
+    let accent = palette.accent_soft;
+    shadows.extend(theme::glow(Rgba { a: (0.12 + 0.28 * glow) * strength, ..accent }, 14.0 + 10.0 * glow, 0.0));
     div()
         .occlude()
         .relative()
-        .w(px(CARD_WIDTH))
+        .w(px(width))
         .max_w_full()
         .flex()
         .flex_col()
-        .items_center()
-        .px(px(32.0))
-        .pt(px(32.0))
-        .pb(px(22.0))
-        .rounded(px(radius::BAR))
-        .bg(surface)
+        .rounded(px(RADIUS))
+        .bg(ground(palette))
         .border_1()
         .border_color(palette.white(0.14))
-        .shadow(theme::drop_shadow(20.0, 26.0, -6.0, 0.5))
-        .text_color(palette.text)
-        .child(glow)
+        .shadow(shadows)
+}
+
+/// A soft round glow in the accent around a circle `side` across (a little larger than
+/// the icon's rounded square, which hides its middle), as strong as `glow` (from
+/// [`Ambience::glow`]) times `strength`.
+fn icon_glow(side: f32, glow: f32, strength: f32, palette: &Palette) -> gpui::Div {
+    let accent = palette.accent_soft;
+    let alpha = (0.30 + 0.40 * glow).min(0.7) * strength;
+    // Only the blurred shadow of the circle shows, reaching well past the icon in front
+    // of it: a glow without an edge.
+    div().absolute().size(px(side)).rounded_full().shadow(theme::glow(
+        Rgba { a: alpha, ..accent },
+        side * 0.28,
+        side * 0.06 * glow,
+    ))
+}
+
+/// The icon of the About card in its little sky: the glow breathing behind it, the
+/// icon floating, and the specks flying a figure of eight around it with faint trails,
+/// in front of the icon on one half of their loop and behind it on the other.
+fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Palette) -> gpui::Div {
+    let height = ICON_SIZE + 2.0 * (BOB + FLIGHT_REACH.1 - ICON_SIZE / 2.0).max(8.0);
+    let (centre_x, centre_y) = ((ABOUT_WIDTH - 48.0) / 2.0, height / 2.0);
+    let glow_side = ICON_SIZE * 0.9;
+    let mut front = Vec::new();
+    let mut back = Vec::new();
+    for (share, brightness, size, trail) in SPECKS {
+        for step in 0..=trail {
+            let (x, y, in_front) = ambience.speck(share, step as f32 * TRAIL_STEP);
+            let fade = 1.0 - step as f32 / (trail as f32 + 1.0);
+            let side = size * (0.45 + 0.55 * fade);
+            // Behind the icon a speck is dimmer, as if further away; the music brightens it.
+            let depth = if in_front { 1.0 } else { 0.55 };
+            let alpha = brightness * fade * fade * depth * (0.75 + 0.25 * ambience.beat);
+            let speck = div()
+                .absolute()
+                .left(px(centre_x + x - side / 2.0))
+                .top(px(centre_y + y - side / 2.0))
+                .size(px(side))
+                .rounded_full()
+                .bg(Rgba { a: alpha, ..palette.light })
+                .when(step == 0, |speck| {
+                    speck.shadow(theme::glow(Rgba { a: alpha * 0.6, ..palette.accent_soft }, 3.0, 0.0))
+                });
+            if in_front { front.push(speck) } else { back.push(speck) }
+        }
+    }
+    div()
+        .relative()
+        .w_full()
+        .h(px(height))
+        .flex()
+        .items_center()
+        .justify_center()
         .child(
-            div()
-                .size(px(ICON_SIZE))
-                .flex_none()
-                .when_some(image, |frame, image| frame.child(img(image).size(px(ICON_SIZE)))),
+            icon_glow(glow_side, ambience.glow(), 1.0, palette)
+                .top(px(centre_y - glow_side / 2.0))
+                .left(px(centre_x - glow_side / 2.0)),
         )
+        .children(back)
+        .child(app_icon(image, ICON_SIZE, 22.0).relative().top(px(-ambience.bob())))
+        .children(front)
+}
+
+/// The app icon `side` wide, with a soft shadow under its rounded square.
+fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32) -> gpui::Div {
+    let inset = side * ICON_INSET;
+    let square = side - 2.0 * inset;
+    div()
+        .size(px(side))
+        .flex_none()
+        .relative()
         .child(
             div()
-                .mt(px(14.0))
+                .absolute()
+                .top(px(inset))
+                .left(px(inset))
+                .size(px(square))
+                .rounded(px(square * ICON_CORNER))
+                .shadow(theme::drop_shadow(shadow * 0.5, shadow, -shadow * 0.2, 0.45)),
+        )
+        .when_some(image, |frame, image| frame.child(img(image).absolute().inset_0().size(px(side))))
+}
+
+/// The outline of what the keys chose: the accent of the window's colours (neutral for
+/// a colourless cover), with a faint glow.
+fn chosen(element: gpui::Stateful<gpui::Div>, chosen: bool, palette: &Palette) -> gpui::Stateful<gpui::Div> {
+    let accent = palette.accent_soft;
+    element
+        .border_1()
+        .border_color(Rgba { a: if chosen { 0.8 } else { 0.0 }, ..accent })
+        .when(chosen, |element| element.shadow(theme::glow(Rgba { a: 0.2, ..accent }, 8.0, 0.0)))
+}
+
+/// The About card: `link` is the link chosen by the keys.
+fn about_card(
+    image: Option<Arc<RenderImage>>,
+    link: Option<usize>,
+    ambience: Ambience,
+    palette: &Palette,
+    display: &SharedString,
+    entity: gpui::Entity<MainWindow>,
+) -> gpui::Div {
+    let hover = palette.white(0.06);
+    let links = div().mt(px(18.0)).flex().justify_center().gap(px(6.0)).children(LINKS.iter().enumerate().map(
+        |(index, label)| {
+            let entity = entity.clone();
+            chosen(
+                div()
+                    .id(("about-link", index))
+                    .h(px(28.0))
+                    .px(px(12.0))
+                    .flex()
+                    .items_center()
+                    .rounded(px(8.0))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .line_height(px(18.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if link == Some(index) { palette.text } else { palette.text_2 })
+                    .hover(move |style| style.bg(hover))
+                    .on_click(move |_, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            this.about_state.link = Some(index);
+                            this.open_about_link(index, window, cx);
+                        });
+                    }),
+                link == Some(index),
+                palette,
+            )
+            .child(*label)
+        },
+    ));
+    card_frame(ABOUT_WIDTH, palette, ambience.glow(), 1.0)
+        .items_center()
+        .px(px(24.0))
+        .pt(px(20.0))
+        .pb(px(18.0))
+        .text_color(palette.text)
+        .child(about_hero(image, ambience, palette))
+        .child(
+            div()
+                .mt(px(4.0))
                 .font_family(display.clone())
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(30.0))
-                .line_height(px(36.0))
+                .text_size(px(26.0))
+                .line_height(px(32.0))
                 .child("honeyamp"),
         )
         .child(
             div()
-                .text_size(px(text::SMALL.size))
-                .line_height(px(text::SMALL.line))
+                .mt(px(2.0))
+                .text_size(px(12.0))
+                .line_height(px(16.0))
                 .font_features(tabular())
                 .text_color(palette.text_3)
-                .child(SharedString::from(format!("Version {}", env!("CARGO_PKG_VERSION")))),
+                .child(SharedString::from(format!("Version {} · GPL-3.0-or-later", env!("CARGO_PKG_VERSION")))),
         )
         .child(
             div()
-                .mt(px(10.0))
-                .text_size(px(text::BODY.size))
-                .line_height(px(text::BODY.line))
-                .text_color(palette.text_2)
-                .child("An album-centric, keyboard-first music player"),
-        )
-        .child(
-            div()
-                .mt(px(18.0))
+                .mt(px(14.0))
                 .text_center()
-                .text_size(px(text::SMALL.size))
+                .text_size(px(13.0))
                 .line_height(px(18.0))
-                .text_color(palette.text_3)
-                .child(THANKS),
+                .text_color(palette.text_2)
+                .child("Probably the most opinionated music player ever created."),
         )
-        .child(row(0..2).mt(px(10.0)))
-        .child(div().mt(px(18.0)).w_full().h(px(1.0)).bg(palette.white(0.08)))
-        .child(row(2..4).mt(px(16.0)))
         .child(
             div()
-                .mt(px(18.0))
+                .mt(px(4.0))
+                .text_center()
+                .text_size(px(12.5))
+                .line_height(px(17.0))
+                .text_color(palette.text_3)
+                .child("For people who listen to albums."),
+        )
+        .child(links)
+}
+
+/// The Thanks card: `list` is the row chosen by the keys and the scroll of the list,
+/// `body` the tallest the list gets. Also gives, for each row the cursor stops at, its
+/// place among the children of the list.
+fn thanks_card(
+    image: Option<Arc<RenderImage>>,
+    list: (Option<usize>, &ScrollHandle),
+    body: f32,
+    ambience: Ambience,
+    palette: &Palette,
+    display: &SharedString,
+    entity: gpui::Entity<MainWindow>,
+) -> (gpui::Div, Vec<usize>) {
+    let (row, scroll) = list;
+    let rows = ThanksRow::all();
+    let chosen_row = row.and_then(|row| rows.get(row)).copied();
+    let hover = palette.white(0.05);
+    let pill_hover = Rgba { a: 0.26, ..palette.accent_soft };
+    // Opens a row's page and puts the cursor on it.
+    let opener = |target: ThanksRow| {
+        let entity = entity.clone();
+        let at = rows.iter().position(|row| *row == target);
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            entity.update(cx, |this, cx| {
+                this.about_state.row = at;
+                cx.notify();
+            });
+            if let Some(url) = target.url() {
+                cx.open_url(&url);
+            }
+        }
+    };
+    let heading = |text: &'static str| {
+        div()
+            .pt(px(16.0))
+            .pb(px(8.0))
+            .px(px(8.0))
+            .text_size(px(10.5))
+            .line_height(px(14.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(palette.accent_soft)
+            .child(text.to_uppercase())
+    };
+    let mut children: Vec<gpui::AnyElement> = Vec::new();
+    let mut row_children = vec![0; rows.len()];
+    let mut place = |row: ThanksRow, children: &Vec<gpui::AnyElement>| {
+        if let Some(at) = rows.iter().position(|known| *known == row) {
+            row_children[at] = children.len();
+        }
+    };
+
+    if !FRIENDS.is_empty() {
+        children.push(heading("Friends who tested it").into_any_element());
+        // The pills wrap; the cursor finds the row of pills they are in.
+        let mut pills = div().flex().flex_wrap().gap(px(6.0)).px(px(8.0));
+        for (index, friend) in FRIENDS.iter().enumerate() {
+            let target = ThanksRow::Friend(index);
+            let linked = friend.url.is_some();
+            if linked {
+                place(target, &children);
+            }
+            let pill = chosen(
+                div()
+                    .id(("friend", index))
+                    .h(px(26.0))
+                    .px(px(11.0))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .bg(Rgba { a: if chosen_row == Some(target) { 0.3 } else { 0.16 }, ..palette.accent_soft })
+                    .text_size(px(12.5))
+                    .line_height(px(16.0))
+                    .text_color(palette.text)
+                    .when(linked, |pill| {
+                        pill.cursor_pointer().hover(|style| style.bg(pill_hover)).on_click(opener(target))
+                    }),
+                chosen_row == Some(target),
+                palette,
+            )
+            .child(SharedString::from(friend.name.clone()));
+            pills = pills.child(pill);
+        }
+        children.push(pills.into_any_element());
+    }
+
+    let row_frame = |id: (&'static str, usize), target: ThanksRow| {
+        chosen(
+            div()
+                .id(id)
+                .h(px(32.0))
+                .px(px(8.0))
                 .flex()
                 .items_center()
-                .gap(px(6.0))
-                .text_size(px(text::TINY.size))
-                .text_color(palette.text_4)
-                .child(Kbd::new("esc"))
-                .child("Close"),
+                .gap(px(8.0))
+                .rounded(px(8.0))
+                .cursor_pointer()
+                .when(chosen_row == Some(target), |row| row.bg(palette.white(0.06)))
+                .hover(move |style| style.bg(hover))
+                .on_click(opener(target)),
+            chosen_row == Some(target),
+            palette,
         )
+    };
+
+    children.push(heading("Inspired by").into_any_element());
+    for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
+        let target = ThanksRow::Inspired(index);
+        place(target, &children);
+        children.push(
+            row_frame(("inspired", index), target)
+                .child(div().flex_none().text_size(px(13.0)).text_color(palette.text).child(*name))
+                .child(div().flex_none().text_size(px(12.0)).text_color(palette.accent_soft).child("↗"))
+                .child(div().flex_1().min_w_0())
+                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(*what))
+                .into_any_element(),
+        );
+    }
+
+    children.push(heading("Built with").into_any_element());
+    for (index, library) in BUILT_WITH.iter().enumerate() {
+        let target = ThanksRow::Library(index);
+        place(target, &children);
+        children.push(
+            row_frame(("library", index), target)
+                .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(palette.text_3).child(
+                    highlighted(
+                        format!("{} — {}", library.name, library.role),
+                        std::slice::from_ref(&(0..library.name.len())),
+                        palette.text,
+                    ),
+                ))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.0))
+                        .font_features(tabular())
+                        .text_color(palette.text_4)
+                        .child(library.license),
+                )
+                .into_any_element(),
+        );
+    }
+    let more = more_crates();
+    if more > 0 {
+        children.push(
+            div()
+                .pt(px(12.0))
+                .pb(px(8.0))
+                .text_center()
+                .text_size(px(11.5))
+                .text_color(palette.text_4)
+                .child(SharedString::from(format!("…and {more} more crates")))
+                .into_any_element(),
+        );
+    }
+
+    // The bottom edge fades while there is more below.
+    let left = f32::from(scroll.max_offset().y) + f32::from(scroll.offset().y);
+    let fade = (left / 24.0).clamp(0.0, 1.0);
+    let list = div()
+        .relative()
+        .mt(px(10.0))
+        .child(
+            div()
+                .id("thanks-list")
+                .max_h(px(body))
+                .overflow_y_scroll()
+                .track_scroll(scroll)
+                .pb(px(6.0))
+                .children(children),
+        )
+        .child(div().absolute().left_0().right_0().bottom_0().h(px(40.0)).opacity(fade).bg(linear_gradient(
+            180.0,
+            linear_color_stop(Rgba { a: 0.0, ..ground(palette) }, 0.0),
+            linear_color_stop(ground(palette), 1.0),
+        )));
+
+    // The small icon breathes with the same glow as the About card's, calmer.
+    let glow_side = SMALL_ICON * 1.2;
+    let small_icon = div()
+        .relative()
+        .size(px(SMALL_ICON))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon_glow(glow_side, ambience.glow(), 0.7, palette))
+        .child(app_icon(image, SMALL_ICON, 8.0).absolute().top_0().left_0());
+    let header = div().flex().items_center().gap(px(12.0)).px(px(8.0)).child(small_icon).child(
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .font_family(display.clone())
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(17.0))
+                    .line_height(px(22.0))
+                    .child("Thanks"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .line_height(px(16.0))
+                    .text_color(palette.text_3)
+                    .child("honeyamp is made possible by these people"),
+            ),
+    );
+    let card = card_frame(THANKS_WIDTH, palette, ambience.glow(), 0.6)
+        .px(px(14.0))
+        .pt(px(18.0))
+        .pb(px(10.0))
+        .text_color(palette.text)
+        .child(header)
+        .child(div().mt(px(14.0)).mx(px(8.0)).h(px(1.0)).bg(palette.white(0.08)))
+        .child(list);
+    (card, row_children)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_friends_file_lists_names_with_optional_pages() {
+        let friends = read_friends(
+            "# a comment\n[[friends]]\nname = \"one\"\nurl = \"https://example.org/one\"\n\n[[friends]]\nname = \"two\"\n",
+        );
+        assert_eq!(friends.len(), 2);
+        assert_eq!(friends[0].url.as_deref(), Some("https://example.org/one"));
+        assert_eq!(friends[1].url, None);
+        // Empty (the section is hidden), or broken: no friends, no failure.
+        assert!(read_friends("# nobody yet\n").is_empty());
+        assert!(read_friends("[[friends]]\nname = 3\n").is_empty());
+        // The file in the repository reads.
+        let shipped = read_friends(include_str!("../../assets/thanks.toml"));
+        assert!(shipped.iter().all(|friend| !friend.name.is_empty()));
+    }
+
+    #[test]
+    fn the_cursor_stops_at_every_link_and_the_rest_is_counted() {
+        let rows = ThanksRow::all();
+        assert!(rows.iter().all(|row| row.url().is_some()), "every row opens a page");
+        assert_eq!(rows.iter().filter(|row| matches!(row, ThanksRow::Library(_))).count(), BUILT_WITH.len());
+        // The crates the card names are not counted again.
+        assert!((BUILT_WITH[0].includes)("gpui-unofficial") && (BUILT_WITH[0].includes)("collections-gpui-unofficial"));
+        assert!(
+            (BUILT_WITH[1].includes)("symphonia-codec-vorbis")
+                && !(BUILT_WITH[1].includes)("symphonia-adapter-libopus")
+        );
+        let total = LOCKED_CRATES.lines().filter(|name| !name.is_empty()).count();
+        assert!(more_crates() < total);
+        assert!(more_crates() > 100, "the lock file lists hundreds of crates");
+    }
 }

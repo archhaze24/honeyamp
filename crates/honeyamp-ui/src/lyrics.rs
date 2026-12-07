@@ -514,6 +514,13 @@ impl LyricsView {
         self.current
     }
 
+    /// When each line starts, in seconds, and whether it is sung: not an instrumental
+    /// gap or the intro before the first line. In the order of the lines, as
+    /// [`LyricsView::current`] counts them.
+    pub fn line_starts(&self) -> Vec<(f32, bool)> {
+        self.lines.iter().map(|line| (line.time, !is_gap(line))).collect()
+    }
+
     /// Follows the playback position. Costs nothing unless the line changes.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
         let clock = Clock::global(cx);
