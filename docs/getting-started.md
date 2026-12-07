@@ -2,11 +2,39 @@
 
 ## Install
 
-honeyamp is built from source. You need [Rust](https://rustup.rs) and CMake (it compiles the Opus decoder).
-
 ### macOS
 
-macOS 12 or later. Install CMake with `brew install cmake`, then build an application bundle:
+macOS 12 or later, on Apple silicon or Intel. With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask archhaze24/tap/honeyamp
+```
+
+This puts `honeyamp.app` in Applications and the `honeyamp` command on your `PATH`. Update with
+`brew upgrade --cask honeyamp`. honeyamp is not notarized by Apple, so the cask removes the quarantine attribute that
+would make macOS refuse to open it.
+
+Without Homebrew, download `honeyamp-<version>-macos-arm64.zip` (Apple silicon) or
+`honeyamp-<version>-macos-x86_64.zip` (Intel) from the
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest), unzip it and move `honeyamp.app` to
+Applications. macOS blocks a downloaded app that is not notarized: allow it once with Open Anyway in System Settings,
+Privacy & Security, or remove the quarantine attribute:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/honeyamp.app
+```
+
+To use the `honeyamp` command in the terminal too, link it into a folder on your `PATH`:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -sf /Applications/honeyamp.app/Contents/MacOS/honeyamp /usr/local/bin/honeyamp
+```
+
+#### Building on macOS
+
+You need [Rust](https://rustup.rs) and CMake (it compiles the Opus decoder): `brew install cmake`. Then build an
+application bundle:
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
@@ -16,19 +44,45 @@ cp -R target/release/honeyamp.app /Applications/
 ```
 
 The Xcode Command Line Tools are enough (`xcode-select --install`); full Xcode is not needed. To update later,
-run `git pull` and the same build and copy steps again. To use the `honeyamp` command in the terminal too, link it into a folder on your `PATH`:
-
-```sh
-sudo mkdir -p /usr/local/bin
-sudo ln -sf /Applications/honeyamp.app/Contents/MacOS/honeyamp /usr/local/bin/honeyamp
-```
-
-A bundle built on your own Mac opens normally. A copy brought from another Mac is blocked at first: allow it with
-Open Anyway in System Settings, Privacy & Security. [packaging/README.md](../packaging/README.md) has the details.
+run `git pull` and the same build and copy steps again. Link the `honeyamp` command as above. A bundle built on your
+own Mac opens normally. [packaging/README.md](../packaging/README.md) has the details.
 
 ### Linux
 
-On Debian or Ubuntu, install the build dependencies:
+The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has packages for x86_64 and arm64
+(also called aarch64). They need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) and a Vulkan
+driver, which Mesa provides for most graphics cards.
+
+- **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
+- **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
+- **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your
+  user (with `~/.local/bin` on your `PATH`):
+
+  ```sh
+  tar -xzf honeyamp-*-linux-x86_64.tar.gz
+  cp -r honeyamp-*-linux-x86_64/bin honeyamp-*-linux-x86_64/share ~/.local/
+  ```
+
+Each of them installs the desktop entry and the icons. The desktop entry matters on Wayland: without it the desktop
+portal does not recognise honeyamp when it asks for the global hotkey. See [Linux](linux.md).
+
+#### Nix
+
+From a clone of the repository, without flakes:
+
+```sh
+nix-build          # builds ./result/bin/honeyamp
+nix-env -if .      # installs it into your profile
+nix-shell          # a shell for working on honeyamp
+```
+
+On NixOS, add `(pkgs.callPackage /path/to/honeyamp/package.nix { })` to `environment.systemPackages`. This needs a
+nixpkgs with Rust 1.92 or newer, such as nixos-unstable. With flakes, `nix run github:archhaze24/honeyamp` starts it
+and `nix profile add github:archhaze24/honeyamp` installs it; the flake also has `overlays.default`.
+
+#### Building on Linux
+
+You need [Rust](https://rustup.rs) and CMake. On Debian or Ubuntu, install the build dependencies:
 
 ```sh
 sudo apt install cmake clang pkg-config libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
@@ -47,8 +101,8 @@ mkdir -p ~/.local/share/icons
 cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
 ```
 
-The desktop entry matters on Wayland: without it the desktop portal does not recognise honeyamp when it asks for
-the global hotkey. See [Linux](linux.md).
+`sh packaging/linux/package.sh` builds the `.deb`, `.rpm` and `.tar.gz` instead: see
+[packaging/README.md](../packaging/README.md).
 
 ## First start
 
@@ -96,6 +150,10 @@ follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
 The cache can be deleted at any time; honeyamp rebuilds it from the music folders. Your data cannot be rebuilt:
 keep it if you reinstall.
+
+Your data is an SQLite database. Do not sync the data folder between computers (with Syncthing, Dropbox, iCloud
+Drive and the like) while honeyamp runs on more than one of them: copies written at the same time can conflict or
+corrupt the database. Copying it to a computer where honeyamp is not running is fine.
 
 The config file does not exist until you create it, `library-add` writes it, or `open-config` opens it (which
 writes the default file first). `honeyamp default-config` prints the default file with every setting explained.

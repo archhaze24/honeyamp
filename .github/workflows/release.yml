@@ -1,0 +1,232 @@
+name: Release
+
+# Builds the macOS app and the Linux packages. Runs on a `v*` tag push, which also creates the
+# GitHub release, or manually, which only builds and keeps the files as workflow artifacts.
+# On a tag push the tag must equal the version of the honeyamp crate, and CHANGELOG.md must
+# have a section for it: that section becomes the release notes.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: version and notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version and compare it with the tag
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          IS_TAG: ${{ github.event_name == 'push' }}
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "honeyamp") | .version')"
+          if [ -z "$version" ]; then
+            echo "::error::no version found for the honeyamp crate"
+            exit 1
+          fi
+          if [ "$IS_TAG" = "true" ] && [ "${REF_NAME#v}" != "$version" ]; then
+            echo "::error::tag '$REF_NAME' does not match the honeyamp version '$version'"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "honeyamp $version"
+
+      # Fails the run (manual runs included) when CHANGELOG.md has no notes for this version.
+      - name: Check the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          bash .github/scripts/release-notes.sh "v$VERSION" > release-notes.md
+          cat release-notes.md
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x86_64, os: macos-15-intel }
+    env:
+      # The oldest macOS the app runs on, as in Info.plist; also for the C code (libopus, SQLite).
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the app bundle
+        run: |
+          cargo fetch --locked
+          sh packaging/macos/bundle.sh
+
+      - name: Check the app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          app=target/release/honeyamp.app
+          codesign --verify --strict --verbose=2 "$app"
+          archs="$(lipo -archs "$app/Contents/MacOS/honeyamp")"
+          if [ "$archs" != "$ARCH" ]; then
+            echo "::error::the binary is built for '$archs', not '$ARCH'"
+            exit 1
+          fi
+          "$app/Contents/MacOS/honeyamp" --version
+
+      - name: Zip the app
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir dist
+          ditto -c -k --keepParent target/release/honeyamp.app "dist/honeyamp-$VERSION-macos-$ARCH.zip"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: version
+    # The packages need the glibc they were built with or newer: 22.04 has 2.35.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-22.04 }
+          - { arch: aarch64, os: ubuntu-22.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb@3.8.0,cargo-generate-rpm@0.21.1
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang dpkg-dev
+
+      - name: Build the packages
+        run: sh packaging/linux/package.sh dist
+
+      - name: Check the packages
+        run: |
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+          tar -tzf dist/*.tar.gz
+          sudo apt-get install -y ./dist/*.deb
+          honeyamp --version
+          test -f /usr/share/applications/io.github.archhaze24.honeyamp.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/io.github.archhaze24.honeyamp.svg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  assets:
+    name: checksums and cask
+    needs: [version, macos, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+
+      # The cask for archhaze24/homebrew-tap with this version's checksums: in the run summary,
+      # ready to copy, and as the `homebrew-cask` artifact.
+      - name: Render the Homebrew cask
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bash .github/scripts/render-cask.sh "v$VERSION" dist "$RUNNER_TEMP/cask"
+          cat "$RUNNER_TEMP/cask/honeyamp.rb"
+          {
+            echo "### Homebrew cask"
+            echo
+            echo "\`Casks/honeyamp.rb\` in archhaze24/homebrew-tap:"
+            echo
+            echo '```ruby'
+            cat "$RUNNER_TEMP/cask/honeyamp.rb"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-cask
+          path: ${{ runner.temp }}/cask/honeyamp.rb
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: assets
+    # Only a real tag push creates a release.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      # A tag with a suffix (v0.2.0-rc.1) is a pre-release; a plain 0.x version is a release.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          flags=()
+          case "$REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          # The notes come from CHANGELOG.md; the file stays out of dist/ so it is not an asset.
+          bash .github/scripts/release-notes.sh "$REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$REF_NAME" dist/* \
+            --repo "$REPO" \
+            --title "$REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}"

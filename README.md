@@ -42,7 +42,20 @@ turn once macOS is in good shape. Windows is not supported yet.
 
 ## Install
 
-honeyamp is built from source with [Rust](https://rustup.rs) and CMake.
+**macOS** 12 or later, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask archhaze24/tap/honeyamp
+```
+
+**Linux** on x86_64 or arm64: the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest). With Nix flakes:
+
+```sh
+nix run github:archhaze24/honeyamp
+```
+
+**From source**, with [Rust](https://rustup.rs) and CMake:
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
@@ -51,8 +64,8 @@ sh packaging/macos/bundle.sh          # macOS: builds target/release/honeyamp.ap
 cargo build --release -p honeyamp     # Linux: builds target/release/honeyamp
 ```
 
-Linux needs a few development packages first. [Getting started](docs/getting-started.md) has the full steps for
-both systems.
+[Getting started](docs/getting-started.md) has the full steps: the app without Homebrew, installing each Linux
+package, Nix without flakes, and the development packages Linux needs to build.
 
 ## First steps
 

@@ -29,6 +29,7 @@ allow it with Open Anyway in System Settings, Privacy & Security.
 | `macos/Info.plist` | The bundle's properties; `bundle.sh` fills in the version from `Cargo.toml`. Music category, macOS 12 or later, Retina-ready. |
 | `macos/bundle.sh` | Builds and assembles the bundle (POSIX `sh`). |
 | `macos/honeyamp.icns` | The app icon (generated). |
+| `macos/honeyamp.rb` | The Homebrew cask, with placeholders for the version and the checksums. |
 
 ## Linux
 
@@ -42,7 +43,45 @@ cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
 
 Use `/usr/local` (with `sudo`) instead of `~/.local` to install for every user. The desktop file puts honeyamp in the application menu, gives its window the icon, and lets the desktop portal recognise the app when it asks for global shortcuts on Wayland.
 
+### Packages
+
+```sh
+cargo install --locked cargo-deb cargo-generate-rpm
+sh packaging/linux/package.sh
+```
+
+This builds honeyamp for release and packages it for the machine's architecture in `target/dist/` (or the folder
+given as an argument): a `.deb`, an `.rpm` and a `.tar.gz` laid out like `/usr/local`. Each holds the binary, the
+desktop entry, the icons and the license. It runs on Debian or Ubuntu, because the `.deb`'s dependencies come from
+`dpkg-shlibdeps` (package `dpkg-dev`). The packages need the glibc they were built with or a newer one, so the
+release packages are built on Ubuntu 22.04 (glibc 2.35).
+
+Besides the libraries the binary links (ALSA, libxcb, libxkbcommon, glibc), the packages depend on the Vulkan
+loader and the Wayland client library, which honeyamp loads at run time, and recommend Mesa's Vulkan drivers. What
+goes into the `.deb` and the `.rpm` is set in `crates/honeyamp/Cargo.toml`.
+
 | File | What it is |
 |---|---|
 | `linux/io.github.archhaze24.honeyamp.desktop` | The desktop entry. |
 | `linux/icons/hicolor/` | The app icon in the sizes of the hicolor theme, 16 to 512 px, and as SVG (generated). |
+| `linux/package.sh` | Builds the `.deb`, `.rpm` and `.tar.gz` (POSIX `sh`). |
+| `linux/rpm-requires.sh` | Lists the `.rpm`'s library dependencies: the libraries the binary links directly. |
+
+## Nix
+
+`package.nix` at the top of the repository builds honeyamp with `rustPlatform.buildRustPackage` and installs the
+desktop entry and the icons; `default.nix`, `shell.nix` and `flake.nix` use it. The Vulkan loader and the Wayland
+client library are added to the binary's library path, since honeyamp loads them at run time. Installing is in
+[Getting started](../docs/getting-started.md#nix).
+
+## Releases
+
+Pushing a tag `vX.Y.Z` that equals the version in `Cargo.toml` runs `.github/workflows/release.yml`. It builds the
+app for Apple silicon and Intel Macs and the Linux packages for x86_64 and arm64, writes `SHA256SUMS`, and creates
+the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag with a suffix, such as
+`v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
+files as artifacts of the run.
+
+The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
+ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homebrew-tap) as `Casks/honeyamp.rb`.
+`.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release.

@@ -1,2 +1,5 @@
 target/
 /AGENTS.md
+# nix-build and nix build
+/result
+/result-*

@@ -63,3 +63,42 @@ mpris-server = "0.11"
 
 [dev-dependencies]
 tempfile = "3"
+
+# The Linux packages that `packaging/linux/package.sh` builds with cargo-deb and
+# cargo-generate-rpm. Besides the libraries the binary links (found by `$auto`
+# and by cargo-generate-rpm), it loads the Vulkan loader and the Wayland client
+# library at run time, so those are listed by hand.
+[package.metadata.deb]
+maintainer = "archhaze24 <archhaze24@users.noreply.github.com>"
+copyright = "archhaze24 and the honeyamp contributors"
+license-file = ["../../LICENSE", "0"]
+section = "sound"
+extended-description = """\
+honeyamp is a music player for people who listen to albums: a dense grid of covers that open in place, \
+vim-style keys, instant search over albums, artists, tracks and lyrics, gapless playback with ReplayGain \
+and synced lyrics. It plays FLAC, Opus and MP3 and never writes into your music folders."""
+depends = "$auto, libvulkan1, libwayland-client0"
+recommends = "mesa-vulkan-drivers | vulkan-icd"
+assets = [
+    ["target/release/honeyamp", "usr/bin/", "755"],
+    ["../../packaging/linux/io.github.archhaze24.honeyamp.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/icons/hicolor/*/apps/io.github.archhaze24.honeyamp.*", "usr/share/icons/hicolor/", "644"],
+    ["../../README.md", "usr/share/doc/honeyamp/", "644"],
+]
+
+[package.metadata.generate-rpm]
+require-sh = false
+assets = [
+    { source = "target/release/honeyamp", dest = "/usr/bin/honeyamp", mode = "755" },
+    { source = "../../packaging/linux/io.github.archhaze24.honeyamp.desktop", dest = "/usr/share/applications/io.github.archhaze24.honeyamp.desktop", mode = "644" },
+    { source = "../../packaging/linux/icons/hicolor/*/apps/io.github.archhaze24.honeyamp.*", dest = "/usr/share/icons/hicolor/", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/honeyamp/LICENSE", mode = "644", doc = true },
+    { source = "../../README.md", dest = "/usr/share/doc/honeyamp/README.md", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+"libvulkan.so.1()(64bit)" = "*"
+"libwayland-client.so.0()(64bit)" = "*"
+
+[package.metadata.generate-rpm.recommends]
+mesa-vulkan-drivers = "*"
