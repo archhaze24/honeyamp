@@ -31,7 +31,7 @@ mod resample;
 mod wav;
 
 pub use crate::analysis::{Peaks, SpectrumTap, waveform_peaks};
-pub use crate::engine::{DeviceChange, Engine, EngineConfig, PlaybackState, Position, Track, TrackId};
+pub use crate::engine::{DeviceChange, Engine, EngineConfig, OutputDelay, PlaybackState, Position, Track, TrackId};
 pub use crate::error::{AnalysisError, DecodeError, EngineError, OutputError};
 pub use crate::event::Event;
 pub use crate::wav::WavFormat;

@@ -4,6 +4,11 @@
 //! A waveform is cached under a hash of the file's path, size and modification time, so a
 //! changed file gets a new one; a file written in an older format is computed again.
 //! Asking for another track cancels the one being computed.
+//!
+//! The waveform also tells the track's sample peak: each bucket keeps its lowest and highest
+//! sample over all channels, so the largest of them is the peak of the whole track. The
+//! player bounds a positive loudness gain with it where the tags state no peak (Opus R128
+//! tags never do); [`cached_peak`] reads it from the cache without computing anything.
 
 use std::fs;
 use std::io;
@@ -73,6 +78,32 @@ impl Waveform {
         }
         decibels.into_iter().map(|db| (1.0 - (loudest - db) / LEVEL_RANGE_DB).clamp(0.0, 1.0)).collect()
     }
+
+    /// The sample peak of the whole track, linear, 1 is full scale: the largest magnitude
+    /// among the buckets' extremes. The loudness gain is not applied.
+    ///
+    /// ```
+    /// use honeyamp_core::player::Waveform;
+    /// use honeyamp_core::queue::EntryId;
+    ///
+    /// let waveform = Waveform {
+    ///     entry: EntryId(1),
+    ///     path: "a.opus".into(),
+    ///     min: vec![-0.25, -0.75],
+    ///     max: vec![0.5, 0.25],
+    ///     rms: vec![0.1, 0.2],
+    /// };
+    /// assert_eq!(waveform.peak(), 0.75);
+    /// ```
+    pub fn peak(&self) -> f32 {
+        peak_of(&self.min, &self.max)
+    }
+}
+
+/// The largest magnitude among the extremes; 0 for nothing, or for values that are not
+/// numbers.
+fn peak_of(min: &[f32], max: &[f32]) -> f32 {
+    min.iter().chain(max).map(|value| value.abs()).filter(|value| value.is_finite()).fold(0.0, f32::max)
 }
 
 /// The cache files of the first format held min and max only: they are computed again.
@@ -92,17 +123,21 @@ pub(crate) struct WaveformWorker {
 }
 
 impl WaveformWorker {
-    /// Starts the worker. Waveforms go to `publish`; failures are dropped silently, since
-    /// a seek bar without a waveform still works.
+    /// Starts the worker on the waveform cache folder `dir`. Waveforms go to `publish`, and
+    /// the sample peak of every track whose waveform was read or computed goes to `peak`,
+    /// also when the request was cancelled meanwhile: the work is done and kept in the cache
+    /// either way. Failures are dropped silently, since a seek bar without a waveform still
+    /// works.
     pub(crate) fn start(
-        cache_dir: PathBuf,
+        dir: PathBuf,
         buckets: usize,
         publish: impl Fn(Update) + Send + 'static,
+        peak: impl Fn(PathBuf, f32) + Send + 'static,
     ) -> io::Result<WaveformWorker> {
         let (jobs, receiver) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
             .name("honeyamp-waveform".into())
-            .spawn(move || run(&receiver, &cache_dir.join("waveforms"), buckets.max(1), &publish))?;
+            .spawn(move || run(&receiver, &dir, buckets.max(1), &publish, &peak))?;
         Ok(WaveformWorker { jobs: Some(jobs), current: None, thread: Some(thread) })
     }
 
@@ -135,7 +170,7 @@ impl Drop for WaveformWorker {
     }
 }
 
-fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update)) {
+fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update), peak: &dyn Fn(PathBuf, f32)) {
     while let Ok(mut job) = jobs.recv() {
         // Only the newest request matters.
         while let Ok(newer) = jobs.try_recv() {
@@ -161,6 +196,7 @@ fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update
                 Err(_) => continue,
             },
         };
+        peak(job.path.clone(), peak_of(&columns.min, &columns.max));
         if !job.cancel.load(Ordering::Relaxed) {
             let Columns { min, max, rms } = columns;
             publish(Update::Waveform(Arc::new(Waveform { entry: job.entry, path: job.path, min, max, rms })));
@@ -187,14 +223,26 @@ struct Columns {
     rms: Vec<f32>,
 }
 
-/// Reads a cache file: the magic, the bucket count, then the minima, the maxima and the
-/// RMS values of the buckets as little-endian `f32`s.
+/// The sample peak of the audio file `path` from its cached waveform, whatever its number of
+/// buckets, without decoding anything: `None` when no waveform was computed for the file as
+/// it is now. A few kilobytes are read.
+pub(crate) fn cached_peak(dir: &Path, path: &Path) -> Option<f32> {
+    let columns = parse_cache(&fs::read(cache_file(dir, path)?).ok()?)?;
+    Some(peak_of(&columns.min, &columns.max))
+}
+
+/// Reads a cache file of `buckets` buckets.
 fn read_cache(file: &Path, buckets: usize) -> Option<Columns> {
-    let bytes = fs::read(file).ok()?;
+    parse_cache(&fs::read(file).ok()?).filter(|columns| columns.min.len() == buckets)
+}
+
+/// The contents of a cache file: the magic, the bucket count, then the minima, the maxima
+/// and the RMS values of the buckets as little-endian `f32`s.
+fn parse_cache(bytes: &[u8]) -> Option<Columns> {
     let rest = bytes.strip_prefix(MAGIC)?;
     let (count, rest) = rest.split_first_chunk::<4>()?;
     let count = u32::from_le_bytes(*count) as usize;
-    if count != buckets || rest.len() != count * 12 {
+    if rest.len() != count.checked_mul(12)? {
         return None;
     }
     let values: Vec<f32> = rest.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect();
@@ -270,5 +318,22 @@ mod tests {
         let first = cache_file(dir.path(), &audio).expect("hashed");
         fs::write(&audio, b"xy").expect("written");
         assert_ne!(cache_file(dir.path(), &audio), Some(first), "a changed file gets a new cache");
+    }
+
+    #[test]
+    fn the_peak_is_read_from_a_cached_waveform_of_any_size() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let audio = dir.path().join("a.opus");
+        fs::write(&audio, b"audio").expect("written");
+        assert_eq!(cached_peak(dir.path(), &audio), None, "nothing cached");
+        let file = cache_file(dir.path(), &audio).expect("hashed");
+        let columns = Columns { min: vec![-0.5, -0.875, 0.0], max: vec![0.25, 0.75, 0.0], rms: vec![0.1, 0.3, 0.0] };
+        write_cache(&file, &columns).expect("written");
+        assert_eq!(cached_peak(dir.path(), &audio), Some(0.875));
+        assert_eq!(read_cache(&file, 1024), None, "the waveform needs its own bucket count");
+        // A changed file has no peak until its waveform is computed again.
+        fs::write(&audio, b"other audio").expect("written");
+        assert_eq!(cached_peak(dir.path(), &audio), None);
+        assert_eq!(peak_of(&[f32::NAN, -0.5], &[f32::INFINITY]), 0.5, "garbage is no peak");
     }
 }

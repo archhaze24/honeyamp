@@ -23,9 +23,10 @@
 //! blocks: it reads the ring buffer and atomics, and wakes the engine thread by unparking it.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering, fence};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, Thread};
+use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
@@ -36,6 +37,97 @@ pub(crate) const CHANNELS: usize = 2;
 
 /// "No position" in the atomics below.
 const NONE: u64 = u64::MAX;
+
+/// The longest delay between the renderer and the listener's ears that is believed, from the
+/// output or from the caller, in milliseconds. Longer ones are taken as this much.
+pub(crate) const MAX_DELAY_MS: u32 = 2_000;
+
+/// How far behind the renderer the listener is: what the output reports, and what the caller
+/// says about it. Shared by every stream, so that the caller's choice outlives a device
+/// change; the report is per stream and starts unknown with each.
+///
+/// Every field is an atomic: the audio thread reports, any thread reads.
+#[derive(Debug)]
+pub(crate) struct Latency {
+    /// Frames between the renderer and the listener's ears as the output last reported them;
+    /// `u32::MAX` while it has not reported.
+    reported: AtomicU32,
+    /// Sample rate of the stream the frames count in.
+    rate: AtomicU32,
+    /// A delay that replaces the report, in milliseconds; negative to follow the report.
+    fixed_ms: AtomicI32,
+    /// Added to the report, in milliseconds (negative: the sound comes earlier than reported).
+    correction_ms: AtomicI32,
+}
+
+impl Default for Latency {
+    fn default() -> Self {
+        Self {
+            reported: AtomicU32::new(u32::MAX),
+            rate: AtomicU32::new(0),
+            fixed_ms: AtomicI32::new(-1),
+            correction_ms: AtomicI32::new(0),
+        }
+    }
+}
+
+impl Latency {
+    /// A new stream at `rate` starts: nothing is reported for it yet.
+    pub(crate) fn reset(&self, rate: u32) {
+        self.rate.store(rate, Ordering::Relaxed);
+        self.reported.store(u32::MAX, Ordering::Relaxed);
+    }
+
+    /// The output's report, in frames. Realtime-safe.
+    pub(crate) fn report(&self, frames: u32) {
+        self.reported.store(frames.min(u32::MAX - 1), Ordering::Relaxed);
+    }
+
+    /// Follow the report, corrected by `correction_ms`, or use `fixed_ms` instead of it.
+    pub(crate) fn set(&self, fixed_ms: Option<u32>, correction_ms: i32) {
+        let limit = MAX_DELAY_MS as i32;
+        self.correction_ms.store(correction_ms.clamp(-limit, limit), Ordering::Relaxed);
+        self.fixed_ms.store(fixed_ms.map_or(-1, |ms| ms.min(MAX_DELAY_MS) as i32), Ordering::Relaxed);
+    }
+
+    /// What the output reported, as a time; `None` before it reported.
+    pub(crate) fn reported(&self) -> Option<Duration> {
+        let frames = self.reported.load(Ordering::Relaxed);
+        let rate = self.rate.load(Ordering::Relaxed);
+        (frames != u32::MAX && rate > 0).then(|| Duration::from_secs_f64(f64::from(frames) / f64::from(rate)))
+    }
+
+    /// Frames between the renderer and the listener, as far as anybody knows: the fixed
+    /// delay, or the report plus the correction (a missing report counts as none), never
+    /// below zero or above [`MAX_DELAY_MS`].
+    pub(crate) fn frames(&self) -> u64 {
+        let rate = i64::from(self.rate.load(Ordering::Relaxed));
+        let ms_to_frames = |ms: i64| ms * rate / 1000;
+        let fixed = self.fixed_ms.load(Ordering::Relaxed);
+        let frames = if fixed >= 0 {
+            ms_to_frames(i64::from(fixed))
+        } else {
+            let reported = match self.reported.load(Ordering::Relaxed) {
+                u32::MAX => 0,
+                frames => i64::from(frames),
+            };
+            reported + ms_to_frames(i64::from(self.correction_ms.load(Ordering::Relaxed)))
+        };
+        frames.clamp(0, ms_to_frames(i64::from(MAX_DELAY_MS))) as u64
+    }
+
+    /// [`frames`](Self::frames) as a time.
+    pub(crate) fn delay(&self) -> Duration {
+        let rate = self.rate.load(Ordering::Relaxed);
+        if rate == 0 {
+            // No stream yet: only a fixed delay or a correction can be known.
+            let fixed = self.fixed_ms.load(Ordering::Relaxed);
+            let ms = if fixed >= 0 { fixed } else { self.correction_ms.load(Ordering::Relaxed).max(0) };
+            return Duration::from_millis(u64::from(ms.unsigned_abs()));
+        }
+        Duration::from_secs_f64(self.frames() as f64 / f64::from(rate))
+    }
+}
 
 /// After a flush or at the start, a device waits for this much audio before it starts playing,
 /// so that the first callbacks cannot outrun the decoder. In milliseconds.
@@ -51,17 +143,22 @@ pub(crate) struct Controls {
     pub(crate) underruns: AtomicU64,
     /// Frames of silence those inserted.
     pub(crate) underrun_frames: AtomicU64,
+    /// How far the listener is behind the renderer. The tap shares it, so that it hands out
+    /// what is heard rather than what was just rendered.
+    pub(crate) latency: Arc<Latency>,
     pub(crate) tap: SpectrumTap,
 }
 
 impl Controls {
     pub(crate) fn new(volume: f32) -> Self {
+        let latency = Arc::new(Latency::default());
         Self {
             paused: AtomicBool::new(false),
             volume: AtomicU32::new(sanitize_volume(volume).to_bits()),
             underruns: AtomicU64::new(0),
             underrun_frames: AtomicU64::new(0),
-            tap: SpectrumTap::new(),
+            tap: SpectrumTap::new(Arc::clone(&latency)),
+            latency,
         }
     }
 
@@ -130,8 +227,6 @@ pub(crate) struct Link {
     sample_rate: u32,
     /// Position of the next frame the renderer will play.
     cursor: AtomicU64,
-    /// Frames between the renderer and the listener's ears, as the output reports it.
-    latency_frames: AtomicU32,
     /// The pending flush, packed; `NONE` when there is none.
     flush: AtomicU64,
     /// The engine wants to be woken when the cursor reaches this position.
@@ -156,9 +251,10 @@ impl Link {
         self.cursor.load(Ordering::SeqCst)
     }
 
-    /// Position of the frame that is being heard, as far as the output knows its latency.
+    /// Position of the frame that is being heard: the cursor less the output's latency, as
+    /// reported and corrected ([`Latency::frames`]).
     pub(crate) fn heard(&self) -> u64 {
-        self.cursor().saturating_sub(u64::from(self.latency_frames.load(Ordering::Relaxed)))
+        self.cursor().saturating_sub(self.controls.latency.frames())
     }
 
     /// Ask for a wake-up of the engine thread when the cursor reaches `position`.
@@ -210,7 +306,6 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         controls,
         sample_rate: config.sample_rate,
         cursor: AtomicU64::new(0),
-        latency_frames: AtomicU32::new(0),
         flush: AtomicU64::new(NONE),
         wake_at: AtomicU64::new(NONE),
         want_data: AtomicBool::new(false),
@@ -220,6 +315,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         consumer: Mutex::new(None),
     });
     link.controls.tap.set_sample_rate(config.sample_rate);
+    link.controls.latency.reset(config.sample_rate);
     let feeder = Feeder {
         producer,
         instructions: instruction_tx,
@@ -252,6 +348,7 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
         wake_notified: NONE,
         low_water: capacity / 2,
         prefill: ((u64::from(config.sample_rate) * PREFILL_MS / 1000) as usize).min(capacity / CHANNELS / 4),
+        recording: false,
     };
     (feeder, renderer, link)
 }
@@ -548,6 +645,8 @@ pub struct Renderer {
     low_water: usize,
     /// Frames a device waits for before it starts playing after a gap.
     prefill: usize,
+    /// The spectrum tap records what this call renders.
+    recording: bool,
 }
 
 impl Renderer {
@@ -557,9 +656,11 @@ impl Renderer {
     }
 
     /// Tell the engine how many frames lie between this renderer and the listener's ears, so
-    /// that the reported playback position is what is being heard. Realtime-safe.
+    /// that the reported playback position and the spectrum tap follow what is being heard.
+    /// A device calls it from every callback with what the system reports; an output that
+    /// never calls it counts as having no latency. Realtime-safe.
     pub fn set_latency(&self, frames: u32) {
-        self.link.latency_frames.store(frames, Ordering::Relaxed);
+        self.link.controls.latency.report(frames);
     }
 
     /// Fill `out` (interleaved stereo, an even number of samples) for a device callback. What
@@ -568,7 +669,14 @@ impl Renderer {
     /// Realtime-safe: no locks, no allocation, no blocking.
     pub fn render(&mut self, out: &mut [f32]) -> usize {
         let (frames, _) = self.process(out, true);
-        out[frames * CHANNELS..].fill(0.0);
+        let silence = &mut out[frames * CHANNELS..];
+        silence.fill(0.0);
+        // The tap hands out what is heard, which is what was rendered a latency ago: the
+        // silence of a pause has to reach it too, or a visualizer would hold the last music
+        // it saw.
+        if self.recording && !silence.is_empty() {
+            self.link.controls.tap.record(silence, 1.0);
+        }
         frames
     }
 
@@ -749,6 +857,7 @@ impl Renderer {
         self.update_volume();
         let paused = self.link.controls.paused.load(Ordering::Relaxed);
         let record = self.link.controls.tap.advance(want);
+        self.recording = record;
 
         let mut done = 0;
         let stop = loop {

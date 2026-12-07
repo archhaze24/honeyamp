@@ -37,10 +37,17 @@ preamp_db = {preamp:?}
 # Added to Opus R128 gain tags, in dB. 5.0 brings tags that follow RFC 7845 (-23 LUFS) to the
 # ReplayGain level (-18 LUFS); use 0.0 for libraries tagged relative to -18 LUFS.
 r128_offset_db = {r128:?}
-# Lower the gain where the peak stated in the tags would clip.
+# Lower the gain where a track's peak would clip: the peak in its tags, or the one measured when
+# its waveform was computed (Opus R128 tags state no peak).
 prevent_clipping = {clipping}
-# The largest positive gain, in dB, for tracks whose tags state no peak (Opus R128 tags never do).
+# Only with prevent_clipping: the largest positive gain, in dB, while a track's peak is not known
+# yet (it is measured the first time the track plays). A limiter turns down what goes over full
+# scale meanwhile; once the peak is known, it bounds the gain instead.
 max_gain_without_peak_db = {cap:?}
+# How much later lyrics, the waveform's playhead and the spectrum are shown, to match what is
+# heard: "auto" follows the latency the system reports for the output device; a number of
+# milliseconds (0 to 2000) is used as it is, for Bluetooth headphones that report too little.
+output_delay = {delay}
 # When the queue ends: "stop", "next-album" (the next album of the current view) or
 # "random-album".
 queue_end = {queue_end}
@@ -88,6 +95,7 @@ filter_order = {filter_order}
         r128 = playback.r128_offset_db,
         clipping = playback.prevent_clipping,
         cap = playback.max_gain_without_peak_db,
+        delay = playback.output_delay.to_toml(),
         queue_end = quoted(playback.queue_end.name()),
         previous = playback.previous_restarts_after.as_secs_f64(),
         fraction = playback.play_count_fraction,

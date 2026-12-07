@@ -3,8 +3,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-/// Samples the tap remembers. A power of two.
-const CAPACITY: usize = 16_384;
+use crate::pipeline::Latency;
+
+/// Samples the tap remembers. A power of two: about 1.4 s at 48 kHz, room for the output's
+/// latency (a few hundred milliseconds even with Bluetooth) plus the few thousand samples a
+/// visualizer analyses.
+const CAPACITY: usize = 65_536;
 
 /// How long the tap keeps recording after the last read, in seconds of played audio.
 const DEMAND_SECONDS: u64 = 1;
@@ -19,12 +23,20 @@ struct Shared {
     /// Value of `clock` up to which the output keeps recording.
     wanted_until: AtomicU64,
     sample_rate: AtomicU32,
+    /// How far the listener is behind what was recorded last.
+    latency: Arc<Latency>,
 }
 
-/// The most recent output samples, for drawing a spectrum.
+/// The output samples that are being heard, for drawing a spectrum.
 ///
 /// The tap records a mono mix of what is being played, after the pause and seek ramps and
 /// before the volume, so a visualizer does not shrink when the volume is turned down.
+///
+/// A device plays a sample some time after the engine rendered it: the output's latency, up to
+/// a few hundred milliseconds with Bluetooth. [`read`](Self::read) hands out the samples that
+/// are heard now, that much older than the newest, by the same delay that
+/// [`Engine::position`](crate::Engine::position) uses: what the output reports, corrected
+/// or replaced through [`Engine::set_output_delay`](crate::Engine::set_output_delay).
 ///
 /// It costs nothing while nobody reads: the audio thread records only for a second after the
 /// last [`read`](Self::read) and otherwise skips the tap after a look at two counters. A
@@ -39,7 +51,7 @@ pub struct SpectrumTap {
 }
 
 impl SpectrumTap {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(latency: Arc<Latency>) -> Self {
         Self {
             shared: Arc::new(Shared {
                 samples: (0..CAPACITY).map(|_| AtomicU32::new(0)).collect(),
@@ -47,6 +59,7 @@ impl SpectrumTap {
                 clock: AtomicU64::new(0),
                 wanted_until: AtomicU64::new(0),
                 sample_rate: AtomicU32::new(0),
+                latency,
             }),
         }
     }
@@ -62,12 +75,13 @@ impl SpectrumTap {
         self.shared.sample_rate.load(Ordering::Relaxed)
     }
 
-    /// Copy the most recent samples into `out`, oldest first, and keep the tap recording.
-    /// Returns the number of samples written to the front of `out`: `out.len()` or
-    /// [`capacity`](Self::capacity), whichever is smaller.
+    /// Copy the samples that end with the one being heard into `out`, oldest first, and keep
+    /// the tap recording. Returns the number of samples written to the front of `out`:
+    /// `out.len()` or [`capacity`](Self::capacity), whichever is smaller.
     ///
-    /// The first read after a pause in reading returns what was recorded before the pause;
-    /// while playback is paused the samples do not change.
+    /// The first read after a pause in reading returns what was recorded before the pause,
+    /// for as long as the output's latency. A device keeps rendering silence while playback
+    /// is paused, so the samples fall silent once the end of the music has been heard.
     pub fn read(&self, out: &mut [f32]) -> usize {
         let shared = &self.shared;
         let rate = u64::from(shared.sample_rate.load(Ordering::Relaxed)).max(1);
@@ -75,7 +89,9 @@ impl SpectrumTap {
         shared.wanted_until.store(until, Ordering::Relaxed);
 
         let n = out.len().min(CAPACITY);
-        let end = shared.written.load(Ordering::Acquire);
+        // A delay longer than the memory allows hands out the oldest samples kept.
+        let delay = usize::try_from(shared.latency.frames()).unwrap_or(usize::MAX).min(CAPACITY - n);
+        let end = shared.written.load(Ordering::Acquire).wrapping_sub(delay);
         let start = end.wrapping_sub(n);
         for (i, slot) in out[..n].iter_mut().enumerate() {
             let index = start.wrapping_add(i) & (CAPACITY - 1);
@@ -117,10 +133,11 @@ impl std::fmt::Debug for SpectrumTap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pipeline::MAX_DELAY_MS;
 
     #[test]
     fn records_only_while_somebody_reads() {
-        let tap = SpectrumTap::new();
+        let tap = SpectrumTap::new(Arc::default());
         tap.set_sample_rate(48_000);
         // Nobody asked yet.
         assert!(!tap.advance(480));
@@ -140,7 +157,7 @@ mod tests {
 
     #[test]
     fn returns_the_latest_samples_across_the_wrap() {
-        let tap = SpectrumTap::new();
+        let tap = SpectrumTap::new(Arc::default());
         let block: Vec<f32> = (0..CAPACITY + 10).flat_map(|i| [i as f32, i as f32]).collect();
         tap.record(&block, 0.5);
         let mut out = vec![0.0f32; CAPACITY + 100];
@@ -150,5 +167,33 @@ mod tests {
         let mut last = [0.0f32; 3];
         tap.read(&mut last);
         assert_eq!(last, [(CAPACITY + 7) as f32 * 0.5, (CAPACITY + 8) as f32 * 0.5, (CAPACITY + 9) as f32 * 0.5]);
+    }
+
+    #[test]
+    fn hands_out_what_is_heard_a_latency_later() {
+        let latency = Arc::new(Latency::default());
+        latency.reset(1_000);
+        let tap = SpectrumTap::new(Arc::clone(&latency));
+        let block: Vec<f32> = (0..1_000).flat_map(|i| [i as f32, i as f32]).collect();
+        tap.record(&block, 1.0);
+        let mut out = [0.0f32; 3];
+        // Nothing reported: the newest samples.
+        tap.read(&mut out);
+        assert_eq!(out, [997.0, 998.0, 999.0]);
+        // 100 frames reported and 50 ms (50 frames at 1 kHz) more by correction.
+        latency.report(100);
+        latency.set(None, 50);
+        tap.read(&mut out);
+        assert_eq!(out, [847.0, 848.0, 849.0]);
+        // A fixed delay replaces the report.
+        latency.set(Some(10), 50);
+        tap.read(&mut out);
+        assert_eq!(out, [987.0, 988.0, 989.0]);
+        // Longer than the memory: the oldest samples kept.
+        latency.set(Some(MAX_DELAY_MS), 0);
+        latency.reset(1_000_000);
+        let mut all = vec![0.0f32; CAPACITY - 2];
+        tap.read(&mut all);
+        assert_eq!(&all[..2], &[0.0, 0.0], "older than anything recorded");
     }
 }

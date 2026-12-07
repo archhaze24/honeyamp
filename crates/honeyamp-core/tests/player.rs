@@ -9,7 +9,8 @@ use std::time::Duration;
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
 use honeyamp_core::browse::{GroupKey, UnitKey};
 use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
-use honeyamp_core::gain::GainMode;
+use honeyamp_core::config::OutputDelaySetting;
+use honeyamp_core::gain::{GainMode, GainSetting};
 use honeyamp_core::player::{Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::{BrowseState, UserStore, WindowFrame};
@@ -83,8 +84,9 @@ fn transport_queueing_and_gain() {
     h.wait("Bravo 1", |h| h.now() == Some("Bravo 1"));
     let gain = h.state.gain.expect("gain");
     assert_eq!(gain.mode, GainMode::Track, "a track queued alone plays with its track gain");
-    // -768 / 256 = -3 dB plus the 5 dB R128 offset is +2 dB, capped at 0 dB without a peak.
-    assert_eq!(gain.db, 0.0, "{gain:?}");
+    // -768 / 256 = -3 dB plus the 5 dB R128 offset is +2 dB: below the cap for a track
+    // whose peak is not known yet.
+    assert!((gain.db - 2.0).abs() < 1e-9, "{gain:?}");
     assert!(!gain.missing_tags);
 
     // Previous in the first seconds goes back; later it restarts the track.
@@ -117,6 +119,134 @@ fn transport_queueing_and_gain() {
     h.player.command(Command::ToggleMute).expect("a player command");
     h.wait("volume and mute", |h| h.state.volume == 70 && h.state.muted);
     assert!(h.player.command(Command::TogglePanel(honeyamp_core::command::Panel::Left)).is_err());
+}
+
+/// The gain of the tone of the test files with its peak known: the tone peaks at about
+/// 3000 / 32768 of full scale, so about 20.8 dB fit (Opus moves the peak a little).
+fn fits_the_tone(db: f64) -> bool {
+    (19.5..22.0).contains(&db)
+}
+
+#[test]
+fn a_quiet_track_is_raised_to_its_measured_peak_from_its_second_play() {
+    require_encoders!();
+    let fixture = Fixture::new(1_000);
+    let quiet = || {
+        let mut config = fixture.config();
+        // Bravo 1 asks for +2 dB from its R128 tag; the preamp makes it a very quiet track.
+        config.playback.preamp_db = 25.0;
+        config.playback.gain = GainSetting::Track;
+        config
+    };
+    let mut h = Harness::start(fixture.paced_options(quiet()));
+    h.wait_ready();
+    let bravo = h.track("Bravo 1");
+    h.player.send(Request::Play(Target::Track(bravo)));
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Track);
+    assert_eq!(gain.db, 6.0, "no peak known: capped: {gain:?}");
+
+    // Its waveform measures the peak while it plays, and the playing track keeps its gain:
+    // a change now would be heard.
+    h.wait("the waveform", |h| h.waveforms >= 1);
+    h.player.command(Command::Pause).expect("a player command");
+    h.wait("paused", |h| h.state.playback == Playback::Paused);
+    assert_eq!(h.state.gain.expect("gain").db, 6.0);
+
+    // Played again, it gets what its peak allows.
+    h.player.send(Request::Play(Target::Track(bravo)));
+    h.wait("Bravo 1 raised", |h| h.state.gain.is_some_and(|gain| fits_the_tone(gain.db)));
+    h.player.shutdown();
+
+    // The peak is kept in the waveform cache: a new run knows it at once.
+    let mut h = Harness::start(fixture.paced_options(quiet()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(bravo)));
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    let gain = h.state.gain.expect("gain");
+    assert!(fits_the_tone(gain.db), "{gain:?}");
+}
+
+#[test]
+fn album_gain_uses_the_album_peak_once_every_track_was_measured() {
+    require_encoders!();
+    let fixture = Fixture::new(1_000);
+    let mut config = fixture.config();
+    config.playback.preamp_db = 25.0;
+    let mut h = Harness::start(fixture.paced_options(config));
+    h.wait_ready();
+    let blue = h.album("Blue Harbor");
+    h.player.send(Request::Play(Target::Album(blue)));
+    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Album);
+    assert_eq!(gain.db, 6.0, "{gain:?}");
+    // The second track of the album was decided with the first: one level for the album.
+    h.wait("Bravo 2", |h| h.now() == Some("Bravo 2"));
+    assert_eq!(h.state.gain.expect("gain").db, 6.0);
+    h.wait("both waveforms and the end", |h| h.waveforms >= 2 && h.state.playback == Playback::Stopped);
+
+    h.player.send(Request::Play(Target::Album(blue)));
+    h.wait("Bravo 1 again", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    let gain = h.state.gain.expect("gain");
+    assert_eq!(gain.mode, GainMode::Album);
+    assert!(fits_the_tone(gain.db), "{gain:?}");
+}
+
+#[test]
+fn the_output_delay_correction_is_kept_per_device() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    assert_eq!(h.state.output.device, None);
+    assert_eq!(h.state.output.setting, OutputDelaySetting::Auto);
+    // No device yet: nothing to keep a correction for.
+    h.player.set_output_delay_correction(Change::By(100));
+    h.wait("a notice", |h| h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("delay"))));
+
+    h.player.send(Request::Play(Target::Track(h.track("Alpha 1"))));
+    h.wait("a device", |h| h.state.output.device.is_some());
+    let device = h.state.output.device.clone().expect("a device");
+    assert_eq!(h.state.output.reported, None, "the null sink reports no latency");
+    h.player.set_output_delay_correction(Change::By(150));
+    h.player.set_output_delay_correction(Change::By(-30));
+    h.wait("the correction", |h| h.state.output.correction_ms == 120);
+    assert_eq!(h.state.output.delay, Duration::from_millis(120));
+    // Clamped either way.
+    h.player.set_output_delay_correction(Change::To(-90_000));
+    h.wait("the clamped correction", |h| h.state.output.correction_ms == -2_000);
+    assert_eq!(h.state.output.delay, Duration::ZERO, "never before the sound was rendered");
+    h.player.set_output_delay_correction(Change::To(120));
+    h.wait("the correction again", |h| h.state.output.correction_ms == 120);
+    h.player.shutdown();
+
+    // The next run finds it for the same device once that device plays.
+    let store = UserStore::open(&fixture.user_store).expect("the store");
+    assert_eq!(store.output_delay_correction(&device).expect("read"), 120);
+    drop(store);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Alpha 1"))));
+    h.wait("the kept correction", |h| h.state.output.device.is_some() && h.state.output.correction_ms == 120);
+    assert_eq!(h.state.output.delay, Duration::from_millis(120));
+    h.player.shutdown();
+
+    // A fixed delay in the config replaces the report and the correction.
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Fixed(250);
+    let mut h = Harness::start(fixture.paced_options(config));
+    h.wait_ready();
+    assert_eq!(h.state.output.delay, Duration::from_millis(250));
+    h.player.send(Request::Play(Target::Track(h.track("Alpha 1"))));
+    h.wait("the device", |h| h.state.output.device.is_some());
+    assert_eq!(h.state.output.correction_ms, 120, "kept, for when the config says auto again");
+    assert_eq!(h.state.output.delay, Duration::from_millis(250));
+    let mut auto = fixture.config();
+    auto.playback.output_delay = OutputDelaySetting::Auto;
+    h.player.send(Request::SetConfig(Box::new(auto)));
+    h.wait("auto again", |h| h.state.output.delay == Duration::from_millis(120));
 }
 
 #[test]

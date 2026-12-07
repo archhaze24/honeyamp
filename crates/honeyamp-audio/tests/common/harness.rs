@@ -199,6 +199,11 @@ impl PullHandle {
         self.renderer.as_mut().unwrap()
     }
 
+    /// Report a latency, as a device does from its callbacks.
+    pub fn set_latency(&mut self, frames: u32) {
+        self.renderer().set_latency(frames);
+    }
+
     /// Pull up to `frames` frames, waiting for the engine while it is merely behind. Returns
     /// fewer when playback is paused or the stream has ended, and says which.
     pub fn pull(&mut self, frames: usize) -> (Vec<f32>, StreamState) {

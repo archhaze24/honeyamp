@@ -97,6 +97,38 @@ pub enum DeviceChange {
     Pause,
 }
 
+/// How far the sound reaching the listener is behind what the engine renders: the delay
+/// that [`Engine::position`] and the [`SpectrumTap`] allow for. See
+/// [`Engine::set_output_delay`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputDelay {
+    /// What the output reports ([`Engine::output_latency`]), plus a correction in
+    /// milliseconds: positive when the sound comes later than the system says, as it often
+    /// does with Bluetooth headphones.
+    Reported {
+        /// Added to the report, in milliseconds.
+        correction_ms: i32,
+    },
+    /// A fixed delay in milliseconds, whatever the output reports.
+    Fixed {
+        /// The delay, in milliseconds.
+        ms: u32,
+    },
+}
+
+impl OutputDelay {
+    /// The longest delay believed, and the largest correction either way, in milliseconds:
+    /// longer values are taken as this.
+    pub const MAX_MS: u32 = crate::pipeline::MAX_DELAY_MS;
+}
+
+impl Default for OutputDelay {
+    /// The report as it is.
+    fn default() -> Self {
+        Self::Reported { correction_ms: 0 }
+    }
+}
+
 /// Settings of an [`Engine`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineConfig {
@@ -382,11 +414,38 @@ impl Engine {
     /// it is compared with are kept by the engine thread. The position advances in steps of
     /// one device buffer.
     ///
-    /// The position accounts for the latency the output reports, which track events do not
-    /// (see [`Event`]): it is what a UI shows, and its `id` changes when the next track is
-    /// heard.
+    /// The position accounts for the output's latency ([`presentation_delay`](Self::presentation_delay)),
+    /// which track events do not (see [`Event`]): it is what a UI shows, and its `id` changes
+    /// when the next track is heard.
     pub fn position(&self) -> Option<Position> {
         self.shared.timeline().position()
+    }
+
+    /// Choose the delay between rendering and hearing that [`position`](Self::position) and
+    /// the [`spectrum_tap`](Self::spectrum_tap) allow for: the output's report with a
+    /// correction, or a fixed delay. Takes effect at once, also across device changes,
+    /// until it is set again. Values beyond [`OutputDelay::MAX_MS`] are taken as that.
+    pub fn set_output_delay(&self, delay: OutputDelay) {
+        let latency = &self.shared.controls.latency;
+        match delay {
+            OutputDelay::Reported { correction_ms } => latency.set(None, correction_ms),
+            OutputDelay::Fixed { ms } => latency.set(Some(ms), 0),
+        }
+    }
+
+    /// The latency the output reports for the device it plays on: on macOS the device's
+    /// buffer, latency, safety offset and stream latency; on Linux the delay ALSA (or
+    /// PipeWire and PulseAudio behind it) states for the stream. `None` before the output
+    /// has reported, while nothing is open, and for outputs that never report (files, the
+    /// null sink). It may move a little from one device buffer to the next.
+    pub fn output_latency(&self) -> Option<Duration> {
+        self.shared.controls.latency.reported()
+    }
+
+    /// The delay [`position`](Self::position) and the spectrum tap allow for now: the
+    /// fixed delay, or the output's report plus the correction, never below zero.
+    pub fn presentation_delay(&self) -> Duration {
+        self.shared.controls.latency.delay()
     }
 
     /// The tap for a spectrum visualizer.

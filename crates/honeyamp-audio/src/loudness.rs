@@ -13,6 +13,11 @@
 //!   (`rsgain` in Opus mode `r` does), and the tags do not say which convention was used, so the
 //!   offset is a setting: [`LoudnessConfig::r128_offset_db`].
 //!
+//! A positive gain may push the peaks of a quiet track over full scale. ReplayGain peak tags
+//! say how far it can go; R128 tags carry no peak, so [`resolve_with_peaks`] also takes peaks
+//! the caller measured itself ([`MeasuredPeaks`]), and caps the gain while no peak is known.
+//! What still goes over is turned down by the device output's limiter instead of clipping.
+//!
 //! The output gain in the Opus identification header is not handled here. It is part of the
 //! stream, the decoder applies it in every mode, and the tags above are relative to audio that
 //! already includes it.
@@ -53,12 +58,19 @@ pub struct LoudnessConfig {
     /// Added to `R128_*_GAIN` values, in dB. [`R128_TO_REPLAYGAIN_DB`] for tags that follow
     /// RFC 7845, 0 for tags that already are relative to -18 LUFS.
     pub r128_offset_db: f64,
-    /// Lower the gain where it would push the peak stated in the tags above full scale.
+    /// Lower the gain where it would push the peak above full scale: the peak stated in the
+    /// tags, or the one measured ([`MeasuredPeaks`]) when the tags state none.
     pub prevent_clipping: bool,
-    /// The largest gain, in dB, allowed for a track whose tags state no peak (Opus R128 tags
-    /// never do). Only used with `prevent_clipping`. Negative gains pass unchanged.
+    /// The largest gain, in dB, allowed while the peak is unknown: the tags state none (Opus
+    /// R128 tags never do) and it was not measured either. Only used with
+    /// `prevent_clipping`; a known peak replaces it. Negative gains pass unchanged.
     pub max_gain_without_peak_db: f64,
 }
+
+/// The default of [`LoudnessConfig::max_gain_without_peak_db`]: enough to bring most quiet
+/// recordings to the reference level, little enough that the peaks it may push over full
+/// scale are a short, light job for the output's limiter until the real peak is known.
+pub const DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB: f64 = 6.0;
 
 impl Default for LoudnessConfig {
     fn default() -> Self {
@@ -67,9 +79,40 @@ impl Default for LoudnessConfig {
             preamp_db: 0.0,
             r128_offset_db: R128_TO_REPLAYGAIN_DB,
             prevent_clipping: true,
-            max_gain_without_peak_db: 0.0,
+            max_gain_without_peak_db: DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB,
         }
     }
+}
+
+/// Sample peaks that the player measured itself, for files whose tags state none.
+///
+/// A player that decodes whole tracks anyway (for a waveform, say) knows each track's sample
+/// peak. The album peak is the highest peak of the album's tracks, which is only certain
+/// once every track was measured: until then it is a lower bound.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MeasuredPeaks {
+    /// The sample peak of the track, linear, 1.0 is full scale.
+    pub track: Option<f64>,
+    /// The highest sample peak among the album's tracks that were measured, linear.
+    pub album: Option<f64>,
+    /// Whether every track of the album was measured, which makes `album` the album's peak.
+    pub album_complete: bool,
+}
+
+/// Where the peak that bounds a gain came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PeakOrigin {
+    /// No peak is known: with clipping prevention the gain is capped at
+    /// [`LoudnessConfig::max_gain_without_peak_db`].
+    #[default]
+    None,
+    /// A ReplayGain peak tag of the scope of the gain.
+    Tags,
+    /// Measured: the track's own peak, or the album's with every track measured.
+    Measured,
+    /// The album peak of the tracks measured so far, while others were not: the gain is
+    /// bounded by it and also capped as if no peak were known.
+    PartlyMeasured,
 }
 
 /// The loudness values found in one file, already parsed.
@@ -145,8 +188,10 @@ pub struct Loudness {
     pub requested_db: f64,
     /// The tag the value came from.
     pub source: LoudnessSource,
-    /// The peak that bounded the gain, when the tags state one for the chosen scope.
+    /// The peak of the chosen scope that bounds the gain: from the tags, or measured.
     pub peak: Option<f64>,
+    /// Where [`peak`](Self::peak) came from.
+    pub peak_origin: PeakOrigin,
     /// True when clipping prevention lowered the gain.
     pub limited: bool,
     /// True when normalisation is on but the file has no usable gain tag: it plays unchanged.
@@ -161,6 +206,7 @@ impl Loudness {
         requested_db: 0.0,
         source: LoudnessSource::None,
         peak: None,
+        peak_origin: PeakOrigin::None,
         limited: false,
         missing: false,
     };
@@ -213,28 +259,63 @@ pub fn parse_replaygain_peak(text: &str) -> Option<f64> {
 /// - With [`LoudnessConfig::prevent_clipping`], a peak tag of the same scope limits the gain to
 ///   `1 / peak`; without such a tag the gain is capped at
 ///   [`LoudnessConfig::max_gain_without_peak_db`].
+///
+/// This is [`resolve_with_peaks`] without any measured peak.
 pub fn resolve(tags: &LoudnessTags, config: &LoudnessConfig) -> Loudness {
+    resolve_with_peaks(tags, &MeasuredPeaks::default(), config)
+}
+
+/// Decide the gain for one track, as [`resolve`] does, using the peaks the player measured
+/// where the tags state none for the scope of the chosen gain.
+///
+/// With [`LoudnessConfig::prevent_clipping`], the peak bounds the gain to `1 / peak`. A tag
+/// wins over a measurement. A measured track peak, or an album peak with every track of the
+/// album measured, is as good as a tag. An album peak of only some tracks bounds the gain as
+/// well, and the cap for an unknown peak still applies on top, since the tracks not measured
+/// may be louder. Without any peak the gain is capped at
+/// [`LoudnessConfig::max_gain_without_peak_db`].
+///
+/// ```
+/// use honeyamp_audio::loudness::{LoudnessConfig, LoudnessMode, LoudnessTags, MeasuredPeaks, PeakOrigin, resolve_with_peaks};
+///
+/// // A quiet Opus track: +9 dB by its R128 tag (with the RFC's +5 dB), no peak tag.
+/// let tags = LoudnessTags { r128_track_gain: Some(4 * 256), ..LoudnessTags::default() };
+/// let config = LoudnessConfig { mode: LoudnessMode::Track, ..LoudnessConfig::default() };
+/// // Unknown peak: capped at 6 dB.
+/// assert_eq!(resolve_with_peaks(&tags, &MeasuredPeaks::default(), &config).db, 6.0);
+/// // Measured at a quarter of full scale: the whole 9 dB fit.
+/// let measured = MeasuredPeaks { track: Some(0.25), ..MeasuredPeaks::default() };
+/// let gain = resolve_with_peaks(&tags, &measured, &config);
+/// assert_eq!((gain.db, gain.peak_origin), (9.0, PeakOrigin::Measured));
+/// ```
+pub fn resolve_with_peaks(tags: &LoudnessTags, measured: &MeasuredPeaks, config: &LoudnessConfig) -> Loudness {
+    #[derive(Clone, Copy)]
+    enum Scope {
+        Track,
+        Album,
+    }
+
     #[derive(Clone, Copy)]
     struct Candidate {
         db: f64,
         source: LoudnessSource,
-        peak: Option<f64>,
+        scope: Scope,
     }
 
-    let r128 = |raw: Option<i16>, source, peak| {
-        raw.map(|raw| Candidate { db: q8_to_db(raw) + config.r128_offset_db, source, peak })
+    let r128 = |raw: Option<i16>, source, scope| {
+        raw.map(|raw| Candidate { db: q8_to_db(raw) + config.r128_offset_db, source, scope })
     };
-    let replaygain = |db: Option<f64>, source, peak| db.map(|db| Candidate { db, source, peak });
+    let replaygain = |db: Option<f64>, source, scope| db.map(|db| Candidate { db, source, scope });
 
-    let track = r128(tags.r128_track_gain, LoudnessSource::R128Track, tags.replaygain_track_peak).or(replaygain(
+    let track = r128(tags.r128_track_gain, LoudnessSource::R128Track, Scope::Track).or(replaygain(
         tags.replaygain_track_gain,
         LoudnessSource::ReplayGainTrack,
-        tags.replaygain_track_peak,
+        Scope::Track,
     ));
-    let album = r128(tags.r128_album_gain, LoudnessSource::R128Album, tags.replaygain_album_peak).or(replaygain(
+    let album = r128(tags.r128_album_gain, LoudnessSource::R128Album, Scope::Album).or(replaygain(
         tags.replaygain_album_gain,
         LoudnessSource::ReplayGainAlbum,
-        tags.replaygain_album_peak,
+        Scope::Album,
     ));
 
     let chosen = match config.mode {
@@ -246,20 +327,33 @@ pub fn resolve(tags: &LoudnessTags, config: &LoudnessConfig) -> Loudness {
         return Loudness { missing: true, ..Loudness::UNITY };
     };
 
+    let usable = |peak: Option<f64>| peak.filter(|p| p.is_finite() && *p > 0.0);
+    let (tagged, measured_peak, complete) = match chosen.scope {
+        Scope::Track => (tags.replaygain_track_peak, measured.track, true),
+        Scope::Album => (tags.replaygain_album_peak, measured.album, measured.album_complete),
+    };
+    let (peak, peak_origin) = match (usable(tagged), usable(measured_peak)) {
+        (Some(peak), _) => (Some(peak), PeakOrigin::Tags),
+        (None, Some(peak)) if complete => (Some(peak), PeakOrigin::Measured),
+        (None, Some(peak)) => (Some(peak), PeakOrigin::PartlyMeasured),
+        (None, None) => (None, PeakOrigin::None),
+    };
+
     let requested_db = chosen.db + config.preamp_db;
-    let peak = chosen.peak.filter(|p| *p > 0.0);
     let mut db = requested_db;
     if config.prevent_clipping {
-        let ceiling_db = match peak {
-            Some(peak) => linear_to_db(1.0 / peak),
-            None => config.max_gain_without_peak_db,
+        let cap = config.max_gain_without_peak_db;
+        let ceiling_db = match (peak, peak_origin) {
+            (Some(peak), PeakOrigin::Tags | PeakOrigin::Measured) => linear_to_db(1.0 / peak),
+            (Some(peak), PeakOrigin::PartlyMeasured) => linear_to_db(1.0 / peak).min(cap),
+            _ => cap,
         };
         db = db.min(ceiling_db);
     }
     let limited = db < requested_db;
     // Unity must stay exactly 1.0 so that an untouched track remains bit-exact.
     let linear = if db == 0.0 { 1.0 } else { db_to_linear(db) as f32 };
-    Loudness { linear, db, requested_db, source: chosen.source, peak, limited, missing: false }
+    Loudness { linear, db, requested_db, source: chosen.source, peak, peak_origin, limited, missing: false }
 }
 
 #[cfg(test)]
@@ -449,19 +543,91 @@ mod tests {
         let g = resolve(&tags, &config(LoudnessMode::Track));
         assert!(close(g.requested_db, 46.5));
         assert!(g.limited);
-        assert_eq!(g.peak, None);
-        assert!(close(g.db, 0.0));
-        assert_eq!(g.linear, 1.0);
+        assert_eq!((g.peak, g.peak_origin), (None, PeakOrigin::None));
+        assert!(close(g.db, DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB));
 
         // The cap is a setting, and it only bounds the gain from above.
-        let lenient = LoudnessConfig { max_gain_without_peak_db: 6.0, ..config(LoudnessMode::Track) };
-        assert!(close(resolve(&tags, &lenient).db, 6.0));
+        let strict = LoudnessConfig { max_gain_without_peak_db: 0.0, ..config(LoudnessMode::Track) };
+        let g = resolve(&tags, &strict);
+        assert!(close(g.db, 0.0));
+        assert_eq!(g.linear, 1.0);
         let quiet = LoudnessTags { r128_track_gain: Some(-256), ..Default::default() };
-        let g = resolve(&quiet, &lenient);
+        let g = resolve(&quiet, &config(LoudnessMode::Track));
         assert!(close(g.db, 4.0));
         assert!(!g.limited);
         let loud = LoudnessTags { r128_track_gain: Some(-3072), ..Default::default() };
-        assert!(close(resolve(&loud, &lenient).db, -7.0));
+        assert!(close(resolve(&loud, &strict).db, -7.0));
+        // Without clipping prevention there is no cap.
+        let free = LoudnessConfig { prevent_clipping: false, ..config(LoudnessMode::Track) };
+        assert!(close(resolve(&tags, &free).db, 46.5));
+    }
+
+    #[test]
+    fn a_measured_track_peak_replaces_the_cap() {
+        // +9 dB requested: R128 +4 dB plus the 5 dB offset.
+        let tags = LoudnessTags { r128_track_gain: Some(1024), r128_album_gain: Some(1024), ..Default::default() };
+        let quiet = MeasuredPeaks { track: Some(0.25), ..MeasuredPeaks::default() };
+        let g = resolve_with_peaks(&tags, &quiet, &config(LoudnessMode::Track));
+        assert!(close(g.db, 9.0) && !g.limited, "{g:?}");
+        assert_eq!((g.peak, g.peak_origin), (Some(0.25), PeakOrigin::Measured));
+
+        // A loud peak bounds it, above the cap or below.
+        let loud = MeasuredPeaks { track: Some(0.5), ..MeasuredPeaks::default() };
+        let g = resolve_with_peaks(&tags, &loud, &config(LoudnessMode::Track));
+        assert!(g.limited);
+        assert!((f64::from(g.linear) * 0.5 - 1.0).abs() < 1e-6, "{g:?}");
+        let hot = MeasuredPeaks { track: Some(0.99), ..MeasuredPeaks::default() };
+        assert!(close(resolve_with_peaks(&tags, &hot, &config(LoudnessMode::Track)).db, linear_to_db(1.0 / 0.99)));
+
+        // A track peak says nothing about the album: album gain stays capped.
+        let g = resolve_with_peaks(&tags, &quiet, &config(LoudnessMode::Album));
+        assert_eq!(g.peak_origin, PeakOrigin::None);
+        assert!(close(g.db, DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB));
+
+        // Useless measurements count as none.
+        for nothing in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let measured = MeasuredPeaks { track: Some(nothing), ..MeasuredPeaks::default() };
+            let g = resolve_with_peaks(&tags, &measured, &config(LoudnessMode::Track));
+            assert_eq!(g.peak_origin, PeakOrigin::None, "{nothing}");
+        }
+    }
+
+    #[test]
+    fn a_peak_tag_wins_over_a_measurement() {
+        let tags =
+            LoudnessTags { replaygain_track_gain: Some(5.0), replaygain_track_peak: Some(0.5), ..Default::default() };
+        let measured = MeasuredPeaks { track: Some(0.1), ..MeasuredPeaks::default() };
+        let g = resolve_with_peaks(&tags, &measured, &config(LoudnessMode::Track));
+        assert_eq!((g.peak, g.peak_origin), (Some(0.5), PeakOrigin::Tags));
+        assert!(close(g.db, 5.0));
+    }
+
+    #[test]
+    fn album_gain_uses_the_album_peak_once_every_track_was_measured() {
+        let tags = LoudnessTags { r128_album_gain: Some(1024), ..Default::default() };
+        // Every track measured: the album peak is as good as a tag.
+        let all = MeasuredPeaks { track: Some(0.1), album: Some(0.3), album_complete: true };
+        let g = resolve_with_peaks(&tags, &all, &config(LoudnessMode::Album));
+        assert_eq!(g.peak_origin, PeakOrigin::Measured);
+        assert!(close(g.db, 9.0) && !g.limited, "0.3 leaves 10.5 dB: {g:?}");
+        let hot = MeasuredPeaks { album: Some(0.6), album_complete: true, ..all };
+        let g = resolve_with_peaks(&tags, &hot, &config(LoudnessMode::Album));
+        assert!(close(g.db, linear_to_db(1.0 / 0.6)), "{g:?}");
+
+        // Some tracks measured: bounded by what is known, and still capped.
+        let some = MeasuredPeaks { album_complete: false, ..all };
+        let g = resolve_with_peaks(&tags, &some, &config(LoudnessMode::Album));
+        assert_eq!(g.peak_origin, PeakOrigin::PartlyMeasured);
+        assert!(close(g.db, DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB), "{g:?}");
+        let some_hot = MeasuredPeaks { album: Some(0.8), album_complete: false, ..all };
+        let g = resolve_with_peaks(&tags, &some_hot, &config(LoudnessMode::Album));
+        assert!(close(g.db, linear_to_db(1.0 / 0.8)), "a known loud track bounds the album: {g:?}");
+
+        // A file with track values only, played in album mode, uses the track peak.
+        let only_track = LoudnessTags { r128_track_gain: Some(1024), ..Default::default() };
+        let g = resolve_with_peaks(&only_track, &some, &config(LoudnessMode::Album));
+        assert_eq!((g.source, g.peak_origin), (LoudnessSource::R128Track, PeakOrigin::Measured));
+        assert!(close(g.db, 9.0));
     }
 
     #[test]

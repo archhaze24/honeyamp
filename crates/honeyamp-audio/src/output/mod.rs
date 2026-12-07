@@ -7,6 +7,8 @@
 //!
 //! The trait is public so that tests and tools can supply their own outputs.
 
+#[cfg(target_os = "macos")]
+mod coreaudio;
 mod device;
 mod file;
 mod null;

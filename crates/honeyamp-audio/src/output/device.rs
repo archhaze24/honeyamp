@@ -14,6 +14,73 @@ const SCRATCH_FRAMES: usize = 4096;
 /// How long building a stream may take before it counts as failed.
 const BUILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long the [`Limiter`] takes to give back most of what it took: the time constant of
+/// its recovery, in seconds.
+const LIMITER_RELEASE_SECONDS: f64 = 0.1;
+
+/// Keeps the stream within full scale, where every device's sample range ends.
+///
+/// Within full scale it does nothing: its gain stays exactly 1 and every sample passes bit
+/// for bit. A frame that would go over lowers the gain at once to exactly what fits, and the
+/// gain then recovers smoothly over about [`LIMITER_RELEASE_SECONDS`]. Clipping instead
+/// squares off every peak above full scale, which is harsh; this only turns a loud moment
+/// down. Both channels share the gain, so the stereo image stays put.
+///
+/// Peaks above full scale come from a loudness gain raised before the peak of a track is
+/// known (see [`loudness`](crate::loudness)), from resampling, and from files mastered
+/// above full scale. The limiter runs across track boundaries like the stream itself, so
+/// gapless playback stays gapless.
+#[derive(Clone, Copy, Debug)]
+struct Limiter {
+    /// How far the gain is below 1. Kept instead of the gain, whose last digits `f32`
+    /// cannot hold close to 1.
+    reduction: f32,
+    /// What is left of the reduction after one frame.
+    decay: f32,
+}
+
+impl Limiter {
+    fn new(rate: f64) -> Self {
+        let decay = (-1.0 / (LIMITER_RELEASE_SECONDS * rate.max(1.0))).exp();
+        Self { reduction: 0.0, decay: decay as f32 }
+    }
+
+    /// One stereo frame through the limiter.
+    fn apply(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let peak = left.abs().max(right.abs());
+        let mut gain = 1.0 - self.reduction;
+        if peak * gain > 1.0 {
+            gain = 1.0 / peak;
+            self.reduction = 1.0 - gain;
+        }
+        let frame = (left * gain, right * gain);
+        if self.reduction > 0.0 {
+            self.reduction *= self.decay;
+            // The last ten-thousandth is a step nobody hears, and only an exact 1 lets the
+            // samples through untouched again.
+            if self.reduction < 1e-4 {
+                self.reduction = 0.0;
+            }
+        }
+        frame
+    }
+}
+
+/// What the system states about the output's latency beyond what cpal's callback times
+/// include, in frames at the device's rate.
+fn extra_latency_frames() -> u32 {
+    #[cfg(target_os = "macos")]
+    {
+        super::coreaudio::default_output_stream_latency().unwrap_or(0)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // ALSA's delay, which cpal uses, covers the whole way to the device, PipeWire and
+        // PulseAudio behind it included.
+        0
+    }
+}
+
 /// Plays on the system's default output device, at the sample rate the device is running at.
 ///
 /// The device is never reconfigured: the engine resamples to whatever rate it finds. The
@@ -26,6 +93,12 @@ const BUILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 /// macOS it is not reported for the default device: the system converts the stream to the new
 /// rate itself, so playback goes on, no longer bit-exact, until the output is reopened, for
 /// example after a change of the default device.
+///
+/// What would go beyond full scale is turned down by a limiter instead of being clipped;
+/// audio within full scale passes untouched. Every callback reports the latency the system
+/// states for the device ([`Renderer::set_latency`]): on macOS cpal's timing (the device's
+/// buffer, latency and safety offset) plus the latency of the device's output stream, on
+/// Linux the delay ALSA reports.
 #[derive(Default)]
 pub struct DeviceOutput {
     prepared: Option<(StreamConfig, SampleFormat)>,
@@ -121,21 +194,26 @@ where
     let channels = usize::from(config.channels);
     let rate = f64::from(config.sample_rate);
     let mut scratch = vec![0.0f32; SCRATCH_FRAMES * CHANNELS];
+    let mut limiter = Limiter::new(rate);
+    // Looked up once per stream: it belongs to the device, and a device change reopens the
+    // stream.
+    let extra_frames = f64::from(extra_latency_frames());
 
     // Runs on the audio thread: nothing here may lock, allocate or block.
     let data_callback = move |data: &mut [T], info: &OutputCallbackInfo| {
         let timestamp = info.timestamp();
         let delay = timestamp.playback.saturating_duration_since(timestamp.callback);
-        renderer.set_latency((delay.as_secs_f64() * rate).min(rate * 2.0) as u32);
+        renderer.set_latency((delay.as_secs_f64() * rate + extra_frames).min(rate * 2.0) as u32);
 
         for part in data.chunks_mut(SCRATCH_FRAMES * channels) {
             let stereo = &mut scratch[..part.len() / channels * CHANNELS];
             renderer.render(stereo);
             for (frame, pair) in part.chunks_exact_mut(channels).zip(stereo.as_chunks::<CHANNELS>().0) {
-                // Full scale is the limit of every device: what exceeds it is clipped here,
-                // where it is at least defined.
-                let left = pair[0].clamp(-1.0, 1.0);
-                let right = pair[1].clamp(-1.0, 1.0);
+                let (left, right) = limiter.apply(pair[0], pair[1]);
+                // The limiter keeps the samples within full scale; the clamp only catches
+                // the rounding of `1 / peak`.
+                let left = left.clamp(-1.0, 1.0);
+                let right = right.clamp(-1.0, 1.0);
                 match frame {
                     [mono] => *mono = T::from_sample((left + right) * 0.5),
                     [first, second, rest @ ..] => {
@@ -162,4 +240,52 @@ where
     };
 
     device.build_output_stream(config, data_callback, error_callback, Some(BUILD_TIMEOUT)).map_err(backend_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_limiter_leaves_full_scale_audio_untouched() {
+        let mut limiter = Limiter::new(48_000.0);
+        for i in 0..48_000 {
+            let left = ((i as f32) * 0.01).sin();
+            let right = -1.0 + (i % 3) as f32;
+            assert_eq!(limiter.apply(left, right), (left, right), "frame {i}");
+        }
+    }
+
+    #[test]
+    fn the_limiter_turns_a_peak_down_instead_of_clipping_it_and_recovers() {
+        let mut limiter = Limiter::new(48_000.0);
+        // Twice full scale on the right: both channels are scaled alike, to exactly fit.
+        let (left, right) = limiter.apply(0.5, -2.0);
+        assert_eq!((left, right), (0.25, -1.0));
+        // What follows stays turned down for a moment, then comes back smoothly.
+        let (left, _) = limiter.apply(0.5, 0.5);
+        assert!(left > 0.25 && left < 0.26, "{left}");
+        let mut last = left;
+        let mut frames = 0;
+        loop {
+            let (left, _) = limiter.apply(0.5, 0.5);
+            assert!(left >= last && left <= 0.5, "the recovery is smooth: {last} then {left}");
+            last = left;
+            frames += 1;
+            if left == 0.5 {
+                break;
+            }
+            assert!(frames < 48_000, "recovered within a second");
+        }
+        assert!(frames > 2_400, "not at once: {frames} frames");
+        // Back to exactly 1: untouched again.
+        assert_eq!(limiter.apply(0.123, -0.987), (0.123, -0.987));
+        // Nothing goes over on the way.
+        let mut limiter = Limiter::new(48_000.0);
+        for i in 0..4_800 {
+            let sample = 3.0 * ((i as f32) * 0.05).sin();
+            let (left, right) = limiter.apply(sample, sample * 0.5);
+            assert!(left.abs() <= 1.000_001 && right.abs() <= 1.000_001, "frame {i}: {left} {right}");
+        }
+    }
 }

@@ -6,6 +6,7 @@
 //! the engine really plays. What is shown as playing switches only once the new track is
 //! heard, which is up to the output's latency later.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -13,13 +14,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use honeyamp_audio::{Engine, Event, PlaybackState};
+use honeyamp_audio::loudness::MeasuredPeaks;
+use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState};
 use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
 use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
 use crate::command::{Change, Command, FilterOrder, LyricsVisual, Zoom};
-use crate::config::{Config, RootChange, change_library_roots, find_view, resolve_view};
+use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
 use crate::paths::expand_home;
@@ -29,9 +31,10 @@ use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETT
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
 use super::listen::Listen;
 use super::lyrics::{CurrentLyrics, apply_user_offset};
+use super::peaks::PeakBook;
 use super::picks::Picks;
 use super::search::{self, IndexJob, SearchHandle, SearchHit};
-use super::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueView, UiSettings};
+use super::state::{GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueView, UiSettings};
 use super::userdata::{UserData, Write};
 use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
@@ -42,8 +45,13 @@ const TICK: Duration = Duration::from_millis(33);
 /// The largest lyric offset, either way.
 const MAX_LYRIC_OFFSET_MS: i64 = 600_000;
 
-/// The longest a track switch waits for the position to arrive at the new track.
+/// The longest a track switch waits for the position to arrive at the new track, on top of
+/// the output delay.
 const MAX_SWITCH_DELAY: Duration = Duration::from_secs(1);
+
+/// How much the latency the output reports has to move before the state shows the new
+/// value: it wobbles by a fraction of a device buffer from one callback to the next.
+const LATENCY_STEP: Duration = Duration::from_millis(5);
 
 /// How long quitting waits for the library thread to finish what it is doing.
 const LIBRARY_PATIENCE: Duration = Duration::from_secs(3);
@@ -80,6 +88,8 @@ pub(crate) struct CoreSetup {
     pub(crate) position: PositionSlot,
     pub(crate) engine: Engine,
     pub(crate) waveforms: WaveformWorker,
+    /// The waveform cache, where the peaks of tracks played before are found.
+    pub(crate) waveform_dir: PathBuf,
     pub(crate) jobs: Sender<LibraryJob>,
     pub(crate) library_thread: LibraryThread,
     pub(crate) publish: Publish,
@@ -129,10 +139,44 @@ struct PendingStart {
     shown: Option<EntryId>,
 }
 
+/// What the gain of a queue entry is decided from, except the measured peaks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GainBasis {
+    mode: GainMode,
+    tags: Option<honeyamp_library::Loudness>,
+    preamp_db: f64,
+    r128_offset_db: f64,
+    prevent_clipping: bool,
+    max_gain_without_peak_db: f64,
+}
+
+/// The gain decided for a queue entry, and what it was decided from.
+#[derive(Clone, Copy, Debug)]
+struct DecidedGain {
+    basis: GainBasis,
+    loudness: honeyamp_audio::loudness::Loudness,
+}
+
 struct Core {
     config: Config,
     config_file: Option<PathBuf>,
     engine: Engine,
+    /// The sample peaks measured by waveforms, for gains whose tags state none.
+    peaks: RefCell<PeakBook>,
+    /// The gain decided for each queue entry. A decision stands until what it was made from
+    /// changes (the gain mode, the tags, the settings), but not when a peak becomes known:
+    /// the peak of the playing track arrives while it plays, and changing its gain then
+    /// would be heard as a jump; the tracks of an album queued together keep one level.
+    /// A peak learnt now serves entries decided later.
+    gains: RefCell<HashMap<EntryId, DecidedGain>>,
+    /// The output device in use, by name, once one was opened.
+    output_device: Option<String>,
+    /// The output delay correction kept for that device, in milliseconds.
+    delay_correction_ms: i32,
+    /// The latency the device reports, to the millisecond, as last published.
+    reported_latency: Option<Duration>,
+    /// Whether the latency reported by the device in use was logged.
+    latency_logged: bool,
     queue: Queue,
     data: UserData,
     catalog: Arc<Catalog>,
@@ -234,6 +278,12 @@ impl Core {
             config,
             config_file: setup.config_file,
             engine: setup.engine,
+            peaks: RefCell::new(PeakBook::new(setup.waveform_dir)),
+            gains: RefCell::new(HashMap::new()),
+            output_device: None,
+            delay_correction_ms: 0,
+            reported_latency: None,
+            latency_logged: false,
             queue: Queue::new(),
             data,
             catalog,
@@ -285,6 +335,7 @@ impl Core {
         };
         core.last_played = core.load_last_played();
         core.apply_volume();
+        core.apply_output_delay();
         core
     }
 
@@ -308,6 +359,7 @@ impl Core {
                     Input::Request(request) => self.request(request),
                     Input::Engine(event) => self.engine_event(event),
                     Input::Library(message) => self.library(message),
+                    Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     #[cfg(test)]
                     Input::Panic => panic!("a test asked for it"),
                 }
@@ -377,6 +429,13 @@ impl Core {
                 let (loudness, mode) = self.gain_of(index);
                 GainInfo { mode, db: loudness.db, missing_tags: loudness.missing }
             }),
+            output: OutputDelayInfo {
+                device: self.output_device.clone(),
+                reported: self.reported_latency,
+                correction_ms: self.delay_correction_ms,
+                setting: self.config.playback.output_delay,
+                delay: self.presentation_delay(),
+            },
             view: self.view.name.clone(),
             ui: self.ui,
             browse: self.browse.clone(),
@@ -529,6 +588,7 @@ impl Core {
             self.next_tick = now + TICK;
             if self.engine_active && self.engine.state() == PlaybackState::Playing {
                 self.follow_position();
+                self.follow_output_latency();
             }
         }
         if let Some(deadline) = self.start_deadline
@@ -593,10 +653,43 @@ impl Core {
         })
     }
 
+    /// The gain of the queue entry at `index`: as decided before for the entry, unless what
+    /// it was decided from changed ([`Core::gains`]).
     fn gain_of(&self, index: usize) -> (honeyamp_audio::loudness::Loudness, GainMode) {
-        let mode = self.queue.gain_mode(index, self.config.playback.gain).unwrap_or(GainMode::Off);
-        let tags = self.queue.track(index).and_then(|track| self.catalog.track_by_text(&track.key));
-        (loudness::resolve(tags.map(|(_, track)| &track.loudness), mode, &self.config.playback), mode)
+        let playback = &self.config.playback;
+        let mode = self.queue.gain_mode(index, playback.gain).unwrap_or(GainMode::Off);
+        let queued = self.queue.track(index);
+        let found = queued.and_then(|track| self.catalog.track_by_text(&track.key));
+        let basis = GainBasis {
+            mode,
+            tags: found.map(|(_, track)| track.loudness),
+            preamp_db: playback.preamp_db,
+            r128_offset_db: playback.r128_offset_db,
+            prevent_clipping: playback.prevent_clipping,
+            max_gain_without_peak_db: playback.max_gain_without_peak_db,
+        };
+        let entry = self.queue.entry_id(index);
+        if let Some(decided) = entry.and_then(|entry| self.gains.borrow().get(&entry).copied())
+            && decided.basis == basis
+        {
+            return (decided.loudness, mode);
+        }
+        let loudness = loudness::resolve(basis.tags.as_ref(), mode, playback, |scope| {
+            let Some(queued) = queued else { return MeasuredPeaks::default() };
+            let library = self.catalog.library();
+            let album: Vec<PathBuf> = match (scope, found) {
+                (super::loudness::PeakScope::Album, Some((_, track))) => library
+                    .album(track.album)
+                    .map(|album| album.track_ids().filter_map(|id| library.track_path(id)).collect())
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            self.peaks.borrow_mut().measured(scope, &queued.path, album.iter().map(PathBuf::as_path))
+        });
+        if let Some(entry) = entry {
+            self.gains.borrow_mut().insert(entry, DecidedGain { basis, loudness });
+        }
+        (loudness, mode)
     }
 
     /// Hands the engine the queue's current track and the ones to come, starting
@@ -670,6 +763,13 @@ impl Core {
     fn queue_changed(&mut self) {
         self.queue_dirty = true;
         self.session_dirty = true;
+        // Forget the gains of entries that left the queue, now and then rather than at
+        // every change.
+        let gains = self.gains.get_mut();
+        if gains.len() > self.queue.len() + 64 {
+            let queued: HashSet<EntryId> = (0..self.queue.len()).filter_map(|i| self.queue.entry_id(i)).collect();
+            gains.retain(|entry, _| queued.contains(entry));
+        }
     }
 
     // Engine events.
@@ -724,6 +824,7 @@ impl Core {
                 }
             }
             Event::QueueEnded => self.queue_ended(),
+            Event::OutputOpened { info } | Event::DeviceChanged { info } => self.output_opened(info.name),
             Event::DeviceLost { error } => {
                 // The device error says what is wrong, and a resume tries again.
                 self.start_deadline = None;
@@ -771,11 +872,12 @@ impl Core {
 
     /// Shows the track the engine started once it is heard: when the position has
     /// reached it, when nothing is playing (a start paused), or at the latest after
-    /// [`MAX_SWITCH_DELAY`].
+    /// [`MAX_SWITCH_DELAY`] and the output delay.
     fn switch_when_heard(&mut self) {
         let Some(pending) = &self.pending_start else { return };
         let heard = self.engine.position().is_some_and(|position| position.id.0 == pending.entry.0);
-        if (heard || self.engine.state() != PlaybackState::Playing || pending.since.elapsed() >= MAX_SWITCH_DELAY)
+        let patience = MAX_SWITCH_DELAY + self.engine.presentation_delay();
+        if (heard || self.engine.state() != PlaybackState::Playing || pending.since.elapsed() >= patience)
             && let Some(pending) = self.pending_start.take()
         {
             self.heard(pending);
@@ -976,6 +1078,7 @@ impl Core {
                 self.session_dirty = true;
                 self.save_session();
             }
+            Request::OutputDelayCorrection(change) => self.output_delay_correction(change),
         }
     }
 
@@ -1303,6 +1406,78 @@ impl Core {
         self.engine.set_volume(level * level * level);
     }
 
+    // The output delay.
+
+    /// Tells the engine the delay to allow for: the config's fixed delay, or the device's
+    /// report with the correction kept for the device.
+    fn apply_output_delay(&self) {
+        self.engine.set_output_delay(match self.config.playback.output_delay {
+            OutputDelaySetting::Auto => OutputDelay::Reported { correction_ms: self.delay_correction_ms },
+            OutputDelaySetting::Fixed(ms) => OutputDelay::Fixed { ms },
+        });
+    }
+
+    /// The engine opened an output, at start or after a device change: its correction
+    /// applies from now on, and its report is logged once it arrives.
+    fn output_opened(&mut self, device: String) {
+        if self.output_device.as_ref() != Some(&device) {
+            self.delay_correction_ms = self.data.output_delay_correction(&device);
+            self.output_device = Some(device);
+        }
+        self.reported_latency = None;
+        self.latency_logged = false;
+        self.apply_output_delay();
+    }
+
+    fn output_delay_correction(&mut self, change: Change) {
+        let Some(device) = self.output_device.clone() else {
+            self.notice("no output device has played yet, so there is none to correct the delay of".to_string());
+            return;
+        };
+        let limit = i64::from(OutputDelaySetting::MAX_MS);
+        let correction = change.apply(i64::from(self.delay_correction_ms)).clamp(-limit, limit) as i32;
+        self.delay_correction_ms = correction;
+        self.apply_output_delay();
+        if let Err(error) = self.data.write(Write::OutputDelayCorrection { device, correction_ms: correction }) {
+            self.error(format!("the output delay correction was not saved: {error}"));
+        }
+    }
+
+    /// Takes in the latency the device reports, while playing: shown when it moved by
+    /// [`LATENCY_STEP`] or more, logged once per device.
+    fn follow_output_latency(&mut self) {
+        let Some(reported) = self.engine.output_latency() else { return };
+        let reported = Duration::from_millis((reported.as_secs_f64() * 1000.0).round() as u64);
+        if self.reported_latency.is_none_or(|shown| shown.abs_diff(reported) >= LATENCY_STEP) {
+            self.reported_latency = Some(reported);
+            self.state_dirty = true;
+        }
+        if !self.latency_logged {
+            self.latency_logged = true;
+            log_output_latency(
+                self.output_device.as_deref().unwrap_or("the output"),
+                reported,
+                self.config.playback.output_delay,
+                self.delay_correction_ms,
+                self.presentation_delay(),
+            );
+        }
+    }
+
+    /// The delay the positions and the spectrum allow for, as the state shows it: the
+    /// engine's, from the report rounded to the millisecond.
+    fn presentation_delay(&self) -> Duration {
+        let limit = i64::from(OutputDelaySetting::MAX_MS);
+        let ms = match self.config.playback.output_delay {
+            OutputDelaySetting::Fixed(ms) => i64::from(ms),
+            OutputDelaySetting::Auto => {
+                let reported = self.reported_latency.map_or(0, |reported| reported.as_millis() as i64);
+                reported + i64::from(self.delay_correction_ms)
+            }
+        };
+        Duration::from_millis(ms.clamp(0, limit) as u64)
+    }
+
     fn lyrics_offset(&mut self, change: Change) {
         let Some(key) = self.shown_index().and_then(|index| self.queue.track(index)).map(|track| track.key.clone())
         else {
@@ -1462,6 +1637,7 @@ impl Core {
                 .unwrap_or(0);
             self.publish_view(true);
         }
+        self.apply_output_delay();
         self.sync_engine();
     }
 
@@ -1513,6 +1689,8 @@ impl Core {
     /// the view and the search index are rebuilt.
     fn set_catalog(&mut self, catalog: Arc<Catalog>) {
         self.catalog = catalog;
+        // Files may have changed: peaks are read from the cache again when needed.
+        self.peaks.get_mut().clear();
         if self.lyrics.as_ref().is_some_and(|lyrics| !lyrics.is_for(self.catalog.library())) {
             self.lyrics = None;
         }
@@ -1670,6 +1848,28 @@ impl Drop for Core {
             let _ = self.jobs.send(LibraryJob::Shutdown);
         }
     }
+}
+
+/// Writes the latency the system reports for an output device to standard error, once per
+/// device opening, in the form of the app's log: a tester with Bluetooth headphones can
+/// then tell how far the report is from what they hear.
+fn log_output_latency(
+    device: &str,
+    reported: Duration,
+    setting: OutputDelaySetting,
+    correction_ms: i32,
+    delay: Duration,
+) {
+    let source = match setting {
+        OutputDelaySetting::Auto => format!("the report with a correction of {correction_ms:+} ms"),
+        OutputDelaySetting::Fixed(ms) => format!("output_delay = {ms}"),
+    };
+    eprintln!(
+        "honeyamp: output {device:?}: the system reports a latency of {} ms; lyrics and visuals are \
+         delayed by {} ms ({source})",
+        reported.as_millis(),
+        delay.as_millis()
+    );
 }
 
 /// The interface settings: as stored, or the defaults with the config's waveform and

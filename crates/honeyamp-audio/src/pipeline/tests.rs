@@ -396,6 +396,32 @@ fn the_tap_sees_the_audio_before_the_volume() {
 }
 
 #[test]
+fn the_tap_hears_the_silence_a_device_renders() {
+    let (mut feeder, mut renderer, link) = make(0, 8192);
+    let tap = link.controls.tap.clone();
+    feeder.push(&vec![0.8; 2000 * CHANNELS]);
+    let mut seen = [0.0f32; 16];
+    tap.read(&mut seen);
+    // A device asks for more than there is: the rest is silence, and it is heard as such
+    // once the latency has passed.
+    let mut out = vec![1.0f32; 3000 * CHANNELS];
+    assert_eq!(renderer.render(&mut out), 2000);
+    tap.read(&mut seen);
+    assert_eq!(seen, [0.0; 16]);
+    // 994 frames back the last 16 samples heard are the end of the audio and the start of
+    // the silence.
+    link.controls.latency.report(994);
+    tap.read(&mut seen);
+    assert!(seen[..10].iter().all(|s| (*s - 0.8).abs() < 1e-6) && seen[10..] == [0.0; 6], "{seen:?}");
+    // A pull, for an output without a clock, inserts no silence.
+    feeder.push(&vec![0.5; 100 * CHANNELS]);
+    link.controls.latency.report(0);
+    pull_exact(&mut renderer, 100);
+    tap.read(&mut seen);
+    assert!(seen.iter().all(|s| (*s - 0.5).abs() < 1e-6), "{seen:?}");
+}
+
+#[test]
 fn the_engine_is_woken_at_the_low_water_mark_and_at_the_position_it_asked_for() {
     // The "engine" is this thread: a wake-up leaves a token that makes the next park return.
     let (mut feeder, mut renderer, link) = make(RAMP, 1024);

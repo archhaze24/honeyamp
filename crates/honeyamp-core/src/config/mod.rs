@@ -65,11 +65,17 @@ pub struct PlaybackConfig {
     /// for tags written relative to -18 LUFS.
     #[serde(deserialize_with = "decibels")]
     pub r128_offset_db: f64,
-    /// Lower the gain where the peak stated in the tags would clip.
+    /// Lower the gain where the peak would clip: the peak in the tags, or the one measured
+    /// when the waveform was computed.
     pub prevent_clipping: bool,
-    /// The largest positive gain, in dB, for tracks whose tags state no peak.
+    /// With `prevent_clipping`, the largest positive gain, in dB, while a track's peak is
+    /// unknown (no peak tag, not measured yet).
     #[serde(deserialize_with = "positive_decibels")]
     pub max_gain_without_peak_db: f64,
+    /// How far the sound is behind what the player renders, for lyrics and visuals:
+    /// what the system reports for the output device (with the correction kept per device),
+    /// or a fixed delay.
+    pub output_delay: OutputDelaySetting,
     /// What happens when the queue ends.
     pub queue_end: QueueEndPolicy,
     /// "Previous" restarts the current track once more than this was played.
@@ -91,7 +97,8 @@ impl Default for PlaybackConfig {
             preamp_db: 0.0,
             r128_offset_db: 5.0,
             prevent_clipping: true,
-            max_gain_without_peak_db: 0.0,
+            max_gain_without_peak_db: honeyamp_audio::loudness::DEFAULT_MAX_GAIN_WITHOUT_PEAK_DB,
+            output_delay: OutputDelaySetting::Auto,
             queue_end: QueueEndPolicy::Stop,
             previous_restarts_after: Duration::from_secs(3),
             play_count_fraction: rule.fraction,
@@ -104,6 +111,82 @@ impl PlaybackConfig {
     /// The rule for counting plays.
     pub fn play_count_rule(&self) -> PlayCountRule {
         PlayCountRule { fraction: self.play_count_fraction, after: self.play_count_after }
+    }
+}
+
+/// `playback.output_delay`: how far the sound reaching the listener is behind what the
+/// player renders. Lyrics, the waveform's playhead, the playing track and the spectrum are
+/// shown that much later, so that they match what is heard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OutputDelaySetting {
+    /// `"auto"`: what the system reports for the output device, plus the correction kept
+    /// for that device ([`Player::set_output_delay_correction`](crate::player::Player::set_output_delay_correction)).
+    #[default]
+    Auto,
+    /// A number of milliseconds, whatever the system reports; device corrections are not
+    /// applied.
+    Fixed(u32),
+}
+
+impl OutputDelaySetting {
+    /// The longest fixed delay, and the largest correction either way, in milliseconds.
+    pub const MAX_MS: u32 = honeyamp_audio::OutputDelay::MAX_MS;
+
+    /// The value as the config file writes it: `"auto"` or the milliseconds.
+    pub fn to_toml(self) -> String {
+        match self {
+            OutputDelaySetting::Auto => "\"auto\"".to_string(),
+            OutputDelaySetting::Fixed(ms) => ms.to_string(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for OutputDelaySetting {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = OutputDelaySetting;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(formatter, "\"auto\" or a number of milliseconds from 0 to {}", OutputDelaySetting::MAX_MS)
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<OutputDelaySetting, E> {
+                if value == "auto" {
+                    Ok(OutputDelaySetting::Auto)
+                } else {
+                    Err(E::custom(format!("an output delay is \"auto\" or a number of milliseconds, not {value:?}")))
+                }
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<OutputDelaySetting, E> {
+                match u32::try_from(value) {
+                    Ok(ms) if ms <= OutputDelaySetting::MAX_MS => Ok(OutputDelaySetting::Fixed(ms)),
+                    _ => Err(E::custom(format!(
+                        "an output delay must be between 0 and {} milliseconds, not {value}",
+                        OutputDelaySetting::MAX_MS
+                    ))),
+                }
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<OutputDelaySetting, E> {
+                self.visit_i64(i64::try_from(value).unwrap_or(i64::MAX))
+            }
+
+            fn visit_f64<E: serde::de::Error>(self, value: f64) -> Result<OutputDelaySetting, E> {
+                if value.is_finite() && (0.0..=f64::from(OutputDelaySetting::MAX_MS)).contains(&value) {
+                    Ok(OutputDelaySetting::Fixed(value.round() as u32))
+                } else {
+                    Err(E::custom(format!(
+                        "an output delay must be between 0 and {} milliseconds, not {value}",
+                        OutputDelaySetting::MAX_MS
+                    )))
+                }
+            }
+        }
+
+        deserializer.deserialize_any(Visitor)
     }
 }
 
@@ -459,6 +542,9 @@ mod tests {
         assert_eq!(config.playback.queue_end, QueueEndPolicy::Stop);
         assert_eq!(config.playback.previous_restarts_after, Duration::from_secs(3));
         assert_eq!(config.playback.play_count_rule(), PlayCountRule::default());
+        assert!(config.playback.prevent_clipping);
+        assert_eq!(config.playback.max_gain_without_peak_db, 6.0);
+        assert_eq!(config.playback.output_delay, OutputDelaySetting::Auto);
         assert_eq!(config.appearance.font_family, "Inter");
         assert!(config.links.is_empty());
         assert_eq!(config.views[0].name, "Albums");
@@ -605,6 +691,32 @@ mod tests {
         // Syntax errors.
         assert_eq!(error("[playback\n").0.map(|(line, _)| line), Some(1));
         assert_eq!(error("a = 1\na = 2\n").0.map(|(line, _)| line), Some(2));
+    }
+
+    #[test]
+    fn the_output_delay_is_auto_or_milliseconds() {
+        let delay = |text: &str| load(&format!("[playback]\noutput_delay = {text}\n")).config.playback.output_delay;
+        assert_eq!(delay("\"auto\""), OutputDelaySetting::Auto);
+        assert_eq!(delay("0"), OutputDelaySetting::Fixed(0));
+        assert_eq!(delay("180"), OutputDelaySetting::Fixed(180));
+        assert_eq!(delay("2000"), OutputDelaySetting::Fixed(2000));
+        assert_eq!(delay("120.4"), OutputDelaySetting::Fixed(120));
+        for value in [OutputDelaySetting::Auto, OutputDelaySetting::Fixed(250)] {
+            assert_eq!(delay(&value.to_toml()), value, "written as the file has it");
+        }
+        for (text, problem) in [
+            ("\"Auto\"", "\"Auto\""),
+            ("\"180 ms\"", "\"180 ms\""),
+            ("-1", "-1"),
+            ("2001", "2001"),
+            ("2000.6", "2000.6"),
+            ("nan", "NaN"),
+            ("true", "auto"),
+        ] {
+            let (location, found) = error(&format!("[playback]\noutput_delay = {text}\n"));
+            assert_eq!(location, Some((2, 16)), "{text}");
+            assert!(found.to_string().contains(problem), "{text}: {found}");
+        }
     }
 
     #[test]

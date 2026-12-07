@@ -48,8 +48,8 @@ with more than 24 bits and Opus files with more than two channels are not suppor
 
 ## Loudness
 
-honeyamp evens out loudness with the ReplayGain and Opus R128 tags of your files. It never analyses or changes the
-files: tag them with a tool such as rsgain or foobar2000.
+honeyamp evens out loudness with the ReplayGain and Opus R128 tags of your files. It never changes the files and
+does not measure loudness itself: tag them with a tool such as rsgain or foobar2000.
 
 With the default `gain = "auto"` it uses the **album gain** while whole albums play in order, so the quiet and loud
 tracks of an album stay as they were mastered, and the **track gain** when tracks are shuffled or when an album is not
@@ -64,10 +64,19 @@ same album play equally loud. Some taggers write R128 values relative to -18 LUF
 `r`, for example); the tags do not say which, so for such a library set `r128_offset_db = 0.0`. When a file has both
 kinds of tags, the R128 tags win. The output gain in the Opus header is always applied: it is part of the stream.
 
-**Clipping.** With `prevent_clipping` on (the default), a gain is lowered where the peak in the tags says it would
-clip. A track whose tags state no peak (Opus R128 tags never do, unless ReplayGain peak tags are present too) is not
-raised above `max_gain_without_peak_db`, 0 dB by default: quiet tracks are then not made louder, only loud ones
-quieter. `preamp_db` is added to every tagged track.
+**Clipping.** Raising a quiet track can push its loudest moments past the loudest sound a device can play, which
+would clip them. With `prevent_clipping` on (the default), a gain is lowered to what the track's peak allows. The
+peak comes from the ReplayGain peak tags. Opus R128 tags carry none, so honeyamp takes the peak from the track's
+waveform instead: the waveform is computed the first time a track plays, and from then on its peak is known (it is
+kept in the cache with the waveform). The album gain needs the peak of every track of the album, so it is exact once
+each track has played once; until then the peaks known so far set a limit.
+
+While a track's peak is not known, a positive gain is applied up to `max_gain_without_peak_db`, 6 dB by default.
+Whatever then goes past the device's limit is turned down for a moment by a limiter instead of being clipped. A
+track's gain never changes while it plays, and the tracks of an album queued together keep one level, even when a
+peak becomes known on the way: the new peak counts the next time they are queued. Set `max_gain_without_peak_db = 0.0`
+to never raise a track whose peak is unknown. With `prevent_clipping` off, the tags are followed as they are and the
+limiter alone keeps the sound from clipping. `preamp_db` is added to every tagged track.
 
 ## Play counts
 
@@ -84,6 +93,21 @@ when a track starts and kept in the cache. `,w` switches it off and on; without 
 
 The small spectrum in the player bar follows the music; `,v` switches it off and on. `I` shows the format of the
 playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
+
+## Output delay
+
+Sound reaches your ears a little after honeyamp sends it: a few milliseconds through speakers, often a few hundred
+through Bluetooth headphones. Lyrics, the waveform's playhead, the playing track and the spectrum are shown that
+much later, so that they match what you hear. With the default `output_delay = "auto"`, honeyamp uses the delay the
+system reports for the output device. Systems often report too little for Bluetooth headphones. If lyrics and the
+spectrum change before you hear the music, set the whole delay yourself in milliseconds, which replaces the reported
+one: for example `output_delay = 250` in the `[playback]` part of the [config](configuration.md#playback) (open it
+with `:open-config`; it applies after `:reload-config`). Raise the number while the lyrics are early, lower it when
+they come late; start from the reported value plus 50–100 ms.
+
+To see the reported value, start honeyamp from a terminal (on macOS
+`/Applications/honeyamp.app/Contents/MacOS/honeyamp`): when sound starts on a device it prints a line such as
+`honeyamp: output "AirPods Pro": the system reports a latency of 182 ms`.
 
 ## Lyrics
 

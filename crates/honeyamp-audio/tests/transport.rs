@@ -13,7 +13,9 @@ use std::time::Duration;
 use common::harness::{PullHandle, drain, events_until, finished, pull_engine, pull_engine_with, started, tracks};
 use common::{Encoder, cuts, encode, encode_tracks, pcm_to_f32, signal_pcm};
 use honeyamp_audio::output::StreamState;
-use honeyamp_audio::{DeviceChange, Engine, EngineConfig, Event, OutputError, PlaybackState, Track, TrackId};
+use honeyamp_audio::{
+    DeviceChange, Engine, EngineConfig, Event, OutputDelay, OutputError, PlaybackState, Track, TrackId,
+};
 
 const RATE: u32 = 44_100;
 
@@ -914,6 +916,68 @@ fn the_spectrum_tap_follows_the_output() {
     let last = &heard[(4096 - 512) * 2..];
     let expected: Vec<f32> = last.as_chunks::<2>().0.iter().map(|f| (f[0] + f[1]) * 0.5).collect();
     assert!(window == expected);
+}
+
+#[test]
+fn the_position_and_the_tap_allow_for_the_output_delay() {
+    require_tools!("flac");
+    let album = Album::new("transport_output_delay");
+    let (engine, events, mut output) = pull_engine(RATE);
+    let tap = engine.spectrum_tap();
+    assert_eq!(engine.output_latency(), None, "nothing is open");
+    engine.play(album.queue());
+    settle(&engine, &events);
+    let mut window = vec![0.0f32; 4];
+    tap.read(&mut window);
+    let heard = output.pull_exact(20_000);
+    assert_eq!(engine.output_latency(), None, "this output has not reported");
+    assert_eq!(position(&engine), (1, 20_000));
+    let mono = |frame: usize| (heard[frame * 2] + heard[frame * 2 + 1]) * 0.5;
+
+    // 441 frames is 10 ms at 44.1 kHz.
+    output.set_latency(441);
+    assert_eq!(engine.output_latency(), Some(Duration::from_millis(10)));
+    assert_eq!(engine.presentation_delay(), Duration::from_millis(10));
+    assert_eq!(position(&engine), (1, 20_000 - 441));
+    tap.read(&mut window);
+    assert_eq!(window[3], mono(20_000 - 441 - 1), "the tap hands out what is heard");
+
+    // Bluetooth headphones are 90 ms later than the system says.
+    engine.set_output_delay(OutputDelay::Reported { correction_ms: 90 });
+    assert_eq!(engine.presentation_delay(), Duration::from_millis(100));
+    assert_eq!(position(&engine), (1, 20_000 - 4_410));
+    tap.read(&mut window);
+    assert_eq!(window[3], mono(20_000 - 4_410 - 1));
+
+    // A correction cannot make the sound come before it was rendered.
+    engine.set_output_delay(OutputDelay::Reported { correction_ms: -50 });
+    assert_eq!(engine.presentation_delay(), Duration::ZERO);
+    assert_eq!(position(&engine), (1, 20_000));
+
+    // A fixed delay replaces the report; one beyond the maximum is the maximum.
+    engine.set_output_delay(OutputDelay::Fixed { ms: 200 });
+    assert_eq!(engine.presentation_delay(), Duration::from_millis(200));
+    assert_eq!(position(&engine), (1, 20_000 - 8_820));
+    engine.set_output_delay(OutputDelay::Fixed { ms: 60_000 });
+    assert_eq!(engine.presentation_delay(), Duration::from_millis(u64::from(OutputDelay::MAX_MS)));
+
+    // Across a track boundary the position names the track that is heard, not the one
+    // rendered.
+    engine.set_output_delay(OutputDelay::Fixed { ms: 100 });
+    output.pull_exact(album.a - 20_000 + 1_000);
+    assert_eq!(position(&engine), (1, album.a as u64 + 1_000 - 4_410));
+    output.pull_exact(4_410);
+    assert_eq!(position(&engine), (2, 1_000));
+
+    // The delay chosen outlives a device change; the report starts over.
+    engine.set_output_delay(OutputDelay::Reported { correction_ms: 30 });
+    output.device_changed();
+    let seen = settle(&engine, &events);
+    assert!(seen.iter().any(|event| matches!(event, Event::DeviceChanged { .. })), "{seen:?}");
+    output.pull_exact(1_000);
+    assert_eq!(engine.output_latency(), None);
+    assert_eq!(engine.presentation_delay(), Duration::from_millis(30));
+    drop(engine);
 }
 
 // ---------------------------------------------------------------------------------------------

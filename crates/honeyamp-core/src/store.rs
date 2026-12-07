@@ -1,5 +1,6 @@
 //! The store of the user's own data: listening history, lyric offsets, the saved session,
-//! the player's settings and the frame of the main window ([`WindowFrame`]).
+//! the player's settings, the frame of the main window ([`WindowFrame`]) and the output
+//! delay corrections of the output devices.
 //!
 //! Unlike the library cache this data cannot be rebuilt from anything, so the store never
 //! deletes or recreates its database. A file it does not recognise, a schema newer than
@@ -8,8 +9,9 @@
 //!
 //! The database is SQLite in WAL mode. Its schema is versioned with `PRAGMA user_version`
 //! and upgraded by migrations, each applied in one transaction; `PRAGMA application_id`
-//! marks the file as honeyamp's. Everything is keyed by the stable keys of tracks and
-//! albums in their text form, so the data survives moving and re-encoding files.
+//! marks the file as honeyamp's. Everything about tracks and albums is keyed by their
+//! stable keys in text form, so the data survives moving and re-encoding files; output
+//! devices are known by the name the system gives them.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -70,6 +72,11 @@ CREATE TABLE search_picks(
     PRIMARY KEY (query, target)) WITHOUT ROWID;
 ",
 ];
+
+/// The settings key of the output delay correction of a device: the prefix and the device's
+/// name. Kept among the settings rather than in a table of its own, so that the schema, and
+/// with it the builds that can open the store, stays the same.
+const OUTPUT_DELAY_CORRECTION_PREFIX: &str = "output_delay_correction:";
 
 /// How long [`UserStore::open`] keeps trying while another connection holds the database.
 const OPEN_PATIENCE: Duration = Duration::from_secs(10);
@@ -659,6 +666,27 @@ impl UserStore {
         Ok(())
     }
 
+    /// The correction of the output delay for the output device named `device`, in
+    /// milliseconds: what the sound is later (positive) or earlier than the system reports
+    /// for it. 0 when none was set.
+    pub fn output_delay_correction(&self, device: &str) -> Result<i32, StoreError> {
+        let key = format!("{OUTPUT_DELAY_CORRECTION_PREFIX}{device}");
+        // A value another version wrote in a form this one does not read counts as none.
+        Ok(self.setting(&key)?.and_then(|value| value.parse().ok()).unwrap_or(0))
+    }
+
+    /// Sets the correction of the output delay for the device named `device`, in
+    /// milliseconds; 0 removes it.
+    pub fn set_output_delay_correction(&self, device: &str, correction_ms: i32) -> Result<(), StoreError> {
+        let key = format!("{OUTPUT_DELAY_CORRECTION_PREFIX}{device}");
+        if correction_ms == 0 {
+            self.conn.execute("DELETE FROM settings WHERE key = ?1", [key])?;
+            Ok(())
+        } else {
+            self.set_setting(&key, &correction_ms.to_string())
+        }
+    }
+
     /// Saves the session, replacing the previous one in a single transaction.
     pub fn save_session(&mut self, session: &Session) -> Result<(), StoreError> {
         let queue = &session.queue;
@@ -1004,6 +1032,31 @@ mod tests {
         assert_eq!(store.lyric_offset("t").expect("offset"), 0);
         let rows: i64 = store.conn.query_row("SELECT COUNT(*) FROM lyric_offsets", [], |r| r.get(0)).expect("count");
         assert_eq!(rows, 1);
+    }
+
+    #[test]
+    fn output_delay_corrections_are_kept_per_device() {
+        let (_dir, path) = temp();
+        let store = UserStore::open(&path).expect("opens");
+        assert_eq!(store.output_delay_correction("AirPods Pro").expect("read"), 0);
+        store.set_output_delay_correction("AirPods Pro", 140).expect("set");
+        store.set_output_delay_correction("MacBook Air Speakers", -20).expect("set");
+        store.set_output_delay_correction("AirPods Pro", 160).expect("changed");
+        drop(store);
+        let store = UserStore::open(&path).expect("reopens");
+        assert_eq!(store.output_delay_correction("AirPods Pro").expect("read"), 160);
+        assert_eq!(store.output_delay_correction("MacBook Air Speakers").expect("read"), -20);
+        assert_eq!(store.output_delay_correction("airpods pro").expect("read"), 0, "names are exact");
+        store.set_output_delay_correction("MacBook Air Speakers", 0).expect("reset");
+        assert_eq!(store.output_delay_correction("MacBook Air Speakers").expect("read"), 0);
+        let rows: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM settings WHERE key LIKE 'output_delay_correction:%'", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(rows, 1);
+        // A value that is not a number of milliseconds counts as none.
+        store.set_setting("output_delay_correction:odd", "lots").expect("stored");
+        assert_eq!(store.output_delay_correction("odd").expect("read"), 0);
     }
 
     #[test]

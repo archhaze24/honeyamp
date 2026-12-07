@@ -114,10 +114,11 @@ impl Timeline {
         }
     }
 
-    /// Forget marks that playback left more than a second ago.
+    /// Forget marks that the listener left more than a second ago. Counted from what is heard,
+    /// not from the cursor: with a long output delay the heard position is far behind.
     pub(crate) fn prune(&mut self) {
         let Some(link) = &self.link else { return };
-        let horizon = link.cursor().saturating_sub(u64::from(link.sample_rate()));
+        let horizon = link.heard().saturating_sub(u64::from(link.sample_rate()));
         while self.marks.len() > 1 && self.marks[1].start <= horizon {
             self.marks.pop_front();
         }

@@ -32,6 +32,7 @@ pub(crate) enum Write {
     Session(Session),
     Setting { key: String, value: String },
     SearchPick(SearchPick),
+    OutputDelayCorrection { device: String, correction_ms: i32 },
 }
 
 enum Message {
@@ -61,6 +62,7 @@ pub(crate) struct UserData {
     /// writer has stored them.
     offsets: HashMap<String, i64>,
     settings: HashMap<String, String>,
+    corrections: HashMap<String, i32>,
 }
 
 impl UserData {
@@ -83,7 +85,13 @@ impl UserData {
                 Backend::Memory(UserStore::open(":memory:")?)
             }
         };
-        Ok(UserData { path: path.to_path_buf(), backend, offsets: HashMap::new(), settings: HashMap::new() })
+        Ok(UserData {
+            path: path.to_path_buf(),
+            backend,
+            offsets: HashMap::new(),
+            settings: HashMap::new(),
+            corrections: HashMap::new(),
+        })
     }
 
     /// The store to read from, opening it again now and then while it was busy.
@@ -105,6 +113,15 @@ impl UserData {
             return offset;
         }
         self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
+    }
+
+    /// The output delay correction of a device, in milliseconds; 0 when none was set or the
+    /// store cannot be read.
+    pub(crate) fn output_delay_correction(&mut self, device: &str) -> i32 {
+        if let Some(&correction) = self.corrections.get(device) {
+            return correction;
+        }
+        self.reader().and_then(|store| store.output_delay_correction(device).ok()).unwrap_or(0)
     }
 
     pub(crate) fn setting(&mut self, key: &str) -> Option<String> {
@@ -149,6 +166,9 @@ impl UserData {
             Write::Setting { key, value } => {
                 self.settings.insert(key.clone(), value.clone());
             }
+            Write::OutputDelayCorrection { device, correction_ms } => {
+                self.corrections.insert(device.clone(), *correction_ms);
+            }
             Write::Play(_) | Write::Session(_) | Write::SearchPick(_) => {}
         }
         match &mut self.backend {
@@ -185,6 +205,9 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
         Write::Session(session) => store.save_session(session),
         Write::Setting { key, value } => store.set_setting(key, value),
         Write::SearchPick(pick) => store.save_search_pick(pick),
+        Write::OutputDelayCorrection { device, correction_ms } => {
+            store.set_output_delay_correction(device, *correction_ms)
+        }
     }
 }
 
@@ -215,6 +238,9 @@ impl Backlog {
             }
             Write::SearchPick(pick) => self.0.retain(|queued| {
                 !matches!(queued, Write::SearchPick(old) if old.query == pick.query && old.target == pick.target)
+            }),
+            Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
+                !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
             Write::Play(_) | Write::LyricOffset { .. } => {}
         }
@@ -303,6 +329,7 @@ fn describe(write: &Write) -> &'static str {
         Write::Session(_) => "the session",
         Write::Setting { .. } => "a setting",
         Write::SearchPick(_) => "a pick from the search results",
+        Write::OutputDelayCorrection { .. } => "the output delay correction",
     }
 }
 

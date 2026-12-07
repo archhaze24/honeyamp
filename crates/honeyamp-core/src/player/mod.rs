@@ -35,7 +35,7 @@
 //! - The **search thread** answers queries and filters; a newer query cancels the one
 //!   running of the same field (the search popup or the filter).
 //! - The **waveform thread** computes the waveform of the playing track, cancelled when
-//!   the track changes.
+//!   the track changes, and hands the player thread the track's sample peak.
 //! - The audio engine's own threads decode and play; nothing here ever waits for them.
 //!
 //! # Behaviour
@@ -55,6 +55,15 @@
 //! - Album gain while whole albums play in order, track gain when tracks are shuffled or
 //!   the track's album lost a track still to come ([`crate::gain`]); files without gain
 //!   tags play as they are and raise [`GainInfo::missing_tags`].
+//! - With clipping prevention, a positive gain is bounded by the track's peak: from the
+//!   tags, or measured by the waveform where the tags state none (Opus R128 tags never
+//!   do), read back from the waveform cache in later runs. The album gain uses the
+//!   highest peak of the album's tracks, exact once each was measured. An entry's gain is
+//!   decided once and changes only with the gain mode, the tags or the settings, never
+//!   because a peak became known, so a playing track never jumps in level.
+//! - Positions and the spectrum tap allow for the output delay
+//!   ([`OutputDelayInfo`]): the latency the device reports plus a correction kept per
+//!   device ([`Player::set_output_delay_correction`]), or the config's fixed delay.
 //! - A play counts by the config's rule on the time actually heard
 //!   ([`crate::history`]); seeking over a part does not count it, restarting a track on
 //!   purpose starts a new listen.
@@ -71,6 +80,7 @@ mod library;
 mod listen;
 mod loudness;
 mod lyrics;
+mod peaks;
 mod picks;
 mod search;
 mod state;
@@ -89,7 +99,7 @@ use honeyamp_audio::{EngineConfig, OutputError, SpectrumTap};
 use honeyamp_library::{AlbumKey, ArtistKey, CoverKey, Rgb, TrackKey};
 
 use crate::browse::ArrangedView;
-use crate::command::Command;
+use crate::command::{Change, Command};
 use crate::config::Config;
 use crate::paths;
 use crate::queue::{EntryId, Placement};
@@ -99,7 +109,9 @@ pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine};
 pub use self::search::{SearchHit, SearchResponse, SearchSection, SectionKind};
-pub use self::state::{GainInfo, NowPlaying, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings};
+pub use self::state::{
+    GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueAlbum, QueueTrack, QueueView, UiSettings,
+};
 pub use self::waveform::{LEVEL_RANGE_DB, Waveform};
 pub use honeyamp_search::{Place, Relevance, Tier};
 
@@ -177,6 +189,10 @@ pub enum Request {
     CoverColours(Vec<(CoverKey, Rgb)>),
     /// Save the session now.
     SaveSession,
+    /// Change the output delay correction of the output device in use, in milliseconds
+    /// (positive: the sound comes later than the system reports), and keep it for that
+    /// device. See [`Player::set_output_delay_correction`].
+    OutputDelayCorrection(Change),
 }
 
 /// Something that happened that is not part of the state.
@@ -390,6 +406,8 @@ pub(crate) enum Input {
     Request(Request),
     Engine(honeyamp_audio::Event),
     Library(library::LibraryMessage),
+    /// The waveform worker measured the sample peak of a file.
+    Peak(PathBuf, f32),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
@@ -447,10 +465,20 @@ impl Player {
         let position: core::PositionSlot = Arc::new(Mutex::new(None));
         let search_shared = Arc::new(search::SearchShared::new(options.search_threads)?);
         let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
-        let waveforms = waveform::WaveformWorker::start(options.cache_dir.clone(), options.waveform_buckets, {
-            let publish = publish.clone();
-            move |update| publish(update)
-        })?;
+        let waveform_dir = options.cache_dir.join("waveforms");
+        let peak_input = input.clone();
+        let waveforms = waveform::WaveformWorker::start(
+            waveform_dir.clone(),
+            options.waveform_buckets,
+            {
+                let publish = publish.clone();
+                move |update| publish(update)
+            },
+            move |path, peak| {
+                // The player thread outlives the worker.
+                let _ = peak_input.send(Input::Peak(path, peak));
+            },
+        )?;
 
         let (jobs, job_receiver) = mpsc::channel();
         let stopping = Arc::new(AtomicBool::new(false));
@@ -483,6 +511,7 @@ impl Player {
             position: position.clone(),
             engine,
             waveforms,
+            waveform_dir,
             jobs,
             library_thread,
             publish,
@@ -550,9 +579,25 @@ impl Player {
     }
 
     /// The tap for a spectrum visualiser: a handle to read the samples being heard from
-    /// while the spectrum is shown. It costs nothing while nobody reads it.
+    /// while the spectrum is shown. It costs nothing while nobody reads it. Its samples
+    /// follow the output delay ([`OutputDelayInfo`]), as the positions do.
     pub fn spectrum_tap(&self) -> SpectrumTap {
         self.spectrum.clone()
+    }
+
+    /// Changes the output delay correction of the output device in use, in milliseconds:
+    /// positive when the sound comes later than the system reports (Bluetooth headphones
+    /// often do), negative when earlier. The correction is kept per device, by its name,
+    /// and comes back whenever that device is used; `Change::To(0)` forgets it. It is
+    /// clamped to [`OutputDelaySetting::MAX_MS`](crate::config::OutputDelaySetting::MAX_MS)
+    /// either way.
+    ///
+    /// It applies with `playback.output_delay = "auto"`; with a fixed delay it is kept but
+    /// has no effect. Before any device was opened in this run there is nothing to keep it
+    /// for: a [`PlayerEvent::Notice`] says so. The result shows in
+    /// [`PlayerState::output`].
+    pub fn set_output_delay_correction(&self, change: Change) {
+        self.send(Request::OutputDelayCorrection(change));
     }
 
     /// Whether the player thread is still running. It ends only at shutdown, or after an

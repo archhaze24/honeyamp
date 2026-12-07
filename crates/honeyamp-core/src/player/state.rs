@@ -9,6 +9,7 @@ use honeyamp_library::{AlbumKey, CoverKey, Rgb, TrackKey};
 
 use crate::catalog::Catalog;
 use crate::command::{FilterOrder, LyricsVisual};
+use crate::config::OutputDelaySetting;
 use crate::gain::GainMode;
 use crate::queue::{EntryId, Queue, Shuffle};
 use crate::store::BrowseState;
@@ -49,6 +50,8 @@ pub struct PlayerState {
     pub up_next: Arc<Vec<EntryId>>,
     /// The loudness normalisation of the current track.
     pub gain: Option<GainInfo>,
+    /// The output device and how far the sound is behind what the player renders.
+    pub output: OutputDelayInfo,
     /// The name of the current browse view.
     pub view: String,
     /// The interface settings the player keeps, so that they survive restarts.
@@ -154,6 +157,32 @@ pub struct GainInfo {
     pub db: f64,
     /// The file has no loudness tags and plays as it is: worth a small warning.
     pub missing_tags: bool,
+}
+
+/// The output device and the delay between rendering and hearing that the player allows
+/// for (`playback.output_delay` in the config).
+///
+/// Every position the player publishes ([`PlayerState::position`],
+/// [`Update::Position`](super::Update::Position), [`Player::position`](super::Player::position))
+/// and the spectrum tap ([`Player::spectrum_tap`](super::Player::spectrum_tap)) already
+/// follow [`delay`](Self::delay): lyrics, the waveform's playhead, the playing track and the
+/// spectrum shown from them match what is heard without shifting anything. The other fields
+/// say where the delay comes from, for showing it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OutputDelayInfo {
+    /// The name of the output device, once one was opened.
+    pub device: Option<String>,
+    /// The latency the system reports for the device, to the millisecond; `None` until it
+    /// reported (it does once sound plays) and for outputs that never report.
+    pub reported: Option<Duration>,
+    /// The correction kept for the device, in milliseconds: added to the report with
+    /// `output_delay = "auto"`, ignored with a fixed delay.
+    pub correction_ms: i32,
+    /// The config's setting.
+    pub setting: OutputDelaySetting,
+    /// The delay in use: the fixed delay, or the report plus the correction, never below
+    /// zero.
+    pub delay: Duration,
 }
 
 /// The queue for the queue panel: runs of tracks of one album as one block.

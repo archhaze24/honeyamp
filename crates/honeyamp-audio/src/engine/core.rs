@@ -508,6 +508,8 @@ impl Core {
         let position = self.flights.front().and_then(|front| self.shared.timeline().position_in(front.track.id));
         stream.link.close();
         self.output.close();
+        // The report was about this device; the next one reports its own.
+        self.shared.controls.latency.reset(0);
         self.decoding = None;
         let flights: Vec<Flight> = self.flights.drain(..).collect();
         for (index, flight) in flights.into_iter().enumerate().rev() {
