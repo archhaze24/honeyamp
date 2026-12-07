@@ -64,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, os: macos-latest }
+          - { arch: arm64, os: macos-15 }
           - { arch: x86_64, os: macos-15-intel }
     env:
       # The oldest macOS the app runs on, as in Info.plist; also for the C code (libopus, SQLite).
