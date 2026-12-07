@@ -18,3 +18,4 @@ loudness, finds anything as you type, and shows synced lyrics. It never writes t
 - [macOS](macos.md), [Linux](linux.md) and [Windows](windows.md): the menu bar or tray, media keys, global hotkeys,
   desktop details.
 - [Command line](cli.md): controlling the running player from a terminal.
+- [Known issues](known-issues.md): problems known in the current version.

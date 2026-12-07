@@ -40,7 +40,8 @@ crossfade) to get the rest right:
 Work in progress: it plays, browses and searches a real library, but expect rough edges and changes.
 honeyamp is developed on and for macOS first, and tested mostly there. Linux and Windows support is experimental:
 both build, but neither has been tried in depth yet, so expect bugs there, and please
-[open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
+[open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find. [Known issues](docs/known-issues.md)
+lists the problems known now.
 
 ## Install
 
