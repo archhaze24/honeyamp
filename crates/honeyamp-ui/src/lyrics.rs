@@ -6,8 +6,8 @@
 //! larger), so the view measures every line once per width and then places the
 //! lines by arithmetic; only those inside the viewport become elements. When the
 //! current line changes, the new one grows out of itself into the emphasized size
-//! and weight and the old one shrinks back ([`crate::lyric_text`]), while a spring
-//! carries the list to its new place.
+//! and weight and the old one shrinks back ([`crate::lyric_text`]), while the list
+//! glides to its new place along the same curve.
 
 use std::{rc::Rc, time::Duration};
 
@@ -17,6 +17,7 @@ use gpui::{
 };
 
 use crate::{
+    album_grid::layout::device_scroll,
     lyric_text::{LyricLook, LyricShape, lyric_text},
     motion::{Clock, Motion, Spring, Time, Tween},
     sized::sized,
@@ -251,16 +252,28 @@ struct Extent {
 }
 
 /// Where the lines are, given their measured sizes. Pure arithmetic.
+///
+/// Heights and resting scroll offsets are whole device pixels, so that at rest every
+/// line sits on the pixel grid: a line that starts or stops changing size is drawn
+/// where it was, whether it is placed exactly or on the grid ([`Placed::all`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Geometry {
     normal: Vec<Extent>,
     current: Vec<Extent>,
     /// `prefix[i]` is the top of line `i` when no line is emphasized.
     prefix: Vec<f32>,
+    /// Device pixels per pixel; 0 leaves every length as it is.
+    scale: f32,
 }
 
 impl Geometry {
-    fn new(normal: Vec<Extent>, current: Vec<Extent>) -> Self {
+    /// The geometry of lines of these heights, rounded to whole device pixels at
+    /// `scale` device pixels per pixel.
+    fn new(normal: Vec<Extent>, current: Vec<Extent>, scale: f32) -> Self {
+        let device = |extents: Vec<Extent>| -> Vec<Extent> {
+            extents.into_iter().map(|extent| Extent { height: device_scroll(extent.height, scale) }).collect()
+        };
+        let (normal, current) = (device(normal), device(current));
         let mut prefix = Vec::with_capacity(normal.len() + 1);
         let mut top = 0.0;
         prefix.push(top);
@@ -268,7 +281,12 @@ impl Geometry {
             top += extent.height;
             prefix.push(top);
         }
-        Self { normal, current, prefix }
+        Self { normal, current, prefix, scale }
+    }
+
+    /// `value` on whole device pixels.
+    fn device(&self, value: f32) -> f32 {
+        device_scroll(value, self.scale)
     }
 
     fn len(&self) -> usize {
@@ -280,11 +298,15 @@ impl Geometry {
         self.current[index].height - self.normal[index].height
     }
 
+    /// How far the lines above line `index` push it down, given the emphasized lines
+    /// as `(index, emphasis 0..=1)`.
+    fn grown(&self, index: usize, emphasized: &[(usize, f32)]) -> f32 {
+        emphasized.iter().filter(|(line, _)| *line < index).map(|(line, e)| e * self.growth(*line)).sum()
+    }
+
     /// Top of a line, given the emphasized lines as `(index, emphasis 0..=1)`.
     fn top(&self, index: usize, emphasized: &[(usize, f32)]) -> f32 {
-        let grown: f32 =
-            emphasized.iter().filter(|(line, _)| *line < index).map(|(line, e)| e * self.growth(*line)).sum();
-        self.prefix[index.min(self.len())] + grown
+        self.prefix[index.min(self.len())] + self.grown(index, emphasized)
     }
 
     fn height(&self, index: usize, emphasis: f32) -> f32 {
@@ -307,13 +329,13 @@ impl Geometry {
     /// viewport, with only that line emphasized, as far as the lines allow: the
     /// first line never leaves the top of the viewport, so before the singing starts
     /// the lyrics begin right at the top, and the list stops once the last line is in
-    /// view.
+    /// view. On whole device pixels.
     fn scroll_for(&self, current: Option<usize>, viewport: f32, anchor: f32) -> f32 {
         let focus = match current {
             Some(index) if index < self.len() => self.prefix[index] + self.current[index].height / 2.0,
             _ => 0.0,
         };
-        (focus - viewport * anchor).clamp(0.0, self.max_scroll(current, viewport))
+        self.device((focus - viewport * anchor).clamp(0.0, self.max_scroll(current, viewport)))
     }
 
     /// The lines that may intersect a viewport at a scroll offset. `slack` bounds
@@ -333,15 +355,16 @@ pub struct LyricsView {
     current: Option<usize>,
     /// Lines that are gaining or losing the emphasis: `(index, emphasis)`.
     emphasis: Vec<(usize, Tween)>,
-    scroll: Spring,
+    scroll: ListScroll,
     /// What the user added to the scroll offset with the wheel.
     manual: Spring,
     manual_generation: u64,
     geometry: Geometry,
     /// Every line shaped for drawing at any size between its two styles.
     shapes: Vec<Option<Rc<LyricShape>>>,
-    /// The width and the two fonts the geometry was measured for.
-    measured_for: Option<(f32, SharedString, SharedString)>,
+    /// The width, the two fonts and the device pixels per pixel the geometry was
+    /// measured for.
+    measured_for: Option<(f32, SharedString, SharedString, f32)>,
     viewport: f32,
     hovered: Option<usize>,
     focus: FocusHandle,
@@ -402,7 +425,7 @@ impl LyricsView {
             style,
             current: None,
             emphasis: Vec::new(),
-            scroll: Spring::rest(0.0),
+            scroll: ListScroll::rest(0.0),
             manual: Spring::rest(0.0),
             manual_generation: 0,
             geometry: Geometry::default(),
@@ -491,7 +514,7 @@ impl LyricsView {
         let old = std::mem::take(&mut self.lines);
         let still_going = self.outgoing.is_some() && !self.change.done(now);
         match &self.measured_for {
-            Some((text_width, _, _)) if !old.is_empty() => {
+            Some((text_width, _, _, _)) if !old.is_empty() => {
                 self.outgoing = Some(Outgoing {
                     lines: old,
                     geometry: std::mem::take(&mut self.geometry),
@@ -569,25 +592,12 @@ impl LyricsView {
         if current == self.current {
             return;
         }
-        let value = |emphasis: &[(usize, Tween)], line: usize, rest: f32| {
-            emphasis.iter().find(|(index, _)| *index == line).map_or(rest, |(_, tween)| tween.value(now))
-        };
-        if let Some(old) = self.current {
-            let from = value(&self.emphasis, old, 1.0);
-            self.emphasis.retain(|(index, _)| *index != old);
-            self.emphasis.push((old, clock.tween_at(now, from, 0.0, Motion::LYRIC)));
-        }
-        if let Some(new) = current {
-            let from = value(&self.emphasis, new, 0.0);
-            self.emphasis.retain(|(index, _)| *index != new);
-            self.emphasis.push((new, clock.tween_at(now, from, 1.0, Motion::LYRIC)));
-        }
+        pass_emphasis(&mut self.emphasis, self.current, current, clock, now);
         self.current = current;
-        // While the cursor is out, the list stays with it. It follows a little slower
-        // than the line grows ([`Motion::LYRIC`]), so the growth leads.
+        // While the cursor is out, the list stays with it.
         if self.measured_for.is_some() && self.cursor.is_none() {
             let goal = self.geometry.scroll_for(current, self.viewport, self.style.anchor);
-            clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.6);
+            self.scroll.glide_to(clock, now, goal);
         }
         cx.notify();
     }
@@ -629,8 +639,7 @@ impl LyricsView {
         &mut self,
         style: LyricsStyle,
         width: f32,
-        family: &SharedString,
-        display_family: &SharedString,
+        (family, display_family): (&SharedString, &SharedString),
         window: &Window,
     ) {
         let normal_font = font(family.clone());
@@ -653,7 +662,7 @@ impl LyricsView {
             current.push(Extent { height: rows * style.current.line + 2.0 * style.current_gap });
             shapes.push(shape);
         }
-        self.geometry = Geometry::new(normal, current);
+        self.geometry = Geometry::new(normal, current, window.scale_factor());
         self.shapes = shapes;
     }
 
@@ -669,15 +678,15 @@ impl LyricsView {
 
         // New lines are measured here, before the frame that first shows them: no
         // frame ever shows a line where it does not belong.
-        let key = (text_width, frame.font.clone(), frame.display_font.clone());
+        let key = (text_width, frame.font.clone(), frame.display_font.clone(), window.scale_factor());
         let resized = self.viewport != height;
         self.viewport = height;
         if self.measured_for.as_ref() != Some(&key) {
-            self.measure(style, text_width, &frame.font, &frame.display_font, window);
+            self.measure(style, text_width, (&frame.font, &frame.display_font), window);
             self.measured_for = Some(key);
-            self.scroll = Spring::rest(self.geometry.scroll_for(self.current, height, style.anchor));
+            self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
         } else if resized {
-            self.scroll = Spring::rest(self.geometry.scroll_for(self.current, height, style.anchor));
+            self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
         }
         // The cursor goes with the keyboard focus, and the list returns to the song.
         let focused = self.focus.is_focused(window);
@@ -685,18 +694,12 @@ impl LyricsView {
             self.cursor = None;
             let clock = Clock::global(cx);
             let goal = self.geometry.scroll_for(self.current, height, style.anchor);
-            clock.spring_to(&mut self.scroll, goal, Spring::SCROLL * 0.45);
+            self.scroll.spring_to(clock, now, goal, Spring::SCROLL * 0.45);
             clock.spring_to(&mut self.manual, 0.0, Spring::SCROLL * 0.5);
         }
 
         self.emphasis.retain(|(index, tween)| !(tween.done(now) && Some(*index) != self.current));
-        let mut emphasized: Vec<(usize, f32)> =
-            self.emphasis.iter().map(|(index, tween)| (*index, tween.value(now))).collect();
-        if let Some(current) = self.current
-            && !emphasized.iter().any(|(index, _)| *index == current)
-        {
-            emphasized.push((current, 1.0));
-        }
+        let emphasized = emphasis_at(&self.emphasis, self.current, now);
 
         // A change of track: the old lines fade out drifting up, then the new ones fade
         // in coming up from a little below.
@@ -810,11 +813,93 @@ impl Render for LyricsView {
     }
 }
 
+/// Passes the emphasis from line `old` to line `new` at `now`: each turns from where it
+/// is over [`Motion::LYRIC`].
+fn pass_emphasis(emphasis: &mut Vec<(usize, Tween)>, old: Option<usize>, new: Option<usize>, clock: &Clock, now: Time) {
+    let mut turn = |line: usize, rest: f32, to: f32| {
+        let from = emphasis.iter().find(|(index, _)| *index == line).map_or(rest, |(_, tween)| tween.value(now));
+        emphasis.retain(|(index, _)| *index != line);
+        emphasis.push((line, clock.tween_at(now, from, to, Motion::LYRIC)));
+    };
+    if let Some(old) = old {
+        turn(old, 1.0, 0.0);
+    }
+    if let Some(new) = new {
+        turn(new, 0.0, 1.0);
+    }
+}
+
+/// How far each line that is not at rest is emphasized at `now`, the current line
+/// included: `(index, emphasis 0..=1)`.
+fn emphasis_at(emphasis: &[(usize, Tween)], current: Option<usize>, now: Time) -> Vec<(usize, f32)> {
+    let mut emphasized: Vec<(usize, f32)> = emphasis.iter().map(|(index, tween)| (*index, tween.value(now))).collect();
+    if let Some(current) = current
+        && !emphasized.iter().any(|(index, _)| *index == current)
+    {
+        emphasized.push((current, 1.0));
+    }
+    emphasized
+}
+
+/// The scroll offset of the list: a spring for the moves that come of themselves (the
+/// return to the song after the keyboard cursor), and a glide that carries the list
+/// through a change of line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ListScroll {
+    spring: Spring,
+    /// What is left of the way to the spring's target; it runs out over a change of line.
+    glide: Tween,
+}
+
+impl ListScroll {
+    fn rest(value: f32) -> Self {
+        Self { spring: Spring::rest(value), glide: Tween::fixed(0.0) }
+    }
+
+    fn value(&self, now: Time) -> f32 {
+        self.spring.value(now) + self.glide.value(now)
+    }
+
+    /// Where the list is heading.
+    fn target(&self) -> f32 {
+        self.spring.target()
+    }
+
+    /// Carries the list to `goal` with a change of line, from where it is at `now`,
+    /// over the time and the curve the lines grow and shrink with ([`Motion::LYRIC`]).
+    /// Every point on screen is then the same blend of where it was and where it goes,
+    /// and none turns back on its way. A list that followed on a spring of its own
+    /// started later than the lines grew: a line growing by a row more than the one
+    /// shrinking pushed the lines below down a little before the list took them up.
+    fn glide_to(&mut self, clock: &Clock, now: Time, goal: f32) {
+        let shown = self.value(now);
+        *self = Self { spring: Spring::rest(goal), glide: clock.tween_at(now, shown - goal, 0.0, Motion::LYRIC) };
+    }
+
+    /// Sends the spring to `goal`, keeping its speed.
+    fn spring_to(&mut self, clock: &Clock, now: Time, goal: f32, stiffness: f32) {
+        clock.spring_to_at(now, &mut self.spring, goal, stiffness);
+    }
+
+    /// Whether the list is still moving; puts a spring that has come to rest on its
+    /// target ([`Spring::settle`]). Call it once per frame.
+    fn settle(&mut self, now: Time) -> bool {
+        let spring = self.spring.settle(now);
+        spring || !self.glide.done(now)
+    }
+}
+
 /// A line on screen in one frame: where it is, how far it is emphasized and how
 /// much the edges of the view fade it.
 struct Placed {
     index: usize,
+    /// The top of its element, on whole device pixels.
     top: f32,
+    /// How far below `top` the line really starts, less than a device pixel. Lines
+    /// that keep their size move by whole device pixels, all by the same amount, and
+    /// are drawn where their elements are; a line that grows or shrinks is drawn
+    /// where it really is ([`LyricLook::top`]).
+    offset: f32,
     height: f32,
     emphasis: f32,
     edge: f32,
@@ -846,7 +931,14 @@ impl Placed {
             .visible(scroll - pad_top, height + pad_top + pad_bottom, slack)
             .filter_map(|index| {
                 let emphasis = emphasis_of(index);
-                let top = geometry.top(index, emphasized) - scroll;
+                // Lines that keep their size move together by whole device pixels: one
+                // rounding for all of them, as in the album grid. Each rounded on its
+                // own, neighbours at different fractions of a pixel stepped in
+                // different frames while the list slowed down.
+                let shift = geometry.grown(index, emphasized) - scroll;
+                let changing = emphasis > 0.0 && emphasis < 1.0;
+                let shift = if changing { shift } else { geometry.device(shift) };
+                let top = geometry.prefix[index] + shift;
                 let line_height = geometry.height(index, emphasis);
                 if top > height + pad_bottom || top + line_height < -pad_top {
                     return None;
@@ -860,7 +952,16 @@ impl Placed {
                 let above = if pad_top > 0.0 { smoothstep(-pad_top, 0.0, middle) } else { 1.0 };
                 let below = if pad_bottom > 0.0 { 1.0 - smoothstep(height, height + pad_bottom, middle) } else { 1.0 };
                 let edge = top_edge * bottom_edge * above * below;
-                (edge > 0.004).then_some(Placed { index, top: top + pad_top, height: line_height, emphasis, edge })
+                let exact = top + pad_top;
+                let drawn = geometry.device(exact);
+                (edge > 0.004).then_some(Placed {
+                    index,
+                    top: drawn,
+                    offset: exact - drawn,
+                    height: line_height,
+                    emphasis,
+                    edge,
+                })
             })
             .collect()
     }
@@ -953,25 +1054,25 @@ fn line_element(
                 .child(looks.text),
         );
     };
-    // The rows sit in the middle of the line's height, the rest being its gap.
-    let rows_height = shape.rows() as f32 * line_height;
-    let look = LyricLook {
-        size,
+    line.child(lyric_text(shape.clone(), text_look(placed, style, color, shape.rows())))
+}
+
+/// How the text of a placed line of `rows` rows is drawn in its element: at the size
+/// and weight its emphasis puts it at, the rows in the middle of the line's height, the
+/// rest being its gap.
+fn text_look(placed: &Placed, style: LyricsStyle, color: Rgba, rows: usize) -> LyricLook {
+    let emphasis = placed.emphasis.clamp(0.0, 1.0);
+    let between = |rest: f32, current: f32| rest + (current - rest) * emphasis;
+    let line_height = between(style.line.line, style.current.line);
+    LyricLook {
+        size: between(style.line.size, style.current.size),
         rest: (style.line.size, style.current.size),
         weight: weight_for(emphasis),
         line_height,
+        top: placed.offset + (placed.height - rows as f32 * line_height) / 2.0,
         color,
         centered: style.align == LyricsAlign::Center,
-    };
-    line.child(
-        div()
-            .absolute()
-            .left_0()
-            .top(px((placed.height - rows_height) / 2.0))
-            .w(px(text_width))
-            .h(px(rows_height))
-            .child(lyric_text(shape.clone(), look)),
-    )
+    }
 }
 
 /// How far the dots of the gap at `index` are filled: the current gap as far as it
@@ -1060,6 +1161,8 @@ fn balanced(text: &SharedString, font: &Font, size: f32, max_width: f32, window:
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
     use super::*;
 
     fn lines(times: &[f32]) -> Vec<LyricLine> {
@@ -1083,7 +1186,7 @@ mod tests {
     fn geometry() -> Geometry {
         let normal = vec![Extent { height: 30.0 }; 5];
         let current = vec![Extent { height: 50.0 }; 5];
-        Geometry::new(normal, current)
+        Geometry::new(normal, current, 2.0)
     }
 
     #[test]
@@ -1103,9 +1206,11 @@ mod tests {
     fn current_line_is_scrolled_to_the_anchor_within_the_lines() {
         let normal = vec![Extent { height: 30.0 }; 20];
         let current = vec![Extent { height: 50.0 }; 20];
-        let geometry = Geometry::new(normal, current);
+        let geometry = Geometry::new(normal, current, 2.0);
         // Line 10 starts at 300 and is 50 high when current: its centre is at 325.
         assert_eq!(geometry.scroll_for(Some(10), 200.0, 0.5), 225.0);
+        // On whole device pixels: 225.25 at twice the pixels is 225.5.
+        assert_eq!(geometry.scroll_for(Some(10), 199.5, 0.5), 225.5);
         // Before the first line and early on, the lyrics start at the top.
         assert_eq!(geometry.scroll_for(None, 200.0, 0.5), 0.0);
         assert_eq!(geometry.scroll_for(Some(1), 200.0, 0.5), 0.0);
@@ -1119,7 +1224,7 @@ mod tests {
     #[test]
     fn only_lines_in_the_viewport_are_visible() {
         let normal = vec![Extent { height: 30.0 }; 100];
-        let geometry = Geometry::new(normal.clone(), normal);
+        let geometry = Geometry::new(normal.clone(), normal, 1.0);
         assert_eq!(geometry.visible(0.0, 90.0, 0.0), 0..3);
         assert_eq!(geometry.visible(300.0, 90.0, 0.0), 10..13);
         assert_eq!(geometry.visible(310.0, 90.0, 0.0), 10..14);
@@ -1151,6 +1256,136 @@ mod tests {
         assert_eq!(with_intro(vec![LyricLine { time: 1.0, text: "la".into() }]).len(), 1);
         assert_eq!(with_intro(vec![LyricLine { time: 9.0, text: " ".into() }]).len(), 1);
         assert!(with_intro(Vec::new()).is_empty());
+    }
+
+    /// Height of the view in the tests of a change of line.
+    const VIEW: f32 = 700.0;
+
+    /// Where the rows of the lines on screen land in one frame as GPUI draws them: the
+    /// baseline of each row, `(line, row) -> y`, on the device pixel grid. GPUI puts each
+    /// line's element on the grid, then each glyph's baseline once more.
+    type Drawn = BTreeMap<(usize, usize), f32>;
+
+    fn drawn(
+        geometry: &Geometry,
+        rows: &[usize],
+        emphasized: &[(usize, f32)],
+        scroll: f32,
+        style: LyricsStyle,
+    ) -> Drawn {
+        let scale = geometry.scale;
+        // GPUI's rounding, halves toward zero.
+        let grid = |value: f32| ((value * scale).abs() - 0.5).ceil().copysign(value) / scale;
+        let color = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+        let mut drawn = Drawn::new();
+        for placed in Placed::all(geometry, emphasized, scroll, VIEW - style.pad_top - style.pad_bottom, style) {
+            let rows = rows[placed.index];
+            // The faces of a heading and a text family differ in their metrics.
+            let shape = LyricShape::metrics_only(rows, (0.93, 0.24), (1.02, 0.27));
+            let look = text_look(&placed, style, color, rows);
+            let top = grid(placed.top);
+            for row in 0..rows {
+                drawn.insert((placed.index, row), grid(top + shape.baseline(&look, row)));
+            }
+        }
+        drawn
+    }
+
+    /// Lines of so many `rows` each, measured in `style` at `scale` device pixels per
+    /// pixel.
+    fn measured(style: LyricsStyle, rows: &[usize], scale: f32) -> Geometry {
+        let extents = |size: TextSize, gap: f32| -> Vec<Extent> {
+            rows.iter().map(|rows| Extent { height: *rows as f32 * size.line + 2.0 * gap }).collect()
+        };
+        Geometry::new(extents(style.line, style.gap), extents(style.current, style.current_gap), scale)
+    }
+
+    /// The frames a display of `hz` shows from just before line `from` passes the
+    /// emphasis on to the next line until long after.
+    fn change_of_line(geometry: &Geometry, rows: &[usize], style: LyricsStyle, from: usize, hz: f64) -> Vec<Drawn> {
+        let viewport = VIEW - style.pad_top - style.pad_bottom;
+        let clock = Clock::new();
+        let start = Time(10.0);
+        let mut scroll = ListScroll::rest(geometry.scroll_for(Some(from), viewport, style.anchor));
+        let mut frames = vec![drawn(geometry, rows, &emphasis_at(&[], Some(from), start), scroll.value(start), style)];
+        let mut emphasis = Vec::new();
+        pass_emphasis(&mut emphasis, Some(from), Some(from + 1), &clock, start);
+        scroll.glide_to(&clock, start, geometry.scroll_for(Some(from + 1), viewport, style.anchor));
+        for frame in 0..(0.5 * hz) as usize {
+            // The playback position that changes the line comes between two frames.
+            let now = start.after(((frame as f64 + 0.37) / hz) as f32);
+            let emphasized = emphasis_at(&emphasis, Some(from + 1), now);
+            frames.push(drawn(geometry, rows, &emphasized, scroll.value(now), style));
+        }
+        frames
+    }
+
+    #[test]
+    fn lines_move_in_step_through_a_change_of_line() {
+        // Before: in the panel grown for a narrow window, whose heights are fractions of
+        // a pixel, neighbouring lines stepped a device pixel apart in 325 of 410 frames
+        // at 60 Hz. Lines below a line that grew by more rows than the one shrinking
+        // went down by up to 1.2 px (2 device pixels) before the list took them up.
+        let rows = [1, 1, 2, 1, 1, 3, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1].repeat(3);
+        let panel = LyricsStyle::panel();
+        for (name, style, scale) in [
+            ("full screen", LyricsStyle::full_screen(), 2.0),
+            ("stacked", LyricsStyle::stacked(), 2.0),
+            ("panel", panel, 2.0),
+            ("panel", panel, 1.0),
+            ("grown panel", panel.for_width(GROW_FROM), 2.0),
+            ("grown panel", panel.for_width(GROW_FROM), 1.5),
+        ] {
+            let geometry = measured(style, &rows, scale);
+            let viewport = VIEW - style.pad_top - style.pad_bottom;
+            for hz in [60.0, 120.0] {
+                for from in 14..28 {
+                    let case = format!("{name} at {scale}x, {hz} Hz, line {from} to {}", from + 1);
+                    let frames = change_of_line(&geometry, &rows, style, from, hz);
+                    let even = geometry.growth(from) == geometry.growth(from + 1);
+                    for (at, pair) in frames.windows(2).enumerate() {
+                        // How far the lines that keep their size moved, in device pixels:
+                        // all by as much on either side of the two lines that change, and
+                        // on both sides alike when those two change by as much.
+                        let (mut above, mut below) = (BTreeSet::new(), BTreeSet::new());
+                        for ((line, row), y) in &pair[1] {
+                            let Some(before) = pair[0].get(&(*line, *row)) else { continue };
+                            let step = ((y - before) * scale).round() as i32;
+                            if *line < from {
+                                above.insert(step);
+                            } else if *line > from + 1 {
+                                below.insert(step);
+                            }
+                        }
+                        assert!(above.len() <= 1 && below.len() <= 1, "{case}, frame {at}: {above:?} {below:?}");
+                        if even && !above.is_empty() && !below.is_empty() {
+                            assert_eq!(above, below, "{case}, frame {at}: the sides move apart");
+                        }
+                    }
+                    // No row of any line, growing, shrinking or neither, turns back.
+                    let (first, last) = (&frames[0], &frames[frames.len() - 1]);
+                    for (key, end) in last {
+                        let Some(begin) = first.get(key) else { continue };
+                        let way = (end - begin).signum();
+                        let mut before = *begin;
+                        for (at, frame) in frames.iter().enumerate() {
+                            let Some(y) = frame.get(key) else { continue };
+                            let back = if way == 0.0 { *y != *begin } else { (y - before) * way < -1e-3 };
+                            assert!(
+                                !back,
+                                "{case}: line {} row {} goes back at frame {at}: {before} to {y}",
+                                key.0, key.1
+                            );
+                            before = *y;
+                        }
+                    }
+                    // And the change ends where the lines rest, without a last step.
+                    let goal = geometry.scroll_for(Some(from + 1), viewport, style.anchor);
+                    let rest = drawn(&geometry, &rows, &[(from + 1, 1.0)], goal, style);
+                    assert_eq!(last, &rest, "{case}: the last frame is not the resting one");
+                }
+            }
+        }
     }
 
     #[test]

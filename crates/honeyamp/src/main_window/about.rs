@@ -30,7 +30,7 @@ use honeyamp_ui::tint::Palette;
 use serde::Deserialize;
 
 use super::MainWindow;
-use crate::log;
+use crate::{build_info, log};
 
 /// The app icon, as large as the card shows it at twice its size.
 const ICON: &[u8] =
@@ -818,7 +818,12 @@ fn about_card(
                 .line_height(px(16.0))
                 .font_features(tabular())
                 .text_color(palette.text_3)
-                .child(SharedString::from(format!("Version {} · GPL-3.0-or-later", env!("CARGO_PKG_VERSION")))),
+                .child(SharedString::from(format!("Version {} · GPL-3.0-or-later", build_info::CRATE_VERSION))),
+        )
+        // A build that will still change says what it is, as the title strip's badge does.
+        .children(
+            build_info::Mark::current()
+                .map(|mark| super::views::mark_pill(mark.label(), palette).mt(px(8.0)).font_features(tabular())),
         )
         .child(
             div()

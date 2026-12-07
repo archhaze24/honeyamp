@@ -3,8 +3,10 @@
 //! A left click opens the [panel](crate::platform::panel) with the playing track and
 //! the transport buttons, a middle click plays or pauses, and a right click (or a
 //! Control-click on macOS) opens the menu: Show honeyamp, Play/Pause, Next, Previous,
-//! Launch at Login (checked while it is set), Quit. On macOS the icon is the bee-note as a template image, which the system
-//! draws in the colour of the menu bar; on Linux it is the colour app icon.
+//! Launch at Login (checked while it is set), Quit, under the version of a development
+//! build or of a release from before 1.0. On macOS the icon is the bee-note as a
+//! template image, which the system draws in the colour of the menu bar; on Linux it is
+//! the colour app icon.
 //!
 //! `tray-icon` draws an `NSStatusItem` on macOS and, with its `ksni` feature, offers a
 //! StatusNotifierItem over D-Bus on Linux, without GTK. The icon shows only where the
@@ -18,6 +20,7 @@ use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuIt
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::app::AppEvent;
+use crate::build_info;
 use crate::dispatch::{Action, Origin};
 use crate::platform::login;
 use crate::platform::panel::Anchor;
@@ -91,6 +94,12 @@ impl Tray {
 /// status item are AppKit objects. GPUI calls the app's start-up code there.
 pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, String> {
     let menu = Menu::new();
+    // A build that will still change says so at the top, as a line that does nothing.
+    if let Some(mark) = build_info::Mark::current() {
+        let note = format!("honeyamp {} · {}", build_info::CRATE_VERSION, mark.label());
+        menu.append_items(&[&MenuItem::new(note, false, None), &PredefinedMenuItem::separator()])
+            .map_err(|error| error.to_string())?;
+    }
     for (id, label, _) in &ENTRIES {
         menu.append(&MenuItem::with_id(*id, *label, true, None)).map_err(|error| error.to_string())?;
     }

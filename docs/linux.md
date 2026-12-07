@@ -16,7 +16,8 @@ shows it; GNOME needs an extension for tray icons, such as AppIndicator support.
   beside them, the waveform seek bar and the track that comes next. It opens in the top-right corner of the screen.
   Esc, a click elsewhere or another click on the icon closes it.
 - **Middle-click** plays or pauses.
-- **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
+- **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit, under the version
+  of a [development build](getting-started.md#development-builds).
 
 Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` to bring the window back, and
 `honeyamp quit` to quit.

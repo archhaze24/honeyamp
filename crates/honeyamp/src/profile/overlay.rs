@@ -30,6 +30,8 @@ fn mono() -> &'static str {
 pub(crate) fn overlay(readout: &Readout, shown: f32, palette: Palette, window: &Window) -> Div {
     let line = |text: String, color: Rgba| div().truncate().text_color(color).child(SharedString::from(text));
     let mut lines: Vec<gpui::AnyElement> = Vec::new();
+    // Which build is measured: a development build names its commit.
+    lines.push(line(format!("honeyamp {}", crate::build_info::VERSION), palette.text_3).into_any_element());
     let main = readout.frames.windows.iter().find(|report| report.name == "main");
     for report in &readout.frames.windows {
         lines.extend(window_lines(report, palette).into_iter().map(IntoElement::into_any_element));

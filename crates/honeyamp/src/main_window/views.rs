@@ -5,13 +5,14 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, SharedString,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, Rgba, SharedString,
     StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::SearchField;
-use honeyamp_ui::controls::Tabs;
+use honeyamp_ui::controls::{Tabs, Tooltip};
+use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
@@ -20,12 +21,12 @@ use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, Web
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
-use honeyamp_ui::theme::{self, Frame, Theme};
-use honeyamp_ui::tint::{CoverColors, Rgb};
+use honeyamp_ui::theme::{self, Frame, Theme, text};
+use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 
 use super::surface::LinkTags;
-use crate::app;
 use crate::dispatch::{self, Action, Origin};
+use crate::{app, build_info};
 
 // ---- title strip ------------------------------------------------------------------
 
@@ -84,7 +85,7 @@ impl Render for TitleView {
         let count = self.count.map(|count| SharedString::from(count.to_string()));
         let correction = self.correction.clone();
         let entity = cx.entity();
-        sized(move |bounds, _, _| {
+        sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);
             // The filter field gives way when the window narrows, and the tabs fit the rest.
             let field = if width >= 640.0 {
@@ -94,7 +95,15 @@ impl Render for TitleView {
             } else {
                 None
             };
-            let tabs_room = width - field.map_or(0.0, |field| field + 18.0 + 8.0);
+            // The mark of a build that will still change keeps its place at the right end,
+            // until the strip is too narrow for it and a tab.
+            let mark = build_info::Mark::current().filter(|_| width >= 300.0);
+            // The tabs get what the rest leaves: the drag area at its narrowest between two
+            // gaps, the field and the badge with a gap each, and the gap at the end.
+            let tabs_room = width
+                - (TITLE_GAP + DRAG_MIN + TITLE_GAP)
+                - field.map_or(0.0, |field| field + TITLE_GAP)
+                - if mark.is_some() { DEV_BADGE_WIDTH + TITLE_GAP } else { 0.0 };
             let names = views.clone();
             let picked = entity.clone();
             let toggled = entity.clone();
@@ -119,9 +128,9 @@ impl Render for TitleView {
                 .h(bounds.size.height)
                 .flex()
                 .items_center()
-                .gap(px(18.0))
+                .gap(px(TITLE_GAP))
                 .child(tabs)
-                .child(drag_area().flex_1().min_w(px(8.0)));
+                .child(drag_area().flex_1().min_w(px(DRAG_MIN)));
             if let Some(field) = field {
                 row = row.child(
                     SearchField::new(filter.clone())
@@ -131,9 +140,58 @@ impl Render for TitleView {
                         .correction(correction.clone().filter(|_| width >= 900.0)),
                 );
             }
+            if let Some(mark) = mark {
+                row = row.child(dev_badge(mark, window, cx));
+            }
             row.child(div().w(px(0.0))).into_any_element()
         })
     }
+}
+
+/// The space between the parts of the title strip, and the narrowest the free stretch
+/// between the tabs and the field gets.
+const TITLE_GAP: f32 = 18.0;
+const DRAG_MIN: f32 = 8.0;
+/// The width of the `dev` badge in the title strip.
+const DEV_BADGE_WIDTH: f32 = 48.0;
+
+/// The mark of a development build or of a release from before 1.0: a small pill in
+/// the accent with a warning sign and `dev`, which explains itself in its tooltip and
+/// opens the About card.
+fn dev_badge(mark: build_info::Mark, window: &mut Window, cx: &App) -> impl IntoElement {
+    let palette = honeyamp_ui::controls::palette(window, cx);
+    let tooltip = SharedString::from(mark.explanation());
+    let hover = Rgba { a: 0.2, ..palette.accent_soft };
+    mark_pill("dev", &palette)
+        .id("dev-badge")
+        .w(px(DEV_BADGE_WIDTH))
+        .justify_center()
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
+        .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx))
+}
+
+/// A small pill in the accent with a warning sign and `label`: how the interface marks
+/// a build that will still change, in the title strip and on the About card.
+pub(super) fn mark_pill(label: impl Into<SharedString>, palette: &Palette) -> gpui::Div {
+    div()
+        .h(px(20.0))
+        .px(px(7.0))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(4.0))
+        .rounded_full()
+        .bg(Rgba { a: 0.12, ..palette.accent_soft })
+        .border_1()
+        .border_color(Rgba { a: 0.24, ..palette.accent_soft })
+        .text_color(palette.accent_soft)
+        .text_size(px(text::TINY.size))
+        .line_height(px(text::TINY.line))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(icon(Icon::Warning, 11.0, palette.accent_soft))
+        .child(label.into())
 }
 
 // ---- centre -----------------------------------------------------------------------

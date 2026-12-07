@@ -29,6 +29,7 @@ compile_error!("honeyamp runs on macOS and Linux only for now");
 
 pub mod app;
 pub mod backend;
+mod build_info;
 pub mod cli;
 pub mod covers;
 pub mod demo;

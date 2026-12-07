@@ -105,6 +105,12 @@ cp -r packaging/linux/icons/hicolor ~/.local/share/icons/
 `sh packaging/linux/package.sh` builds the `.deb`, `.rpm` and `.tar.gz` instead: see
 [packaging/README.md](../packaging/README.md).
 
+### Development builds
+
+Until version 1.0, honeyamp shows a small `dev` badge at the right end of the title bar: things will still change.
+A build from source (the steps above, and Nix) is a development build and always shows the badge. Built from a git
+clone, it names its commit on the About card (`:about`) and in `honeyamp --version`, as in `0.1.0-dev+a3b75ad`.
+
 ## First start
 
 Start honeyamp from the application menu or with `honeyamp`. The first window is empty and says "No library yet".

@@ -82,6 +82,12 @@ the GitHub release with the tag's section of `CHANGELOG.md` as its notes. A tag 
 `v0.2.0-rc.1`, makes a pre-release. Started by hand (Actions, Release, Run workflow), it only builds, and keeps the
 files as artifacts of the run.
 
+Only the tag's run makes release builds, by setting `HONEYAMP_RELEASE_BUILD=1`. Every other build, the manual run
+and the scripts above included, is a development build: `honeyamp --version` adds the commit (`0.1.0-dev+a3b75ad`,
+or `0.1.0-dev` without a git checkout), and the window shows a `dev` badge in the title bar. Releases before 1.0 show
+the badge too, as a development release. To package a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`
+for the build.
+
 The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),
 ready to commit to [archhaze24/homebrew-tap](https://github.com/archhaze24/homebrew-tap) as `Casks/honeyamp.rb`.
 `.github/scripts/render-cask.sh vX.Y.Z` renders the same file from a published release.

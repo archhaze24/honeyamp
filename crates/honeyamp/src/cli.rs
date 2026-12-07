@@ -38,7 +38,7 @@ one with every setting explained.";
 
 /// The arguments of `honeyamp`.
 #[derive(Debug, Parser)]
-#[command(name = "honeyamp", version, about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP)]
+#[command(name = "honeyamp", version = crate::build_info::VERSION, about = ABOUT, long_about = LONG_ABOUT, after_long_help = AFTER_HELP)]
 pub struct Cli {
     /// Keep the search popup open when it loses the keyboard focus; for testing. Only
     /// has an effect when this command starts the player.

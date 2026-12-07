@@ -11,7 +11,8 @@ and lives in the menu bar; it comes back to the Dock when the window opens again
   beside them, the waveform seek bar (click or drag to seek) and the track that comes next. Esc, a click elsewhere or
   another click on the icon closes it.
 - **Middle-click** plays or pauses.
-- **Right-click** or Control-click for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
+- **Right-click** or Control-click for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit,
+  under the version of a [development build](getting-started.md#development-builds).
 
 Run `honeyamp` again, or choose Show honeyamp, to bring the window back.
 

@@ -171,6 +171,7 @@ enough to show the volume for the chip to show.
 `:debug` (or `,D` in the main window) shows a small panel in the top right corner of the main window, for when
 something feels slow or the fans spin up. It is updated four times a second and shows:
 
+- the version, as `honeyamp --version` prints it;
 - for each window (`main`, `popup`, `panel`): the frames drawn in the last second, their mean and worst interval,
   how many took longer than 20 ms, and, for the main window, how long a frame took to lay out and paint, with a graph
   of the latest frame intervals (the line marks 60 frames a second);
