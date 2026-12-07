@@ -193,6 +193,7 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
         | Command::Power(_)
+        | Command::Fps(_)
         | Command::MusicbrainzWarnings(_)
         // The player owns everything that fetches, and the lyrics of the playing track.
         | Command::Network(_)
@@ -319,6 +320,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ToggleSpectrum
         | Command::LyricsVisual(_)
         | Command::Power(_)
+        | Command::Fps(_)
         | Command::Network(_)
         | Command::MusicbrainzWarnings(_)
         | Command::LyricsFetch(LyricsFetchScope::Current)

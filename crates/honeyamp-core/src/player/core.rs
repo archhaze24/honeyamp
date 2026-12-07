@@ -22,7 +22,9 @@ use crate::browse::{ArrangedView, arrange};
 use crate::catalog::Catalog;
 use crate::command::CommandUsage;
 use crate::command::usage::COMMAND_USAGE_SETTING;
-use crate::command::{Change, Command, FilterOrder, LyricsFetchScope, LyricsVisual, PowerSetting, Zoom};
+use crate::command::{
+    Animation, Change, Command, FilterOrder, FrameRate, FrameRates, LyricsFetchScope, LyricsVisual, PowerSetting, Zoom,
+};
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
@@ -81,6 +83,8 @@ const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 const POWER_SETTING: &str = "ui.power";
 const NETWORK_SETTING: &str = "network";
 const MUSICBRAINZ_WARNINGS_SETTING: &str = "ui.musicbrainz_warnings";
+/// Followed by `.` and the animation's name: `ui.fps.spectrum`.
+const FPS_SETTING: &str = "ui.fps";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -1525,6 +1529,10 @@ impl Core {
                 self.ui.musicbrainz_warnings = switch.apply(self.ui.musicbrainz_warnings);
                 self.save_setting(MUSICBRAINZ_WARNINGS_SETTING, self.ui.musicbrainz_warnings.to_string());
             }
+            Command::Fps(Some((animation, rate))) => {
+                self.ui.fps.set(animation, rate);
+                self.save_setting(&format!("{FPS_SETTING}.{}", animation.name()), rate.name());
+            }
             Command::LyricsFetch(LyricsFetchScope::Current) => self.fetch_current_lyrics(),
             // Commands of the interface.
             _ => {}
@@ -2274,7 +2282,15 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
     let network = data.setting(NETWORK_SETTING).map_or(config.network.enabled, |value| value == "true");
     let musicbrainz_warnings =
         data.setting(MUSICBRAINZ_WARNINGS_SETTING).map_or(config.library.musicbrainz_warnings, |value| value == "true");
+    let mut fps = FrameRates::default();
+    for animation in Animation::ALL {
+        let stored = data.setting(&format!("{FPS_SETTING}.{}", animation.name()));
+        if let Some(rate) = stored.and_then(|name| FrameRate::from_name(&name)) {
+            fps.set(animation, rate);
+        }
+    }
     UiSettings {
+        fps,
         format_info,
         waveform,
         spectrum,

@@ -849,6 +849,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
     // Every window draws at the rates of the player's `power` setting.
     crate::platform::power::apply_setting(state.ui.power, cx);
+    crate::platform::power::apply_rates(state.ui.fps, cx);
     tell_power(shared, cx);
     if feeder.is_some() {
         // Music started or stopped: the spectra on screen follow it, or settle.

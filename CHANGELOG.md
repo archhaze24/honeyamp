@@ -7,6 +7,18 @@ tag as the notes of its GitHub release.
 
 ## [Unreleased]
 
+### Added
+
+- `:fps` sets how many frames a second each animation draws: the spectrum, the visual behind
+  the full-screen lyrics, scrolling titles, the playing markers and the dots of an instrumental
+  gap. Each takes `default`, `vsync` (every refresh of the display) or a number.
+
+### Changed
+
+- On a display faster than 60 Hz, the spectrum, the visual behind the full-screen lyrics and
+  scrolling titles draw 60 frames a second by default instead of on every refresh, which takes a
+  large share of the processor time the window used while music plays.
+
 ### Fixed
 
 - The dots of an instrumental gap in the lyrics no longer keep the window drawing at the

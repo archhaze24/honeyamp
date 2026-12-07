@@ -104,20 +104,34 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 ## Frame rates and battery
 
-The player bar's spectrum and the visuals behind the full-screen lyrics draw at the display's full rate. The small
-markers that move with the music (the playing track's bars in the grid and the queue, the search popup's equalizer,
-the menu bar or tray panel) draw 30 frames a second, which is all they need at their size.
+What draws for as long as the music plays is held to fewer frames a second than a fast display refreshes: on a
+display that refreshes 120 or 180 times a second, drawing every refresh costs several times the power. `:fps` sets
+each rate, by name:
+
+| Name | What it is | Default |
+|---|---|---|
+| `spectrum` | The spectrum in the player bar | 60 |
+| `visual` | The visual behind the full-screen lyrics | 60 |
+| `marquee` | A title too long for its place, scrolling | 60 |
+| `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
+| `gap` | The dots of an instrumental gap in the lyrics | 15 |
+
+`:fps spectrum vsync` draws the spectrum on every refresh of the display, `:fps marquee 30` scrolls titles at 30
+frames a second, `:fps marquee default` goes back to honeyamp's rate. `:fps` alone shows the rates of all. Your
+choices are kept. On battery the markers draw at most 30 frames a second, whatever is set; the others keep their
+rates. Transitions (a panel
+opening, a cover fading in, the lyrics gliding to the next line) are not on the list: they always draw on every
+refresh while the window is in front.
 
 For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
 power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then
 stands still: the spectrum and the playing markers settle into their resting shapes, the visual behind the
 full-screen lyrics fades out (your choice of visual is kept and comes back when the saver mode ends), the About card's
 ambience stops, and titles too long for their place end in an ellipsis instead of scrolling. What moves once, on an
-event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in. Transitions always run
-at the full rate while the window is in front.
+event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in.
 
-A window in the background draws at the full rate on mains power and at most 30 frames a second otherwise;
-`inactive_fps` in the [config](configuration.md#appearance) sets a fixed rate instead.
+A window in the background keeps these rates on mains power and draws at most 30 frames a second on battery and in
+the saver mode; `inactive_fps` in the [config](configuration.md#appearance) sets a fixed limit for it instead.
 
 `:power` switches between `auto` (all of the above), `full` (the rates of mains power whatever the power) and
 `saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the

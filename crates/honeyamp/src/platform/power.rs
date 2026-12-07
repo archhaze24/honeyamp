@@ -15,9 +15,9 @@
 use std::time::Duration;
 
 use gpui::{App, AsyncApp, WindowOptions};
-use honeyamp_core::command::PowerSetting as CoreSetting;
+use honeyamp_core::command::{Animation, FrameRate, FrameRates, PowerSetting as CoreSetting};
 use honeyamp_core::config::InactiveFps;
-use honeyamp_ui::power::{self, InactiveRate, PowerSetting, Source};
+use honeyamp_ui::power::{self, InactiveRate, PowerSetting, Rate, Rates, Source};
 
 /// GPUI's limit under serious thermal pressure: its own default.
 const THERMAL_INTERVAL: Duration = Duration::from_micros(16_667);
@@ -38,6 +38,46 @@ pub(crate) fn apply_setting(setting: CoreSetting, cx: &mut App) {
     if cx.try_global::<power::Power>().is_none_or(|power| power.setting() != setting) {
         power::set_setting(cx, setting);
     }
+}
+
+/// Follows the frame rates the player keeps for the `fps` command.
+pub(crate) fn apply_rates(fps: FrameRates, cx: &mut App) {
+    let rate = |animation| match fps.get(animation) {
+        FrameRate::Default => Rate::Default,
+        FrameRate::Vsync => Rate::Vsync,
+        FrameRate::Fps(fps) => Rate::Fps(u32::from(fps)),
+    };
+    let rates = Rates {
+        spectrum: rate(Animation::Spectrum),
+        visual: rate(Animation::Visual),
+        marquee: rate(Animation::Marquee),
+        markers: rate(Animation::Markers),
+        gap: rate(Animation::Gap),
+    };
+    if cx.try_global::<power::Power>().is_none_or(|power| power.rates() != rates) {
+        power::set_rates(cx, rates);
+    }
+}
+
+/// The rates set with the `fps` command, as the `fps` note says them:
+/// `spectrum 60 · visual vsync · …`, honeyamp's own rate where none is set.
+pub(crate) fn rates_text(fps: FrameRates) -> String {
+    let text = |animation: Animation| {
+        let pace = match animation {
+            Animation::Spectrum => power::Pace::Spectrum,
+            Animation::Visual => power::Pace::Visual,
+            Animation::Marquee => power::Pace::Marquee,
+            Animation::Markers => power::Pace::Marker,
+            Animation::Gap => power::Pace::Gap,
+        };
+        let rate = match fps.get(animation) {
+            FrameRate::Default => power::default_fps(pace),
+            FrameRate::Vsync => None,
+            FrameRate::Fps(fps) => Some(u32::from(fps)),
+        };
+        format!("{} {}", animation.name(), rate.map_or_else(|| "vsync".to_string(), |fps| fps.to_string()))
+    };
+    Animation::ALL.into_iter().map(text).collect::<Vec<_>>().join(" · ")
 }
 
 /// Follows the config's `appearance.inactive_fps`. (Its `power` reaches

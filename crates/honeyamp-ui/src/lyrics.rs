@@ -749,7 +749,7 @@ impl LyricsView {
         // a second are enough; in the saver tier they follow the playback feed alone.
         let gap = self.current.filter(|current| self.in_gap() && placed.iter().any(|line| line.index == *current));
         if gap.is_some() && !crate::power::still(cx) {
-            crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Slow);
+            crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
         }
         let gap_progress = self.gap_progress(now);
         for placed in placed {

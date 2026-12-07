@@ -451,6 +451,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::LyricsVisual(_)
             | Command::FilterOrder(_)
             | Command::Power(_)
+            | Command::Fps(_)
             | Command::Network(_)
             | Command::MusicbrainzWarnings(_)
             | Command::LyricsFetch(LyricsFetchScope::Current)

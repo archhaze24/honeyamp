@@ -102,9 +102,52 @@ pub enum Pace {
     Marker,
     /// The visualization behind the full-screen lyrics.
     Visual,
-    /// Something that changes slowly, over seconds, such as the dots of an instrumental
-    /// gap lighting up: at most [`SLOW_FPS`] frames a second in every tier.
-    Slow,
+    /// A title too long for its place, scrolling.
+    Marquee,
+    /// The dots of an instrumental gap in the lyrics, which light up over seconds.
+    Gap,
+}
+
+/// The frame rate set for a [`Pace`] with the `fps` command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rate {
+    /// honeyamp's own ([`default_fps`]).
+    #[default]
+    Default,
+    /// Every refresh of the display.
+    Vsync,
+    /// At most this many frames a second.
+    Fps(u32),
+}
+
+/// The rates set for each pace that continues while music plays; transitions
+/// ([`Pace::Motion`]) have none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rates {
+    /// [`Pace::Spectrum`].
+    pub spectrum: Rate,
+    /// [`Pace::Visual`].
+    pub visual: Rate,
+    /// [`Pace::Marquee`].
+    pub marquee: Rate,
+    /// [`Pace::Marker`].
+    pub markers: Rate,
+    /// [`Pace::Gap`].
+    pub gap: Rate,
+}
+
+impl Rates {
+    /// The rate set for `pace`.
+    pub fn of(&self, pace: Pace) -> Rate {
+        match pace {
+            Pace::Motion => Rate::Vsync,
+            Pace::Spectrum => self.spectrum,
+            Pace::Visual => self.visual,
+            Pace::Marquee => self.marquee,
+            Pace::Marker => self.markers,
+            Pace::Gap => self.gap,
+        }
+    }
 }
 
 /// The frame rate of a window in the background: `appearance.inactive_fps`.
@@ -120,27 +163,56 @@ pub enum InactiveRate {
 /// The frame rate of a window in the background on battery, in Low Power Mode and in
 /// the `saver` setting with `inactive_fps = "auto"`.
 pub const BACKGROUND_FPS: u32 = 30;
-/// The rate of the small markers outside the saver tier: they are a few pixels tall, and
-/// more frames than this would cost without showing.
+/// The default rate of the spectrum, the visual and scrolling titles: smooth to the eye,
+/// and a third of the frames of a 180 Hz display.
+pub const AMBIENT_FPS: u32 = 60;
+/// The default rate of the small markers: they are a few pixels tall, and more frames
+/// than this would cost without showing.
 pub const MARKER_FPS: u32 = 30;
-/// The rates in the saver tier: the markers, and the spectrum and the visual.
+/// The default rate of the dots of an instrumental gap.
+pub const GAP_FPS: u32 = 15;
+/// The most the small markers draw on battery, whatever is set.
+pub const BATTERY_MARKER_FPS: u32 = 30;
+/// The rates in the saver tier: the markers, and the rest.
 pub const SAVER_MARKER_FPS: u32 = 20;
 /// See [`SAVER_MARKER_FPS`].
 pub const SAVER_FPS: u32 = 30;
-/// The rate of what changes slowly ([`Pace::Slow`]), in every tier.
-pub const SLOW_FPS: u32 = 15;
 /// How much earlier than the held rate's interval a view is told to draw again: the
 /// frame then lands on the display's next refresh at about the interval.
 const EARLY: Duration = Duration::from_millis(4);
 
-/// The most frames a second a tier allows `pace`; `None` is every refresh.
-pub fn max_fps(tier: Tier, pace: Pace) -> Option<u32> {
-    match (tier, pace) {
-        (_, Pace::Slow) => Some(SLOW_FPS),
-        (Tier::Full | Tier::Battery, Pace::Marker) => Some(MARKER_FPS),
-        (_, Pace::Motion) | (Tier::Full | Tier::Battery, Pace::Spectrum | Pace::Visual) => None,
+/// honeyamp's own rate of `pace`; `None` is every refresh.
+pub fn default_fps(pace: Pace) -> Option<u32> {
+    match pace {
+        Pace::Motion => None,
+        Pace::Spectrum | Pace::Visual | Pace::Marquee => Some(AMBIENT_FPS),
+        Pace::Marker => Some(MARKER_FPS),
+        Pace::Gap => Some(GAP_FPS),
+    }
+}
+
+/// The rate of `pace` as set, before a tier holds it back; `None` is every refresh.
+pub fn chosen_fps(pace: Pace, rates: &Rates) -> Option<u32> {
+    match rates.of(pace) {
+        Rate::Default => default_fps(pace),
+        Rate::Vsync => None,
+        Rate::Fps(fps) => Some(fps.max(1)),
+    }
+}
+
+/// The most frames a second `pace` draws in a tier with these rates set: the rate set,
+/// or less where the tier holds it back. `None` is every refresh.
+pub fn max_fps(tier: Tier, pace: Pace, rates: &Rates) -> Option<u32> {
+    let held = match (tier, pace) {
+        (_, Pace::Motion | Pace::Gap) | (Tier::Full, _) => None,
+        (Tier::Battery, Pace::Marker) => Some(BATTERY_MARKER_FPS),
+        (Tier::Battery, _) => None,
         (Tier::Saver, Pace::Marker) => Some(SAVER_MARKER_FPS),
-        (Tier::Saver, Pace::Spectrum | Pace::Visual) => Some(SAVER_FPS),
+        (Tier::Saver, _) => Some(SAVER_FPS),
+    };
+    match (chosen_fps(pace, rates), held) {
+        (Some(chosen), Some(held)) => Some(chosen.min(held)),
+        (chosen, held) => chosen.or(held),
     }
 }
 
@@ -176,6 +248,7 @@ pub struct Power {
     setting: PowerSetting,
     source: Source,
     inactive: InactiveRate,
+    rates: Rates,
     /// The views told to draw again later, which need no second reminder.
     pending: RefCell<HashSet<EntityId>>,
 }
@@ -196,6 +269,11 @@ impl Power {
     /// The rate of windows in the background.
     pub fn inactive(&self) -> InactiveRate {
         self.inactive
+    }
+
+    /// The rates set with the `fps` command.
+    pub fn rates(&self) -> Rates {
+        self.rates
     }
 }
 
@@ -227,6 +305,11 @@ pub fn still(cx: &App) -> bool {
     !tier(cx).draws_continuously()
 }
 
+/// Uses the rates set with the `fps` command; the next frame of each animation follows.
+pub fn set_rates(cx: &mut App, rates: Rates) {
+    cx.default_global::<Power>().rates = rates;
+}
+
 /// Uses another rate for windows in the background.
 pub fn set_inactive(cx: &mut App, rate: InactiveRate) {
     cx.default_global::<Power>().inactive = rate;
@@ -252,7 +335,8 @@ pub fn background_rate(cx: &App) -> Option<u32> {
 /// The most frames a second `pace` may draw in `window` now; `None` is every refresh.
 pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
     let tier = tier(cx);
-    let own = max_fps(tier, pace);
+    let rates = cx.try_global::<Power>().map_or_default(|power| power.rates);
+    let own = max_fps(tier, pace, &rates);
     let background = if window.is_window_active() { None } else { background_rate(cx) };
     match (own, background) {
         (Some(a), Some(b)) => Some(a.min(b)),
@@ -291,10 +375,11 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
         .detach();
 }
 
-/// Two lines for the debug overlay: the setting, the source and the tier; the rates it
-/// holds things to.
+/// Three lines for the debug overlay: the setting, the source and the tier; the rates
+/// of the animations, named as the `fps` command names them, and of the background.
 pub fn describe(cx: &App) -> String {
-    let (setting, source) = cx.try_global::<Power>().map_or_default(|power| (power.setting, power.source));
+    let (setting, source, rates) =
+        cx.try_global::<Power>().map_or_default(|power| (power.setting, power.source, power.rates));
     let tier = tier(cx);
     let setting = match setting {
         PowerSetting::Auto => "auto",
@@ -307,12 +392,15 @@ pub fn describe(cx: &App) -> String {
         Some(fps) => format!("{fps}"),
     };
     format!(
-        "{setting} · {}{} → {}\nfps: markers {} · spectrum {} · background {}",
+        "{setting} · {}{} → {}\nfps: spectrum {} · visual {} · marquee {}\nmarkers {} · gap {} · background {}",
         source.name(),
         if low_power(cx) { " · Low Power Mode" } else { "" },
         tier.name(),
-        rate(max_fps(tier, Pace::Marker)),
-        rate(max_fps(tier, Pace::Spectrum)),
+        rate(max_fps(tier, Pace::Spectrum, &rates)),
+        rate(max_fps(tier, Pace::Visual, &rates)),
+        rate(max_fps(tier, Pace::Marquee, &rates)),
+        rate(max_fps(tier, Pace::Marker, &rates)),
+        rate(max_fps(tier, Pace::Gap, &rates)),
         rate(background_rate(cx)),
     )
 }
@@ -333,15 +421,33 @@ mod tests {
 
     #[test]
     fn tiers_hold_back_what_matters_least_first() {
-        for pace in [Pace::Motion, Pace::Spectrum, Pace::Visual] {
-            assert_eq!(max_fps(Tier::Full, pace), None);
+        let rates = Rates::default();
+        let fps = |tier, pace| max_fps(tier, pace, &rates);
+        for pace in [Pace::Spectrum, Pace::Visual, Pace::Marquee] {
+            assert_eq!(fps(Tier::Full, pace), Some(60));
         }
-        assert_eq!(max_fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
-        assert_eq!(max_fps(Tier::Battery, Pace::Marker), Some(30));
-        assert_eq!(max_fps(Tier::Battery, Pace::Spectrum), None);
-        assert_eq!(max_fps(Tier::Saver, Pace::Marker), Some(20));
-        assert_eq!(max_fps(Tier::Saver, Pace::Visual), Some(30));
-        assert_eq!(max_fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
+        assert_eq!(fps(Tier::Full, Pace::Motion), None);
+        assert_eq!(fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
+        assert_eq!(fps(Tier::Full, Pace::Gap), Some(15));
+        assert_eq!(fps(Tier::Battery, Pace::Marker), Some(30));
+        assert_eq!(fps(Tier::Battery, Pace::Spectrum), Some(60));
+        assert_eq!(fps(Tier::Saver, Pace::Marker), Some(20));
+        assert_eq!(fps(Tier::Saver, Pace::Visual), Some(30));
+        assert_eq!(fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
+    }
+
+    #[test]
+    fn rates_set_replace_the_defaults_and_tiers_still_hold_them_back() {
+        let rates = Rates { spectrum: Rate::Vsync, markers: Rate::Vsync, marquee: Rate::Fps(24), ..Rates::default() };
+        assert_eq!(max_fps(Tier::Full, Pace::Spectrum, &rates), None);
+        assert_eq!(max_fps(Tier::Full, Pace::Marquee, &rates), Some(24));
+        assert_eq!(max_fps(Tier::Full, Pace::Visual, &rates), Some(60), "the rest keep theirs");
+        assert_eq!(max_fps(Tier::Battery, Pace::Marker, &rates), Some(30), "battery holds the markers back");
+        assert_eq!(max_fps(Tier::Saver, Pace::Spectrum, &rates), Some(30));
+        assert_eq!(max_fps(Tier::Saver, Pace::Marquee, &rates), Some(24), "the lower of the two");
+        let motion = Rates { gap: Rate::Fps(5), ..Rates::default() };
+        assert_eq!(max_fps(Tier::Full, Pace::Gap, &motion), Some(5));
+        assert_eq!(max_fps(Tier::Full, Pace::Motion, &motion), None);
     }
 
     #[test]

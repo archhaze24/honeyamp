@@ -3,7 +3,10 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{CacheBuildAction, Command, DebugAction, Facet, FilterOrder, LyricsFetchScope, PowerSetting, Switch};
+use super::{
+    Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, LyricsFetchScope, PowerSetting,
+    Switch,
+};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -231,6 +234,10 @@ const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view"
 const VISUAL_ARG: &[ArgSpec] =
     &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
+const FPS_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "animation", forms: "spectrum|visual|marquee|markers|gap", optional: true },
+    ArgSpec { name: "frame rate", forms: "default|vsync|1-240", optional: true },
+];
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
@@ -432,6 +439,17 @@ static COMMANDS: &[CommandSpec] = &[
                 if name.eq_ignore_ascii_case(args::NEXT) { Some(None) } else { PowerSetting::from_name(name).map(Some) }
             })
             .map(|setting| Command::Power(setting.flatten()))
+        },
+    ),
+    spec(
+        "fps",
+        &[],
+        Layout,
+        FPS_ARGS,
+        "Set how many frames a second an animation draws, or show the rates of all",
+        |a| match a.optional(Animation::from_name)? {
+            None => Ok(Command::Fps(None)),
+            Some(animation) => a.required(FrameRate::from_name).map(|rate| Command::Fps(Some((animation, rate)))),
         },
     ),
     spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
@@ -814,6 +832,14 @@ mod tests {
         assert_eq!(ok("cache-build STOP"), Command::CacheBuild(CacheBuildAction::Stop));
         assert_eq!(ok("cache-build stop").to_string(), "cache-build stop");
         assert_eq!(ok("cache-build").to_string(), "cache-build");
+        assert_eq!(ok("fps"), Command::Fps(None));
+        assert_eq!(ok("fps spectrum 60"), Command::Fps(Some((Animation::Spectrum, FrameRate::Fps(60)))));
+        assert_eq!(ok("fps Marquee VSYNC"), Command::Fps(Some((Animation::Marquee, FrameRate::Vsync))));
+        assert_eq!(ok("fps gap default").to_string(), "fps gap default");
+        assert!(matches!(parse("fps markers"), Err(ParseError::MissingArgument { argument: "frame rate", .. })));
+        assert!(matches!(parse("fps markers 0"), Err(ParseError::InvalidArgument { .. })));
+        assert!(matches!(parse("fps markers 241"), Err(ParseError::InvalidArgument { .. })));
+        assert!(matches!(parse("fps waveform 30"), Err(ParseError::InvalidArgument { argument: "animation", .. })));
         assert_eq!(ok("filter-order"), Command::FilterOrder(None));
         assert_eq!(ok("filter-order View"), Command::FilterOrder(Some(FilterOrder::View)));
         assert!(matches!(parse("filter-order random"), Err(ParseError::InvalidArgument { .. })));

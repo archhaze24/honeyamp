@@ -8,7 +8,7 @@ use std::time::Duration;
 use honeyamp_library::{AlbumKey, CoverKey, Rgb, TrackKey};
 
 use crate::catalog::Catalog;
-use crate::command::{FilterOrder, LyricsVisual, PowerSetting};
+use crate::command::{FilterOrder, FrameRates, LyricsVisual, PowerSetting};
 use crate::config::OutputDelaySetting;
 use crate::gain::GainMode;
 use crate::queue::{EntryId, Queue, Shuffle};
@@ -74,7 +74,7 @@ pub struct PlayerState {
 
 /// Settings of the interface that the player keeps in the user data, changed by the
 /// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
-/// `lyrics-visual`, `filter-order`, `power`, `network` and `musicbrainz-warnings`.
+/// `lyrics-visual`, `filter-order`, `power`, `fps`, `network` and `musicbrainz-warnings`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
     /// The visualization behind the full-screen lyrics.
@@ -104,6 +104,8 @@ pub struct UiSettings {
     /// Whether the tag notes about missing MusicBrainz IDs are shown. Until
     /// `musicbrainz-warnings` changes it, the config's `library.musicbrainz_warnings`.
     pub musicbrainz_warnings: bool,
+    /// The frame rates the `fps` command set; honeyamp's own until then.
+    pub fps: FrameRates,
 }
 
 impl UiSettings {
@@ -131,6 +133,7 @@ impl Default for UiSettings {
             power: PowerSetting::default(),
             network: true,
             musicbrainz_warnings: true,
+            fps: FrameRates::default(),
         }
     }
 }

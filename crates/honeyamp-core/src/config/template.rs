@@ -85,10 +85,10 @@ spectrum = {spectrum}
 # order of the view). The filter-order command switches it, and the choice is kept.
 filter_order = {filter_order}
 # How often what moves with the music draws (the spectrum, the playing markers, the visuals
-# behind the full-screen lyrics): "auto" draws at the display's full rate on mains power, holds
-# the small markers to 30 frames a second on battery and keeps all of it still in Low Power Mode;
-# "full" and "saver" draw at the full rate or keep it still whatever the power. The power command
-# switches it, and the choice is kept.
+# behind the full-screen lyrics, at the rates the fps command sets): "auto" draws at those rates
+# on mains power, holds the small markers to 30 frames a second on battery and keeps all of it
+# still in Low Power Mode; "full" and "saver" draw at those rates or keep it still whatever the
+# power. The power command switches it, and the choice is kept.
 power = {power}
 # The most frames a second a window draws while it is in the background: "auto" (as many as in
 # front on mains power, 30 on battery, in Low Power Mode and with power = "saver") or a number.

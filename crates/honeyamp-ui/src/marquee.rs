@@ -270,7 +270,7 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
         let (cycled, rest) = if active { cycle(now.since(since), overflow) } else { (0.0, None) };
         let offset = cycled + returning;
         match rest {
-            None if active => crate::debug::animate(window, cx, "marquee"),
+            None if active => crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee),
             None => {}
             Some(_) if !active => {}
             Some(seconds) => {

@@ -241,6 +241,100 @@ impl PowerSetting {
     }
 }
 
+/// An animation whose frame rate the `fps` command sets: what draws continuously, as
+/// opposed to a transition, which always draws on every refresh of the display.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Animation {
+    /// The spectrum in the player bar.
+    Spectrum,
+    /// The visualization behind the full-screen lyrics.
+    Visual,
+    /// A title too long for its place, scrolling.
+    Marquee,
+    /// The small markers that move with the music: the playing track's bars, the search
+    /// popup's equalizer, the menu bar (or tray) panel's spectrum.
+    Markers,
+    /// The dots of an instrumental gap in the lyrics.
+    Gap,
+}
+
+impl Animation {
+    /// Every animation, in the order the `fps` note lists them.
+    pub const ALL: [Animation; 5] =
+        [Animation::Spectrum, Animation::Visual, Animation::Marquee, Animation::Markers, Animation::Gap];
+
+    /// The name used by the `fps` command and the user data.
+    pub fn name(self) -> &'static str {
+        match self {
+            Animation::Spectrum => "spectrum",
+            Animation::Visual => "visual",
+            Animation::Marquee => "marquee",
+            Animation::Markers => "markers",
+            Animation::Gap => "gap",
+        }
+    }
+
+    /// The animation with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<Animation> {
+        Animation::ALL.into_iter().find(|animation| animation.name().eq_ignore_ascii_case(name))
+    }
+}
+
+/// The frame rate of an [`Animation`], set by the `fps` command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FrameRate {
+    /// honeyamp's own rate for it.
+    #[default]
+    Default,
+    /// Every refresh of the display.
+    Vsync,
+    /// At most this many frames a second, from 1 to [`FrameRate::MAX`].
+    Fps(u16),
+}
+
+impl FrameRate {
+    /// The highest rate that can be set.
+    pub const MAX: u16 = 240;
+
+    /// The rate as the `fps` command and the user data write it: `default`, `vsync` or
+    /// the number.
+    pub fn name(self) -> String {
+        match self {
+            FrameRate::Default => "default".to_string(),
+            FrameRate::Vsync => "vsync".to_string(),
+            FrameRate::Fps(fps) => fps.to_string(),
+        }
+    }
+
+    /// The rate written as `name`, ignoring case; `None` for anything else, a number
+    /// out of range included.
+    pub fn from_name(name: &str) -> Option<FrameRate> {
+        if name.eq_ignore_ascii_case("default") {
+            Some(FrameRate::Default)
+        } else if name.eq_ignore_ascii_case("vsync") {
+            Some(FrameRate::Vsync)
+        } else {
+            name.parse().ok().filter(|fps| (1..=FrameRate::MAX).contains(fps)).map(FrameRate::Fps)
+        }
+    }
+}
+
+/// The frame rate of every [`Animation`]: [`UiSettings::fps`](crate::player::UiSettings::fps).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FrameRates([FrameRate; Animation::ALL.len()]);
+
+impl FrameRates {
+    /// The rate of `animation`.
+    pub fn get(&self, animation: Animation) -> FrameRate {
+        self.0[animation as usize]
+    }
+
+    /// Sets the rate of `animation`.
+    pub fn set(&mut self, animation: Animation, rate: FrameRate) {
+        self.0[animation as usize] = rate;
+    }
+}
+
 /// What of the playing album `goto-playing` goes to, or of the selected search result
 /// `show-in-window` shows: the group of a view that groups by it, or the album itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -493,6 +587,8 @@ pub enum Command {
     /// Set how often what moves with the music draws, or go to the next setting when
     /// `None`.
     Power(Option<PowerSetting>),
+    /// Set the frame rate of an animation, or, when `None`, show the rates of all.
+    Fps(Option<(Animation, FrameRate)>),
     /// Make the interface larger or smaller.
     Zoom(Zoom),
     /// Switch to the browse view with this name, or with this number (`1` is the first)
@@ -631,6 +727,7 @@ impl Command {
             Command::ToggleWaveform => "toggle-waveform",
             Command::ToggleSpectrum => "toggle-spectrum",
             Command::Power(_) => "power",
+            Command::Fps(_) => "fps",
             Command::Zoom(_) => "zoom",
             Command::View(_) => "view",
             Command::NextView => "next-view",
@@ -746,6 +843,7 @@ impl fmt::Display for Command {
             Command::TogglePanel(panel) | Command::FocusPanel(panel) => write!(f, " {}", args::panel_name(*panel)),
             Command::LyricsVisual(visual) => write!(f, " {}", visual.map_or(args::NEXT, LyricsVisual::name)),
             Command::Power(setting) => write!(f, " {}", setting.map_or(args::NEXT, PowerSetting::name)),
+            Command::Fps(Some((animation, rate))) => write!(f, " {} {}", animation.name(), rate.name()),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
             Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),

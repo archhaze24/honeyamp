@@ -53,6 +53,8 @@ pub(crate) enum Topic {
     FilterOrder,
     /// `power`: frame rates change where nothing says so.
     Power,
+    /// `fps`: the same, one animation at a time.
+    Fps,
     /// `network`: nothing on screen says whether honeyamp may fetch.
     Network,
     /// `musicbrainz-warnings`: the notes of albums out of view change.
@@ -84,6 +86,7 @@ impl Topic {
             Command::Zoom(_) => Topic::Zoom,
             Command::FilterOrder(_) => Topic::FilterOrder,
             Command::Power(_) => Topic::Power,
+            Command::Fps(_) => Topic::Fps,
             Command::Network(_) => Topic::Network,
             Command::MusicbrainzWarnings(_) => Topic::MusicbrainzWarnings,
             Command::LyricsOffset(_) => Topic::LyricsOffset,
@@ -113,6 +116,7 @@ impl Topic {
             Topic::Zoom => old.ui.zoom != new.ui.zoom,
             Topic::FilterOrder => old.ui.filter_order != new.ui.filter_order,
             Topic::Power => old.ui.power != new.ui.power,
+            Topic::Fps => old.ui.fps != new.ui.fps,
             Topic::Network => old.ui.network != new.ui.network,
             Topic::MusicbrainzWarnings => old.ui.musicbrainz_warnings != new.ui.musicbrainz_warnings,
             Topic::LyricsOffset => old.lyrics_offset != new.lyrics_offset,
@@ -156,6 +160,7 @@ impl Topic {
                     PowerSetting::Saver => "saver",
                 },
             ),
+            Topic::Fps => value("Frame rates", crate::platform::power::rates_text(state.ui.fps)),
             Topic::Network => {
                 value("Network", if state.ui.network { "on · lyrics and artist pictures" } else { "off" })
             }
@@ -533,6 +538,17 @@ mod tests {
         assert_eq!(says(Topic::Zoom).as_deref(), Some("Zoom 120%"));
         assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Filter order as in the view"));
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
+        assert_eq!(
+            says(Topic::Fps).as_deref(),
+            Some("Frame rates spectrum 60 · visual 60 · marquee 60 · markers 30 · gap 15")
+        );
+        let mut set = state.clone();
+        set.ui.fps.set(honeyamp_core::command::Animation::Spectrum, honeyamp_core::command::FrameRate::Vsync);
+        set.ui.fps.set(honeyamp_core::command::Animation::Gap, honeyamp_core::command::FrameRate::Fps(5));
+        assert_eq!(
+            text(Topic::Fps.message(&set)).as_deref(),
+            Some("Frame rates spectrum vsync · visual 60 · marquee 60 · markers 30 · gap 5")
+        );
         assert_eq!(says(Topic::Network).as_deref(), Some("Network on · lyrics and artist pictures"));
         assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));
         assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));
