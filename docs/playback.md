@@ -104,24 +104,24 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 ## Frame rates and battery
 
-What draws for as long as the music plays is held to fewer frames a second than a fast display refreshes: on a
-display that refreshes 120 or 180 times a second, drawing every refresh costs several times the power. `:fps` sets
-each rate, by name:
+What draws for as long as the music plays draws on every refresh of the display by default. `:fps` holds each of
+these animations to fewer frames a second, by name:
 
-| Name | What it is | Default |
-|---|---|---|
-| `spectrum` | The spectrum in the player bar | 60 |
-| `visual` | The visual behind the full-screen lyrics | 60 |
-| `marquee` | A title too long for its place, scrolling | 60 |
-| `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
-| `gap` | The dots of an instrumental gap in the lyrics | 15 |
+| Name | What it is |
+|---|---|
+| `spectrum` | The spectrum in the player bar |
+| `visual` | The visual behind the full-screen lyrics |
+| `marquee` | A title too long for its place, scrolling |
+| `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum |
+| `gap` | The dots of an instrumental gap in the lyrics |
 
-`:fps spectrum vsync` draws the spectrum on every refresh of the display, `:fps marquee 30` scrolls titles at 30
-frames a second, `:fps marquee default` goes back to honeyamp's rate. `:fps` alone shows the rates of all. Your
-choices are kept. On battery the markers draw at most 30 frames a second, whatever is set; the others keep their
-rates. Transitions (a panel
-opening, a cover fading in, the lyrics gliding to the next line) are not on the list: they always draw on every
-refresh while the window is in front.
+`:fps spectrum 60` draws the spectrum 60 times a second (any number from 1 to 240), `:fps spectrum default` (or
+`vsync`, the same) on every refresh again. `:fps` alone shows the rates you set. Your choices are kept. On battery
+the markers draw at most 30 frames a second, whatever is set; the others keep their rates. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are
+not on the list: they always draw on every refresh while the window is in front.
+
+A lower rate does not always use less processor time: on a Mac, frames drawn less often can each take longer, as
+the system slows the processor down between them.
 
 For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
 power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then

@@ -168,14 +168,6 @@ pub enum InactiveRate {
 /// The frame rate of a window in the background on battery, in Low Power Mode and in
 /// the `saver` setting with `inactive_fps = "auto"`.
 pub const BACKGROUND_FPS: u32 = 30;
-/// The default rate of the spectrum, the visual and scrolling titles: smooth to the eye,
-/// and a third of the frames of a 180 Hz display.
-pub const AMBIENT_FPS: u32 = 60;
-/// The default rate of the small markers: they are a few pixels tall, and more frames
-/// than this would cost without showing.
-pub const MARKER_FPS: u32 = 30;
-/// The default rate of the dots of an instrumental gap.
-pub const GAP_FPS: u32 = 15;
 /// The most the small markers draw on battery, whatever is set.
 pub const BATTERY_MARKER_FPS: u32 = 30;
 /// The rates in the saver tier: the markers, and the rest.
@@ -187,13 +179,13 @@ pub const SAVER_FPS: u32 = 30;
 const EARLY: Duration = Duration::from_millis(4);
 
 /// honeyamp's own rate of `pace`; `None` is every refresh.
-pub fn default_fps(pace: Pace) -> Option<u32> {
-    match pace {
-        Pace::Motion => None,
-        Pace::Spectrum | Pace::Visual | Pace::Marquee => Some(AMBIENT_FPS),
-        Pace::Marker => Some(MARKER_FPS),
-        Pace::Gap => Some(GAP_FPS),
-    }
+///
+/// Every refresh, for now. Lower rates drew fewer frames but no less work: on a Mac
+/// (Apple Silicon), frames drawn now and then took about three times as long as frames
+/// on every refresh, so the window used as much processor time at 60 frames a second
+/// as at 180 (measured at 120–180 Hz). Lower defaults wait until that is understood.
+pub fn default_fps(_pace: Pace) -> Option<u32> {
+    None
 }
 
 /// The rate of `pace` as set, before a tier holds it back; `None` is every refresh.
@@ -451,14 +443,11 @@ mod tests {
     fn tiers_hold_back_what_matters_least_first() {
         let rates = Rates::default();
         let fps = |tier, pace| max_fps(tier, pace, &rates);
-        for pace in [Pace::Spectrum, Pace::Visual, Pace::Marquee] {
-            assert_eq!(fps(Tier::Full, pace), Some(60));
+        for pace in [Pace::Motion, Pace::Spectrum, Pace::Visual, Pace::Marquee, Pace::Marker, Pace::Gap] {
+            assert_eq!(fps(Tier::Full, pace), None);
         }
-        assert_eq!(fps(Tier::Full, Pace::Motion), None);
-        assert_eq!(fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
-        assert_eq!(fps(Tier::Full, Pace::Gap), Some(15));
         assert_eq!(fps(Tier::Battery, Pace::Marker), Some(30));
-        assert_eq!(fps(Tier::Battery, Pace::Spectrum), Some(60));
+        assert_eq!(fps(Tier::Battery, Pace::Spectrum), None);
         assert_eq!(fps(Tier::Saver, Pace::Marker), Some(20));
         assert_eq!(fps(Tier::Saver, Pace::Visual), Some(30));
         assert_eq!(fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
@@ -482,10 +471,10 @@ mod tests {
 
     #[test]
     fn rates_set_replace_the_defaults_and_tiers_still_hold_them_back() {
-        let rates = Rates { spectrum: Rate::Vsync, markers: Rate::Vsync, marquee: Rate::Fps(24), ..Rates::default() };
-        assert_eq!(max_fps(Tier::Full, Pace::Spectrum, &rates), None);
+        let rates = Rates { spectrum: Rate::Fps(60), markers: Rate::Vsync, marquee: Rate::Fps(24), ..Rates::default() };
+        assert_eq!(max_fps(Tier::Full, Pace::Spectrum, &rates), Some(60));
         assert_eq!(max_fps(Tier::Full, Pace::Marquee, &rates), Some(24));
-        assert_eq!(max_fps(Tier::Full, Pace::Visual, &rates), Some(60), "the rest keep theirs");
+        assert_eq!(max_fps(Tier::Full, Pace::Visual, &rates), None, "the rest keep theirs");
         assert_eq!(max_fps(Tier::Battery, Pace::Marker, &rates), Some(30), "battery holds the markers back");
         assert_eq!(max_fps(Tier::Saver, Pace::Spectrum, &rates), Some(30));
         assert_eq!(max_fps(Tier::Saver, Pace::Marquee, &rates), Some(24), "the lower of the two");
