@@ -82,7 +82,7 @@ command line or the search popup.
 
 | Key | Command | What it does |
 |---|---|---|
-| `:` | `command-line` | The [command line](commands.md) |
+| `:` | `command-line` | The [command palette](commands.md) |
 | `?` | `help` | The sheet of keys |
 | `n`, `N` | `search-next`, `search-previous` | Next or previous match of the filter |
 | `I` | `toggle-format-info` | Format of the playing track in the player bar |
@@ -152,12 +152,16 @@ In the left panel and over the whole window.
 
 ## The command line
 
+The `:` command palette, in the main window and in the search popup after a `:` typed first.
+
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Run the command |
+| `<Enter>` | `activate` | Run the command, or take the chosen one that still needs an argument |
+| `<S-Enter>` | | Run the command and keep the palette open (not rebindable) |
 | `<Tab>`, `<Down>` | `move down` | Next suggestion |
 | `<S-Tab>`, `<Up>` | `move up` | Previous suggestion |
-| `<Esc>`, `<C-c>` | `close` | Close the command line |
+| `<Esc>`, `<C-c>` | `close` | Close the palette (and the popup) |
+| `<BS>` | | In the popup, on an empty line: back to searching (not rebindable) |
 
 ## The search popup
 
@@ -174,6 +178,7 @@ In the left panel and over the whole window.
 | `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
 | `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |
 | `<Esc>` | `close` | Close the popup |
+| `:` typed first | | Turn the popup into the [command palette](search.md#commands-in-the-popup) |
 
 ## Global hotkeys
 

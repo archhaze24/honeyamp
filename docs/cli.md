@@ -27,14 +27,17 @@ honeyamp [OPTIONS] [COMMAND]
 | `--demo` | Show made-up albums with simulated playback instead of your library, to try the interface |
 | `--null-audio` | Play into nothing, at the pace of a sound card, for machines without one |
 | `--no-autohide` | Keep the search popup open when it loses the keyboard focus |
+| `--background` | Start in the menu bar (macOS) or the tray (Linux) without opening the window; a running player is left as it is |
 | `-h`, `--help` | Print help (`--help` prints more than `-h`) |
 | `-V`, `--version` | Print the version |
 
-`--demo`, `--null-audio` and `--no-autohide` only matter when the command starts the player.
+`--demo`, `--null-audio`, `--no-autohide` and `--background` only matter when the command starts the player.
+`--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login)
+and [Linux](linux.md#launch-at-login)).
 
 ## Running commands
 
-`cmd` takes a command exactly as typed on the `:` command line (press `:` in the window to open it); the words after
+`cmd` takes a command exactly as typed in the `:` command palette (press `:` in the window to open it); the words after
 it are joined with spaces, so quotes are not needed:
 
 ```sh

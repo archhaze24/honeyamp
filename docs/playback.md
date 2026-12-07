@@ -99,11 +99,20 @@ playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 Sound reaches your ears a little after honeyamp sends it: a few milliseconds through speakers, often a few hundred
 through Bluetooth headphones. Lyrics, the waveform's playhead, the playing track and the spectrum are shown that
 much later, so that they match what you hear. With the default `output_delay = "auto"`, honeyamp uses the delay the
-system reports for the output device. Systems often report too little for Bluetooth headphones. If lyrics and the
-spectrum change before you hear the music, set the whole delay yourself in milliseconds, which replaces the reported
-one: for example `output_delay = 250` in the `[playback]` part of the [config](configuration.md#playback) (open it
-with `:open-config`; it applies after `:reload-config`). Raise the number while the lyrics are early, lower it when
-they come late; start from the reported value plus 50–100 ms.
+system reports for the output device. Systems often report too little for Bluetooth headphones.
+
+If lyrics and the spectrum change before you hear the music, correct the delay of the device you are listening on:
+`:output-delay +20` shows them 20 ms later, `:output-delay -20` earlier, `:output-delay 120` sets the correction to
+120 ms, and `:output-delay reset` goes back to what the system reports. A toast shows the result, such as
+`Output delay 182 + 40 ms (AirPods Pro)`: the reported delay, the correction and the device. honeyamp keeps a
+correction for each output device, so headphones and speakers each keep their own. The command palette shows the
+current delay beside `output-delay`.
+
+You can also set the whole delay yourself in milliseconds, which replaces the reported one: for example
+`output_delay = 250` in the `[playback]` part of the [config](configuration.md#playback) (open it with
+`:open-config`; it applies after `:reload-config`). With a fixed delay the corrections of the devices are kept but
+have no effect. Raise the number while the lyrics are early, lower it when they come late; start from the reported
+value plus 50–100 ms.
 
 To see the reported value, start honeyamp from a terminal (on macOS
 `/Applications/honeyamp.app/Contents/MacOS/honeyamp`): when sound starts on a device it prints a line such as

@@ -12,6 +12,10 @@
 //! platform: a frameless non-activating panel without the system's shadow on macOS,
 //! a layer-shell overlay on Wayland, an undecorated window on X11. A click on the
 //! transparent room around the popup closes it.
+//!
+//! A `:` typed first turns the popup into the [command palette](crate::palette), keyed
+//! by the `command-line` context: the player's commands run in place, the window's open
+//! the window first, and Backspace over the `:` brings the search back.
 
 use gpui::{
     App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Subscription, Task, Window, WindowHandle,
@@ -19,13 +23,16 @@ use gpui::{
 };
 use honeyamp_core::command::{Command, Direction, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
-use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout};
+use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
 use honeyamp_core::queue::Placement;
+use honeyamp_ui::command_palette::PaletteHint;
 use honeyamp_ui::search_popup::{self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent};
 
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
+use crate::main_window::feedback::sentence;
+use crate::palette::{self, Palette, Taken};
 use crate::player::{self, Pick, SearchResults};
 use crate::{log, platform};
 
@@ -44,7 +51,9 @@ pub struct PopupWindow {
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
     hide_task: Option<Task<()>>,
-    _subscriptions: [Subscription; 2],
+    /// The command palette, while a `:` typed first has turned the popup into it.
+    palette: Option<Palette>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl PopupWindow {
@@ -66,6 +75,12 @@ impl PopupWindow {
                     this.hide(window, cx);
                 }
             }),
+            // The current values in the palette follow the player.
+            cx.observe_global::<palette::LiveState>(|this, cx| {
+                if this.palette.is_some() {
+                    this.show_palette(cx);
+                }
+            }),
         ];
         let mut this = Self {
             popup,
@@ -75,6 +90,7 @@ impl PopupWindow {
             keys: KeySequencer::new(),
             key_timer: None,
             hide_task: None,
+            palette: None,
             _subscriptions: subscriptions,
         };
         this.set_query(query.as_deref().unwrap_or_default(), window, cx);
@@ -108,10 +124,165 @@ impl PopupWindow {
         }
     }
 
-    /// Replaces the query and shows its results.
+    /// Replaces the query and shows its results (the results again, if the popup was the
+    /// command palette).
     pub(crate) fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.leave_command_mode(window, cx);
+        }
         self.popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(query, window, cx)));
         self.search(query, cx);
+    }
+
+    // ---- the command palette -------------------------------------------------------
+
+    /// A `:` typed first: the popup becomes the command palette, with what followed the
+    /// `:` (usually nothing) as the command typed. The `:` itself becomes the palette's
+    /// prompt, so the field holds the command alone, as in the main window.
+    fn enter_command_mode(&mut self, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut opened = Palette::new(KeyContext::Search, cx);
+        opened.refresh(rest, cx);
+        self.palette = Some(opened);
+        self.keys.reset();
+        let rest = rest.to_string();
+        self.popup.update(cx, |popup, cx| {
+            popup.input().update(cx, |input, cx| {
+                input.set_text(&rest, window, cx);
+                input.set_placeholder("", cx);
+            })
+        });
+        self.show_palette(cx);
+    }
+
+    /// Backspace over the `:`: the search again, with an empty query.
+    fn leave_command_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        self.keys.reset();
+        self.popup.update(cx, |popup, cx| {
+            popup.input().update(cx, |input, cx| {
+                input.set_text("", window, cx);
+                input.set_placeholder("Search", cx);
+            });
+            popup.set_command(None, cx);
+        });
+        self.search("", cx);
+    }
+
+    /// Shows the palette as it is: its suggestions, and the dimmed completion in the
+    /// field.
+    fn show_palette(&mut self, cx: &mut Context<Self>) {
+        let Some(palette) = &self.palette else { return };
+        let text = self.popup.read(cx).input().read(cx).text().to_string();
+        let completion = palette.completion(&text);
+        let content = palette.content(&text, cx);
+        self.popup.update(cx, |popup, cx| {
+            popup.input().update(cx, |input, cx| input.set_completion(completion, cx));
+            popup.set_command(Some(content), cx);
+        });
+    }
+
+    /// Carries out a command bound in the command line's context while the popup is
+    /// the palette: moving through the suggestions, running, closing.
+    fn run_in_palette(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        match command {
+            Command::Activate => self.run_command(false, window, cx),
+            Command::Close => self.hide(window, cx),
+            Command::Move(direction @ (Direction::Down | Direction::Up)) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.step(direction == Direction::Down);
+                }
+                self.show_palette(cx);
+            }
+            // Keys of the other contexts mean nothing while a command is typed.
+            _ => {}
+        }
+    }
+
+    /// Return in the palette: takes the selected suggestion, or runs the text. The
+    /// player's commands run in place: success closes the popup, or with `stay`
+    /// (Shift-Return) keeps it open for another command; an error shows in the palette,
+    /// which stays open. The window's commands open the window first and run there, as
+    /// `honeyamp cmd -w` does.
+    fn run_command(&mut self, stay: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.popup.read(cx).input().read(cx).text().to_string();
+        let Some(current) = &mut self.palette else { return };
+        match current.take(&typed) {
+            Taken::Fill(line) => {
+                current.refresh(&line, cx);
+                self.popup
+                    .update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(&line, window, cx)));
+                self.show_palette(cx);
+            }
+            Taken::Nothing if !stay => self.hide(window, cx),
+            Taken::Nothing => {}
+            Taken::Invalid => self.show_palette(cx),
+            Taken::Run(command) => {
+                palette::remember(&command, cx);
+                if dispatch::needs_window(&command) {
+                    self.hide(window, cx);
+                    cx.defer(move |cx| match app::show_main_window(cx) {
+                        // A window that has just opened is filled right after; the
+                        // command waits for that, typed as if in the window.
+                        Ok(()) => cx.defer(move |cx| {
+                            let outcome = dispatch::dispatch(Action::Command(command), Origin::CommandLine, cx);
+                            dispatch::report(outcome, Origin::CommandLine, cx);
+                        }),
+                        Err(error) => log::info(&error),
+                    });
+                    return;
+                }
+                if stay {
+                    current.refresh("", cx);
+                    self.popup
+                        .update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text("", window, cx)));
+                    self.show_palette(cx);
+                }
+                // A usage line is an answer to read: the palette stays to show it.
+                let answer_to_read = matches!(command, Command::Help(Some(_)));
+                let ran = command.to_string();
+                let handle = window.window_handle().downcast::<PopupWindow>();
+                cx.defer(move |cx| {
+                    let outcome = dispatch::dispatch(Action::Command(command), Origin::Popup, cx);
+                    if let Err(error) = &outcome {
+                        log::info(error);
+                    }
+                    let Some(handle) = handle else { return };
+                    handle
+                        .update(cx, |this, window, cx| {
+                            this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
+                        })
+                        .ok();
+                });
+            }
+        }
+    }
+
+    /// What became of a command run from the palette: an error, or with `stay` what it
+    /// answered, shows in the palette; otherwise the popup goes.
+    fn command_done(
+        &mut self,
+        outcome: dispatch::Outcome,
+        stay: bool,
+        ran: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_hiding() {
+            return;
+        }
+        let message = match outcome {
+            Err(error) => PaletteHint::Error(sentence(&error.to_string()).into()),
+            Ok(_) if !stay => {
+                self.hide(window, cx);
+                return;
+            }
+            Ok(Some(message)) => PaletteHint::Done(sentence(&message).into()),
+            Ok(None) => PaletteHint::Done(format!("Ran “{ran}”").into()),
+        };
+        if let Some(palette) = &mut self.palette {
+            palette.set_message(message);
+        }
+        self.show_palette(cx);
     }
 
     /// Shows results that arrived later for `query`, if it is still what is typed.
@@ -142,7 +313,23 @@ impl PopupWindow {
             return;
         }
         match event {
+            SearchPopupEvent::QueryChanged(text) if self.palette.is_some() => {
+                if let Some(palette) = &mut self.palette {
+                    palette.refresh(text, cx);
+                }
+                self.show_palette(cx);
+            }
+            // Only a `:` typed first: `year:1997` in a query is a filter of the search.
+            SearchPopupEvent::QueryChanged(query) if query.starts_with(':') => {
+                self.enter_command_mode(&query[1..], window, cx);
+            }
             SearchPopupEvent::QueryChanged(query) => self.search(query, cx),
+            SearchPopupEvent::CommandPicked(index) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.select(*index);
+                }
+                self.run_command(false, window, cx);
+            }
             SearchPopupEvent::Activated { id, choice } => {
                 let pick = Pick::SearchResult { id: *id };
                 let action = match choice {
@@ -206,17 +393,30 @@ impl PopupWindow {
         let layout = keyseq::layout(cx);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
-        let (stroke, alternate) = match option_digit(keystroke, layout) {
+        let command_mode = self.palette.is_some();
+        if command_mode {
+            let text_empty = self.popup.read(cx).input().read(cx).text().is_empty();
+            if stroke == KeyStroke::plain(Key::Backspace) && text_empty {
+                self.leave_command_mode(window, cx);
+                return true;
+            }
+            if stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter) {
+                self.run_command(true, window, cx);
+                return true;
+            }
+        }
+        let (stroke, alternate) = match option_digit(keystroke, layout).filter(|_| !command_mode) {
             Some(digit) => (digit, None),
             None => (stroke, alternate),
         };
-        let step = self.keys.feed(&app::state(cx).config.keymap, KeyContext::Search, stroke, alternate);
+        let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
+        let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         let taken = match step {
             Step::Unhandled => false,
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
-                    self.run(resolved.command, window, cx);
+                    self.run_key(resolved.command, window, cx);
                 }
                 true
             }
@@ -226,13 +426,19 @@ impl PopupWindow {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;
                 this.update_in(cx, |this, window, cx| {
                     for resolved in this.keys.timeout() {
-                        this.run(resolved.command, window, cx);
+                        this.run_key(resolved.command, window, cx);
                     }
                 })
                 .ok();
             })
         });
         taken
+    }
+
+    /// Carries out a command bound to a key: in the palette's context while the popup is
+    /// the palette, else in the search's.
+    fn run_key(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_some() { self.run_in_palette(command, window, cx) } else { self.run(command, window, cx) }
     }
 
     /// Carries out a command bound in the `search` context. What the popup has no

@@ -19,6 +19,7 @@ the system tray (Linux); quit it from there or with `honeyamp quit`.";
 const AFTER_HELP: &str = "\
 Examples:
   honeyamp                  start the player, or show its window
+  honeyamp --background     start the player in the menu bar or tray only
   honeyamp play-pause       pause or resume playback
   honeyamp cmd seek +30     skip 30 seconds ahead
   honeyamp cmd -w goto-playing
@@ -53,6 +54,11 @@ pub struct Cli {
     /// machines without one. Only has an effect when this command starts the player.
     #[arg(long, global = true)]
     null_audio: bool,
+
+    /// Start in the menu bar (macOS) or the tray (Linux) without opening the window, as
+    /// at login (see `:launch-at-login`). A player already running is left as it is.
+    #[arg(long)]
+    background: bool,
 
     #[command(subcommand)]
     command: Option<CliCommand>,
@@ -131,7 +137,7 @@ impl Cli {
     /// What the arguments ask for. A command for `cmd` is checked here already, so
     /// that a typo gets its message without a running player.
     pub fn invocation(self) -> Result<Invocation, CliError> {
-        let options = StartOptions { autohide: !self.no_autohide };
+        let options = StartOptions { autohide: !self.no_autohide, background: self.background };
         let send = |text: String| Invocation::Send(Request::Command(text));
         Ok(match self.command {
             None | Some(CliCommand::Show) => {
@@ -171,12 +177,20 @@ mod tests {
 
     #[test]
     fn no_command_and_show_start_the_player() {
-        let start = |autohide, demo| Invocation::Start { options: StartOptions { autohide }, demo, null_audio: false };
+        let start = |autohide, demo| Invocation::Start {
+            options: StartOptions { autohide, background: false },
+            demo,
+            null_audio: false,
+        };
         assert_eq!(invocation(&[]), start(true, false));
         assert_eq!(invocation(&["show"]), start(true, false));
         assert_eq!(invocation(&["--no-autohide"]), start(false, false));
         assert_eq!(invocation(&["show", "--no-autohide", "--demo"]), start(false, true));
         assert!(matches!(invocation(&["--null-audio"]), Invocation::Start { null_audio: true, .. }));
+        assert!(matches!(
+            invocation(&["--background"]),
+            Invocation::Start { options: StartOptions { background: true, autohide: true }, .. }
+        ));
     }
 
     #[test]

@@ -9,7 +9,8 @@ use gpui::{
 };
 use honeyamp_ui::{
     album_grid::{AlbumGrid, MetaPart},
-    command_line::{CommandLine, SearchField},
+    command_line::SearchField,
+    command_palette::{self, CommandPalette, PaletteCard, PaletteContent},
     controls::Tabs,
     letter_index::LetterIndex,
     lyrics::LyricsView,
@@ -122,7 +123,7 @@ impl CenterView {
     pub fn set_command_open(&mut self, open: bool, cx: &mut Context<Self>) {
         let clock = Clock::global(cx);
         let now = clock.now();
-        let motion = if open { Motion::POP } else { Motion::FADE };
+        let motion = if open { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
         self.command_shown = clock.tween_at(now, self.command_shown.value(now), if open { 1.0 } else { 0.0 }, motion);
         cx.notify();
     }
@@ -183,15 +184,22 @@ impl Render for CenterView {
                     ),
             )
             .when(command_shown > 0.0, |center| {
+                let content = PaletteContent { summary: "the palette".into(), ..PaletteContent::default() };
+                let card = PaletteCard::new(
+                    CommandPalette::new(self.command.clone(), content),
+                    command_palette::height(0, false),
+                    command_shown,
+                );
                 center.child(
                     div()
                         .absolute()
                         .left_0()
                         .right_0()
-                        .bottom(px(14.0))
+                        .top(px(48.0))
+                        .px(px(16.0))
                         .flex()
                         .justify_center()
-                        .child(CommandLine::new(self.command.clone()).shown(command_shown)),
+                        .child(div().w(px(command_palette::CARD_WIDTH)).max_w_full().child(card)),
                 )
             })
     }

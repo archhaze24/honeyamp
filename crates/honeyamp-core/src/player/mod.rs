@@ -384,6 +384,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::QueueRandomAlbum
             | Command::QueueClear
             | Command::LyricsOffset(_)
+            | Command::OutputDelay(_)
             | Command::View(_)
             | Command::NextView
             | Command::PreviousView

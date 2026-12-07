@@ -26,7 +26,7 @@ use gpui::{
     App, AsyncApp, Global, KeyBinding, KeyBindingContextPredicate, KeyBindingMetaIndex, Menu, MenuItem, OsAction,
     PathPromptOptions, SystemMenuType, actions,
 };
-use honeyamp_core::command::{Change, Command, LyricsVisual, Panel, Zoom};
+use honeyamp_core::command::{Change, Command, LyricsVisual, Panel, Switch, Zoom};
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Shuffle;
@@ -47,8 +47,6 @@ pub(crate) struct RunCommand {
 actions!(
     honeyamp,
     [
-        /// Show the About panel.
-        About,
         /// Pick a folder and add it to the library.
         AddMusicFolder,
         /// Zoom the main window.
@@ -107,7 +105,7 @@ fn set_menus(cx: &mut App) {
     let state = app::state(cx);
     let views: Vec<String> = state.config.views.iter().map(|view| view.name.clone()).collect();
     let mut builder = Builder::new(&state.config.keymap);
-    let menus = menus(&mut builder, &views, &cx.global::<MenuRoots>().0);
+    let menus = menus(&mut builder, &views, &cx.global::<MenuRoots>().0, super::login::state().is_set());
     let shortcuts = builder.shortcuts;
     if cfg!(target_os = "macos") {
         bind_shortcuts(shortcuts, cx);
@@ -233,8 +231,8 @@ fn title_case(name: &str) -> String {
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
-/// The menu bar, left to right.
-fn menus(b: &mut Builder, views: &[String], roots: &[String]) -> Vec<Menu> {
+/// The menu bar, left to right; `launch_at_login` checks its item.
+fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: bool) -> Vec<Menu> {
     let remove_folders: Vec<MenuItem> = if roots.is_empty() {
         vec![MenuItem::action("No Music Folders", RunCommand { command: Command::ShowWindow }).disabled(true)]
     } else {
@@ -253,10 +251,11 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String]) -> Vec<Menu> {
         .collect();
     vec![
         Menu::new("honeyamp").items([
-            b.action("About honeyamp", About, &[]),
+            b.command("About honeyamp", Command::About),
             MenuItem::separator(),
             b.command("Settings…", Command::OpenConfig),
             b.command("Reload Config", Command::ReloadConfig),
+            b.command("Launch at Login", Command::LaunchAtLogin(Switch::Toggle)).checked(launch_at_login),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
@@ -390,11 +389,6 @@ fn register_actions(cx: &mut App) {
     platform_action::<HideOtherApps>(window_actions::hide_other_apps, cx);
     platform_action::<ShowAllApps>(window_actions::show_all_apps, cx);
     platform_action::<ShowKeys>(show_keys, cx);
-    cx.on_action(|_: &About, cx| {
-        cx.activate(true);
-        #[cfg(target_os = "macos")]
-        crate::platform::macos::application::show_about_panel();
-    });
     cx.on_action(|_: &BringAllToFront, cx| {
         cx.activate(true);
         #[cfg(target_os = "macos")]

@@ -61,6 +61,9 @@ pub enum Origin {
     Hotkey,
     /// The system: the application menu or the Dock icon on macOS.
     System,
+    /// The command palette of the search popup, which shows what became of the
+    /// command itself.
+    Popup,
 }
 
 impl Origin {
@@ -110,7 +113,9 @@ pub fn route(command: &Command) -> Route {
         | Command::Minimize
         | Command::Hide
         | Command::ToggleFullscreen
-        | Command::OpenConfig => Route::App,
+        | Command::OpenConfig
+        // The system keeps it, not the player or the config.
+        | Command::LaunchAtLogin(_) => Route::App,
         Command::CommandLine
         | Command::Move(_)
         | Command::Top
@@ -138,6 +143,8 @@ pub fn route(command: &Command) -> Route {
         | Command::TogglePanel(_)
         | Command::ToggleLyricsFullscreen
         | Command::TagNotes
+        // A card over the window.
+        | Command::About
         // These act on what is selected in the window, which the window resolves.
         | Command::PlayAlbum
         | Command::PlayNext
@@ -162,6 +169,8 @@ pub fn route(command: &Command) -> Route {
         // The player owns the library and scans it.
         | Command::Rescan
         | Command::LyricsOffset(_)
+        // The player keeps the correction per output device and applies it.
+        | Command::OutputDelay(_)
         // The player arranges the albums of a view; the window shows the view it names.
         | Command::View(_)
         | Command::NextView
@@ -176,6 +185,24 @@ pub fn route(command: &Command) -> Route {
         | Command::LyricsVisual(_)
         | Command::Zoom(_) => Route::Player,
     }
+}
+
+/// Whether `command`, run from outside the main window (the search popup's palette),
+/// needs the window: those of the window itself, and `help`, which is the sheet of keys
+/// over it. The window comes forward first, as with `honeyamp cmd -w`.
+///
+/// ```
+/// use honeyamp::dispatch::needs_window;
+/// use honeyamp_core::command::parse;
+///
+/// assert!(needs_window(&parse("goto-playing")?));
+/// assert!(needs_window(&parse("help")?));
+/// assert!(!needs_window(&parse("help seek")?), "a usage line needs no window");
+/// assert!(!needs_window(&parse("volume +5")?));
+/// # Ok::<(), honeyamp_core::command::ParseError>(())
+/// ```
+pub fn needs_window(command: &Command) -> bool {
+    route(command) == Route::Window || *command == Command::Help(None)
 }
 
 /// What a command does to the full-screen lyrics lying over the main window.
@@ -232,7 +259,9 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Activate
         | Command::PlayFromLine => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
-        Command::CommandLine | Command::Help(_) | Command::Close | Command::ToggleLyricsFullscreen => OverLyrics::Keep,
+        Command::CommandLine | Command::Help(_) | Command::About | Command::Close | Command::ToggleLyricsFullscreen => {
+            OverLyrics::Keep
+        }
         // The layout under them, shown when they go.
         Command::TogglePanel(_) => OverLyrics::Keep,
         // Playback, the queue, settings, the library, the app and its windows.
@@ -263,6 +292,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::FilterOrder(_)
         | Command::Rescan
         | Command::LyricsOffset(_)
+        | Command::OutputDelay(_)
+        | Command::LaunchAtLogin(_)
         | Command::LibraryAdd(_)
         | Command::LibraryRemove(_)
         | Command::ToggleFormatInfo
@@ -309,7 +340,10 @@ pub fn takes_count(command: &Command) -> bool {
     match command {
         Command::Move(_) | Command::Page(_) | Command::HalfPage(_) | Command::Next | Command::Previous => true,
         Command::Zoom(zoom) => *zoom != command::Zoom::Reset,
-        Command::Seek(change) | Command::Volume(change) | Command::LyricsOffset(change) => {
+        Command::Seek(change)
+        | Command::Volume(change)
+        | Command::LyricsOffset(change)
+        | Command::OutputDelay(change) => {
             matches!(change, Change::By(_))
         }
         _ => false,
@@ -358,6 +392,9 @@ pub enum DispatchError {
     /// The config file has a problem; the config in use stays.
     #[error("the config was not reloaded: {0}")]
     Config(String),
+    /// The login item could not be made or removed.
+    #[error("launch at login was not changed: {0}")]
+    LoginItem(String),
     /// `help` for a command that does not exist.
     #[error("{0}")]
     Help(command::ParseError),
@@ -476,6 +513,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
         Command::Hide => window_actions::hide_app(cx),
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
         Command::OpenConfig => window_actions::open_config(cx),
+        Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
         Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
             SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
             SearchTarget::Popup => app::show_popup(query, cx),
@@ -547,6 +585,7 @@ mod tests {
             Command::Hide,
             Command::ToggleFullscreen,
             Command::OpenConfig,
+            Command::LaunchAtLogin(command::Switch::Toggle),
         ];
         for command in app {
             assert_eq!(route(&command), Route::App, "{command}");
@@ -572,6 +611,7 @@ mod tests {
             Command::FocusPanel(Panel::Left),
             Command::RevealCursor,
             Command::PlayFromLine,
+            Command::About,
         ];
         for command in window {
             assert_eq!(route(&command), Route::Window, "{command}");
@@ -593,6 +633,7 @@ mod tests {
             Command::ToggleSpectrum,
             Command::LyricsVisual(None),
             Command::Zoom(command::Zoom::In),
+            Command::OutputDelay(Change::By(20)),
         ];
         for command in player {
             // The core player takes exactly these.
@@ -633,11 +674,13 @@ mod tests {
             "zoom in",
             "toggle-panel left",
             "rescan",
+            "output-delay +20",
+            "launch-at-login",
         ] {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
         // What is drawn above them, and the screen's own keys.
-        for text in ["command-line", "help", "close", "toggle-lyrics-fullscreen"] {
+        for text in ["command-line", "help", "about", "close", "toggle-lyrics-fullscreen"] {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
         // The cursor keys have no cursor to move there.

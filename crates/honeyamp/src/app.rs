@@ -34,6 +34,7 @@ use crate::hotkey::{self, HotkeyGuard};
 use crate::instance::{Claim, Endpoint, Guard, Primary, Reply, Request, SendError};
 use crate::log;
 use crate::main_window::MainWindow;
+use crate::platform::login;
 use crate::platform::panel::{self, TrayPanel};
 use crate::platform::{media, menu, window_state};
 use crate::player::{self, Player, SearchResults, StubPlayer};
@@ -62,6 +63,9 @@ const PANEL_REOPEN_DELAY: Duration = Duration::from_millis(300);
 pub struct StartOptions {
     /// Whether the search popup goes away when it loses the keyboard focus.
     pub autohide: bool,
+    /// Whether the app starts in the menu bar or tray without opening its window, as
+    /// at login (`--background`). A player already running is left as it is.
+    pub background: bool,
 }
 
 /// What other threads ask of the main thread.
@@ -138,8 +142,12 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             return ExitCode::FAILURE;
         }
     };
-    let primary = match become_instance(&endpoint) {
+    let primary = match become_instance(&endpoint, options.background) {
         Ok(Some(primary)) => primary,
+        Ok(None) if options.background => {
+            println!("honeyamp is already running");
+            return ExitCode::SUCCESS;
+        }
         Ok(None) => {
             println!("honeyamp is already running; its window is shown");
             return ExitCode::SUCCESS;
@@ -205,7 +213,13 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             async {}
         })
         .detach();
-        if let Err(error) = show_main_window(cx) {
+        // An app moved or replaced since the login item was made still starts at login.
+        login::refresh();
+        if options.background {
+            // In the menu bar only: out of the Dock and the app switcher (macOS) until
+            // the window opens.
+            cx.set_activation_policy(ActivationPolicy::Accessory);
+        } else if let Err(error) = show_main_window(cx) {
             log::warn(&error);
         }
         cx.spawn(async move |cx: &mut AsyncApp| {
@@ -219,11 +233,12 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
 }
 
 /// Takes the lock and the socket, or shows the window of the instance that has them
-/// (`Ok(None)`).
-fn become_instance(endpoint: &Endpoint) -> Result<Option<Primary>, String> {
+/// (`Ok(None)`); a `background` start leaves that instance as it is.
+fn become_instance(endpoint: &Endpoint, background: bool) -> Result<Option<Primary>, String> {
     for _ in 0..CLAIM_ATTEMPTS {
         match endpoint.claim().map_err(|error| error.to_string())? {
             Claim::Primary(primary) => return Ok(Some(primary)),
+            Claim::Running if background => return Ok(None),
             Claim::Running => match endpoint.send(&Request::Show) {
                 Ok(Reply::Ok(_)) => return Ok(None),
                 Ok(Reply::Error(message)) => {
@@ -503,11 +518,31 @@ pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
 /// Runs a command of the main window in it. The command line opens the window if it
 /// is closed; the other commands need it open.
 pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
-    if command == Command::CommandLine && !main_window_open(cx) {
+    if matches!(command, Command::CommandLine | Command::About) && !main_window_open(cx) {
         show_main_window(cx)?;
     }
     let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
     main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
+}
+
+/// Makes honeyamp start at login, or stop, as `switch` says, and shows the state in
+/// the menus' check marks. The system is asked for the state each time: the user may
+/// change it in the system's settings too.
+pub(crate) fn set_launch_at_login(switch: command::Switch, cx: &mut App) -> Outcome {
+    let wanted = switch.apply(login::state().is_set());
+    let state = login::set(wanted).map_err(DispatchError::LoginItem)?;
+    show_launch_at_login(cx);
+    Ok(Some(login::describe(state)))
+}
+
+/// Shows whether honeyamp starts at login in the check marks of the tray menu and the
+/// application menu.
+pub(crate) fn show_launch_at_login(cx: &mut App) {
+    let on = login::state().is_set();
+    if let Some(tray) = &state(cx).tray {
+        tray.set_launch_at_login(on);
+    }
+    menu::rebuild(cx);
 }
 
 /// Lays the sheet of keys over the main window, or takes it away.

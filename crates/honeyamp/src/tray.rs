@@ -3,7 +3,7 @@
 //! A left click opens the [panel](crate::platform::panel) with the playing track and
 //! the transport buttons, a middle click plays or pauses, and a right click (or a
 //! Control-click on macOS) opens the menu: Show honeyamp, Play/Pause, Next, Previous,
-//! Quit. On macOS the icon is the bee-note as a template image, which the system
+//! Launch at Login (checked while it is set), Quit. On macOS the icon is the bee-note as a template image, which the system
 //! draws in the colour of the menu bar; on Linux it is the colour app icon.
 //!
 //! `tray-icon` draws an `NSStatusItem` on macOS and, with its `ksni` feature, offers a
@@ -13,12 +13,13 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use honeyamp_core::command::Command;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use honeyamp_core::command::{Command, Switch};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::app::AppEvent;
 use crate::dispatch::{Action, Origin};
+use crate::platform::login;
 use crate::platform::panel::Anchor;
 
 /// The menu entries: id, label and the command they run.
@@ -29,6 +30,7 @@ const ENTRIES: [(&str, &str, Command); 4] = [
     ("previous", "Previous", Command::Previous),
 ];
 const QUIT: &str = "quit";
+const LAUNCH_AT_LOGIN: &str = "launch-at-login";
 
 /// The menu bar icon: the template image at 36 px, drawn at 18 pt on a Retina display.
 #[cfg(target_os = "macos")]
@@ -54,9 +56,16 @@ const CLICK_STATE: MouseButtonState = MouseButtonState::Up;
 pub(crate) struct Tray {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "only macOS can tell where the icon is"))]
     icon: TrayIcon,
+    /// The check item of starting at login.
+    launch_at_login: CheckMenuItem,
 }
 
 impl Tray {
+    /// Checks or unchecks the item of starting at login.
+    pub(crate) fn set_launch_at_login(&self, on: bool) {
+        self.launch_at_login.set_checked(on);
+    }
+
     /// Where the icon is on the screen, for hanging the panel under it; `None` where
     /// the system does not tell (Linux).
     pub(crate) fn anchor(&self) -> Option<Anchor> {
@@ -85,8 +94,15 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
     for (id, label, _) in &ENTRIES {
         menu.append(&MenuItem::with_id(*id, *label, true, None)).map_err(|error| error.to_string())?;
     }
-    menu.append_items(&[&PredefinedMenuItem::separator(), &MenuItem::with_id(QUIT, "Quit honeyamp", true, None)])
-        .map_err(|error| error.to_string())?;
+    let launch_at_login =
+        CheckMenuItem::with_id(LAUNCH_AT_LOGIN, "Launch at Login", true, login::state().is_set(), None);
+    menu.append_items(&[
+        &PredefinedMenuItem::separator(),
+        &launch_at_login,
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id(QUIT, "Quit honeyamp", true, None),
+    ])
+    .map_err(|error| error.to_string())?;
 
     let (rgba, width, height) = decode_png(ICON)?;
     let icon = Icon::from_rgba_with_scale(rgba, width, height, ICON_SCALE).map_err(|error| error.to_string())?;
@@ -105,6 +121,9 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
         let command = match ENTRIES.iter().find(|(entry, ..)| *entry == id) {
             Some((_, _, command)) => command.clone(),
             None if id == QUIT => Command::Quit,
+            // The item checks itself as it is clicked; the command sets the state and
+            // checks it again from what the system says.
+            None if id == LAUNCH_AT_LOGIN => Command::LaunchAtLogin(Switch::Toggle),
             None => return,
         };
         let _ = menu_events.try_send(AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Tray });
@@ -120,11 +139,11 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
         };
         let _ = events.try_send(posted);
     }));
-    Ok(Tray { icon })
+    Ok(Tray { icon, launch_at_login })
 }
 
 /// Decodes an 8-bit RGBA PNG into its pixels, width and height.
-fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+pub(crate) fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info().map_err(|error| format!("the icon cannot be read: {error}"))?;

@@ -241,6 +241,8 @@ const ZOOM_ARG: &[ArgSpec] = &[ArgSpec { name: "zoom", forms: "in|out|reset", op
 const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
 const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
 const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
+const DELAY_ARG: &[ArgSpec] = &[ArgSpec { name: "correction", forms: "+MS|-MS|MS|reset", optional: false }];
+const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle", optional: true }];
 
 const fn spec(
     name: &'static str,
@@ -450,6 +452,14 @@ static COMMANDS: &[CommandSpec] = &[
         "Shift the lyrics of the current track: +0.5 later, -0.5 earlier, 0 to reset",
         |a| a.required(args::seconds).map(Command::LyricsOffset),
     ),
+    spec(
+        "output-delay",
+        &[],
+        SearchAndLyrics,
+        DELAY_ARG,
+        "Correct the output delay of this device in ms: +20 shows lyrics later, -20 earlier",
+        |a| a.required(args::delay).map(Command::OutputDelay),
+    ),
     spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
     spec(
         "help",
@@ -502,6 +512,15 @@ static COMMANDS: &[CommandSpec] = &[
         "Remove a folder from the library in the config file and rescan",
         |a| a.required_text().map(Command::LibraryRemove),
     ),
+    spec(
+        "launch-at-login",
+        &[],
+        App,
+        SWITCH_ARG,
+        "Start the player at login in the menu bar or tray, without its window; or stop",
+        |a| Ok(Command::LaunchAtLogin(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
+    ),
+    spec("about", &[], App, NO_ARGS, "Show the version of honeyamp, its thanks and links", |_| Ok(Command::About)),
     spec("quit", &["q"], App, NO_ARGS, "Quit the player", |_| Ok(Command::Quit)),
 ];
 
@@ -626,7 +645,7 @@ pub fn help_text() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::{Area, Change, Direction, FilterOrder, LyricsVisual, Panel, Vertical};
+    use crate::command::{Area, Change, Direction, FilterOrder, LyricsVisual, Panel, Switch, Vertical};
 
     #[test]
     fn lyrics_visuals_go_round() {
@@ -706,6 +725,18 @@ mod tests {
         assert_eq!(ok("  q  "), Command::Quit);
         assert_eq!(ok("prev"), Command::Previous);
         assert_eq!(ok("help seek"), Command::Help(Some("seek".into())));
+        assert_eq!(ok("launch-at-login"), Command::LaunchAtLogin(Switch::Toggle));
+        assert_eq!(ok("launch-at-login ON"), Command::LaunchAtLogin(Switch::On));
+        assert_eq!(ok("launch-at-login off"), Command::LaunchAtLogin(Switch::Off));
+        assert!(matches!(parse("launch-at-login maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
+        assert_eq!(ok("about"), Command::About);
+        assert_eq!(ok("output-delay +20"), Command::OutputDelay(Change::By(20)));
+        assert_eq!(ok("output-delay -40"), Command::OutputDelay(Change::By(-40)));
+        assert_eq!(ok("output-delay 120"), Command::OutputDelay(Change::To(120)));
+        assert_eq!(ok("output-delay =-30"), Command::OutputDelay(Change::To(-30)));
+        assert_eq!(ok("output-delay Reset"), Command::OutputDelay(Change::To(0)));
+        assert!(parse("output-delay 5000").is_err());
+        assert!(parse("output-delay soon").is_err());
     }
 
     #[test]
@@ -781,6 +812,12 @@ mod tests {
             Command::Zoom(crate::command::Zoom::Out),
             Command::Filter(Some("year:1997 water".into())),
             Command::Filter(None),
+            Command::LaunchAtLogin(Switch::On),
+            Command::LaunchAtLogin(Switch::Toggle),
+            Command::About,
+            Command::OutputDelay(Change::By(-20)),
+            Command::OutputDelay(Change::To(-30)),
+            Command::OutputDelay(Change::To(140)),
         ];
         for command in samples {
             assert_eq!(parse(&command.to_string()), Ok(command.clone()), "{command}");

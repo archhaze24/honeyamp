@@ -1223,7 +1223,9 @@ impl Gallery {
                     SearchPopupEvent::Dismissed => {
                         handle.update(cx, |_, window, _| window.remove_window()).ok();
                     }
-                    SearchPopupEvent::Activated { .. } | SearchPopupEvent::SelectionChanged(_) => {}
+                    SearchPopupEvent::Activated { .. }
+                    | SearchPopupEvent::SelectionChanged(_)
+                    | SearchPopupEvent::CommandPicked(_) => {}
                 })
                 .detach();
                 popup.read(cx).focus_handle(cx).focus(window, cx);

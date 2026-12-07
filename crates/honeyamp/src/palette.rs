@@ -1,0 +1,537 @@
+//! The `:` command palette's logic, shared by the main window and the search popup
+//! (where a `:` typed first turns the popup into the palette): the suggestions from the
+//! core with the keys bound to each and the current value of what each changes, the
+//! commands run before, the completion Tab and the arrows walk through, and what
+//! Return takes. [`honeyamp_ui::command_palette`] draws it.
+//!
+//! The current values come from the state the player publishes, the same the toasts
+//! speak of: the backend [publishes](publish_state) it as a global, which an open
+//! palette observes to stay live.
+
+use gpui::{App, Global, SharedString};
+use honeyamp_core::command::{self, Command, Suggestion, SuggestionKind, Switch};
+use honeyamp_core::keymap::{Context, Keymap};
+use honeyamp_core::keys::{Key, KeySequence};
+use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, Suggestion as Item};
+
+use crate::app;
+use crate::main_window::Watched;
+use crate::main_window::feedback::{output_delay, seconds};
+use crate::main_window::key_sheet::sequence_text;
+use crate::platform::login::{self, LoginState};
+
+/// The most suggestions listed: every command fits.
+const LISTED: usize = 120;
+/// The most keys shown for a suggestion.
+const KEYS_SHOWN: usize = 2;
+/// The most commands run before that an empty palette lists first.
+const RECENT_SHOWN: usize = 5;
+/// The most commands kept in the history.
+const HISTORY_KEPT: usize = 50;
+
+/// The state the player published last, for the current values in the palette.
+#[derive(Default)]
+pub(crate) struct LiveState(pub(crate) Option<Watched>);
+
+impl Global for LiveState {}
+
+/// Keeps the state the player published, for the palettes: those open take it up at
+/// once (they observe [`LiveState`]).
+pub(crate) fn publish_state(state: Watched, cx: &mut App) {
+    if cx.try_global::<LiveState>().and_then(|live| live.0.as_ref()) != Some(&state) {
+        cx.set_global(LiveState(Some(state)));
+    }
+}
+
+/// The commands run from a palette in this run of the app, the latest last, each once.
+#[derive(Default)]
+struct History(Vec<String>);
+
+impl Global for History {}
+
+/// Notes a command run from a palette, for the list of an empty palette.
+pub(crate) fn remember(command: &Command, cx: &mut App) {
+    let line = command.to_string();
+    let history = &mut cx.default_global::<History>().0;
+    history.retain(|known| *known != line);
+    history.push(line);
+    if history.len() > HISTORY_KEPT {
+        history.remove(0);
+    }
+}
+
+/// What Return takes from the palette.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Taken {
+    /// A command that needs an argument: its line goes into the field, to be completed.
+    Fill(String),
+    /// A command to run.
+    Run(Command),
+    /// Nothing typed or chosen: the palette closes.
+    Nothing,
+    /// The line is no command; the palette says why.
+    Invalid,
+}
+
+/// The palette's suggestions, the one selected and its line of help.
+#[derive(Clone, Debug)]
+pub(crate) struct Palette {
+    suggestions: Vec<Suggestion>,
+    /// How many of the suggestions at the top are commands run before.
+    recent: usize,
+    selected: Option<usize>,
+    /// The keymap context the palette was opened from: its suggestions show the keys
+    /// of that context.
+    context: Context,
+    /// A message for the line under the field, until the text changes: an error, or
+    /// what a command answered. Without one the line shows the usage of the command.
+    message: Option<PaletteHint>,
+}
+
+impl Palette {
+    /// A palette opened from `context`, listing every command.
+    pub(crate) fn new(context: Context, cx: &App) -> Self {
+        let mut palette = Self { suggestions: Vec::new(), recent: 0, selected: None, context, message: None };
+        palette.refresh("", cx);
+        palette
+    }
+
+    /// Lists what fits `text`, the whole content of the field, with nothing selected
+    /// and no message.
+    pub(crate) fn refresh(&mut self, text: &str, cx: &App) {
+        let views: Vec<String> = app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
+        let names: Vec<&str> = views.iter().map(String::as_str).collect();
+        let mut found = suggestions(text, &names);
+        let recent = if text.trim().is_empty() { recent(cx) } else { Vec::new() };
+        found.retain(|suggestion| !recent.iter().any(|known| known.line == suggestion.line));
+        self.recent = recent.len();
+        self.suggestions = recent.into_iter().chain(found).collect();
+        self.selected = None;
+        self.message = None;
+    }
+
+    /// Selects the next suggestion (`down`) or the previous one, round at the ends;
+    /// with none selected, the first or the last.
+    pub(crate) fn step(&mut self, down: bool) {
+        let count = self.suggestions.len();
+        if count == 0 {
+            return;
+        }
+        self.selected = Some(match (self.selected, down) {
+            (None, true) => 0,
+            (None, false) => count - 1,
+            (Some(at), true) => (at + 1) % count,
+            (Some(at), false) => (at + count - 1) % count,
+        });
+    }
+
+    /// Selects the suggestion at `index` (a click on it).
+    pub(crate) fn select(&mut self, index: usize) {
+        if index < self.suggestions.len() {
+            self.selected = Some(index);
+        }
+    }
+
+    /// Shows `message` under the field until the text changes.
+    pub(crate) fn set_message(&mut self, message: PaletteHint) {
+        self.message = Some(message);
+    }
+
+    /// The dimmed rest of the selected (or the best) suggestion after `text`, when it
+    /// continues it.
+    pub(crate) fn completion(&self, text: &str) -> String {
+        assist(text, &self.suggestions, self.selected).completion
+    }
+
+    /// What Return takes for `typed`: the selected suggestion, or the text; text that
+    /// is no command yet but that the best suggestion continues (its rest shown dimmed
+    /// in the field) takes that suggestion, as what is seen is what runs.
+    pub(crate) fn take(&mut self, typed: &str) -> Taken {
+        let completed = self.suggestions.first().filter(|best| {
+            let typed = typed.trim_start();
+            !typed.is_empty() && best.line != typed && best.line.starts_with(typed) && command::parse(typed).is_err()
+        });
+        let line = match self.selected.and_then(|index| self.suggestions.get(index)).or(completed) {
+            Some(suggestion) if suggestion.line.ends_with(' ') => return Taken::Fill(suggestion.line.clone()),
+            Some(suggestion) => suggestion.line.clone(),
+            None => typed.to_string(),
+        };
+        if line.trim().is_empty() {
+            return Taken::Nothing;
+        }
+        match command::parse(&line) {
+            Ok(command) => Taken::Run(command),
+            Err(error) => {
+                self.message = Some(PaletteHint::Error(error.to_string().into()));
+                Taken::Invalid
+            }
+        }
+    }
+
+    /// What the palette shows for `text`: the suggestions with their keys and current
+    /// values, the line of help, what Return does and how many match.
+    pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
+        let keymap = &app::state(cx).config.keymap;
+        let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
+        let login = login::state();
+        let items = self
+            .suggestions
+            .iter()
+            .map(|suggestion| {
+                let keys = shortcuts(keymap, self.context, suggestion);
+                let mut item = item(suggestion, keys);
+                item.state = state_of(suggestion, live, login).map(Into::into);
+                item
+            })
+            .collect();
+        let assist = assist(text, &self.suggestions, self.selected);
+        let hint = self.message.clone().or_else(|| assist.hint.map(|hint| PaletteHint::Usage(hint.into())));
+        let taking_a_command = self
+            .selected
+            .and_then(|index| self.suggestions.get(index))
+            .is_some_and(|suggestion| suggestion.line.ends_with(' '));
+        let found = self.suggestions.len() - self.recent;
+        let summary: SharedString = if text.trim().is_empty() {
+            format!("{} commands", command::commands().len()).into()
+        } else {
+            match found {
+                0 => SharedString::default(),
+                1 => "1 match".into(),
+                found => format!("{found} matches").into(),
+            }
+        };
+        PaletteContent {
+            items,
+            selected: self.selected,
+            hint,
+            enter: if taking_a_command { "Complete" } else { "Run" }.into(),
+            summary,
+        }
+    }
+}
+
+/// The commands run before, latest first, as suggestions of an empty palette.
+fn recent(cx: &App) -> Vec<Suggestion> {
+    let Some(history) = cx.try_global::<History>() else { return Vec::new() };
+    history
+        .0
+        .iter()
+        .rev()
+        .filter_map(|line| {
+            let command = command::parse(line).ok()?;
+            let spec = command::find(command.name())?;
+            Some(Suggestion {
+                kind: SuggestionKind::Command,
+                label: line.clone(),
+                ranges: Vec::new(),
+                line: line.clone(),
+                usage: spec.usage(),
+                description: spec.description,
+            })
+        })
+        .take(RECENT_SHOWN)
+        .collect()
+}
+
+/// The current value of what `suggestion` changes, as the palette shows it beside it:
+/// `45%` for `volume`, `on` for `toggle-waveform`; for an argument value (`shuffle
+/// albums`), `current` when that is the value now. `None` for what changes no state,
+/// and before the player has published any.
+fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) -> Option<String> {
+    let on_off = |on: bool| if on { "on" } else { "off" }.to_string();
+    if suggestion.kind == SuggestionKind::Argument {
+        let current = match command::parse(&suggestion.line).ok()? {
+            Command::LaunchAtLogin(Switch::On) => login.is_set(),
+            Command::LaunchAtLogin(Switch::Off) => !login.is_set(),
+            Command::Shuffle(Some(mode)) => live?.shuffle == mode,
+            Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
+            Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
+            _ => false,
+        };
+        return current.then(|| "current".to_string());
+    }
+    let name = suggestion.line.split_whitespace().next()?;
+    // Not the player's: kept by the system.
+    if command::find(name)?.name == "launch-at-login" {
+        return Some(login.text().to_string());
+    }
+    let live = live?;
+    Some(match command::find(name)?.name {
+        "volume" if live.muted => "muted".to_string(),
+        "volume" => format!("{}%", live.volume),
+        "mute" => on_off(live.muted),
+        "shuffle" => live.shuffle.name().to_string(),
+        "lyrics-offset" => match live.lyrics_offset {
+            Some(offset) => format!("{} this track", seconds(offset)),
+            None => "no lyrics".to_string(),
+        },
+        "output-delay" => output_delay(&live.output, false),
+        "zoom" => format!("{}%", live.ui.zoom),
+        "toggle-waveform" => on_off(live.ui.waveform),
+        "toggle-spectrum" => on_off(live.ui.spectrum),
+        "toggle-format-info" => on_off(live.ui.format_info),
+        "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
+        "filter-order" => live.ui.filter_order.name().to_string(),
+        _ => return None,
+    })
+}
+
+/// What the palette offers for the text typed so far.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Assist {
+    /// The rest of the selected (or the best) suggestion, shown dimmed after the text.
+    completion: String,
+    /// The line under the field: the usage of the command.
+    hint: Option<String>,
+}
+
+/// The suggestions for `text`, the whole content of the field, best first; `views` are
+/// the names of the views, for `view`.
+fn suggestions(text: &str, views: &[&str]) -> Vec<Suggestion> {
+    let mut found = command::suggest(text, views);
+    found.truncate(LISTED);
+    found
+}
+
+/// The keys that run what `suggestion` stands for, as the key sheet names them, at most
+/// [`KEYS_SHOWN`]: those of `context` (where the palette was opened) first, then the
+/// global ones that key of `context` does not hide. A suggestion that is a whole command
+/// (`next`, `view Albums`, `shuffle`) shows the keys of exactly that command; one that
+/// still needs an argument (`seek`, `toggle-panel`) shows the keys of the command with
+/// any argument, each command once (`Shift-→` and `Shift-←` for `seek`, not two keys that
+/// both seek forward). The simplest keys come first: fewer keys in the sequence, fewer
+/// modifiers.
+fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<String> {
+    let line = suggestion.line.trim();
+    let exact = command::parse(line).ok();
+    let name = line.split_whitespace().next().unwrap_or_default();
+    let wanted = |bound: &Command| match &exact {
+        Some(command) => bound == command,
+        None => bound.name() == name,
+    };
+    // In a text field the keys are text: the keys of the window then are the global ones.
+    let own_context = (context != Context::Global && !context.is_text_input()).then_some(context);
+    let own: Vec<(&KeySequence, &Command)> =
+        own_context.map(|context| keymap.bindings(context).collect()).unwrap_or_default();
+    let hidden = |keys: &KeySequence| own.iter().any(|(own_keys, _)| *own_keys == keys);
+    let mut found: Vec<(&KeySequence, &Command)> = own.iter().copied().filter(|(_, bound)| wanted(bound)).collect();
+    found.sort_by_key(|(keys, _)| effort(keys));
+    let mut global: Vec<(&KeySequence, &Command)> =
+        keymap.bindings(Context::Global).filter(|(keys, bound)| wanted(bound) && !hidden(keys)).collect();
+    global.sort_by_key(|(keys, _)| effort(keys));
+    found.extend(global);
+
+    let mut shown: Vec<(&KeySequence, &Command)> = Vec::new();
+    for (keys, bound) in found {
+        // With an exact command every key runs the same; without, one key per command.
+        if exact.is_none() && shown.iter().any(|(_, seen)| *seen == bound) {
+            continue;
+        }
+        shown.push((keys, bound));
+        if shown.len() == KEYS_SHOWN {
+            break;
+        }
+    }
+    shown.into_iter().map(|(keys, _)| sequence_text(keys.strokes())).collect()
+}
+
+/// How much typing a key sequence takes: its keys and the modifiers held, a shifted
+/// letter (a capital) counted as one key.
+fn effort(keys: &KeySequence) -> usize {
+    keys.strokes()
+        .iter()
+        .map(|stroke| {
+            let held = stroke.modifiers;
+            let shift = held.shift && !matches!(stroke.key, Key::Char(c) if c.is_alphabetic());
+            1 + usize::from(held.ctrl) + usize::from(held.alt) + usize::from(held.cmd) + usize::from(shift)
+        })
+        .sum()
+}
+
+/// A suggestion as the list shows it, with the keys bound to it.
+fn item(suggestion: &Suggestion, keys: Vec<String>) -> Item {
+    let arguments = match suggestion.kind {
+        // The usage without the name: what the command takes.
+        SuggestionKind::Command => {
+            suggestion.usage.strip_prefix(&suggestion.label).unwrap_or_default().trim().to_string()
+        }
+        SuggestionKind::Argument => String::new(),
+    };
+    Item {
+        name: suggestion.label.clone().into(),
+        matches: suggestion.ranges.clone(),
+        arguments: arguments.into(),
+        description: suggestion.description.into(),
+        state: None,
+        keys: keys.into_iter().map(Into::into).collect(),
+    }
+}
+
+/// The completion and the hint for `text` with `suggestions`, of which `selected` is
+/// chosen: the dimmed rest is that of the chosen one, or of the best one while none is
+/// chosen, when it continues what is typed.
+fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> Assist {
+    let typed = text.trim_start();
+    let chosen = selected.and_then(|index| suggestions.get(index)).or_else(|| suggestions.first());
+    let Some(chosen) = chosen.filter(|_| !typed.is_empty()) else { return Assist::default() };
+    let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
+    let hint = (chosen.kind == SuggestionKind::Command || typed.contains(' '))
+        .then(|| format!("{}   {}", chosen.usage, chosen.description));
+    Assist { completion, hint }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_typed_lists_every_command_without_a_completion() {
+        let found = suggestions("", &[]);
+        assert_eq!(found.len(), command::commands().len(), "every command fits");
+        assert_eq!(assist("", &found, None), Assist::default());
+    }
+
+    #[test]
+    fn the_best_suggestion_completes_what_is_typed() {
+        let found = suggestions("reload-c", &[]);
+        let help = assist("reload-c", &found, None);
+        assert_eq!(help.completion, "onfig");
+        assert!(help.hint.is_some_and(|hint| hint.starts_with("reload-config")));
+    }
+
+    #[test]
+    fn a_chosen_suggestion_completes_instead() {
+        let found = suggestions("queue", &[]);
+        let at = found.iter().position(|suggestion| suggestion.label == "queue-clear").expect("listed");
+        assert_eq!(assist("queue", &found, Some(at)).completion, "-clear");
+    }
+
+    /// The keys shown for the suggestion with `label` among those for `text`.
+    fn keys_of(keymap: &Keymap, context: Context, text: &str, label: &str) -> Vec<String> {
+        let found = suggestions(text, &["Albums", "Artists"]);
+        let suggestion = found.iter().find(|suggestion| suggestion.label == label).expect("suggested");
+        shortcuts(keymap, context, suggestion)
+    }
+
+    #[test]
+    fn suggestions_show_their_keys() {
+        let keymap = Keymap::default();
+        assert_eq!(keys_of(&keymap, Context::Grid, "next", "next"), ["]", "Cmd-→"]);
+        assert_eq!(keys_of(&keymap, Context::Grid, "shuffle", "shuffle"), ["s"]);
+        assert_eq!(keys_of(&keymap, Context::Grid, "view al", "Albums"), ["g a"]);
+        // The simplest key first.
+        assert_eq!(keys_of(&keymap, Context::Grid, "toggle-lyrics-f", "toggle-lyrics-fullscreen"), ["f", "g f"]);
+        assert!(keys_of(&keymap, Context::Grid, "rescan", "rescan").iter().all(|key| key.starts_with(", ")));
+        assert!(keys_of(&keymap, Context::Grid, "play", "play").is_empty(), "nothing is bound to it");
+    }
+
+    #[test]
+    fn a_command_without_its_argument_shows_a_key_per_command() {
+        let keymap = Keymap::default();
+        let mut seek = keys_of(&keymap, Context::Grid, "seek", "seek");
+        seek.sort();
+        assert_eq!(seek, ["Shift-←", "Shift-→"], "not two keys that both seek forward");
+        let mut panels = keys_of(&keymap, Context::Grid, "toggle-panel", "toggle-panel");
+        panels.sort();
+        assert_eq!(panels, [", h", ", l"]);
+    }
+
+    #[test]
+    fn keys_follow_the_context_the_palette_was_opened_from() {
+        let keymap = Keymap::default();
+        assert_eq!(keys_of(&keymap, Context::LyricsFullscreen, "lyrics-visual", "lyrics-visual"), ["v"]);
+        assert!(keys_of(&keymap, Context::Grid, "lyrics-visual", "lyrics-visual").is_empty(), "v is the screen's own");
+        // The volume keys are the same over the lyrics; `<` and `>` move the lyrics there.
+        let volume = keys_of(&keymap, Context::Lyrics, "volume", "volume");
+        assert!(volume.iter().any(|key| key == "+") && volume.iter().any(|key| key == "-"), "{volume:?}");
+        let mut lyrics = keys_of(&keymap, Context::Lyrics, "lyrics-offset", "lyrics-offset");
+        lyrics.sort();
+        assert_eq!(lyrics, ["<", ">"]);
+        assert!(keys_of(&keymap, Context::Grid, "lyrics-offset", "lyrics-offset").is_empty());
+        // From a text field (the search popup's included), the keys of the window.
+        assert_eq!(keys_of(&keymap, Context::Filter, "shuffle", "shuffle"), ["s"]);
+        assert_eq!(keys_of(&keymap, Context::Search, "shuffle", "shuffle"), ["s"]);
+    }
+
+    #[test]
+    fn keys_the_user_bound_are_shown() {
+        let config = honeyamp_core::config::Config::from_toml("[keymap.global]\ns = \"\"\nS = \"shuffle\"\n")
+            .expect("valid config")
+            .config;
+        assert_eq!(keys_of(&config.keymap, Context::Grid, "shuffle", "shuffle"), ["S"]);
+    }
+
+    #[test]
+    fn arguments_are_suggested_after_the_name() {
+        let found = suggestions("view re", &["Albums", "Recently added"]);
+        assert_eq!(found.first().map(|suggestion| suggestion.line.as_str()), Some("view Recently added"));
+        assert_eq!(item(&found[0], Vec::new()).arguments.as_ref(), "");
+        let seek = suggestions("seek", &[]);
+        assert!(item(&seek[0], Vec::new()).arguments.starts_with('<'), "{:?}", item(&seek[0], Vec::new()));
+    }
+
+    /// A palette as it would be with `text` typed, outside a running app.
+    fn palette_for(text: &str) -> Palette {
+        Palette {
+            suggestions: suggestions(text, &[]),
+            recent: 0,
+            selected: None,
+            context: Context::Grid,
+            message: None,
+        }
+    }
+
+    #[test]
+    fn return_takes_what_the_field_shows() {
+        // The rest of `toggle-waveform` is shown dimmed: Return runs it.
+        assert_eq!(palette_for("toggle-wave").take("toggle-wave"), Taken::Run(Command::ToggleWaveform));
+        // A command that needs an argument goes into the field instead.
+        assert_eq!(palette_for("see").take("see"), Taken::Fill("seek ".into()));
+        // A whole command runs as typed, even when a longer one starts with it.
+        assert_eq!(palette_for("play").take("play"), Taken::Run(Command::Play));
+        assert_eq!(palette_for("volume 30").take("volume 30"), Taken::Run(Command::Volume(command::Change::To(30))));
+        // Nothing continues it: the error is shown.
+        let mut wrong = palette_for("nonsense");
+        assert_eq!(wrong.take("nonsense"), Taken::Invalid);
+        assert!(matches!(wrong.message, Some(PaletteHint::Error(_))));
+        assert_eq!(palette_for("").take("  "), Taken::Nothing);
+        // A chosen suggestion wins over the text.
+        let mut chosen = palette_for("queue");
+        let at = chosen.suggestions.iter().position(|suggestion| suggestion.label == "queue-clear").expect("listed");
+        chosen.select(at);
+        assert_eq!(chosen.take("queue"), Taken::Run(Command::QueueClear));
+    }
+
+    /// The value shown beside the suggestion with `label` among those for `text`.
+    fn state_shown(text: &str, label: &str, live: &Watched) -> Option<String> {
+        let found = suggestions(text, &[]);
+        let suggestion = found.iter().find(|suggestion| suggestion.label == label).expect("suggested");
+        state_of(suggestion, Some(live), LoginState::Off)
+    }
+
+    #[test]
+    fn commands_that_change_a_state_show_its_value() {
+        use honeyamp_core::command::LyricsVisual;
+        use honeyamp_core::queue::Shuffle;
+        let mut live = Watched { volume: 45, shuffle: Shuffle::Albums, lyrics_offset: Some(200), ..Watched::default() };
+        live.ui.zoom = 110;
+        live.ui.waveform = true;
+        live.ui.lyrics_visual = LyricsVisual::Glow;
+        assert_eq!(state_shown("volume", "volume", &live).as_deref(), Some("45%"));
+        assert_eq!(state_shown("shuffle", "shuffle", &live).as_deref(), Some("albums"));
+        assert_eq!(state_shown("lyrics-offset", "lyrics-offset", &live).as_deref(), Some("+0.2 s this track"));
+        assert_eq!(state_shown("zoom", "zoom", &live).as_deref(), Some("110%"));
+        assert_eq!(state_shown("toggle-waveform", "toggle-waveform", &live).as_deref(), Some("on"));
+        assert_eq!(state_shown("lyrics-visual", "lyrics-visual", &live).as_deref(), Some("glow"));
+        assert_eq!(state_shown("launch-at-login", "launch-at-login", &live).as_deref(), Some("off"));
+        // An argument that is the value now.
+        assert_eq!(state_shown("shuffle ", "albums", &live).as_deref(), Some("current"));
+        assert_eq!(state_shown("shuffle ", "tracks", &live), None);
+        // Muted, the volume says so.
+        let muted = Watched { muted: true, ..live.clone() };
+        assert_eq!(state_shown("volume", "volume", &muted).as_deref(), Some("muted"));
+        // Commands without a state show nothing.
+        assert_eq!(state_shown("next", "next", &live), None);
+        assert_eq!(state_shown("goto-playing", "goto-playing", &live), None);
+    }
+}

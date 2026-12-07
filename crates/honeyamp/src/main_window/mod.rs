@@ -37,9 +37,9 @@
 //! hands it the position and the spectrum at a steady pace. Every key
 //! and click comes back to it through the [dispatcher](crate::dispatch).
 
-mod command_line;
-mod feedback;
-mod key_sheet;
+mod about;
+pub(crate) mod feedback;
+pub(crate) mod key_sheet;
 mod surface;
 mod views;
 
@@ -50,15 +50,16 @@ use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString, Task, Window,
     WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
 };
-use honeyamp_core::command::{self, Area, Change, Command, Direction, Panel, Vertical};
+use honeyamp_core::command::{Area, Change, Command, Direction, Panel, Vertical};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridEvent, GridFocus, GridStep};
+use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint};
 use honeyamp_ui::key_help::KeyHelp;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::LyricsScreen;
-use honeyamp_ui::motion::{Clock, Motion, Tween};
+use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
 use honeyamp_ui::queue::{QueueEvent, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellSide, ShellSlots};
@@ -72,11 +73,12 @@ use crate::covers::{self, CoverSink};
 use crate::dispatch::{self, Action, DispatchError, Origin, Outcome};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::log;
+use crate::palette::{self, Palette, Taken};
 use crate::player::{self, BrowsePlace, LinkTarget, Pick};
 use feedback::{Feedback, NOTE_TIME, STATE_TIME};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
-pub use surface::{Feeder, Filtered, FrameFeed, NowPlaying};
-use views::{CenterEvent, CenterView, Hint, NowPlayingEvent, NowPlayingView, TitleView};
+pub use surface::{Feeder, Filtered, FrameFeed, LinkTags, NowPlaying};
+use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleView};
 
 /// The size the window opens with, in logical pixels.
 const OPEN_SIZE: (f32, f32) = (1360.0, 860.0);
@@ -174,13 +176,18 @@ pub struct MainWindow {
     pending_place: Option<Place>,
     /// Where links were followed from, the latest last.
     back: Vec<Place>,
-    /// The suggestions of the command line and the one selected.
-    suggestions: Vec<command::Suggestion>,
-    suggestion: Option<usize>,
-    /// Whether the command line is open, and the keymap context it was opened from:
-    /// the keys its suggestions show are those of that context.
+    /// The command palette: its suggestions, whether it is open, how far it shows (it
+    /// fades in rising, as the search popup does) and its height, which follows its
+    /// suggestions smoothly; `None` before its first frame, which takes it at once.
+    palette: Palette,
     command_open: bool,
-    command_context: KeyContext,
+    palette_shown: Tween,
+    palette_height: Option<Spring>,
+    /// What the palette shows, made when something changes.
+    palette_content: PaletteContent,
+    /// Whether the About card lies over the window, and its fade.
+    about: bool,
+    about_shown: Tween,
     /// The toast at the bottom, while there is one.
     toast: Option<ToastSlot>,
     /// How far the toast is let show: it gives way to the which-key panel and the
@@ -244,7 +251,7 @@ impl MainWindow {
         let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics.clone(), cx));
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
-        let center = cx.new(|cx| CenterView::new(grid.clone(), command.clone(), config_path, cx));
+        let center = cx.new(|cx| CenterView::new(grid.clone(), config_path, cx));
         let shell = cx.new(|cx| {
             let slots = ShellSlots {
                 title: title.clone().into(),
@@ -292,6 +299,13 @@ impl MainWindow {
         })
         .detach();
         cx.subscribe_in(&command, window, Self::on_command_event).detach();
+        // The current values in the palette follow the player while it is open.
+        cx.observe_global::<palette::LiveState>(|this, cx| {
+            if this.command_open {
+                this.show_palette(cx);
+            }
+        })
+        .detach();
         cx.subscribe_in(&filter, window, Self::on_filter_event).detach();
         cx.subscribe_in(&center, window, |this, _, event: &CenterEvent, window, cx| match *event {
             CenterEvent::LetterPicked(index) => {
@@ -302,10 +316,6 @@ impl MainWindow {
                     grid.select_at_top(index, cx);
                     grid.land(true, cx);
                 });
-            }
-            CenterEvent::SuggestionPicked(index) => {
-                this.suggestion = Some(index);
-                this.run_command_line(window, cx);
             }
         })
         .detach();
@@ -339,10 +349,13 @@ impl MainWindow {
             navigating: None,
             pending_place: None,
             back: Vec::new(),
-            suggestions: Vec::new(),
-            suggestion: None,
+            palette: Palette::new(KeyContext::Grid, cx),
             command_open: false,
-            command_context: KeyContext::Grid,
+            palette_shown: Tween::fixed(0.0),
+            palette_height: None,
+            palette_content: PaletteContent::default(),
+            about: false,
+            about_shown: Tween::fixed(0.0),
             toast: None,
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
@@ -439,6 +452,7 @@ impl MainWindow {
         let in_tracks = focus == GridFocus::Tracks;
         match command {
             Command::CommandLine => self.open_command_line(window, cx),
+            Command::About => self.set_about(true, cx),
             Command::Search(query) | Command::Filter(query) => {
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
@@ -981,6 +995,21 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
+        // The About card goes with Escape.
+        if self.about && stroke == KeyStroke::plain(Key::Escape) {
+            cx.stop_propagation();
+            self.keys.reset();
+            self.set_about(false, cx);
+            return;
+        }
+        // Shift-Return in the palette runs the command and keeps the palette open.
+        if context == KeyContext::CommandLine
+            && stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter)
+        {
+            cx.stop_propagation();
+            self.run_command_line(true, window, cx);
+            return;
+        }
         // The sheet of keys goes with Escape or the `?` that brought it.
         let question = KeyStroke::new(Modifiers::NONE, Key::Char('?'));
         if self.key_help && (stroke == KeyStroke::plain(Key::Escape) || stroke == question) {
@@ -1400,33 +1429,29 @@ impl MainWindow {
     fn open_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Opened again while open, it keeps the context it was first opened from.
         if !self.command_open {
-            self.command_context = self.key_context(window, cx);
+            let context = self.key_context(window, cx);
+            self.palette = Palette::new(context, cx);
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 1.0, Motion::POPUP_SHOW);
         }
         self.command_open = true;
-        // The toast gives way.
-        cx.notify();
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
-        // Over the full-screen lyrics the line is drawn above them, not in the hidden
-        // centre.
-        let above = self.lyrics_fullscreen;
-        self.center.update(cx, |center, cx| {
-            center.set_hint(None, cx);
-            center.set_command_open(true, above, cx);
-        });
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
-        self.suggest("", cx);
+        self.palette.refresh("", cx);
+        // The toast gives way.
+        self.show_palette(cx);
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.command_open {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.palette_shown = clock.tween_at(now, self.palette_shown.value(now), 0.0, Motion::POPUP_HIDE);
+        }
         self.command_open = false;
         cx.notify();
-        self.suggestions.clear();
-        self.suggestion = None;
-        self.center.update(cx, |center, cx| {
-            center.set_command_open(false, false, cx);
-            center.set_suggestions(Vec::new(), None, cx);
-        });
-        // The keys go back to what lies under the line.
+        // The keys go back to what lies under the palette.
         if self.lyrics_fullscreen {
             window.focus(&self.screen.read(cx).focus_handle(cx), cx);
         } else {
@@ -1434,33 +1459,14 @@ impl MainWindow {
         }
     }
 
-    /// Lists what fits the text of the command line, with nothing selected.
-    fn suggest(&mut self, text: &str, cx: &mut Context<Self>) {
-        let views: Vec<String> = app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
-        let names: Vec<&str> = views.iter().map(String::as_str).collect();
-        self.suggestions = command_line::suggestions(text, &names);
-        self.suggestion = None;
-        self.show_suggestions(text, cx);
-    }
-
-    /// Shows the suggestions, the dimmed completion of the selected (or the first) one
-    /// and its usage.
-    fn show_suggestions(&mut self, text: &str, cx: &mut Context<Self>) {
-        let assist = command_line::assist(text, &self.suggestions, self.suggestion);
-        self.command.update(cx, |input, cx| input.set_completion(assist.completion, cx));
-        let keymap = &app::state(cx).config.keymap;
-        let context = self.command_context;
-        let items = self
-            .suggestions
-            .iter()
-            .map(|suggestion| command_line::item(suggestion, command_line::shortcuts(keymap, context, suggestion)))
-            .collect();
-        let selected = self.suggestion;
-        self.center.update(cx, |center, cx| {
-            center.set_suggestions(items, selected, cx);
-            center.set_hint(assist.hint.map(|hint| Hint::Info(hint.into())), cx);
-        });
-        // Drawn over the full-screen lyrics, the line is part of this view's frame.
+    /// Shows the palette as it is: the dimmed completion of the selected (or the best)
+    /// suggestion in the field, the rest at the next frame. What it shows is made here,
+    /// on a change, not with every frame of its animations.
+    fn show_palette(&mut self, cx: &mut Context<Self>) {
+        let text = self.command.read(cx).text().to_string();
+        let completion = self.palette.completion(&text);
+        self.palette_content = self.palette.content(&text, cx);
+        self.command.update(cx, |input, cx| input.set_completion(completion, cx));
         cx.notify();
     }
 
@@ -1469,19 +1475,10 @@ impl MainWindow {
     fn run_in_command_line(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
         match command {
             Command::Close => self.close_command_line(window, cx),
-            Command::Activate => self.run_command_line(window, cx),
+            Command::Activate => self.run_command_line(false, window, cx),
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
-                let count = self.suggestions.len();
-                if count > 0 {
-                    self.suggestion = Some(match (self.suggestion, direction) {
-                        (None, Direction::Down) => 0,
-                        (None, _) => count - 1,
-                        (Some(at), Direction::Down) => (at + 1) % count,
-                        (Some(at), _) => (at + count - 1) % count,
-                    });
-                    let text = self.command.read(cx).text().to_string();
-                    self.show_suggestions(&text, cx);
-                }
+                self.palette.step(direction == Direction::Down);
+                self.show_palette(cx);
             }
             // Keys of the other contexts mean nothing while a command is typed.
             _ => {}
@@ -1489,35 +1486,64 @@ impl MainWindow {
         Ok(None)
     }
 
-    /// Enter on the command line: takes the selected suggestion, or runs the text. A
-    /// command taken that needs arguments stays on the line to be completed.
-    fn run_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Return in the palette: takes the selected suggestion, or runs the text. A
+    /// command taken that needs arguments stays in the field to be completed. With
+    /// `stay` (Shift-Return) the palette stays open for another command, says that the
+    /// command ran or why it failed, and its values follow.
+    fn run_command_line(&mut self, stay: bool, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.command.read(cx).text().to_string();
-        let line = match self.suggestion.and_then(|index| self.suggestions.get(index)) {
-            Some(suggestion) if suggestion.line.ends_with(' ') => {
-                let line = suggestion.line.clone();
+        match self.palette.take(&typed) {
+            Taken::Fill(line) => {
                 self.command.update(cx, |input, cx| input.set_text(&line, window, cx));
-                self.suggest(&line, cx);
-                return;
+                self.palette.refresh(&line, cx);
+                self.show_palette(cx);
             }
-            Some(suggestion) => suggestion.line.clone(),
-            None => typed,
-        };
-        if line.trim().is_empty() {
-            self.close_command_line(window, cx);
-            return;
+            Taken::Nothing if !stay => self.close_command_line(window, cx),
+            Taken::Nothing => {}
+            // It says why, in the line under the field; the text stays to be corrected.
+            Taken::Invalid => self.show_palette(cx),
+            Taken::Run(command) => {
+                palette::remember(&command, cx);
+                if !stay {
+                    self.close_command_line(window, cx);
+                    dispatch::post(Action::Command(command), Origin::CommandLine, cx);
+                    return;
+                }
+                self.command.update(cx, |input, cx| input.set_text("", window, cx));
+                self.palette.refresh("", cx);
+                self.show_palette(cx);
+                let main = cx.entity().downgrade();
+                let ran = command.to_string();
+                cx.defer(move |cx| {
+                    let outcome = dispatch::dispatch(Action::Command(command), Origin::CommandLine, cx);
+                    // The toasts give way to the palette: what became of the command
+                    // shows in it instead.
+                    let message = match &outcome {
+                        Ok(Some(message)) => PaletteHint::Done(feedback::sentence(message).into()),
+                        Ok(None) => PaletteHint::Done(format!("Ran “{ran}”").into()),
+                        Err(error) => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
+                    };
+                    if let Err(error) = &outcome {
+                        log::info(error);
+                    }
+                    if let Some(main) = main.upgrade() {
+                        main.update(cx, |this, cx| {
+                            if this.command_open {
+                                this.palette.set_message(message);
+                                this.show_palette(cx);
+                            }
+                        });
+                    }
+                });
+            }
         }
-        match command::parse(&line) {
-            Ok(command) => {
-                self.close_command_line(window, cx);
-                dispatch::post(Action::Command(command), Origin::CommandLine, cx);
-            }
-            // The line stays open with the message, to be corrected.
-            Err(error) => {
-                self.center.update(cx, |center, cx| center.set_hint(Some(Hint::Error(error.to_string().into())), cx));
-                cx.notify();
-            }
-        }
+    }
+
+    /// A suggestion of the palette was clicked: it is taken as Return takes it.
+    fn pick_suggestion(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette.select(index);
+        self.run_command_line(false, window, cx);
+        window.focus(&self.command.read(cx).focus_handle(cx), cx);
     }
 
     fn on_command_event(
@@ -1529,12 +1555,91 @@ impl MainWindow {
     ) {
         let text = input.read(cx).text().to_string();
         match event {
-            TextInputEvent::Changed | TextInputEvent::CompletionAccepted => self.suggest(&text, cx),
+            TextInputEvent::Changed | TextInputEvent::CompletionAccepted => {
+                self.palette.refresh(&text, cx);
+                self.show_palette(cx);
+            }
             TextInputEvent::Cancelled => self.close_command_line(window, cx),
-            TextInputEvent::Submitted => self.run_command_line(window, cx),
+            TextInputEvent::Submitted => self.run_command_line(false, window, cx),
         }
     }
+
+    /// The palette floating in the upper third of the window, while it shows: centred,
+    /// as wide as the search popup where the window has room, as tall as its
+    /// suggestions need, following them smoothly.
+    fn palette_element(
+        &mut self,
+        now: honeyamp_ui::motion::Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let shown = self.palette_shown.value(now);
+        if !self.palette_shown.done(now) {
+            window.request_animation_frame();
+        }
+        if shown <= 0.0 && !self.command_open {
+            return None;
+        }
+        let content = self.palette_content.clone();
+        let wanted = command_palette::height(content.items.len(), content.hint.is_some());
+        let clock = Clock::global(cx);
+        let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
+        if !self.palette_shown.done(now) && self.command_open {
+            // Appearing, it takes its height at once: it must not be seen growing.
+            height.snap(wanted);
+        } else if height.target() != wanted {
+            clock.spring_to_at(now, &mut height, wanted, Spring::RING);
+        }
+        if height.settle(now) {
+            window.request_animation_frame();
+        }
+        self.palette_height = Some(height);
+        let viewport = window.viewport_size();
+        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
+        // A fifth of the way down, as the search popup sits on the screen; higher in a
+        // short window, so that the whole palette shows.
+        let top = (room * 0.2).min(room - wanted - PALETTE_MARGIN).max(PALETTE_MARGIN);
+        let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
+        let entity = cx.entity();
+        let palette = CommandPalette::new(self.command.clone(), content).on_pick(move |index, window, cx| {
+            entity.update(cx, |this, cx| this.pick_suggestion(index, window, cx));
+        });
+        let closer = cx.entity();
+        Some(
+            div().absolute().left_0().right_0().top(px(top)).flex().justify_center().child(
+                div()
+                    .w(px(card_width))
+                    // A click elsewhere closes it, as a click outside the popup does.
+                    .on_mouse_down_out(move |_, window, cx| {
+                        closer.update(cx, |this, cx| {
+                            if this.command_open {
+                                this.close_command_line(window, cx);
+                            }
+                        });
+                    })
+                    .child(PaletteCard::new(palette, height.value(now), shown).reduce_motion(clock.reduce_motion())),
+            ),
+        )
+    }
+
+    // ---- the About card --------------------------------------------------------------
+
+    /// Lays the About card over the window, or takes it away; it fades.
+    pub(crate) fn set_about(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.about == shown {
+            return;
+        }
+        self.about = shown;
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let (target, motion) = if shown { (1.0, Motion::POPUP_SHOW) } else { (0.0, Motion::POPUP_HIDE) };
+        self.about_shown = clock.tween_at(now, self.about_shown.value(now), target, motion);
+        cx.notify();
+    }
 }
+
+/// The least room between the palette and the window's edges.
+const PALETTE_MARGIN: f32 = 16.0;
 
 impl MainWindow {
     /// The toast where the which-key panel and the command line float, while there
@@ -1609,18 +1714,11 @@ impl Render for MainWindow {
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
         let toast = self.toast_element(now, window, cx);
-        // The command line opened over the full-screen lyrics floats where it would in
-        // the centre, above them.
-        let command = if self.center.read(cx).command_above() {
-            self.center.update(cx, |center, cx| center.command_block(window, cx)).map(|block| {
-                block.absolute().left_0().right_0().bottom(px(sizes::PLAYER_BAR + sizes::GAP + views::COMMAND_BOTTOM))
-            })
-        } else {
-            None
-        };
+        let palette = self.palette_element(now, window, cx);
+        let about = self.about_element(now, window, cx);
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
-        // command line and the sheet of keys.
+        // command palette, the sheet of keys and the About card.
         div()
             .size_full()
             .relative()
@@ -1628,8 +1726,9 @@ impl Render for MainWindow {
             .child(self.shell.clone())
             .children(toast)
             .children(which_key)
-            .children(command)
+            .children(palette)
             .children(sheet)
+            .children(about)
     }
 }
 

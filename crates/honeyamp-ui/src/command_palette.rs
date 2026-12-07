@@ -1,0 +1,441 @@
+//! The command palette: where a `:` command is typed, in the main window and in the
+//! search popup alike.
+//!
+//! A large text field with a `:` prompt, a line of help or an error under it, the
+//! commands and argument values that fit what is typed (each with what it does, the
+//! current value of what it changes, and the keys bound to it), and a footer of key
+//! hints. The look is that of the search popup: in the popup the palette takes the
+//! popup's place while a command is typed ([`crate::search_popup::SearchPopup::set_command`]);
+//! in the main window it floats in the upper third in a card of its own
+//! ([`PaletteCard`]).
+//!
+//! The palette runs nothing. Its owner keeps the text field, lists the suggestions
+//! and listens to clicks on them.
+
+use std::{ops::Range, rc::Rc};
+
+use gpui::{AnyElement, App, Entity, FontWeight, IntoElement, Rgba, SharedString, Window, div, prelude::*, px};
+
+use crate::{
+    controls::{Kbd, palette},
+    highlight::highlighted,
+    icon::Icon,
+    search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, HintKey},
+    sized::sized,
+    text_input::TextInput,
+    theme::{self, Frame, TextSize, radius, tabular, text},
+};
+
+/// A suggestion of the palette: a command or an argument value that fits what is
+/// typed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Suggestion {
+    /// What is typed when it is taken, such as `seek` or `left`.
+    pub name: SharedString,
+    /// The byte ranges of `name` that match what is typed, marked.
+    pub matches: Vec<Range<usize>>,
+    /// The arguments it takes, such as `<position>`; empty for none.
+    pub arguments: SharedString,
+    /// What it does.
+    pub description: SharedString,
+    /// The current value of what it changes, such as `45%` for `volume` or `on` for
+    /// `toggle-waveform`; `None` for a command that changes no state.
+    pub state: Option<SharedString>,
+    /// The keys bound to it, as the keyboard names them (`s`, `Shift-→`): shown as key
+    /// caps at the right end. Empty for none.
+    pub keys: Vec<SharedString>,
+}
+
+/// The line under the field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaletteHint {
+    /// How the command typed is written, and what it does.
+    Usage(SharedString),
+    /// Why the command cannot run.
+    Error(SharedString),
+    /// A command ran and the palette stayed open for another (Shift-Return), or what a
+    /// command answered.
+    Done(SharedString),
+}
+
+/// What the palette shows besides the text field.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PaletteContent {
+    /// The suggestions, best first.
+    pub items: Vec<Suggestion>,
+    /// The one selected, if any.
+    pub selected: Option<usize>,
+    /// The line under the field.
+    pub hint: Option<PaletteHint>,
+    /// What Return does, for the footer: `Run`, or `Complete` while the suggestion
+    /// taken still needs an argument.
+    pub enter: SharedString,
+    /// The note at the right of the field, such as `62 commands`.
+    pub summary: SharedString,
+}
+
+/// The height of the text field, the same as the search popup's.
+pub const FIELD: f32 = 66.0;
+/// The height of the line under the field, when there is one.
+const HINT: f32 = 30.0;
+/// The footer, the same as the search popup's.
+const FOOTER: f32 = 40.0;
+const LIST_PAD_TOP: f32 = 6.0;
+const LIST_PAD_BOTTOM: f32 = 8.0;
+const LIST_PAD_X: f32 = 10.0;
+const ROW: f32 = 40.0;
+const ROW_GAP: f32 = 2.0;
+/// The list's height while nothing fits what is typed: a single quiet line.
+const EMPTY: f32 = 48.0;
+/// Suggestions shown at a time; the list moves to keep the selected one in view.
+pub const ROWS_SHOWN: usize = 8;
+/// The width of the card in the main window, the same as the search popup.
+pub const CARD_WIDTH: f32 = search_popup::POPUP_SIZE.0;
+
+/// The colour of error messages.
+const ERROR_TEXT: Rgba = Rgba { r: 1.0, g: 0.56, b: 0.52, a: 1.0 };
+
+/// The name and the description of a row; the description stands on the name's
+/// baseline.
+const ROW_NAME: TextSize = TextSize { size: 14.0, line: 20.0 };
+const ROW_DESCRIPTION: TextSize = TextSize { size: 12.5, line: 16.0 };
+
+/// The height the palette needs for `rows` suggestions, with or without the line under
+/// the field.
+///
+/// ```
+/// use honeyamp_ui::command_palette::height;
+///
+/// assert!(height(3, false) < height(3, true));
+/// assert_eq!(height(20, false), height(8, false), "eight rows at most");
+/// assert!(height(0, false) > 66.0 + 40.0, "an empty list still says so");
+/// ```
+pub fn height(rows: usize, hint: bool) -> f32 {
+    let shown = rows.min(ROWS_SHOWN);
+    let list =
+        if shown == 0 { EMPTY } else { LIST_PAD_TOP + shown as f32 * (ROW + ROW_GAP) - ROW_GAP + LIST_PAD_BOTTOM };
+    FIELD + if hint { HINT } else { 0.0 } + list + FOOTER
+}
+
+/// The suggestions shown of `count` with `selected` among them: a window of at most
+/// [`ROWS_SHOWN`] that keeps the selection in view.
+///
+/// ```
+/// use honeyamp_ui::command_palette::shown_window;
+///
+/// assert_eq!(shown_window(3, None), 0..3);
+/// assert_eq!(shown_window(20, Some(0)), 0..8);
+/// assert_eq!(shown_window(20, Some(12)), 5..13);
+/// assert_eq!(shown_window(20, Some(19)), 12..20);
+/// ```
+pub fn shown_window(count: usize, selected: Option<usize>) -> Range<usize> {
+    let end = selected.map_or(0, |selected| selected + 1).max(ROWS_SHOWN).min(count);
+    end.saturating_sub(ROWS_SHOWN)..end
+}
+
+type PickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// The palette's content: the field, the line under it, the suggestions and the
+/// footer, filling what holds it. [`PaletteCard`] holds it in the main window; the
+/// search popup holds it in its own frame.
+#[derive(IntoElement)]
+pub struct CommandPalette {
+    input: Entity<TextInput>,
+    content: PaletteContent,
+    equalizer: [f32; EQUALIZER_BARS],
+    on_pick: Option<PickHandler>,
+}
+
+impl CommandPalette {
+    /// A palette around `input` showing `content`.
+    pub fn new(input: Entity<TextInput>, content: PaletteContent) -> Self {
+        Self { input, content, equalizer: search_popup::EQUALIZER_REST, on_pick: None }
+    }
+
+    /// The heights of the footer's equalizer bars, as shares of its height: the popup's
+    /// follow the music; elsewhere they rest as the bars icon.
+    pub fn equalizer(mut self, equalizer: [f32; EQUALIZER_BARS]) -> Self {
+        self.equalizer = equalizer;
+        self
+    }
+
+    /// Calls `handler` with the index of a suggestion when it is clicked.
+    pub fn on_pick(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Rc::new(handler));
+        self
+    }
+}
+
+/// The footer's hints: what Return does, Shift-Return to stay, completing, selecting
+/// and closing.
+fn hints(enter: SharedString) -> FooterHints {
+    FooterHints {
+        hints: vec![
+            FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter),
+            FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"),
+            FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"),
+            FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"),
+            FooterHint::new(2, vec![HintKey::Text("esc".into())], "Close"),
+        ],
+        name_rank: 4,
+    }
+}
+
+impl RenderOnce for CommandPalette {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let frame = Frame::begin(window, cx);
+        let palette = frame.palette;
+        let description_shift = theme::baseline_shift(window, &frame.font, ROW_NAME, ROW_DESCRIPTION);
+        let content = self.content;
+        let range = shown_window(content.items.len(), content.selected);
+        let on_pick = self.on_pick;
+
+        let field = div()
+            .h(px(FIELD))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .px(px(22.0))
+            .border_b_1()
+            .border_color(palette.white(0.09))
+            .text_size(px(23.0))
+            .line_height(px(30.0))
+            // As wide as the popup's magnifying glass, so that the text starts where a
+            // query does.
+            .child(
+                div()
+                    .w(px(20.0))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.accent)
+                    .child(":"),
+            )
+            .child(div().flex_1().min_w_0().child(self.input))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(text::SMALL.size))
+                    .line_height(px(text::SMALL.line))
+                    .font_features(tabular())
+                    .text_color(palette.text_3)
+                    .child(content.summary.clone()),
+            );
+
+        let hint = content.hint.clone().map(|hint| {
+            let (text, color) = match hint {
+                PaletteHint::Usage(text) => (text, palette.text_3),
+                PaletteHint::Error(text) => (text, ERROR_TEXT),
+                PaletteHint::Done(text) => (text, palette.accent_soft),
+            };
+            div()
+                .h(px(HINT))
+                .flex_none()
+                .flex()
+                .items_end()
+                .px(px(LIST_PAD_X + 12.0))
+                .text_size(px(text::SMALL.size))
+                .line_height(px(text::SMALL.line))
+                .text_color(color)
+                .child(div().truncate().child(text))
+        });
+
+        let rows: Vec<AnyElement> = range
+            .clone()
+            .map(|index| {
+                let item = &content.items[index];
+                let selected = content.selected == Some(index);
+                let hover = palette.white(0.06);
+                let on_pick = on_pick.clone();
+                div()
+                    .id(("palette-row", index))
+                    .h(px(ROW))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .px(px(12.0))
+                    .rounded(px(11.0))
+                    .cursor_pointer()
+                    .when(selected, |row| row.bg(palette.white(0.12)))
+                    .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+                    .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(ROW_NAME.size))
+                            .line_height(px(ROW_NAME.line))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if selected { palette.text } else { palette.text_2 })
+                            .child(highlighted(item.name.clone(), &item.matches, palette.accent_soft)),
+                    )
+                    .when(!item.arguments.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(ROW_DESCRIPTION.size))
+                                .line_height(px(ROW_DESCRIPTION.line))
+                                .relative()
+                                .top(px(description_shift))
+                                .text_color(palette.text_3)
+                                .child(item.arguments.clone()),
+                        )
+                    })
+                    // The description gives way to the value and the keys, which stay
+                    // whole.
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .pl(px(4.0))
+                            .text_size(px(ROW_DESCRIPTION.size))
+                            .line_height(px(ROW_DESCRIPTION.line))
+                            .relative()
+                            .top(px(description_shift))
+                            .text_color(palette.text_3)
+                            .child(div().truncate().child(item.description.clone())),
+                    )
+                    .when_some(item.state.clone(), |row, state| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .h(px(20.0))
+                                .px(px(8.0))
+                                .flex()
+                                .items_center()
+                                .rounded_full()
+                                .bg(palette.white(0.06))
+                                .text_size(px(11.5))
+                                .line_height(px(text::TINY.line))
+                                .font_features(tabular())
+                                .text_color(palette.text_2)
+                                .child(state),
+                        )
+                    })
+                    .when(!item.keys.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.0))
+                                .children(item.keys.iter().cloned().map(Kbd::new)),
+                        )
+                    })
+                    .into_any_element()
+            })
+            .collect();
+
+        let list = if rows.is_empty() {
+            div()
+                .h(px(EMPTY))
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(px(LIST_PAD_X + 12.0))
+                .text_size(px(text::SMALL.size))
+                .text_color(palette.text_3)
+                .child("No command fits what is typed")
+        } else {
+            div()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .gap(px(ROW_GAP))
+                .pt(px(LIST_PAD_TOP))
+                .pb(px(LIST_PAD_BOTTOM))
+                .px(px(LIST_PAD_X))
+                .children(rows)
+        };
+
+        let hints = hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() });
+        let equalizer = self.equalizer;
+        let (accent, dim) = (palette.accent, palette.text_4);
+        let footer = div()
+            .h(px(FOOTER))
+            .flex_none()
+            .relative()
+            .flex()
+            .items_center()
+            .px(px(18.0))
+            .border_t_1()
+            .border_color(palette.white(0.09))
+            .bg(palette.black(0.18))
+            // Clipping is rectangular: the footer rounds its own corners, inside the
+            // frame's border.
+            .rounded_b(px(radius::BAR - 1.0))
+            .text_size(px(text::SMALL.size))
+            .text_color(palette.text_3)
+            .child(sized(move |bounds, window, _| {
+                search_popup::footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
+            }));
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .font_family(frame.font.clone())
+            .text_color(palette.text)
+            .text_size(px(text::BODY.size))
+            .line_height(px(text::BODY.line))
+            .child(field)
+            .children(hint)
+            .child(list)
+            .child(footer)
+    }
+}
+
+/// The palette in a card of its own, as the main window shows it: the search popup's
+/// surface, border and shadow, `height` tall. It fades in while it rises a few pixels
+/// into place as `shown` goes from 0 to 1, and back; a click inside stays inside.
+#[derive(IntoElement)]
+pub struct PaletteCard {
+    palette: CommandPalette,
+    shown: f32,
+    height: f32,
+    reduce_motion: bool,
+}
+
+impl PaletteCard {
+    /// A card around `palette`, `height` tall, `shown` from 0 to 1.
+    pub fn new(palette: CommandPalette, height: f32, shown: f32) -> Self {
+        Self { palette, shown, height, reduce_motion: false }
+    }
+
+    /// Leaves out the rise, keeping only the fade.
+    pub fn reduce_motion(mut self, reduce: bool) -> Self {
+        self.reduce_motion = reduce;
+        self
+    }
+}
+
+impl RenderOnce for PaletteCard {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = palette(window, cx);
+        let shown = self.shown.clamp(0.0, 1.0);
+        let rise = if self.reduce_motion { 0.0 } else { (1.0 - shown) * search_popup::POPUP_RISE };
+        div().pt(px(rise)).w_full().child(
+            div()
+                .occlude()
+                .w_full()
+                .h(px(self.height.round()))
+                .opacity(shown)
+                .rounded(px(radius::BAR))
+                .shadow(search_popup::popup_shadow())
+                .child(
+                    div()
+                        .size_full()
+                        .rounded(px(radius::BAR))
+                        .bg(Rgba { a: 1.0, ..palette.overlay })
+                        .border_1()
+                        .border_color(palette.white(0.14))
+                        .overflow_hidden()
+                        .child(self.palette),
+                ),
+        )
+    }
+}

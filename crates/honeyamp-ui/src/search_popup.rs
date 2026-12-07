@@ -19,6 +19,7 @@ use gpui::{
 };
 
 use crate::{
+    command_palette::{self, CommandPalette, PaletteContent},
     controls::Kbd,
     highlight::highlighted,
     icon::{Icon, icon},
@@ -127,6 +128,9 @@ pub enum SearchPopupEvent {
     },
     /// Escape was pressed, or [`SearchPopup::dismiss`] called.
     Dismissed,
+    /// A suggestion of the command palette was clicked: its index
+    /// ([`SearchPopup::set_command`]).
+    CommandPicked(usize),
 }
 
 /// What a chosen result is for.
@@ -268,7 +272,7 @@ const STACKED_SUBTITLE: TextSize = TextSize { size: 12.0, line: 16.0 };
 pub const EQUALIZER_BARS: usize = 5;
 /// The heights of the equalizer's bars at rest, as shares of its height: an uneven
 /// skyline, as of the bars icon.
-const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.38, 0.66, 0.5, 0.78, 0.44];
+pub const EQUALIZER_REST: [f32; EQUALIZER_BARS] = [0.38, 0.66, 0.5, 0.78, 0.44];
 /// How often the equalizer follows the music, and how often it looks whether music
 /// plays again while it stands still.
 const EQUALIZER_TICK: Duration = Duration::from_millis(33);
@@ -322,6 +326,11 @@ pub struct SearchPopup {
     /// The height of the popup on screen, following the height its results need:
     /// `None` until the first frame, which takes that height at once.
     height: Cell<Option<Spring>>,
+    /// The command palette shown in place of the results while a `:` command is typed.
+    command: Option<PaletteContent>,
+    /// How far the glow of the selected cover shows: it fades out while a command is
+    /// typed, which has no cover, and back.
+    glow_shown: Tween,
 }
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
@@ -369,7 +378,30 @@ impl SearchPopup {
             presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
             hiding: false,
             height: Cell::new(None),
+            command: None,
+            glow_shown: Tween::fixed(1.0),
         }
+    }
+
+    /// Shows the command palette in place of the results (`Some`), with the popup's
+    /// text field as the palette's, or the results again (`None`). The owner decides
+    /// when: a `:` typed first turns the popup into the palette.
+    pub fn set_command(&mut self, content: Option<PaletteContent>, cx: &mut Context<Self>) {
+        if self.command.is_some() != content.is_some() {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            let target = if content.is_some() { 0.0 } else { 1.0 };
+            self.glow_shown = clock.tween_at(now, self.glow_shown.value(now), target, Motion::FADE);
+        }
+        if self.command != content {
+            self.command = content;
+            cx.notify();
+        }
+    }
+
+    /// Whether the command palette is shown in place of the results.
+    pub fn in_command_mode(&self) -> bool {
+        self.command.is_some()
     }
 
     /// Fades the popup out. Returns how long that takes in real time: the window can
@@ -490,7 +522,10 @@ impl SearchPopup {
 
     /// The height the popup needs to show all its results, for sizing its window.
     pub fn content_height(&self) -> f32 {
-        FIELD + self.layout.height + FOOTER
+        match &self.command {
+            Some(content) => command_palette::height(content.items.len(), content.hint.is_some()),
+            None => FIELD + self.layout.height + FOOTER,
+        }
     }
 
     fn row(&self, flat: usize) -> Option<&SearchRow> {
@@ -758,7 +793,12 @@ impl Render for SearchPopup {
         // colours side by side, fading out downwards. They follow the selection a
         // moment late, so that running through the results does not flash them.
         let wanted = selected.map(|row| row.colors);
-        if let Some(colors) = wanted {
+        // While a command is typed the glow keeps its colours as it fades out.
+        let glow_shown = self.glow_shown.value(frame.now);
+        if !self.glow_shown.done(frame.now) {
+            window.request_animation_frame();
+        }
+        if let Some(colors) = wanted.filter(|_| self.command.is_none()) {
             let clock = Clock::global(cx);
             match &mut self.glow {
                 Some(glow) => glow.head_for(colors, clock, frame.now),
@@ -771,9 +811,10 @@ impl Render for SearchPopup {
             }
             glow.at(frame.now)
         });
-        let glow = glow_colors.map(|colors| {
+        let glow = glow_colors.filter(|_| glow_shown > 0.0).map(|colors| {
             let colors = PanelColors::of(colors);
             div()
+                .opacity(glow_shown)
                 .absolute()
                 .top_0()
                 .left_0()
@@ -795,6 +836,8 @@ impl Render for SearchPopup {
         let equalizer = self.equalizer;
         let accent = palette.accent;
         let dim = palette.text_4;
+        let command = self.command.clone();
+        let command_mode = command.is_some();
         let hints = if self.command_held {
             command_hints(&self.related, from_line)
         } else if self.option_held {
@@ -832,73 +875,89 @@ impl Render for SearchPopup {
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .children(glow)
-            .child(
-                div()
-                    .h(px(FIELD))
-                    .flex_none()
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .gap(px(14.0))
-                    .px(px(22.0))
-                    .border_b_1()
-                    .border_color(palette.white(0.09))
-                    .child(icon(Icon::Search, 20.0, palette.text_3))
-                    .child(div().flex_1().min_w_0().text_size(px(23.0)).line_height(px(30.0)).child(self.input.clone()))
+            .when_some(command, |popup, content| {
+                let picked = cx.entity();
+                popup.child(CommandPalette::new(self.input.clone(), content).equalizer(equalizer).on_pick(
+                    move |index, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(index))),
+                ))
+            })
+            .when(!command_mode, |popup| {
+                popup
                     .child(
                         div()
+                            .h(px(FIELD))
                             .flex_none()
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .gap(px(14.0))
+                            .px(px(22.0))
+                            .border_b_1()
+                            .border_color(palette.white(0.09))
+                            .child(icon(Icon::Search, 20.0, palette.text_3))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(23.0))
+                                    .line_height(px(30.0))
+                                    .child(self.input.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(text::SMALL.size))
+                                    .font_features(tabular())
+                                    .text_color(palette.text_3)
+                                    .child(self.summary.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("search-results")
+                            .flex_1()
+                            .min_h_0()
+                            .relative()
+                            .overflow_hidden()
+                            .on_scroll(cx.listener(Self::on_scroll))
+                            .child(sized(move |bounds, window, cx| {
+                                entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
+                            })),
+                    )
+                    .child(
+                        div()
+                            .h(px(FOOTER))
+                            .flex_none()
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .gap(px(18.0))
+                            .px(px(18.0))
+                            .border_t_1()
+                            .border_color(palette.white(0.09))
+                            .bg(palette.black(0.18))
+                            // `overflow_hidden` clips to a rectangle, not to the popup's
+                            // rounded corners: the footer rounds its own, inside the border.
+                            .rounded_b(px(radius::BAR - 1.0))
                             .text_size(px(text::SMALL.size))
-                            .font_features(tabular())
                             .text_color(palette.text_3)
-                            .child(self.summary.clone()),
-                    ),
-            )
-            .child(
-                div()
-                    .id("search-results")
-                    .flex_1()
-                    .min_h_0()
-                    .relative()
-                    .overflow_hidden()
-                    .on_scroll(cx.listener(Self::on_scroll))
-                    .child(sized(move |bounds, window, cx| {
-                        entity.update(cx, |this, cx| this.build_list(bounds, window, cx))
-                    })),
-            )
-            .child(
-                div()
-                    .h(px(FOOTER))
-                    .flex_none()
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .gap(px(18.0))
-                    .px(px(18.0))
-                    .border_t_1()
-                    .border_color(palette.white(0.09))
-                    .bg(palette.black(0.18))
-                    // `overflow_hidden` clips to a rectangle, not to the popup's
-                    // rounded corners: the footer rounds its own, inside the border.
-                    .rounded_b(px(radius::BAR - 1.0))
-                    .text_size(px(text::SMALL.size))
-                    .text_color(palette.text_3)
-                    .child(sized(move |bounds, window, _| {
-                        footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
-                    })),
-            )
+                            .child(sized(move |bounds, window, _| {
+                                footer_row(f32::from(bounds.size.width), &hints, equalizer, accent, dim, window)
+                            })),
+                    )
+            })
     }
 }
 
 /// A key cap of a footer hint.
 #[derive(Clone, Debug, PartialEq)]
-enum HintKey {
+pub(crate) enum HintKey {
     Icon(Icon),
     Text(SharedString),
 }
 
 impl HintKey {
-    fn kbd(self) -> Kbd {
+    pub(crate) fn kbd(self) -> Kbd {
         match self {
             HintKey::Icon(glyph) => Kbd::icon(glyph),
             HintKey::Text(label) => Kbd::new(label),
@@ -909,7 +968,7 @@ impl HintKey {
 /// A hint of the footer: its keys and what they do, with its rank: the lower, the
 /// longer it stays when the footer is short of room. A rank of 0 always stays.
 #[derive(Clone, Debug, PartialEq)]
-struct FooterHint {
+pub(crate) struct FooterHint {
     rank: u8,
     keys: Vec<HintKey>,
     label: SharedString,
@@ -918,16 +977,16 @@ struct FooterHint {
 }
 
 impl FooterHint {
-    fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
+    pub(crate) fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
         Self { rank, keys, label: label.into(), dimmed: false }
     }
 }
 
 /// The hints of the footer in the order shown, and the rank of the app's name.
 #[derive(Clone, Debug, PartialEq)]
-struct FooterHints {
-    hints: Vec<FooterHint>,
-    name_rank: u8,
+pub(crate) struct FooterHints {
+    pub(crate) hints: Vec<FooterHint>,
+    pub(crate) name_rank: u8,
 }
 
 /// The name of the platform's shortcut modifier on a key cap.
@@ -1039,7 +1098,7 @@ const EQUALIZER_GAP: f32 = 7.0;
 /// left, the key hints at the right. What does not fit is left out by rank (the
 /// usual hints: the arrows, then the name, then the others; the action of Return
 /// always stays). Nothing ever overlaps.
-fn footer_row(
+pub(crate) fn footer_row(
     width: f32,
     hints: &FooterHints,
     equalizer: [f32; EQUALIZER_BARS],
@@ -1246,7 +1305,12 @@ pub fn prepare_window(window: &mut Window) {
 
 /// How far below its place the popup starts as it fades in (and ends as it fades
 /// out), in logical pixels: it rises into place. Reduced motion leaves only the fade.
-const POPUP_RISE: f32 = 6.0;
+pub(crate) const POPUP_RISE: f32 = 6.0;
+
+/// The popup's drop shadow, also under the command palette of the main window.
+pub(crate) fn popup_shadow() -> Vec<gpui::BoxShadow> {
+    theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA)
+}
 
 /// The root of the popup's window: the popup, as tall as its results need, with its
 /// shadow in the transparent room around it. A click in that room dismisses the
@@ -1290,7 +1354,7 @@ pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) ->
                 .h(px(height.value(now).round()))
                 .opacity(shown)
                 .rounded(px(radius::BAR))
-                .shadow(theme::drop_shadow(SHADOW_Y, SHADOW_BLUR, -SHADOW_INSET, SHADOW_ALPHA))
+                .shadow(popup_shadow())
                 .child(popup.clone()),
         )
 }

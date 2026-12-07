@@ -11,9 +11,23 @@ and lives in the menu bar; it comes back to the Dock when the window opens again
   (click or drag to seek) and the track that comes next. Esc, a click elsewhere or another click on the icon closes
   it.
 - **Middle-click** plays or pauses.
-- **Right-click** or Control-click for the menu: Show honeyamp, Play/Pause, Next, Previous, Quit.
+- **Right-click** or Control-click for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
 
 Run `honeyamp` again, or choose Show honeyamp, to bring the window back.
+
+## Launch at login
+
+Launch at Login, in the menu of the menu bar icon or in the honeyamp menu, or `:launch-at-login on`, makes honeyamp
+start when you log in. It starts in the menu bar only, without opening its window, ready for Option+Space and the
+media keys; open the window from the icon when you want it. The item is checked while it is set;
+`:launch-at-login off` (or the item again) stops it, and the command palette shows the current state beside the
+command.
+
+honeyamp does this with a launch agent, `~/Library/LaunchAgents/io.github.archhaze24.honeyamp.plist`, that runs
+`honeyamp --background` once at login. macOS lists it in System Settings › General › Login Items, under "Allow in the
+Background", and may show a notification when it is added. Switched off there, it no longer runs, and
+`:launch-at-login` says it is blocked until you allow it again. If you move honeyamp.app, it fixes the agent the next
+time it starts.
 
 ## Media keys and Now Playing
 
@@ -28,8 +42,8 @@ over the current application without bringing honeyamp forward. To use another k
 
 ## The menu bar and Command shortcuts
 
-The application menu has the usual menus with honeyamp's commands: honeyamp (About, Settings…, Reload Config, Hide,
-Quit), File (Add Music Folder…, Remove Music Folder, Run Command…, Close Window), Edit (the text commands and the
+The application menu has the usual menus with honeyamp's commands: honeyamp (About, Settings…, Reload Config, Launch
+at Login, Hide, Quit), File (Add Music Folder…, Remove Music Folder, Run Command…, Close Window), Edit (the text commands and the
 filter), View (the browse views, the panels, full-screen lyrics, zoom, going to the playing album), Controls
 (transport, volume, shuffle, the queue, the lyric offset), Window and Help (Keyboard Shortcuts, All Commands…).
 Settings… opens the config file.

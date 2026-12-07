@@ -22,7 +22,7 @@ use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
 
 use crate::app::Backend;
 use crate::covers::{Cover, CoverProvider, CoverSink};
-use crate::main_window::{Filtered, MainWindow, NowPlaying};
+use crate::main_window::{Filtered, LinkTags, MainWindow, NowPlaying};
 use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults};
 use data::{Album, Art};
 
@@ -287,6 +287,14 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             // The made-up library has no views to link to.
             artists: Vec::new(),
             album_parts: Vec::new(),
+            tags: LinkTags {
+                artist: record.artist.clone(),
+                album_artist: record.artist.clone(),
+                album: record.title.clone(),
+                title: title.clone(),
+                year: u16::try_from(record.year).ok(),
+                genre: None,
+            },
         }
     });
     let lyrics = now.as_ref().map(|now| data::lyrics(now.duration)).unwrap_or_default();

@@ -14,7 +14,8 @@
 use std::time::{Duration, Instant};
 
 use honeyamp_core::command::{Command, FilterOrder};
-use honeyamp_core::player::UiSettings;
+use honeyamp_core::config::OutputDelaySetting;
+use honeyamp_core::player::{OutputDelayInfo, UiSettings};
 use honeyamp_core::queue::{Placement, Shuffle};
 use honeyamp_ui::toast::ToastText;
 
@@ -52,6 +53,8 @@ pub(crate) enum Topic {
     FilterOrder,
     /// `lyrics-offset`: the lines move by a tenth of a second.
     LyricsOffset,
+    /// `output-delay`: everything shown moves by a few milliseconds.
+    OutputDelay,
     /// `queue-random-album`: which album was queued.
     RandomAlbum,
     /// `queue-clear`: the queue may be hidden.
@@ -75,6 +78,7 @@ impl Topic {
             Command::Zoom(_) => Topic::Zoom,
             Command::FilterOrder(_) => Topic::FilterOrder,
             Command::LyricsOffset(_) => Topic::LyricsOffset,
+            Command::OutputDelay(_) => Topic::OutputDelay,
             Command::QueueRandomAlbum => Topic::RandomAlbum,
             Command::QueueClear => Topic::QueueClear,
             Command::Rescan => Topic::Rescan,
@@ -100,6 +104,7 @@ impl Topic {
             Topic::Zoom => old.ui.zoom != new.ui.zoom,
             Topic::FilterOrder => old.ui.filter_order != new.ui.filter_order,
             Topic::LyricsOffset => old.lyrics_offset != new.lyrics_offset,
+            Topic::OutputDelay => old.output != new.output,
             Topic::RandomAlbum => {
                 new.last_queued.is_some()
                     && old.last_queued.as_ref().map(|(id, _)| id) != new.last_queued.as_ref().map(|(id, _)| id)
@@ -133,6 +138,7 @@ impl Topic {
                 Some(offset) => value("Lyrics offset", seconds(offset)),
                 None => value("No lyrics to shift", ""),
             },
+            Topic::OutputDelay => value("Output delay", output_delay(&state.output, true)),
             Topic::RandomAlbum => value("Queued", state.last_queued.as_ref()?.1.clone()),
             Topic::QueueClear if state.queue_tracks == 0 => value("Queue", "cleared"),
             Topic::QueueClear => return None,
@@ -146,8 +152,33 @@ fn value(label: &str, value: impl Into<String>) -> ToastText {
     ToastText::Value { label: label.to_string().into(), value: value.into().into() }
 }
 
+/// The output delay and where it comes from: `182 + 40 ms`, the system's report and
+/// the correction kept for the device, with the device's name when `device` is asked
+/// for (`182 + 40 ms (AirPods Pro)`). A fixed delay of the config says so, and that a
+/// correction kept for the device does nothing meanwhile.
+pub(crate) fn output_delay(info: &OutputDelayInfo, device: bool) -> String {
+    let correction = info.correction_ms;
+    let signed = |ms: i32| if ms < 0 { format!("− {}", ms.unsigned_abs()) } else { format!("+ {ms}") };
+    let mut text = match info.setting {
+        OutputDelaySetting::Fixed(ms) if correction != 0 => {
+            format!("{ms} ms, fixed in the config; the {} ms correction waits", signed(correction).replace(' ', ""))
+        }
+        OutputDelaySetting::Fixed(ms) => format!("{ms} ms, fixed in the config"),
+        OutputDelaySetting::Auto => match info.reported {
+            Some(reported) if correction != 0 => format!("{} {} ms", reported.as_millis(), signed(correction)),
+            Some(reported) => format!("{} ms", reported.as_millis()),
+            None if correction != 0 => format!("not reported yet {} ms", signed(correction)),
+            None => "not reported yet".to_string(),
+        },
+    };
+    if device && let Some(name) = &info.device {
+        text.push_str(&format!(" ({name})"));
+    }
+    text
+}
+
 /// A lyric offset as the toast says it: `+0.3 s`, `−1.25 s`, `0 s`.
-fn seconds(milliseconds: i64) -> String {
+pub(crate) fn seconds(milliseconds: i64) -> String {
     if milliseconds == 0 {
         return "0 s".to_string();
     }
@@ -208,6 +239,8 @@ pub(crate) struct Watched {
     /// The last album of the queue: the id of its block, and its name (`Album —
     /// Artist`).
     pub last_queued: Option<(u64, String)>,
+    /// The output delay in use and where it comes from.
+    pub output: OutputDelayInfo,
 }
 
 /// A key that waits for its toast.
@@ -429,8 +462,15 @@ mod tests {
             lyrics_offset: Some(-1250),
             queue_tracks: 0,
             last_queued: Some((7, "Loveless — My Bloody Valentine".into())),
+            output: OutputDelayInfo {
+                device: Some("AirPods Pro".into()),
+                reported: Some(Duration::from_millis(182)),
+                correction_ms: 40,
+                ..OutputDelayInfo::default()
+            },
         };
         let says = |topic: Topic| text(topic.message(&state));
+        assert_eq!(says(Topic::OutputDelay).as_deref(), Some("Output delay 182 + 40 ms (AirPods Pro)"));
         assert_eq!(says(Topic::Shuffle).as_deref(), Some("Shuffle albums"));
         assert_eq!(says(Topic::Volume).as_deref(), Some("Volume 35%"));
         assert_eq!(says(Topic::Mute).as_deref(), Some("Muted"));
@@ -449,6 +489,26 @@ mod tests {
         assert_eq!(says(Topic::QueueClear).as_deref(), Some("Queue cleared"));
         let no_lyrics = Watched { lyrics_offset: None, ..state.clone() };
         assert_eq!(text(Topic::LyricsOffset.message(&no_lyrics)).as_deref(), Some("No lyrics to shift"));
+    }
+
+    #[test]
+    fn the_output_delay_says_where_it_comes_from() {
+        let auto = |reported: Option<u64>, correction_ms| OutputDelayInfo {
+            device: None,
+            reported: reported.map(Duration::from_millis),
+            correction_ms,
+            setting: OutputDelaySetting::Auto,
+            delay: Duration::ZERO,
+        };
+        assert_eq!(output_delay(&auto(Some(182), 0), true), "182 ms");
+        assert_eq!(output_delay(&auto(Some(182), -20), true), "182 − 20 ms");
+        assert_eq!(output_delay(&auto(None, 0), true), "not reported yet");
+        assert_eq!(output_delay(&auto(None, 40), true), "not reported yet + 40 ms");
+        let fixed = OutputDelayInfo { setting: OutputDelaySetting::Fixed(250), ..auto(Some(182), 40) };
+        assert_eq!(output_delay(&fixed, false), "250 ms, fixed in the config; the +40 ms correction waits");
+        let device = OutputDelayInfo { device: Some("Speakers".into()), ..auto(Some(12), 0) };
+        assert_eq!(output_delay(&device, true), "12 ms (Speakers)");
+        assert_eq!(output_delay(&device, false), "12 ms");
     }
 
     #[test]

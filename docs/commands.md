@@ -1,13 +1,20 @@
 # Commands
 
-Everything honeyamp does is a command. Type `:` in the main window to open the command line, type a command and
+Everything honeyamp does is a command. Type `:` in the main window to open the command palette, type a command and
 press Enter. The same commands are what [key bindings](configuration.md#keymap) and [hotkeys](configuration.md#hotkeys)
-run, and what `honeyamp cmd` sends from a terminal ([Command line](cli.md)).
+run, and what `honeyamp cmd` sends from a terminal ([Command line](cli.md)). In the
+[search popup](search.md#commands-in-the-popup), a `:` typed first turns the popup into the same palette.
 
-While you type, the command line suggests commands that match the name, its initials (`tp` for `toggle-panel`) or
-the words of its description, with the keys bound to each; after the name and a space, it suggests the values the
-argument takes (`left`, `right`, the names of the views). Tab and Shift+Tab (or Down and Up) move through the
-suggestions, Enter runs the line, Esc or Control+C closes it.
+The palette opens in the upper part of the window, over everything, the full-screen lyrics included. While you type,
+it suggests commands that match the name, its initials (`tp` for `toggle-panel`) or the words of its description.
+Each suggestion shows what it does, the keys bound to it and, for a command that changes a setting, its current value:
+`45%` beside `volume`, `on` beside `toggle-waveform`, the offset of the playing track beside `lyrics-offset`. After the
+name and a space, the palette suggests the values the argument takes (`left`, `right`, the names of the views) and
+marks the one in use as `current`. With nothing typed, the commands you ran recently come first.
+
+Tab and Shift+Tab (or Down and Up) move through the suggestions. Enter runs the line as the field shows it, its dimmed
+completion included, or puts the chosen command in the field when it still needs an argument. Shift+Enter runs it and keeps the palette open for another command. Esc,
+Control+C or a click outside closes the palette. A command that cannot run says why under the field.
 
 In a usage, `<…>` is a required argument and `[…]` an optional one; `a|b` means one of them. Names are lower case.
 Aliases are shorter names for the same command. `:help` shows the keys; `:help seek` shows the usage of one command;
@@ -52,7 +59,7 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `page <up\|down>` | | Move the selection by a page |
 | `half-page <up\|down>` | | Move the selection by half a page |
 | `open` | | Open the selected album |
-| `close` | | Close what is on top, one step at a time: the full-screen lyrics, a panel in the grid's place, the view a link led to, an open album, the filter; from the queue or the lyrics, go back to the grid; also the popup or the command line |
+| `close` | | Close what is on top, one step at a time: the full-screen lyrics, a panel in the grid's place, the view a link led to, an open album, the filter; from the queue or the lyrics, go back to the grid; also the popup, the command palette or the About card |
 | `activate` | | Play or open the selection: what Enter does |
 | `search-next` | | Select the next match of the filter |
 | `search-previous` | `search-prev` | Select the previous match of the filter |
@@ -91,12 +98,15 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `filter-clear` | | Remove the filter of the view |
 | `filter-order [relevance\|view]` | | Order what the filter keeps by relevance or as the view; without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |
+| `output-delay <+MS\|-MS\|MS\|reset>` | | Correct the [output delay](playback.md#output-delay) of the output device in use, in milliseconds: `+20` shows lyrics and the spectrum later, `-20` earlier, `reset` back to what the system reports. Kept per device |
 
 ## App
 
 | Command | Aliases | What it does |
 |---|---|---|
-| `command-line` | | Open the command line |
+| `command-line` | | Open the command palette |
+| `about` | | Show the version of honeyamp, its thanks and links |
+| `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login) and [Linux](linux.md#launch-at-login) |
 | `help [COMMAND]` | | Show the keys (in the window) or the commands (from a terminal), or the usage of one command |
 | `show-window` | | Bring the main window to the front |
 | `show-in-window [artist\|year\|genre\|album]` | | Close the search popup and show the selected result, or its artist, year, genre or album, in the main window |
@@ -116,4 +126,4 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 
 A count typed before a key repeats commands that move or change something by a step: `5j` moves five down, `3]`
 skips three tracks. It applies to `move`, `page`, `half-page`, `next`, `previous`, `zoom in` and `zoom out`, and to
-`seek`, `volume` and `lyrics-offset` with `+` or `-`. Other commands run once.
+`seek`, `volume`, `lyrics-offset` and `output-delay` with `+` or `-`. Other commands run once.

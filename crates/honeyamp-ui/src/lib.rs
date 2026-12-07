@@ -36,6 +36,7 @@ use gpui::{App, Application};
 pub mod album_grid;
 pub mod backdrop;
 pub mod command_line;
+pub mod command_palette;
 pub mod controls;
 pub mod debug;
 pub mod format;

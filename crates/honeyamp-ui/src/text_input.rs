@@ -268,6 +268,15 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Replaces what the field shows while it is empty.
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let placeholder = placeholder.into();
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+
     /// Inserts text at the caret (replacing the selection), as typing would.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_text_in_range(None, &single_line(text), window, cx);

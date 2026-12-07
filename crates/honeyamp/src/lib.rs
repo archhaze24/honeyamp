@@ -12,7 +12,7 @@
 //!   [`covers`]: its sibling for the covers of the grid.
 //! - [`keyseq`]: key sequences with counts and a leader, read with the core keymap.
 //! - [`main_window`] and [`popup`]: the two windows; the main window's methods are
-//!   how the player shows its state.
+//!   how the player shows its state. `palette`: the `:` command palette both show.
 //! - [`backend`]: the real player behind those seams, the core player with the
 //!   library's covers; [`demo`]: a made-up library behind the same seams
 //!   (`honeyamp --demo`).
@@ -39,6 +39,7 @@ pub mod keyseq;
 mod log;
 pub mod main_window;
 mod nap;
+mod palette;
 mod platform;
 pub mod player;
 pub mod popup;

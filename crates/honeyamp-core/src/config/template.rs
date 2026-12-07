@@ -46,7 +46,7 @@ prevent_clipping = {clipping}
 max_gain_without_peak_db = {cap:?}
 # How much later lyrics, the waveform's playhead and the spectrum are shown, to match what is
 # heard: "auto" follows the latency the system reports for the output device; a number of
-# milliseconds (0 to 2000) is used as it is, for Bluetooth headphones that report too little.
+# milliseconds (0 to 2000) is used as it is; with "auto", :output-delay +20 corrects it per device.
 output_delay = {delay}
 # When the queue ends: "stop", "next-album" (the next album of the current view) or
 # "random-album".

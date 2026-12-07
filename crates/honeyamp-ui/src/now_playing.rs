@@ -20,6 +20,7 @@ use gpui::{
 use crate::{
     album_grid::MetaPart,
     controls::{Chip, palette},
+    icon::{Icon, icon},
     images::ImageStore,
     lyrics::{LyricsStyle, lyrics_note},
     marquee::marquee,
@@ -46,6 +47,19 @@ pub const LINK_PAD: f32 = 4.0;
 
 /// Called with the owner's id of a link ([`MetaPart::link`]) that was clicked.
 pub type LinkHandler = Rc<dyn Fn(u64, &mut Window, &mut App)>;
+
+/// Called with the address of a [`WebLink`] that was clicked.
+pub type WebLinkHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+
+/// A link of the playing track to a page elsewhere, such as its artist on a music
+/// database: a small button under the track.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebLink {
+    /// What the button says: `Lyrics on Genius`.
+    pub label: SharedString,
+    /// Where it leads.
+    pub url: SharedString,
+}
 
 /// What the panel shows of a track.
 #[derive(Clone)]
@@ -93,12 +107,35 @@ pub struct NowPlaying {
     note: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
+    web_links: Vec<WebLink>,
+    on_web_link: Option<WebLinkHandler>,
 }
 
 impl NowPlaying {
     /// The panel for a track.
     pub fn new(track: PanelTrack) -> Self {
-        Self { track, previous: None, lyrics: None, note: None, link_cursor: None, on_link: None }
+        Self {
+            track,
+            previous: None,
+            lyrics: None,
+            note: None,
+            link_cursor: None,
+            on_link: None,
+            web_links: Vec::new(),
+            on_web_link: None,
+        }
+    }
+
+    /// Shows the track's links to pages elsewhere as a row of small buttons under it;
+    /// a click calls `handler` with the address.
+    pub fn web_links(
+        mut self,
+        links: Vec<WebLink>,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.web_links = links;
+        self.on_web_link = Some(Rc::new(handler));
+        self
     }
 
     /// The track that was shown before, fading out as the change runs from 0 to 1.
@@ -223,6 +260,39 @@ pub fn link_row(
     row
 }
 
+/// The track's links to pages elsewhere: small quiet buttons with the arrow of a link,
+/// wrapping onto a second line when they do not fit.
+fn web_link_row(links: &[WebLink], on_click: Option<WebLinkHandler>, palette: &Palette) -> Div {
+    let hover = palette.white(0.12);
+    let hover_text = palette.text_2;
+    div().flex().flex_wrap().flex_none().gap(px(6.0)).pt(px(10.0)).children(links.iter().enumerate().map(
+        |(index, link)| {
+            let url = link.url.clone();
+            let on_click = on_click.clone();
+            div()
+                .id(("web-link", index))
+                .h(px(22.0))
+                .px(px(9.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(5.0))
+                .rounded_full()
+                .bg(palette.white(0.06))
+                .text_size(px(11.0))
+                .line_height(px(text::TINY.line))
+                .text_color(palette.text_3)
+                .cursor_pointer()
+                .hover(move |style| style.bg(hover).text_color(hover_text))
+                .when_some(on_click, |button, on_click| {
+                    button.on_click(move |_, window, cx| on_click(&url, window, cx))
+                })
+                .child(icon(Icon::Link, 10.0, palette.text_3))
+                .child(link.label.clone())
+        },
+    ))
+}
+
 /// The type of the track's text in each layout: the title, and the lines under it.
 fn type_of(shape: Shape) -> (TextSize, TextSize) {
     match shape {
@@ -301,6 +371,13 @@ impl RenderOnce for NowPlaying {
                         .child(Chip::new(format))
                 })
             };
+            // The links go with the format chip: quiet, under the track, in its column.
+            let web_links = |width: Option<f32>| {
+                (!self.web_links.is_empty()).then(|| {
+                    web_link_row(&self.web_links, self.on_web_link.clone(), &palette)
+                        .when_some(width, |row, width| row.w(px(width)))
+                })
+            };
             let root = div().w(px(width)).h(px(height)).font_family(font.clone()).opacity(arrival);
 
             match shape {
@@ -325,6 +402,7 @@ impl RenderOnce for NowPlaying {
                         .items_center()
                         .child(hero)
                         .children(format(Some(side)).map(|row| row.px(px(20.0))))
+                        .children(web_links(Some(side)).map(|row| row.px(px(20.0))))
                         .children(lyrics(div().w_full().flex_1().min_h_0().mt(px(14.0))))
                         .into_any_element()
                 }
@@ -352,6 +430,7 @@ impl RenderOnce for NowPlaying {
                         .pt(px(MARGIN))
                         .child(div().flex().flex_none().gap(px(24.0)).child(covers).child(texts.pt(px(4.0))))
                         .children(format(None))
+                        .children(web_links(None))
                         .children(lyrics(div().w_full().flex_1().min_h_0().mt(px(18.0))))
                         .into_any_element()
                 }
@@ -380,7 +459,14 @@ impl RenderOnce for NowPlaying {
                         .gap(px(40.0))
                         .px(px(MARGIN + 12.0))
                         .child(
-                            div().flex_none().flex().flex_col().child(covers).child(texts).children(format(Some(side))),
+                            div()
+                                .flex_none()
+                                .flex()
+                                .flex_col()
+                                .child(covers)
+                                .child(texts)
+                                .children(format(Some(side)))
+                                .children(web_links(Some(side))),
                         )
                         .children(lyrics(div().flex_1().min_w_0().h_full().py(px(24.0))))
                         .into_any_element()

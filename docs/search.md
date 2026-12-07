@@ -41,6 +41,22 @@ What Enter plays:
 
 Shift+Enter and Control+Enter queue a track or a lyric line's track alone, and an album whole.
 
+## Commands in the popup
+
+A `:` typed as the first character turns the popup into the [command palette](commands.md), the same one `:` opens
+in the main window: suggestions with what they do, their keys and the current value of what they change. Tab or the
+arrows walk the suggestions, and Enter runs the command without the main window.
+
+- Commands that change playback, the volume, the queue or a setting (`next`, `volume 40`, `shuffle albums`,
+  `lyrics-offset +0.2`, `launch-at-login on`…) run in place, and the popup closes. Shift+Enter runs the command and
+  keeps the popup open for another one.
+- Commands that move around the library or change what the window shows (`goto-playing`, `view Artists`, `filter`,
+  `help`…) open the window first and run there.
+- A command that cannot run says why in the popup, which stays open to correct it.
+- Backspace on an empty line, over the `:`, goes back to searching. Esc closes the popup.
+
+Only a `:` at the start counts: in `year:1997` or `genre:shoegaze` it is a [field filter](#field-filters).
+
 ## What matches
 
 Letter case, diacritics and punctuation do not matter: `bjork` finds "Björk", `sigur ros` finds "Sigur Rós". Names

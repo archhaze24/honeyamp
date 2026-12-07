@@ -1140,6 +1140,7 @@ impl Core {
                 self.publish_lyrics();
             }
             Command::LyricsOffset(change) => self.lyrics_offset(change),
+            Command::OutputDelay(change) => self.output_delay_correction(change),
             Command::View(name) => {
                 if let Some(index) = resolve_view(&self.config.views, &name) {
                     self.view_index = index;

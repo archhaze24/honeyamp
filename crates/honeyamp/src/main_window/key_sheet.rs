@@ -82,7 +82,7 @@ fn group_of(command: &Command) -> &'static str {
 
 /// A key sequence as the window shows it: the keys separated by spaces, named as on a
 /// keyboard (`Space f`, `Ctrl-d`, `↓`).
-pub(super) fn sequence_text(keys: &[KeyStroke]) -> String {
+pub(crate) fn sequence_text(keys: &[KeyStroke]) -> String {
     keys.iter().map(stroke_text).collect::<Vec<_>>().join(" ")
 }
 

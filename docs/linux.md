@@ -16,10 +16,20 @@ shows it; GNOME needs an extension for tray icons, such as AppIndicator support.
   and the track that comes next. It opens in the top-right corner of the screen. Esc, a click elsewhere
   or another click on the icon closes it.
 - **Middle-click** plays or pauses.
-- **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Quit.
+- **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit.
 
 Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` to bring the window back, and
 `honeyamp quit` to quit.
+
+## Launch at login
+
+Launch at Login in the tray menu, or `:launch-at-login on`, makes honeyamp start when you log in, in the tray only,
+without opening its window. honeyamp writes an autostart entry,
+`~/.config/autostart/io.github.archhaze24.honeyamp.desktop` (under `$XDG_CONFIG_HOME` when that is set), that runs
+this `honeyamp` binary with `--background`; `:launch-at-login off` removes it. The entry is the setting: deleting it,
+or turning it off in the desktop's startup settings, turns launch at login off too. If the binary moves, honeyamp
+points the entry at the new place the next time it starts. Without a tray, a start at login runs unseen until you run
+`honeyamp`.
 
 ## Media keys and MPRIS
 

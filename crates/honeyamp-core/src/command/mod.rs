@@ -224,6 +224,29 @@ pub enum Zoom {
     Reset,
 }
 
+/// Turning a setting on, off, or to the other state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Switch {
+    /// Turn it on.
+    On,
+    /// Turn it off.
+    Off,
+    /// Turn it on when it is off, off when it is on.
+    #[default]
+    Toggle,
+}
+
+impl Switch {
+    /// Whether the setting is on afterwards, given whether it is on now.
+    pub fn apply(self, on: bool) -> bool {
+        match self {
+            Switch::On => true,
+            Switch::Off => false,
+            Switch::Toggle => !on,
+        }
+    }
+}
+
 /// A command with its arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -361,6 +384,9 @@ pub enum Command {
     FilterOrder(Option<FilterOrder>),
     /// Set or change the current track's lyric offset, in milliseconds.
     LyricsOffset(Change),
+    /// Set or change the correction of the output delay kept for the output device in
+    /// use, in milliseconds: how much later than the system reports the sound is heard.
+    OutputDelay(Change),
 
     // App.
     /// Open the `:` command line.
@@ -401,6 +427,11 @@ pub enum Command {
     LibraryAdd(String),
     /// Remove a folder from the library folders in the config file and rescan.
     LibraryRemove(String),
+    /// Start the player at login, in the menu bar or tray without its window, or stop
+    /// doing so. The system's login items are where this is kept, not the config.
+    LaunchAtLogin(Switch),
+    /// Show the About card: the version, the thanks, the links.
+    About,
     /// Quit the player.
     Quit,
 }
@@ -463,6 +494,7 @@ impl Command {
             Command::FilterClear => "filter-clear",
             Command::FilterOrder(_) => "filter-order",
             Command::LyricsOffset(_) => "lyrics-offset",
+            Command::OutputDelay(_) => "output-delay",
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
@@ -477,6 +509,8 @@ impl Command {
             Command::Rescan => "rescan",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
+            Command::LaunchAtLogin(_) => "launch-at-login",
+            Command::About => "about",
             Command::Quit => "quit",
         }
     }
@@ -531,6 +565,7 @@ impl fmt::Display for Command {
             Command::Seek(change) => write!(f, " {}", args::SeekText(*change)),
             Command::Volume(change) => write!(f, " {}", args::VolumeText(*change)),
             Command::LyricsOffset(change) => write!(f, " {}", args::SecondsText(*change)),
+            Command::OutputDelay(change) => write!(f, " {}", args::DelayText(*change)),
             Command::Shuffle(Some(mode)) => write!(f, " {}", mode.name()),
             Command::Move(direction) => write!(f, " {}", args::direction_name(*direction)),
             Command::Page(vertical) | Command::HalfPage(vertical) => write!(f, " {}", args::vertical_name(*vertical)),
@@ -541,6 +576,7 @@ impl fmt::Display for Command {
             Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
+            Command::LaunchAtLogin(switch) => write!(f, " {}", args::switch_name(*switch)),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {
                 write!(f, " {text}")

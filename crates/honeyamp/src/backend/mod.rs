@@ -37,10 +37,10 @@ use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink};
-use crate::main_window::{Feeder, Filtered, FrameFeed, MainWindow, NowPlaying, Watched, scanned};
+use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{BrowsePlace, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
-use crate::{log, nap};
+use crate::{log, nap, palette};
 use art::{Art, Thumbnail};
 use honeyamp_core::browse::UnitKey;
 use honeyamp_core::command::{Area, Facet, FilterOrder};
@@ -283,6 +283,7 @@ impl Shared {
             lyrics_offset,
             queue_tracks: state.queue.track_count,
             last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist))),
+            output: state.output.clone(),
         })
     }
 
@@ -562,6 +563,14 @@ impl Shared {
             group: self.group_of(now.album),
             artists,
             album_parts,
+            tags: LinkTags {
+                artist: now.artist.clone(),
+                album_artist: now.album_artist.clone(),
+                album: now.album_title.clone(),
+                title: now.title.clone(),
+                year: now.year,
+                genre: now.genres.first().cloned(),
+            },
         })
     }
 
@@ -761,6 +770,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         media::track_links(entry, links, cx);
     }
     let watched = shared.borrow().watched();
+    // The palettes show it too, the popup's while the window is closed.
+    if let Some(watched) = &watched {
+        palette::publish_state(watched.clone(), cx);
+    }
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let (albums, playing) = albums;
     let remaining = convert::remaining(&state.queue, state.position);
@@ -840,6 +853,9 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
     };
     // A changed lyric offset comes with the lyrics.
     let watched = shared.borrow().watched();
+    if let Some(watched) = &watched {
+        palette::publish_state(watched.clone(), cx);
+    }
     with_window(shared, cx, |window, cx| {
         window.set_lyrics(lines, position, cx);
         if let Some(watched) = watched {

@@ -9,8 +9,10 @@
 //! - `macos`: AppKit and the MediaPlayer framework; `mpris`: the session bus on
 //!   Linux.
 //! - [`window_state`]: where the main window was, across closes and restarts.
+//! - [`login`]: starting at login, without the window.
 //! - [`make_frameless`]: floating windows without the system's frame and shadow.
 
+pub(crate) mod login;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
 pub(crate) mod media;

@@ -82,8 +82,8 @@ url = "https://genius.com/search?q={artist}%20{title}"
 | `label` | text | The name of the link. |
 | `url` | text | The URL. `{artist}`, `{album_artist}`, `{album}`, `{title}`, `{year}` and `{genre}` are replaced by the tag, URL-encoded; `{genre}` is the first genre. A link whose tags are missing does not apply. Write `{{` and `}}` for literal braces. |
 
-An unknown placeholder or an unclosed brace is an error. Links are checked when the file is read, but the window
-does not show them yet.
+An unknown placeholder or an unclosed brace is an error. The links show as buttons under the playing track in the
+left panel (see [Browsing](browsing.md#links)).
 
 ## `[[views]]`
 

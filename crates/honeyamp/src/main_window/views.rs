@@ -1,17 +1,17 @@
 //! The views in the regions of the main window that are not components of the UI
-//! crate on their own: the title strip, the centre with the grid, the letter index and
-//! the command line, and the left panel.
+//! crate on their own: the title strip, the centre with the grid and the letter index,
+//! and the left panel.
 
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, Rgba, SharedString,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, SharedString,
     StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
-use honeyamp_ui::command_line::{CommandLine, SearchField, Suggestion, Suggestions};
-use honeyamp_ui::controls::{Tabs, palette};
+use honeyamp_ui::command_line::SearchField;
+use honeyamp_ui::controls::Tabs;
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
@@ -20,13 +20,12 @@ use honeyamp_ui::now_playing::{NowPlaying, PanelTrack};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
-use honeyamp_ui::theme::{self, Frame, Theme, text};
-use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
+use honeyamp_ui::theme::{self, Frame, Theme};
+use honeyamp_ui::tint::{CoverColors, Rgb};
 
+use super::surface::LinkTags;
+use crate::app;
 use crate::dispatch::{self, Action, Origin};
-
-/// The colour of error messages.
-const ERROR_TEXT: Rgba = Rgba { r: 1.0, g: 0.56, b: 0.52, a: 1.0 };
 
 // ---- title strip ------------------------------------------------------------------
 
@@ -139,26 +138,12 @@ impl Render for TitleView {
 
 // ---- centre -----------------------------------------------------------------------
 
-/// A line shown above the command line while it is open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Hint {
-    /// Help for what is being typed.
-    Info(SharedString),
-    /// Why the command cannot run.
-    Error(SharedString),
-}
-
 /// What the user did in the centre, besides the grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CenterEvent {
     /// An entry of the letter index was clicked: the place of its first tile.
     LetterPicked(usize),
-    /// A suggestion of the command line was clicked.
-    SuggestionPicked(usize),
 }
-
-/// How far above the bottom of the centre the command line floats.
-pub(crate) const COMMAND_BOTTOM: f32 = 14.0;
 
 /// How long a clicked letter stays marked while the grid has not yet scrolled to it
 /// (a jump the wheel interrupted, say), in seconds of the animation clock.
@@ -217,18 +202,11 @@ impl LetterMark {
     }
 }
 
-/// The album grid with the letter index beside it, a message while there is no
-/// library, and the command line floating at the bottom with its suggestions. (Notes
-/// and errors are toasts of the whole window, over the full-screen lyrics too.)
+/// The album grid with the letter index beside it, and a message while there is no
+/// library. (The command palette, notes and errors float over the whole window, over
+/// the full-screen lyrics too.)
 pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
-    command: Entity<TextInput>,
-    command_shown: Tween,
-    /// Whether the main window draws the command line, over the full-screen lyrics.
-    command_above: bool,
-    hint: Option<Hint>,
-    suggestions: Vec<Suggestion>,
-    suggestion: Option<usize>,
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
@@ -245,21 +223,10 @@ pub(crate) struct CenterView {
 impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
-    pub(crate) fn new(
-        grid: Entity<AlbumGrid>,
-        command: Entity<TextInput>,
-        config_path: SharedString,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub(crate) fn new(grid: Entity<AlbumGrid>, config_path: SharedString, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             grid,
-            command,
-            command_shown: Tween::fixed(0.0),
-            command_above: false,
-            hint: None,
-            suggestions: Vec::new(),
-            suggestion: None,
             index_visible: false,
             index_shown: Tween::fixed(0.0),
             config_path,
@@ -301,95 +268,6 @@ impl CenterView {
             cx.notify();
         }
     }
-
-    /// Shows or hides the command line; it pops up and fades away. Opened `above` the
-    /// full-screen lyrics, the main window draws it over them (see
-    /// [`CenterView::command_block`]) until it opens again: the centre is hidden then.
-    pub(crate) fn set_command_open(&mut self, open: bool, above: bool, cx: &mut Context<Self>) {
-        let clock = Clock::global(cx);
-        let now = clock.now();
-        let (target, motion) = if open { (1.0, Motion::POP) } else { (0.0, Motion::FADE) };
-        self.command_shown = clock.tween_at(now, self.command_shown.value(now), target, motion);
-        if open {
-            self.command_above = above;
-        } else {
-            self.hint = None;
-        }
-        cx.notify();
-    }
-
-    /// Whether the command line is drawn by the main window, over the full-screen
-    /// lyrics, rather than in the centre.
-    pub(crate) fn command_above(&self) -> bool {
-        self.command_above
-    }
-
-    /// The command line with its suggestions and its hint, floating at the bottom of
-    /// whatever holds it, while it shows.
-    pub(crate) fn command_block(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        let now = Clock::global(cx).now();
-        let command_shown = self.command_shown.value(now);
-        if !self.command_shown.done(now) {
-            window.request_animation_frame();
-        }
-        // The hint shows only with the line.
-        if command_shown <= 0.0 {
-            return None;
-        }
-        let palette = palette(window, cx);
-        let hint = self.hint.clone().map(|hint| match hint {
-            Hint::Info(text) => Self::chip(text, palette.text_2, &palette),
-            Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
-        });
-        let entity = cx.entity();
-        let suggestions = (!self.suggestions.is_empty()).then(|| {
-            Suggestions::new(self.suggestions.clone(), self.suggestion)
-                .shown(command_shown)
-                .on_pick(move |index, _, cx| entity.update(cx, |_, cx| cx.emit(CenterEvent::SuggestionPicked(index))))
-        });
-        Some(
-            div()
-                .px(px(16.0))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(8.0))
-                .children(suggestions)
-                .children(hint)
-                .child(CommandLine::new(self.command.clone()).shown(command_shown)),
-        )
-    }
-
-    pub(crate) fn set_hint(&mut self, hint: Option<Hint>, cx: &mut Context<Self>) {
-        if self.hint != hint {
-            self.hint = hint;
-            cx.notify();
-        }
-    }
-
-    /// Shows the suggestions of the command line, one of them selected.
-    pub(crate) fn set_suggestions(&mut self, items: Vec<Suggestion>, selected: Option<usize>, cx: &mut Context<Self>) {
-        if self.suggestions != items || self.suggestion != selected {
-            self.suggestions = items;
-            self.suggestion = selected;
-            cx.notify();
-        }
-    }
-
-    fn chip(text: SharedString, color: Rgba, palette: &Palette) -> gpui::Div {
-        div()
-            .max_w(px(560.0))
-            .px(px(14.0))
-            .py(px(6.0))
-            .rounded(px(12.0))
-            .bg(Rgba { a: 0.94, ..palette.overlay })
-            .border_1()
-            .border_color(palette.white(0.12))
-            .text_size(px(text::SMALL.size))
-            .line_height(px(text::SMALL.line))
-            .text_color(color)
-            .child(text)
-    }
 }
 
 impl Render for CenterView {
@@ -412,8 +290,6 @@ impl Render for CenterView {
                 format!("{folders} music folders are listed in {}", self.config_path).into(),
             ),
         };
-
-        let command = if self.command_above { None } else { self.command_block(window, cx) };
 
         let starts = self.starts();
         let letter = self.mark.current(&starts);
@@ -483,9 +359,6 @@ impl Render for CenterView {
                         .child(div().text_color(palette.text_4).child("Type : for commands, ? for help")),
                 )
             })
-            .when_some(command, |center, command| {
-                center.child(command.absolute().left_0().right_0().bottom(px(COMMAND_BOTTOM)))
-            })
     }
 }
 
@@ -507,6 +380,8 @@ pub(crate) struct Shown {
     pub hero: Option<Arc<RenderImage>>,
     /// The cover as it is, for the panel as the main screen of a narrow window.
     pub cover: Option<Arc<RenderImage>>,
+    /// The tags for the config's `[[links]]`.
+    pub tags: LinkTags,
 }
 
 /// What the user did in the left panel besides the lyrics.
@@ -660,12 +535,16 @@ impl Render for NowPlayingView {
         let has_lyrics = !self.lyrics.read(cx).is_empty();
         let focused = self.focus.is_focused(window);
         let entity = cx.entity();
+        // Made from the config each time: a reloaded config shows at once.
+        let web_links =
+            self.shown.as_ref().map(|shown| shown.tags.links(&app::state(cx).config.links)).unwrap_or_default();
         div().track_focus(&self.focus).size_full().child(
             NowPlaying::new(track)
                 .previous(previous)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
                 .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))
                 .link_cursor(focused.then_some(self.link_cursor))
+                .web_links(web_links, |url, _, cx| cx.open_url(url))
                 .on_link(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(NowPlayingEvent::Link(link)))),
         )
     }

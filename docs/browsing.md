@@ -57,6 +57,17 @@ open, in the first view that groups that way (a year without a Years view opens 
 decade). An artist who has no albums of their own, such as a guest on a track, opens the filter for
 `artist:Name` instead. `gb` or Esc goes back to where you were.
 
+Links to pages elsewhere, such as the artist on RateYourMusic or the lyrics on Genius, are small buttons under the
+playing track in the left panel. You define them under [`[[links]]`](configuration.md#links) in the config, with the
+track's artist, album artist, album, title, year or genre filled into the address; a click opens the page in the
+browser. A link that needs a tag the track lacks is not shown. For example:
+
+```toml
+[[links]]
+label = "Lyrics on Genius"
+url = "https://genius.com/search?q={artist}%20{title}"
+```
+
 To get to the playing album from anywhere: `gp` (or Command+L on macOS) selects it in the current view; `gA`, `gR`,
 `gY` and `gN` show it in the first view without groups (Albums), in its artist's tile, its year's and its genre's.
 

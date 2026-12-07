@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{Area, Change, Command, Direction, LyricsVisual, Panel, Vertical, Zoom};
+use super::{Area, Change, Command, Direction, LyricsVisual, Panel, Switch, Vertical, Zoom};
 
 /// The largest number of whole seconds accepted anywhere (a bit over 31 years), which keeps
 /// every millisecond value far from overflowing.
@@ -99,6 +99,50 @@ pub(super) fn volume(text: &str) -> Option<Change> {
         Mode::Plus => Change::By(value),
         Mode::Minus => Change::By(-value),
     })
+}
+
+/// The largest output delay correction a command takes, in milliseconds: as far as the
+/// fixed delay of the config goes.
+const MAX_DELAY_MS: i64 = 2000;
+
+/// An output delay correction in milliseconds: `+20` and `-20` change it, `40` and
+/// `=-30` set it, `reset` sets it to zero.
+pub(super) fn delay(text: &str) -> Option<Change> {
+    if text.eq_ignore_ascii_case("reset") {
+        return Some(Change::To(0));
+    }
+    let (mode, rest) = split_mode(text);
+    let (negative, rest) = match (&mode, rest.strip_prefix('-')) {
+        (Mode::Absolute, Some(rest)) if text.starts_with('=') => (true, rest),
+        _ => (false, rest),
+    };
+    if rest.is_empty() || rest.len() > 4 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let value: i64 = rest.parse().ok()?;
+    if value > MAX_DELAY_MS {
+        return None;
+    }
+    Some(match mode {
+        Mode::Absolute if negative => Change::To(-value),
+        Mode::Absolute => Change::To(value),
+        Mode::Plus => Change::By(value),
+        Mode::Minus => Change::By(-value),
+    })
+}
+
+/// Writes a [`Change`] of the output delay correction the way [`delay`] reads it.
+pub(super) struct DelayText(pub Change);
+
+impl fmt::Display for DelayText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Change::To(value) if value < 0 => write!(f, "={value}"),
+            Change::To(value) => write!(f, "{value}"),
+            Change::By(step) if step < 0 => write!(f, "{step}"),
+            Change::By(step) => write!(f, "+{step}"),
+        }
+    }
 }
 
 /// Seconds with an optional fraction and sign, in milliseconds: `+0.5` and `-1` change
@@ -202,6 +246,11 @@ pub(super) const VERTICALS: Choices<Vertical> = &[("up", Vertical::Up), ("down",
 pub(super) const PANELS: Choices<Panel> = &[("left", Panel::Left), ("right", Panel::Right)];
 pub(super) const AREAS: Choices<Area> = &[("grid", Area::Grid), ("queue", Area::Queue), ("lyrics", Area::Lyrics)];
 pub(super) const ZOOMS: Choices<Zoom> = &[("in", Zoom::In), ("out", Zoom::Out), ("reset", Zoom::Reset)];
+pub(super) const SWITCHES: Choices<Switch> = &[("on", Switch::On), ("off", Switch::Off), ("toggle", Switch::Toggle)];
+
+pub(super) fn switch_name(switch: Switch) -> &'static str {
+    name_of(SWITCHES, switch)
+}
 
 /// The word for "the next one" of a cycling argument.
 pub(super) const NEXT: &str = "next";

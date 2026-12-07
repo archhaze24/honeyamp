@@ -100,6 +100,48 @@ pub struct NowPlaying {
     pub artists: Vec<MetaPart>,
     /// The album and its year as text and links.
     pub album_parts: Vec<MetaPart>,
+    /// The tags the config's `[[links]]` fill their addresses with.
+    pub tags: LinkTags,
+}
+
+/// The tags of the playing track that the config's `[[links]]` may name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinkTags {
+    /// The track artist.
+    pub artist: String,
+    /// The album artist.
+    pub album_artist: String,
+    /// The album title.
+    pub album: String,
+    /// The track title.
+    pub title: String,
+    /// The album's year.
+    pub year: Option<u16>,
+    /// The first genre.
+    pub genre: Option<String>,
+}
+
+impl LinkTags {
+    /// The links of the config whose tags the track has, with their addresses filled
+    /// in; a link that names a tag the track lacks is left out.
+    pub fn links(&self, templates: &[honeyamp_core::config::LinkTemplate]) -> Vec<honeyamp_ui::now_playing::WebLink> {
+        use honeyamp_core::config::Tag;
+        let year = self.year.map(|year| year.to_string());
+        templates
+            .iter()
+            .filter_map(|link| {
+                let url = link.url.expand(|tag| match tag {
+                    Tag::Artist => Some(self.artist.as_str()),
+                    Tag::AlbumArtist => Some(self.album_artist.as_str()),
+                    Tag::Album => Some(self.album.as_str()),
+                    Tag::Title => Some(self.title.as_str()),
+                    Tag::Year => year.as_deref(),
+                    Tag::Genre => self.genre.as_deref(),
+                })?;
+                Some(honeyamp_ui::now_playing::WebLink { label: link.label.clone().into(), url: url.into() })
+            })
+            .collect()
+    }
 }
 
 /// The tiles of the current view as the grid shows them: all of them, or those that
@@ -503,6 +545,7 @@ fn shown_of(now: &NowPlaying) -> Shown {
         colors: now.colors,
         hero: now.hero.clone(),
         cover: now.cover.clone(),
+        tags: now.tags.clone(),
     }
 }
 
