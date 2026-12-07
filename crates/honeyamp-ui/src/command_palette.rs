@@ -190,8 +190,9 @@ impl CommandPalette {
 }
 
 /// The footer's hints: what Return does, Shift-Return to stay, completing (not in the
-/// keys mode, where Tab only selects), selecting and closing.
-fn hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
+/// keys mode, where Tab only selects), selecting (with the arrows, and with Control-J
+/// and Control-K while there is room for them) and closing.
+pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
     let mut hints = vec![
         FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter),
         FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"),
@@ -199,9 +200,13 @@ fn hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
     if mode == PaletteMode::Commands {
         hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"));
     }
-    hints.push(FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select"));
+    hints.push(
+        FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
+            .or(6, vec![search_popup::control_cap("J"), search_popup::control_cap("K")]),
+    );
     hints.push(FooterHint::new(2, vec![HintKey::Text("esc".into())], "Close"));
-    FooterHints { hints, name_rank: 4 }
+    // Short of room, the name of the app goes first, then the Control keys.
+    FooterHints { hints, name_rank: 7 }
 }
 
 /// A key cap of a row, as [`Kbd`](crate::controls::Kbd) draws one; a lit cap (a key the keys mode found)
@@ -419,7 +424,8 @@ impl RenderOnce for CommandPalette {
                 .children(rows)
         };
 
-        let hints = hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode);
+        let hints =
+            footer_hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode);
         let equalizer = self.equalizer;
         let (accent, dim) = (palette.accent, palette.text_4);
         let footer = div()

@@ -3,7 +3,8 @@
 //! These modules use plain data and the raw handles GPUI and `tray-icon` hand out,
 //! never GPUI itself, so that they can be checked for macOS on their own.
 //!
-//! - [`application`]: bringing all windows to the front.
+//! - [`application`]: bringing all windows to the front, and stepping back from the
+//!   front before leaving the Dock.
 //! - [`chrome`]: windows that float as bare panels, without a frame or the system's
 //!   shadow.
 //! - [`status_item`]: where the menu bar icon is on the screen.

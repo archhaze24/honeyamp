@@ -14,7 +14,7 @@
 //!   than [`SPREAD_DB`] below the loudest band's, so that a band that is near silent
 //!   stays low instead of being lifted into noise.
 //! - Between two analyses the bars glide from where they were to the new values over
-//!   part of the time between analyses ([`GLIDE`]), and on every frame they rise quickly ([`ATTACK`]) and
+//!   most of the time between analyses ([`GLIDE`]), and on every frame they rise quickly ([`ATTACK`]) and
 //!   fall slowly ([`DECAY`]) after a short hold at their peak ([`HOLD`]): drawn at the
 //!   display's rate, they move smoothly.
 //! - While music plays the views keep asking for frames ([`levels`] asks for the next
@@ -50,15 +50,19 @@ pub type Analysis = [f32; BANDS];
 /// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
 pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
 /// How quickly a bar rises and falls: the time constants of its approach, in seconds.
-pub const ATTACK: f32 = 0.022;
+pub const ATTACK: f32 = 0.025;
 /// See [`ATTACK`].
-pub const DECAY: f32 = 0.1;
+pub const DECAY: f32 = 0.12;
 /// How long a bar stays at a peak before it falls, in seconds.
-pub const HOLD: f32 = 0.035;
-/// Over what share of the time between two analyses the bars glide to the newer one:
-/// less than all of it, so that they lag behind the sound as little as they can
-/// without stepping on a display faster than the analyses.
-pub const GLIDE: f32 = 0.6;
+pub const HOLD: f32 = 0.045;
+/// Over what share of the time between two analyses the bars glide to the newer one.
+///
+/// On a display faster than the analyses (120 Hz, an analysis every other frame) a
+/// glide over much less than the whole gap moves the aim unevenly: most of the way on
+/// the first frame, the rest on the second, a 60 Hz judder on every rise. Over nine
+/// tenths of the gap the two frames share the way almost evenly (56 % and 44 %), for
+/// 15 ms of glide: less than a frame at 60 Hz.
+pub const GLIDE: f32 = 0.9;
 /// Over how long a band's mean loudness is taken (a time constant, in seconds): the
 /// auto-gain that lets quiet passages move as much as loud ones.
 pub const AVERAGE_TIME: f32 = 2.5;

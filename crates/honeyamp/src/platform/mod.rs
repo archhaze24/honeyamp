@@ -26,32 +26,61 @@ pub(crate) mod remote;
 pub(crate) mod window_actions;
 pub(crate) mod window_state;
 
+#[cfg(target_os = "macos")]
 use std::time::Duration;
 
-use gpui::{ActivationPolicy, App, AsyncApp, Window};
+#[cfg(target_os = "macos")]
+use gpui::AsyncApp;
+use gpui::{ActivationPolicy, App, Window};
 
-/// How long after the main window closed the app leaves the Dock: longer than AppKit
-/// takes to order the window out and hand the menu bar to the next application.
-const LEAVE_DOCK_AFTER: Duration = Duration::from_millis(350);
+/// How often the app looks whether it has stopped being the active application after
+/// hiding itself, and how long it waits for that at most (macOS).
+#[cfg(target_os = "macos")]
+const INACTIVE_POLL: Duration = Duration::from_millis(16);
+#[cfg(target_os = "macos")]
+const INACTIVE_WAIT: Duration = Duration::from_secs(1);
 
 /// Takes the app out of the Dock and the app switcher (macOS) after the main window
-/// closed, once the window is off the screen, unless `still_closed` says it opened
-/// again meanwhile.
+/// closed, unless `still_closed` says it opened again meanwhile.
 ///
-/// Done at once, while AppKit still had the window on screen (it closes a window at
-/// the end of the event that asked for it), the switch to an accessory app took the
-/// menu bar away under a zoomed window and gave it back as the window went: the menu
-/// bar twitched on ⌘W.
+/// An active app that turns into an accessory app takes its menus out of the menu bar
+/// on the spot, and macOS then gives the menu bar to some other application abruptly:
+/// the menu bar twitched on ⌘W, at once or, with the switch put off, a moment after
+/// the window went. So the app first steps back the usual way: it hides, as ⌘H does,
+/// and AppKit hands the menu bar to the next application with its normal change. Only
+/// once the app is no longer active does it leave the Dock, which then touches neither
+/// the menu bar nor the screen; it takes back the hiding (without becoming active), so
+/// that the search popup and the menu bar panel open as usual. An app that was not
+/// active (the window closed from the command line) leaves the Dock at once.
 pub(crate) fn leave_dock_after_close(cx: &mut App, still_closed: fn(&App) -> bool) {
-    cx.spawn(async move |cx: &mut AsyncApp| {
-        cx.background_executor().timer(LEAVE_DOCK_AFTER).await;
-        cx.update(|cx| {
-            if still_closed(cx) {
-                cx.set_activation_policy(ActivationPolicy::Accessory);
+    #[cfg(target_os = "macos")]
+    {
+        if !macos::application::is_active() {
+            cx.set_activation_policy(ActivationPolicy::Accessory);
+            return;
+        }
+        cx.spawn(async move |cx: &mut AsyncApp| {
+            // After the event that closed the window: AppKit orders it out at its end.
+            cx.update(|_| macos::application::hide());
+            let mut waited = Duration::ZERO;
+            while macos::application::is_active() && waited < INACTIVE_WAIT {
+                cx.background_executor().timer(INACTIVE_POLL).await;
+                waited += INACTIVE_POLL;
             }
-        });
-    })
-    .detach();
+            cx.update(|cx| {
+                if still_closed(cx) {
+                    cx.set_activation_policy(ActivationPolicy::Accessory);
+                }
+                macos::application::unhide_without_activation();
+            });
+        })
+        .detach();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = still_closed;
+        cx.set_activation_policy(ActivationPolicy::Accessory);
+    }
 }
 
 /// Takes the system's frame and shadow away from a floating window that draws its

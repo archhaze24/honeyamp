@@ -161,8 +161,9 @@ In the left panel and over the whole window.
 Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go on following the song. The first
 `h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
 Above the lyrics, the cursor walks the links of the playing track (its artists, album and year) and then the buttons
-of your [`[[links]]`](configuration.md#links): left and right go through all of them, up and down between the two rows,
-and Enter follows a link or opens the button's page.
+of your [`[[links]]`](configuration.md#links): left and right go through all of them, up and down between the rows as
+they are on screen (the links of the track, then each row of buttons, which wrap when the panel is narrow), and Enter
+follows a link or opens the button's page.
 
 ## The filter field
 

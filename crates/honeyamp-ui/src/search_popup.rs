@@ -932,12 +932,28 @@ pub(crate) struct FooterHint {
     label: SharedString,
     /// Whether it is dimmed, for a key that does nothing for the selected result.
     dimmed: bool,
+    /// More keys that do the same, shown after `keys` only while there is room for
+    /// them, with their own rank ([`FooterHint::or`]).
+    more: Option<(u8, Vec<HintKey>)>,
 }
 
 impl FooterHint {
     pub(crate) fn new(rank: u8, keys: Vec<HintKey>, label: impl Into<SharedString>) -> Self {
-        Self { rank, keys, label: label.into(), dimmed: false }
+        Self { rank, keys, label: label.into(), dimmed: false, more: None }
     }
+
+    /// Adds `keys` that do the same, shown after the hint's own keys while the footer
+    /// has room for them at `rank` (a rank above the hint's: they go before it does).
+    pub(crate) fn or(mut self, rank: u8, keys: Vec<HintKey>) -> Self {
+        self.more = Some((rank.max(self.rank.saturating_add(1)), keys));
+        self
+    }
+}
+
+/// A key with Control on one key cap, as the palette's rows name such keys: `⌃J` on
+/// macOS, `Ctrl+J` elsewhere.
+pub(crate) fn control_cap(key: &str) -> HintKey {
+    HintKey::Text(if cfg!(target_os = "macos") { format!("⌃{key}") } else { format!("Ctrl+{key}") }.into())
 }
 
 /// The hints of the footer in the order shown, and the rank of the app's name.
@@ -1008,35 +1024,59 @@ fn option_hints() -> FooterHints {
     }
 }
 
-/// Which hints of these widths fit in `width` with the equalizer, taken by rank (a
-/// rank of 0 always), and whether the name of `name_width` does too at `name_rank`.
-fn fit(hints: &[(u8, f32)], name: (u8, f32), width: f32) -> (Vec<bool>, bool) {
+/// What of the footer fits: which hints, which of them with their more keys, and
+/// whether the name does.
+#[derive(Clone, Debug, PartialEq)]
+struct Fitted {
+    shown: Vec<bool>,
+    more: Vec<bool>,
+    name: bool,
+}
+
+/// Which hints of these widths (and ranks) fit in `width` with the equalizer, taken by
+/// rank (a rank of 0 always); which of those have room for their more keys as well
+/// (`more`: the hint's index, the rank of its more keys and their width); and whether
+/// the name of `name_width` does too at `name_rank`.
+fn fit(hints: &[(u8, f32)], more: &[(usize, u8, f32)], name: (u8, f32), width: f32) -> Fitted {
+    enum Item {
+        Hint(usize),
+        More(usize),
+        Name,
+    }
     let mut used = EQUALIZER_WIDTH;
-    let mut shown = vec![false; hints.len()];
-    let mut with_name = false;
-    let mut ranks: Vec<(u8, Option<usize>)> =
-        hints.iter().enumerate().map(|(index, (rank, _))| (*rank, Some(index))).collect();
-    ranks.push((name.0, None));
+    let mut fitted = Fitted { shown: vec![false; hints.len()], more: vec![false; hints.len()], name: false };
+    let mut ranks: Vec<(u8, Item)> =
+        hints.iter().enumerate().map(|(index, (rank, _))| (*rank, Item::Hint(index))).collect();
+    ranks.extend(more.iter().enumerate().map(|(index, (_, rank, _))| (*rank, Item::More(index))));
+    ranks.push((name.0, Item::Name));
     // A stable sort: of equal ranks, the one shown first is taken first.
     ranks.sort_by_key(|(rank, _)| *rank);
     for (_, item) in ranks {
         match item {
-            Some(index) => {
+            Item::Hint(index) => {
                 let (rank, hint_width) = hints[index];
                 if used + HINT_GAP + hint_width <= width || rank == 0 {
                     used += HINT_GAP + hint_width;
-                    shown[index] = true;
+                    fitted.shown[index] = true;
                 }
             }
-            None => {
+            // More keys go inside their hint, so without a gap of their own.
+            Item::More(index) => {
+                let (hint, _, keys_width) = more[index];
+                if fitted.shown.get(hint).copied().unwrap_or(false) && used + keys_width <= width {
+                    used += keys_width;
+                    fitted.more[hint] = true;
+                }
+            }
+            Item::Name => {
                 if used + name.1 <= width {
                     used += name.1;
-                    with_name = true;
+                    fitted.name = true;
                 }
             }
         }
     }
-    (shown, with_name)
+    fitted
 }
 
 /// Space between the hints of the footer, and between a hint's keys and its label.
@@ -1077,16 +1117,21 @@ pub(crate) fn footer_row(
         HintKey::Icon(_) => 21.0,
         HintKey::Text(label) => (measure(label, 11.0) + 10.0).max(20.0),
     };
+    let keys_width = |keys: &[HintKey]| -> f32 { keys.iter().map(|key| cap(key) + HINT_INNER_GAP).sum() };
     let measured: Vec<(u8, f32)> = hints
         .hints
         .iter()
-        .map(|hint| {
-            let keys: f32 = hint.keys.iter().map(|key| cap(key) + HINT_INNER_GAP).sum();
-            (hint.rank, keys + measure(&hint.label, text::SMALL.size))
-        })
+        .map(|hint| (hint.rank, keys_width(&hint.keys) + measure(&hint.label, text::SMALL.size)))
+        .collect();
+    let more: Vec<(usize, u8, f32)> = hints
+        .hints
+        .iter()
+        .enumerate()
+        .filter_map(|(index, hint)| hint.more.as_ref().map(|(rank, keys)| (index, *rank, keys_width(keys))))
         .collect();
     let name_width = measure(NAME, text::SMALL.size) + EQUALIZER_GAP;
-    let (shown, with_name) = fit(&measured, (hints.name_rank, name_width), width);
+    let fitted = fit(&measured, &more, (hints.name_rank, name_width), width);
+    let with_name = fitted.name;
 
     // A quiet bar is a round dot, never shorter than it is wide.
     let bars = equalizer.map(|share| {
@@ -1115,7 +1160,9 @@ pub(crate) fn footer_row(
                 .children(bars),
         )
         .when(with_name, |left| left.child(div().flex_none().child(NAME)));
-    let hints = hints.hints.iter().zip(shown).filter(|(_, shown)| *shown).map(|(hint, _)| {
+    let shown = hints.hints.iter().zip(fitted.shown).zip(fitted.more).filter(|((_, shown), _)| *shown);
+    let hints = shown.map(|((hint, _), with_more)| {
+        let more = hint.more.as_ref().filter(|_| with_more).map(|(_, keys)| keys.clone()).unwrap_or_default();
         div()
             .flex()
             .flex_none()
@@ -1128,7 +1175,7 @@ pub(crate) fn footer_row(
                     .items_center()
                     .gap(px(HINT_INNER_GAP))
                     .when(hint.dimmed, |keys| keys.opacity(0.4))
-                    .children(hint.keys.iter().cloned().map(HintKey::kbd)),
+                    .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
             )
             .child(hint.label.clone())
     });
@@ -1408,22 +1455,45 @@ mod tests {
                 + if name { 70.0 } else { 0.0 }
         };
         for width in [300.0, 520.0, 684.0, 900.0] {
-            let (shown, name) = fit(&sized, (hints.name_rank, 70.0), width);
-            assert!(used(&shown, name) <= width, "{width}");
+            let fitted = fit(&sized, &[], (hints.name_rank, 70.0), width);
+            assert!(used(&fitted.shown, fitted.name) <= width, "{width}");
         }
         // Short of room, the name goes first, then the hints with Return and O; the
         // keys of what the result belongs to stay longest.
-        let (shown, name) = fit(&sized, (hints.name_rank, 70.0), 684.0);
-        assert!(!name);
-        assert_eq!(shown, [true; 6]);
-        let (shown, _) = fit(&sized, (hints.name_rank, 70.0), 600.0);
-        assert_eq!(shown, [true, true, true, true, true, false]);
-        let (shown, _) = fit(&sized, (hints.name_rank, 70.0), 520.0);
-        assert_eq!(shown, [false, true, true, true, true, false]);
+        let fitted = fit(&sized, &[], (hints.name_rank, 70.0), 684.0);
+        assert!(!fitted.name);
+        assert_eq!(fitted.shown, [true; 6]);
+        let fitted = fit(&sized, &[], (hints.name_rank, 70.0), 600.0);
+        assert_eq!(fitted.shown, [true, true, true, true, true, false]);
+        let fitted = fit(&sized, &[], (hints.name_rank, 70.0), 520.0);
+        assert_eq!(fitted.shown, [false, true, true, true, true, false]);
         // The action of Return always stays among the usual hints.
         let usual = usual_hints("Play album".into(), false);
         let sized: Vec<(u8, f32)> = usual.hints.iter().map(|hint| (hint.rank, 200.0)).collect();
-        assert!(fit(&sized, (usual.name_rank, 70.0), 100.0).0[0]);
+        assert!(fit(&sized, &[], (usual.name_rank, 70.0), 100.0).shown[0]);
+    }
+
+    #[test]
+    fn more_keys_show_only_while_there_is_room_for_them() {
+        // Two hints 100 wide, the second with more keys 60 wide that go first; the name
+        // 70 wide.
+        let sized = [(0, 100.0), (1, 100.0)];
+        let more = [(1, 3, 60.0)];
+        let room = |extra: f32| EQUALIZER_WIDTH + 2.0 * (HINT_GAP + 100.0) + extra;
+        let fitted = fit(&sized, &more, (2, 70.0), room(70.0 + 60.0));
+        assert_eq!((fitted.shown, fitted.more, fitted.name), (vec![true, true], vec![false, true], true));
+        // A little less room: the more keys go, the name and both hints stay.
+        let fitted = fit(&sized, &more, (2, 70.0), room(70.0 + 59.0));
+        assert_eq!((fitted.shown, fitted.more, fitted.name), (vec![true, true], vec![false, false], true));
+        // A hint left out takes its more keys with it, however much room is left.
+        let fitted = fit(&[(0, 100.0), (1, 400.0)], &[(1, 3, 10.0)], (2, 70.0), room(0.0));
+        assert_eq!((fitted.shown, fitted.more), (vec![true, false], vec![false, false]));
+        // The palette's arrows say that Control with J and K select too, when there is room.
+        let palette = crate::command_palette::footer_hints("Run".into(), crate::command_palette::PaletteMode::Keys);
+        let select = palette.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
+        let (rank, keys) = select.more.clone().expect("Control keys");
+        assert!(rank > select.rank);
+        assert_eq!(keys, [control_cap("J"), control_cap("K")]);
     }
 
     /// Three plain rows, an empty section, and two stacked rows.

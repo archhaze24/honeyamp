@@ -999,8 +999,8 @@ impl MainWindow {
             Area::Lyrics if self.on_links(window, cx) => match direction {
                 Direction::Left => self.now_playing.update(cx, |view, cx| view.move_link(-1, cx)),
                 Direction::Right => self.now_playing.update(cx, |view, cx| view.move_link(1, cx)),
-                // From the links of the track down to the buttons under them, then on
-                // to the first lyric line.
+                // From the links of the track down to the buttons under them, row by
+                // row where they wrap, then on to the first lyric line.
                 Direction::Down => {
                     if !self.now_playing.update(cx, |view, cx| view.link_row_down(cx))
                         && !self.lyrics.read(cx).is_empty()

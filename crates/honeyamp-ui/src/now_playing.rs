@@ -11,7 +11,7 @@
 //! album stays as it is. When the layout changes with the window, the old one fades
 //! out, then the new one in.
 
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, AnyView, App, Div, FontWeight, IntoElement, ObjectFit, RenderImage, SharedString, StyleRefinement,
@@ -61,6 +61,48 @@ pub struct WebLink {
     pub label: SharedString,
     /// Where it leads.
     pub url: SharedString,
+}
+
+/// The visual row each [`WebLink`] button stood in when the panel last laid them out:
+/// they wrap onto more rows when the panel is narrow. The panel writes it as it lays
+/// the buttons out ([`NowPlaying::web_link_rows`]); the view that moves the keyboard
+/// cursor reads it, so that up and down go between the rows as they are on screen.
+#[derive(Clone, Debug, Default)]
+pub struct WebLinkRows(Rc<RefCell<Vec<usize>>>);
+
+impl WebLinkRows {
+    /// Rows not laid out yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The row of each of `count` buttons, the first row 0. All stand in one row until
+    /// the panel has laid out as many buttons as that (and when it shows none).
+    pub fn rows(&self, count: usize) -> Vec<usize> {
+        let rows = self.0.borrow();
+        if rows.len() == count { rows.clone() } else { vec![0; count] }
+    }
+
+    /// Notes the rows of buttons laid out with these tops.
+    fn record(&self, tops: impl IntoIterator<Item = f32>) {
+        *self.0.borrow_mut() = rows_of(tops);
+    }
+}
+
+/// The visual row of each of the items of a wrapping row with these tops, in order: a
+/// new row starts where an item stands lower than the one before it.
+pub fn rows_of(tops: impl IntoIterator<Item = f32>) -> Vec<usize> {
+    let mut row = 0;
+    let mut last: Option<f32> = None;
+    tops.into_iter()
+        .map(|top| {
+            if last.is_some_and(|last| top > last + 0.5) {
+                row += 1;
+            }
+            last = Some(top);
+            row
+        })
+        .collect()
 }
 
 /// What the panel shows of a track.
@@ -252,6 +294,7 @@ pub struct NowPlaying {
     on_link: Option<LinkHandler>,
     web_links: Vec<WebLink>,
     on_web_link: Option<WebLinkHandler>,
+    web_link_rows: Option<WebLinkRows>,
 }
 
 impl NowPlaying {
@@ -266,7 +309,15 @@ impl NowPlaying {
             on_link: None,
             web_links: Vec::new(),
             on_web_link: None,
+            web_link_rows: None,
         }
+    }
+
+    /// Notes in `rows` which visual row each [web link](Self::web_links) button stands
+    /// in, each time they are laid out.
+    pub fn web_link_rows(mut self, rows: WebLinkRows) -> Self {
+        self.web_link_rows = Some(rows);
+        self
     }
 
     /// Shows the track's links to pages elsewhere as a row of small buttons under it;
@@ -420,40 +471,50 @@ pub fn link_row(
 /// The track's links to pages elsewhere: small quiet buttons with the arrow of a link,
 /// wrapping onto a second line when they do not fit. The one under the keyboard cursor
 /// (`cursor`, counted among the buttons) is lit as a link of the track is, with a ring.
-fn web_link_row(links: &[WebLink], cursor: Option<usize>, on_click: Option<WebLinkHandler>, palette: &Palette) -> Div {
+/// Where the buttons wrap is noted in `rows`.
+fn web_link_row(
+    links: &[WebLink],
+    cursor: Option<usize>,
+    on_click: Option<WebLinkHandler>,
+    rows: Option<WebLinkRows>,
+    palette: &Palette,
+) -> Div {
     let hover = palette.white(0.12);
     let hover_text = palette.text_2;
-    div().flex().flex_wrap().flex_none().gap(px(6.0)).pt(px(10.0)).children(links.iter().enumerate().map(
-        |(index, link)| {
-            let url = link.url.clone();
-            let on_click = on_click.clone();
-            let under_cursor = cursor == Some(index);
-            let (fill, ink) =
-                if under_cursor { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
-            div()
-                .id(("web-link", index))
-                .h(px(22.0))
-                .px(px(9.0))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(5.0))
-                .rounded_full()
-                .bg(fill)
-                .border_1()
-                .border_color(palette.white(if under_cursor { 0.32 } else { 0.0 }))
-                .text_size(px(11.0))
-                .line_height(px(text::TINY.line))
-                .text_color(ink)
-                .cursor_pointer()
-                .when(!under_cursor, |button| button.hover(move |style| style.bg(hover).text_color(hover_text)))
-                .when_some(on_click, |button, on_click| {
-                    button.on_click(move |_, window, cx| on_click(&url, window, cx))
-                })
-                .child(icon(Icon::Link, 10.0, if under_cursor { palette.text_2 } else { palette.text_3 }))
-                .child(link.label.clone())
-        },
-    ))
+    let row = div().flex().flex_wrap().flex_none().gap(px(6.0)).pt(px(10.0));
+    let row = match rows {
+        Some(rows) => row.on_children_prepainted(move |bounds, _, _| {
+            rows.record(bounds.iter().map(|bounds| f32::from(bounds.origin.y)));
+        }),
+        None => row,
+    };
+    row.children(links.iter().enumerate().map(|(index, link)| {
+        let url = link.url.clone();
+        let on_click = on_click.clone();
+        let under_cursor = cursor == Some(index);
+        let (fill, ink) =
+            if under_cursor { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
+        div()
+            .id(("web-link", index))
+            .h(px(22.0))
+            .px(px(9.0))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(5.0))
+            .rounded_full()
+            .bg(fill)
+            .border_1()
+            .border_color(palette.white(if under_cursor { 0.32 } else { 0.0 }))
+            .text_size(px(11.0))
+            .line_height(px(text::TINY.line))
+            .text_color(ink)
+            .cursor_pointer()
+            .when(!under_cursor, |button| button.hover(move |style| style.bg(hover).text_color(hover_text)))
+            .when_some(on_click, |button, on_click| button.on_click(move |_, window, cx| on_click(&url, window, cx)))
+            .child(icon(Icon::Link, 10.0, if under_cursor { palette.text_2 } else { palette.text_3 }))
+            .child(link.label.clone())
+    }))
 }
 
 /// The type of the track's text in each layout: the title, and the lines under it.
@@ -541,7 +602,8 @@ impl RenderOnce for NowPlaying {
             let web_cursor = self.link_cursor.and_then(|cursor| cursor.checked_sub(track_links));
             let web_links = |width: Option<f32>| {
                 (!self.web_links.is_empty()).then(|| {
-                    web_link_row(&self.web_links, web_cursor, self.on_web_link.clone(), &palette)
+                    let rows = self.web_link_rows.clone();
+                    web_link_row(&self.web_links, web_cursor, self.on_web_link.clone(), rows, &palette)
                         .when_some(width, |row, width| row.w(px(width)))
                 })
             };
@@ -750,6 +812,20 @@ mod tests {
         assert_eq!(Shape::of(size::LEFT_PANEL, 900.0), Shape::Panel);
         assert_eq!(Shape::of(720.0, 900.0), Shape::Header);
         assert_eq!(Shape::of(730.0, 520.0), Shape::Columns);
+    }
+
+    #[test]
+    fn wrapped_buttons_are_counted_by_row() {
+        assert_eq!(rows_of([10.0, 10.0, 38.0, 38.0, 66.0]), [0, 0, 1, 1, 2]);
+        assert_eq!(rows_of([10.0, 38.0]), [0, 1], "one button per row");
+        assert_eq!(rows_of([10.0, 10.2]), [0, 0], "a fraction of a pixel is the same row");
+        assert!(rows_of([]).is_empty());
+        // Until the panel lays the buttons out, they count as one row.
+        let rows = WebLinkRows::new();
+        assert_eq!(rows.rows(2), [0, 0]);
+        rows.record([10.0, 38.0]);
+        assert_eq!(rows.rows(2), [0, 1]);
+        assert_eq!(rows.rows(3), [0, 0, 0], "a button more than were laid out: not known yet");
     }
 
     #[test]

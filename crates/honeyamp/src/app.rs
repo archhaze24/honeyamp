@@ -464,7 +464,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
     if main_closed {
         log::info("the main window is closed; honeyamp keeps running until `quit`");
         // Out of the Dock and the app switcher until the window opens again (macOS),
-        // once the window is off the screen.
+        // once the menu bar has gone to the next application.
         crate::platform::leave_dock_after_close(cx, |cx| !main_window_open(cx));
     }
 }

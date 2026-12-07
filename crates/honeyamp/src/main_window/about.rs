@@ -245,7 +245,8 @@ pub(super) struct AboutState {
     /// When the card opened (its first frame), for the flare of its glow.
     opened: Option<Time>,
     /// How far the ambience (the glow's breath, the flight of the specks) has come, in
-    /// seconds: it moves only while the window is in front, and goes on from there.
+    /// seconds: it moves while the card is open, also with the window in the
+    /// background, and stands still with reduced motion.
     phase: f32,
     /// The time of the last frame drawn, to move `phase` on.
     last_frame: Option<Time>,
@@ -275,9 +276,11 @@ const BREATH: f32 = 4.8;
 /// beside and above the centre of the icon.
 const FLIGHT: f32 = 9.0;
 const FLIGHT_REACH: (f32, f32) = (122.0, 30.0);
-/// How far the icon floats up and down, and how long that takes.
-const BOB: f32 = 2.0;
-const BOB_TIME: f32 = 5.6;
+/// How long the icon takes to lift and settle once, in seconds. It does not move: GPUI
+/// places an image on whole device pixels, so a float of a pixel or two goes in
+/// visible steps. Its shadow lifts instead, softer and fainter as if the icon rose,
+/// which is drawn smoothly.
+const LIFT_TIME: f32 = 5.6;
 /// How long the glow flares as a card opens, settling into its breath, in seconds.
 const FLARE_TIME: f32 = 1.3;
 /// The specks: where each is on the loop (a share of it), how bright it is at most, its
@@ -288,8 +291,7 @@ const TRAIL_STEP: f32 = 0.075;
 /// What moves on the cards at one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Ambience {
-    /// The time of the ambience, in seconds; still while the window is in the background
-    /// and with reduced motion.
+    /// The time of the ambience, in seconds; still with reduced motion.
     t: f32,
     /// How loud the low bands of the music are, from 0 (silent, nothing plays) to 1.
     beat: f32,
@@ -305,9 +307,9 @@ impl Ambience {
         (0.55 + 0.25 * breath + 0.45 * self.beat + 0.45 * self.flare).min(1.0)
     }
 
-    /// How far the icon floats above its place.
-    fn bob(self) -> f32 {
-        BOB * (self.t * std::f32::consts::TAU / BOB_TIME).sin()
+    /// How far the icon's shadow has lifted, from 0 (settled) to 1.
+    fn lift(self) -> f32 {
+        0.5 - 0.5 * (self.t * std::f32::consts::TAU / LIFT_TIME).cos()
     }
 
     /// Where a point `behind` radians behind the speck at `share` of the loop is, from
@@ -491,9 +493,10 @@ impl MainWindow {
         let image = about_icon(cx);
         ImageStore::track_option(cx, image.as_ref());
         let reduce = Clock::global(cx).reduce_motion();
-        // The ambience moves only while the card is open and the window in front, and
-        // never with reduced motion: then the cards are a still image.
-        let alive = self.about && !reduce && window.is_window_active();
+        // The ambience moves while the card is open, the window in front or not (in the
+        // background at the power policy's rate for such windows), and never with
+        // reduced motion: then the cards are a still image.
+        let alive = self.about && !reduce;
         let ambience = {
             let state = &mut self.about_state;
             let step = state.last_frame.map_or(0.0, |last| now.since(last).min(0.1));
@@ -516,8 +519,12 @@ impl MainWindow {
             } else {
                 0.0
             };
-            if alive || flaring {
+            if flaring {
                 honeyamp_ui::debug::animate(window, cx, "about ambience");
+            } else if alive {
+                // Endless and only for the look, like the visuals behind the lyrics: the
+                // power tier and a window in the background hold it to fewer frames.
+                honeyamp_ui::debug::animate_at(window, cx, "about ambience", honeyamp_ui::power::Pace::Visual);
             }
             Ambience { t: state.phase, beat, flare }
         };
@@ -624,11 +631,62 @@ fn icon_glow(side: f32, glow: f32, strength: f32, palette: &Palette) -> gpui::Di
     ))
 }
 
+/// A speck, or a dot of its trail: where it is from the centre of the icon, its radius,
+/// how bright it is, and whether it glows (the speck itself, not its trail).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dot {
+    x: f32,
+    y: f32,
+    radius: f32,
+    alpha: f32,
+    glows: bool,
+}
+
+/// The rings of a speck's glow, from the outermost: how far each reaches past the
+/// speck and how strong it is, as a share of the speck's brightness. Drawn over each
+/// other they fade out from the speck like a small blur.
+const SPECK_GLOW: [(f32, f32); 3] = [(3.5, 0.08), (2.2, 0.12), (1.1, 0.16)];
+
+/// The specks of `dots` around the centre of the element, in `light` with a glow of
+/// `glow`. They are drawn as round paths, which GPUI places at any fraction of a pixel:
+/// a rounded div would snap to whole device pixels, and step and change its size by a
+/// pixel as it flies.
+fn specks(dots: Vec<Dot>, light: Rgba, glow: Rgba) -> gpui::Canvas<()> {
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let centre = bounds.center();
+            let disc = |x: f32, y: f32, radius: f32| {
+                let (x, y, r) = (centre.x + px(x), centre.y + px(y), px(radius));
+                let mut path = gpui::PathBuilder::fill();
+                path.move_to(point(x + r, y));
+                path.arc_to(point(r, r), px(0.0), false, true, point(x - r, y));
+                path.arc_to(point(r, r), px(0.0), false, true, point(x + r, y));
+                path.close();
+                path.build().ok()
+            };
+            for dot in &dots {
+                if dot.glows {
+                    for (reach, share) in SPECK_GLOW {
+                        if let Some(path) = disc(dot.x, dot.y, dot.radius + reach) {
+                            window.paint_path(path, Rgba { a: dot.alpha * share, ..glow });
+                        }
+                    }
+                }
+                if let Some(path) = disc(dot.x, dot.y, dot.radius) {
+                    window.paint_path(path, Rgba { a: dot.alpha, ..light });
+                }
+            }
+        },
+    )
+}
+
 /// The icon of the About card in its little sky: the glow breathing behind it, the
-/// icon floating, and the specks flying a figure of eight around it with faint trails,
-/// in front of the icon on one half of their loop and behind it on the other.
+/// icon's shadow lifting and settling, and the specks flying a figure of eight around
+/// it with faint trails, in front of the icon on one half of their loop and behind it
+/// on the other.
 fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Palette) -> gpui::Div {
-    let height = ICON_SIZE + 2.0 * (BOB + FLIGHT_REACH.1 - ICON_SIZE / 2.0).max(8.0);
+    let height = ICON_SIZE + 2.0 * (FLIGHT_REACH.1 - ICON_SIZE / 2.0).max(8.0);
     let (centre_x, centre_y) = ((ABOUT_WIDTH - 48.0) / 2.0, height / 2.0);
     let glow_side = ICON_SIZE * 0.9;
     let mut front = Vec::new();
@@ -641,19 +699,11 @@ fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Pal
             // Behind the icon a speck is dimmer, as if further away; the music brightens it.
             let depth = if in_front { 1.0 } else { 0.55 };
             let alpha = brightness * fade * fade * depth * (0.75 + 0.25 * ambience.beat);
-            let speck = div()
-                .absolute()
-                .left(px(centre_x + x - side / 2.0))
-                .top(px(centre_y + y - side / 2.0))
-                .size(px(side))
-                .rounded_full()
-                .bg(Rgba { a: alpha, ..palette.light })
-                .when(step == 0, |speck| {
-                    speck.shadow(theme::glow(Rgba { a: alpha * 0.6, ..palette.accent_soft }, 3.0, 0.0))
-                });
-            if in_front { front.push(speck) } else { back.push(speck) }
+            let dot = Dot { x, y, radius: side / 2.0, alpha, glows: step == 0 };
+            if in_front { front.push(dot) } else { back.push(dot) }
         }
     }
+    let (light, glow) = (palette.light, palette.accent_soft);
     div()
         .relative()
         .w_full()
@@ -666,15 +716,20 @@ fn about_hero(image: Option<Arc<RenderImage>>, ambience: Ambience, palette: &Pal
                 .top(px(centre_y - glow_side / 2.0))
                 .left(px(centre_x - glow_side / 2.0)),
         )
-        .children(back)
-        .child(app_icon(image, ICON_SIZE, 22.0).relative().top(px(-ambience.bob())))
-        .children(front)
+        .child(specks(back, light, glow).absolute().inset_0())
+        .child(app_icon(image, ICON_SIZE, 22.0, ambience.lift()))
+        .child(specks(front, light, glow).absolute().inset_0())
 }
 
-/// The app icon `side` wide, with a soft shadow under its rounded square.
-fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32) -> gpui::Div {
+/// The app icon `side` wide, with a soft shadow under its rounded square that softens
+/// and fades as the icon lifts (`lift`, from 0 to 1). Only the shadow's blur and
+/// strength change, never its place or size, which GPUI would snap to whole pixels.
+fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32, lift: f32) -> gpui::Div {
     let inset = side * ICON_INSET;
     let square = side - 2.0 * inset;
+    // Around the shadow of before (a blur of `shadow`, 0.45 strong) on the average.
+    let blur = shadow * (0.8 + 0.4 * lift);
+    let strength = 0.5 - 0.1 * lift;
     div()
         .size(px(side))
         .flex_none()
@@ -686,7 +741,7 @@ fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32) -> gpui::Di
                 .left(px(inset))
                 .size(px(square))
                 .rounded(px(square * ICON_CORNER))
-                .shadow(theme::drop_shadow(shadow * 0.5, shadow, -shadow * 0.2, 0.45)),
+                .shadow(theme::drop_shadow(shadow * 0.5, blur, -shadow * 0.2, strength)),
         )
         .when_some(image, |frame, image| frame.child(img(image).absolute().inset_0().size(px(side))))
 }
@@ -972,7 +1027,7 @@ fn thanks_card(
         .items_center()
         .justify_center()
         .child(icon_glow(glow_side, ambience.glow(), 0.7, palette))
-        .child(app_icon(image, SMALL_ICON, 8.0).absolute().top_0().left_0());
+        .child(app_icon(image, SMALL_ICON, 8.0, ambience.lift()).absolute().top_0().left_0());
     let header = div().flex().items_center().gap(px(12.0)).px(px(8.0)).child(small_icon).child(
         div()
             .flex()
