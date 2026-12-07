@@ -17,6 +17,11 @@ https://github.com/archhaze24/scoop-bucket`, then `scoop install honeyamp`; or u
 and run `honeyamp.exe`. The exe is not signed, so SmartScreen may warn the first time: More
 info, then Run anyway.
 
+Known issues on Windows, to be fixed next: the search popup and the tray panel have an extra
+frame around them, the tray panel does not open next to the tray icon, the window buttons are
+not level with the rest of the title bar, centred text that wraps can shift, and the first scan
+of a large library is slow.
+
 ### Added
 
 - Synced lyrics from [LRCLIB](https://lrclib.net) for tracks without a `.lrc` file, fetched in
