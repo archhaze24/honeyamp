@@ -125,8 +125,8 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 
 ## The debug overlay
 
-`debug` (or `,D`) shows a small panel in the top right corner of the main window, for when something feels slow or
-the fans spin up. It is updated four times a second and shows:
+`:debug` (or `,D` in the main window) shows a small panel in the top right corner of the main window, for when
+something feels slow or the fans spin up. It is updated four times a second and shows:
 
 - for each window (`main`, `popup`, `panel`): the frames drawn in the last second, their mean and worst interval,
   how many took longer than 20 ms, and, for the main window, how long a frame took to lay out and paint, with a graph
@@ -139,8 +139,13 @@ the fans spin up. It is updated four times a second and shows:
 - the audio engine: how much audio is decoded ahead of the device, underruns, and the output's latency and delay;
 - how long the last search, filter and library scan took.
 
+What to look for: with nothing moving on screen and the music paused, the main window should draw almost no frames
+and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
+culprit worth reporting. While music plays, `playback feed` frames are expected.
+
 `debug trace 10` records the same for 10 seconds (up to 120), with every frame and what asked for it, and saves a
-trace file in the cache folder (`traces/`); a message says where. Open it in [Perfetto](https://ui.perfetto.dev) or
+trace file in the `traces` folder of honeyamp's cache (see [Getting started](getting-started.md) for where that
+is); a message shows the full path. Open it in [Perfetto](https://ui.perfetto.dev) or
 `chrome://tracing`.
 
 ## Counts

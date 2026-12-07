@@ -51,7 +51,7 @@ Esc closes what is open, one step at a time. Shift+Enter on a closed album tile 
 
 To make the covers larger or smaller, pinch on the trackpad, scroll with Command held (Control on Linux), or use
 Command+= and Command+- (`zoom in`, `zoom out`). Each step is 10 %, from 50 % to 200 %; Command+0 goes back to
-100 %. Pinching follows the fingers step by step, and turns back as soon as they do.
+100 %. The zoom scales the whole interface, so the covers in the grid change size with it.
 
 ## Links
 
