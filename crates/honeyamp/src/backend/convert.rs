@@ -76,8 +76,8 @@ pub(crate) struct NoteFilter {
     /// Missing loudness tags matter only while loudness is normalised: with the gain
     /// setting off, that note is left out.
     pub without_loudness: bool,
-    /// The notes about missing MusicBrainz IDs (no release ID, artists without an ID),
-    /// left out for a library never tagged with them (`musicbrainz-warnings off`).
+    /// The notes about missing MusicBrainz IDs (no release ID, artists without an ID,
+    /// artists matched or left unmatched by name), left out for a library never tagged with them (`musicbrainz-warnings off`).
     pub without_musicbrainz: bool,
 }
 
@@ -85,7 +85,10 @@ impl NoteFilter {
     fn keeps(self, note: &TagNote) -> bool {
         match note {
             TagNote::MissingLoudness { .. } => !self.without_loudness,
-            TagNote::NoAlbumMbid | TagNote::NoArtistMbid { .. } => !self.without_musicbrainz,
+            TagNote::NoAlbumMbid
+            | TagNote::NoArtistMbid { .. }
+            | TagNote::ArtistMergedByName { .. }
+            | TagNote::AmbiguousArtistName { .. } => !self.without_musicbrainz,
             _ => true,
         }
     }
@@ -640,12 +643,14 @@ mod tests {
             TagNote::MissingLoudness { tracks: 2, total: 9 },
             TagNote::NoArtistMbid { names: vec!["Dusk".into()] },
             TagNote::MissingCover,
+            TagNote::ArtistMergedByName { name: "Dusk".into() },
+            TagNote::AmbiguousArtistName { name: "Dawn".into() },
         ];
         let lines = tag_notes(&notes, NoteFilter::default());
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 6);
         assert_eq!(lines[0].as_ref(), TagNote::NoAlbumMbid.to_string());
         let without = tag_notes(&notes, NoteFilter { without_loudness: true, ..NoteFilter::default() });
-        assert_eq!(without.len(), 3);
+        assert_eq!(without.len(), 5);
         assert!(!without.contains(&SharedString::from(notes[1].to_string())));
         // Without the MusicBrainz notes, the other notes stay.
         let untagged = tag_notes(&notes, NoteFilter { without_musicbrainz: true, ..NoteFilter::default() });

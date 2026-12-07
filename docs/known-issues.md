@@ -9,8 +9,6 @@ Problems known in honeyamp 0.1.1. If you run into something that is not here, pl
   to appear the first time: each service is asked at most about once a second, so a screen of artists fills in
   gradually.
 - The search popup shows coloured tiles for artists, not their pictures.
-- [`:musicbrainz-warnings off`](library.md#tag-warnings) does not hide the tag notes of an album that is already
-  open, and keeps the note about an artist matched to another one by name.
 - In the [saver mode](playback.md#frame-rates-and-battery) the spectrum in the player bar and in the menu bar or tray
   panel stays on screen as a row of still dots.
 - The first scan of a large library can take minutes, longer on a hard drive. Later starts open from the cache at

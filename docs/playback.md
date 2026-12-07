@@ -104,10 +104,9 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 ## Frame rates and battery
 
-What moves with the music (the spectrum, the playing markers, the visuals behind the full-screen lyrics) draws at
-the display's full rate on mains power. On battery the small markers (the playing track's bars in the grid and the
-queue, the search popup's equalizer, the menu bar or tray panel) draw 30 frames a second; the player bar's spectrum
-and the visuals stay at the full rate.
+The player bar's spectrum and the visuals behind the full-screen lyrics draw at the display's full rate. The small
+markers that move with the music (the playing track's bars in the grid and the queue, the search popup's equalizer,
+the menu bar or tray panel) draw 30 frames a second, which is all they need at their size.
 
 For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
 power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then
@@ -120,8 +119,8 @@ at the full rate while the window is in front.
 A window in the background draws at the full rate on mains power and at most 30 frames a second otherwise;
 `inactive_fps` in the [config](configuration.md#appearance) sets a fixed rate instead.
 
-`:power` switches between `auto` (all of the above), `full` (the full rate whatever the power) and `saver` (the saver
-mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
+`:power` switches between `auto` (all of the above), `full` (the rates of mains power whatever the power) and
+`saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
 system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
 debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
 
@@ -200,6 +199,10 @@ LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still 
 before it says it has no lyrics.
 
 - A `.lrc` file always wins; LRCLIB is not asked for a track that has one.
+- A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
+  spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist
+  is enough, and is searched for alone when the whole credit finds nothing. Of several matches the closest length
+  wins; the album only breaks a tie, so a single that appears on a compilation still finds its lyrics.
 - Only synced lyrics show, as with files: a track for which LRCLIB has only plain lyrics counts as having none, and
   so does one it marks as instrumental.
 - The answers are kept in honeyamp's cache ([The cache](library.md#the-cache)), never in the music folders. Lyrics

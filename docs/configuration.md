@@ -35,7 +35,7 @@ comments included.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
-| `musicbrainz_warnings` | boolean | `true` | Show the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs: an album without a release ID, artists without an ID. Set it to `false` for a library that was never tagged with MusicBrainz; the other notes stay. |
+| `musicbrainz_warnings` | boolean | `true` | Show the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs: an album without a release ID, artists without an ID, artists matched by name. Set it to `false` for a library that was never tagged with MusicBrainz; the other notes stay. |
 
 `musicbrainz_warnings` is a starting value: once you change it with `musicbrainz-warnings`, honeyamp keeps your
 choice and no longer reads the file's value.

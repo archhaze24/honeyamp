@@ -27,7 +27,8 @@ pub fn default_config_text() -> String {
 [library]
 # Folders with music. They are only ever read. A leading ~ is the home folder.
 roots = []
-# Note albums whose tags lack MusicBrainz IDs (no release ID, artists without an ID). Set it to
+# Note albums whose tags lack MusicBrainz IDs (no release ID, artists without an ID or matched
+# by name). Set it to
 # false for a library that was never tagged with MusicBrainz; the other tag notes stay. The
 # musicbrainz-warnings command switches it, and the choice is kept.
 musicbrainz_warnings = true

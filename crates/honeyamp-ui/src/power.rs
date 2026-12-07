@@ -120,8 +120,9 @@ pub enum InactiveRate {
 /// The frame rate of a window in the background on battery, in Low Power Mode and in
 /// the `saver` setting with `inactive_fps = "auto"`.
 pub const BACKGROUND_FPS: u32 = 30;
-/// The rate of the small markers on battery.
-pub const BATTERY_MARKER_FPS: u32 = 30;
+/// The rate of the small markers outside the saver tier: they are a few pixels tall, and
+/// more frames than this would cost without showing.
+pub const MARKER_FPS: u32 = 30;
 /// The rates in the saver tier: the markers, and the spectrum and the visual.
 pub const SAVER_MARKER_FPS: u32 = 20;
 /// See [`SAVER_MARKER_FPS`].
@@ -136,9 +137,8 @@ const EARLY: Duration = Duration::from_millis(4);
 pub fn max_fps(tier: Tier, pace: Pace) -> Option<u32> {
     match (tier, pace) {
         (_, Pace::Slow) => Some(SLOW_FPS),
-        (_, Pace::Motion) | (Tier::Full, _) => None,
-        (Tier::Battery, Pace::Marker) => Some(BATTERY_MARKER_FPS),
-        (Tier::Battery, Pace::Spectrum | Pace::Visual) => None,
+        (Tier::Full | Tier::Battery, Pace::Marker) => Some(MARKER_FPS),
+        (_, Pace::Motion) | (Tier::Full | Tier::Battery, Pace::Spectrum | Pace::Visual) => None,
         (Tier::Saver, Pace::Marker) => Some(SAVER_MARKER_FPS),
         (Tier::Saver, Pace::Spectrum | Pace::Visual) => Some(SAVER_FPS),
     }
@@ -333,9 +333,10 @@ mod tests {
 
     #[test]
     fn tiers_hold_back_what_matters_least_first() {
-        for pace in [Pace::Motion, Pace::Spectrum, Pace::Marker, Pace::Visual] {
+        for pace in [Pace::Motion, Pace::Spectrum, Pace::Visual] {
             assert_eq!(max_fps(Tier::Full, pace), None);
         }
+        assert_eq!(max_fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
         assert_eq!(max_fps(Tier::Battery, Pace::Marker), Some(30));
         assert_eq!(max_fps(Tier::Battery, Pace::Spectrum), None);
         assert_eq!(max_fps(Tier::Saver, Pace::Marker), Some(20));

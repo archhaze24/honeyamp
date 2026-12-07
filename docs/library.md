@@ -184,7 +184,6 @@ The warnings:
 
 A playing track without loudness tags also shows a small mark beside its title in the player bar.
 
-A library that was never tagged with MusicBrainz would show the two kinds of "no MusicBrainz ID" warning on every
-album. `:musicbrainz-warnings off`, or `musicbrainz_warnings = false` in [`[library]`](configuration.md#library),
-hides them: "No MusicBrainz release ID" and "Artist(s) … have no MusicBrainz ID". Every other warning stays, the
-two about artists matched by name included, since those only come up when some artists do have IDs.
+A library that was never tagged with MusicBrainz would show "no MusicBrainz ID" warnings on every album. `:musicbrainz-warnings off`, or `musicbrainz_warnings = false` in [`[library]`](configuration.md#library),
+hides them at once, on the tiles and in an open album: "No MusicBrainz release ID", "Artist(s) … have no
+MusicBrainz ID" and the two about artists matched (or not matched) by name. Every other warning stays.

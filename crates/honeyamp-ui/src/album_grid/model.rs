@@ -469,9 +469,13 @@ impl Model {
     /// The tile whose tag notes are open: the selected one, while the cursor is on the
     /// tiles. Moving the selection or the cursor into a panel closes them (see
     /// [`Model::follow_notes`]).
+    /// Notes that were hidden while open (`musicbrainz-warnings off`) close with them.
     pub fn notes_open(&self) -> Option<usize> {
         let key = self.notes_open?;
-        (self.selected_key() == Some(key) && self.focus == GridFocus::Tiles).then_some(self.selected)
+        let shown = self.selected_key() == Some(key)
+            && self.focus == GridFocus::Tiles
+            && self.albums.get(self.selected).is_some_and(|album| !album.notes.is_empty());
+        shown.then_some(self.selected)
     }
 
     /// Whether the tag notes to open are those of the album open in the panel rather
@@ -2158,6 +2162,13 @@ mod tests {
         model.toggle_notes(2);
         assert!(model.close_notes());
         assert!(!model.close_notes(), "nothing left to close");
+
+        // Notes hidden while open (`musicbrainz-warnings off`) take their card with them.
+        model.toggle_notes(2);
+        let mut hidden = albums(0..10);
+        hidden[2].notes.clear();
+        model.set_albums(hidden, Time(4.0));
+        assert_eq!(model.notes_open(), None);
     }
 
     #[test]

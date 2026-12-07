@@ -11,6 +11,13 @@ tag as the notes of its GitHub release.
 
 - The dots of an instrumental gap in the lyrics no longer keep the window drawing at the
   display's full rate: they draw at most 15 frames a second, and stand still in the saver mode.
+- The playing track's bars, the search popup's equalizer and the menu bar (or tray) panel's
+  spectrum draw at most 30 frames a second on mains power too, as they already did on battery.
+- Lyrics from LRCLIB match more tracks: titles and artists compare without punctuation or
+  Unicode variants, "A feat. B" is also searched for as "A", and the closest track length wins
+  over the same album.
+- `:musicbrainz-warnings off` also hides the notes about artists matched (or not matched) by
+  name, and an open notes card with nothing left in it closes.
 
 ## [0.1.1] - 2026-12-07
 
