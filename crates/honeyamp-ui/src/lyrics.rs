@@ -745,10 +745,11 @@ impl LyricsView {
 
         let placed = Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style);
         // A gap that is the current line counts down to the next line: it moves while
-        // it is on screen, and only then.
+        // it is on screen, and only then. Its dots light up over seconds, so a few frames
+        // a second are enough; in the saver tier they follow the playback feed alone.
         let gap = self.current.filter(|current| self.in_gap() && placed.iter().any(|line| line.index == *current));
-        if gap.is_some() {
-            crate::debug::animate(window, cx, "lyrics gap");
+        if gap.is_some() && !crate::power::still(cx) {
+            crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Slow);
         }
         let gap_progress = self.gap_progress(now);
         for placed in placed {

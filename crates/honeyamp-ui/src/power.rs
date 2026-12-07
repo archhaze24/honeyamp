@@ -102,6 +102,9 @@ pub enum Pace {
     Marker,
     /// The visualization behind the full-screen lyrics.
     Visual,
+    /// Something that changes slowly, over seconds, such as the dots of an instrumental
+    /// gap lighting up: at most [`SLOW_FPS`] frames a second in every tier.
+    Slow,
 }
 
 /// The frame rate of a window in the background: `appearance.inactive_fps`.
@@ -123,6 +126,8 @@ pub const BATTERY_MARKER_FPS: u32 = 30;
 pub const SAVER_MARKER_FPS: u32 = 20;
 /// See [`SAVER_MARKER_FPS`].
 pub const SAVER_FPS: u32 = 30;
+/// The rate of what changes slowly ([`Pace::Slow`]), in every tier.
+pub const SLOW_FPS: u32 = 15;
 /// How much earlier than the held rate's interval a view is told to draw again: the
 /// frame then lands on the display's next refresh at about the interval.
 const EARLY: Duration = Duration::from_millis(4);
@@ -130,6 +135,7 @@ const EARLY: Duration = Duration::from_millis(4);
 /// The most frames a second a tier allows `pace`; `None` is every refresh.
 pub fn max_fps(tier: Tier, pace: Pace) -> Option<u32> {
     match (tier, pace) {
+        (_, Pace::Slow) => Some(SLOW_FPS),
         (_, Pace::Motion) | (Tier::Full, _) => None,
         (Tier::Battery, Pace::Marker) => Some(BATTERY_MARKER_FPS),
         (Tier::Battery, Pace::Spectrum | Pace::Visual) => None,

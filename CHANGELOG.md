@@ -5,6 +5,13 @@ All notable changes to honeyamp are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The release workflow publishes the section of a
 tag as the notes of its GitHub release.
 
+## [Unreleased]
+
+### Fixed
+
+- The dots of an instrumental gap in the lyrics no longer keep the window drawing at the
+  display's full rate: they draw at most 15 frames a second, and stand still in the saver mode.
+
 ## [0.1.1] - 2026-12-07
 
 Lyrics from the internet for tracks without `.lrc` files, artist pictures, and a first build for
