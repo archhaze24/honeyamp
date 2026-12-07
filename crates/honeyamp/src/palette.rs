@@ -20,7 +20,9 @@
 use std::time::SystemTime;
 
 use gpui::{App, Global, SharedString};
-use honeyamp_core::command::{self, Command, CommandUsage, EXACT_MATCH, Suggestion, SuggestionKind, Switch};
+use honeyamp_core::command::{
+    self, Animation, Command, CommandUsage, EXACT_MATCH, FrameRate, FrameRates, Suggestion, SuggestionKind, Switch,
+};
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeySequence};
 use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, Suggestion as Item};
@@ -456,6 +458,17 @@ fn recent(usage: &CommandUsage, now: SystemTime) -> Vec<Suggestion> {
         .collect()
 }
 
+/// The frame rates changed with `fps`, short enough for the palette's chip:
+/// `spectrum vsync · gap 5`, or `defaults` while none is.
+fn rates_changed(fps: FrameRates) -> String {
+    let changed: Vec<String> = Animation::ALL
+        .into_iter()
+        .filter(|animation| fps.get(*animation) != FrameRate::Default)
+        .map(|animation| format!("{} {}", animation.name(), fps.get(animation).name()))
+        .collect();
+    if changed.is_empty() { "defaults".to_string() } else { changed.join(" · ") }
+}
+
 /// The current value of what `suggestion` changes, as the palette shows it beside it:
 /// `45%` for `volume`, `on` for `toggle-waveform`; for an argument value (`shuffle
 /// albums`), `current` when that is the value now. `None` for what changes no state,
@@ -502,7 +515,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
         "filter-order" => live.ui.filter_order.name().to_string(),
         "power" => live.ui.power.name().to_string(),
-        "fps" => crate::platform::power::rates_text(live.ui.fps),
+        "fps" => rates_changed(live.ui.fps),
         "network" => on_off(live.ui.network),
         "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
         "cache-build" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),

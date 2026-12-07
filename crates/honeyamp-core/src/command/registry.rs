@@ -441,17 +441,12 @@ static COMMANDS: &[CommandSpec] = &[
             .map(|setting| Command::Power(setting.flatten()))
         },
     ),
-    spec(
-        "fps",
-        &[],
-        Layout,
-        FPS_ARGS,
-        "Set how many frames a second an animation draws, or show the rates of all",
-        |a| match a.optional(Animation::from_name)? {
+    spec("fps", &[], Layout, FPS_ARGS, "Set an animation's frame rate, or show them all", |a| {
+        match a.optional(Animation::from_name)? {
             None => Ok(Command::Fps(None)),
             Some(animation) => a.required(FrameRate::from_name).map(|rate| Command::Fps(Some((animation, rate)))),
-        },
-    ),
+        }
+    }),
     spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
         a.choice(args::ZOOMS).map(Command::Zoom)
     }),

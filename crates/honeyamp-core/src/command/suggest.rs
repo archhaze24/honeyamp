@@ -207,19 +207,37 @@ fn command_score(spec: &CommandSpec, typed: &str) -> Option<(u32, Vec<Range<usiz
 
 /// The values the argument of `spec` takes that match `typed`, with their scores.
 fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str]) -> Vec<(u32, Suggestion)> {
-    let values: Vec<String> = match spec.args.first() {
+    // The argument being typed: the last one, once the words before it are typed
+    // (`fps spectrum 6` types the frame rate).
+    let mut before = spec.name.to_string();
+    let mut typed = typed;
+    let mut index = 0;
+    while index + 1 < spec.args.len() {
+        let Some((word, rest)) = typed.split_once(char::is_whitespace) else { break };
+        before = format!("{before} {word}");
+        typed = rest.trim_start();
+        index += 1;
+    }
+    let arg = spec.args.get(index);
+    let values: Vec<String> = match arg {
         Some(_) if spec.name == "help" => commands().iter().map(|spec| spec.name.to_string()).collect(),
         Some(arg) if arg.forms == "NAME|N" => views.iter().map(|view| view.to_string()).collect(),
-        Some(arg) => choices(arg.forms).map(str::to_string).collect(),
+        Some(arg) => words(arg.forms).map(str::to_string).collect(),
         None => Vec::new(),
     };
-    if values.is_empty() {
+    // What is typed as it is: for an argument with no words to offer, or one that also
+    // takes a placeholder (`+MS`, `1-240`) when no word fits or nothing is typed yet.
+    let alone = || {
         let mut alone = command_suggestion(spec, Vec::new());
-        alone.line = format!("{} {typed}", spec.name).trim_end().to_string();
-        if typed.is_empty() && !spec.args.is_empty() {
+        alone.line = format!("{before} {typed}").trim_end().to_string();
+        if typed.is_empty() && arg.is_some() {
             alone.line.push(' ');
         }
-        return vec![(EXACT, alone)];
+        (EXACT, alone)
+    };
+    let placeholders = arg.is_some_and(|arg| has_placeholder(arg.forms)) && spec.name != "help";
+    if values.is_empty() {
+        return vec![alone()];
     }
     let mut ranked: Vec<(u32, usize, Suggestion)> = values
         .into_iter()
@@ -228,7 +246,7 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
             let (points, ranges) = if typed.is_empty() { (0, Vec::new()) } else { score(typed, &value)? };
             let suggestion = Suggestion {
                 kind: SuggestionKind::Argument,
-                line: format!("{} {value}", spec.name),
+                line: format!("{before} {value}"),
                 label: value,
                 ranges,
                 usage: spec.usage(),
@@ -238,14 +256,23 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
         })
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    ranked.into_iter().map(|(points, _, suggestion)| (points, suggestion)).collect()
+    let mut found: Vec<(u32, Suggestion)> =
+        ranked.into_iter().map(|(points, _, suggestion)| (points, suggestion)).collect();
+    if placeholders && (typed.is_empty() || found.is_empty()) {
+        found.insert(0, alone());
+    }
+    found
 }
 
-/// The values of a choice argument written as `left|right`; nothing for forms with
-/// placeholders such as `NAME` or `+SECS`.
-fn choices(forms: &'static str) -> impl Iterator<Item = &'static str> {
-    let all_words = forms.split('|').all(|form| !form.is_empty() && form.bytes().all(|b| b.is_ascii_lowercase()));
-    forms.split('|').filter(move |_| all_words)
+/// The words of an argument's forms, `left|right` or the `default|vsync` of
+/// `default|vsync|1-240`; nothing for placeholders such as `NAME` or `+SECS`.
+fn words(forms: &'static str) -> impl Iterator<Item = &'static str> {
+    forms.split('|').filter(|form| !form.is_empty() && form.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+/// Whether an argument's forms take something other than its words: a number, a name.
+fn has_placeholder(forms: &str) -> bool {
+    forms.split('|').any(|form| form.is_empty() || !form.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
 const EXACT: u32 = 1000;
@@ -393,13 +420,29 @@ mod tests {
         assert_eq!((seek[0].line.as_str(), seek[0].usage.as_str()), ("seek +1", "seek <+SECS|-SECS|[H:]M:SS>"));
         assert_eq!(suggest("seek ", &[])[0].line, "seek ");
         assert_eq!(suggest("next ", &[])[0].line, "next");
+        // A later argument, once the earlier ones are typed.
+        assert_eq!(labels("fps spe"), ["spectrum"]);
+        assert_eq!(labels("fps spectrum v"), ["vsync"]);
+        let number = suggest("fps spectrum 60", &[]);
+        assert_eq!(number.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(), ["fps spectrum 60"]);
+        let rates = suggest("fps spectrum ", &[]);
+        assert_eq!(
+            rates.iter().map(|s| s.line.as_str()).collect::<Vec<_>>(),
+            ["fps spectrum ", "fps spectrum default", "fps spectrum vsync"]
+        );
+        // Words beside a placeholder: the word when it fits, what is typed otherwise.
+        assert_eq!(labels("output-delay re"), ["reset"]);
+        assert_eq!(suggest("output-delay +20", &[])[0].line, "output-delay +20");
     }
 
     #[test]
-    fn choices_are_only_plain_words() {
-        assert_eq!(choices("left|right").collect::<Vec<_>>(), ["left", "right"]);
-        assert_eq!(choices("+SECS|-SECS|[H:]M:SS").count(), 0);
-        assert_eq!(choices("0-100|+N|-N").count(), 0);
-        assert_eq!(choices("NAME|N").count(), 0);
+    fn words_are_only_plain_words() {
+        assert_eq!(words("left|right").collect::<Vec<_>>(), ["left", "right"]);
+        assert_eq!(words("default|vsync|1-240").collect::<Vec<_>>(), ["default", "vsync"]);
+        assert_eq!(words("+SECS|-SECS|[H:]M:SS").count(), 0);
+        assert_eq!(words("0-100|+N|-N").count(), 0);
+        assert_eq!(words("NAME|N").count(), 0);
+        assert!(has_placeholder("default|vsync|1-240"));
+        assert!(!has_placeholder("left|right"));
     }
 }

@@ -13,7 +13,12 @@
 //! Low Power Mode (read from GPUI). Every request reads them afresh, so a change takes
 //! effect with the next frame.
 
-use std::{cell::RefCell, collections::HashSet, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::HashSet,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 use gpui::{App, EntityId, Global, PowerMode, Window};
 
@@ -242,6 +247,29 @@ pub fn interval(fps: u32) -> Duration {
     Duration::from_secs_f64(1.0 / f64::from(fps.max(1)))
 }
 
+/// The moment every rate counts its frames from: the first time anything asked.
+fn epoch() -> Instant {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    *EPOCH.get_or_init(Instant::now)
+}
+
+/// How long to wait before asking for the next frame at `fps`, so that it lands on the
+/// next point of that rate's grid. Every rate counts from the same moment, so 30 frames
+/// a second land on every other frame of 60 and 15 on every fourth: views held to
+/// different rates share their frames instead of each costing frames of its own.
+pub fn until_tick(fps: u32) -> Duration {
+    until_tick_at(Instant::now().saturating_duration_since(epoch()), interval(fps))
+}
+
+/// [`until_tick`], `elapsed` after the start of the grid. A frame drawn a little before
+/// its point (the wait ends [`EARLY`]) or after it counts as that point's: the wait is
+/// for the point after.
+fn until_tick_at(elapsed: Duration, interval: Duration) -> Duration {
+    let step = interval.as_secs_f64();
+    let next = ((elapsed.as_secs_f64() / step).round() + 1.0) * step;
+    Duration::from_secs_f64(next).saturating_sub(elapsed).saturating_sub(EARLY)
+}
+
 /// What the application told about the power, a GPUI global.
 #[derive(Default)]
 pub struct Power {
@@ -359,7 +387,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
     if !power.pending.borrow_mut().insert(view) {
         return;
     }
-    let delay = interval(fps).saturating_sub(EARLY);
+    let delay = until_tick(fps);
     let timer = cx.background_executor().timer(delay);
     let async_cx = cx.to_async();
     cx.foreground_executor()
@@ -434,6 +462,22 @@ mod tests {
         assert_eq!(fps(Tier::Saver, Pace::Marker), Some(20));
         assert_eq!(fps(Tier::Saver, Pace::Visual), Some(30));
         assert_eq!(fps(Tier::Saver, Pace::Motion), None, "transitions stay smooth");
+    }
+
+    #[test]
+    fn rates_share_one_grid_so_their_frames_coincide() {
+        let ms = |ms: f64| Duration::from_secs_f64(ms / 1000.0);
+        let at = |elapsed: f64, fps: u32| elapsed + until_tick_at(ms(elapsed), interval(fps)).as_secs_f64() * 1000.0;
+        let early = EARLY.as_secs_f64() * 1000.0;
+        // Drawn a little before or after a point of the grid: the next point.
+        assert!((at(1000.0 - early + 1.0, 60) - (1000.0 + 1000.0 / 60.0 - early)).abs() < 0.01);
+        assert!((at(1003.0, 60) - (1000.0 + 1000.0 / 60.0 - early)).abs() < 0.01);
+        // 30 and 15 frames a second land on points of 60.
+        for fps in [30, 15] {
+            let point = at(1003.0, fps) + early;
+            let sixtieths = point / (1000.0 / 60.0);
+            assert!((sixtieths - sixtieths.round()).abs() < 1e-6, "{fps}: {point}");
+        }
     }
 
     #[test]

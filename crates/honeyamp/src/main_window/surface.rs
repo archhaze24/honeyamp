@@ -44,10 +44,11 @@ const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
 /// says it has none, unless the answer comes first.
 const LYRICS_FETCH_WAIT: Duration = Duration::from_secs(4);
 
-/// How often the window takes a feed of the position: enough for the lit edge of the
-/// waveform and the lyrics to move smoothly. The spectra draw at the display's rate
-/// on their own ([`honeyamp_ui::spectrum`]).
-pub const POSITION_FEED: Duration = Duration::from_millis(66);
+/// How many times a second the window takes a feed of the position: enough for the lit
+/// edge of the waveform and the lyrics to move smoothly. The feeds land on the frames
+/// the animations draw anyway ([`honeyamp_ui::power::until_tick`]). The spectra draw at
+/// their own rates ([`honeyamp_ui::spectrum`]).
+pub const POSITION_FEED_FPS: u32 = 15;
 
 /// What the player has for one feed of the window while it plays.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -426,7 +427,7 @@ impl MainWindow {
     }
 
     /// Feeds the window the position from `feeder` at a steady pace
-    /// ([`POSITION_FEED`]), or stops with `None`. Give it one while music plays and
+    /// ([`POSITION_FEED_FPS`]), or stops with `None`. Give it one while music plays and
     /// take it away when it stops: a window without a feeder draws no frames for it.
     /// Every feed that changes something costs a frame of the whole window, and the
     /// eye asks no more.
@@ -449,7 +450,7 @@ impl MainWindow {
         if let Some(position) = feed.position {
             self.set_position(position, cx);
         }
-        Some(POSITION_FEED)
+        Some(honeyamp_ui::power::until_tick(POSITION_FEED_FPS))
     }
 
     /// Shows the volume, from 0 to 1.

@@ -9,22 +9,25 @@ tag as the notes of its GitHub release.
 
 ### Added
 
-- `:fps` sets how many frames a second each animation draws: the spectrum, the visual behind
-  the full-screen lyrics, scrolling titles, the playing markers and the dots of an instrumental
-  gap. Each takes `default`, `vsync` (every refresh of the display) or a number.
+- `:fps` sets how many frames a second each animation draws: `spectrum`, `visual` (behind the
+  full-screen lyrics), `marquee` (scrolling titles), `markers` (the playing track's bars) and
+  `gap` (the dots of an instrumental gap). Each takes `default`, `vsync` (every refresh of the
+  display) or a number: `:fps spectrum vsync` brings back drawing on every refresh. The choice
+  is kept; the defaults are in
+  [Frame rates and battery](docs/playback.md#frame-rates-and-battery).
 
 ### Changed
 
-- On a display faster than 60 Hz, the spectrum, the visual behind the full-screen lyrics and
-  scrolling titles draw 60 frames a second by default instead of on every refresh, which takes a
-  large share of the processor time the window used while music plays.
+- The window uses much less processor time while music plays on a display faster than 60 Hz:
+  the spectrum, the visual and scrolling titles draw 60 frames a second instead of on every
+  refresh.
 
 ### Fixed
 
 - The dots of an instrumental gap in the lyrics no longer keep the window drawing at the
-  display's full rate: they draw at most 15 frames a second, and stand still in the saver mode.
+  display's full rate: by default they draw 15 frames a second, and stand still in the saver mode.
 - The playing track's bars, the search popup's equalizer and the menu bar (or tray) panel's
-  spectrum draw at most 30 frames a second on mains power too, as they already did on battery.
+  spectrum (`markers` for `:fps`) draw 30 frames a second by default, on mains power too.
 - Lyrics from LRCLIB match more tracks: titles and artists compare without punctuation or
   Unicode variants, "A feat. B" is also searched for as "A", and the closest track length wins
   over the same album.
