@@ -34,6 +34,10 @@ except when most of them are missing (a drive that is not mounted): then the que
 Keys that change something the window does not plainly show (shuffle, volume, mute, zoom, the lyric offset, a
 random album) say what they did in a short message at the bottom of the window.
 
+With `pause_at_zero_volume = true` in the `[playback]` part of the [config](configuration.md#playback), turning the
+volume down to 0 while a track plays pauses it, and the message says `Volume 0% · paused`. Turning the volume up
+again does not resume: press Space when you want the music back. Muting never pauses.
+
 ## Gapless playback
 
 Tracks play back to back with nothing added or taken away between them: the next file is opened before the current

@@ -222,9 +222,22 @@ pub(super) struct Panel {
     pub closing: bool,
     /// When the current content was put in: its header appears from then.
     pub shown_at: Time,
+    /// The column the notch on top points at while it glides there, after another tile
+    /// of the same row took the panel over; at rest the notch follows the tile itself.
+    pub notch: Tween,
 }
 
 impl Panel {
+    /// The column the notch points at now, fractional while it glides between tiles.
+    pub fn notch_column(&self, now: Time, cols: usize) -> f32 {
+        if self.notch.progress(now) < 1.0 {
+            self.notch.value(now)
+        } else {
+            // At rest the tile decides, also after the grid reflowed to other columns.
+            (self.album % cols.max(1)) as f32
+        }
+    }
+
     /// The height of the content at rest, for a panel `width` wide.
     pub fn rest_height(&self, width: f32) -> f32 {
         match &self.content {
@@ -1629,6 +1642,7 @@ impl Model {
                 progress: Tween::fixed(1.0),
                 closing: false,
                 shown_at: Time(f64::MIN),
+                notch: Tween::fixed(0.0),
             });
             self.reveal_pending = true;
             return true;
@@ -1652,6 +1666,10 @@ impl Model {
                 }
                 if !same {
                     panel.shown_at = now;
+                    // The panel stays under the row: only its notch moves to the new tile,
+                    // with the panel's own motion.
+                    let from = panel.notch_column(now, before.cols);
+                    panel.notch = clock.tween_at(now, from, (album % before.cols) as f32, Motion::PANEL);
                 }
                 let previous = std::mem::replace(&mut panel.content, content);
                 if same {
@@ -1673,6 +1691,7 @@ impl Model {
                     progress,
                     closing: false,
                     shown_at: now,
+                    notch: Tween::fixed(0.0),
                 });
             }
         }
@@ -2184,6 +2203,31 @@ mod tests {
         model.open(AlbumKey(3), details(3), &clock, Time(3.2));
         assert_eq!(model.panels.len(), 1);
         assert_eq!(model.take_events(), vec![GridEvent::Closed(AlbumKey(2))]);
+    }
+
+    #[test]
+    fn the_notch_glides_to_a_neighbour_of_the_same_row() {
+        let (mut model, clock) = grid();
+        model.open(AlbumKey(1), details(8), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.panels[0].notch_column(Time(2.0), 5), 1.0, "a new panel's notch is on its tile");
+
+        model.open(AlbumKey(3), details(3), &clock, Time(2.0));
+        let midway = model.panels[0].notch_column(Time(2.05), 5);
+        assert!(midway > 1.0 && midway < 3.0, "on its way: {midway}");
+        assert_eq!(model.panels[0].notch_column(Time(3.0), 5), 3.0, "arrived");
+
+        // Turned around halfway: it goes back from where it is, not from a tile.
+        model.open(AlbumKey(3), details(3), &clock, Time(3.0));
+        model.open(AlbumKey(4), details(3), &clock, Time(3.0));
+        let turn = model.panels[0].notch_column(Time(3.05), 5);
+        model.open(AlbumKey(0), details(3), &clock, Time(3.05));
+        assert!((model.panels[0].notch_column(Time(3.05), 5) - turn).abs() < 1e-4, "no jump");
+
+        // Another row: a panel of its own, its notch on its tile at once.
+        model.open(AlbumKey(7), details(3), &clock, Time(5.0));
+        let open = model.panels.iter().find(|panel| !panel.closing).expect("open");
+        assert_eq!(open.notch_column(Time(5.0), 5), 2.0);
     }
 
     #[test]

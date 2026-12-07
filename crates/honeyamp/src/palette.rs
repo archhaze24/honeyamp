@@ -181,6 +181,10 @@ impl Palette {
                 let keys = shortcuts(keymap, self.context, suggestion);
                 let mut item = item(suggestion, keys);
                 item.state = state_of(suggestion, live, login).map(Into::into);
+                // The overlay is the app's, not the player's: its state is not in `live`.
+                if suggestion.kind == SuggestionKind::Command && suggestion.label == "debug" {
+                    item.state = Some(if crate::profile::overlay_shown(cx) { "on" } else { "off" }.into());
+                }
                 item
             })
             .collect();

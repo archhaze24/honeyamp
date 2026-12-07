@@ -53,6 +53,9 @@ pub enum Origin {
     CommandLine,
     /// A click in a window: a button, a tab, a cover.
     Window,
+    /// A trackpad pinch or a modified scroll in the main window: nothing on screen says
+    /// what it changed, so it is answered like a key.
+    Gesture,
     /// A `honeyamp` command over the socket.
     Remote,
     /// The tray or menu bar menu.
@@ -70,7 +73,7 @@ impl Origin {
     /// Whether the action came from inside the main window, where its messages are
     /// shown.
     fn in_main_window(self) -> bool {
-        matches!(self, Origin::Keymap | Origin::CommandLine | Origin::Window)
+        matches!(self, Origin::Keymap | Origin::CommandLine | Origin::Window | Origin::Gesture)
     }
 }
 
@@ -115,7 +118,9 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleFullscreen
         | Command::OpenConfig
         // The system keeps it, not the player or the config.
-        | Command::LaunchAtLogin(_) => Route::App,
+        | Command::LaunchAtLogin(_)
+        // It watches every window and the player.
+        | Command::Debug(_) => Route::App,
         Command::CommandLine
         | Command::Move(_)
         | Command::Top
@@ -294,6 +299,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::LyricsOffset(_)
         | Command::OutputDelay(_)
         | Command::LaunchAtLogin(_)
+        | Command::Debug(_)
         | Command::LibraryAdd(_)
         | Command::LibraryRemove(_)
         | Command::ToggleFormatInfo
@@ -514,6 +520,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
         Command::ToggleFullscreen => window_actions::toggle_full_screen(cx),
         Command::OpenConfig => window_actions::open_config(cx),
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
+        Command::Debug(action) => crate::profile::run(action, cx),
         Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
             SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
             SearchTarget::Popup => app::show_popup(query, cx),

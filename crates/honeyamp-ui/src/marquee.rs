@@ -186,7 +186,7 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
             (state.since, state.shown)
         });
         if !shown.done(now) {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "marquee reveal");
         }
         let shown = shown.value(now);
         if shown <= 0.0 || reduce {
@@ -202,7 +202,7 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
 
         let (offset, rest) = cycle(now.since(since), overflow);
         match rest {
-            None => window.request_animation_frame(),
+            None => crate::debug::animate(window, cx, "marquee"),
             Some(_) if !active => {}
             Some(seconds) => {
                 // A timer ends the pause; no frames are drawn meanwhile.

@@ -443,7 +443,7 @@ impl Render for Shell {
             || !self.overlay_shown.done(now)
             || !self.takeover_shown.done(now);
         if animating {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "panels");
         }
 
         // The window buttons of macOS live in the strip, except in full screen.

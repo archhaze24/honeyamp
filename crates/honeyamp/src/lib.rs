@@ -43,6 +43,7 @@ mod palette;
 mod platform;
 pub mod player;
 pub mod popup;
+mod profile;
 mod tray;
 
 use std::ffi::OsString;

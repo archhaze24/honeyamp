@@ -311,7 +311,7 @@ impl Waveform {
             retarget(&mut self.bars, &targets, now, seconds);
         }
         if self.bars.iter().any(|bar| !bar.done(now)) {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "waveform");
         }
         let bars: Rc<[f32]> = self.bars.iter().map(|bar| bar.value(now)).collect();
         let progress = self.drag.unwrap_or(self.progress);

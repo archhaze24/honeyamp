@@ -1,8 +1,19 @@
 # Keyboard
 
 Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` lays a sheet of every key over the
-window, made from the bindings in use; Esc or `?` closes it. After the first key of a sequence such as `g` or `,`,
-a panel at the bottom lists the keys that may follow, once you pause for a moment.
+window, made from the bindings in use. After the first key of a sequence such as `g` or `,`, a panel at the bottom
+lists the keys that may follow, once you pause for a moment.
+
+While the sheet is open, keys run nothing: they search the sheet.
+
+- What you type goes into the search line at the top. Lines whose keys start with what you typed are lit and come
+  first (typing `gp` lights "grid: playing album"); the other lines are found by what they do, as the
+  [command palette](commands.md) finds commands: `shuffle`, `lyrics`.
+- A key pressed with Command, Control or Option (Alt), or a key that types nothing (the arrows, also with Shift, the
+  function keys, Delete, Home, End, Page Up and Page Down, Tab, Enter), is not typed: it lights every line that uses
+  it, in every part of the sheet. Keys the system takes first, such as Command+Q or Command+Tab, never reach it.
+- Space and Backspace edit the search. Esc clears it, and closes the sheet when it is empty; `?` closes the sheet
+  too while nothing is searched for.
 
 Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
 Shift+Enter, `<A-1>` Option+1 (Alt+1 on Linux), `<D-q>` Command+Q, `gg` is `g` twice, and `<leader>` is the leader
@@ -93,6 +104,7 @@ command line or the search popup.
 | `<leader>o`, `<D-,>` | `open-config` | Open the config file |
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan` | Scan the library again |
+| `<leader>D` | `debug` | The [debug overlay](commands.md#the-debug-overlay) of frame times, CPU and memory |
 | `<D-=>`, `<D-+>`, `<D-->`, `<D-0>` | `zoom in`, `out`, `reset` | Larger, smaller, 100 % |
 | `<D-q>` | `quit` | Quit |
 | `<D-w>` | `close-window` | Close the window; the music goes on |

@@ -78,6 +78,11 @@ impl Latency {
         self.reported.store(u32::MAX, Ordering::Relaxed);
     }
 
+    /// The sample rate of the stream; 0 before the first.
+    pub(crate) fn rate(&self) -> u32 {
+        self.rate.load(Ordering::Relaxed)
+    }
+
     /// The output's report, in frames. Realtime-safe.
     pub(crate) fn report(&self, frames: u32) {
         self.reported.store(frames.min(u32::MAX - 1), Ordering::Relaxed);
@@ -143,6 +148,10 @@ pub(crate) struct Controls {
     pub(crate) underruns: AtomicU64,
     /// Frames of silence those inserted.
     pub(crate) underrun_frames: AtomicU64,
+    /// Frames waiting in the ring buffer after the renderer's last call, and how many it
+    /// holds: how far ahead of the device the decoder is, for a debug overlay.
+    pub(crate) buffered_frames: AtomicU32,
+    pub(crate) buffer_capacity: AtomicU32,
     /// How far the listener is behind the renderer. The tap shares it, so that it hands out
     /// what is heard rather than what was just rendered.
     pub(crate) latency: Arc<Latency>,
@@ -157,6 +166,8 @@ impl Controls {
             volume: AtomicU32::new(sanitize_volume(volume).to_bits()),
             underruns: AtomicU64::new(0),
             underrun_frames: AtomicU64::new(0),
+            buffered_frames: AtomicU32::new(0),
+            buffer_capacity: AtomicU32::new(0),
             tap: SpectrumTap::new(Arc::clone(&latency)),
             latency,
         }
@@ -316,6 +327,8 @@ pub(crate) fn stream(config: StreamConfig, controls: Arc<Controls>, engine: Thre
     });
     link.controls.tap.set_sample_rate(config.sample_rate);
     link.controls.latency.reset(config.sample_rate);
+    link.controls.buffer_capacity.store(u32::try_from(capacity / CHANNELS).unwrap_or(u32::MAX), Ordering::Relaxed);
+    link.controls.buffered_frames.store(0, Ordering::Relaxed);
     let feeder = Feeder {
         producer,
         instructions: instruction_tx,
@@ -978,6 +991,9 @@ impl Renderer {
         // update, made just before, ahead of the loads below. A fence is a barrier
         // instruction, not a lock: it is realtime-safe.
         self.link.cursor.store(self.cursor, Ordering::SeqCst);
+        // One relaxed store per call: what is left for the next callbacks.
+        let buffered = u32::try_from(self.consumer.slots() / CHANNELS).unwrap_or(u32::MAX);
+        self.link.controls.buffered_frames.store(buffered, Ordering::Relaxed);
         fence(Ordering::SeqCst);
         if self.link.want_data.load(Ordering::SeqCst)
             && self.consumer.slots() <= self.low_water

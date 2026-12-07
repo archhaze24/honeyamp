@@ -49,6 +49,10 @@ year's or a genre's by release date.
 
 Esc closes what is open, one step at a time. Shift+Enter on a closed album tile plays it without opening it.
 
+To make the covers larger or smaller, pinch on the trackpad, scroll with Command held (Control on Linux), or use
+Command+= and Command+- (`zoom in`, `zoom out`). Each step is 10 %, from 50 % to 200 %; Command+0 goes back to
+100 %. Pinching follows the fingers step by step, and turns back as soon as they do.
+
 ## Links
 
 The artist, year and genres under an album's title, and the artists and album of the playing track in the left panel,

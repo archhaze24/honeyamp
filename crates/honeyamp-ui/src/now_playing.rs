@@ -327,7 +327,7 @@ impl RenderOnce for NowPlaying {
             });
             let arrival = (now.since(since) / Motion::FADE.seconds).min(1.0);
             if arrival < 1.0 {
-                window.request_animation_frame();
+                crate::debug::animate(window, cx, "left panel cover");
             }
             let scale = window.scale_factor();
             let change = self.previous.as_ref().map_or(1.0, |(_, change)| *change);
@@ -345,7 +345,7 @@ impl RenderOnce for NowPlaying {
                 let since = *state.read(cx);
                 let shown = (now.since(since) / Motion::NOTE.seconds).min(1.0);
                 if shown < 1.0 {
-                    window.request_animation_frame();
+                    crate::debug::animate(window, cx, "left panel note");
                 }
                 Motion::NOTE.easing.apply(shown)
             });

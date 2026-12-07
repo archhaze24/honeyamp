@@ -206,6 +206,9 @@ struct Core {
     failed: HashSet<EntryId>,
     volume: u8,
     muted: bool,
+    /// The volume reaching 0 paused the track; cleared once playing goes on or the volume
+    /// rises, so the toast can say why the music stopped.
+    paused_at_zero_volume: bool,
     ui: UiSettings,
     /// Where the listener was in the browse views, as last saved.
     browse: Option<Arc<BrowseState>>,
@@ -302,6 +305,7 @@ impl Core {
             failed: HashSet::new(),
             volume,
             muted,
+            paused_at_zero_volume: false,
             ui,
             browse,
             picks,
@@ -422,6 +426,7 @@ impl Core {
             position: self.position().unwrap_or_default(),
             volume: self.volume,
             muted: self.muted,
+            paused_at_zero_volume: self.paused_at_zero_volume,
             shuffle: self.queue.shuffle(),
             queue: self.queue_view.clone(),
             up_next: self.up_next.clone(),
@@ -1057,6 +1062,13 @@ impl Core {
             other => other,
         };
         self.state_dirty = true;
+        // Only the volume keeps saying that it paused the track: anything else the listener
+        // asks for next (playing on, another track) is the newer reason for what is heard.
+        if matches!(request, Request::Command(_) | Request::Play(_) | Request::PlayFromLine(_) | Request::JumpTo(_))
+            && !matches!(request, Request::Command(Command::Volume(_)))
+        {
+            self.paused_at_zero_volume = false;
+        }
         match request {
             Request::Command(command) => self.command(command),
             Request::Play(target) => self.play_target(target, false),
@@ -1114,6 +1126,15 @@ impl Core {
                 self.muted = false;
                 self.apply_volume();
                 self.save_volume();
+                if self.volume > 0 {
+                    // Rising again does not resume: playing on is the listener's own choice.
+                    self.paused_at_zero_volume = false;
+                } else if self.config.playback.pause_at_zero_volume && self.playback() == Playback::Playing {
+                    // Also a track the engine is about to start: the pause follows the
+                    // start in the engine's queue of commands, as `pause` does.
+                    self.engine.pause();
+                    self.paused_at_zero_volume = true;
+                }
             }
             Command::ToggleMute => {
                 self.muted = !self.muted;

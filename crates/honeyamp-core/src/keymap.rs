@@ -199,6 +199,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<leader> o", "open-config"),
     (Context::Global, "<leader> r", "reload-config"),
     (Context::Global, "<leader> R", "rescan"),
+    (Context::Global, "<leader> D", "debug"),
     // Command (macOS); Control elsewhere where that is the habit.
     (Context::Global, "<D-q>", "quit"),
     (Context::Global, "<D-w>", "close-window"),
@@ -737,7 +738,7 @@ mod tests {
         assert!(labels.contains(&"view: Artists".to_string()) && labels.contains(&"queue: playing track".to_string()));
         assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
-        assert_eq!(leader.len(), 10);
+        assert_eq!(leader.len(), 11);
         let rescan = leader.iter().find(|next| next.key.to_string() == "R").expect("R");
         assert_eq!(rescan.command, Some(&Command::Rescan));
         let waveform = leader.iter().find(|next| next.key.to_string() == "w").expect("w");

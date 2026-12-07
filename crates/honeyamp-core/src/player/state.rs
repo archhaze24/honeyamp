@@ -41,6 +41,9 @@ pub struct PlayerState {
     pub volume: u8,
     /// Whether the sound is muted. The volume is kept for unmuting.
     pub muted: bool,
+    /// Whether the volume turned down to 0 paused the track (`playback.pause_at_zero_volume`),
+    /// until playing goes on or the volume rises again.
+    pub paused_at_zero_volume: bool,
     /// The shuffle mode.
     pub shuffle: Shuffle,
     /// The queue, grouped by album, for the queue panel.

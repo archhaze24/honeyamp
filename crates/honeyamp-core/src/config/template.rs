@@ -48,6 +48,9 @@ max_gain_without_peak_db = {cap:?}
 # heard: "auto" follows the latency the system reports for the output device; a number of
 # milliseconds (0 to 2000) is used as it is; with "auto", :output-delay +20 corrects it per device.
 output_delay = {delay}
+# Pause when the volume is turned down to 0 while a track plays. Raising the volume again does
+# not resume playing; muting never pauses.
+pause_at_zero_volume = {pause_at_zero}
 # When the queue ends: "stop", "next-album" (the next album of the current view) or
 # "random-album".
 queue_end = {queue_end}
@@ -96,6 +99,7 @@ filter_order = {filter_order}
         clipping = playback.prevent_clipping,
         cap = playback.max_gain_without_peak_db,
         delay = playback.output_delay.to_toml(),
+        pause_at_zero = playback.pause_at_zero_volume,
         queue_end = quoted(playback.queue_end.name()),
         previous = playback.previous_restarts_after.as_secs_f64(),
         fraction = playback.play_count_fraction,

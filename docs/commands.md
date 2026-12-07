@@ -120,7 +120,28 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `rescan` | | Scan the library folders again for changes |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
+| `debug [on\|off\|toggle\|trace] [1-120]` | | Show or hide the [debug overlay](#the-debug-overlay); `debug trace 10` records a trace for 10 seconds (5 without a number) |
 | `quit` | `q` | Quit the player |
+
+## The debug overlay
+
+`debug` (or `,D`) shows a small panel in the top right corner of the main window, for when something feels slow or
+the fans spin up. It is updated four times a second and shows:
+
+- for each window (`main`, `popup`, `panel`): the frames drawn in the last second, their mean and worst interval,
+  how many took longer than 20 ms, and, for the main window, how long a frame took to lay out and paint, with a graph
+  of the latest frame intervals (the line marks 60 frames a second);
+- what the frames of the last second were drawn for: the animation that asked for each (`grid`, `toast`, `panels`,
+  `marquee`…), `playback feed` for the position and the spectrum while music plays, `other` for a view that changed
+  for another reason;
+- the CPU used by honeyamp, as a share of one core, and by each kind of thread (UI, audio engine and decoding, audio
+  output, waveform, covers, search, library scan…), the memory it holds (RSS) and the images of the views;
+- the audio engine: how much audio is decoded ahead of the device, underruns, and the output's latency and delay;
+- how long the last search, filter and library scan took.
+
+`debug trace 10` records the same for 10 seconds (up to 120), with every frame and what asked for it, and saves a
+trace file in the cache folder (`traces/`); a message says where. Open it in [Perfetto](https://ui.perfetto.dev) or
+`chrome://tracing`.
 
 ## Counts
 

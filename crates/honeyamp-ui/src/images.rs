@@ -134,6 +134,15 @@ impl ImageStore {
     pub fn is_empty(cx: &App) -> bool {
         Self::len(cx) == 0
     }
+
+    /// The images registered and how many bytes of pixels they hold, for the debug
+    /// overlay. Walks every image: call it a few times a second at most.
+    pub fn usage(cx: &App) -> (usize, usize) {
+        let Some(store) = cx.try_global::<ImageStore>() else { return (0, 0) };
+        let sweeper = store.sweeper.borrow();
+        let bytes = sweeper.images.values().map(|(image, _)| image.as_bytes(0).map_or(0, <[u8]>::len)).sum();
+        (sweeper.len(), bytes)
+    }
 }
 
 /// The bookkeeping of [`ImageStore`], independent of GPUI so that it can be tested:

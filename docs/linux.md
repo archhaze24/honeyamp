@@ -64,6 +64,8 @@ bindsym Ctrl+Mod1+Right exec honeyamp next
   have layer shell, an undecorated window on GNOME and on X11.
 - honeyamp remembers the main window's size and whether it was maximised or full screen. On X11 it also remembers
   the place; on Wayland the compositor places windows.
+- Pinching on a touchpad zooms the grid where the compositor sends pinch gestures (Wayland compositors with the
+  pointer gestures protocol, such as GNOME and KDE; X11 servers with XInput 2.4). Control+scroll zooms everywhere.
 
 ## Control shortcuts
 

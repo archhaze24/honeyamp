@@ -425,6 +425,7 @@ pub struct Player {
     thread: Option<JoinHandle<()>>,
     position: core::PositionSlot,
     spectrum: SpectrumTap,
+    engine_stats: honeyamp_audio::EngineStats,
 }
 
 impl std::fmt::Debug for Player {
@@ -463,6 +464,7 @@ impl Player {
             let _ = engine_input.send(Input::Engine(event));
         })?;
         let spectrum = engine.spectrum_tap();
+        let engine_stats = engine.stats();
         let position: core::PositionSlot = Arc::new(Mutex::new(None));
         let search_shared = Arc::new(search::SearchShared::new(options.search_threads)?);
         let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
@@ -519,7 +521,7 @@ impl Player {
         };
         let thread =
             thread::Builder::new().name("honeyamp-player".into()).spawn(move || core::run(core_setup, &inputs))?;
-        Ok(Player { input, search, thread: Some(thread), position, spectrum })
+        Ok(Player { input, search, thread: Some(thread), position, spectrum, engine_stats })
     }
 
     /// Like [`start`](Player::start), with the updates delivered through a channel.
@@ -584,6 +586,12 @@ impl Player {
     /// follow the output delay ([`OutputDelayInfo`]), as the positions do.
     pub fn spectrum_tap(&self) -> SpectrumTap {
         self.spectrum.clone()
+    }
+
+    /// How the audio engine is doing now: underruns, the audio decoded ahead of the
+    /// device, the output's latency. A few atomic loads, for a debug overlay.
+    pub fn engine_stats(&self) -> honeyamp_audio::EngineReading {
+        self.engine_stats.read()
     }
 
     /// Changes the output delay correction of the output device in use, in milliseconds:

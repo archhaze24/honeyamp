@@ -392,7 +392,7 @@ impl PlayerBar {
         if self.change.done(frame.now) {
             self.previous = None;
         } else {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "player bar track change");
         }
         let mut now_playing =
             div().w(px(now_playing_width)).flex_none().flex().items_center().gap(px(13.0)).pl(px(14.0));

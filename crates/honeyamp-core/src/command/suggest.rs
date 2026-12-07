@@ -67,6 +67,83 @@ pub fn suggest(line: &str, views: &[&str]) -> Vec<Suggestion> {
     }
 }
 
+/// How well `typed` matches the command called `name` (with its aliases and description,
+/// ranked as [`suggest`] ranks them) or `label`, a short name the interface shows for it
+/// such as `grid: playing album`: higher is better, with the byte ranges of `label` that
+/// match, to be marked (none when only the command's name or description matched).
+/// `None` when nothing matches. For lists of bound keys searched by what the keys do.
+/// Unlike [`suggest`], letters scattered over a name do not count: keys typed to look
+/// them up (`gp`) would find half the list.
+///
+/// ```
+/// use honeyamp_core::command::command_matches;
+///
+/// let (exact, _) = command_matches("next", "next", "next track").unwrap();
+/// let (by_label, ranges) = command_matches("playing alb", "goto-playing", "grid: playing album").unwrap();
+/// assert!(exact > by_label);
+/// assert_eq!(ranges, [6..17]);
+/// // Words that begin words of the label are marked where they are.
+/// assert_eq!(command_matches("pla gr", "goto-playing", "grid: playing album").unwrap().1, [6..9, 0..2]);
+/// assert_eq!(command_matches("zzz", "next", "next track"), None);
+/// // `g`…`p` scattered over "toggle-panel" is not a match here.
+/// assert_eq!(command_matches("gp", "toggle-panel", "Show or hide a side panel"), None);
+/// ```
+pub fn command_matches(typed: &str, name: &str, label: &str) -> Option<(u32, Vec<Range<usize>>)> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    // A scattered match scores from SCATTERED - 120 up to SCATTERED; the words of a
+    // description score exactly DESCRIPTION, below them.
+    let counts = |points: &u32| *points > SCATTERED || *points == DESCRIPTION;
+    let by_command = find(name).and_then(|spec| command_score(spec, typed)).map(|(points, _)| points).filter(counts);
+    let by_label = score(typed, label).filter(|(points, _)| counts(points));
+    let by_words = describes(typed, label).then(|| (DESCRIPTION, word_ranges(typed, label)));
+    let points =
+        [by_command, by_label.as_ref().map(|(points, _)| *points), by_words.as_ref().map(|(points, _)| *points)]
+            .into_iter()
+            .flatten()
+            .max()?;
+    // What is marked is what the label shows of the match, whatever ranked it.
+    let ranges = by_label.or(by_words).map(|(_, ranges)| ranges).unwrap_or_default();
+    Some((points, ranges))
+}
+
+/// Where each word of `typed` begins a word of `text`, ignoring case: the byte range of
+/// that beginning, for the first such word.
+fn word_ranges(typed: &str, text: &str) -> Vec<Range<usize>> {
+    let mut words: Vec<(usize, &str)> = Vec::new();
+    let mut start = None;
+    for (at, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                words.push((from, &text[from..at]));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    typed
+        .split_whitespace()
+        .filter_map(|wanted| {
+            let wanted: Vec<char> = wanted.to_lowercase().chars().collect();
+            words.iter().find_map(|(from, word)| {
+                let mut chars = word.char_indices();
+                let mut end = *from;
+                for want in &wanted {
+                    let (at, c) = chars.next()?;
+                    if c.to_lowercase().next() != Some(*want) {
+                        return None;
+                    }
+                    end = from + at + c.len_utf8();
+                }
+                Some(*from..end)
+            })
+        })
+        .collect()
+}
+
 /// The commands that match `typed`, best first.
 fn command_suggestions(typed: &str) -> Vec<Suggestion> {
     let typed = typed.trim();

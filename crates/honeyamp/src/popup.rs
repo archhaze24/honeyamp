@@ -59,6 +59,7 @@ pub struct PopupWindow {
 impl PopupWindow {
     fn new(query: Option<String>, autohide: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         search_popup::prepare_window(window);
+        honeyamp_ui::debug::name_window(window, cx, "popup");
         // Only the rounded popup and its own shadow show, not the window around them.
         // On macOS the window is still hidden here (see `search_popup::window_candidates`),
         // so the frame it loses is never seen.

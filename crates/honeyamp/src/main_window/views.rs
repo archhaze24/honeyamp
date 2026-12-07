@@ -304,7 +304,7 @@ impl Render for CenterView {
         }
         let index_shown = self.index_shown.value(frame.now);
         if !self.index_shown.done(frame.now) {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "letter index");
         }
         let index = index_visible.then(|| {
             div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
@@ -525,7 +525,7 @@ impl Render for NowPlayingView {
         if self.change.done(now) {
             self.previous = None;
         } else {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "title change");
         }
         let track = match &self.shown {
             Some(shown) => self.panel_track(shown),

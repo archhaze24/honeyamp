@@ -32,6 +32,8 @@ thiserror = "2"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 global-hotkey = "0.11"
+# The CPU time of each thread and the resident memory, for the debug overlay.
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tray-icon = { version = "0.28", default-features = false }

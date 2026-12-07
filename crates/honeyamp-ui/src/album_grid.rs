@@ -859,7 +859,7 @@ impl AlbumGrid {
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
         let mut animating = prepared.moving;
-        self.bars_frame = self.bars.frame(now, window);
+        self.bars_frame = self.bars.frame(now, window, cx);
         self.drew_bars.set(false);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
@@ -986,7 +986,7 @@ impl AlbumGrid {
         content.extend(notes_card);
 
         if animating {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "grid");
         }
 
         div()
@@ -1199,7 +1199,7 @@ impl AlbumGrid {
                 .color_space(ColorSpace::Oklab);
         let left = place.left;
         // The notch that joins the panel to the tile it belongs to.
-        let notch_x = layout.cell_center_x(album_index) - self.model.metrics.pad_x;
+        let notch_x = layout.column_center_x(panel.notch_column(frame.now, layout.cols)) - self.model.metrics.pad_x;
         let notch_color = colors.at(notch_x / width.max(1.0));
         let notch_shown = (shown / 40.0).min(1.0);
         let notch = canvas(

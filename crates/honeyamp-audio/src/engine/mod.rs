@@ -209,6 +209,43 @@ pub(crate) enum Command {
     Shutdown,
 }
 
+/// How the engine is doing, read from any thread: see [`Engine::stats`].
+#[derive(Clone)]
+pub struct EngineStats {
+    controls: Arc<Controls>,
+}
+
+/// A reading of [`EngineStats`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EngineReading {
+    /// Times the output ran dry while playing, since the engine started.
+    pub underruns: u64,
+    /// The audio decoded ahead of the device; zero before anything played.
+    pub buffered: Duration,
+    /// How much audio the buffer between the decoder and the device holds.
+    pub buffer_capacity: Duration,
+    /// What the output reports as its latency; `None` before it reported.
+    pub output_latency: Option<Duration>,
+    /// The delay the position and the spectrum allow for.
+    pub presentation_delay: Duration,
+}
+
+impl EngineStats {
+    /// The counters now. A few relaxed loads: cheap enough for every frame.
+    pub fn read(&self) -> EngineReading {
+        let controls = &self.controls;
+        let rate = f64::from(controls.latency.rate().max(1));
+        let time = |frames: u32| Duration::from_secs_f64(f64::from(frames) / rate);
+        EngineReading {
+            underruns: controls.underruns.load(Ordering::Relaxed),
+            buffered: time(controls.buffered_frames.load(Ordering::Relaxed)),
+            buffer_capacity: time(controls.buffer_capacity.load(Ordering::Relaxed)),
+            output_latency: controls.latency.reported(),
+            presentation_delay: controls.latency.delay(),
+        }
+    }
+}
+
 /// What the engine thread shares with the [`Engine`] handle.
 pub(crate) struct Shared {
     pub(crate) controls: Arc<Controls>,
@@ -456,6 +493,12 @@ impl Engine {
     /// Times the output ran dry while playing, since the engine started.
     pub fn underruns(&self) -> u64 {
         self.shared.controls.underruns.load(Ordering::Relaxed)
+    }
+
+    /// A handle that reads how the engine is doing from any thread, for a debug overlay;
+    /// it outlives nothing it should not, holding only the engine's shared counters.
+    pub fn stats(&self) -> EngineStats {
+        EngineStats { controls: Arc::clone(&self.shared.controls) }
     }
 
     /// Wait until the engine thread has worked through every command sent before this call.

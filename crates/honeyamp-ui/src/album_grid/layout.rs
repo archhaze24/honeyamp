@@ -147,7 +147,13 @@ impl GridLayout {
 
     /// Horizontal centre of the cell of an album.
     pub fn cell_center_x(&self, album: usize) -> f32 {
-        self.column_left(album % self.cols) + self.cover / 2.0
+        self.column_center_x((album % self.cols) as f32)
+    }
+
+    /// Horizontal centre of a column; a fractional column lies between two, for what
+    /// glides from one tile to another.
+    pub fn column_center_x(&self, column: f32) -> f32 {
+        self.metrics.pad_x + column * (self.cover + self.metrics.column_gap) + self.cover / 2.0
     }
 
     /// Top edge of a row in content coordinates. `row` may be one past the last row.

@@ -100,6 +100,7 @@ impl TrayPanel {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title("honeyamp");
         super::make_frameless(window);
+        honeyamp_ui::debug::name_window(window, cx, "panel");
         let seek_bar = cx.new(Waveform::new);
         sync_seek_bar(&seek_bar, cx);
         let subscriptions = [

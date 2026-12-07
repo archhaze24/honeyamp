@@ -796,7 +796,7 @@ impl Render for SearchPopup {
         // While a command is typed the glow keeps its colours as it fades out.
         let glow_shown = self.glow_shown.value(frame.now);
         if !self.glow_shown.done(frame.now) {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "popup glow fade");
         }
         if let Some(colors) = wanted.filter(|_| self.command.is_none()) {
             let clock = Clock::global(cx);
@@ -807,7 +807,7 @@ impl Render for SearchPopup {
         }
         let glow_colors = self.glow.filter(|_| wanted.is_some()).map(|glow| {
             if glow.moving(frame.now) {
-                window.request_animation_frame();
+                crate::debug::animate(window, cx, "popup glow");
             }
             glow.at(frame.now)
         });
@@ -1337,7 +1337,7 @@ pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) ->
     view.height.set(Some(height));
     let shown = view.presence.value(now).clamp(0.0, 1.0);
     if growing || !view.presence.done(now) {
-        window.request_animation_frame();
+        crate::debug::animate(window, cx, "popup size");
     }
     let rise = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * POPUP_RISE };
     let dismissed = popup.clone();

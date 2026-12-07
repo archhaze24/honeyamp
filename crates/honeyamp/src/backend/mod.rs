@@ -224,6 +224,10 @@ struct Shared {
     fed: bool,
     /// Whether the user asked for a rescan that has not finished yet: its end is told.
     rescan_asked: bool,
+    /// The last query sent to the search and to the filter, and when: the debug overlay
+    /// shows how long the answer took to come back.
+    search_sent: Option<(String, Instant)>,
+    filter_sent: Option<(String, Instant)>,
 }
 
 impl Shared {
@@ -266,6 +270,8 @@ impl Shared {
             grid_requests: Vec::new(),
             fed: false,
             rescan_asked: false,
+            search_sent: None,
+            filter_sent: None,
         }
     }
 
@@ -279,6 +285,7 @@ impl Shared {
             shuffle: state.shuffle,
             volume: state.volume,
             muted: state.muted,
+            paused_at_zero_volume: state.paused_at_zero_volume,
             ui: state.ui,
             lyrics_offset,
             queue_tracks: state.queue.track_count,
@@ -621,6 +628,9 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
             let converted = convert::search(&response);
             let results = {
                 let mut shared = shared.borrow_mut();
+                if let Some((_, sent)) = shared.search_sent.take_if(|(query, _)| *query == response.query) {
+                    honeyamp_ui::debug::measure(cx, "search", sent.elapsed());
+                }
                 shared.search = converted.results;
                 shared.targets = converted.targets;
                 shared.search_query = response.query.clone();
@@ -694,6 +704,12 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
 fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut App) {
     let shown = {
         let mut state = shared.borrow_mut();
+        // Timed to its complete answer: with the lyrics searched too.
+        if filter.complete
+            && let Some((_, sent)) = state.filter_sent.take_if(|(text, _)| *text == filter.text)
+        {
+            honeyamp_ui::debug::measure(cx, "filter", sent.elapsed());
+        }
         state.filter = Some(filter.clone());
         let Some(view) = state.view.clone() else { return };
         if filter.view_generation != view.generation {
@@ -889,6 +905,7 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
         PlayerEvent::Notice(text) => (text, false),
         PlayerEvent::Error(text) => (text, true),
         PlayerEvent::LibraryScanned(summary) => {
+            honeyamp_ui::debug::measure(cx, "library scan", summary.elapsed);
             log::info(format_args!(
                 "library scanned in {} ms: {} albums added, {} changed, {} removed, {} problems",
                 summary.elapsed.as_millis(),
@@ -1331,18 +1348,25 @@ impl Player for LivePlayer {
     }
 
     fn search(&mut self, query: &str, _: &mut App) -> SearchResults {
-        let shared = self.shared.borrow();
+        let mut shared = self.shared.borrow_mut();
         if let Some(core) = &shared.core {
             core.search(query);
         }
+        shared.search_sent = Some((query.to_string(), Instant::now()));
         // The results arrive later; until then the last ones stay, without a flicker.
         if query.trim().is_empty() { SearchResults::default() } else { shared.search_results() }
     }
 
     fn filter(&mut self, text: &str, _: &mut App) {
-        if let Some(core) = &self.shared.borrow().core {
+        let mut shared = self.shared.borrow_mut();
+        if let Some(core) = &shared.core {
             core.filter(text);
         }
+        shared.filter_sent = Some((text.to_string(), Instant::now()));
+    }
+
+    fn engine_stats(&mut self, _: &mut App) -> Option<honeyamp_core::audio::EngineReading> {
+        self.shared.borrow().core.as_ref().map(CorePlayer::engine_stats)
     }
 
     fn config_changed(&mut self, config: &Config, _: &mut App) {

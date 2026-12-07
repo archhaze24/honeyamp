@@ -283,7 +283,7 @@ impl Frame {
         let now = Clock::global(cx).now();
         let theme = Theme::global(cx);
         if theme.is_animating(now) {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "tint");
         }
         Frame {
             now,

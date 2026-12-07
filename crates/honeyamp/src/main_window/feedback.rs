@@ -119,6 +119,8 @@ impl Topic {
         let on_off = |on: bool| if on { "on" } else { "off" };
         Some(match self {
             Topic::Shuffle => value("Shuffle", state.shuffle.name()),
+            // Said with the level, so the silence that follows is not taken for a fault.
+            Topic::Volume if state.paused_at_zero_volume && state.volume == 0 => value("Volume", "0% · paused"),
             Topic::Volume => value("Volume", format!("{}%", state.volume)),
             Topic::Mute if state.muted => value("Muted", ""),
             Topic::Mute => value("Volume", format!("{}%", state.volume)),
@@ -230,6 +232,8 @@ pub(crate) struct Watched {
     /// The volume in percent.
     pub volume: u8,
     pub muted: bool,
+    /// The volume reaching 0 paused the track (`playback.pause_at_zero_volume`).
+    pub paused_at_zero_volume: bool,
     pub ui: UiSettings,
     /// The user's lyric offset of the playing track in milliseconds; `None` while it
     /// has no lyrics.
@@ -412,6 +416,20 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_at_zero_volume_is_said_with_the_level() {
+        let start = Instant::now();
+        let mut feedback = Feedback::default();
+        feedback.observe(Watched { volume: 5, ..state() }, start);
+        feedback.arm(Topic::Volume, start);
+        let paused = Watched { volume: 0, paused_at_zero_volume: true, ..state() };
+        assert_eq!(text(feedback.observe(paused, start + ms(5))).as_deref(), Some("Volume 0% · paused"));
+        // Played on at 0 (the setting is off, or play was pressed): nothing was paused.
+        feedback.observe(Watched { volume: 0, ..state() }, start + ms(10));
+        feedback.arm(Topic::Volume, start + ms(20));
+        assert_eq!(text(feedback.tick(start + ms(20) + ANSWER_WAIT)).as_deref(), Some("Volume 0%"));
+    }
+
+    #[test]
     fn a_rescan_shows_at_once() {
         let mut feedback = Feedback::default();
         assert_eq!(text(feedback.arm(Topic::Rescan, Instant::now())).as_deref(), Some("Rescanning the library"));
@@ -452,6 +470,7 @@ mod tests {
             shuffle: Shuffle::Albums,
             volume: 35,
             muted: true,
+            paused_at_zero_volume: false,
             ui: UiSettings {
                 waveform: false,
                 format_info: true,

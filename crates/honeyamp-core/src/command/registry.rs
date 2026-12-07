@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::args::{self, Choices};
-use super::{Command, Facet, FilterOrder};
+use super::{Command, DebugAction, Facet, FilterOrder, Switch};
 use crate::queue::Shuffle;
 
 /// What a group of commands is about, for help screens.
@@ -243,6 +243,10 @@ const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", opti
 const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
 const DELAY_ARG: &[ArgSpec] = &[ArgSpec { name: "correction", forms: "+MS|-MS|MS|reset", optional: false }];
 const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle", optional: true }];
+const DEBUG_ARGS: &[ArgSpec] = &[
+    ArgSpec { name: "action", forms: "on|off|toggle|trace", optional: true },
+    ArgSpec { name: "seconds", forms: "1-120", optional: true },
+];
 
 const fn spec(
     name: &'static str,
@@ -521,6 +525,29 @@ static COMMANDS: &[CommandSpec] = &[
         |a| Ok(Command::LaunchAtLogin(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
     spec("about", &[], App, NO_ARGS, "Show the version of honeyamp, its thanks and links", |_| Ok(Command::About)),
+    spec(
+        "debug",
+        &[],
+        App,
+        DEBUG_ARGS,
+        "Show frame times, CPU and memory over the window, or record a trace for some seconds",
+        |a| {
+            let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
+                "trace" => Some(None),
+                other => args::choice(args::SWITCHES, other).map(Some),
+            })?;
+            Ok(Command::Debug(match action {
+                None => DebugAction::Overlay(Switch::Toggle),
+                Some(Some(switch)) => DebugAction::Overlay(switch),
+                Some(None) => {
+                    let seconds = a.optional(|text| {
+                        text.parse::<u32>().ok().filter(|s| (1..=DebugAction::MAX_TRACE_SECONDS).contains(s))
+                    })?;
+                    DebugAction::Trace(seconds.unwrap_or(DebugAction::DEFAULT_TRACE_SECONDS))
+                }
+            }))
+        },
+    ),
     spec("quit", &["q"], App, NO_ARGS, "Quit the player", |_| Ok(Command::Quit)),
 ];
 
@@ -730,6 +757,14 @@ mod tests {
         assert_eq!(ok("launch-at-login off"), Command::LaunchAtLogin(Switch::Off));
         assert!(matches!(parse("launch-at-login maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("about"), Command::About);
+        assert_eq!(ok("debug"), Command::Debug(DebugAction::Overlay(Switch::Toggle)));
+        assert_eq!(ok("debug off"), Command::Debug(DebugAction::Overlay(Switch::Off)));
+        assert_eq!(ok("debug trace"), Command::Debug(DebugAction::Trace(DebugAction::DEFAULT_TRACE_SECONDS)));
+        assert_eq!(ok("debug Trace 12"), Command::Debug(DebugAction::Trace(12)));
+        assert!(matches!(parse("debug trace 0"), Err(ParseError::InvalidArgument { argument: "seconds", .. })));
+        assert!(matches!(parse("debug trace 500"), Err(ParseError::InvalidArgument { .. })));
+        assert!(matches!(parse("debug on 5"), Err(ParseError::UnexpectedArgument { .. })));
+        assert!(matches!(parse("debug loud"), Err(ParseError::InvalidArgument { argument: "action", .. })));
         assert_eq!(ok("output-delay +20"), Command::OutputDelay(Change::By(20)));
         assert_eq!(ok("output-delay -40"), Command::OutputDelay(Change::By(-40)));
         assert_eq!(ok("output-delay 120"), Command::OutputDelay(Change::To(120)));
@@ -815,6 +850,8 @@ mod tests {
             Command::LaunchAtLogin(Switch::On),
             Command::LaunchAtLogin(Switch::Toggle),
             Command::About,
+            Command::Debug(DebugAction::Overlay(Switch::On)),
+            Command::Debug(DebugAction::Trace(30)),
             Command::OutputDelay(Change::By(-20)),
             Command::OutputDelay(Change::To(-30)),
             Command::OutputDelay(Change::To(140)),

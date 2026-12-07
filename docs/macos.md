@@ -63,7 +63,7 @@ follow your bindings after `reload-config`. The default Command shortcuts:
 | Command+Right, Command+Left | Next and previous track |
 | Command+Shift+Right, Command+Shift+Left | Next and previous album |
 | Command+Up, Command+Down | Volume up and down |
-| Command+= (or Command++), Command+-, Command+0 | Zoom in, out, back to 100 % |
+| Command+= (or Command++), Command+-, Command+0 | Zoom in, out, back to 100 % (also: pinch, or scroll with Command held) |
 | Command+1 to Command+6 | The browse views |
 
 The rest of the keys are in [Keyboard](keyboard.md).

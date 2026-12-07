@@ -39,6 +39,7 @@
 
 mod about;
 pub(crate) mod feedback;
+mod gesture;
 pub(crate) mod key_sheet;
 mod surface;
 mod views;
@@ -47,10 +48,11 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString, Task, Window,
-    WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Context, DispatchPhase, Entity, Focusable, KeyDownEvent, PinchEvent,
+    ScrollEvent, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, canvas, div, prelude::*, px,
+    size,
 };
-use honeyamp_core::command::{Area, Change, Command, Direction, Panel, Vertical};
+use honeyamp_core::command::{Area, Change, Command, Direction, Panel, Vertical, Zoom};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
@@ -200,6 +202,11 @@ pub struct MainWindow {
     /// Whether the sheet of keys lies over the window, and its fade.
     key_help: bool,
     key_help_shown: Tween,
+    /// What is searched for in the sheet of keys, and its scroll.
+    key_search: key_sheet::SheetSearch,
+    key_help_scroll: gpui::ScrollHandle,
+    /// The sheet's height, which follows its lines smoothly.
+    key_help_height: Option<Spring>,
     /// What feeds the window while music plays, and the task that takes the feeds.
     feeder: Option<Feeder>,
     feed_task: Option<Task<()>>,
@@ -213,6 +220,10 @@ pub struct MainWindow {
     _quit_flush: Option<gpui::Subscription>,
     /// The area that had the keyboard last.
     focused_area: Area,
+    /// A pinch or a modified scroll zooming the grid.
+    zoom_gesture: gesture::ZoomGesture,
+    /// The fade of the debug overlay (`debug`).
+    debug_shown: Tween,
     /// The window, for what needs it after an update.
     window_handle: AnyWindowHandle,
 }
@@ -237,6 +248,7 @@ impl MainWindow {
     }
 
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        honeyamp_ui::debug::name_window(window, cx, "main");
         let config = &app::state(cx).config;
         let views = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
         let config_path = app::config_path_text(cx);
@@ -362,6 +374,9 @@ impl MainWindow {
             feedback_timer: None,
             key_help: false,
             key_help_shown: Tween::fixed(0.0),
+            key_search: key_sheet::SheetSearch::default(),
+            key_help_scroll: gpui::ScrollHandle::new(),
+            key_help_height: None,
             feeder: None,
             feed_task: None,
             shown_track: None,
@@ -369,6 +384,8 @@ impl MainWindow {
             save_timer: None,
             _quit_flush: None,
             focused_area: Area::Grid,
+            zoom_gesture: gesture::ZoomGesture::default(),
+            debug_shown: Tween::fixed(if crate::profile::overlay_shown(cx) { 1.0 } else { 0.0 }),
             window_handle: window.window_handle(),
         };
         this.config_changed(cx);
@@ -959,9 +976,57 @@ impl MainWindow {
         }
     }
 
+    /// A key typed while the sheet of keys is open: text goes into its search line, a
+    /// key that types nothing (with Control, Alt or Command, an arrow, a function key)
+    /// is looked up there, Backspace takes back, and Escape clears the search, then
+    /// closes the sheet; `?` closes it too while nothing is searched for.
+    fn key_help_key(
+        &mut self,
+        event: &KeyDownEvent,
+        key: (KeyStroke, Option<KeyStroke>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (stroke, _) = key;
+        let held = &event.keystroke.modifiers;
+        let shortcut = held.control || held.alt || held.platform || held.function;
+        let typed = event.keystroke.key_char.as_deref().filter(|text| {
+            !shortcut && !text.is_empty() && !text.chars().any(char::is_control) && stroke.key != Key::Enter
+        });
+        let before = self.key_search.clone();
+        if stroke == KeyStroke::plain(Key::Escape) {
+            if self.key_search.is_empty() {
+                self.toggle_key_help(cx);
+                self.update_which_key(window, cx);
+                return;
+            }
+            self.key_search.clear();
+        } else if self.key_search.is_empty() && stroke == KeyStroke::new(Modifiers::NONE, Key::Char('?')) {
+            self.toggle_key_help(cx);
+            self.update_which_key(window, cx);
+            return;
+        } else if stroke.key == Key::Backspace && !shortcut {
+            self.key_search.backspace();
+        } else if let Some(text) = typed {
+            self.key_search.type_key(text, key);
+        } else {
+            self.key_search.press(key);
+        }
+        if self.key_search != before {
+            // What was found starts at the top.
+            self.key_help_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
+            cx.notify();
+        }
+    }
+
     /// Lays the sheet of keys over the window, or takes it away.
     pub(crate) fn toggle_key_help(&mut self, cx: &mut Context<Self>) {
         self.key_help = !self.key_help;
+        // Each time it opens, it opens whole.
+        if self.key_help {
+            self.key_search.clear();
+            self.key_help_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
+        }
         // The sheet fades in and out.
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -1010,13 +1075,11 @@ impl MainWindow {
             self.run_command_line(true, window, cx);
             return;
         }
-        // The sheet of keys goes with Escape or the `?` that brought it.
-        let question = KeyStroke::new(Modifiers::NONE, Key::Char('?'));
-        if self.key_help && (stroke == KeyStroke::plain(Key::Escape) || stroke == question) {
+        // The sheet of keys takes every key while it is open: none runs a command.
+        if self.key_help {
             cx.stop_propagation();
             self.keys.reset();
-            self.toggle_key_help(cx);
-            self.update_which_key(window, cx);
+            self.key_help_key(event, (stroke, alternate), window, cx);
             return;
         }
         // A key may move the cursor without the grid saying so (within a track list).
@@ -1575,7 +1638,7 @@ impl MainWindow {
     ) -> Option<gpui::Div> {
         let shown = self.palette_shown.value(now);
         if !self.palette_shown.done(now) {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "palette fade");
         }
         if shown <= 0.0 && !self.command_open {
             return None;
@@ -1591,7 +1654,7 @@ impl MainWindow {
             clock.spring_to_at(now, &mut height, wanted, Spring::RING);
         }
         if height.settle(now) {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "palette size");
         }
         self.palette_height = Some(height);
         let viewport = window.viewport_size();
@@ -1642,6 +1705,150 @@ impl MainWindow {
 const PALETTE_MARGIN: f32 = 16.0;
 
 impl MainWindow {
+    /// Takes trackpad pinches, and scrolls with Command (Control away from macOS), as
+    /// zoom steps anywhere in the window. They are caught before the views under the
+    /// pointer see them, so that the grid or the queue does not also scroll, and so
+    /// that an open panel does not keep them from the zoom.
+    fn zoom_gestures(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let entity = cx.entity().downgrade();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                let pinch = entity.clone();
+                window.on_mouse_event(move |event: &PinchEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    let steps = pinch.update(cx, |this, _| this.zoom_gesture.pinch(event.delta, event.phase));
+                    zoom_by(steps.unwrap_or(0), cx);
+                    cx.stop_propagation();
+                });
+                let scroll = entity.clone();
+                window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Capture || !event.modifiers.secondary(cx) {
+                        return;
+                    }
+                    let steps = scroll.update(cx, |this, _| this.zoom_gesture.scroll(event.delta, event.touch_phase));
+                    zoom_by(steps.unwrap_or(0), cx);
+                    cx.stop_propagation();
+                });
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+}
+
+impl MainWindow {
+    /// The sheet of keys while it shows or fades: placed and moving as the command
+    /// palette, as tall as its lines up to the room the window has, its height
+    /// following a search smoothly.
+    fn key_sheet_element(
+        &mut self,
+        now: honeyamp_ui::motion::Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let shown = self.key_help_shown.value(now);
+        if !self.key_help_shown.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "key sheet");
+        }
+        if shown <= 0.0 && !self.key_help {
+            self.key_help_height = None;
+            return None;
+        }
+        let keymap = &app::state(cx).config.keymap;
+        let (sections, search) = key_sheet::sheet(keymap, &self.key_search);
+        let viewport = window.viewport_size();
+        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
+        // Higher than the palette, which has a few lines: the sheet has many. It stays
+        // there while a search shortens it, so that only its bottom edge moves.
+        let top = (room * 0.12).max(PALETTE_MARGIN);
+        let wanted = honeyamp_ui::key_help::height(&sections).min(room - top - PALETTE_MARGIN).max(120.0);
+        let clock = Clock::global(cx);
+        let mut height = self.key_help_height.unwrap_or_else(|| Spring::rest(wanted));
+        if !self.key_help_shown.done(now) && self.key_help {
+            // Appearing, it takes its height at once: it must not be seen growing.
+            height.snap(wanted);
+        } else if height.target() != wanted {
+            clock.spring_to_at(now, &mut height, wanted, Spring::RING);
+        }
+        if height.settle(now) {
+            honeyamp_ui::debug::animate(window, cx, "key sheet size");
+        }
+        self.key_help_height = Some(height);
+        let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
+        let entity = cx.entity();
+        let sheet = KeyHelp::new(sections, height.value(now), shown)
+            .search(search)
+            .reduce_motion(clock.reduce_motion())
+            .track_scroll(&self.key_help_scroll)
+            .on_close(move |_, cx| {
+                entity.update(cx, |this, cx| {
+                    // A press outside while it fades out must not bring it back.
+                    if this.key_help {
+                        this.toggle_key_help(cx);
+                    }
+                })
+            });
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(top))
+                .flex()
+                .justify_center()
+                .child(div().w(px(card_width)).child(sheet)),
+        )
+    }
+
+    /// Shows or hides the debug overlay, with a fade.
+    pub(crate) fn set_debug_overlay(&mut self, on: bool, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let target = if on { 1.0 } else { 0.0 };
+        self.debug_shown = clock.tween_at(now, self.debug_shown.value(now), target, Motion::FADE);
+        cx.notify();
+    }
+
+    /// New numbers for the debug overlay: the frame they cost is its own.
+    pub(crate) fn debug_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        honeyamp_ui::debug::frame_for(window.window_handle().window_id(), cx, "debug overlay");
+        cx.notify();
+    }
+
+    /// The debug overlay while it shows or fades, and the end of the frame for the
+    /// frame times: a canvas painted after everything else in the window.
+    fn debug_elements(
+        &mut self,
+        now: honeyamp_ui::motion::Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Option<gpui::Div>, gpui::AnyElement) {
+        let shown = self.debug_shown.value(now);
+        if !self.debug_shown.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "debug overlay fade");
+        }
+        let overlay = (shown > 0.0).then(|| {
+            let palette = honeyamp_ui::controls::palette(window, cx);
+            crate::profile::overlay(&crate::profile::readout(cx), shown, palette, window)
+        });
+        let painted = canvas(|_, _, _| (), |_, _, window, cx| honeyamp_ui::debug::frame_painted(window, cx));
+        // It draws nothing and takes no clicks.
+        (overlay, painted.absolute().size_full().into_any_element())
+    }
+}
+
+/// Takes `steps` zoom steps, positive in, as the keys would: same limits, same toast.
+fn zoom_by(steps: i32, cx: &mut App) {
+    let zoom = if steps > 0 { Zoom::In } else { Zoom::Out };
+    for _ in 0..steps.unsigned_abs() {
+        dispatch::post(Action::Command(Command::Zoom(zoom)), Origin::Gesture, cx);
+    }
+}
+
+impl MainWindow {
     /// The toast where the which-key panel and the command line float, while there
     /// is one. It gives way to them: it fades while either is up, and comes back
     /// when they go if its time is not over yet.
@@ -1663,7 +1870,7 @@ impl MainWindow {
         }
         let toast = self.toast.as_ref()?;
         if !toast.shown.done(now) || !self.toast_room.done(now) {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "toast");
         }
         let shown = toast.shown.value(now) * self.toast_room.value(now);
         Some(
@@ -1683,23 +1890,14 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
-        let sheet_shown = self.key_help_shown.value(now);
-        if !self.key_help_shown.done(now) {
-            window.request_animation_frame();
-        }
-        let sheet = (sheet_shown > 0.0).then(|| {
-            let entity = cx.entity();
-            let sheet = KeyHelp::new(key_sheet::sections(&app::state(cx).config.keymap), key_sheet::FOOTER)
-                .on_close(move |_, cx| entity.update(cx, |this, cx| this.toggle_key_help(cx)));
-            div().absolute().inset_0().opacity(sheet_shown).child(sheet)
-        });
+        let sheet = self.key_sheet_element(now, window, cx);
         // A which-key panel that has faded out goes.
         if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
             self.which_key = None;
         }
         let which_key = self.which_key.as_ref().map(|panel| {
             if !panel.shown.done(now) {
-                window.request_animation_frame();
+                honeyamp_ui::debug::animate(window, cx, "which-key");
             }
             let keymap = &app::state(cx).config.keymap;
             let keys = key_sheet::continuations(keymap, panel.context, &panel.typed);
@@ -1716,6 +1914,7 @@ impl Render for MainWindow {
         let toast = self.toast_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
+        let (debug, painted) = self.debug_elements(now, window, cx);
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // command palette, the sheet of keys and the About card.
@@ -1723,12 +1922,15 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
+            .child(self.zoom_gestures(cx))
             .child(self.shell.clone())
             .children(toast)
             .children(which_key)
             .children(palette)
             .children(sheet)
             .children(about)
+            .children(debug)
+            .child(painted)
     }
 }
 

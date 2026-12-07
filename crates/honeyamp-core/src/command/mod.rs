@@ -34,7 +34,7 @@ use std::fmt;
 use crate::queue::Shuffle;
 
 pub use registry::{ArgSpec, Category, CommandSpec, ParseError, commands, complete, find, help_text, parse};
-pub use suggest::{Suggestion, SuggestionKind, suggest};
+pub use suggest::{Suggestion, SuggestionKind, command_matches, suggest};
 
 /// A value to set or a step to change it by.
 ///
@@ -247,6 +247,24 @@ impl Switch {
     }
 }
 
+/// What `debug` does: shows or hides the overlay of frame times and resource use, or
+/// records a trace of what the app does for some seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DebugAction {
+    /// Show, hide or toggle the overlay.
+    Overlay(Switch),
+    /// Record a trace for this many seconds, from 1 to [`DebugAction::MAX_TRACE_SECONDS`].
+    Trace(u32),
+}
+
+impl DebugAction {
+    /// The longest trace, in seconds: a trace is for a moment that misbehaves, and its
+    /// events are kept in memory until it is written.
+    pub const MAX_TRACE_SECONDS: u32 = 120;
+    /// The length of `debug trace` without a number.
+    pub const DEFAULT_TRACE_SECONDS: u32 = 5;
+}
+
 /// A command with its arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -432,6 +450,8 @@ pub enum Command {
     LaunchAtLogin(Switch),
     /// Show the About card: the version, the thanks, the links.
     About,
+    /// The overlay of frame times and resource use, or a trace to a file.
+    Debug(DebugAction),
     /// Quit the player.
     Quit,
 }
@@ -511,6 +531,7 @@ impl Command {
             Command::LibraryRemove(_) => "library-remove",
             Command::LaunchAtLogin(_) => "launch-at-login",
             Command::About => "about",
+            Command::Debug(_) => "debug",
             Command::Quit => "quit",
         }
     }
@@ -551,6 +572,8 @@ impl Command {
             Command::Top => "first item",
             Command::NextView => "next view",
             Command::PreviousView => "previous view",
+            Command::Debug(DebugAction::Overlay(_)) => "debug overlay",
+            Command::Debug(DebugAction::Trace(_)) => "record a trace",
             _ => registry::find(self.name()).map_or("", |spec| spec.description),
         };
         fixed.to_string()
@@ -576,7 +599,10 @@ impl fmt::Display for Command {
             Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
-            Command::LaunchAtLogin(switch) => write!(f, " {}", args::switch_name(*switch)),
+            Command::LaunchAtLogin(switch) | Command::Debug(DebugAction::Overlay(switch)) => {
+                write!(f, " {}", args::switch_name(*switch))
+            }
+            Command::Debug(DebugAction::Trace(seconds)) => write!(f, " trace {seconds}"),
             Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {
                 write!(f, " {text}")

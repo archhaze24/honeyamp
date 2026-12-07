@@ -456,6 +456,8 @@ impl MainWindow {
         let feeder = self.feeder.clone()?;
         let spectrum = self.spectrum_visible(cx);
         let feed = feeder(spectrum);
+        let what = if spectrum { "playback feed: spectrum" } else { "playback feed: position" };
+        honeyamp_ui::debug::frame_for(self.window_handle.window_id(), cx, what);
         if let Some(position) = feed.position {
             self.set_position(position, cx);
         }

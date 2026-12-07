@@ -65,7 +65,7 @@ impl MainWindow {
     ) -> Option<gpui::Div> {
         let shown = self.about_shown.value(now);
         if !self.about_shown.done(now) {
-            window.request_animation_frame();
+            honeyamp_ui::debug::animate(window, cx, "about card");
         }
         if shown <= 0.0 {
             return None;

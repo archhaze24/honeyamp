@@ -1,22 +1,38 @@
-//! Aids for looking at animations, switched on by environment variables so that they
-//! never get in the way of normal use:
+//! Aids for seeing what the app does with its time.
+//!
+//! Environment variables, which never get in the way of normal use:
 //!
 //! - `HONEYAMP_SLOW_MOTION=<factor>` runs every animation that many times slower
 //!   (`10` is a good start), to see what moves where.
 //! - `HONEYAMP_HUD=1` prints frame times to standard error: once a second while
 //!   frames are drawn, the number of frames, their mean and worst interval and how
 //!   many took longer than [`SLOW_FRAME_MS`]; also when a window starts drawing again
-//!   after a pause and when it becomes active or inactive. That is how stutters, for
-//!   example in the first seconds after returning to the window, can be measured.
+//!   after a pause and when it becomes active or inactive.
 //!
-//! [`from_env`] reads both. The frame times are taken where the views of this crate
-//! begin a frame ([`crate::theme::Frame::begin`]), once per frame and window, of the
-//! windows that have the keyboard (the system draws the others at a lower rate on
-//! purpose); a window that draws nothing is not woken up for it.
+//! In the app, the [`Profiler`] keeps the same frame times for an overlay
+//! ([`set_overlay`], [`snapshot`]) and records traces ([`start_trace`]). It only
+//! collects while one of those is on: otherwise a frame costs it one lookup.
+//!
+//! What it knows:
+//!
+//! - Frames: taken where the views of this crate begin a frame
+//!   ([`crate::theme::Frame::begin`]), once per frame and window; a window whose root
+//!   calls [`frame_painted`] at the end of its paint also gets the time the frame took
+//!   to lay out and paint.
+//! - What keeps a window drawing: every animation asks for its next frame through
+//!   [`animate`] with a name, and the frame that follows counts for that name. Frames
+//!   that no animation asked for (a view that changed, a timer, input) count as
+//!   `other`.
+//! - [`measure`]: how long something took (a search, a scan), the last of each name.
+//! - In a trace, [`counter`] values (CPU, memory) as they are sampled.
+//!
+//! [`from_env`] reads the variables and installs the profiler.
 
 use std::{
+    borrow::Cow,
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
+    fmt::Write as _,
     time::{Duration, Instant},
 };
 
@@ -30,31 +46,67 @@ pub const SLOW_FRAME_MS: f32 = 20.0;
 /// Intervals longer than this are pauses between animations (or the sparse redraws
 /// of a clock that ticks), not slow frames.
 const PAUSE: Duration = Duration::from_millis(100);
-/// How often the statistics are printed while frames are drawn.
+/// How often the HUD prints while frames are drawn, and the span the overlay's
+/// numbers are taken over.
 const REPORT_EVERY: Duration = Duration::from_secs(1);
+/// How long frames are kept, for the overlay's graph.
+const KEPT: Duration = Duration::from_secs(3);
+/// The most frames the graph shows.
+pub const GRAPH_FRAMES: usize = 150;
+/// What a frame no animation asked for counts as.
+pub const OTHER: &str = "other";
 
-/// Reads `HONEYAMP_SLOW_MOTION` and `HONEYAMP_HUD` and applies them; see the
-/// [module documentation](self). Call it after [`crate::init`]. Unset or unreadable
-/// values change nothing.
+/// Reads `HONEYAMP_SLOW_MOTION` and `HONEYAMP_HUD` and applies them, and installs the
+/// [`Profiler`]; see the [module documentation](self). Call it after [`crate::init`].
+/// Unset or unreadable values change nothing.
 pub fn from_env(cx: &mut App) {
     if let Some(scale) = std::env::var("HONEYAMP_SLOW_MOTION").ok().and_then(|text| text.trim().parse::<f32>().ok()) {
         cx.update_global::<Clock, _>(|clock, _| clock.set_time_scale(scale));
     }
-    if std::env::var_os("HONEYAMP_HUD").is_some_and(|value| !value.is_empty() && value != "0") {
-        cx.set_global(FrameHud::default());
+    let hud = std::env::var_os("HONEYAMP_HUD").is_some_and(|value| !value.is_empty() && value != "0");
+    cx.default_global::<Profiler>().state.get_mut().hud = hud;
+    if hud {
         eprintln!("hud: frame times are printed once a second while frames are drawn");
     }
 }
 
-/// The frame statistics of every window, while the HUD is on.
+/// The frame times of every window and what the app measured, while something wants
+/// them: the HUD, the overlay or a trace.
 #[derive(Default)]
-struct FrameHud {
-    windows: RefCell<HashMap<WindowId, WindowFrames>>,
+pub struct Profiler {
+    state: RefCell<State>,
 }
 
-impl Global for FrameHud {}
+impl Global for Profiler {}
 
-/// What the HUD knows of one window.
+#[derive(Default)]
+struct State {
+    hud: bool,
+    overlay: bool,
+    trace: Option<Trace>,
+    windows: HashMap<WindowId, WindowFrames>,
+    /// The names windows were given ([`name_window`]); kept while nothing collects too.
+    names: HashMap<WindowId, &'static str>,
+    measures: Vec<Measure>,
+}
+
+impl State {
+    fn collecting(&self) -> bool {
+        self.hud || self.overlay || self.trace.is_some()
+    }
+}
+
+/// One frame of a window.
+#[derive(Clone, Copy, Debug)]
+struct FrameRecord {
+    at: Instant,
+    /// Since the frame before, in milliseconds; `None` after a pause.
+    interval_ms: Option<f32>,
+    /// From its start to the end of its paint, where the window reports it.
+    work_ms: Option<f32>,
+}
+
+/// What the profiler knows of one window.
 struct WindowFrames {
     /// Whether this frame has been counted already.
     counted: bool,
@@ -62,35 +114,190 @@ struct WindowFrames {
     last: Instant,
     /// Whether the window was active at the last frame.
     active: bool,
-    /// Frame intervals since the last report, in milliseconds.
-    intervals: Vec<f32>,
-    /// When the statistics were last printed.
+    frames: VecDeque<FrameRecord>,
+    /// The animations that asked for the next frame while this one was drawn.
+    asked: Vec<&'static str>,
+    /// What each recent frame was drawn for.
+    causes: VecDeque<(Instant, &'static str)>,
+    /// For the HUD: intervals since its last line, in milliseconds, and when that was.
+    hud_intervals: Vec<f32>,
     reported: Instant,
 }
 
-/// Counts a frame of `window` if the HUD is on. Called by
+impl WindowFrames {
+    fn new(now: Instant, active: bool) -> Self {
+        Self {
+            counted: false,
+            last: now,
+            active,
+            frames: VecDeque::new(),
+            asked: Vec::new(),
+            causes: VecDeque::new(),
+            hud_intervals: Vec::new(),
+            reported: now,
+        }
+    }
+}
+
+/// How long something took, as last measured.
+#[derive(Clone, Debug)]
+pub struct Measure {
+    /// What was measured: `search`, `library scan`.
+    pub what: &'static str,
+    /// How long it took.
+    pub took: Duration,
+    /// When it ended.
+    pub at: Instant,
+}
+
+/// The recording of a trace.
+struct Trace {
+    start: Instant,
+    until: Instant,
+    events: Vec<TraceEvent>,
+}
+
+/// The most events a trace keeps, so that a trace of a busy app cannot eat memory.
+const TRACE_EVENTS: usize = 400_000;
+
+enum TraceEvent {
+    /// Something that took a while, on the app's track (`window: None`) or a window's.
+    Span { name: Cow<'static, str>, window: Option<WindowId>, start: Instant, took: Duration },
+    /// A moment: an animation asking for a frame.
+    Moment { name: &'static str, window: Option<WindowId>, at: Instant },
+    /// Values sampled together, such as the CPU use of each thread.
+    Counter { name: &'static str, at: Instant, values: Vec<(String, f64)> },
+}
+
+fn with_state<R>(cx: &App, f: impl FnOnce(&mut State) -> R) -> Option<R> {
+    cx.try_global::<Profiler>().map(|profiler| f(&mut profiler.state.borrow_mut()))
+}
+
+/// Asks for the next frame of `window` for the animation `what` (`grid`, `toast`),
+/// so that the profiler can tell what keeps the window drawing. Call it where
+/// `window.request_animation_frame()` would be called; it costs nothing more while
+/// the profiler is off.
+pub fn animate(window: &Window, cx: &App, what: &'static str) {
+    window.request_animation_frame();
+    with_state(cx, |state| {
+        if !state.collecting() {
+            return;
+        }
+        let id = window.window_handle().window_id();
+        if let Some(frames) = state.windows.get_mut(&id)
+            && !frames.asked.contains(&what)
+        {
+            frames.asked.push(what);
+        }
+    });
+}
+
+/// Says that the next frame of the window `window` is for `what`, when something other
+/// than an animation will make it draw: a timer that feeds a view new values.
+pub fn frame_for(window: WindowId, cx: &App, what: &'static str) {
+    with_state(cx, |state| {
+        if state.collecting()
+            && let Some(frames) = state.windows.get_mut(&window)
+            && !frames.asked.contains(&what)
+        {
+            frames.asked.push(what);
+        }
+    });
+}
+
+/// Names `window` in the overlay and in traces: `main`, `popup`.
+pub fn name_window(window: &Window, cx: &mut App, name: &'static str) {
+    let id = window.window_handle().window_id();
+    cx.default_global::<Profiler>().state.get_mut().names.insert(id, name);
+}
+
+/// Shows (or stops) the frame times for an overlay: the profiler collects them only
+/// while something wants them.
+pub fn set_overlay(cx: &mut App, on: bool) {
+    let state = cx.default_global::<Profiler>().state.get_mut();
+    state.overlay = on;
+    if !state.collecting() {
+        state.windows.clear();
+    }
+}
+
+/// Starts recording a trace of `length`, in place of one under way. Returns when it
+/// ends; [`finish_trace`] takes it then.
+pub fn start_trace(cx: &mut App, length: Duration) -> Instant {
+    let start = Instant::now();
+    let until = start + length;
+    cx.default_global::<Profiler>().state.get_mut().trace = Some(Trace { start, until, events: Vec::new() });
+    until
+}
+
+/// When the trace under way ends, if one is.
+pub fn trace_until(cx: &App) -> Option<Instant> {
+    with_state(cx, |state| state.trace.as_ref().map(|trace| trace.until)).flatten()
+}
+
+/// Ends the trace under way and returns it as Chrome trace JSON, which Perfetto and
+/// `chrome://tracing` open; `None` without one.
+pub fn finish_trace(cx: &mut App) -> Option<String> {
+    let state = cx.default_global::<Profiler>().state.get_mut();
+    let trace = state.trace.take()?;
+    let json = chrome_json(&trace, &state.names);
+    if !state.collecting() {
+        state.windows.clear();
+    }
+    Some(json)
+}
+
+/// Keeps how long `what` took, ending now: the overlay shows the last of each, a trace
+/// records each as a span.
+pub fn measure(cx: &App, what: &'static str, took: Duration) {
+    let now = Instant::now();
+    with_state(cx, |state| {
+        match state.measures.iter_mut().find(|measure| measure.what == what) {
+            Some(measure) => {
+                measure.took = took;
+                measure.at = now;
+            }
+            None => state.measures.push(Measure { what, took, at: now }),
+        }
+        let start = now.checked_sub(took).unwrap_or(now);
+        record(state, TraceEvent::Span { name: Cow::Borrowed(what), window: None, start, took });
+    });
+}
+
+/// Records sampled values in the trace under way, such as the CPU use of each thread.
+pub fn counter(cx: &App, name: &'static str, values: Vec<(String, f64)>) {
+    with_state(cx, |state| record(state, TraceEvent::Counter { name, at: Instant::now(), values }));
+}
+
+fn record(state: &mut State, event: TraceEvent) {
+    if let Some(trace) = &mut state.trace
+        && trace.events.len() < TRACE_EVENTS
+    {
+        trace.events.push(event);
+    }
+}
+
+/// Counts a frame of `window` while the profiler collects. Called by
 /// [`crate::theme::Frame::begin`], that is by every view of this crate that draws.
 pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
-    let Some(hud) = cx.try_global::<FrameHud>() else { return };
+    let Some(profiler) = cx.try_global::<Profiler>() else { return };
+    let mut state = profiler.state.borrow_mut();
+    if !state.collecting() {
+        return;
+    }
     let id = window.window_handle().window_id();
     let now = Instant::now();
     let active = window.is_window_active();
-    let mut windows = hud.windows.borrow_mut();
-    let frames = windows.entry(id).or_insert_with(|| WindowFrames {
-        counted: false,
-        last: now,
-        active,
-        intervals: Vec::new(),
-        reported: now,
-    });
+    let hud = state.hud;
+    let frames = state.windows.entry(id).or_insert_with(|| WindowFrames::new(now, active));
     if frames.counted {
         return;
     }
     frames.counted = true;
     // The next frame is counted anew; the callback runs as that frame starts.
     window.on_next_frame(move |_, cx| {
-        if let Some(hud) = cx.try_global::<FrameHud>()
-            && let Some(frames) = hud.windows.borrow_mut().get_mut(&id)
+        if let Some(profiler) = cx.try_global::<Profiler>()
+            && let Some(frames) = profiler.state.borrow_mut().windows.get_mut(&id)
         {
             frames.counted = false;
         }
@@ -98,25 +305,157 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
 
     let interval = now.saturating_duration_since(frames.last);
     frames.last = now;
-    if active != frames.active {
-        frames.active = active;
-        eprintln!("hud: {id:?} became {}", if active { "active" } else { "inactive" });
+    let interval_ms = (interval <= PAUSE).then_some(interval.as_secs_f32() * 1000.0);
+    frames.frames.push_back(FrameRecord { at: now, interval_ms, work_ms: None });
+    while frames.frames.front().is_some_and(|frame| now.saturating_duration_since(frame.at) > KEPT) {
+        frames.frames.pop_front();
     }
-    if interval > PAUSE {
-        if interval > REPORT_EVERY {
-            eprintln!("hud: {id:?} draws again after {:.1} s", interval.as_secs_f32());
-        }
-    } else if active {
-        // The system draws a window without the keyboard at a lower rate on purpose
-        // (GPUI caps it near 30 frames a second): its intervals say nothing of speed.
-        frames.intervals.push(interval.as_secs_f32() * 1000.0);
+    // What asked for this frame.
+    let causes: Vec<&'static str> =
+        if frames.asked.is_empty() { vec![OTHER] } else { std::mem::take(&mut frames.asked) };
+    for cause in &causes {
+        frames.causes.push_back((now, cause));
     }
-    if now.saturating_duration_since(frames.reported) >= REPORT_EVERY || interval > PAUSE {
-        if let Some(line) = summary(&frames.intervals) {
-            eprintln!("hud: {id:?} {line}");
+    while frames.causes.front().is_some_and(|(at, _)| now.saturating_duration_since(*at) > REPORT_EVERY) {
+        frames.causes.pop_front();
+    }
+
+    if hud {
+        if active != frames.active {
+            eprintln!("hud: {id:?} became {}", if active { "active" } else { "inactive" });
         }
-        frames.intervals.clear();
-        frames.reported = now;
+        if interval > PAUSE {
+            if interval > REPORT_EVERY {
+                eprintln!("hud: {id:?} draws again after {:.1} s", interval.as_secs_f32());
+            }
+        } else if active {
+            // The system draws a window without the keyboard at a lower rate on purpose
+            // (GPUI caps it near 30 frames a second): its intervals say nothing of speed.
+            frames.hud_intervals.push(interval.as_secs_f32() * 1000.0);
+        }
+        if now.saturating_duration_since(frames.reported) >= REPORT_EVERY || interval > PAUSE {
+            if let Some(line) = summary(&frames.hud_intervals) {
+                eprintln!("hud: {id:?} {line}");
+            }
+            frames.hud_intervals.clear();
+            frames.reported = now;
+        }
+    }
+    frames.active = active;
+    if state.trace.is_some() {
+        for name in causes {
+            record(&mut state, TraceEvent::Moment { name, window: Some(id), at: now });
+        }
+    }
+}
+
+/// The end of a frame's paint in `window`: the frame's work is the time since it
+/// began. Call it from a canvas painted last in the window's root.
+pub fn frame_painted(window: &Window, cx: &App) {
+    let Some(profiler) = cx.try_global::<Profiler>() else { return };
+    let mut state = profiler.state.borrow_mut();
+    if !state.collecting() {
+        return;
+    }
+    let id = window.window_handle().window_id();
+    let now = Instant::now();
+    let Some(frame) = state.windows.get_mut(&id).and_then(|frames| frames.frames.back_mut()) else { return };
+    if frame.work_ms.is_some() {
+        return;
+    }
+    let took = now.saturating_duration_since(frame.at);
+    frame.work_ms = Some(took.as_secs_f32() * 1000.0);
+    let start = frame.at;
+    record(&mut state, TraceEvent::Span { name: Cow::Borrowed("frame"), window: Some(id), start, took });
+}
+
+/// What the overlay shows of one window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowReport {
+    /// The window's name, or its number.
+    pub name: String,
+    /// Whether it had the keyboard at its last frame.
+    pub active: bool,
+    /// Frames in the last second.
+    pub frames: usize,
+    /// The mean interval between them, in milliseconds.
+    pub mean_ms: f32,
+    /// The longest interval.
+    pub worst_ms: f32,
+    /// How many intervals were longer than [`SLOW_FRAME_MS`].
+    pub slow: usize,
+    /// Mean and worst time a frame took to lay out and paint, where the window says.
+    pub work_ms: Option<(f32, f32)>,
+    /// The recent intervals, oldest first, for a graph; 0 for a frame after a pause.
+    pub graph: Vec<f32>,
+    /// What the frames of the last second were drawn for, the most first.
+    pub causes: Vec<(&'static str, usize)>,
+    /// How long ago the window last drew.
+    pub idle: Duration,
+}
+
+/// What the overlay shows.
+#[derive(Clone, Debug, Default)]
+pub struct Snapshot {
+    /// The windows that drew since the profiler began to collect, by name.
+    pub windows: Vec<WindowReport>,
+    /// The last of each measure.
+    pub measures: Vec<Measure>,
+    /// How long the trace under way still records.
+    pub tracing: Option<Duration>,
+}
+
+/// The frame times and measures as they are now.
+pub fn snapshot(cx: &App) -> Snapshot {
+    let now = Instant::now();
+    with_state(cx, |state| {
+        let mut windows: Vec<WindowReport> = state
+            .windows
+            .iter()
+            .filter(|(id, _)| cx.windows().iter().any(|handle| handle.window_id() == **id))
+            .map(|(id, frames)| report(state.names.get(id).copied(), *id, frames, now))
+            .collect();
+        windows.sort_by(|a, b| a.name.cmp(&b.name));
+        Snapshot {
+            windows,
+            measures: state.measures.clone(),
+            tracing: state.trace.as_ref().map(|trace| trace.until.saturating_duration_since(now)),
+        }
+    })
+    .unwrap_or_default()
+}
+
+fn report(name: Option<&'static str>, id: WindowId, frames: &WindowFrames, now: Instant) -> WindowReport {
+    let recent: Vec<&FrameRecord> =
+        frames.frames.iter().filter(|frame| now.saturating_duration_since(frame.at) <= REPORT_EVERY).collect();
+    let intervals: Vec<f32> = recent.iter().filter_map(|frame| frame.interval_ms).collect();
+    let mean_ms = if intervals.is_empty() { 0.0 } else { intervals.iter().sum::<f32>() / intervals.len() as f32 };
+    let worst_ms = intervals.iter().copied().fold(0.0, f32::max);
+    let slow = intervals.iter().filter(|interval| **interval > SLOW_FRAME_MS).count();
+    let work: Vec<f32> = recent.iter().filter_map(|frame| frame.work_ms).collect();
+    let work_ms = (!work.is_empty())
+        .then(|| (work.iter().sum::<f32>() / work.len() as f32, work.iter().copied().fold(0.0, f32::max)));
+    let skip = frames.frames.len().saturating_sub(GRAPH_FRAMES);
+    let graph = frames.frames.iter().skip(skip).map(|frame| frame.interval_ms.unwrap_or(0.0)).collect();
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
+    for (_, cause) in &frames.causes {
+        match counts.iter_mut().find(|(name, _)| name == cause) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((cause, 1)),
+        }
+    }
+    counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    WindowReport {
+        name: name.map_or_else(|| format!("window {}", id.as_u64()), str::to_string),
+        active: frames.active,
+        frames: recent.len(),
+        mean_ms,
+        worst_ms,
+        slow,
+        work_ms,
+        graph,
+        causes: counts,
+        idle: now.saturating_duration_since(frames.last),
     }
 }
 
@@ -134,6 +473,86 @@ fn summary(intervals: &[f32]) -> Option<String> {
     ))
 }
 
+/// A JSON string literal.
+fn json_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The trace in the Trace Event Format: the app on track 1, each window on a track
+/// of its own named after it, times in microseconds from the start.
+fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>) -> String {
+    let micros = |at: Instant| at.saturating_duration_since(trace.start).as_secs_f64() * 1e6;
+    let mut tracks: Vec<WindowId> = Vec::new();
+    let mut track = |window: Option<WindowId>| -> usize {
+        match window {
+            None => 1,
+            Some(id) => {
+                let index = tracks.iter().position(|known| *known == id).unwrap_or_else(|| {
+                    tracks.push(id);
+                    tracks.len() - 1
+                });
+                index + 2
+            }
+        }
+    };
+    let mut events: Vec<String> = Vec::with_capacity(trace.events.len() + 8);
+    for event in &trace.events {
+        events.push(match event {
+            TraceEvent::Span { name, window, start, took } => format!(
+                r#"{{"name":{},"ph":"X","pid":1,"tid":{},"ts":{:.1},"dur":{:.1}}}"#,
+                json_string(name),
+                track(*window),
+                micros(*start),
+                took.as_secs_f64() * 1e6
+            ),
+            TraceEvent::Moment { name, window, at } => format!(
+                r#"{{"name":{},"ph":"i","s":"t","pid":1,"tid":{},"ts":{:.1}}}"#,
+                json_string(name),
+                track(*window),
+                micros(*at)
+            ),
+            TraceEvent::Counter { name, at, values } => {
+                let args: Vec<String> =
+                    values.iter().map(|(key, value)| format!("{}:{value:.2}", json_string(key))).collect();
+                format!(
+                    r#"{{"name":{},"ph":"C","pid":1,"ts":{:.1},"args":{{{}}}}}"#,
+                    json_string(name),
+                    micros(*at),
+                    args.join(",")
+                )
+            }
+        });
+    }
+    let mut metadata = vec![
+        r#"{"name":"process_name","ph":"M","pid":1,"args":{"name":"honeyamp"}}"#.to_string(),
+        r#"{"name":"thread_name","ph":"M","pid":1,"tid":1,"args":{"name":"app"}}"#.to_string(),
+    ];
+    for (index, id) in tracks.iter().enumerate() {
+        let name = names.get(id).map_or_else(|| format!("window {}", id.as_u64()), |name| format!("{name} window"));
+        metadata.push(format!(
+            r#"{{"name":"thread_name","ph":"M","pid":1,"tid":{},"args":{{"name":{}}}}}"#,
+            index + 2,
+            json_string(&name)
+        ));
+    }
+    metadata.extend(events);
+    format!("{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\"}}\n", metadata.join(",\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +562,58 @@ mod tests {
         assert_eq!(summary(&[]), None);
         let line = summary(&[16.0, 17.0, 45.0]).expect("frames");
         assert_eq!(line, "3 frames, mean 26.0 ms, worst 45.0 ms, 1 over 20 ms");
+    }
+
+    #[test]
+    fn a_window_report_says_what_kept_it_drawing() {
+        let now = Instant::now();
+        let mut frames = WindowFrames::new(now, true);
+        for step in 0..30u64 {
+            let at = now - Duration::from_millis(16 * (30 - step));
+            frames.frames.push_back(FrameRecord { at, interval_ms: Some(16.0), work_ms: Some(2.0) });
+            frames.causes.push_back((at, if step % 3 == 0 { "toast" } else { "grid" }));
+        }
+        frames.frames.push_back(FrameRecord { at: now, interval_ms: Some(40.0), work_ms: Some(9.0) });
+        let report = report(Some("main"), WindowId::from(1), &frames, now);
+        assert_eq!(report.name, "main");
+        assert_eq!(report.frames, 31);
+        assert_eq!(report.slow, 1);
+        assert_eq!(report.worst_ms, 40.0);
+        assert_eq!(report.work_ms.map(|(_, worst)| worst), Some(9.0));
+        assert_eq!(report.causes, vec![("grid", 20), ("toast", 10)]);
+        assert_eq!(report.graph.len(), 31);
+    }
+
+    #[test]
+    fn a_trace_is_chrome_json() {
+        let start = Instant::now();
+        let window = WindowId::from(7);
+        let trace = Trace {
+            start,
+            until: start + Duration::from_secs(1),
+            events: vec![
+                TraceEvent::Span {
+                    name: Cow::Borrowed("frame"),
+                    window: Some(window),
+                    start,
+                    took: Duration::from_millis(3),
+                },
+                TraceEvent::Moment { name: "grid", window: Some(window), at: start },
+                TraceEvent::Span {
+                    name: Cow::Borrowed("search \"x\""),
+                    window: None,
+                    start,
+                    took: Duration::from_millis(12),
+                },
+                TraceEvent::Counter { name: "cpu %", at: start, values: vec![("UI".into(), 12.5)] },
+            ],
+        };
+        let json = chrome_json(&trace, &HashMap::from([(window, "main")]));
+        assert!(json.starts_with("{\"traceEvents\":["), "{json}");
+        assert!(json.contains(r#""name":"frame","ph":"X","pid":1,"tid":2,"ts":0.0,"dur":3000.0"#), "{json}");
+        assert!(json.contains(r#""args":{"name":"main window"}"#), "{json}");
+        assert!(json.contains(r#""name":"search \"x\"""#), "{json}");
+        assert!(json.contains(r#""args":{"UI":12.50}"#), "{json}");
+        assert_eq!(json.matches('{').count(), json.matches('}').count());
     }
 }

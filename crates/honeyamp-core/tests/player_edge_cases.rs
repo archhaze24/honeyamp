@@ -273,6 +273,44 @@ fn volume_and_mute_are_kept_and_positions_can_be_read_instead_of_sent() {
 }
 
 #[test]
+fn the_volume_reaching_zero_pauses_when_asked_and_rising_does_not_resume() {
+    use honeyamp_core::command::Change;
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut config = fixture.config();
+    config.playback.pause_at_zero_volume = true;
+    let mut h = Harness::start(fixture.paced_options(config));
+    h.wait_ready();
+    h.player.command(Command::Volume(Change::To(10))).expect("a player command");
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("playing", |h| h.state.playback == Playback::Playing);
+    h.player.command(Command::Volume(Change::By(-10))).expect("a player command");
+    h.wait("paused at 0", |h| {
+        h.state.playback == Playback::Paused && h.state.volume == 0 && h.state.paused_at_zero_volume
+    });
+    h.player.command(Command::Volume(Change::By(5))).expect("a player command");
+    h.wait("louder, still paused", |h| h.state.volume == 5 && !h.state.paused_at_zero_volume);
+    h.settle(Duration::from_millis(200));
+    assert_eq!(h.state.playback, Playback::Paused, "raising the volume does not resume");
+    // Muting is not the volume reaching 0.
+    h.player.command(Command::Play).expect("a player command");
+    h.player.command(Command::ToggleMute).expect("a player command");
+    h.wait("muted, playing", |h| h.state.muted && h.state.playback == Playback::Playing);
+    h.player.shutdown();
+
+    // Off by default: the track plays on unheard.
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("playing", |h| h.state.playback == Playback::Playing);
+    h.player.command(Command::Volume(Change::To(0))).expect("a player command");
+    h.wait("at 0", |h| h.state.volume == 0);
+    h.settle(Duration::from_millis(200));
+    assert_eq!(h.state.playback, Playback::Playing);
+    assert!(!h.state.paused_at_zero_volume);
+}
+
+#[test]
 fn library_folders_are_added_and_removed_in_the_config_file() {
     require_encoders!();
     let fixture = Fixture::new(300);

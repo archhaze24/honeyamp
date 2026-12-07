@@ -716,10 +716,10 @@ impl QueueView {
             }
         }
         if self.scroll.settle(now) | self.highlight.settle(now) {
-            window.request_animation_frame();
+            crate::debug::animate(window, cx, "queue scroll");
         }
         let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
-        let bars = self.bars.frame(now, window);
+        let bars = self.bars.frame(now, window, cx);
         self.drew_bars = false;
         // A track's grey number and duration stand on the baseline of its title.
         let dim_shift = theme::baseline_shift(window, &frame.font, TRACK_TITLE, TRACK_DIM);

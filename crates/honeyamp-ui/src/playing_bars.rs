@@ -12,7 +12,7 @@
 //! Each step that moves the bars costs a frame of that view, so it should feed the
 //! levels only while the marker is on screen.
 
-use gpui::{Div, Rgba, Window, div, prelude::*, px};
+use gpui::{App, Div, Rgba, Window, div, prelude::*, px};
 
 use crate::motion::{Clock, Motion, Time, Tween, lerp};
 
@@ -108,13 +108,13 @@ impl PlayingBars {
 
     /// The heights to draw in the frame at `now`, for [`marker`]. While the bars
     /// settle it asks `window` for the next frame.
-    pub fn frame(&mut self, now: Time, window: &mut Window) -> [f32; BARS] {
+    pub fn frame(&mut self, now: Time, window: &mut Window, cx: &App) -> [f32; BARS] {
         if let Some(tween) = &self.settling {
             if tween.done(now) {
                 self.heights = REST;
                 self.settling = None;
             } else {
-                window.request_animation_frame();
+                crate::debug::animate(window, cx, "playing bars settle");
             }
         }
         self.heights(now)

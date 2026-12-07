@@ -261,6 +261,11 @@ pub trait Player: 'static {
     /// Keeps where the main window is for the next start, in the user store. A player
     /// without a store keeps nothing.
     fn save_window_frame(&mut self, _frame: honeyamp_core::store::WindowFrame, _cx: &mut App) {}
+
+    /// The audio engine's counters, for the debug overlay; `None` without an engine.
+    fn engine_stats(&mut self, _cx: &mut App) -> Option<honeyamp_core::audio::EngineReading> {
+        None
+    }
 }
 
 /// The player of an app without one: plays nothing and knows no albums.
