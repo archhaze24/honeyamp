@@ -24,9 +24,10 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     motion::{Clock, Motion, Spring, Tween},
+    playing_bars,
     sized::sized,
     text_input::{TextInput, TextInputEvent},
-    theme::{self, Frame, Theme, radius, tabular, text},
+    theme::{self, Frame, TextSize, Theme, radius, tabular, text},
     tint::{CoverColors, CoverGlide, PanelColors, placeholder},
 };
 
@@ -256,6 +257,13 @@ impl ListLayout {
     }
 }
 
+/// The title and the grey subtitle of a result on one line, and of a lyric line's
+/// result, whose subtitle (the track) goes below it.
+const ROW_TITLE: TextSize = TextSize { size: 14.0, line: 20.0 };
+const ROW_SUBTITLE: TextSize = TextSize { size: 12.5, line: 16.0 };
+const STACKED_TITLE: TextSize = TextSize { size: 14.5, line: 20.0 };
+const STACKED_SUBTITLE: TextSize = TextSize { size: 12.0, line: 16.0 };
+
 /// Bars of the small equalizer in the footer.
 pub const EQUALIZER_BARS: usize = 5;
 /// The heights of the equalizer's bars at rest, as shares of its height: an uneven
@@ -413,23 +421,13 @@ impl SearchPopup {
         let levels = source.and_then(|source| source(cx));
         let reduce = Clock::global(cx).reduce_motion();
         let targets = match levels {
-            Some(levels) if !reduce => levels.map(|level| {
-                let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
-                // Lifted a little: the mean of a band is rarely near full.
-                0.2 + 0.8 * level.powf(0.6)
-            }),
+            // A quiet band is a dot, never shorter.
+            Some(levels) if !reduce => levels.map(|level| playing_bars::meter_target(level, 0.2)),
             _ => EQUALIZER_REST,
         };
-        let mut moved = false;
-        let mut resting = true;
-        for (bar, target) in self.equalizer.iter_mut().zip(targets) {
-            // Bars rise quickly and settle slowly, as meters do.
-            let rate = if target > *bar { 0.55 } else { 0.2 };
-            let next = if (target - *bar).abs() < 0.01 { target } else { *bar + (target - *bar) * rate };
-            moved |= (next - *bar).abs() > 0.004;
-            resting &= next == target;
-            *bar = next;
-        }
+        // Bars rise quickly and settle slowly, as meters do: the same steps as the
+        // marker of the playing track.
+        let (moved, resting) = playing_bars::step_bars(&mut self.equalizer, &targets, 0.004);
         if moved {
             cx.notify();
         }
@@ -584,7 +582,10 @@ impl SearchPopup {
 
     /// The list of results for the given bounds; only entries inside them are built.
     fn build_list(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let palette = Frame::begin(window, cx).palette;
+        let frame = Frame::begin(window, cx);
+        let palette = frame.palette;
+        // A row's grey subtitle stands on the baseline of its title.
+        let subtitle_shift = theme::baseline_shift(window, &frame.font, ROW_TITLE, ROW_SUBTITLE);
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         self.viewport = height;
         self.scroll = self.scroll.clamp(0.0, (self.layout.height - height).max(0.0));
@@ -637,31 +638,34 @@ impl SearchPopup {
                         cover = cover
                             .child(img(image.clone()).size(px(32.0)).rounded(px(corner)).object_fit(ObjectFit::Cover));
                     }
-                    let title_size = if data.stacked { 14.5 } else { 14.0 };
+                    let (title_text, subtitle_text) =
+                        if data.stacked { (STACKED_TITLE, STACKED_SUBTITLE) } else { (ROW_TITLE, ROW_SUBTITLE) };
                     let title = div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(title_size))
-                        .line_height(px(20.0))
+                        .text_size(px(title_text.size))
+                        .line_height(px(title_text.line))
                         .text_color(if selected { palette.text } else { palette.text_2 })
                         .child(highlighted(data.title.clone(), &data.matches, palette.text));
                     let subtitle = div()
                         .truncate()
-                        .text_size(px(if data.stacked { 12.0 } else { 12.5 }))
-                        .line_height(px(16.0))
+                        .text_size(px(subtitle_text.size))
+                        .line_height(px(subtitle_text.line))
                         .text_color(palette.text_3)
                         .child(data.subtitle.clone());
                     let main = if data.stacked {
                         div().flex_1().min_w_0().child(title).child(subtitle)
                     } else {
+                        // Centred, then the subtitle moved onto the title's baseline:
+                        // `items_baseline` would line up the bottoms of the two lines.
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
-                            .items_baseline()
+                            .items_center()
                             .gap(px(10.0))
                             .child(title.flex_shrink_1())
-                            .child(subtitle.flex_shrink_1().min_w(px(40.0)))
+                            .child(subtitle.flex_shrink_1().min_w(px(40.0)).relative().top(px(subtitle_shift)))
                     };
                     let meta = match &data.meta {
                         SearchMeta::None => None,
@@ -931,12 +935,19 @@ fn command_cap() -> HintKey {
     HintKey::Text(if cfg!(target_os = "macos") { "⌘" } else { "ctrl" }.into())
 }
 
+/// The modifier that plays a lyric line from the line with Return: Command on macOS;
+/// elsewhere Control with Return plays next, so it is Alt (`<A-Enter>`, bound on every
+/// platform).
+fn from_line_cap() -> HintKey {
+    HintKey::Text(if cfg!(target_os = "macos") { "⌘" } else { "alt" }.into())
+}
+
 /// The usual hints: what Return does with the selected result, the queue, the main
 /// window, closing and selecting.
 fn usual_hints(action: SharedString, from_line: bool) -> FooterHints {
     let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], action)];
     if from_line {
-        hints.push(FooterHint::new(1, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
+        hints.push(FooterHint::new(1, vec![from_line_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
     }
     hints.extend([
         FooterHint::new(2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue"),
@@ -953,7 +964,8 @@ fn usual_hints(action: SharedString, from_line: bool) -> FooterHints {
 /// the keys do not move as the selection does.
 fn command_hints(related: &[RelatedHint], from_line: bool) -> FooterHints {
     let mut hints = Vec::new();
-    if from_line {
+    // Only where the key is Command with Return; elsewhere it is not a Control key.
+    if from_line && cfg!(target_os = "macos") {
         hints.push(FooterHint::new(5, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
     }
     for (index, hint) in related.iter().enumerate() {
@@ -1344,9 +1356,14 @@ mod tests {
         let dimmed: Vec<bool> = hints.hints.iter().map(|hint| hint.dimmed).collect();
         assert_eq!(dimmed, [true, false, true, true, false], "what it lacks stays in place, dimmed");
         assert_eq!(hints.hints[1].keys, [HintKey::Text("⌘".into()), HintKey::Text("2".into())]);
-        // A lyric line also plays from the line with Command.
+        // A lyric line also plays from the line with Command, on macOS; elsewhere that
+        // is Alt with Return, among the usual hints.
         let line = command_hints(&related([true; 4]), true);
-        assert_eq!(line.hints[0].label.as_ref(), "From the line");
+        assert_eq!(line.hints[0].label.as_ref() == "From the line", cfg!(target_os = "macos"));
+        let usual = usual_hints("Play track".into(), true);
+        assert_eq!(usual.hints[1].label.as_ref(), "From the line");
+        let modifier = if cfg!(target_os = "macos") { "⌘" } else { "alt" };
+        assert_eq!(usual.hints[1].keys[0], HintKey::Text(modifier.into()));
         // Without Command, the usual hints.
         let usual = usual_hints("Play album".into(), false);
         assert!(usual.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
@@ -1354,7 +1371,12 @@ mod tests {
 
     #[test]
     fn the_footer_never_overlaps() {
-        let hints = command_hints(&related([true; 4]), true);
+        let mut hints = command_hints(&related([true; 4]), true);
+        // The hints of macOS, with playing from the line among the Command keys.
+        if !cfg!(target_os = "macos") {
+            let from_line = FooterHint::new(5, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line");
+            hints.hints.insert(0, from_line);
+        }
         // Every hint 90 wide, the name 70: what fits is taken by rank.
         let sized: Vec<(u8, f32)> = hints.hints.iter().map(|hint| (hint.rank, 90.0)).collect();
         let used = |shown: &[bool], name: bool| {

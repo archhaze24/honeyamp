@@ -11,7 +11,8 @@ runs, for [rebinding](#changing-the-keys).
 
 **On Linux** the `<D-…>` keys work with Control (Control+Q quits), except where Control and the same key have a
 binding of their own: Control+H, J, K, L, D and U keep their meaning below, and in the search popup Control+Enter
-plays next. Those `<D-…>` keys are reached with Super.
+plays next. Those `<D-…>` keys are reached with Super: `<D-h>` (hide, which matters on macOS only) and `<D-l>` (go to
+the playing album, also `gp`). Playing a lyric line from the line in the popup is Alt+Enter as well.
 
 ## Counts and sequences
 
@@ -135,7 +136,7 @@ In the left panel and over the whole window.
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Play from this line (in the left panel) |
-| `+`, `-` | `lyrics-offset +0.1`, `-0.1` | Show the lyrics 0.1 seconds later, earlier |
+| `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show the lyrics 0.1 seconds later, earlier |
 | `<BS>` | `lyrics-offset 0` | Reset the offset |
 | `v` | `lyrics-visual next` | Switch the glow behind the full-screen lyrics |
 | `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
@@ -165,7 +166,7 @@ In the left panel and over the whole window.
 | `<Enter>` | `activate` | Play the result |
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
-| `<D-Enter>` | `play-from-line` | Play a lyric line's track from the line |
+| `<D-Enter>`, `<A-Enter>` | `play-from-line` | Play a lyric line's track from the line |
 | `<D-o>` | `show-in-window` | Show the result in the main window |
 | `<D-1>` to `<D-4>` | `show-in-window album` … `genre` | Show its album, artist, year or genre in the main window |
 | `<A-1>` to `<A-9>` | `pick-result 1` … `9` | Choose the result in that row |

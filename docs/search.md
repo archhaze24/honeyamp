@@ -20,7 +20,7 @@ lately: the playing track first, then the albums played last.
 | Enter | Play the selected result (see below) |
 | Shift+Enter | Add it to the end of the queue |
 | Control+Enter | Play it next |
-| Command+Enter | On a lyric line: play the track from that line |
+| Command+Enter, Option+Enter | On a lyric line: play the track from that line |
 | Command+O | Show the result in the main window |
 | Command+1, 2, 3, 4 | Show its album, artist, year or genre in the main window |
 | Option+1 to Option+9 | Choose the result in that row without moving to it; hold Option to see the numbers |
@@ -29,8 +29,8 @@ lately: the playing track first, then the albums played last.
 | Esc | Close the popup |
 
 On Linux, read Option as Alt and Command as Control, with one exception: Control+Enter is taken by "play next",
-so playing from a lyric line is Super+Enter there. The footer of the popup shows the keys that apply to the
-selected result.
+so playing from a lyric line is Alt+Enter there (or Super+Enter). The footer of the popup shows the keys that apply
+to the selected result.
 
 What Enter plays:
 
@@ -64,8 +64,8 @@ QWERTY and Russian ЙЦУКЕН: `rbyj` finds "Кино".
 `ja` and `ia` all stand for `я`, `kh` and `h` for `х`.
 
 **Typos.** When a word matches nothing, it is corrected against the words of the library (one wrong letter in a
-short word, two in a long one; two swapped letters count as one) and the search runs again. The live filter's field says
-what the query was corrected to.
+short word, two in a long one; two swapped letters count as one) and the search runs again. The search popup and the
+live filter's field say what the query was corrected to.
 
 **Lyrics** match the query as a piece of text anywhere in a line, after the same folding of case, diacritics and
 punctuation.

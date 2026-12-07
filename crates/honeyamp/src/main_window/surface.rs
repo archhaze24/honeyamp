@@ -14,7 +14,9 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::lyrics::LyricLine;
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
+use honeyamp_ui::motion::Clock;
 use honeyamp_ui::player_bar::{PlayerTrack, SPECTRUM_BARS};
+use honeyamp_ui::playing_bars;
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
@@ -340,6 +342,29 @@ impl MainWindow {
     pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_playing(playing, cx));
         self.screen.update(cx, |screen, cx| screen.set_playing(playing, cx));
+        // Paused, the markers of the playing track ease back to the still icon.
+        if !playing {
+            self.settle_playing_markers(cx);
+        }
+    }
+
+    /// The markers of the playing track in the queue and the open album go still.
+    fn settle_playing_markers(&mut self, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, cx| queue.settle_playing_marker(cx));
+        self.grid.update(cx, |grid, cx| grid.settle_playing_marker(cx));
+    }
+
+    /// Whether a marker of the playing track that follows the music is on screen: in
+    /// the queue, or in the album open in the grid, with nothing laid over them and
+    /// motion not reduced.
+    fn playing_marker_visible(&self, cx: &gpui::App) -> bool {
+        if self.lyrics_fullscreen || Clock::global(cx).reduce_motion() {
+            return false;
+        }
+        let shell = self.shell.read(cx);
+        let queue = shell.right_visible() && self.queue.read(cx).shows_playing_marker();
+        let grid = shell.takeover().is_none() && self.grid.read(cx).shows_playing_marker();
+        queue || grid
     }
 
     /// Follows the playback position, in seconds. Cheap enough for every feed: the
@@ -367,8 +392,13 @@ impl MainWindow {
         let stopped = feeder.is_none() && self.feeder.is_some();
         self.feeder = feeder;
         if stopped {
-            // The spectrum settles instead of freezing mid-beat.
-            self.set_spectrum(&[0.0; SPECTRUM_BARS], cx);
+            // The spectrum settles instead of freezing mid-beat, and the markers of the
+            // playing track go back to the icon.
+            self.player_bar.update(cx, |bar, cx| bar.set_spectrum(&[0.0; SPECTRUM_BARS], cx));
+            if self.lyrics_fullscreen {
+                self.screen.update(cx, |screen, cx| screen.set_spectrum(&[0.0; SPECTRUM_BARS], cx));
+            }
+            self.settle_playing_markers(cx);
         }
         self.feed_task = self.feeder.is_some().then(|| {
             cx.spawn(async move |this, cx| {
@@ -408,16 +438,23 @@ impl MainWindow {
     /// analyse audio for [`MainWindow::set_spectrum`].
     pub fn spectrum_visible(&self, cx: &gpui::App) -> bool {
         let screen = self.lyrics_fullscreen && self.screen.read(cx).visual(cx).wants_spectrum();
-        screen || self.player_bar.read(cx).spectrum_visible()
+        screen || self.player_bar.read(cx).spectrum_visible() || self.playing_marker_visible(cx)
     }
 
     /// Feeds the spectrum: one level per bar from 0 to 1, low frequencies first
-    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar and to
-    /// the visual of the full-screen lyrics while they are shown.
+    /// ([`honeyamp_ui::player_bar::SPECTRUM_BARS`] of them), to the player bar, to
+    /// the visual of the full-screen lyrics while they are shown, and to the markers
+    /// of the playing track while one is on screen.
     pub fn set_spectrum(&mut self, levels: &[f32], cx: &mut Context<Self>) {
         self.player_bar.update(cx, |bar, cx| bar.set_spectrum(levels, cx));
         if self.lyrics_fullscreen {
             self.screen.update(cx, |screen, cx| screen.set_spectrum(levels, cx));
+        }
+        if self.playing_marker_visible(cx) {
+            // Each view redraws only if its marker is on screen and moved.
+            let bands: [f32; playing_bars::BARS] = crate::backend::spectrum::bands(levels);
+            self.queue.update(cx, |queue, cx| queue.set_playing_levels(bands, cx));
+            self.grid.update(cx, |grid, cx| grid.set_playing_levels(bands, cx));
         }
     }
 

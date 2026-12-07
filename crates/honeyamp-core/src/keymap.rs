@@ -20,7 +20,8 @@
 //! - Everything done often is one key: `<Space>` plays and pauses, `]` and `[` go to the
 //!   next and previous track and `}` and `{` (with Shift) to the next and previous album,
 //!   `i` and `a` queue the selection next or at the end, `s` cycles shuffle, `/` filters
-//!   the view. Over the lyrics, `+` and `-` move them later and earlier.
+//!   the view, `+` (or `=`) and `-` change the volume everywhere. Over the lyrics, `>`
+//!   and `<` move them later and earlier.
 //! - Navigation is vim's, in every context that is not text input: `h` `j` `k` `l` and the
 //!   arrows, `gg` and `G`, `<C-d>` and `<C-u>`, counts such as `5j`; `zz` scrolls back to
 //!   the cursor. Digits are left free for counts. Moving never leaves an area of the
@@ -239,15 +240,17 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "x", "queue-remove"),
     (Context::Queue, "<Del>", "queue-remove"),
     (Context::Queue, "<Esc>", "focus grid"),
-    // The lyrics.
-    (Context::Lyrics, "+", "lyrics-offset +0.1"),
-    (Context::Lyrics, "-", "lyrics-offset -0.1"),
+    // The lyrics: `<` and `>` (the keys of `,` and `.` with Shift) show them earlier and
+    // later. Not `+` and `-`: those are the volume everywhere, and `=` (the unshifted `+`)
+    // would raise the volume while `-` moved the lyrics.
+    (Context::Lyrics, "<lt>", "lyrics-offset -0.1"),
+    (Context::Lyrics, ">", "lyrics-offset +0.1"),
     (Context::Lyrics, "<BS>", "lyrics-offset 0"),
     (Context::Lyrics, "<Esc>", "focus grid"),
     // The lyrics over the whole window.
     (Context::LyricsFullscreen, "v", "lyrics-visual next"),
-    (Context::LyricsFullscreen, "+", "lyrics-offset +0.1"),
-    (Context::LyricsFullscreen, "-", "lyrics-offset -0.1"),
+    (Context::LyricsFullscreen, "<lt>", "lyrics-offset -0.1"),
+    (Context::LyricsFullscreen, ">", "lyrics-offset +0.1"),
     (Context::LyricsFullscreen, "<BS>", "lyrics-offset 0"),
     // The search popup: Enter plays (a lyric line's track from its start), Command+Enter
     // plays a lyric line from the line.
@@ -256,6 +259,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Search, "<S-Enter>", "queue-add"),
     (Context::Search, "<C-Enter>", "play-next"),
     (Context::Search, "<D-Enter>", "play-from-line"),
+    // Also with Option (Alt): on Linux Control+Enter is play-next above, which would
+    // leave playing from the line to Super+Enter alone.
+    (Context::Search, "<A-Enter>", "play-from-line"),
     (Context::Search, "<D-o>", "show-in-window"),
     // What the selected result belongs to, in the main window.
     (Context::Search, "<D-1>", "show-in-window album"),
@@ -595,18 +601,23 @@ mod tests {
         };
         assert_eq!(command(Context::Grid, "]"), "next");
         assert_eq!(command(Context::Grid, "["), "previous");
-        // `}` and `{` go by albums; over the lyrics, `+` and `-` move them, `=` stays volume.
+        // `}` and `{` go by albums.
         assert_eq!(command(Context::Grid, "}"), "next-album");
         assert_eq!(command(Context::Lyrics, "{"), "previous-album");
         assert_eq!(command(Context::Grid, "<D-S-Right>"), "next-album");
         assert_eq!(command(Context::Grid, "<D-S-Left>"), "previous-album");
-        assert_eq!(command(Context::Grid, "+"), "volume +5");
-        for context in [Context::Lyrics, Context::LyricsFullscreen] {
-            assert_eq!(command(context, "+"), "lyrics-offset +0.1", "{context:?}");
-            assert_eq!(command(context, "-"), "lyrics-offset -0.1", "{context:?}");
-            assert_eq!(command(context, "<BS>"), "lyrics-offset 0", "{context:?}");
+        // `+`, `=` and `-` are the volume everywhere; over the lyrics `<` and `>` move them.
+        for context in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::LyricsFullscreen] {
+            assert_eq!(command(context, "+"), "volume +5", "{context:?}");
             assert_eq!(command(context, "="), "volume +5", "{context:?}");
+            assert_eq!(command(context, "-"), "volume -5", "{context:?}");
         }
+        for context in [Context::Lyrics, Context::LyricsFullscreen] {
+            assert_eq!(command(context, "<lt>"), "lyrics-offset -0.1", "{context:?}");
+            assert_eq!(command(context, ">"), "lyrics-offset +0.1", "{context:?}");
+            assert_eq!(command(context, "<BS>"), "lyrics-offset 0", "{context:?}");
+        }
+        assert_eq!(keymap.lookup(Context::Grid, &keys(">")), KeyMatch::None, "only over the lyrics");
         assert_eq!(command(Context::Search, "<D-o>"), "show-in-window");
         assert_eq!(command(Context::Search, "<D-1>"), "show-in-window album");
         assert_eq!(command(Context::Search, "<D-2>"), "show-in-window artist");
@@ -641,6 +652,9 @@ mod tests {
         assert_eq!(keymap.lookup(Context::Filter, &keys("j")), KeyMatch::None);
         assert_eq!(keymap.lookup(Context::Search, &keys("<S-Enter>")), KeyMatch::Command(&Command::QueueAdd));
         assert_eq!(keymap.lookup(Context::Search, &keys("<C-Enter>")), KeyMatch::Command(&Command::PlayNext));
+        // Control+Enter plays next, so playing from the line has Option (Alt) too: on
+        // Linux, where Control stands in for Command, it would have no key otherwise.
+        assert_eq!(keymap.lookup(Context::Search, &keys("<A-Enter>")), KeyMatch::Command(&Command::PlayFromLine));
     }
 
     #[test]

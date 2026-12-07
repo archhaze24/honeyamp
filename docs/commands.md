@@ -52,7 +52,7 @@ Aliases are shorter names for the same command. `:help` shows the keys; `:help s
 | `page <up\|down>` | | Move the selection by a page |
 | `half-page <up\|down>` | | Move the selection by half a page |
 | `open` | | Open the selected album |
-| `close` | | Close what is open: full-screen lyrics, a panel shown in the grid's place, an album, the filter; in a panel, go back to the grid |
+| `close` | | Close what is on top, one step at a time: the full-screen lyrics, a panel in the grid's place, the view a link led to, an open album, the filter; from the queue or the lyrics, go back to the grid; also the popup or the command line |
 | `activate` | | Play or open the selection: what Enter does |
 | `search-next` | | Select the next match of the filter |
 | `search-previous` | `search-prev` | Select the previous match of the filter |

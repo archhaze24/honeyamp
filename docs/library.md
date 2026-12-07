@@ -118,8 +118,8 @@ While it runs, honeyamp watches the folders and rescans what changed once the ch
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
 scan everything again, run `:rescan` (`,R`).
 
-Files that cannot be read are skipped and counted in the log (standard error). A folder that cannot be listed keeps
-what was known about it.
+Files that cannot be read are skipped and listed in the log (standard error) after each scan: the first 20 with
+the reason, then how many more. A folder that cannot be listed keeps what was known about it.
 
 When files move or are re-encoded, your play counts and lyric offsets stay with the music: they are stored under the
 MusicBrainz IDs, or, without IDs, under the names of the album, its artist and the track.

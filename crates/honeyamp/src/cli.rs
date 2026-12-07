@@ -21,6 +21,8 @@ Examples:
   honeyamp                  start the player, or show its window
   honeyamp play-pause       pause or resume playback
   honeyamp cmd seek +30     skip 30 seconds ahead
+  honeyamp cmd -w goto-playing
+                            show the window at the playing album
   honeyamp commands         list every command `cmd` accepts
 
 Global hotkeys:
@@ -85,6 +87,11 @@ enum CliCommand {
     /// Run a command in the running player, written as on its `:` command line, for
     /// example `honeyamp cmd seek -10` (see `honeyamp commands`)
     Cmd {
+        /// Bring the main window to the front first, opening it if it is closed, so that
+        /// commands of the window (moving the cursor, `goto-playing`) work while it is
+        /// closed. Written before the command
+        #[arg(short = 'w', long)]
+        show_window: bool,
         /// The command and its arguments
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true, value_name = "COMMAND")]
         words: Vec<String>,
@@ -137,10 +144,11 @@ impl Cli {
             Some(CliCommand::Previous) => send("previous".into()),
             Some(CliCommand::VolumeUp { step }) => send(format!("volume +{step}")),
             Some(CliCommand::VolumeDown { step }) => send(format!("volume -{step}")),
-            Some(CliCommand::Cmd { words }) => {
+            Some(CliCommand::Cmd { show_window, words }) => {
                 let text = words.join(" ");
                 command::parse(&text)?;
-                send(text.trim().to_string())
+                let text = text.trim().to_string();
+                if show_window { Invocation::Send(Request::ShowAndCommand(text)) } else { send(text) }
             }
             Some(CliCommand::Commands) => Invocation::Print(command::help_text()),
             Some(CliCommand::DefaultConfig) => Invocation::Print(honeyamp_core::config::default_config_text()),
@@ -187,6 +195,20 @@ mod tests {
         assert_eq!(invocation(&["cmd", "seek", "-10"]), command("seek -10"));
         assert_eq!(invocation(&["cmd", "view", "Recently", "added"]), command("view Recently added"));
         assert_eq!(invocation(&["cmd", "toggle-panel left"]), command("toggle-panel left"));
+    }
+
+    #[test]
+    fn cmd_can_bring_the_window_up_first() {
+        let shown = |text: &str| Invocation::Send(Request::ShowAndCommand(text.into()));
+        assert_eq!(invocation(&["cmd", "--show-window", "goto-playing"]), shown("goto-playing"));
+        assert_eq!(invocation(&["cmd", "-w", "seek", "-10"]), shown("seek -10"));
+        assert_eq!(invocation(&["cmd", "-w", "view", "Recently", "added"]), shown("view Recently added"));
+        // After the command it is the command's own word, which fails as one.
+        let cli = Cli::try_parse_from(["honeyamp", "cmd", "next", "-w"]).expect("parses as arguments");
+        assert!(cli.invocation().is_err());
+        // Without it, nothing changes.
+        assert_eq!(invocation(&["cmd", "goto-playing"]), command("goto-playing"));
+        assert!(Cli::try_parse_from(["honeyamp", "cmd", "-w"]).is_err(), "a command is still needed");
     }
 
     #[test]

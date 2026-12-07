@@ -15,8 +15,8 @@ and key bindings. `[hotkeys]` takes effect at the next start.
 
 A file honeyamp cannot use (a TOML syntax error, a value of the wrong type or out of range, an unknown command in a
 binding) is reported with its line and column, for example `config.toml:2:8: …`. On `reload-config` the message
-appears in the window and the settings in use stay. At start the problem is written to standard error and honeyamp
-starts with the defaults.
+appears in the window and the settings in use stay. At start honeyamp starts with the defaults, and says so in the
+window when it opens and on standard error.
 
 A key honeyamp does not know (`gian` for `gain`, say) is not an error: it is ignored, and standard error says
 where it is:
@@ -25,7 +25,7 @@ where it is:
 honeyamp: warning: /home/you/.config/honeyamp/config.toml:2:1: unknown key `playback.gian` ignored
 ```
 
-`reload-config` also says in the window how many keys were ignored.
+The window names the ignored keys too, when it opens and after `reload-config`.
 
 `library-add` and `library-remove` change `roots` in the file themselves and keep the rest of it as you wrote it,
 comments included.

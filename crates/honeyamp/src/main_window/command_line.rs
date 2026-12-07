@@ -176,13 +176,13 @@ mod tests {
         let keymap = Keymap::default();
         assert_eq!(keys_of(&keymap, Context::LyricsFullscreen, "lyrics-visual", "lyrics-visual"), ["v"]);
         assert!(keys_of(&keymap, Context::Grid, "lyrics-visual", "lyrics-visual").is_empty(), "v is the screen's own");
-        // Over the lyrics `+` and `-` move them: the volume keys there are the others.
+        // The volume keys are the same over the lyrics; `<` and `>` move the lyrics there.
         let volume = keys_of(&keymap, Context::Lyrics, "volume", "volume");
-        assert!(!volume.iter().any(|key| key == "+" || key == "-"), "{volume:?}");
-        assert!(volume.iter().any(|key| key == "="), "{volume:?}");
+        assert!(volume.iter().any(|key| key == "+") && volume.iter().any(|key| key == "-"), "{volume:?}");
         let mut lyrics = keys_of(&keymap, Context::Lyrics, "lyrics-offset", "lyrics-offset");
         lyrics.sort();
-        assert_eq!(lyrics, ["+", "-"]);
+        assert_eq!(lyrics, ["<", ">"]);
+        assert!(keys_of(&keymap, Context::Grid, "lyrics-offset", "lyrics-offset").is_empty());
         // From a text field, the keys of the window.
         assert_eq!(keys_of(&keymap, Context::Filter, "shuffle", "shuffle"), ["s"]);
     }

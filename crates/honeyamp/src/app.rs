@@ -23,7 +23,7 @@ use gpui::{
     WindowHandle, WindowId,
 };
 use honeyamp_core::command::{self, Command};
-use honeyamp_core::config::Config;
+use honeyamp_core::config::{Config, ConfigWarning};
 use honeyamp_core::paths;
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::theme::Theme;
@@ -91,6 +91,9 @@ pub(crate) struct AppState {
     pub(crate) config: Config,
     /// The config file, if a home folder is known.
     config_path: Option<PathBuf>,
+    /// What was wrong with the config file at startup, until the main window has said
+    /// so.
+    config_notice: Option<ConfigNotice>,
     main: Option<WindowHandle<MainWindow>>,
     /// Notes where the main window is, while it is open.
     main_frame: Option<Subscription>,
@@ -156,7 +159,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             return ExitCode::FAILURE;
         }
     };
-    let (config, config_path) = load_config();
+    let (config, config_path, config_notice) = load_config();
 
     let application = honeyamp_ui::application().with_quit_mode(QuitMode::Explicit);
     let reopen = events.clone();
@@ -182,6 +185,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             options,
             config,
             config_path,
+            config_notice,
             main: None,
             main_frame: None,
             popup: None,
@@ -250,9 +254,31 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             let outcome = dispatch::dispatch(action, origin, cx);
             dispatch::report(outcome, origin, cx);
         }
+        // The window first, then the command: a window that has just opened is filled
+        // by the player right after (deferred), so the command waits for that too.
+        // A command that cannot run does not bring the window up for nothing.
+        AppEvent::Remote { request: Request::ShowAndCommand(text), reply } => match command::parse(&text) {
+            Err(error) => {
+                let _ = reply.send(Reply::Error(error.to_string()));
+            }
+            Ok(_) => show_then_answer(text, reply, cx),
+        },
         AppEvent::Remote { request, reply } => {
             // The client may have given up waiting; nothing to do about that.
             let _ = reply.send(answer_remote(request, cx));
+        }
+    }
+}
+
+/// Brings the main window forward (opening it), then runs a command from a `honeyamp
+/// cmd --show-window` and replies.
+fn show_then_answer(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
+    match show_main_window(cx) {
+        Ok(()) => cx.defer(move |cx| {
+            let _ = reply.send(answer_remote(Request::Command(text), cx));
+        }),
+        Err(error) => {
+            let _ = reply.send(Reply::Error(error.to_string()));
         }
     }
 }
@@ -263,7 +289,8 @@ fn answer_remote(request: Request, cx: &mut App) -> Reply {
         Request::Show => Action::Command(Command::ShowWindow),
         Request::TogglePopup => Action::Command(Command::ToggleSearchPopup),
         Request::Quit => Action::Command(Command::Quit),
-        Request::Command(text) => match command::parse(&text) {
+        // `handle_event` shows the window of this one first.
+        Request::Command(text) | Request::ShowAndCommand(text) => match command::parse(&text) {
             Ok(command) => Action::Command(command),
             Err(error) => return Reply::Error(error.to_string()),
         },
@@ -278,23 +305,65 @@ fn answer_remote(request: Request, cx: &mut App) -> Reply {
 }
 
 /// Reads the config file; a broken one is logged and the defaults are used.
-fn load_config() -> (Config, Option<PathBuf>) {
+fn load_config() -> (Config, Option<PathBuf>, Option<ConfigNotice>) {
     let Some(path) = paths::config_file() else {
         log::warn("no home folder is known, so there is no config file; using the default settings");
-        return (Config::default(), None);
+        return (Config::default(), None, None);
     };
     match Config::load(&path) {
         Ok(loaded) => {
             for warning in &loaded.warnings {
                 log::warn(warning);
             }
-            (loaded.config, Some(path))
+            let notice = ignored_keys(&loaded.warnings).map(|text| ConfigNotice { text, error: false });
+            (loaded.config, Some(path), notice)
         }
         Err(error) => {
             log::warn(format_args!("{error}; using the default settings"));
-            (Config::default(), Some(path))
+            let text = format!("the config has an error, so the default settings are in use: {error}");
+            (Config::default(), Some(path), Some(ConfigNotice { text, error: true }))
         }
     }
+}
+
+/// What the main window says about the config file read at startup, once it opens:
+/// the problems were only in the log before, which nobody watches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ConfigNotice {
+    text: String,
+    /// A broken file (the defaults are in use) rather than keys that were ignored.
+    error: bool,
+}
+
+/// The most ignored keys a message names.
+const KEYS_NAMED: usize = 3;
+
+/// The keys of the config file that were ignored, in a short sentence for a toast, or
+/// `None` without any.
+fn ignored_keys(warnings: &[ConfigWarning]) -> Option<String> {
+    // Quoted as the window quotes elsewhere: a toast shows backticks as they are.
+    let named: Vec<String> = warnings.iter().take(KEYS_NAMED).map(|warning| format!("“{}”", warning.key)).collect();
+    let more = warnings.len().saturating_sub(KEYS_NAMED);
+    Some(match (warnings.len(), more) {
+        (0, _) => return None,
+        (1, _) => format!("unknown config key {} ignored", named[0]),
+        (_, 0) => format!("unknown config keys {} ignored", named.join(", ")),
+        (_, more) => format!("unknown config keys {} and {more} more ignored", named.join(", ")),
+    })
+}
+
+/// Shows the problems of the config file read at startup in the main window, once.
+fn show_config_notice(cx: &mut App) {
+    let (Some(main), Some(notice)) = (state(cx).main, state(cx).config_notice.clone()) else { return };
+    cx.global_mut::<AppState>().config_notice = None;
+    main.update(cx, |view, window, cx| {
+        if notice.error {
+            view.notify_error(notice.text, cx);
+        } else {
+            view.notify_user(notice.text, window, cx);
+        }
+    })
+    .ok();
 }
 
 /// The config file, if a home folder is known.
@@ -313,12 +382,31 @@ pub(crate) fn config_path_text(cx: &App) -> SharedString {
 }
 
 /// Reads the config file again and applies it. A broken file leaves the config in use.
-pub(crate) fn reload_config(cx: &mut App) -> Outcome {
+/// What became of it is also shown in the main window when the dispatcher does not
+/// show it there itself (`shown_by_dispatcher`: asked from inside the window): from
+/// the menu, the tray or a terminal, a broken file would go unnoticed otherwise.
+pub(crate) fn reload_config(shown_by_dispatcher: bool, cx: &mut App) -> Outcome {
+    let outcome = load_and_apply_config(cx);
+    if !shown_by_dispatcher && let Some(main) = state(cx).main {
+        let shown = outcome.clone();
+        main.update(cx, |view, window, cx| match shown {
+            Ok(Some(text)) => view.notify_user(text, window, cx),
+            Ok(None) => {}
+            Err(error) => view.notify_error(error.to_string(), cx),
+        })
+        .ok();
+    }
+    outcome
+}
+
+fn load_and_apply_config(cx: &mut App) -> Outcome {
     let path = state(cx).config_path.clone().ok_or_else(|| DispatchError::Config("no home folder is known".into()))?;
     let loaded = Config::load(&path).map_err(|error| DispatchError::Config(error.to_string()))?;
     for warning in &loaded.warnings {
         log::warn(warning);
     }
+    // The problems of the old file are past.
+    cx.global_mut::<AppState>().config_notice = None;
     let config = loaded.config;
     player::with(cx, |player, cx| player.config_changed(&config, cx));
     cx.global_mut::<AppState>().config = config;
@@ -328,9 +416,9 @@ pub(crate) fn reload_config(cx: &mut App) -> Outcome {
     if let Some(main) = state(cx).main {
         main.update(cx, |view, _, cx| view.config_changed(cx)).ok();
     }
-    Ok(Some(match loaded.warnings.len() {
-        0 => "config reloaded".to_string(),
-        count => format!("config reloaded; {count} unknown key(s) ignored, see the log"),
+    Ok(Some(match ignored_keys(&loaded.warnings) {
+        None => "config reloaded".to_string(),
+        Some(ignored) => format!("config reloaded; {ignored}"),
     }))
 }
 
@@ -406,6 +494,7 @@ pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
         if let Ok(window) = main.update(cx, |_, _, cx| cx.entity().downgrade()) {
             player::with(cx, |player, cx| player.window_opened(window, cx));
         }
+        show_config_notice(cx);
     }
     cx.activate(true);
     Ok(())
@@ -559,4 +648,26 @@ pub(crate) fn quit(cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignored_keys_are_named_in_a_short_sentence() {
+        let warnings = |keys: &[&str]| -> Vec<ConfigWarning> {
+            keys.iter().map(|key| ConfigWarning { location: None, key: (*key).to_string() }).collect()
+        };
+        assert_eq!(ignored_keys(&[]), None);
+        assert_eq!(
+            ignored_keys(&warnings(&["playback.gian"])).as_deref(),
+            Some("unknown config key “playback.gian” ignored")
+        );
+        assert_eq!(ignored_keys(&warnings(&["a", "b"])).as_deref(), Some("unknown config keys “a”, “b” ignored"));
+        assert_eq!(
+            ignored_keys(&warnings(&["a", "b", "c", "d", "e"])).as_deref(),
+            Some("unknown config keys “a”, “b”, “c” and 2 more ignored")
+        );
+    }
 }

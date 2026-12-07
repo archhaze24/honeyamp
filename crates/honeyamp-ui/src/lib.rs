@@ -51,6 +51,7 @@ pub mod marquee;
 pub mod motion;
 pub mod now_playing;
 pub mod player_bar;
+pub mod playing_bars;
 mod pointer;
 pub mod queue;
 pub mod scrollbar;

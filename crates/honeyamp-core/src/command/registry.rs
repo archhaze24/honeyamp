@@ -321,7 +321,16 @@ static COMMANDS: &[CommandSpec] = &[
         a.choice(args::VERTICALS).map(Command::HalfPage)
     }),
     spec("open", &[], Navigation, NO_ARGS, "Open the selected album", |_| Ok(Command::Open)),
-    spec("close", &[], Navigation, NO_ARGS, "Close the open album, popup or command line", |_| Ok(Command::Close)),
+    // Short: the key sheet and the `:` suggestions show it. docs/commands.md lists
+    // every step.
+    spec(
+        "close",
+        &[],
+        Navigation,
+        NO_ARGS,
+        "Close what is on top, one step at a time: lyrics, panels, albums, the filter",
+        |_| Ok(Command::Close),
+    ),
     spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
     spec("search-next", &[], Navigation, NO_ARGS, "Select the next match of the filter", |_| Ok(Command::SearchNext)),
     spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous match of the filter", |_| {
@@ -400,9 +409,14 @@ static COMMANDS: &[CommandSpec] = &[
     spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous browse view", |_| {
         Ok(Command::PreviousView)
     }),
-    spec("search", &[], SearchAndLyrics, QUERY_ARG, "Open the search popup, optionally with a query", |a| {
-        Ok(Command::Search(a.text()))
-    }),
+    spec(
+        "search",
+        &[],
+        SearchAndLyrics,
+        QUERY_ARG,
+        "Filter the view in the main window; elsewhere, open the search popup",
+        |a| Ok(Command::Search(a.text())),
+    ),
     spec(
         "toggle-search-popup",
         &[],
@@ -437,7 +451,14 @@ static COMMANDS: &[CommandSpec] = &[
         |a| a.required(args::seconds).map(Command::LyricsOffset),
     ),
     spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
-    spec("help", &[], App, HELP_ARG, "Show the commands, or the usage of one", |a| Ok(Command::Help(a.text()))),
+    spec(
+        "help",
+        &[],
+        App,
+        HELP_ARG,
+        "Show the keys in the window, the commands in a terminal, or one command's usage",
+        |a| Ok(Command::Help(a.text())),
+    ),
     spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
     spec(
         "show-in-window",

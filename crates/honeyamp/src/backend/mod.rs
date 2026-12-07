@@ -12,7 +12,7 @@
 mod art;
 mod convert;
 mod keys;
-mod spectrum;
+pub(crate) mod spectrum;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -881,6 +881,10 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
                 summary.albums_removed,
                 summary.problems
             ));
+            // Which files, so that they can be found and fixed; the first few only.
+            for line in summary.problem_lines() {
+                log::info(format_args!("  {line}"));
+            }
             // A rescan the user asked for says what it found; the watcher's do not.
             if std::mem::take(&mut shared.borrow_mut().rescan_asked) {
                 let found = scanned(summary.albums_added, summary.albums_changed, summary.albums_removed);

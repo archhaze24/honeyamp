@@ -85,6 +85,25 @@ pub mod text {
     pub const DISPLAY: TextSize = TextSize { size: 38.0, line: 44.0 };
 }
 
+/// How far below the top of its line box GPUI draws the baseline of text in `family`
+/// at `text`'s size and line height: it centres the glyphs' ascent and descent in the
+/// line.
+pub fn baseline(window: &Window, family: &SharedString, text: TextSize) -> f32 {
+    let system = window.text_system();
+    let font = system.resolve_font(&gpui::font(family.clone()));
+    f32::from(system.baseline_offset(font, px(text.size), px(text.line)))
+}
+
+/// How far down to move a line of `follow` text (with a relative offset, which leaves
+/// the layout alone) for its baseline to meet that of the `lead` text beside it, when
+/// both line boxes are centred in their row (`items_center`). Layout knows no baselines:
+/// `items_baseline` lines up the bottoms of the boxes instead, so a smaller grey
+/// subtitle beside a title sits low unless it is placed from the font's metrics.
+pub fn baseline_shift(window: &Window, family: &SharedString, lead: TextSize, follow: TextSize) -> f32 {
+    let centred = |text: TextSize| baseline(window, family, text) - text.line / 2.0;
+    centred(lead) - centred(follow)
+}
+
 /// The font feature set for numbers that must not jitter: times, track numbers.
 pub fn tabular() -> FontFeatures {
     static TABULAR: LazyLock<Arc<Vec<(String, u32)>>> = LazyLock::new(|| Arc::new(vec![("tnum".into(), 1)]));

@@ -60,9 +60,16 @@ pub struct ScanSummary {
     pub albums_removed: usize,
     /// Files and folders that could not be used.
     pub problems: usize,
+    /// The first of them, at most [`PROBLEMS_NAMED`], as `path: what is wrong`, for the
+    /// log: a count alone does not say which file to look at.
+    pub named_problems: Vec<String>,
     /// How long the rescan took.
     pub elapsed: Duration,
 }
+
+/// The most problems a [`ScanSummary`] names: a library with thousands of broken
+/// files should not flood the log.
+pub const PROBLEMS_NAMED: usize = 20;
 
 impl ScanSummary {
     fn of(outcome: &ScanOutcome) -> ScanSummary {
@@ -71,8 +78,25 @@ impl ScanSummary {
             albums_changed: outcome.changes.albums_changed.len(),
             albums_removed: outcome.changes.albums_removed.len(),
             problems: outcome.problems.len(),
+            named_problems: outcome
+                .problems
+                .iter()
+                .take(PROBLEMS_NAMED)
+                .map(|problem| format!("{}: {}", problem.path.display(), problem.kind))
+                .collect(),
             elapsed: outcome.stats.total_time,
         }
+    }
+
+    /// The problems named, one per line, with how many more there are: the lines to
+    /// log after the summary.
+    pub fn problem_lines(&self) -> Vec<String> {
+        let mut lines = self.named_problems.clone();
+        let more = self.problems.saturating_sub(self.named_problems.len());
+        if more > 0 {
+            lines.push(format!("and {more} more"));
+        }
+        lines
     }
 }
 
@@ -342,5 +366,18 @@ mod tests {
 
         let (thread, jobs) = thread_busy_for(Duration::from_millis(20));
         assert!(thread.stop(&jobs, Duration::from_secs(5)), "ended in time");
+    }
+
+    #[test]
+    fn a_summary_names_its_first_problems_and_counts_the_rest() {
+        let named: Vec<String> = (0..PROBLEMS_NAMED).map(|n| format!("/m/{n}.flac: not audio")).collect();
+        let summary = ScanSummary { problems: PROBLEMS_NAMED + 5, named_problems: named, ..ScanSummary::default() };
+        let lines = summary.problem_lines();
+        assert_eq!(lines.len(), PROBLEMS_NAMED + 1);
+        assert_eq!(lines[0], "/m/0.flac: not audio");
+        assert_eq!(lines.last().map(String::as_str), Some("and 5 more"));
+        let few = ScanSummary { problems: 1, named_problems: vec!["/m/a.opus: bad".into()], ..ScanSummary::default() };
+        assert_eq!(few.problem_lines(), ["/m/a.opus: bad"]);
+        assert!(ScanSummary::default().problem_lines().is_empty());
     }
 }

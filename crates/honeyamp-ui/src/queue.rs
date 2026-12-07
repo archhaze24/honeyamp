@@ -19,9 +19,10 @@ use crate::{
     images::ImageStore,
     marquee::marquee_when,
     motion::{Clock, Spring, Time},
+    playing_bars::{self, PlayingBars},
     scrollbar,
     sized::sized,
-    theme::{self, Frame, Theme, radius, tabular, text},
+    theme::{self, Frame, TextSize, Theme, radius, tabular, text},
     tint::{CoverColors, placeholder},
 };
 
@@ -92,6 +93,9 @@ const BLOCK_HEAD: f32 = 60.0;
 const FOLDED: f32 = BLOCK_TOP + 52.0 + BLOCK_TOP;
 const COVER: f32 = 52.0;
 const ROW: f32 = 25.0;
+/// A track's title, and its grey number and duration beside it.
+const TRACK_TITLE: TextSize = TextSize { size: 12.5, line: 17.0 };
+const TRACK_DIM: TextSize = TextSize { size: 11.5, line: 17.0 };
 const WHEEL_LINE: f32 = 40.0;
 /// How long an album the user unfolded stays unfolded after their attention left it,
 /// in seconds.
@@ -297,6 +301,10 @@ pub struct QueueView {
     /// Whether the highlight glides to where the playing track is now (it changed)
     /// rather than jumping there (the rows moved).
     highlight_glides: bool,
+    /// The marker of the playing track, and whether the last frame drew it: the music
+    /// moves it only while it is on screen.
+    bars: PlayingBars,
+    drew_bars: bool,
 }
 
 impl EventEmitter<QueueEvent> for QueueView {}
@@ -326,7 +334,31 @@ impl QueueView {
             cursor: None,
             highlight: Spring::rest(0.0),
             highlight_glides: false,
+            bars: PlayingBars::default(),
+            drew_bars: false,
         }
+    }
+
+    /// Moves the marker of the playing track to the loudness of the bass, the middle
+    /// and the treble (from 0 to 1). Costs a frame only while the marker is on screen
+    /// and moved visibly.
+    pub fn set_playing_levels(&mut self, levels: [f32; playing_bars::BARS], cx: &mut Context<Self>) {
+        if self.bars.follow(levels, Clock::global(cx)) && self.drew_bars {
+            cx.notify();
+        }
+    }
+
+    /// The music stopped: the marker eases back to the still bars icon.
+    pub fn settle_playing_marker(&mut self, cx: &mut Context<Self>) {
+        if self.bars.settle(Clock::global(cx)) && self.drew_bars {
+            cx.notify();
+        }
+    }
+
+    /// Whether the last frame showed the marker of the playing track: worth feeding
+    /// it the music.
+    pub fn shows_playing_marker(&self) -> bool {
+        self.drew_bars
     }
 
     /// Whether the album at `index` can fold: it is queued whole and does not play.
@@ -687,6 +719,10 @@ impl QueueView {
             window.request_animation_frame();
         }
         let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
+        let bars = self.bars.frame(now, window);
+        self.drew_bars = false;
+        // A track's grey number and duration stand on the baseline of its title.
+        let dim_shift = theme::baseline_shift(window, &frame.font, TRACK_TITLE, TRACK_DIM);
 
         let block_width = width - 2.0 * PAD_X;
         // The cursor shows only while the queue has the keyboard.
@@ -837,11 +873,19 @@ impl QueueView {
                 } else {
                     palette.text_2
                 };
-                let number = div().w(px(16.0)).flex_none().flex().justify_end().text_size(px(11.5)).text_color(dim);
+                let number = div()
+                    .w(px(16.0))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .text_size(px(TRACK_DIM.size))
+                    .line_height(px(TRACK_DIM.line))
+                    .text_color(dim);
                 let number = if is_playing {
-                    number.child(icon(Icon::Playing, 12.0, palette.accent))
+                    self.drew_bars = true;
+                    number.child(playing_bars::marker(bars, 12.0, palette.accent))
                 } else {
-                    number.child(track.number.clone())
+                    number.relative().top(px(dim_shift)).child(track.number.clone())
                 };
                 element = element.child(
                     div()
@@ -856,7 +900,8 @@ impl QueueView {
                         .items_center()
                         .gap(px(9.0))
                         .rounded(px(radius::ROW))
-                        .text_size(px(12.5))
+                        .text_size(px(TRACK_TITLE.size))
+                        .line_height(px(TRACK_TITLE.line))
                         .font_features(tabular())
                         // Every row has the border, so that the cursor moves nothing.
                         .border_1()
@@ -876,7 +921,16 @@ impl QueueView {
                                 .when(is_playing, |title| title.font_weight(FontWeight::SEMIBOLD))
                                 .child(track.title.clone()),
                         )
-                        .child(div().flex_none().text_size(px(11.5)).text_color(dim).child(track.duration.clone())),
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(TRACK_DIM.size))
+                                .line_height(px(TRACK_DIM.line))
+                                .relative()
+                                .top(px(dim_shift))
+                                .text_color(dim)
+                                .child(track.duration.clone()),
+                        ),
                 );
             }
             content.push(element.into_any_element());

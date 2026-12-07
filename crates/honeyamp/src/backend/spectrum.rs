@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use honeyamp_core::audio::SpectrumTap;
 use honeyamp_ui::player_bar::SPECTRUM_BARS;
-use honeyamp_ui::search_popup::EQUALIZER_BARS;
 
 /// Samples analysed per frame: about 46 ms at 44.1 kHz.
 const WINDOW: usize = 2048;
@@ -43,13 +42,16 @@ pub(crate) struct Analyser {
 }
 
 /// The levels of a few bands from the bass to the treble, for the small equalizer of
-/// the search popup: the bars of the spectrum shared out evenly, each band as loud as
-/// its loudest bar. A mean of several bars would hardly move.
-pub(crate) fn bands(levels: &[f32; SPECTRUM_BARS]) -> [f32; EQUALIZER_BARS] {
+/// the search popup ([`honeyamp_ui::search_popup::EQUALIZER_BARS`]) and the marker of
+/// the playing track ([`honeyamp_ui::playing_bars::BARS`]): the bars of the spectrum
+/// shared out evenly, each band as loud as its loudest bar. A mean of several bars
+/// would hardly move.
+pub(crate) fn bands<const N: usize>(levels: &[f32]) -> [f32; N] {
+    let count = levels.len();
     std::array::from_fn(|band| {
-        let start = band * SPECTRUM_BARS / EQUALIZER_BARS;
-        let end = ((band + 1) * SPECTRUM_BARS / EQUALIZER_BARS).max(start + 1);
-        levels[start..end].iter().copied().fold(0.0, f32::max)
+        let start = band * count / N;
+        let end = ((band + 1) * count / N).max(start + 1).min(count);
+        levels.get(start..end).unwrap_or_default().iter().copied().fold(0.0, f32::max)
     })
 }
 
@@ -148,6 +150,21 @@ mod tests {
         assert_eq!(loudest, Some(band), "{levels:?}");
         assert!(levels[band] > 0.5, "{levels:?}");
         assert!(levels[0] < 0.2 && levels[SPECTRUM_BARS - 1] < 0.2, "far bands stay low: {levels:?}");
+    }
+
+    #[test]
+    fn bands_take_the_loudest_bar_of_their_share() {
+        use honeyamp_ui::search_popup::EQUALIZER_BARS;
+        let mut levels = [0.0; SPECTRUM_BARS];
+        levels[0] = 0.9;
+        levels[SPECTRUM_BARS / 2] = 0.5;
+        levels[SPECTRUM_BARS - 1] = 0.7;
+        assert_eq!(bands::<3>(&levels), [0.9, 0.5, 0.7]);
+        let five: [f32; EQUALIZER_BARS] = bands(&levels);
+        assert_eq!((five[0], five[EQUALIZER_BARS - 1]), (0.9, 0.7));
+        // More bands than bars: each still has one.
+        assert_eq!(bands::<4>(&[0.25, 0.75]), [0.25, 0.25, 0.75, 0.75]);
+        assert_eq!(bands::<2>(&[]), [0.0, 0.0]);
     }
 
     #[test]

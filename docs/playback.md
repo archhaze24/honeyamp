@@ -12,7 +12,7 @@ random album to the end.
 | `]`, `[` | Next track; previous track |
 | `}`, `{` | First track of the next album in the queue; the start of this album, or the previous album near its start |
 | Shift+Right, Shift+Left | Seek 10 seconds ahead or back |
-| `+` or `=`, `-` | Volume up or down by 5 (over the lyrics they shift the lyrics instead) |
+| `+` or `=`, `-` | Volume up or down by 5 |
 | `m` | Mute or unmute |
 | `s` | Shuffle: off, tracks, albums, in turn |
 | `,x` | Stop |
@@ -91,11 +91,12 @@ When the playing track has a `.lrc` file (see [The library](library.md#lyrics)),
 line sung now stands out and the lines glide as the song goes on. Click a line, or move to it and press Enter, to
 play from it. `gl` takes the keyboard to the lyrics at the current line.
 
-Lyrics early or late? In the lyrics, `+` shows them 0.1 seconds later, `-` earlier, and Backspace resets.
+Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earlier, and Backspace resets.
 `:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
 applied as well.
 
 `f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
 what plays next on the right when there is room, and a slim transport row with the waveform. `v` there switches the
-glow behind the lyrics (a soft light in the cover's colour that follows the loudness) off and on. `+`, `-` and
-Backspace shift the lyrics there too. Esc or `f` goes back.
+glow behind the lyrics (a soft light in the cover's colour that follows the loudness) off and on. `>`, `<` and
+Backspace shift the lyrics there too. Playback keys, `:` and `?` work over them; a key that goes somewhere in the
+library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them first. Esc or `f` goes back.

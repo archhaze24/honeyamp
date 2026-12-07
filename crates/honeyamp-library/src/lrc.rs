@@ -9,8 +9,10 @@
 //! - LF and CRLF line ends, a byte order mark, UTF-8 and UTF-16 text;
 //! - metadata tags such as `[ar:...]`, `[ti:...]`, `[length:...]`, which are returned
 //!   apart from the lyrics;
-//! - `[offset:±ms]`, which is returned and **not** applied: files in the wild carry
-//!   offsets of many seconds, so whether to honour one is the caller's decision;
+//! - `[offset:±ms]`, which is returned and **not** applied to the line times here:
+//!   files in the wild carry offsets of many seconds, so whether to honour one is the
+//!   caller's decision (the player honours it: `honeyamp-core` shifts the lines with
+//!   [`shift_time_ms`] and adds the listener's own offset for the track);
 //! - word-level marks `<mm:ss.xx>` inside a line, which are dropped;
 //! - timed lines without text, which are kept: they mark instrumental gaps.
 //!

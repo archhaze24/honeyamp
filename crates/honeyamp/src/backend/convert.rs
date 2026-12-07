@@ -589,15 +589,27 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
             SearchSection { title: title.into(), count: count.into(), rows }
         })
         .collect();
-    let summary = match (total, correction) {
-        // Before anything is typed the popup shows what was played lately.
-        _ if response.query.trim().is_empty() => String::new(),
-        (0, _) => "no matches".to_string(),
-        (_, Some(corrected)) => format!("matches for “{corrected}”"),
-        (1, None) => "1 match".to_string(),
-        (count, None) => format!("{count} matches"),
+    Search {
+        results: SearchResults { sections, summary: summary(&response.query, total, correction).into() },
+        targets,
+        albums,
+    }
+}
+
+/// The note at the right of the popup's field: how many results, and the spelling a
+/// typo was corrected to, worded as the filter field of the main window words it.
+fn summary(query: &str, total: usize, correction: Option<String>) -> String {
+    let matches = match total {
+        1 => "1 match".to_string(),
+        count => format!("{count} matches"),
     };
-    Search { results: SearchResults { sections, summary: summary.into() }, targets, albums }
+    match (total, correction) {
+        // Before anything is typed the popup shows what was played lately.
+        _ if query.trim().is_empty() => String::new(),
+        (0, _) => "no matches".to_string(),
+        (_, Some(corrected)) => format!("corrected to “{corrected}” · {matches}"),
+        (_, None) => matches,
+    }
 }
 
 #[cfg(test)]
@@ -705,5 +717,14 @@ mod tests {
         };
         assert_eq!(&*peaks(&waveform), &waveform.levels()[..]);
         assert!(peaks(&waveform)[1] < 1.0, "loud peaks everywhere, but not loud everywhere");
+    }
+
+    #[test]
+    fn the_popup_says_what_a_typo_was_corrected_to_and_how_many_match() {
+        assert_eq!(summary("watre", 3, Some("water".into())), "corrected to “water” · 3 matches");
+        assert_eq!(summary("watre", 1, Some("water".into())), "corrected to “water” · 1 match");
+        assert_eq!(summary("water", 2, None), "2 matches");
+        assert_eq!(summary("zzzz", 0, Some("zz".into())), "no matches");
+        assert_eq!(summary("  ", 5, None), "", "the recent listening needs no note");
     }
 }

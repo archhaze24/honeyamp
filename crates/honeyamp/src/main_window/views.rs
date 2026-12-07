@@ -11,7 +11,7 @@ use gpui::{
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::{CommandLine, SearchField, Suggestion, Suggestions};
-use honeyamp_ui::controls::Tabs;
+use honeyamp_ui::controls::{Tabs, palette};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
@@ -157,6 +157,9 @@ pub(crate) enum CenterEvent {
     SuggestionPicked(usize),
 }
 
+/// How far above the bottom of the centre the command line floats.
+pub(crate) const COMMAND_BOTTOM: f32 = 14.0;
+
 /// How long a clicked letter stays marked while the grid has not yet scrolled to it
 /// (a jump the wheel interrupted, say), in seconds of the animation clock.
 const PICK_HOLD: f32 = 1.5;
@@ -221,6 +224,8 @@ pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
     command: Entity<TextInput>,
     command_shown: Tween,
+    /// Whether the main window draws the command line, over the full-screen lyrics.
+    command_above: bool,
     hint: Option<Hint>,
     suggestions: Vec<Suggestion>,
     suggestion: Option<usize>,
@@ -251,6 +256,7 @@ impl CenterView {
             grid,
             command,
             command_shown: Tween::fixed(0.0),
+            command_above: false,
             hint: None,
             suggestions: Vec::new(),
             suggestion: None,
@@ -296,16 +302,62 @@ impl CenterView {
         }
     }
 
-    /// Shows or hides the command line; it pops up and fades away.
-    pub(crate) fn set_command_open(&mut self, open: bool, cx: &mut Context<Self>) {
+    /// Shows or hides the command line; it pops up and fades away. Opened `above` the
+    /// full-screen lyrics, the main window draws it over them (see
+    /// [`CenterView::command_block`]) until it opens again: the centre is hidden then.
+    pub(crate) fn set_command_open(&mut self, open: bool, above: bool, cx: &mut Context<Self>) {
         let clock = Clock::global(cx);
         let now = clock.now();
         let (target, motion) = if open { (1.0, Motion::POP) } else { (0.0, Motion::FADE) };
         self.command_shown = clock.tween_at(now, self.command_shown.value(now), target, motion);
-        if !open {
+        if open {
+            self.command_above = above;
+        } else {
             self.hint = None;
         }
         cx.notify();
+    }
+
+    /// Whether the command line is drawn by the main window, over the full-screen
+    /// lyrics, rather than in the centre.
+    pub(crate) fn command_above(&self) -> bool {
+        self.command_above
+    }
+
+    /// The command line with its suggestions and its hint, floating at the bottom of
+    /// whatever holds it, while it shows.
+    pub(crate) fn command_block(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let now = Clock::global(cx).now();
+        let command_shown = self.command_shown.value(now);
+        if !self.command_shown.done(now) {
+            window.request_animation_frame();
+        }
+        // The hint shows only with the line.
+        if command_shown <= 0.0 {
+            return None;
+        }
+        let palette = palette(window, cx);
+        let hint = self.hint.clone().map(|hint| match hint {
+            Hint::Info(text) => Self::chip(text, palette.text_2, &palette),
+            Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
+        });
+        let entity = cx.entity();
+        let suggestions = (!self.suggestions.is_empty()).then(|| {
+            Suggestions::new(self.suggestions.clone(), self.suggestion)
+                .shown(command_shown)
+                .on_pick(move |index, _, cx| entity.update(cx, |_, cx| cx.emit(CenterEvent::SuggestionPicked(index))))
+        });
+        Some(
+            div()
+                .px(px(16.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.0))
+                .children(suggestions)
+                .children(hint)
+                .child(CommandLine::new(self.command.clone()).shown(command_shown)),
+        )
     }
 
     pub(crate) fn set_hint(&mut self, hint: Option<Hint>, cx: &mut Context<Self>) {
@@ -344,10 +396,6 @@ impl Render for CenterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
-        let command_shown = self.command_shown.value(frame.now);
-        if !self.command_shown.done(frame.now) {
-            window.request_animation_frame();
-        }
         let empty = self.grid.read(cx).is_empty();
         let (heading, detail): (SharedString, SharedString) = match self.folders {
             0 => (
@@ -365,16 +413,7 @@ impl Render for CenterView {
             ),
         };
 
-        let hint = self.hint.clone().filter(|_| command_shown > 0.0).map(|hint| match hint {
-            Hint::Info(text) => Self::chip(text, palette.text_2, &palette),
-            Hint::Error(text) => Self::chip(text, ERROR_TEXT, &palette),
-        });
-        let entity = cx.entity();
-        let suggestions = (command_shown > 0.0 && !self.suggestions.is_empty()).then(|| {
-            Suggestions::new(self.suggestions.clone(), self.suggestion)
-                .shown(command_shown)
-                .on_pick(move |index, _, cx| entity.update(cx, |_, cx| cx.emit(CenterEvent::SuggestionPicked(index))))
-        });
+        let command = if self.command_above { None } else { self.command_block(window, cx) };
 
         let starts = self.starts();
         let letter = self.mark.current(&starts);
@@ -444,24 +483,8 @@ impl Render for CenterView {
                         .child(div().text_color(palette.text_4).child("Type : for commands, ? for help")),
                 )
             })
-            .when(command_shown > 0.0 || hint.is_some(), |center| {
-                center.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom(px(14.0))
-                        .px(px(16.0))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(8.0))
-                        .children(suggestions)
-                        .children(hint)
-                        .when(command_shown > 0.0, |column| {
-                            column.child(CommandLine::new(self.command.clone()).shown(command_shown))
-                        }),
-                )
+            .when_some(command, |center, command| {
+                center.child(command.absolute().left_0().right_0().bottom(px(COMMAND_BOTTOM)))
             })
     }
 }

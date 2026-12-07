@@ -909,6 +909,11 @@ impl MainWindow {
         if shown && self.playing_album.is_none() {
             return Err(DispatchError::NoLyrics);
         }
+        // A command line still open (the screen came or went from elsewhere: the menu,
+        // a remote command) would lose the keyboard and be drawn in the wrong layer.
+        if self.command_open {
+            self.close_command_line(window, cx);
+        }
         self.lyrics_fullscreen = shown;
         let view = shown.then(|| gpui::AnyView::from(self.screen.clone()));
         self.shell.update(cx, |shell, cx| shell.set_overlay(view, cx));
@@ -922,6 +927,22 @@ impl MainWindow {
             self.focus_grid(window, cx);
         }
         Ok(())
+    }
+
+    /// Whether the full-screen lyrics lie over the window (their fade in is not waited
+    /// for) with no command line open over them: the keys of the line (Enter, Tab)
+    /// are its own, not commands for the lyrics.
+    pub(crate) fn lyrics_screen_has_keys(&self) -> bool {
+        self.lyrics_fullscreen && !self.command_open
+    }
+
+    /// Takes the full-screen lyrics away before a command that shows something of the
+    /// browser under them; they fade out while it acts. See
+    /// [`dispatch::over_fullscreen_lyrics`] for which commands do.
+    pub(crate) fn leave_lyrics_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.lyrics_fullscreen {
+            self.set_lyrics_fullscreen(false, window, cx).ok();
+        }
     }
 
     /// Lays the sheet of keys over the window, or takes it away.
@@ -1112,9 +1133,10 @@ impl MainWindow {
     /// Shows where a link or a search result leads, with the way back on Esc.
     pub(crate) fn show_target(&mut self, target: LinkTarget, window: &mut Window, cx: &mut Context<Self>) {
         self.end_takeover(window, cx);
-        if self.lyrics_fullscreen {
-            self.set_lyrics_fullscreen(false, window, cx).ok();
-        }
+        // Showing a place of the browser is navigation: the full-screen lyrics go, as
+        // for every action `dispatch::over_fullscreen_lyrics` sends away (a link
+        // clicked in the window comes here without the dispatcher).
+        self.leave_lyrics_fullscreen(window, cx);
         let here = self.place(cx);
         // A window that has just opened (for this very result) shows no view yet:
         // there is nothing to come back to.
@@ -1384,9 +1406,12 @@ impl MainWindow {
         // The toast gives way.
         cx.notify();
         self.command.update(cx, |input, cx| input.set_text("", window, cx));
+        // Over the full-screen lyrics the line is drawn above them, not in the hidden
+        // centre.
+        let above = self.lyrics_fullscreen;
         self.center.update(cx, |center, cx| {
             center.set_hint(None, cx);
-            center.set_command_open(true, cx);
+            center.set_command_open(true, above, cx);
         });
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
         self.suggest("", cx);
@@ -1398,10 +1423,15 @@ impl MainWindow {
         self.suggestions.clear();
         self.suggestion = None;
         self.center.update(cx, |center, cx| {
-            center.set_command_open(false, cx);
+            center.set_command_open(false, false, cx);
             center.set_suggestions(Vec::new(), None, cx);
         });
-        self.focus_grid(window, cx);
+        // The keys go back to what lies under the line.
+        if self.lyrics_fullscreen {
+            window.focus(&self.screen.read(cx).focus_handle(cx), cx);
+        } else {
+            self.focus_grid(window, cx);
+        }
     }
 
     /// Lists what fits the text of the command line, with nothing selected.
@@ -1430,6 +1460,8 @@ impl MainWindow {
             center.set_suggestions(items, selected, cx);
             center.set_hint(assist.hint.map(|hint| Hint::Info(hint.into())), cx);
         });
+        // Drawn over the full-screen lyrics, the line is part of this view's frame.
+        cx.notify();
     }
 
     /// Carries out a command of the command line's context: moving through the
@@ -1483,6 +1515,7 @@ impl MainWindow {
             // The line stays open with the message, to be corrected.
             Err(error) => {
                 self.center.update(cx, |center, cx| center.set_hint(Some(Hint::Error(error.to_string().into())), cx));
+                cx.notify();
             }
         }
     }
@@ -1576,6 +1609,18 @@ impl Render for MainWindow {
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
         let toast = self.toast_element(now, window, cx);
+        // The command line opened over the full-screen lyrics floats where it would in
+        // the centre, above them.
+        let command = if self.center.read(cx).command_above() {
+            self.center.update(cx, |center, cx| center.command_block(window, cx)).map(|block| {
+                block.absolute().left_0().right_0().bottom(px(sizes::PLAYER_BAR + sizes::GAP + views::COMMAND_BOTTOM))
+            })
+        } else {
+            None
+        };
+        // Everything that takes keys or tells something lies above the full-screen
+        // lyrics, which are the shell's top layer: the toast, the which-key panel, the
+        // command line and the sheet of keys.
         div()
             .size_full()
             .relative()
@@ -1583,6 +1628,7 @@ impl Render for MainWindow {
             .child(self.shell.clone())
             .children(toast)
             .children(which_key)
+            .children(command)
             .children(sheet)
     }
 }

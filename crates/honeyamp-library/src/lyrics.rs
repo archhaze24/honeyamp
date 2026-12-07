@@ -115,7 +115,7 @@ impl Data {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LyricLine<'a> {
     /// When the line starts, in milliseconds from the start of the track, as written in
-    /// the file (the file's offset is not applied).
+    /// the file: the file's offset ([`TrackLyrics::offset_ms`]) is not applied yet.
     pub time_ms: u32,
     /// The text; empty for an instrumental gap.
     pub text: &'a str,
@@ -130,8 +130,10 @@ pub struct TrackLyrics<'a> {
 
 impl<'a> TrackLyrics<'a> {
     /// The file's `[offset:]` tag in milliseconds, if it has one. It is not applied to the
-    /// line times: a positive value means the lyrics should appear that much earlier
-    /// (see [`lrc::shift_time_ms`]). Offsets of many seconds exist in the wild.
+    /// line times this store returns, so that the caller decides: a positive value means
+    /// the lyrics should appear that much earlier (see [`lrc::shift_time_ms`]). Offsets
+    /// of many seconds exist in the wild. The player does apply it, before the
+    /// listener's own offset for the track.
     pub fn offset_ms(&self) -> Option<i32> {
         self.entry.offset_ms
     }

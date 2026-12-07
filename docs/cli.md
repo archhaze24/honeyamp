@@ -16,7 +16,7 @@ honeyamp [OPTIONS] [COMMAND]
 | `previous` | Restart the track, or go to the previous one in its first seconds |
 | `volume-up [STEP]` | Turn the volume up by STEP percent, 5 by default (1 to 100) |
 | `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
-| `cmd <COMMAND>…` | Run any command of the `:` command line, with its arguments |
+| `cmd [-w] <COMMAND>…` | Run any command of the `:` command line, with its arguments; `-w` shows the window first |
 | `commands` | List every command `cmd` accepts |
 | `default-config` | Print a config file with every setting at its default, explained |
 | `quit` | Quit the running player |
@@ -34,8 +34,8 @@ honeyamp [OPTIONS] [COMMAND]
 
 ## Running commands
 
-`cmd` takes a command exactly as typed on the `:` command line; the words after it are joined with spaces, so quotes
-are not needed:
+`cmd` takes a command exactly as typed on the `:` command line (press `:` in the window to open it); the words after
+it are joined with spaces, so quotes are not needed:
 
 ```sh
 honeyamp cmd seek +30
@@ -46,16 +46,24 @@ honeyamp cmd help seek
 ```
 
 The command is checked before it is sent: a typo gets its message without a running player. Every command is listed
-in [Commands](commands.md). Commands that act on the window (moving the cursor, opening panels) fail while the window
-is closed. `cmd search` opens the search popup; `cmd help` prints the list of commands.
+in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
+filter) fail while the window is closed; playback, volume and queue commands always work. Add `--show-window` (`-w`)
+before the command to bring the window to the front first, opening it if it is closed, as `honeyamp show` does.
 
-When honeyamp is not running, every command but `show` fails with "honeyamp is not running" (exit code 1); `quit`
-says so and succeeds. A command the player cannot carry out prints its reason and exits with 1. Invalid arguments
+```sh
+honeyamp cmd -w goto-playing
+honeyamp cmd --show-window view Artists
+```
+
+When honeyamp is not running, `honeyamp` and `honeyamp show` start it; every other command fails with "honeyamp is
+not running" (exit code 1); `quit` says so and succeeds. A command the player cannot carry out prints its reason and exits with 1. Invalid arguments
 exit with 2.
 
 ## Binding keys in the desktop
 
-Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
+On macOS, honeyamp registers its own global hotkeys (the `[hotkeys]` table of the
+[config file](configuration.md), Option+Space for the search popup by default) and answers the media keys, so nothing
+else is needed. Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
 commands in the desktop's own keyboard settings: `honeyamp toggle-popup`, `honeyamp play-pause`, `honeyamp next`,
 `honeyamp previous`, `honeyamp volume-up`, `honeyamp volume-down`, or any `honeyamp cmd …`. See
 [Linux](linux.md#global-hotkeys).

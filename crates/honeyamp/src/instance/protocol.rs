@@ -8,7 +8,10 @@
 //! toggle-popup
 //! quit
 //! cmd <command text>
+//! cmd-show <command text>
 //! ```
+//!
+//! where `cmd-show` brings the main window forward (opening it) before the command.
 //!
 //! and a reply is `ok`, `ok <message>` or `error <message>`. The message runs to the
 //! end of the connection, so it may span several lines (help text, for one).
@@ -26,6 +29,10 @@ pub enum Request {
     Quit,
     /// Run a command as typed on the `:` command line, such as `seek +10`.
     Command(String),
+    /// Bring the main window to the front, opening it if it is closed, then run a
+    /// command as [`Request::Command`] does: a command of the window works even
+    /// while it is closed.
+    ShowAndCommand(String),
 }
 
 /// The answer to a [`Request`].
@@ -46,7 +53,7 @@ pub enum ProtocolError {
     /// A request that is none of the known ones.
     #[error("unknown request `{0}`")]
     UnknownRequest(String),
-    /// `cmd` without a command after it.
+    /// `cmd` or `cmd-show` without a command after it.
     #[error("`cmd` needs a command after it")]
     MissingCommand,
     /// A reply that starts with neither `ok` nor `error`.
@@ -76,8 +83,9 @@ impl Request {
             "show" => Ok(Request::Show),
             "toggle-popup" => Ok(Request::TogglePopup),
             "quit" => Ok(Request::Quit),
-            "cmd" if rest.is_empty() => Err(ProtocolError::MissingCommand),
+            "cmd" | "cmd-show" if rest.is_empty() => Err(ProtocolError::MissingCommand),
             "cmd" => Ok(Request::Command(rest.to_string())),
+            "cmd-show" => Ok(Request::ShowAndCommand(rest.to_string())),
             other => Err(ProtocolError::UnknownRequest(other.to_string())),
         }
     }
@@ -92,6 +100,7 @@ impl fmt::Display for Request {
             Request::TogglePopup => f.write_str("toggle-popup"),
             Request::Quit => f.write_str("quit"),
             Request::Command(text) => write!(f, "cmd {}", text.replace(['\n', '\r'], " ")),
+            Request::ShowAndCommand(text) => write!(f, "cmd-show {}", text.replace(['\n', '\r'], " ")),
         }
     }
 }
@@ -135,9 +144,13 @@ mod tests {
             Request::Quit,
             Request::Command("seek +10".into()),
             Request::Command("view Recently added".into()),
+            Request::ShowAndCommand("goto-playing".into()),
+            Request::ShowAndCommand("view Recently added".into()),
         ] {
             assert_eq!(Request::decode(&request.to_string()), Ok(request));
         }
+        assert_eq!(Request::ShowAndCommand("gp\nnow".into()).to_string(), "cmd-show gp now");
+        assert_eq!(Request::decode("cmd-show"), Err(ProtocolError::MissingCommand));
     }
 
     #[test]

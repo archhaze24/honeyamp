@@ -178,6 +178,131 @@ pub fn route(command: &Command) -> Route {
     }
 }
 
+/// What a command does to the full-screen lyrics lying over the main window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverLyrics {
+    /// They stay: the command changes playback or a setting, or shows something that
+    /// is drawn above them (the `:` line, the sheet of keys, a toast).
+    Keep,
+    /// They go first, with their usual fade, and the command acts on the browser
+    /// under them: it navigates or shows something of the grid, the panels or the
+    /// filter, which they would hide.
+    Leave,
+    /// Nothing happens: the command acts at the keyboard cursor of an area, and the
+    /// full-screen lyrics have none. (It would move a cursor hidden under them.)
+    Inert,
+}
+
+/// What `command` does to the full-screen lyrics, while they are shown. The one place
+/// that decides it, per kind of command; [`dispatch`] applies it.
+pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
+    match command {
+        // Navigation of the browser, and what shows or acts on its selection.
+        Command::Filter(_)
+        | Command::Search(_)
+        | Command::FilterClear
+        | Command::SearchNext
+        | Command::SearchPrevious
+        | Command::Focus(_)
+        | Command::FocusPanel(_)
+        | Command::FocusNext
+        | Command::FocusPrevious
+        | Command::GotoPlaying
+        | Command::GotoPlayingIn(_)
+        | Command::GotoQueueCurrent
+        | Command::GotoLyricsCurrent
+        | Command::Back
+        | Command::View(_)
+        | Command::NextView
+        | Command::PreviousView
+        | Command::ShowInWindow(_)
+        | Command::TagNotes
+        | Command::PlayAlbum
+        | Command::PlayNext
+        | Command::QueueAdd
+        | Command::QueueRemove => OverLyrics::Leave,
+        // The keyboard cursor of the area with the focus.
+        Command::Move(_)
+        | Command::Top
+        | Command::Bottom
+        | Command::Page(_)
+        | Command::HalfPage(_)
+        | Command::RevealCursor
+        | Command::Open
+        | Command::Activate
+        | Command::PlayFromLine => OverLyrics::Inert,
+        // Drawn above them, or handled by the screen itself (Esc closes it).
+        Command::CommandLine | Command::Help(_) | Command::Close | Command::ToggleLyricsFullscreen => OverLyrics::Keep,
+        // The layout under them, shown when they go.
+        Command::TogglePanel(_) => OverLyrics::Keep,
+        // Playback, the queue, settings, the library, the app and its windows.
+        Command::ShowWindow
+        | Command::PickResult { .. }
+        | Command::ReloadConfig
+        | Command::Quit
+        | Command::ToggleSearchPopup
+        | Command::CloseWindow
+        | Command::Minimize
+        | Command::Hide
+        | Command::ToggleFullscreen
+        | Command::OpenConfig
+        | Command::PlayPause
+        | Command::Play
+        | Command::Pause
+        | Command::Stop
+        | Command::Next
+        | Command::Previous
+        | Command::Seek(_)
+        | Command::Volume(_)
+        | Command::ToggleMute
+        | Command::Shuffle(_)
+        | Command::NextAlbum
+        | Command::PreviousAlbum
+        | Command::QueueRandomAlbum
+        | Command::QueueClear
+        | Command::FilterOrder(_)
+        | Command::Rescan
+        | Command::LyricsOffset(_)
+        | Command::LibraryAdd(_)
+        | Command::LibraryRemove(_)
+        | Command::ToggleFormatInfo
+        | Command::ToggleWaveform
+        | Command::ToggleSpectrum
+        | Command::LyricsVisual(_)
+        | Command::Zoom(_) => OverLyrics::Keep,
+    }
+}
+
+/// What an action does to the full-screen lyrics (shown, so the main window is open):
+/// showing a result or following a link is navigation; playing and queueing a picked
+/// item are not, nor `search` that opens the popup rather than the filter.
+fn action_over_lyrics(action: &Action, origin: Origin) -> OverLyrics {
+    match action {
+        Action::Command(Command::Search(_)) if search_target(origin, true) == SearchTarget::Popup => OverLyrics::Keep,
+        Action::Command(command) => over_fullscreen_lyrics(command),
+        Action::ShowInWindow(..) | Action::FollowLink(_) => OverLyrics::Leave,
+        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) => OverLyrics::Keep,
+    }
+}
+
+/// Applies [`over_fullscreen_lyrics`] before `action`: takes the lyrics away for one
+/// that navigates. Returns `false` for one that is to do nothing over them.
+fn prepare_lyrics_screen(action: &Action, origin: Origin, cx: &mut App) -> bool {
+    let Some(main) = app::main_window(cx) else { return true };
+    let shown = main.read(cx).is_ok_and(MainWindow::lyrics_screen_has_keys);
+    if !shown {
+        return true;
+    }
+    match action_over_lyrics(action, origin) {
+        OverLyrics::Keep => true,
+        OverLyrics::Leave => {
+            main.update(cx, |main, window, cx| main.leave_lyrics_fullscreen(window, cx)).ok();
+            true
+        }
+        OverLyrics::Inert => false,
+    }
+}
+
 /// Whether a count typed before a key binding (`5j`) repeats `command`: commands that
 /// move or adjust by a step do, the others run once.
 pub fn takes_count(command: &Command) -> bool {
@@ -247,6 +372,9 @@ pub type Outcome = Result<Option<String>, DispatchError>;
 /// Carries out an action. Call it outside of any window update; inside one, [`post`]
 /// the action instead.
 pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
+    if !prepare_lyrics_screen(&action, origin, cx) {
+        return Ok(None);
+    }
     match action {
         Action::Play(pick) => player::with(cx, |player, cx| player.play(pick, cx)).map(|()| None).map_err(Into::into),
         Action::PlayFromLine(pick) => {
@@ -324,7 +452,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
         Command::ShowInWindow(_) => app::show_main_window(cx).map(|()| None),
         // The popup picks its rows itself; anywhere else there are none.
         Command::PickResult { .. } => Err(DispatchError::NotHere("picking a result works in the search popup")),
-        Command::ReloadConfig => app::reload_config(cx),
+        Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
         Command::Quit => {
             app::quit(cx);
             Ok(Some("quitting".into()))
@@ -471,6 +599,64 @@ mod tests {
             assert!(honeyamp_core::player::is_player_command(&command), "{command}");
             assert_eq!(route(&command), Route::Player, "{command}");
         }
+    }
+
+    #[test]
+    fn the_full_screen_lyrics_give_way_to_navigation_only() {
+        use honeyamp_core::command::Facet;
+        let rule = |text: &str| over_fullscreen_lyrics(&command::parse(text).expect("a command"));
+        // The browser: these go to the grid, the panels or the filter, under the lyrics.
+        for text in [
+            "goto-playing",
+            "goto-playing artist",
+            "goto-queue-current",
+            "goto-lyrics-current",
+            "filter",
+            "search kino",
+            "view Albums",
+            "next-view",
+            "back",
+            "focus queue",
+            "tag-notes",
+            "show-in-window",
+        ] {
+            assert_eq!(rule(text), OverLyrics::Leave, "{text}");
+        }
+        // Playback and settings change nothing on the screen but what it shows.
+        for text in [
+            "play-pause",
+            "next",
+            "volume +5",
+            "lyrics-offset -0.1",
+            "lyrics-visual next",
+            "shuffle",
+            "zoom in",
+            "toggle-panel left",
+            "rescan",
+        ] {
+            assert_eq!(rule(text), OverLyrics::Keep, "{text}");
+        }
+        // What is drawn above them, and the screen's own keys.
+        for text in ["command-line", "help", "close", "toggle-lyrics-fullscreen"] {
+            assert_eq!(rule(text), OverLyrics::Keep, "{text}");
+        }
+        // The cursor keys have no cursor to move there.
+        for text in ["move down", "top", "half-page up", "activate", "open", "play-from-line"] {
+            assert_eq!(rule(text), OverLyrics::Inert, "{text}");
+        }
+        // The popup and the menu bar panel show results and follow links in the window.
+        let pick = Pick::Album { album: honeyamp_ui::album_grid::AlbumKey(1) };
+        assert_eq!(
+            action_over_lyrics(&Action::ShowInWindow(pick, Some(Facet::Artist)), Origin::Hotkey),
+            OverLyrics::Leave
+        );
+        assert_eq!(action_over_lyrics(&Action::FollowLink(7), Origin::Tray), OverLyrics::Leave);
+        assert_eq!(action_over_lyrics(&Action::Play(pick), Origin::Hotkey), OverLyrics::Keep);
+        assert_eq!(action_over_lyrics(&Action::Enqueue(pick, Placement::Next), Origin::Keymap), OverLyrics::Keep);
+        // `search` from outside the window opens the popup, which leaves the window be.
+        let search = Action::Command(Command::Search(None));
+        assert_eq!(action_over_lyrics(&search, Origin::Remote), OverLyrics::Keep);
+        assert_eq!(action_over_lyrics(&search, Origin::CommandLine), OverLyrics::Leave);
     }
 
     #[test]

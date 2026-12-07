@@ -24,7 +24,7 @@ pub mod layout;
 mod model;
 mod panel;
 
-use std::{ops::Range, sync::Arc};
+use std::{cell::Cell, ops::Range, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
@@ -43,6 +43,7 @@ use crate::{
     images::ImageStore,
     marquee,
     motion::{Clock, Motion, Time, Tween},
+    playing_bars::{self, PlayingBars},
     sized::{WidthHint, sized_rows},
     theme::{self, Frame, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, placeholder},
@@ -347,6 +348,12 @@ pub struct AlbumGrid {
     width_hint: WidthHint,
     /// The tag notes of a tile on screen, opening, open or fading out.
     tile_notes: Option<TileNotes>,
+    /// The marker of the playing track in an open album, its heights in the frame
+    /// being built, and whether the last frame drew it: the music moves it only while
+    /// it is on screen.
+    bars: PlayingBars,
+    bars_frame: [f32; playing_bars::BARS],
+    drew_bars: Cell<bool>,
 }
 
 impl EventEmitter<GridEvent> for AlbumGrid {}
@@ -360,7 +367,37 @@ impl Focusable for AlbumGrid {
 impl AlbumGrid {
     /// A grid of the given tiles, with the first one selected.
     pub fn new(albums: Vec<GridAlbum>, cx: &mut Context<Self>) -> Self {
-        Self { model: Model::new(albums), focus: cx.focus_handle(), width_hint: WidthHint::new(), tile_notes: None }
+        Self {
+            model: Model::new(albums),
+            focus: cx.focus_handle(),
+            width_hint: WidthHint::new(),
+            tile_notes: None,
+            bars: PlayingBars::default(),
+            bars_frame: playing_bars::REST,
+            drew_bars: Cell::new(false),
+        }
+    }
+
+    /// Moves the marker of the playing track (in an open album) to the loudness of
+    /// the bass, the middle and the treble (from 0 to 1). Costs a frame only while the
+    /// marker is on screen and moved visibly.
+    pub fn set_playing_levels(&mut self, levels: [f32; playing_bars::BARS], cx: &mut Context<Self>) {
+        if self.bars.follow(levels, Clock::global(cx)) && self.drew_bars.get() {
+            cx.notify();
+        }
+    }
+
+    /// The music stopped: the marker eases back to the still bars icon.
+    pub fn settle_playing_marker(&mut self, cx: &mut Context<Self>) {
+        if self.bars.settle(Clock::global(cx)) && self.drew_bars.get() {
+            cx.notify();
+        }
+    }
+
+    /// Whether the last frame showed the marker of the playing track: worth feeding
+    /// it the music.
+    pub fn shows_playing_marker(&self) -> bool {
+        self.drew_bars.get()
     }
 
     /// Runs a change of the model, then reports its events and redraws if needed.
@@ -822,6 +859,8 @@ impl AlbumGrid {
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
         let mut animating = prepared.moving;
+        self.bars_frame = self.bars.frame(now, window);
+        self.drew_bars.set(false);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
         let grid_focused = self.focus.is_focused(window);
@@ -1462,6 +1501,9 @@ impl AlbumGrid {
 
         // Only the lines on screen are built, whatever the length of the album.
         let rows = geometry.visible_rows(at.screen_top + at.top, at.shown - at.top, at.viewport);
+        // A track's grey number and duration stand on the baseline of its title.
+        let dim = theme::TextSize { size: text::SMALL.size, line: text::BODY.line };
+        let dim_shift = theme::baseline_shift(window, &frame.font, text::BODY, dim);
         let list_width = at.width - geometry.text_left() - panel::PAD;
         let columns = geometry.columns as f32;
         let column_width = (list_width - (columns - 1.0) * panel::COLUMN_GAP) / columns;
@@ -1497,7 +1539,10 @@ impl AlbumGrid {
                     PanelLine::Track(track_index) => {
                         let track_index = *track_index;
                         let cursor = in_tracks && body.cursor == track_index;
-                        track_line(line, body, track_index, cursor, palette)
+                        if body.details.playing == Some(track_index) {
+                            self.drew_bars.set(true);
+                        }
+                        track_line(line, body, track_index, cursor, self.bars_frame, dim_shift, palette)
                             .id(("track", id_base + track_index))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
@@ -1812,7 +1857,15 @@ fn reason_chip(text: SharedString, palette: &Palette) -> Div {
 
 /// A line of the track list showing a track: number or playing mark, title with the
 /// filter's mark, duration.
-fn track_line(line: Div, body: &AlbumBody, track_index: usize, cursor: bool, palette: &Palette) -> Div {
+fn track_line(
+    line: Div,
+    body: &AlbumBody,
+    track_index: usize,
+    cursor: bool,
+    bars: [f32; playing_bars::BARS],
+    dim_shift: f32,
+    palette: &Palette,
+) -> Div {
     let white = |alpha: f32| palette.white(alpha);
     let track = &body.details.tracks[track_index];
     let playing = body.details.playing == Some(track_index);
@@ -1824,8 +1877,11 @@ fn track_line(line: Div, body: &AlbumBody, track_index: usize, cursor: bool, pal
         .text_size(px(text::SMALL.size))
         .font_features(tabular())
         .text_color(white(ink::NUMBER));
-    let number =
-        if playing { number.child(icon(Icon::Playing, 12.0, white(1.0))) } else { number.child(track.number.clone()) };
+    let number = if playing {
+        number.child(playing_bars::marker(bars, 12.0, white(1.0)))
+    } else {
+        number.relative().top(px(dim_shift)).child(track.number.clone())
+    };
     let mut title = div().flex_1().min_w_0().truncate().child(track.title.clone());
     if playing || track.mark != TrackMark::None {
         title = title.font_weight(FontWeight::SEMIBOLD);
@@ -1861,6 +1917,8 @@ fn track_line(line: Div, body: &AlbumBody, track_index: usize, cursor: bool, pal
             div()
                 .flex_none()
                 .text_size(px(text::SMALL.size))
+                .relative()
+                .top(px(dim_shift))
                 .font_features(tabular())
                 .text_color(white(ink::DURATION))
                 .child(track.duration.clone()),
