@@ -11,9 +11,10 @@ use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
 use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
-use honeyamp_ui::lyrics::LyricLine;
+use honeyamp_ui::lyrics::{LyricLine, has_words};
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
+use honeyamp_ui::now_playing::WebLink;
 use honeyamp_ui::player_bar::PlayerTrack;
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
@@ -302,12 +303,18 @@ impl MainWindow {
             title: now.title.clone(),
             artist: now.artist.clone(),
             album: now.album_line.clone(),
+            artists: now.artists.clone(),
+            album_parts: now.album_parts.clone(),
             format: format!("{} {}", now.codec, now.detail).trim().to_string().into(),
             colors: now.colors,
             cover: now.cover.clone(),
             duration: now.duration,
         });
-        self.screen.update(cx, |screen, cx| screen.set_track(screen_track, cx));
+        let web_links = self.web_links_of(now.as_ref(), cx);
+        self.screen.update(cx, |screen, cx| {
+            screen.set_track(screen_track, cx);
+            screen.set_web_links(web_links, cx);
+        });
         let track = now.as_ref().map(|now| PlayerTrack {
             title: now.title.clone(),
             artist: now.artist.clone(),
@@ -345,13 +352,29 @@ impl MainWindow {
             self.player_bar.update(cx, |bar, cx| bar.set_cover(cover, cx));
         }
         let (cover, colors) = (now.cover.clone(), now.colors);
-        self.screen.update(cx, |screen, cx| screen.set_cover(cover, colors, cx));
+        let web_links = self.web_links_of(Some(now), cx);
+        self.screen.update(cx, |screen, cx| {
+            screen.set_cover(cover, colors, cx);
+            screen.set_web_links(web_links, cx);
+        });
         let shown = shown_of(now);
         self.now_playing.update(cx, |view, cx| view.update_shown(shown, cx));
         let backdrop = now.backdrop.clone();
         ImageStore::track_option(cx, backdrop.as_ref());
         self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
         Theme::set_tint(cx, Some(now.colors));
+    }
+
+    /// The buttons of the config's `[[links]]` for the track that plays.
+    fn web_links_of(&self, now: Option<&NowPlaying>, cx: &Context<Self>) -> Vec<WebLink> {
+        now.map(|now| now.tags.links(&crate::app::state(cx).config.links)).unwrap_or_default()
+    }
+
+    /// Gives the full-screen lyrics the buttons of the config as it is now, after a
+    /// reload.
+    pub(crate) fn refresh_web_links(&mut self, cx: &mut Context<Self>) {
+        let links = self.now_playing.read(cx).web_links(cx);
+        self.screen.update(cx, |screen, cx| screen.set_web_links(links, cx));
     }
 
     /// Marks the browse view with this name as the current one in the tabs. A name no
@@ -389,9 +412,11 @@ impl MainWindow {
         self.position = position;
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-        if self.lyrics_fullscreen {
+        if self.screen_shown {
             self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
-            self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+            for lyrics in &self.screen_lyrics {
+                lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+            }
         }
     }
 
@@ -435,10 +460,14 @@ impl MainWindow {
 
     /// Shows the synced lyrics of the playing track, ordered by time, at `position`
     /// seconds; the current line follows [`MainWindow::set_position`]. No lines hide
-    /// the lyrics.
+    /// the lyrics, and so do lines without words (an instrumental's `.lrc` that only
+    /// says so).
     pub fn set_lyrics(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
+        let lines = if has_words(&lines) { lines } else { Vec::new() };
         let none = lines.is_empty();
-        self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
+        for lyrics in &self.screen_lyrics {
+            lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
+        }
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines, position, cx));
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());

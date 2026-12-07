@@ -117,9 +117,13 @@ except at the edges: `l` at the right edge of the grid goes into the queue, `h` 
 | `zz` | Scroll back to the cursor |
 
 When the window is too narrow for a side panel next to the grid, the panel takes the grid's place, and the keyboard
-with it, however it was opened. Every key works there as usual. Esc or the panel's toggle brings the grid back, and
-so does anything that shows something of the grid: `gp`, `gA` and the other `g` keys to the playing album, a link
-followed, a view switched to, the filter.
+with it, however it was opened. The left panel then becomes the [full-screen lyrics](playback.md#lyrics), with the
+cover and the track at the top; the queue shows as it does beside the grid. Esc, the panel's toggle or its key
+(Control+H, `,h`) brings the grid back, and so does anything that shows something of the grid: `gp`, `gA` and the
+other `g` keys to the playing album, a link followed, a view switched to, the filter.
+
+Narrowing the window while the left panel is open beside the grid turns the panel into the full-screen lyrics;
+widening it again puts the panel back beside the grid, with the keyboard where it was.
 
 ## The queue
 

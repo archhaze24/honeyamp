@@ -189,6 +189,9 @@ pub struct Shell {
     /// for it beside the content, with its fade.
     takeover: Option<ShellSide>,
     takeover_shown: Tween,
+    /// Whether a left panel in place of the content is drawn there; when not, its owner
+    /// shows something of its own for it (over the window).
+    left_in_place: bool,
     width_hint: WidthHint,
     /// Whether a frame has been drawn: what does not fit the first one is hidden
     /// without an animation.
@@ -240,6 +243,7 @@ impl Shell {
             overlay_shown: Tween::fixed(0.0),
             takeover: None,
             takeover_shown: Tween::fixed(0.0),
+            left_in_place: true,
             width_hint: WidthHint::new(),
             laid_out: false,
             focused: None,
@@ -303,6 +307,36 @@ impl Shell {
     /// Whether the right panel is open and the window has room for it.
     pub fn right_visible(&self) -> bool {
         self.right.target() > 0.0
+    }
+
+    /// Whether the window has room for the left panel beside the content.
+    pub fn left_fits(&self) -> bool {
+        self.left.fits
+    }
+
+    /// Says whether a left panel the window is too narrow for is drawn in place of the
+    /// content (the default). Without that, [`Shell::takeover`] still says when it
+    /// would be, the content stays, and the owner shows the panel its own way.
+    pub fn set_left_in_place(&mut self, drawn: bool, cx: &mut Context<Self>) {
+        if self.left_in_place != drawn {
+            self.left_in_place = drawn;
+            cx.notify();
+        }
+    }
+
+    /// Takes the room the window has now, `window_width` wide, at once rather than at
+    /// the next frame: a panel that no longer fits starts to give way, one that fits
+    /// again comes back. Call it when the window is resized, before asking what fits.
+    pub fn fit_width(&mut self, window_width: f32, cx: &mut Context<Self>) {
+        let (left_fits, right_fits) = panels_that_fit(window_width, self.left.open);
+        let before = (self.left.fits, self.right.fits);
+        let animate = self.laid_out;
+        let (left_open, right_open) = (self.left.open, self.right.open);
+        self.left.set(left_open, left_fits, animate, cx);
+        self.right.set(right_open, right_fits, animate, cx);
+        if before != (left_fits, right_fits) {
+            cx.notify();
+        }
     }
 
     /// Shows or hides the left panel. A panel the window is too narrow for takes the
@@ -418,12 +452,8 @@ impl Render for Shell {
         let left_room = sizes::LEFT_PANEL + sizes::GAP;
         let right_room = sizes::RIGHT_PANEL + sizes::GAP;
         // A narrow window gives up the right panel first, then the left one.
-        let (left_fits, right_fits) = panels_that_fit(f32::from(window.viewport_size().width), self.left.open);
-        let animate = self.laid_out;
+        self.fit_width(f32::from(window.viewport_size().width), cx);
         self.laid_out = true;
-        let (left_open, right_open) = (self.left.open, self.right.open);
-        self.left.set(left_open, left_fits, animate, cx);
-        self.right.set(right_open, right_fits, animate, cx);
         // A panel that now fits beside the content gives the content its place back.
         if self.takeover.is_some() && self.takeover().is_none() {
             self.takeover = None;
@@ -520,7 +550,8 @@ impl Render for Shell {
         }
         // A panel taking the content's place is the main screen meanwhile: no card
         // around it, the content not built.
-        let middle = match takeover {
+        let drawn_in_place = takeover.filter(|side| *side == ShellSide::Right || self.left_in_place);
+        let middle = match drawn_in_place {
             Some(side) => {
                 let view = match side {
                     ShellSide::Left => &self.slots.left,

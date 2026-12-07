@@ -144,10 +144,21 @@ pub struct MainWindow {
     lyrics: Entity<LyricsView>,
     queue: Entity<QueueView>,
     player_bar: Entity<PlayerBar>,
-    /// The full-screen lyrics, with a lyrics view of their own.
+    /// The full-screen lyrics, with lyrics views of their own: beside the cover, and
+    /// under the header of a narrow window.
     screen: Entity<LyricsScreen>,
-    screen_lyrics: Entity<LyricsView>,
+    screen_lyrics: [Entity<LyricsView>; 2],
+    /// Whether the full-screen lyrics were asked for (`f`). In a window too narrow for
+    /// the left panel beside the grid, the left panel shown is the same screen.
     lyrics_fullscreen: bool,
+    /// Whether the full-screen lyrics lie over the window (or are fading in): asked for,
+    /// or standing for the left panel in a narrow window.
+    screen_shown: bool,
+    /// The area that had the keyboard before a narrowing window turned the left panel
+    /// into the full-screen lyrics, to give it back when it widens again.
+    screen_return: Option<Area>,
+    /// The width of the window, in logical pixels.
+    width: f32,
     /// The playback position last shown, in seconds.
     position: f32,
     /// The lyric line `seek-line` asked for last (its place and start) and when: the
@@ -258,8 +269,11 @@ impl MainWindow {
         let queue = cx.new(QueueView::new);
         let player_bar = cx.new(PlayerBar::new);
         let lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::panel(), cx));
-        let screen_lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx));
-        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics.clone(), cx));
+        let screen_lyrics = [
+            cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx)),
+            cx.new(|cx| LyricsView::new(LyricsStyle::stacked(), cx)),
+        ];
+        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx));
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
         let center = cx.new(|cx| CenterView::new(grid.clone(), config_path, cx));
@@ -271,7 +285,10 @@ impl MainWindow {
                 right: queue.clone().into(),
                 bottom: player_bar.clone().into(),
             };
-            Shell::new(slots, cx)
+            let mut shell = Shell::new(slots, cx);
+            // A left panel the window is too narrow for is the full-screen lyrics.
+            shell.set_left_in_place(false, cx);
+            shell
         });
         let width_hint = shell.read(cx).width_hint();
         let obscured = shell.read(cx).obscured();
@@ -290,7 +307,7 @@ impl MainWindow {
             dispatch::post(action, Origin::Window, cx);
         })
         .detach();
-        for view in [&lyrics, &screen_lyrics] {
+        for view in [&lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
             cx.subscribe(view, |_, _, event: &LyricsEvent, cx| {
                 let LyricsEvent::LineActivated { time, .. } = *event;
                 let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
@@ -300,6 +317,10 @@ impl MainWindow {
         }
         cx.subscribe(&player_bar, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        cx.subscribe_in(&screen, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
+            this.follow_link(*link, window, cx)
+        })
+        .detach();
         cx.subscribe_in(&player_bar, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
             this.follow_link(*link, window, cx)
         })
@@ -344,6 +365,9 @@ impl MainWindow {
             screen,
             screen_lyrics,
             lyrics_fullscreen: false,
+            screen_shown: false,
+            screen_return: None,
+            width: f32::from(window.viewport_size().width),
             position: 0.0,
             line_seek: None,
             filter,
@@ -419,6 +443,9 @@ impl MainWindow {
         // longer drawn (a panel that went with a narrower window, the grid under a panel
         // shown in its place), the focus goes where the keys belong now.
         cx.on_focus_lost(window, Self::restore_focus).detach();
+        // A window narrowed past the room for the left panel turns the panel into the
+        // full-screen lyrics, and back when it widens.
+        cx.observe_window_bounds(window, Self::on_resize).detach();
         // A panel shown or hidden with the mouse takes or gives back the keyboard as
         // its key does.
         let shell = this.shell.clone();
@@ -437,7 +464,7 @@ impl MainWindow {
             window.focus(&self.command.read(cx).focus_handle(cx), cx);
             return;
         }
-        if self.lyrics_fullscreen {
+        if self.screen_shown {
             window.focus(&self.screen.read(cx).focus_handle(cx), cx);
             return;
         }
@@ -462,12 +489,12 @@ impl MainWindow {
     /// A side panel was shown or hidden, by its key or with the mouse: one shown in
     /// place of the grid takes the keyboard, one that went gives it back to the grid.
     fn on_shell_event(&mut self, event: ShellEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // The left panel in place of the grid is the full-screen lyrics, which take the
+        // keyboard as they come and give it back as they go.
+        self.sync_screen(window, cx);
         let area = self.area(window, cx);
         let takeover = self.shell.read(cx).takeover();
         match event {
-            ShellEvent::LeftToggled(true) if takeover == Some(ShellSide::Left) && area != Area::Lyrics => {
-                self.focus_left(window, cx);
-            }
             ShellEvent::RightToggled(true) if takeover == Some(ShellSide::Right) && area != Area::Queue => {
                 window.focus(&self.queue.read(cx).focus_handle(cx), cx);
             }
@@ -490,6 +517,156 @@ impl MainWindow {
     /// browser; see [`dispatch::over_panel_in_place`].
     pub(crate) fn leave_panel_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_takeover(window, cx);
+    }
+
+    /// Whether the left panel is shown in place of the grid: as the full-screen lyrics.
+    fn left_in_place(&self, cx: &App) -> bool {
+        self.shell.read(cx).takeover() == Some(ShellSide::Left)
+    }
+
+    /// Whether the full-screen lyrics stand for the left panel of a narrow window
+    /// rather than for `f`.
+    fn screen_is_left_panel(&self, cx: &App) -> bool {
+        self.screen_shown && !self.lyrics_fullscreen && self.left_in_place(cx)
+    }
+
+    /// Whether the full-screen lyrics show in a window too narrow for the left panel
+    /// beside the grid, where they are the left panel, whatever showed them.
+    fn screen_in_narrow_window(&self, cx: &App) -> bool {
+        self.screen_shown && !self.shell.read(cx).left_fits()
+    }
+
+    /// The window was resized. Narrowed past the room for the left panel while the
+    /// panel was beside the grid, the panel turns into the full-screen lyrics (unless
+    /// they are shown already); widened again, they turn back into the panel.
+    fn on_resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.width = f32::from(window.viewport_size().width);
+        let width = self.width;
+        let beside_before = self.shell.read(cx).left_visible();
+        let area = self.area(window, cx);
+        self.shell.update(cx, |shell, cx| shell.fit_width(width, cx));
+        let shell = self.shell.read(cx);
+        let gave_way = beside_before && !shell.left_visible() && shell.left_open() && shell.takeover().is_none();
+        if gave_way && !self.screen_shown {
+            self.screen_return = Some(area);
+            self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
+        }
+        self.sync_screen(window, cx);
+    }
+
+    /// Lays the full-screen lyrics over the window or takes them away, as what asks for
+    /// them now says: `f`, or the left panel in place of the grid. Coming, they take
+    /// the keyboard; going, they give it to the left panel if it came back beside the
+    /// grid (to the area that had it before, if a narrowing window showed them), else
+    /// to the grid.
+    fn sync_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self.lyrics_fullscreen || self.left_in_place(cx);
+        if wanted == self.screen_shown {
+            return;
+        }
+        self.screen_shown = wanted;
+        // A command line still open (the screen came or went from elsewhere: the menu,
+        // a remote command) would lose the keyboard and be drawn in the wrong layer.
+        if self.command_open {
+            self.close_command_line(window, cx);
+        }
+        let view = wanted.then(|| gpui::AnyView::from(self.screen.clone()));
+        self.shell.update(cx, |shell, cx| shell.set_overlay(view, cx));
+        let screen_focus = self.screen.read(cx).focus_handle(cx);
+        if wanted {
+            // The screen follows the position only while it is shown: it catches up.
+            let position = self.position;
+            for lyrics in &self.screen_lyrics {
+                lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+            }
+            self.screen.update(cx, |screen, cx| {
+                screen.reset_layout(cx);
+                screen.set_position(position, cx);
+            });
+            window.focus(&screen_focus, cx);
+        } else {
+            self.screen.update(cx, |screen, cx| screen.freeze_layout(cx));
+            let back = self.screen_return.take();
+            if screen_focus.contains_focused(window, cx) || window.focused(cx).is_none() {
+                match back {
+                    _ if !self.shell.read(cx).left_visible() => self.focus_grid(window, cx),
+                    Some(Area::Grid) => self.focus_grid(window, cx),
+                    Some(Area::Queue) if self.shell.read(cx).right_visible() => {
+                        window.focus(&self.queue.read(cx).focus_handle(cx), cx)
+                    }
+                    _ => self.focus_left(window, cx),
+                }
+            }
+        }
+        self.sync_focus(window, cx);
+    }
+
+    /// Takes the full-screen lyrics away, whatever showed them (`f`, the left panel in
+    /// place of the grid), and gives the grid the keyboard.
+    fn close_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.lyrics_fullscreen = false;
+        self.screen_return = None;
+        if self.left_in_place(cx) {
+            self.shell.update(cx, |shell, cx| shell.end_takeover(cx));
+        }
+        self.sync_screen(window, cx);
+        self.focus_grid(window, cx);
+        self.sync_focus(window, cx);
+    }
+
+    /// `move` on the full-screen lyrics, which have no cursor: in a narrow window it
+    /// takes the cursor up into the links of the header (up, and left or right).
+    fn screen_move(&mut self, direction: Direction, cx: &mut Context<Self>) -> Outcome {
+        let entered = match direction {
+            Direction::Up => self.screen.update(cx, |screen, cx| screen.enter_links(true, cx)),
+            Direction::Left | Direction::Right => self.screen.update(cx, |screen, cx| screen.enter_links(false, cx)),
+            Direction::Down => true,
+        };
+        if entered { Ok(None) } else { Err(DispatchError::NotHere("the playing track has no links")) }
+    }
+
+    /// What the full-screen lyrics take themselves instead of going first or doing
+    /// nothing ([`dispatch::over_fullscreen_lyrics`]): moving into the links of the
+    /// header; in a narrow window, where they are the left panel, its focus key (which
+    /// brings the grid back, as Esc does) and the keys to the next and previous area.
+    pub(crate) fn screen_takes(&self, command: &Command, cx: &App) -> bool {
+        match command {
+            Command::Move(_) => self.screen.read(cx).has_links(),
+            Command::FocusPanel(Panel::Left) => self.screen_in_narrow_window(cx),
+            Command::FocusNext | Command::FocusPrevious => self.screen_is_left_panel(cx),
+            _ => false,
+        }
+    }
+
+    /// A key typed while the keyboard cursor is on the links of the header of the
+    /// full-screen lyrics. Returns whether it was taken: left and right (and Tab) walk
+    /// the links, up and down go between their rows (down from the lowest row back to
+    /// the lyrics), Return follows the link or opens the button's page, Escape leaves
+    /// the links.
+    fn header_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
+        let plain = |key| stroke == KeyStroke::plain(key);
+        let char = |c| stroke == KeyStroke::plain(Key::Char(c));
+        let shift_tab = stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Tab);
+        self.screen.update(cx, |screen, cx| {
+            if plain(Key::Left) || char('h') || shift_tab {
+                screen.move_link(-1, cx);
+            } else if plain(Key::Right) || char('l') || plain(Key::Tab) {
+                screen.move_link(1, cx);
+            } else if plain(Key::Up) || char('k') || char('K') {
+                screen.move_link_row(false, cx);
+            } else if plain(Key::Down) || char('j') || char('J') {
+                if !screen.move_link_row(true, cx) {
+                    screen.leave_links(cx);
+                }
+            } else if plain(Key::Enter) {
+                screen.activate_link(cx);
+            } else if plain(Key::Escape) {
+                screen.leave_links(cx);
+            } else {
+                return false;
+            }
+            true
+        })
     }
 
     /// Lights the side panel that has the keyboard.
@@ -549,6 +726,7 @@ impl MainWindow {
                 window.focus(&self.filter.read(cx).focus_handle(cx), cx);
             }
             Command::FilterClear => self.clear_filter(window, cx),
+            Command::Move(direction) if self.screen_shown => return self.screen_move(direction, cx),
             Command::Move(direction) => self.step(area, direction, window, cx),
             Command::Top | Command::Bottom => {
                 let end = if command == Command::Top { isize::MIN } else { isize::MAX };
@@ -615,6 +793,13 @@ impl MainWindow {
                     }
                 }),
             },
+            // The left panel of a narrow window is the full-screen lyrics: its key brings
+            // the grid back, as Esc does.
+            Command::FocusPanel(Panel::Left) | Command::TogglePanel(Panel::Left)
+                if self.screen_in_narrow_window(cx) =>
+            {
+                self.close_screen(window, cx);
+            }
             Command::FocusPanel(panel) => {
                 let area = match panel {
                     Panel::Left => Area::Lyrics,
@@ -693,10 +878,13 @@ impl MainWindow {
                     shell.toggle(side, cx);
                     (shell.takeover(), shell.left_visible(), shell.right_visible())
                 });
+                // The left panel in place of the grid is the full-screen lyrics.
+                self.sync_screen(window, cx);
+                let area = self.area(window, cx);
                 match takeover {
                     // A panel in place of the grid takes the keyboard with it.
                     Some(ShellSide::Right) => window.focus(&self.queue.read(cx).focus_handle(cx), cx),
-                    Some(ShellSide::Left) => self.focus_left(window, cx),
+                    Some(ShellSide::Left) => {}
                     // The keyboard does not stay in a panel that went away.
                     None if (area == Area::Lyrics && !left) || (area == Area::Queue && !right) => {
                         self.focus_grid(window, cx)
@@ -705,7 +893,8 @@ impl MainWindow {
                 }
                 self.sync_focus(window, cx);
             }
-            Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.lyrics_fullscreen, window, cx)?,
+            // The same screen whatever showed it: `f` takes it away.
+            Command::ToggleLyricsFullscreen => self.set_lyrics_fullscreen(!self.screen_shown, window, cx)?,
             Command::TagNotes => {
                 // On a tile, or in the open album's panel (its track list included).
                 if area != Area::Grid {
@@ -724,6 +913,11 @@ impl MainWindow {
                     return Err(DispatchError::NoLyrics);
                 }
                 self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
+                if self.left_in_place(cx) {
+                    // The full-screen lyrics, which follow the line sung now by themselves.
+                    self.sync_screen(window, cx);
+                    return Ok(None);
+                }
                 window.focus(&self.lyrics.read(cx).focus_handle(cx), cx);
                 self.lyrics.update(cx, |lyrics, cx| lyrics.cursor_to_current(cx));
                 self.sync_focus(window, cx);
@@ -776,8 +970,8 @@ impl MainWindow {
     /// place of the grid, the keyboard in a side panel (back to the grid), the view a
     /// link led to, the innermost open panel of the grid, and last the filter.
     fn close(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
-        if self.lyrics_fullscreen {
-            self.set_lyrics_fullscreen(false, window, cx).ok();
+        if self.screen_shown {
+            self.close_screen(window, cx);
         } else if self.end_takeover(window, cx) {
         } else if area != Area::Grid {
             self.focus_grid(window, cx);
@@ -794,6 +988,7 @@ impl MainWindow {
     fn end_takeover(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let ended = self.shell.update(cx, |shell, cx| shell.end_takeover(cx));
         if ended {
+            self.sync_screen(window, cx);
             self.focus_grid(window, cx);
         }
         ended
@@ -908,6 +1103,7 @@ impl MainWindow {
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
+        self.refresh_web_links(cx);
     }
 
     fn grid_action(&self, action: &dyn gpui::Action, window: &mut Window, cx: &mut App) {
@@ -928,6 +1124,9 @@ impl MainWindow {
             || self.now_playing.read(cx).focus_handle(cx).is_focused(window)
         {
             Area::Lyrics
+        } else if self.screen_is_left_panel(cx) && self.screen.read(cx).focus_handle(cx).contains_focused(window, cx) {
+            // The full-screen lyrics standing for the left panel of a narrow window.
+            Area::Lyrics
         } else {
             Area::Grid
         }
@@ -941,6 +1140,12 @@ impl MainWindow {
     /// Gives the left panel the keyboard: its lyrics, or the links of the playing
     /// track when there are no lyrics.
     fn focus_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // In place of the grid, the left panel is the full-screen lyrics.
+        if self.left_in_place(cx) {
+            self.sync_screen(window, cx);
+            window.focus(&self.screen.read(cx).focus_handle(cx), cx);
+            return;
+        }
         if self.lyrics.read(cx).is_empty() {
             self.now_playing.update(cx, |view, cx| view.reset_link_cursor(cx));
             window.focus(&self.now_playing.read(cx).focus_handle(cx), cx);
@@ -1038,37 +1243,29 @@ impl MainWindow {
         }
     }
 
-    /// Lays the full-screen lyrics over the window, or takes them away.
+    /// Lays the full-screen lyrics over the window, or takes them away (also when they
+    /// stand for the left panel of a narrow window).
     fn set_lyrics_fullscreen(
         &mut self,
         shown: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), DispatchError> {
-        if shown == self.lyrics_fullscreen {
+        if !shown {
+            if self.screen_shown {
+                self.close_screen(window, cx);
+            }
+            return Ok(());
+        }
+        if self.screen_shown {
             return Ok(());
         }
         // A track without lyrics still has its cover, its visual and what comes next.
-        if shown && self.playing_album.is_none() {
+        if self.playing_album.is_none() {
             return Err(DispatchError::NoLyrics);
         }
-        // A command line still open (the screen came or went from elsewhere: the menu,
-        // a remote command) would lose the keyboard and be drawn in the wrong layer.
-        if self.command_open {
-            self.close_command_line(window, cx);
-        }
-        self.lyrics_fullscreen = shown;
-        let view = shown.then(|| gpui::AnyView::from(self.screen.clone()));
-        self.shell.update(cx, |shell, cx| shell.set_overlay(view, cx));
-        if shown {
-            // The screen follows the position only while it is shown: it catches up.
-            let position = self.position;
-            self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-            self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
-            window.focus(&self.screen.read(cx).focus_handle(cx), cx);
-        } else {
-            self.focus_grid(window, cx);
-        }
+        self.lyrics_fullscreen = true;
+        self.sync_screen(window, cx);
         Ok(())
     }
 
@@ -1076,15 +1273,15 @@ impl MainWindow {
     /// for) with no command line open over them: the keys of the line (Enter, Tab)
     /// are its own, not commands for the lyrics.
     pub(crate) fn lyrics_screen_has_keys(&self) -> bool {
-        self.lyrics_fullscreen && !self.command_open
+        self.screen_shown && !self.command_open
     }
 
     /// Takes the full-screen lyrics away before a command that shows something of the
     /// browser under them; they fade out while it acts. See
     /// [`dispatch::over_fullscreen_lyrics`] for which commands do.
     pub(crate) fn leave_lyrics_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.lyrics_fullscreen {
-            self.set_lyrics_fullscreen(false, window, cx).ok();
+        if self.screen_shown {
+            self.close_screen(window, cx);
         }
     }
 
@@ -1158,7 +1355,7 @@ impl MainWindow {
         if self.filter.read(cx).focus_handle(cx).is_focused(window) {
             return KeyContext::Filter;
         }
-        if self.lyrics_fullscreen {
+        if self.screen_shown {
             return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
@@ -1177,6 +1374,16 @@ impl MainWindow {
         };
         // The About card takes the keys that choose and open its links, and Escape.
         if self.about && context != KeyContext::CommandLine && self.about_key(stroke, window, cx) {
+            cx.stop_propagation();
+            self.keys.reset();
+            return;
+        }
+        // The links of the header of the full-screen lyrics take the keys that walk them.
+        if context == KeyContext::LyricsFullscreen
+            && !self.about
+            && self.screen.read(cx).links_active()
+            && self.header_key(stroke, cx)
+        {
             cx.stop_propagation();
             self.keys.reset();
             return;
@@ -1644,10 +1851,10 @@ impl MainWindow {
         cx.notify();
         // The keys go back to what had them before the palette, if it is still there,
         // or to what lies under the palette.
-        let back = self.palette_return.take().filter(|_| !self.lyrics_fullscreen);
+        let back = self.palette_return.take().filter(|_| !self.screen_shown);
         match back {
             Some(handle) if handle != self.command.read(cx).focus_handle(cx) => window.focus(&handle, cx),
-            _ if self.lyrics_fullscreen => window.focus(&self.screen.read(cx).focus_handle(cx), cx),
+            _ if self.screen_shown => window.focus(&self.screen.read(cx).focus_handle(cx), cx),
             _ => self.focus_grid(window, cx),
         }
     }

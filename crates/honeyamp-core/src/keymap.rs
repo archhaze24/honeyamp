@@ -258,6 +258,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // No cursor here: `j` and `k` go through the song by its lines.
     (Context::LyricsFullscreen, "j", "seek-line next"),
     (Context::LyricsFullscreen, "k", "seek-line previous"),
+    // Up into the links of the track where they show (a narrow window, a track without
+    // lyrics), as the arrow up does; `h` and `l` go there too.
+    (Context::LyricsFullscreen, "K", "move up"),
     (Context::LyricsFullscreen, "<lt>", "lyrics-offset -0.1"),
     (Context::LyricsFullscreen, ">", "lyrics-offset +0.1"),
     (Context::LyricsFullscreen, "<BS>", "lyrics-offset 0"),

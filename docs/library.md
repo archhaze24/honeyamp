@@ -96,7 +96,8 @@ of its own, keyed by its name. Either way honeyamp notes it among the album's [t
 ## Lyrics
 
 honeyamp shows synced lyrics only: a `.lrc` file with timed lines. A file without any timed line counts as no
-lyrics. Understood:
+lyrics, and so does one whose lines have no words: only empty lines, notes such as `♪`, or a mark such as
+`[Instrumental]`. Understood:
 
 - timestamps such as `[01:23.45]`, `[01:23.456]`, `[01:23]`, also with `:` or `,` before the fraction;
 - several timestamps in front of one line;
@@ -104,7 +105,7 @@ lyrics. Understood:
 - UTF-8 or UTF-16 text, LF or CRLF line ends, a byte order mark;
 - an `[offset:…]` tag, which is applied;
 - word timing marks inside a line (`<01:23.45>`), which are dropped;
-- timed lines without text, which mark an instrumental gap.
+- timed lines without text, which mark an instrumental gap: three dots that fill one by one until the next line.
 
 How the lyrics are shown, and how to shift them when they are early or late, is in
 [Playback](playback.md#lyrics).

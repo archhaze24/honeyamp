@@ -8,7 +8,8 @@
 //! - [`LyricsVisual::Halo`]: the cover casts its colours around itself, the light
 //!   circling slowly and swelling with the bass and the treble, and a ring of short
 //!   bars stands out from its edges, the bass at the top and the treble down the
-//!   sides. Without room for the cover, it glows in the middle instead.
+//!   sides; around the smaller cover of a narrow window it is smaller too. Without a
+//!   cover, it glows in the middle instead.
 //! - [`LyricsVisual::Drift`]: specks of light rising slowly from above the transport
 //!   row, faster and brighter with the music.
 //!
@@ -76,6 +77,8 @@ pub struct LyricsVisualView {
     flow: f32,
     /// When the slow clock last moved on.
     flowed: Option<Time>,
+    /// Where the cover stands, from the view's top left corner, for the halo.
+    cover: Option<Bounds<Pixels>>,
 }
 
 impl LyricsVisualView {
@@ -83,12 +86,26 @@ impl LyricsVisualView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         spectrum::observe(cx);
-        Self { visual: LyricsVisual::default(), previous: None, fade: Tween::fixed(1.0), flow: 0.0, flowed: None }
+        Self {
+            visual: LyricsVisual::default(),
+            previous: None,
+            fade: Tween::fixed(1.0),
+            flow: 0.0,
+            flowed: None,
+            cover: None,
+        }
     }
 
     /// The variant shown.
     pub fn visual(&self) -> LyricsVisual {
         self.visual
+    }
+
+    /// Says where the cover stands, from the view's top left corner, or that none is
+    /// shown: the halo lights it. The owner sets it as it lays the cover out, before
+    /// the view is drawn in the same frame.
+    pub fn set_cover(&mut self, cover: Option<Bounds<Pixels>>) {
+        self.cover = cover;
     }
 
     /// Shows another variant: the one shown fades out as the new one fades in.
@@ -181,6 +198,7 @@ impl Render for LyricsVisualView {
         };
         let shown = self.fade.value(now);
         let layers = [(self.previous, 1.0 - shown), (Some(self.visual), shown)];
+        let cover = self.cover;
         root.child(
             canvas(
                 |_, _, _| (),
@@ -189,7 +207,7 @@ impl Render for LyricsVisualView {
                         if let Some(visual) = visual
                             && alpha > 0.0
                         {
-                            paint(visual, &scene, alpha, bounds, window);
+                            paint(visual, &scene, alpha, bounds, cover, window);
                         }
                     }
                 },
@@ -199,13 +217,21 @@ impl Render for LyricsVisualView {
     }
 }
 
-/// Paints `visual` over `bounds` at `alpha`.
-fn paint(visual: LyricsVisual, scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window) {
+/// Paints `visual` over `bounds` at `alpha`; the halo goes round `cover`, from the
+/// top left corner of `bounds`.
+fn paint(
+    visual: LyricsVisual,
+    scene: &Scene,
+    alpha: f32,
+    bounds: Bounds<Pixels>,
+    cover: Option<Bounds<Pixels>>,
+    window: &mut Window,
+) {
     match visual {
         LyricsVisual::None => {}
         LyricsVisual::Glow => glow(scene, alpha, bounds, window),
         LyricsVisual::Aurora => aurora(scene, alpha, bounds, window),
-        LyricsVisual::Halo => match lyrics_screen::cover_bounds(bounds.size) {
+        LyricsVisual::Halo => match cover {
             Some(cover) => halo(scene, alpha, cover + bounds.origin, window),
             None => glow(scene, alpha, bounds, window),
         },
@@ -293,12 +319,11 @@ fn aurora(scene: &Scene, alpha: f32, bounds: Bounds<Pixels>, window: &mut Window
 
 /// Bars of the halo along each lit edge of the cover.
 const HALO_BARS: usize = 22;
-/// How far the bars stand off the cover, how wide and how long they are at most.
+/// How far the bars stand off the full-size cover, how wide and how long they are at
+/// most; around a smaller cover they stand closer and reach less far.
 const HALO_GAP: f32 = 12.0;
 const HALO_BAR_WIDTH: f32 = 3.0;
 const HALO_BAR_LENGTH: f32 = 26.0;
-/// The corner radius of the cover, which the bars leave free.
-const COVER_CORNER: f32 = 18.0;
 
 /// The level of the spectrum at `place` from 0 (the lowest band) to 1 (the highest),
 /// between bands where it falls between them.
@@ -313,24 +338,28 @@ fn level_at(levels: &[f32; BANDS], place: f32) -> f32 {
 /// its left, top and right edges (the title is below it).
 fn halo(scene: &Scene, alpha: f32, cover: Bounds<Pixels>, window: &mut Window) {
     let Bands { bass, treble, live, .. } = scene.bands;
+    let (left, top) = (f32::from(cover.origin.x), f32::from(cover.origin.y));
+    let (width, height) = (f32::from(cover.size.width), f32::from(cover.size.height));
+    // A smaller cover (in the header of a narrow window) casts a smaller halo.
+    let scale = (width / lyrics_screen::COVER).clamp(0.5, 1.0);
+    let corner = lyrics_screen::cover_corner(width);
+    let (gap, bar_length) = (HALO_GAP * scale, HALO_BAR_LENGTH * scale);
     // The light: two colours from opposite sides, turning round the cover.
     let angle = scene.flow * 0.22;
-    let reach = 14.0 + 16.0 * bass;
+    let reach = (14.0 + 16.0 * bass) * scale;
     let offset = point(px(angle.cos() * reach), px(angle.sin() * reach));
     let first = with_alpha(scene.light, (0.22 + 0.3 * bass) * alpha);
-    light(window, cover + offset, COVER_CORNER, first, 70.0, 4.0 + 26.0 * bass);
+    light(window, cover + offset, corner, first, 70.0 * scale, (4.0 + 26.0 * bass) * scale);
     let second = with_alpha(scene.light_2, (0.18 + 0.28 * treble) * alpha);
-    light(window, cover - offset, COVER_CORNER, second, 90.0, 2.0 + 22.0 * treble);
+    light(window, cover - offset, corner, second, 90.0 * scale, (2.0 + 22.0 * treble) * scale);
     if live <= 0.0 {
         return;
     }
     // The bars: up the left edge, across the top and down the right edge, the bass in
     // the middle of the top and the treble at the bottom of the sides.
-    let (left, top) = (f32::from(cover.origin.x), f32::from(cover.origin.y));
-    let (width, height) = (f32::from(cover.size.width), f32::from(cover.size.height));
     let along = |length: f32, index: usize| {
-        let free = length - 2.0 * COVER_CORNER;
-        COVER_CORNER + free * (index as f32 + 0.5) / HALO_BARS as f32
+        let free = length - 2.0 * corner;
+        corner + free * (index as f32 + 0.5) / HALO_BARS as f32
     };
     // Brighter as they reach further, from the cover's light at the base to the second
     // light at the tip.
@@ -351,22 +380,22 @@ fn halo(scene: &Scene, alpha: f32, cover: Bounds<Pixels>, window: &mut Window) {
         let top_level = level_at(&scene.levels, top_place);
         // Squared, so that the bars stay short around the band's mean and reach out on
         // its peaks: a ring of even bars would read as a ruler.
-        let side_length = 2.0 + HALO_BAR_LENGTH * side_level * side_level;
-        let top_length = 2.0 + HALO_BAR_LENGTH * top_level * top_level;
+        let side_length = 2.0 + bar_length * side_level * side_level;
+        let top_length = 2.0 + bar_length * top_level * top_level;
         // Left edge, from the bottom up; right edge, the same.
         let y = top + height - along(height, index);
         let left_bar = Bounds::new(
-            point(px(left - HALO_GAP - side_length), px(y - HALO_BAR_WIDTH / 2.0)),
+            point(px(left - gap - side_length), px(y - HALO_BAR_WIDTH / 2.0)),
             size(px(side_length), px(HALO_BAR_WIDTH)),
         );
         let right_bar = Bounds::new(
-            point(px(left + width + HALO_GAP), px(y - HALO_BAR_WIDTH / 2.0)),
+            point(px(left + width + gap), px(y - HALO_BAR_WIDTH / 2.0)),
             size(px(side_length), px(HALO_BAR_WIDTH)),
         );
         // Top edge, from the left.
         let x = left + along(width, index);
         let top_bar = Bounds::new(
-            point(px(x - HALO_BAR_WIDTH / 2.0), px(top - HALO_GAP - top_length)),
+            point(px(x - HALO_BAR_WIDTH / 2.0), px(top - gap - top_length)),
             size(px(HALO_BAR_WIDTH), px(top_length)),
         );
         paint_bar(window, left_bar, 270.0, side_level);

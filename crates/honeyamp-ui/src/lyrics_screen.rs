@@ -2,14 +2,28 @@
 //! large lines in the middle, what plays next on the right where there is room, a
 //! visual behind it all, and a slim transport row with the waveform below.
 //!
+//! In a window narrower than [`STACK_BELOW`] the cover and the track stand in a header
+//! above the lyrics instead, the cover as large as the window allows. There the
+//! artists, the album and its year are links, the buttons of the config's `[[links]]`
+//! stand under them, and a keyboard cursor walks both
+//! ([`LyricsScreen::enter_links`]).
+//!
+//! A track without lyrics (or nothing playing) has the cover large in the middle
+//! instead, with the track, its links and buttons under it and the visual around it.
+//!
+//! When the layout changes (the window is resized across that width, or the next track
+//! has lyrics where the last had none), the cover glides from its old place to the new
+//! one while the texts and the lyrics of the old layout fade out and those of the new
+//! one fade in, never both at once.
+//!
 //! The view is laid over the whole window ([`crate::shell::Shell::set_overlay`]). It is
-//! told the track, the position and the waveform like the player bar, shows a
-//! [`LyricsView`] the owner feeds, and reports what the user asks for as
-//! [`PlayerBarEvent`]s. A new track does not end it: a new cover fades in over the old
-//! one, the texts that differ fade out and then in,
-//! and a track without lyrics says so quietly.
+//! told the track, the position and the waveform like the player bar, shows the
+//! [`LyricsView`]s the owner feeds (one for each layout), and reports what the user
+//! asks for as [`PlayerBarEvent`]s, and links followed as [`PlayerBarLink`]s. A new
+//! track does not end it: a new cover fades in over the old one, the texts that differ
+//! fade out and then in, and a track without lyrics says so quietly.
 
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, RenderImage,
@@ -17,46 +31,144 @@ use gpui::{
 };
 
 use crate::{
+    album_grid::MetaPart,
     controls::Kbd,
-    fades::{self, CoverPicture, Layers, Swap, cover_layer},
+    fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
     images::ImageStore,
-    lyrics::{LyricsStyle, LyricsView, lyrics_note},
+    lyrics::{LyricsStyle, LyricsView},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
-    motion::{Clock, Motion, Time},
-    player_bar::{PlayerBarEvent, seek_position, transport_row},
+    motion::{Clock, Easing, Motion, Time, Tween},
+    now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
+    player_bar::{PlayerBarEvent, PlayerBarLink, same_text, seek_position, transport_row},
     theme::{self, Frame, Theme, tabular, text},
-    tint::CoverColors,
+    tint::{CoverColors, Rgb},
     waveform::{Waveform, WaveformEvent},
 };
 
-/// Side of the cover.
-const COVER: f32 = 380.0;
+/// Side of the cover beside the lyrics.
+pub const COVER: f32 = 380.0;
 /// Height of the column under the cover: the title, the artist and the album line
 /// with the space between them.
 const UNDER_COVER: f32 = 30.0 + 40.0 + 8.0 + 22.0 + 2.0 + 22.0;
-/// The narrowest window that shows the cover column.
-const SIDE_MIN_WIDTH: f32 = 980.0;
+/// The narrowest window that shows the cover column beside the lyrics: a narrower one
+/// stacks the cover and the track above them.
+pub const STACK_BELOW: f32 = 980.0;
 /// Height of the transport row at the bottom.
 pub const ROW_HEIGHT: f32 = 84.0;
+/// Where the header of a narrow window starts: below the window's buttons and the
+/// notes at the top right.
+const HEADER_TOP: f32 = 56.0;
+/// Space between the cover of the header and its text.
+const HEADER_GAP: f32 = 22.0;
+/// Space between the header and the lyrics.
+const HEADER_BELOW: f32 = 6.0;
+/// The smallest and the largest cover of the header.
+const HEADER_COVER: (f32, f32) = (72.0, 200.0);
+/// The colour of the cover's place while nothing plays.
+const NOTHING_PLAYING: Rgb = Rgb::hex(0x2a2a33);
+/// How long the cover takes to glide to its place in another layout. The texts of the
+/// old layout fade out at its start, those of the new one fade in at its end.
+const GLIDE: Motion = Motion { seconds: 0.46, easing: Easing::InOutCubic, moves: true };
+/// The largest cover in the middle of a screen without lyrics.
+const CENTERED_COVER: f32 = 440.0;
+/// Room under that cover for the track: the space above the title, the title, the
+/// artists, the album line, a row of buttons and the note.
+const CENTERED_TEXT: f32 = 26.0 + 38.0 + 6.0 + 22.0 + 22.0 + 32.0 + 26.0;
+/// The window width from which a screen without lyrics shows what plays next.
+const CENTERED_UP_NEXT: f32 = 1200.0;
 
-/// Space from the window's left edge to the cover column and the transport row.
+/// Whether the screen of a window `width` wide stacks the cover and the track above
+/// the lyrics.
+pub fn is_stacked(width: f32) -> bool {
+    width < STACK_BELOW
+}
+
+/// How the screen is laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    /// The cover and the track in a column beside the lyrics.
+    Wide,
+    /// The cover and the track in a header above the lyrics.
+    Stacked,
+    /// No lyrics: the cover in the middle, the track under it.
+    Centered,
+}
+
+impl Shape {
+    /// The layout for a window `width` wide, with lyrics or without.
+    fn of(width: f32, lyrics: bool) -> Self {
+        match (lyrics, is_stacked(width)) {
+            (false, _) => Shape::Centered,
+            (true, true) => Shape::Stacked,
+            (true, false) => Shape::Wide,
+        }
+    }
+
+    /// Whether the artists and the album are links here, with the buttons under them.
+    fn has_links(self) -> bool {
+        self != Shape::Wide
+    }
+}
+
+/// Whether a screen without lyrics, `width` wide, shows what plays next.
+fn centered_up_next(width: f32) -> bool {
+    width >= CENTERED_UP_NEXT
+}
+
+/// The corner radius of a cover `side` wide.
+pub fn cover_corner(side: f32) -> f32 {
+    (side / 21.0).clamp(10.0, 18.0)
+}
+
+/// Space from the window's left edge to the cover and the transport row.
 fn edge_pad(width: f32) -> f32 {
     if width >= 1200.0 { 96.0 } else { 40.0 }
 }
 
-/// Where the cover stands on a screen of `size`, or `None` when the window is too
-/// narrow to show it: for what is drawn around it.
-pub fn cover_bounds(size: gpui::Size<Pixels>) -> Option<Bounds<Pixels>> {
-    let (width, height) = (f32::from(size.width), f32::from(size.height));
-    if width < SIDE_MIN_WIDTH {
-        return None;
+/// Where the cover stands on a screen `width` by `height` in a layout; `up_next` says
+/// whether the column of what plays next takes room at the right.
+fn cover_place(shape: Shape, width: f32, height: f32, up_next: bool) -> Bounds<Pixels> {
+    let pad = edge_pad(width);
+    let square = |x: f32, y: f32, side: f32| Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(side), px(side)));
+    match shape {
+        Shape::Stacked => square(pad, HEADER_TOP, header_cover(width, height)),
+        // The column is centred in the height above the transport row.
+        Shape::Wide => square(pad, (height - ROW_HEIGHT - (COVER + UNDER_COVER)) / 2.0, COVER),
+        Shape::Centered => {
+            let room = width - if up_next { UP_NEXT_WIDTH } else { 0.0 };
+            let side = centered_cover(room, height);
+            // The cover and the track under it, centred in the height above the
+            // transport row, below the notes at the top.
+            let free = height - ROW_HEIGHT - HEADER_TOP - (side + CENTERED_TEXT);
+            square((room - side) / 2.0, HEADER_TOP + (free / 2.0).max(0.0), side)
+        }
     }
-    // The column is centred in the height above the transport row.
-    let top = (height - ROW_HEIGHT - (COVER + UNDER_COVER)) / 2.0;
-    Some(Bounds::new(gpui::point(px(edge_pad(width)), px(top)), gpui::size(px(COVER), px(COVER))))
 }
+
+/// The side of the cover in the middle of a screen without lyrics, `room` wide (what
+/// plays next aside) and `height` tall: as large as leaves room for the track under it.
+fn centered_cover(room: f32, height: f32) -> f32 {
+    let tall = height - ROW_HEIGHT - HEADER_TOP - CENTERED_TEXT - 12.0;
+    let wide = room - 2.0 * edge_pad(room);
+    tall.min(wide).min(CENTERED_COVER).max(HEADER_COVER.0)
+}
+
+/// The side of the cover of the header: a share of the width, less in a short window.
+fn header_cover(width: f32, height: f32) -> f32 {
+    (width * 0.3).min(height * 0.26).clamp(HEADER_COVER.0, HEADER_COVER.1)
+}
+
+/// The place `t` of the way from `from` to `to`.
+fn between(from: Bounds<Pixels>, to: Bounds<Pixels>, t: f32) -> Bounds<Pixels> {
+    let mix = |a: Pixels, b: Pixels| px(f32::from(a) + (f32::from(b) - f32::from(a)) * t);
+    Bounds::new(
+        gpui::point(mix(from.origin.x, to.origin.x), mix(from.origin.y, to.origin.y)),
+        gpui::size(mix(from.size.width, to.size.width), mix(from.size.height, to.size.height)),
+    )
+}
+
 /// Width of the column of what plays next.
 const UP_NEXT_WIDTH: f32 = 290.0;
 /// How many of the next tracks it lists at most.
@@ -71,6 +183,11 @@ pub struct ScreenTrack {
     pub artist: SharedString,
     /// The line under the artist, such as `Album · 1990`.
     pub album: SharedString,
+    /// The artists as text and links, for the header of a narrow window; empty shows
+    /// [`ScreenTrack::artist`] as text.
+    pub artists: Vec<MetaPart>,
+    /// The album and its year as text and links; empty shows [`ScreenTrack::album`].
+    pub album_parts: Vec<MetaPart>,
     /// The format, such as `Opus 48 kHz 156 kbps`; empty hides it.
     pub format: SharedString,
     /// The cover's colours, shown until the cover arrives.
@@ -92,6 +209,69 @@ pub struct UpNextTrack {
     pub duration: SharedString,
 }
 
+/// The layout and the change to it: the texts and the lyrics of the old one fade out,
+/// then those of the new one fade in, while the cover glides from where it stood to its
+/// place in the new one.
+struct Layout {
+    /// The layout wanted now.
+    shape: Shape,
+    /// The layout drawn before the change.
+    from: Shape,
+    since: Time,
+    /// How far the cover has come from where it stood when the layout changed, from 0
+    /// to 1, and that place.
+    glide: Tween,
+    glide_from: Option<Bounds<Pixels>>,
+}
+
+impl Layout {
+    /// A layout shown at once.
+    fn new(shape: Shape) -> Self {
+        Self { shape, from: shape, since: Time(f64::MIN), glide: Tween::fixed(1.0), glide_from: None }
+    }
+
+    /// Changes to another layout at `now`, the cover standing at `cover`.
+    fn change(&mut self, shape: Shape, cover: Bounds<Pixels>, now: Time, clock: &Clock) {
+        // The texts drawn now fade out from where they are; none drawn: none to fade.
+        let (drawn, opacity) = self.drawn(now);
+        self.from = drawn;
+        self.shape = shape;
+        // Started part of the way out when the old texts are part of the way in.
+        let out = (1.0 - opacity).clamp(0.0, 1.0) * SWAP_HALF.seconds;
+        self.since = now.after(-out);
+        self.glide_from = Some(cover);
+        self.glide = clock.tween_at(now, 0.0, 1.0, GLIDE);
+    }
+
+    /// The layout whose texts are drawn at `now`, and their opacity: the old one fades
+    /// out as the cover sets off, the new one fades in as it arrives.
+    fn drawn(&self, now: Time) -> (Shape, f32) {
+        let t = now.since(self.since);
+        let fade_in_from = GLIDE.seconds - SWAP_HALF.seconds;
+        if t < SWAP_HALF.seconds {
+            (self.from, 1.0 - SWAP_HALF.easing.apply(t / SWAP_HALF.seconds))
+        } else if t < fade_in_from {
+            (self.shape, 0.0)
+        } else {
+            (self.shape, SWAP_HALF.easing.apply(((t - fade_in_from) / SWAP_HALF.seconds).min(1.0)))
+        }
+    }
+
+    fn is_animating(&self, now: Time) -> bool {
+        now.since(self.since) < GLIDE.seconds || !self.glide.done(now)
+    }
+
+    /// Where the cover stands at `now` on a screen `width` by `height`; `up_next`
+    /// says whether what plays next takes room at the right.
+    fn cover(&self, now: Time, width: f32, height: f32, up_next: bool) -> Bounds<Pixels> {
+        let to = cover_place(self.shape, width, height, up_next);
+        match self.glide_from {
+            Some(from) if !self.glide.done(now) => between(from, to, self.glide.value(now)),
+            _ => to,
+        }
+    }
+}
+
 /// The full-screen lyrics view.
 pub struct LyricsScreen {
     focus: FocusHandle,
@@ -102,22 +282,36 @@ pub struct LyricsScreen {
     title: Swap<SharedString>,
     artist: Swap<SharedString>,
     album: Swap<SharedString>,
+    /// The artists and the album line as links, for the header of a narrow window.
+    artist_links: Swap<Vec<MetaPart>>,
+    album_links: Swap<Vec<MetaPart>>,
+    /// The lyrics beside the cover, and those under the header of a narrow window.
     lyrics: Entity<LyricsView>,
+    stacked_lyrics: Entity<LyricsView>,
     visual: Entity<LyricsVisualView>,
     waveform: Entity<Waveform>,
+    /// The layout and its change; `None` until the next frame takes it at once.
+    layout: Option<Layout>,
+    /// Whether the layout stays as it is while the screen fades out.
+    layout_frozen: bool,
+    /// The buttons of the config's `[[links]]` under the track in the header, and the
+    /// rows they wrapped onto when last laid out.
+    web_links: Vec<WebLink>,
+    web_rows: WebLinkRows,
+    /// The link of the header under the keyboard cursor, while the cursor is there.
+    link_cursor: Option<usize>,
     playing: bool,
     position: f32,
     format_shown: bool,
     up_next: Vec<UpNextTrack>,
-    /// The quiet line shown where the lyrics would be, such as `No lyrics`.
+    /// The quiet line shown under the track when it has no lyrics, such as `No lyrics`.
     lyrics_note: Option<SharedString>,
-    /// When that line appeared: it fades in from then.
-    note_since: Time,
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
+impl EventEmitter<PlayerBarLink> for LyricsScreen {}
 
 impl Focusable for LyricsScreen {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -125,12 +319,19 @@ impl Focusable for LyricsScreen {
     }
 }
 
+/// The parts of a line, or its text alone when it has no parts.
+fn parts_or(parts: &[MetaPart], text: &SharedString) -> Vec<MetaPart> {
+    if parts.is_empty() { vec![MetaPart::text(text.clone())] } else { parts.to_vec() }
+}
+
 impl LyricsScreen {
     /// The key context of the screen.
     pub const KEY_CONTEXT: &'static str = "LyricsScreen";
 
-    /// A screen showing `lyrics`, a lyrics view in [`crate::lyrics::LyricsStyle::full_screen`].
-    pub fn new(lyrics: Entity<LyricsView>, cx: &mut Context<Self>) -> Self {
+    /// A screen showing `lyrics`, a lyrics view in [`LyricsStyle::full_screen`], beside
+    /// the cover, and `stacked`, one in [`LyricsStyle::stacked`], under the header of a
+    /// narrow window. Feed both the same lines and position.
+    pub fn new(lyrics: Entity<LyricsView>, stacked: Entity<LyricsView>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         let waveform = cx.new(Waveform::new);
         cx.subscribe(&waveform, |this, _, event: &WaveformEvent, cx| match event {
@@ -145,42 +346,59 @@ impl LyricsScreen {
             }
         })
         .detach();
+        let mut cover = Layers::new();
+        cover.snap(CoverPicture::new(None, NOTHING_PLAYING));
         Self {
             focus: cx.focus_handle(),
             track: None,
-            cover: Layers::new(),
-            title: Swap::new(SharedString::default()),
+            cover,
+            title: Swap::new(SharedString::new_static(NOTHING)),
             artist: Swap::new(SharedString::default()),
             album: Swap::new(SharedString::default()),
+            artist_links: Swap::new(Vec::new()),
+            album_links: Swap::new(Vec::new()),
             lyrics,
+            stacked_lyrics: stacked,
             visual: cx.new(LyricsVisualView::new),
             waveform,
+            layout: None,
+            layout_frozen: false,
+            web_links: Vec::new(),
+            web_rows: WebLinkRows::new(),
+            link_cursor: None,
             playing: false,
             position: 0.0,
             format_shown: false,
             up_next: Vec::new(),
             lyrics_note: None,
-            note_since: Time(0.0),
             note: SharedString::default(),
         }
     }
 
     /// Shows another track, or nothing: a new cover fades in over the old one (the
     /// same cover stays), the texts that differ fade out and then in. The waveform is
-    /// cleared until [`LyricsScreen::set_peaks`].
+    /// cleared until [`LyricsScreen::set_peaks`]. A keyboard cursor in the header goes
+    /// to the first link of the new track.
     pub fn set_track(&mut self, track: Option<ScreenTrack>, cx: &mut Context<Self>) {
         ImageStore::track_option(cx, track.as_ref().and_then(|track| track.cover.as_ref()));
         let clock = Clock::global(cx);
-        match &track {
-            Some(track) => {
-                fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
-            }
-            None => self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock),
-        }
+        let picture = match &track {
+            Some(track) => CoverPicture::new(track.cover.clone(), track.colors.primary),
+            None => CoverPicture::new(None, NOTHING_PLAYING),
+        };
+        fades::show_cover(&mut self.cover, picture, clock);
         let text = |pick: fn(&ScreenTrack) -> &SharedString| track.as_ref().map(pick).cloned().unwrap_or_default();
-        self.title.set(text(|track| &track.title), |a, b| a == b, clock);
+        let title = track.as_ref().map_or(SharedString::new_static(NOTHING), |track| track.title.clone());
+        self.title.set(title, |a, b| a == b, clock);
         self.artist.set(text(|track| &track.artist), |a, b| a == b, clock);
         self.album.set(text(|track| &track.album), |a, b| a == b, clock);
+        let artists = track.as_ref().map(|track| parts_or(&track.artists, &track.artist)).unwrap_or_default();
+        let album = track.as_ref().map(|track| parts_or(&track.album_parts, &track.album)).unwrap_or_default();
+        self.artist_links.set(artists, |a, b| same_text(a, b), clock);
+        self.album_links.set(album, |a, b| same_text(a, b), clock);
+        if self.link_cursor.is_some() {
+            self.link_cursor = Some(0);
+        }
         self.track = track;
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
@@ -206,6 +424,15 @@ impl LyricsScreen {
         }
     }
 
+    /// Shows the track's links to pages elsewhere as buttons under it, in the header of
+    /// a narrow window.
+    pub fn set_web_links(&mut self, links: Vec<WebLink>, cx: &mut Context<Self>) {
+        if self.web_links != links {
+            self.web_links = links;
+            cx.notify();
+        }
+    }
+
     /// Shows or hides the format of the track in the transport row.
     pub fn set_format_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         if self.format_shown != shown {
@@ -223,12 +450,11 @@ impl LyricsScreen {
         }
     }
 
-    /// Shows a quiet line where the lyrics would be, such as `No lyrics`, or none.
+    /// Says that the track has no lyrics, with a quiet line such as `No lyrics`, or that
+    /// it has (`None`). Without lyrics the screen shows the cover in the middle, the
+    /// track and the line under it; the cover glides there from beside the lyrics.
     pub fn set_lyrics_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
         if self.lyrics_note != note {
-            if self.lyrics_note.is_none() {
-                self.note_since = Clock::global(cx).now();
-            }
             self.lyrics_note = note;
             cx.notify();
         }
@@ -285,26 +511,125 @@ impl LyricsScreen {
         }
     }
 
-    /// The cover and the text of the track in the column at the left, `pad` from the
-    /// window's edge. A new cover fades in over the old one; each text that changed
-    /// fades out, then in.
+    /// Call as the screen comes to be shown: it takes the layout of the window at once,
+    /// instead of changing to it from the one it was last shown in, and no link is under
+    /// the keyboard cursor.
+    pub fn reset_layout(&mut self, cx: &mut Context<Self>) {
+        self.layout = None;
+        self.layout_frozen = false;
+        self.link_cursor = None;
+        cx.notify();
+    }
+
+    /// Call as the screen starts to fade out: it keeps its layout meanwhile, even if
+    /// the window that dismissed it by widening now has room for another.
+    pub fn freeze_layout(&mut self, cx: &mut Context<Self>) {
+        self.layout_frozen = true;
+        self.link_cursor = None;
+        cx.notify();
+    }
+
+    /// Whether the layout shown (or being changed to) has the artists and the album as
+    /// links, with the buttons under them: in a narrow window, or without lyrics.
+    fn shows_links(&self) -> bool {
+        self.layout.as_ref().is_some_and(|layout| layout.shape.has_links())
+    }
+
+    /// Whether the screen shows its layout without lyrics: the track has none, or
+    /// nothing plays.
+    fn without_lyrics(&self) -> bool {
+        self.track.is_none() || self.lyrics_note.is_some()
+    }
+
+    // ---- the links of the header -----------------------------------------------------
+
+    /// The links of the header as the keyboard cursor walks them.
+    fn link_rows(&self) -> LinkRows {
+        let track =
+            self.artist_links.current().iter().chain(self.album_links.current()).filter(|p| p.link.is_some()).count();
+        LinkRows::new(track, self.web_rows.rows(self.web_links.len()))
+    }
+
+    /// Whether the screen shows links for the keyboard cursor: its layout has them (in a
+    /// narrow window, or without lyrics) and the track has links or buttons.
+    pub fn has_links(&self) -> bool {
+        self.shows_links() && self.link_rows().total() > 0
+    }
+
+    /// Whether the keyboard cursor is on the links of the header.
+    pub fn links_active(&self) -> bool {
+        self.link_cursor.is_some()
+    }
+
+    /// Puts the keyboard cursor on the links of the header: on the first link of the
+    /// track, or `from_below` on the first link of the lowest row. Returns whether there
+    /// are links to put it on.
+    pub fn enter_links(&mut self, from_below: bool, cx: &mut Context<Self>) -> bool {
+        if !self.has_links() {
+            return false;
+        }
+        let rows = self.link_rows();
+        self.link_cursor = Some(if from_below { rows.last_row() } else { 0 });
+        cx.notify();
+        true
+    }
+
+    /// Takes the keyboard cursor off the links: the keys go to the lyrics again.
+    pub fn leave_links(&mut self, cx: &mut Context<Self>) {
+        if self.link_cursor.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Moves the cursor over the links and the buttons by `delta`, stopping at the ends.
+    pub fn move_link(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(at) = self.link_cursor else { return };
+        let Some(last) = self.link_rows().total().checked_sub(1) else { return };
+        let target = (at as isize).saturating_add(delta).clamp(0, last as isize) as usize;
+        if target != at {
+            self.link_cursor = Some(target);
+            cx.notify();
+        }
+    }
+
+    /// Moves the cursor a row down (from the links of the track to the buttons under
+    /// them, from one row of buttons to the next) or up. Returns `false` where there is
+    /// no row that way.
+    pub fn move_link_row(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
+        let Some(at) = self.link_cursor else { return false };
+        let rows = self.link_rows();
+        match if down { rows.down(at) } else { rows.up(at) } {
+            Some(target) => {
+                self.link_cursor = Some(target);
+                cx.notify();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Follows the link under the cursor ([`PlayerBarLink`]), or opens the page of the
+    /// button under it.
+    pub fn activate_link(&mut self, cx: &mut Context<Self>) {
+        let Some(at) = self.link_cursor else { return };
+        let links: Vec<u64> =
+            self.artist_links.current().iter().chain(self.album_links.current()).filter_map(|p| p.link).collect();
+        if let Some(link) = links.get(at).copied() {
+            cx.emit(PlayerBarLink(link));
+        } else if let Some(button) = self.web_links.get(at - links.len()) {
+            cx.open_url(&button.url);
+        }
+    }
+
+    // ---- drawing -------------------------------------------------------------------
+
+    /// The title, the artist and the album line in the column under the cover, `pad`
+    /// from the window's edge, with the cover's place above them (the cover is drawn
+    /// on its own, so that it can glide to the header). Each text that changed fades
+    /// out, then in.
     fn side(&mut self, pad: f32, frame: &Frame) -> AnyElement {
         let palette = &frame.palette;
         let now = frame.now;
-        let corner = px(18.0);
-        // The shadow is drawn once around the pictures, so that it does not darken
-        // while one cover fades in over another.
-        let presence = self.cover.presence(now);
-        let mut cover = div()
-            .size(px(COVER))
-            .flex_none()
-            .relative()
-            .rounded(corner)
-            .shadow(theme::drop_shadow(40.0, 90.0, -30.0, 0.9))
-            .opacity(presence);
-        for (picture, opacity) in self.cover.frame(now) {
-            cover = cover.child(cover_layer(picture, COVER, corner, opacity / presence.max(1e-3)));
-        }
         let line = |swap: &mut Swap<SharedString>, color: gpui::Rgba| {
             let mut row = div().w(px(COVER)).h(px(22.0)).relative().text_color(color);
             for text in swap.frame(now) {
@@ -339,7 +664,7 @@ impl LyricsScreen {
             .flex()
             .flex_col()
             .justify_center()
-            .child(cover)
+            .child(div().size(px(COVER)).flex_none())
             .child(title)
             .child(
                 div()
@@ -356,6 +681,108 @@ impl LyricsScreen {
                     .child(line(&mut self.album, palette.text_3)),
             )
             .into_any_element()
+    }
+
+    /// The track as text and links: the title, the artists and the album line, and the
+    /// buttons under them; the link under the keyboard cursor is lit. In the header of a
+    /// narrow window (`centered` false) it stands beside the cover's place (`side` tall)
+    /// and is centred on it; on a screen without lyrics it is centred under the cover,
+    /// `width` wide at most, with a quiet line saying that there are no lyrics.
+    fn track_text(
+        &mut self,
+        centered: bool,
+        side: f32,
+        width: f32,
+        frame: &Frame,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let palette = frame.palette;
+        let now = frame.now;
+        let entity = cx.entity();
+        let on_link: LinkHandler = Rc::new(move |link, _, cx| entity.update(cx, |_, cx| cx.emit(PlayerBarLink(link))));
+        let (title_size, title_line) = if centered { (30.0, 38.0) } else { (26.0, 34.0) };
+        let mut title = div()
+            .h(px(title_line))
+            .relative()
+            .font_family(frame.display_font.clone())
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(title_size))
+            .line_height(px(title_line))
+            .text_color(palette.text);
+        for text in self.title.frame(now) {
+            let layer = div().absolute().inset_0().opacity(text.opacity);
+            title = title.child(if centered {
+                // Centred, a title too long is cut rather than scrolled.
+                layer.text_center().truncate().child(text.value.clone())
+            } else {
+                layer.child(marquee(("stacked-title", text.key), text.value.clone()))
+            });
+        }
+        let cursor = self.link_cursor;
+        let artist_count = self.artist_links.current().iter().filter(|part| part.link.is_some()).count();
+        let track_links = artist_count + self.album_links.current().iter().filter(|part| part.link.is_some()).count();
+        let row = |swap: &mut Swap<Vec<MetaPart>>, id: &'static str, first: usize, color: gpui::Rgba| {
+            let mut row = div().h(px(22.0)).relative().text_size(px(15.0)).line_height(px(22.0)).text_color(color);
+            for text in swap.frame(now) {
+                // Only the text that stays takes the cursor and clicks.
+                let (cursor, handler, id) =
+                    if text.current { (cursor, Some(on_link.clone()), id) } else { (None, None, "old-link") };
+                row = row.child(
+                    link_row(id, text.value, first, cursor, handler, &palette)
+                        .when(centered, |row| row.justify_center())
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .opacity(text.opacity),
+                );
+            }
+            row
+        };
+        let artists = row(&mut self.artist_links, "screen-artist-link", 0, palette.text_2);
+        let album = row(&mut self.album_links, "screen-album-link", artist_count, palette.text_3);
+        let web_cursor = cursor.and_then(|cursor| cursor.checked_sub(track_links));
+        let web = (!self.web_links.is_empty()).then(|| {
+            let open: crate::now_playing::WebLinkHandler = Rc::new(|url, _, cx| cx.open_url(url));
+            web_link_row(&self.web_links, web_cursor, Some(open), Some(self.web_rows.clone()), &palette)
+                .when(centered, |row| row.justify_center())
+        });
+        let block = div().flex().flex_col().child(title).child(artists.mt(px(6.0))).child(album).children(web);
+        if centered {
+            let note = self.lyrics_note.clone().filter(|_| self.track.is_some());
+            block.w(px(width)).children(note.map(|note| {
+                div()
+                    .pt(px(12.0))
+                    .text_center()
+                    .text_size(px(text::SMALL.size))
+                    .line_height(px(text::SMALL.line))
+                    .text_color(palette.text_4)
+                    .child(note)
+            }))
+        } else {
+            block.flex_1().min_w_0().min_h(px(side)).justify_center()
+        }
+    }
+
+    /// The cover at `place`: a new one fades in over the old one; the shadow, drawn
+    /// once around them, grows with it.
+    fn cover_element(&mut self, place: Bounds<Pixels>, now: Time) -> AnyElement {
+        let side = f32::from(place.size.width);
+        let corner = px(cover_corner(side));
+        let scale = side / COVER;
+        let presence = self.cover.presence(now);
+        let mut cover = div()
+            .absolute()
+            .left(place.origin.x)
+            .top(place.origin.y)
+            .size(px(side))
+            .rounded(corner)
+            .shadow(theme::drop_shadow(40.0 * scale, 90.0 * scale, -30.0 * scale, 0.9))
+            .opacity(presence);
+        for (picture, opacity) in self.cover.frame(now) {
+            cover = cover.child(cover_layer(picture, side, corner, opacity / presence.max(1e-3)));
+        }
+        cover.into_any_element()
     }
 
     /// The column of what plays next.
@@ -421,32 +848,72 @@ impl LyricsScreen {
             }))
             .into_any_element()
     }
+
+    /// Whether the column of what plays next shows in `shape` on a screen `width` wide.
+    fn up_next_in(&self, shape: Shape, width: f32) -> bool {
+        !self.up_next.is_empty()
+            && match shape {
+                Shape::Wide => width >= 1560.0,
+                Shape::Centered => centered_up_next(width),
+                Shape::Stacked => false,
+            }
+    }
 }
+
+/// What the empty screen says in place of a title.
+const NOTHING: &str = "Nothing playing";
 
 impl Render for LyricsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
-        let width = f32::from(window.viewport_size().width);
-        // The cover column gives way when the window is narrow, the column of what
-        // plays next before it.
-        let with_side = width >= SIDE_MIN_WIDTH;
-        let with_up_next = !self.up_next.is_empty() && width >= if with_side { 1560.0 } else { 1100.0 };
+        let viewport = window.viewport_size();
+        let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
+        let now = frame.now;
+        // The layout follows the window and the lyrics: when it changes (across the
+        // width that stacks it, or the next track has lyrics where the last had none),
+        // the cover glides to its new place while the rest fades out and in.
+        let wanted = Shape::of(width, !self.without_lyrics());
+        let up_next = [Shape::Wide, Shape::Stacked, Shape::Centered].map(|shape| self.up_next_in(shape, width));
+        let up_next_of = |shape: Shape| up_next[shape as usize];
+        let clock = Clock::global(cx);
+        let layout = self.layout.get_or_insert_with(|| Layout::new(wanted));
+        let wanted = if self.layout_frozen { layout.shape } else { wanted };
+        if layout.shape != wanted {
+            let from = layout.cover(now, width, height, up_next_of(layout.shape));
+            layout.change(wanted, from, now, clock);
+        }
+        let up_next_wanted = up_next_of(wanted);
+        let (shape, shown) = layout.drawn(now);
+        let cover_now = layout.cover(now, width, height, up_next_wanted);
+        if layout.is_animating(now) {
+            crate::debug::animate(window, cx, "full-screen lyrics layout");
+        }
+        // The links go with the layouts that have them.
+        if !wanted.has_links() {
+            self.link_cursor = None;
+        }
+        if let Some(cursor) = self.link_cursor {
+            let total = self.link_rows().total();
+            self.link_cursor = (total > 0).then(|| cursor.min(total - 1));
+        }
+        let presence = self.cover.presence(now);
+        self.visual.update(cx, |visual, _| visual.set_cover((presence > 0.0).then_some(cover_now)));
+
+        let with_up_next = self.up_next_in(shape, width);
         let pad = edge_pad(width);
         let entity = cx.entity();
         let track = self.track.clone();
         let duration = track.as_ref().map_or(0.0, |track| track.duration);
-        let now = frame.now;
         let changing = self.cover.is_animating(now)
             || self.title.is_animating(now)
             || self.artist.is_animating(now)
-            || self.album.is_animating(now);
+            || self.album.is_animating(now)
+            || self.artist_links.is_animating(now)
+            || self.album_links.is_animating(now);
         if changing {
             crate::debug::animate(window, cx, "full-screen lyrics track change");
         }
-
-        let side = with_side
-            .then(|| div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame)));
 
         let pointer = self.waveform.read(cx).pointer_position();
         let elapsed = match pointer {
@@ -502,26 +969,82 @@ impl Render for LyricsScreen {
                 )
             });
 
-        let lyrics_column = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .relative()
-            .pr(px(if with_side && !with_up_next { 110.0 } else { 20.0 }))
-            .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()))
-            // Set like the current line of the lyrics it stands for, in the middle of
-            // their column, fading in softly.
-            .when_some(self.lyrics_note.clone(), |column, note| {
-                let shown = (frame.now.since(self.note_since) / Motion::NOTE.seconds).min(1.0);
-                if shown < 1.0 {
-                    crate::debug::animate(window, cx, "full-screen lyrics note");
-                }
-                let fonts = (frame.font.clone(), frame.display_font.clone());
-                column.child(
-                    lyrics_note(note, LyricsStyle::full_screen(), width, palette.text, fonts)
-                        .opacity(Motion::NOTE.easing.apply(shown)),
-                )
-            });
+        let content = match shape {
+            Shape::Centered => {
+                // The track under the cover's place, centred on it.
+                let place = cover_place(Shape::Centered, width, height, with_up_next);
+                let side = f32::from(place.size.width);
+                let room = width - if with_up_next { UP_NEXT_WIDTH } else { 0.0 };
+                let text_width = side.max(420.0).min(room - 2.0 * pad).max(120.0);
+                let left = (room - text_width) / 2.0;
+                let top = f32::from(place.origin.y) + side + 26.0;
+                let text = self.track_text(true, side, text_width, &frame, cx);
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .opacity(shown)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .relative()
+                            .child(div().absolute().left(px(left)).top(px(top)).child(text)),
+                    )
+                    .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
+            }
+            Shape::Stacked => {
+                // The cover's place and the track beside it at the top, the lyrics below,
+                // their lines lined up with the cover's edge.
+                let side = header_cover(width, height);
+                let inset = (pad - LyricsStyle::stacked().pad_x).max(0.0);
+                let lyrics_column = div()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .mt(px(HEADER_BELOW))
+                    .mx(px(inset))
+                    .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full()));
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .opacity(shown)
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_start()
+                            .gap(px(HEADER_GAP))
+                            .pt(px(HEADER_TOP))
+                            .px(px(pad))
+                            .child(div().size(px(side)).flex_none())
+                            .child(self.track_text(false, side, 0.0, &frame, cx)),
+                    )
+                    .child(lyrics_column)
+            }
+            Shape::Wide => {
+                let side =
+                    div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
+                let lyrics_column = div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .relative()
+                    .pr(px(if with_up_next { 20.0 } else { 110.0 }))
+                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()));
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .opacity(shown)
+                    .child(side)
+                    .child(lyrics_column)
+                    .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
+            }
+        };
 
         div()
             .key_context(Self::KEY_CONTEXT)
@@ -538,17 +1061,12 @@ impl Render for LyricsScreen {
                 linear_color_stop(palette.black(0.0), 0.0),
                 linear_color_stop(palette.black(0.3), 1.0),
             ))
-            .child(self.visual.clone().cached(StyleRefinement::default().absolute().inset_0()))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .children(side)
-                    .child(lyrics_column)
-                    .when(with_up_next, |content| content.child(self.up_next_column(&frame))),
-            )
+            // Drawn with the screen, not on its own: it lights the cover where the
+            // screen has just laid it out.
+            .child(self.visual.clone())
+            .child(content)
             .child(row)
+            .child(self.cover_element(cover_now, now))
             .child(
                 div()
                     .absolute()
@@ -562,5 +1080,79 @@ impl Render for LyricsScreen {
                     .when(!self.note.is_empty(), |notes| notes.child(self.note.clone()))
                     .child(div().flex().items_center().gap(px(6.0)).child(Kbd::new("esc")).child("back")),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_window_stacks_the_cover_above_the_lyrics() {
+        assert!(is_stacked(600.0));
+        assert!(is_stacked(STACK_BELOW - 1.0));
+        assert!(!is_stacked(STACK_BELOW));
+        // The header's cover fits the window: a share of its width, less when short.
+        assert_eq!(header_cover(600.0, 900.0), 180.0);
+        assert_eq!(header_cover(600.0, 420.0), 420.0 * 0.26);
+        assert_eq!(header_cover(2000.0, 2000.0), HEADER_COVER.1);
+        assert_eq!(header_cover(100.0, 100.0), HEADER_COVER.0);
+        let header = cover_place(Shape::Stacked, 600.0, 900.0, false);
+        assert_eq!((f32::from(header.origin.y), f32::from(header.size.width)), (HEADER_TOP, 180.0));
+        assert_eq!(f32::from(cover_place(Shape::Wide, 1400.0, 900.0, false).size.width), COVER);
+    }
+
+    #[test]
+    fn a_track_without_lyrics_has_its_cover_in_the_middle() {
+        assert_eq!(Shape::of(1400.0, false), Shape::Centered);
+        assert_eq!(Shape::of(600.0, false), Shape::Centered);
+        assert_eq!(Shape::of(1400.0, true), Shape::Wide);
+        assert_eq!(Shape::of(600.0, true), Shape::Stacked);
+        // Centred in the room left of what plays next, as large as leaves room for
+        // the track under it, and never larger than its cap.
+        let place = cover_place(Shape::Centered, 1400.0, 900.0, false);
+        let side = f32::from(place.size.width);
+        assert!((f32::from(place.origin.x) + side / 2.0 - 700.0).abs() < 0.01);
+        assert!(f32::from(place.origin.y) + side + CENTERED_TEXT <= 900.0 - ROW_HEIGHT);
+        let beside = cover_place(Shape::Centered, 1400.0, 900.0, true);
+        assert!((f32::from(beside.origin.x) + side / 2.0 - (1400.0 - UP_NEXT_WIDTH) / 2.0).abs() < 0.01);
+        assert_eq!(f32::from(cover_place(Shape::Centered, 3000.0, 2000.0, false).size.width), CENTERED_COVER);
+        // A narrow window: within its margins.
+        let narrow = cover_place(Shape::Centered, 600.0, 900.0, false);
+        assert!(f32::from(narrow.size.width) <= 600.0 - 2.0 * 40.0);
+    }
+
+    #[test]
+    fn the_cover_glides_from_where_it_stands() {
+        let clock = Clock::new();
+        let (width, height) = (900.0, 800.0);
+        let place = |shape| cover_place(shape, width, height, false);
+        let mut layout = Layout::new(Shape::Wide);
+        assert_eq!(layout.cover(Time(0.0), width, height, false), place(Shape::Wide), "shown at once");
+        layout.change(Shape::Stacked, place(Shape::Wide), Time(1.0), &clock);
+        // Half way: between the two places, the old texts gone, the new ones not yet in.
+        let half = Time(1.0).after(GLIDE.seconds / 2.0);
+        let between = layout.cover(half, width, height, false);
+        assert!(between.size.width < place(Shape::Wide).size.width);
+        assert!(between.size.width > place(Shape::Stacked).size.width);
+        assert_eq!(layout.drawn(half), (Shape::Stacked, 0.0), "nothing drawn at the turn");
+        assert_eq!(layout.drawn(Time(1.0).after(0.01)).0, Shape::Wide, "the old texts fade out first");
+        assert_eq!(layout.cover(Time(3.0), width, height, false), place(Shape::Stacked));
+        assert_eq!(layout.drawn(Time(3.0)), (Shape::Stacked, 1.0));
+        // Changed again on the way (the next track has lyrics after all), it sets off
+        // from where it is: no jump.
+        let mut again = Layout::new(Shape::Wide);
+        again.change(Shape::Centered, place(Shape::Wide), Time(1.0), &clock);
+        let on_the_way = again.cover(half, width, height, false);
+        again.change(Shape::Wide, on_the_way, half, &clock);
+        assert_eq!(again.cover(half, width, height, false), on_the_way);
+        // The texts were not drawn then: none fade out, the new ones wait for the cover.
+        assert_eq!(again.drawn(half.after(0.01)).1, 0.0);
+    }
+
+    #[test]
+    fn a_corner_fits_the_size_of_the_cover() {
+        assert_eq!(cover_corner(COVER), 18.0);
+        assert_eq!(cover_corner(100.0), 10.0);
     }
 }

@@ -265,7 +265,9 @@ struct Gallery {
     queue: Entity<QueueView>,
     player: Entity<PlayerBar>,
     panel_lyrics: Entity<LyricsView>,
-    screen_lyrics: Entity<LyricsView>,
+    /// The lyrics of the full-screen view: beside the cover, and under the header of a
+    /// narrow window.
+    screen_lyrics: [Entity<LyricsView>; 2],
     screen: Entity<LyricsScreen>,
     /// The position shown in whole seconds, to follow the time left once a second.
     shown_second: String,
@@ -401,9 +403,12 @@ impl Gallery {
         let search = cx.new(|cx| TextInput::new("Search", window, cx));
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let panel_lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::panel(), cx));
-        let screen_lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx));
+        let screen_lyrics = [
+            cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx)),
+            cx.new(|cx| LyricsView::new(LyricsStyle::stacked(), cx)),
+        ];
         let colors = albums[playing].colors;
-        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics.clone(), cx));
+        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx));
         let queue = cx.new(QueueView::new);
         let player = cx.new(PlayerBar::new);
         let title = cx.new(|cx| TitleView::new(search.clone(), cx));
@@ -449,7 +454,7 @@ impl Gallery {
         .detach();
         cx.subscribe(&player, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
-        for lyrics in [&panel_lyrics, &screen_lyrics] {
+        for lyrics in [&panel_lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
             cx.subscribe(lyrics, |this, _, event: &LyricsEvent, cx| {
                 let LyricsEvent::LineActivated { time, .. } = *event;
                 this.seek(time, cx);
@@ -810,7 +815,7 @@ impl Gallery {
             player.set_peaks(peaks.clone(), cx);
             player.set_position(position, cx);
         });
-        for lyrics in [&self.panel_lyrics, &self.screen_lyrics] {
+        for lyrics in [&self.panel_lyrics, &self.screen_lyrics[0], &self.screen_lyrics[1]] {
             lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
         }
         self.left.update(cx, |left, cx| {
@@ -826,7 +831,17 @@ impl Gallery {
         });
         self.screen.update(cx, |screen, cx| {
             let cover = if album_changed { None } else { screen.cover() };
-            let track = ScreenTrack { title, artist, album: album_line, format: format_line, colors, cover, duration };
+            let track = ScreenTrack {
+                title,
+                artist,
+                album: album_line,
+                artists: Vec::new(),
+                album_parts: Vec::new(),
+                format: format_line,
+                colors,
+                cover,
+                duration,
+            };
             screen.set_track(Some(track), cx);
             screen.set_peaks(peaks, cx);
             screen.set_position(position, cx);
@@ -973,7 +988,9 @@ impl Gallery {
         let loudness = self.peaks.get((progress * self.peaks.len() as f32) as usize).copied().unwrap_or(0.0);
         self.spectrum_feed.set(self.playing.then_some((position, loudness)));
         self.panel_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-        self.screen_lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+        for lyrics in &self.screen_lyrics {
+            lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
+        }
         self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
         if force || self.shown_second != second {
             let remaining = self.remaining();
@@ -1077,6 +1094,7 @@ impl Gallery {
         let view = shown.then(|| AnyView::from(self.screen.clone()));
         self.shell.update(cx, |shell, cx| shell.set_overlay(view, cx));
         if shown {
+            self.screen.update(cx, |screen, cx| screen.reset_layout(cx));
             self.screen.read(cx).focus_handle(cx).focus(window, cx);
         } else {
             self.grid.read(cx).focus_handle(cx).focus(window, cx);

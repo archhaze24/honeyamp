@@ -335,6 +335,13 @@ fn prepare_lyrics_screen(action: &Action, origin: Origin, cx: &mut App) -> bool 
     if !shown {
         return true;
     }
+    // What the screen takes itself: moving into the links of its header, and, where it
+    // is the left panel of a narrow window, that panel's keys.
+    if let Action::Command(command) = action
+        && main.read(cx).is_ok_and(|main| main.screen_takes(command, cx))
+    {
+        return true;
+    }
     match action_over_lyrics(action, origin) {
         OverLyrics::Keep => true,
         OverLyrics::Leave => {

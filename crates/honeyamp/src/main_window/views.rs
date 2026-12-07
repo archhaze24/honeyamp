@@ -2,7 +2,7 @@
 //! crate on their own: the title strip, the centre with the grid and the letter index,
 //! and the left panel.
 
-use std::{ops::Range, sync::Arc};
+use std::sync::Arc;
 
 use gpui::{
     AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, SharedString,
@@ -16,7 +16,7 @@ use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
-use honeyamp_ui::now_playing::{NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
+use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
 use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
@@ -491,14 +491,14 @@ impl NowPlayingView {
 
     /// The buttons of the config's `[[links]]` under the track, made from the config
     /// each time: a reloaded config shows at once.
-    fn web_links(&self, cx: &App) -> Vec<WebLink> {
+    pub(crate) fn web_links(&self, cx: &App) -> Vec<WebLink> {
         self.shown.as_ref().map(|shown| shown.tags.links(&app::state(cx).config.links)).unwrap_or_default()
     }
 
     /// The links the cursor walks: those of the track, then the buttons under it, in
     /// the rows they stand in on screen.
     fn link_rows(&self, cx: &App) -> LinkRows {
-        LinkRows { track: self.links().len(), web: self.web_rows.rows(self.web_links(cx).len()) }
+        LinkRows::new(self.links().len(), self.web_rows.rows(self.web_links(cx).len()))
     }
 
     /// Whether the shown track has links or buttons for the cursor.
@@ -579,64 +579,6 @@ impl NowPlayingView {
     }
 }
 
-/// The links of the left panel as the keyboard cursor walks them: those of the track
-/// (its artists, album and year, `track` of them), then the buttons of the config's
-/// `[[links]]` under it, which wrap onto more rows in a narrow panel (`web`: the row
-/// each button stands in on screen, the first 0). Left and right go through all of
-/// them in order; up and down go between the rows as they are laid out: the links of
-/// the track, then each row of buttons.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct LinkRows {
-    track: usize,
-    web: Vec<usize>,
-}
-
-impl LinkRows {
-    fn total(&self) -> usize {
-        self.track + self.web.len()
-    }
-
-    /// The rows from the top, each the range of the cursor's places in it.
-    fn rows(&self) -> Vec<Range<usize>> {
-        let mut rows = Vec::new();
-        if self.track > 0 {
-            rows.push(0..self.track);
-        }
-        for (index, row) in self.web.iter().enumerate() {
-            let at = self.track + index;
-            let same_row = index > 0 && self.web[index - 1] == *row;
-            match rows.last_mut() {
-                Some(last) if same_row => last.end = at + 1,
-                _ => rows.push(at..at + 1),
-            }
-        }
-        rows
-    }
-
-    /// The first place of the row next to the row of `at`: below it (`down`) or above.
-    fn next_row(&self, at: usize, down: bool) -> Option<usize> {
-        let rows = self.rows();
-        let row = rows.iter().position(|row| row.contains(&at))?;
-        let next = if down { row.checked_add(1)? } else { row.checked_sub(1)? };
-        rows.get(next).map(|row| row.start)
-    }
-
-    /// Where the cursor goes down from `at`: the first button of the row below.
-    fn down(&self, at: usize) -> Option<usize> {
-        self.next_row(at, true)
-    }
-
-    /// Where the cursor goes up from `at`: the first place of the row above.
-    fn up(&self, at: usize) -> Option<usize> {
-        self.next_row(at, false)
-    }
-
-    /// The first link of the lowest row, for the cursor coming up from the lyrics.
-    fn last_row(&self) -> usize {
-        self.rows().last().map_or(0, |row| row.start)
-    }
-}
-
 impl Render for NowPlayingView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Clock::global(cx).now();
@@ -675,48 +617,6 @@ mod tests {
     /// Letters without albums (C to H, J) have no entry at all.
     const STARTS: [usize; 6] = [0, 3, 12, 20, 22, 31];
     const K: usize = 4;
-
-    #[test]
-    fn the_link_cursor_walks_the_links_then_the_buttons() {
-        let rows = LinkRows { track: 3, web: vec![0, 0] };
-        assert_eq!(rows.total(), 5);
-        // Down from any link of the track: the first button; from a button, the lyrics.
-        assert_eq!(rows.down(1), Some(3));
-        assert_eq!(rows.down(4), None);
-        // Up from a button: the first link of the track; from a link, nothing above.
-        assert_eq!(rows.up(4), Some(0));
-        assert_eq!(rows.up(2), None);
-        assert_eq!(rows.last_row(), 3, "coming up from the lyrics");
-        // Only buttons (nothing plays a track with links), or only links.
-        let buttons = LinkRows { track: 0, web: vec![0, 0] };
-        assert_eq!((buttons.up(1), buttons.last_row()), (None, 0));
-        let links = LinkRows { track: 2, web: Vec::new() };
-        assert_eq!((links.down(0), links.last_row()), (None, 0));
-    }
-
-    #[test]
-    fn up_and_down_follow_the_buttons_where_they_wrap() {
-        // Two links of the track, then one button per row in a narrow panel.
-        let narrow = LinkRows { track: 2, web: vec![0, 1] };
-        assert_eq!(narrow.rows(), [0..2, 2..3, 3..4]);
-        assert_eq!(narrow.down(0), Some(2), "to the first row of buttons");
-        assert_eq!(narrow.down(2), Some(3), "on to the second");
-        assert_eq!(narrow.down(3), None, "then to the lyrics");
-        assert_eq!(narrow.up(3), Some(2));
-        assert_eq!(narrow.up(2), Some(0));
-        assert_eq!(narrow.last_row(), 3, "coming up from the lyrics: the lowest row");
-        // Three buttons, two in the first row, one in the second.
-        let wrapped = LinkRows { track: 1, web: vec![0, 0, 1] };
-        assert_eq!(wrapped.rows(), [0..1, 1..3, 3..4]);
-        assert_eq!(wrapped.down(2), Some(3), "from either button of the first row");
-        assert_eq!(wrapped.up(3), Some(1), "to the first button of the row above");
-        // Without links of the track, the buttons' rows alone.
-        let buttons = LinkRows { track: 0, web: vec![0, 1, 1] };
-        assert_eq!(buttons.rows(), [0..1, 1..3]);
-        assert_eq!((buttons.down(0), buttons.up(2), buttons.up(0)), (Some(1), Some(0), None));
-        // Left and right still walk every place in order: the rows only group them.
-        assert_eq!(wrapped.rows().iter().map(|row| row.len()).sum::<usize>(), wrapped.total());
-    }
 
     #[test]
     fn the_letter_of_the_first_tile_of_the_top_row_is_marked() {

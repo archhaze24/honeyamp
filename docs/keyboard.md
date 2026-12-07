@@ -156,14 +156,21 @@ In the left panel and over the whole window.
 | `<BS>` | `lyrics-offset 0` | Reset the offset |
 | `v` | `lyrics-visual next` | Switch to the next visual behind the full-screen lyrics, or off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | Over the whole window, which has no cursor: the next or previous line, as `)` and `(` |
+| `K` | `move up` | Over the whole window: up to the links of the track, where they show |
 | `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
 
 Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go on following the song. The first
 `h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
-Above the lyrics, the cursor walks the links of the playing track (its artists, album and year) and then the buttons
-of your [`[[links]]`](configuration.md#links): left and right go through all of them, up and down between the rows as
-they are on screen (the links of the track, then each row of buttons, which wrap when the panel is narrow), and Enter
-follows a link or opens the button's page.
+Above the lyrics (`k` on the first line goes up to them), the cursor walks the links of the playing track (its
+artists, album and year) and then the buttons of your [`[[links]]`](configuration.md#links): left and right go
+through all of them, up and down between the rows as they are on screen (the links of the track, then each row of
+buttons, which wrap when the panel is narrow), and Enter follows a link or opens the button's page.
+
+Over the whole window the lyrics have no cursor. In a narrow window, and for a track without lyrics, the artists,
+the album and its year are links there, with the buttons under them: `K` or the arrow up takes the cursor to the
+lowest row of them, `h`, `l` or the arrows left and right to the first link. Then `h` `l` (or Tab, Shift+Tab) walk
+them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the
+page, and Esc takes the cursor back to the lyrics; another Esc leaves the full screen.
 
 ## The filter field
 

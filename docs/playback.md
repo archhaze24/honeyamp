@@ -152,19 +152,31 @@ Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earli
 `:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
 applied as well.
 
+During an instrumental gap three dots stand in for a line. They fill one by one, each over a third of the gap, so you
+see how long until the next line; while the music plays they breathe a little with it, and the last one swells
+slightly just before the line comes.
+
 `f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
-what plays next on the right when there is room, and a slim transport row with the waveform. Behind the lyrics moves
-a visual in the cover's colours that follows the music; `v` there goes from one to the next, a short note names it:
+what plays next on the right when there is room, and a slim transport row with the waveform. In a window narrower than
+980 points the cover and the track stand at the top instead, with the artists, the album and its year as links and
+your [`[[links]]`](configuration.md#links) as buttons under them; the left panel of a window too narrow for it beside
+the grid is this same view. A track without lyrics shows its cover large in the middle, with the track, its links and
+buttons under it. When the window is resized across that width, or the next track has lyrics where this one has none,
+the cover glides to its new place.
+
+Behind the lyrics moves a visual in the cover's colours that follows the music; `v` there goes from one to the next,
+a short note names it:
 
 - `glow`: a soft light in the middle that swells with the loudness.
 - `aurora`: three soft clouds drifting slowly across the window, swelling with the bass, the middle and the treble.
 - `halo`: the cover casts its colours around itself, and a ring of short bars stands out from its edges, the bass
-  at the top and the treble down the sides. In a window too narrow for the cover, it glows in the middle instead.
+  at the top and the treble down the sides; around the smaller cover of a narrow window it is smaller too.
 - `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
 - `off`: the lyrics alone.
 
 The visuals stay above the transport row and faint enough to read the lyrics over. Paused, they settle and stop
 drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
-`>`, `<` and Backspace shift the lyrics there too. Playback keys, `:` and `?` work over them; a key that goes
-somewhere in the library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them first. Esc
-or `f` goes back.
+`>`, `<` and Backspace shift the lyrics there too. Where the links show, `K`, the arrow up, `h` or `l` takes the
+cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
+that goes somewhere in the library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them
+first. Esc or `f` goes back, also where they stand for the left panel.
