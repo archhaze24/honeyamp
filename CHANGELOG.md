@@ -11,14 +11,23 @@ tag as the notes of its GitHub release.
 
 - `:fps` sets how many frames a second each animation draws: `spectrum`, `visual` (behind the
   full-screen lyrics), `marquee` (scrolling titles), `markers` (the playing track's bars) and
-  `gap` (the dots of an instrumental gap). Each takes `default` (every refresh of the display, as
-  before), `vsync` (the same) or a number from 1 to 240, such as `:fps spectrum 60`. The choice
-  is kept. See
+  `gap` (the dots of an instrumental gap). Each takes `default`, `vsync` (every refresh of the
+  display) or a number: `:fps spectrum vsync` brings back drawing on every refresh. The choice
+  is kept; the defaults are in
   [Frame rates and battery](docs/playback.md#frame-rates-and-battery).
+
+### Changed
+
+- The window draws with about a third of the power while music plays on a display faster than
+  60 Hz: the spectrum, the visual and scrolling titles draw 60 frames a second instead of on
+  every refresh. On a Mac the % CPU in Activity Monitor stays about the same; the energy drops.
 
 ### Fixed
 
-- The dots of an instrumental gap in the lyrics stand still in the saver mode.
+- The dots of an instrumental gap in the lyrics no longer keep the window drawing at the
+  display's full rate: by default they draw 15 frames a second, and stand still in the saver mode.
+- The playing track's bars, the search popup's equalizer and the menu bar (or tray) panel's
+  spectrum (`markers` for `:fps`) draw 30 frames a second by default, on mains power too.
 - Lyrics from LRCLIB match more tracks: titles and artists compare without punctuation or
   Unicode variants, "A feat. B" is also searched for as "A", and the closest track length wins
   over the same album.
