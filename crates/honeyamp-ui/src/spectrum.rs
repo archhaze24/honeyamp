@@ -13,10 +13,10 @@
 //!   sinks. So quiet and loud passages both move. A band's mean counts as no lower
 //!   than [`SPREAD_DB`] below the loudest band's, so that a band that is near silent
 //!   stays low instead of being lifted into noise.
-//! - Between two analyses the bars glide from where they were to the new values over
-//!   most of the time between analyses ([`GLIDE`]), and on every frame they rise quickly ([`ATTACK`]) and
-//!   fall slowly ([`DECAY`]) after a short hold at their peak ([`HOLD`]): drawn at the
-//!   display's rate, they move smoothly.
+//! - A bar rises at once to a louder analysis ([`ATTACK`], within a frame), so a beat
+//!   shows when it is heard. Falling, it waits a moment at its peak ([`HOLD`]), then
+//!   glides down from where it was over most of the time between analyses ([`GLIDE`])
+//!   and sinks slowly ([`DECAY`]): drawn at the display's rate, it moves smoothly.
 //! - While music plays the views keep asking for frames ([`levels`] asks for the next
 //!   one); when it stops the bars settle and the views ease back to their resting
 //!   shapes ([`Levels::live`]), then no more frames are asked for. With reduced motion
@@ -50,7 +50,9 @@ pub type Analysis = [f32; BANDS];
 /// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
 pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
 /// How quickly a bar rises and falls: the time constants of its approach, in seconds.
-pub const ATTACK: f32 = 0.025;
+/// Rising is nearly immediate (nine tenths of the way in one frame at 60 Hz): a slower
+/// rise makes the bars look late.
+pub const ATTACK: f32 = 0.007;
 /// See [`ATTACK`].
 pub const DECAY: f32 = 0.12;
 /// How long a bar stays at a peak before it falls, in seconds.
@@ -224,7 +226,8 @@ impl Meter {
         let rise = 1.0 - (-dt / ATTACK).exp();
         let fall = 1.0 - (-dt / DECAY).exp();
         for band in 0..BANDS {
-            let target = self.target(band, at);
+            // A louder analysis is aimed at straight away; only falls glide.
+            let target = if self.to[band] > self.from[band] { self.to[band] } else { self.target(band, at) };
             let level = &mut self.levels[band];
             if target >= *level {
                 *level += (target - *level) * rise;
@@ -458,7 +461,10 @@ mod tests {
         run(&mut meter, 0.0, 1.0, |_| Some([-80.0; BANDS]));
         meter.push(&[-10.0; BANDS], 1.0);
         meter.step(1.0);
-        for step in 1..=6 {
+        meter.step(1.0 + 1.0 / 60.0);
+        let first = meter.levels().bands[0];
+        assert!(first > 0.8 * meter.to[0], "most of the way up in one frame: {first}");
+        for step in 2..=6 {
             meter.step(1.0 + f64::from(step) / 60.0);
         }
         let risen = meter.levels().bands[0];
