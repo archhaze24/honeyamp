@@ -14,14 +14,33 @@
 //!   caller's decision (the player honours it: `honeyamp-core` shifts the lines with
 //!   [`shift_time_ms`] and adds the listener's own offset for the track);
 //! - word-level marks `<mm:ss.xx>` inside a line, which are dropped;
-//! - timed lines without text, which are kept: they mark instrumental gaps.
+//! - timed lines without text, which are kept: they mark instrumental gaps. So do lines
+//!   that only say so ([`is_gap_marker`]): `♪`, `(instrumental)`, `...` and the like
+//!   come back empty.
 //!
 //! Lines without a timestamp are ignored. A file without any timed line has no synced
 //! lyrics, whatever else it contains.
 
 /// Version of the parser. Raise it whenever the same file parses differently: stored
 /// results of the old parser are then thrown away.
-pub(crate) const PARSER_VERSION: u32 = 1;
+pub(crate) const PARSER_VERSION: u32 = 2;
+
+/// Words that, alone on a line (in any case, with any brackets or punctuation around),
+/// mark an instrumental part rather than lyrics.
+const GAP_WORDS: [&str; 9] =
+    ["instrumental", "instrumental break", "music", "inst", "solo", "инструментал", "проигрыш", "музыка", "соло"];
+
+/// Whether `text` only marks an instrumental gap: nothing but music notes, punctuation
+/// and brackets, or one of [`GAP_WORDS`] in them.
+fn is_gap_marker(text: &str) -> bool {
+    let decoration = |c: char| {
+        c.is_whitespace()
+            || c.is_ascii_punctuation()
+            || matches!(c, '♪' | '♫' | '♩' | '♬' | '🎵' | '🎶' | '…' | '–' | '—')
+    };
+    let words = text.trim_matches(decoration);
+    words.is_empty() || GAP_WORDS.iter().any(|gap| words.eq_ignore_ascii_case(gap) || words.to_lowercase() == *gap)
+}
 
 /// One timed line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,8 +224,11 @@ pub fn parse(input: &str) -> Lrc {
             continue;
         }
 
-        let text =
+        let mut text =
             if strip_word_marks(rest, &mut scratch) { collapse_spaces(&scratch) } else { rest.trim().to_string() };
+        if is_gap_marker(&text) {
+            text.clear();
+        }
         for &time_ms in &times {
             lrc.lines.push(LrcLine { time_ms, text: text.clone() });
         }
@@ -308,6 +330,21 @@ mod tests {
     }
 
     #[test]
+    fn lines_that_only_mark_an_instrumental_part_are_gaps() {
+        for marker in
+            ["♪", "♪ ♪", "(Instrumental)", "[instrumental break]", "*Music*", "...", "…", "(проигрыш)", "- Solo -"]
+        {
+            let lrc = parse(&format!("[00:01.00]one\n[00:05.00]{marker}\n"));
+            assert_eq!(lrc.lines[1], line(5_000, ""), "{marker}");
+        }
+        // Words around a note, or a word that merely contains one of them, stay lyrics.
+        for text in ["♪ Hey Jude ♪", "Music is my life", "So low", "Ah!"] {
+            let lrc = parse(&format!("[00:05.00]{text}\n"));
+            assert_eq!(lrc.lines[0].text, text);
+        }
+    }
+
+    #[test]
     fn unsynced_text_is_not_lyrics() {
         let lrc = parse("just words\n[Chorus]\n\nmore words\n");
         assert!(!lrc.is_synced());
@@ -350,10 +387,10 @@ mod tests {
 
     #[test]
     fn non_ascii_text() {
-        let lrc = parse("[00:01.00]Тихий свет над рекой\n[00:02.00]静かな光\n[00:03.00]♪\n");
+        let lrc = parse("[00:01.00]Тихий свет над рекой\n[00:02.00]静かな光\n[00:03.00]♪ ля-ля ♪\n");
         assert_eq!(lrc.lines[0].text, "Тихий свет над рекой");
         assert_eq!(lrc.lines[1].text, "静かな光");
-        assert_eq!(lrc.lines[2].text, "♪");
+        assert_eq!(lrc.lines[2].text, "♪ ля-ля ♪");
     }
 
     #[test]

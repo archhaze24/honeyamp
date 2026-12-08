@@ -179,7 +179,8 @@ Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earli
 `:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
 applied as well.
 
-During an instrumental gap three dots stand in for a line and light up one by one until the next line.
+During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
+timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
 
 `)` goes to the next line and `(` back to the start of this one, or to the line before in its first second and a
 half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
