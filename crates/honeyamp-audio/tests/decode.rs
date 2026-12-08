@@ -4,6 +4,52 @@
 //! Run with `--nocapture` to see the measured figures.
 
 mod common;
+#[path = "../../../tests/fixtures/corrupt_audio.rs"]
+mod corrupt_audio;
+
+#[test]
+fn corrupted_audio_decodes_or_returns_an_error_within_the_deadline() {
+    use std::{fs, sync::mpsc, thread, time::Duration};
+
+    let (done, finished) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let dir = common::test_dir("corrupted-audio");
+        for (extension, tool) in corrupt_audio::FORMATS {
+            let Some(valid) = corrupt_audio::encoded(&dir, extension, tool) else { continue };
+            let sample = dir.join(format!("sample.{extension}"));
+            fs::write(&sample, &valid).unwrap();
+            let (_, decoded) = common::decode_all(&sample);
+            assert!(!decoded.is_empty(), "the {extension} control decodes");
+            corrupt_audio::each_mutation(&valid, |case, bytes| {
+                fs::write(&sample, bytes).unwrap();
+                let opened = honeyamp_audio::decode::TrackDecoder::open(&sample);
+                if bytes.is_empty() {
+                    assert!(opened.is_err(), "{extension}: {case}");
+                }
+                let Ok(mut decoder) = opened else { return };
+                let mut samples = Vec::new();
+                let mut budget = decoded.len() * 4;
+                for _ in 0..256 {
+                    // A change in padding, tags or a recoverable frame can still leave
+                    // playable audio. Open/decode errors and normal EOF both terminate.
+                    if !matches!(decoder.next_block(&mut samples), Ok(true)) {
+                        return;
+                    }
+                    budget = budget.checked_sub(samples.len()).unwrap_or_else(|| {
+                        panic!("{extension}: {case} produced too many samples");
+                    });
+                    assert!(!samples.is_empty(), "{extension}: {case} gave an empty block");
+                }
+                panic!("{extension}: {case} did not reach EOF or return an error");
+            });
+        }
+        done.send(()).unwrap();
+    });
+    if finished.recv_timeout(Duration::from_secs(10)) == Err(mpsc::RecvTimeoutError::Timeout) {
+        panic!("decoder did not finish in 10 seconds");
+    }
+    worker.join().unwrap();
+}
 
 use std::path::Path;
 

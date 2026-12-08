@@ -23,7 +23,7 @@
 
 /// Version of the parser. Raise it whenever the same file parses differently: stored
 /// results of the old parser are then thrown away.
-pub(crate) const PARSER_VERSION: u32 = 2;
+pub(crate) const PARSER_VERSION: u32 = 3;
 
 /// Words that, alone on a line (in any case, with any brackets or punctuation around),
 /// mark an instrumental part rather than lyrics.
@@ -98,7 +98,11 @@ pub enum LrcEncodingError {
 /// with one.
 pub fn parse_bytes(bytes: &[u8]) -> Result<Lrc, LrcEncodingError> {
     let utf16 = |bytes: &[u8], decode: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|pair| decode(*pair)).collect();
+        let (pairs, remainder) = bytes.as_chunks::<2>();
+        if !remainder.is_empty() {
+            return Err(LrcEncodingError::NotUtf16);
+        }
+        let units: Vec<u16> = pairs.iter().map(|pair| decode(*pair)).collect();
         String::from_utf16(&units).map_err(|_| LrcEncodingError::NotUtf16)
     };
     if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
@@ -160,16 +164,20 @@ fn strip_word_marks(text: &str, out: &mut String) -> bool {
     let mut rest = text;
     while let Some(open) = rest.find('<') {
         let after = &rest[open + 1..];
-        match after.find('>') {
-            Some(close) if parse_timestamp(&after[..close]).is_some() => {
+        match after.find(['<', '>']) {
+            Some(close) if after.as_bytes()[close] == b'>' && parse_timestamp(&after[..close]).is_some() => {
                 out.push_str(&rest[..open]);
                 rest = &after[close + 1..];
                 found = true;
             }
-            _ => {
-                out.push_str(&rest[..=open]);
-                rest = after;
+            Some(next) => {
+                // A nested opening bracket ends the current attempt. A closing
+                // bracket that did not form a timestamp is literal text.
+                let keep = next + usize::from(after.as_bytes()[next] == b'>');
+                out.push_str(&rest[..open + 1 + keep]);
+                rest = &after[keep..];
             }
+            None => break,
         }
     }
     out.push_str(rest);
@@ -414,5 +422,54 @@ mod tests {
         assert_eq!(parse_bytes(&[b'[', b'0', 0xd2, 0xe8, 0xf5]), Err(LrcEncodingError::NotUtf8));
         assert_eq!(parse_bytes(&[0xff, 0xfe, 0x00, 0xd8]), Err(LrcEncodingError::NotUtf16));
         assert!(!parse_bytes(b"").expect("empty").is_synced());
+    }
+
+    #[test]
+    fn unterminated_and_nested_word_marks_are_literal_text() {
+        let garbage = "<".repeat(100_000);
+        let text = format!("[00:01]a {garbage}\r\n[00:02]b {garbage}<00:03> c");
+        let parsed = parse(&text);
+        assert_eq!(parsed.lines, [line(1000, &format!("a {garbage}")), line(2000, &format!("b {garbage} c"))]);
+    }
+
+    #[test]
+    fn malformed_lrc_bytes_and_timestamp_lines() {
+        let mut random = 0x7b53_419eu32;
+        let mut next = || {
+            random ^= random << 13;
+            random ^= random >> 17;
+            random ^= random << 5;
+            random
+        };
+        let tokens = ["[", "]", "<", ">", ":", ".", ",", "🙂", "♪", "текст", "\n", "\r\n", "\u{feff}", " "];
+        for case in 0..256 {
+            let mut noise = String::new();
+            for _ in 0..(next() % 192) {
+                if next() % 3 == 0 {
+                    noise.push_str(&next().to_string());
+                } else {
+                    noise.push_str(tokens[next() as usize % tokens.len()]);
+                }
+            }
+            let text = format!(
+                "\u{feff}[offset:9223372036854775808]\r\n[429496729600:01]too late\r\n[9999:59.999]far\r\n{noise}\r\n[00:01]anchor"
+            );
+            let expected = parse(&text);
+            assert_eq!(expected.offset_ms, None);
+            assert!(expected.lines.contains(&line(1000, "anchor")));
+            assert!(expected.lines.contains(&line(599_999_999, "far")));
+            assert!(expected.lines.iter().map(|entry| entry.time_ms).is_sorted());
+            assert_eq!(parse_bytes(text.as_bytes()), Ok(expected.clone()));
+            let (mut utf16, encode): (_, fn(u16) -> [u8; 2]) =
+                if case % 2 == 0 { (vec![0xff, 0xfe], u16::to_le_bytes) } else { (vec![0xfe, 0xff], u16::to_be_bytes) };
+            utf16.extend(text.trim_start_matches('\u{feff}').encode_utf16().flat_map(encode));
+            assert_eq!(parse_bytes(&utf16), Ok(expected));
+            utf16.push(next() as u8);
+            assert_eq!(parse_bytes(&utf16), Err(LrcEncodingError::NotUtf16));
+
+            let mut bytes = vec![0xef, 0xbb, 0xbf, 0xff];
+            bytes.extend((0..next() % 192).map(|_| next() as u8));
+            assert_eq!(parse_bytes(&bytes), Err(LrcEncodingError::NotUtf8));
+        }
     }
 }

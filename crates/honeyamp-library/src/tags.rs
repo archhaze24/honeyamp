@@ -737,6 +737,10 @@ pub(crate) fn read_embedded_picture(path: &Path, format: FileFormat) -> Result<O
 }
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/corrupt_audio.rs"]
+mod corrupt_audio;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -909,5 +913,36 @@ mod tests {
         std::fs::write(&empty, b"").expect("write");
         assert!(read_file(&empty, FileFormat::Opus, true).is_err());
         assert!(read_embedded_picture(&empty, FileFormat::Opus).is_err());
+    }
+
+    #[test]
+    fn corrupted_audio_tags_are_read_or_rejected_without_panicking() {
+        use std::{fs, sync::mpsc, thread, time::Duration};
+
+        let (done, finished) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            let dir = tempfile::tempdir().unwrap();
+            for ((extension, tool), format) in
+                corrupt_audio::FORMATS.into_iter().zip([FileFormat::Flac, FileFormat::Opus, FileFormat::Mp3])
+            {
+                let Some(valid) = corrupt_audio::encoded(dir.path(), extension, tool) else { continue };
+                let sample = dir.path().join(format!("sample.{extension}"));
+                fs::write(&sample, &valid).unwrap();
+                assert_eq!(read_file(&sample, format, true).unwrap().title.as_deref(), Some("Tone"));
+                corrupt_audio::each_mutation(&valid, |case, bytes| {
+                    fs::write(&sample, bytes).unwrap();
+                    let tags = read_file(&sample, format, true);
+                    assert!(!matches!(tags, Err(ReadError::Panic)), "{extension}: {case}");
+                    if bytes.is_empty() {
+                        assert!(matches!(tags, Err(ReadError::Parse { .. })), "{extension}: {tags:?}");
+                    }
+                });
+            }
+            done.send(()).unwrap();
+        });
+        if finished.recv_timeout(Duration::from_secs(10)) == Err(mpsc::RecvTimeoutError::Timeout) {
+            panic!("tag reader did not finish in 10 seconds");
+        }
+        reader.join().unwrap();
     }
 }
