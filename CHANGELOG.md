@@ -11,6 +11,8 @@ tag as the notes of its GitHub release.
 
 - `merge-data <PATH>` merges another computer's copy of your data into the running player: plays from both are
   kept, each counted once ([how](docs/getting-started.md#where-honeyamp-keeps-its-files)).
+- More audio formats: AAC and Apple Lossless (`.m4a`), WAV, AIFF and Ogg Vorbis, with gapless playback
+  ([Files](docs/library.md#files)).
 
 ### Changed
 

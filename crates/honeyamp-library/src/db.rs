@@ -171,6 +171,11 @@ fn codec_to_int(codec: Codec) -> i64 {
         Codec::Opus => 0,
         Codec::Flac => 1,
         Codec::Mp3 => 2,
+        Codec::Aac => 3,
+        Codec::Alac => 4,
+        Codec::Wav => 5,
+        Codec::Aiff => 6,
+        Codec::Vorbis => 7,
     }
 }
 
@@ -179,6 +184,11 @@ fn codec_from_int(value: i64) -> Option<Codec> {
         0 => Some(Codec::Opus),
         1 => Some(Codec::Flac),
         2 => Some(Codec::Mp3),
+        3 => Some(Codec::Aac),
+        4 => Some(Codec::Alac),
+        5 => Some(Codec::Wav),
+        6 => Some(Codec::Aiff),
+        7 => Some(Codec::Vorbis),
         _ => None,
     }
 }

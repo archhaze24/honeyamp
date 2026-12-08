@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use rayon::prelude::*;
 
-use crate::model::{Codec, FileStamp, Sidecar};
+use crate::model::{FileFormat, FileStamp, Sidecar};
 use crate::names::{INCOMPLETE_MARKER, cover_rank, is_ignored, is_lrc, nfc, split_extension};
 use crate::problem::{Problem, ProblemKind};
 
@@ -49,7 +49,7 @@ fn changed_ns(_metadata: &Metadata) -> i64 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AudioEntry {
     pub name: String,
-    pub codec: Codec,
+    pub format: FileFormat,
     pub stamp: FileStamp,
     /// The `.lrc` file with the same stem in the same folder.
     pub lyrics: Option<Sidecar>,
@@ -313,8 +313,8 @@ impl<'a> Walker<'a> {
                 continue;
             }
             let (stem, extension) = split_extension(&name);
-            let codec = extension.and_then(Codec::from_extension);
-            let wanted_file = codec.is_some() || is_lrc(&name) || cover_rank(&name).is_some();
+            let format = extension.and_then(FileFormat::from_extension);
+            let wanted_file = format.is_some() || is_lrc(&name) || cover_rank(&name).is_some();
 
             let file_type = match entry.file_type() {
                 Ok(file_type) => file_type,
@@ -375,8 +375,8 @@ impl<'a> Walker<'a> {
                 continue;
             }
             let stamp = stamp_of(&metadata);
-            if let Some(codec) = codec {
-                audio.push(AudioEntry { name, codec, stamp, lyrics: None });
+            if let Some(format) = format {
+                audio.push(AudioEntry { name, format, stamp, lyrics: None });
             } else if let Some(rank) = cover_rank(&name) {
                 if cover.as_ref().is_none_or(|(best, _)| rank < *best) {
                     cover = Some((rank, Sidecar { file_name: name, stamp }));
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(output.dirs.len(), 2);
         let artist = &output.dirs[0];
         assert_eq!((artist.dir.as_str(), names(artist)), ("The Tin Foxes", vec!["loose.MP3"]));
-        assert_eq!(artist.audio[0].codec, Codec::Mp3);
+        assert_eq!(artist.audio[0].format, FileFormat::Mp3);
         assert_eq!(artist.cover, None);
 
         let listing = &output.dirs[1];

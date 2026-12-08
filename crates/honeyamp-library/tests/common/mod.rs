@@ -21,7 +21,8 @@ fn tool_works(name: &str) -> bool {
 /// Whether all the named encoders are installed. Prints which test is skipped otherwise.
 pub fn have_tools(tools: &[&'static str]) -> bool {
     static FOUND: OnceLock<Vec<&'static str>> = OnceLock::new();
-    let found = FOUND.get_or_init(|| ["flac", "opusenc", "lame"].into_iter().filter(|tool| tool_works(tool)).collect());
+    let found = FOUND
+        .get_or_init(|| ["flac", "opusenc", "lame", "ffmpeg"].into_iter().filter(|tool| tool_works(tool)).collect());
     let missing: Vec<&str> = tools.iter().filter(|tool| !found.contains(tool)).copied().collect();
     if !missing.is_empty() {
         // The test harness names each test's thread after the test.
@@ -133,6 +134,19 @@ pub fn with(mut tags: Vec<(String, String)>, extra: &[(&str, &str)]) -> Vec<(Str
 }
 
 impl Fixture {
+    pub fn ffmpeg(&self, relative: &str, encoder: &str, format: &str, metadata: &[(&str, &str)]) -> PathBuf {
+        let path = self.root.join(relative);
+        Self::prepare(&path);
+        let mut command = Command::new("ffmpeg");
+        command.args(["-v", "error", "-y", "-i"]).arg(&self.wav_44k);
+        command.args(["-strict", "experimental", "-c:a", encoder, "-f", format]);
+        for (key, value) in metadata {
+            command.arg("-metadata").arg(format!("{key}={value}"));
+        }
+        run(command.arg(&path));
+        path
+    }
+
     pub fn new() -> Fixture {
         let temp = tempfile::tempdir().expect("create a temporary folder");
         // The watcher of the operating system reports real paths.

@@ -67,7 +67,9 @@ impl StereoMapper {
     pub fn for_codec(codec: Codec, channels: usize) -> Result<Self, DecodeError> {
         match codec {
             Codec::Opus => Self::vorbis(channels),
-            Codec::Flac | Codec::Mp3 => Self::new(channels),
+            Codec::Flac | Codec::Mp3 | Codec::Aac | Codec::Alac | Codec::Wav | Codec::Aiff | Codec::Vorbis => {
+                Self::new(channels)
+            }
         }
     }
 

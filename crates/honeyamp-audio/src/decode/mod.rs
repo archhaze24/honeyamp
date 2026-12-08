@@ -6,8 +6,8 @@
 //! - **Trimming is done here, not by the decoders.** Every packet carries the timestamp of its
 //!   first frame. Decoders are asked for whole packets, and the part inside the playable range
 //!   is cut out afterwards. That gives one code path for encoder delay and padding (MP3, from
-//!   the LAME header), for the Opus pre-skip and end trim, and for the frames in front of a
-//!   seek target.
+//!   the LAME header, or AAC in MP4), for Ogg end trim and Opus pre-skip, and for the frames
+//!   in front of a seek target.
 //! - **Opus pre-skip.** The pre-skip may span several packets, and a decoder that was reset by a
 //!   seek must not drop it again. The libopus adapter removes pre-skip frames only from the
 //!   first packet it ever decodes; how many is read off the length of that packet.
@@ -35,6 +35,7 @@
 //! [`TrackError`]: crate::Event::TrackError
 //! [`TrackSkipped`]: crate::Event::TrackSkipped
 
+mod mp4;
 mod opus;
 mod stereo;
 
@@ -44,15 +45,18 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS};
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_VORBIS,
+};
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions, VerificationCheck};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::{FORMAT_ID_AIFF, FORMAT_ID_WAVE};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::units::{Duration as TsDuration, Timestamp};
+use symphonia::core::units::{Duration as TsDuration, TimeBase, Timestamp};
 use symphonia_adapter_libopus::OpusDecoder;
 
 pub use self::opus::OpusHead;
@@ -69,6 +73,9 @@ const OPUS_PREROLL_FRAMES: i64 = 48_000;
 const MP3_PREROLL_MPEG_FRAMES: i64 = 10;
 const MP3_FRAMES_PER_MPEG_FRAME: i64 = 1152;
 
+/// Pre-roll for the AAC and Vorbis transform overlap after a seek.
+const TRANSFORM_PREROLL_FRAMES: i64 = 4096;
+
 /// The delay of the MP3 decoder's filter bank (528 + 1 frames). The demuxer includes it in the
 /// delay it reads from a LAME header; for a file without one it is all that is known.
 const MP3_DECODER_DELAY: i64 = 529;
@@ -79,6 +86,7 @@ const MP3_DECODER_DELAY: i64 = 529;
 /// (the page's end position excludes the trimmed padding), so a seek never lands closer to the
 /// end than this.
 const OGG_PAGE_MAX_FRAMES: i64 = 255 * 5760;
+const VORBIS_PAGE_MAX_FRAMES: i64 = 255 * 4096;
 
 /// Demuxer errors in a row after which a file is given up on.
 const MAX_CONSECUTIVE_DEMUX_ERRORS: u32 = 64;
@@ -104,6 +112,16 @@ pub enum Codec {
     Opus,
     /// MPEG-1/2 Layer III.
     Mp3,
+    /// AAC-LC.
+    Aac,
+    /// Apple Lossless.
+    Alac,
+    /// WAVE audio.
+    Wav,
+    /// AIFF or AIFF-C audio.
+    Aiff,
+    /// Ogg Vorbis.
+    Vorbis,
 }
 
 /// What is known about a track before decoding it.
@@ -159,6 +177,17 @@ struct Opened {
     origin: i64,
     /// Timestamp one past the last frame that is played, when known.
     end: Option<i64>,
+    /// Demuxer timestamps converted to decoded frames.
+    frames_per_tick: (u64, u64),
+}
+
+fn rescale(value: i64, numerator: u64, denominator: u64) -> i64 {
+    if numerator == denominator {
+        return value;
+    }
+    let scaled = i128::from(value) * i128::from(numerator);
+    let rounded = (scaled + scaled.signum() * i128::from(denominator / 2)) / i128::from(denominator);
+    rounded.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
 fn open_file(path: &Path) -> Result<Opened, DecodeError> {
@@ -168,7 +197,7 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let format = symphonia::default::get_probe()
+    let mut format = symphonia::default::get_probe()
         .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| match e {
             SymphoniaError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
@@ -183,6 +212,11 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         c if c == CODEC_ID_FLAC => Codec::Flac,
         c if c == CODEC_ID_OPUS => Codec::Opus,
         c if c == CODEC_ID_MP3 => Codec::Mp3,
+        c if c == CODEC_ID_AAC => Codec::Aac,
+        c if c == CODEC_ID_ALAC => Codec::Alac,
+        c if c == CODEC_ID_VORBIS => Codec::Vorbis,
+        _ if format.format_info().format == FORMAT_ID_WAVE => Codec::Wav,
+        _ if format.format_info().format == FORMAT_ID_AIFF => Codec::Aiff,
         other => return Err(DecodeError::Unsupported(format!("codec {other}"))),
     };
     let sample_rate = params.sample_rate.filter(|r| *r > 0).ok_or(DecodeError::MissingParameter("sample rate"))?;
@@ -203,6 +237,12 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
     // encoder delay negative timestamps). Ogg Opus counts every decoded frame from the start of
     // the stream, so playback starts `pre_skip` frames in, and the length the demuxer reports
     // is the final position on that scale.
+    let time_base = track.time_base.or_else(|| TimeBase::try_from_recip(sample_rate)).expect("nonzero sample rate");
+    let frames_per_tick = (u64::from(time_base.numer.get()) * u64::from(sample_rate), u64::from(time_base.denom.get()));
+    let total_frames = track.num_frames.and_then(|n| i64::try_from(n).ok()).or_else(|| {
+        let duration = i64::try_from(track.duration?.get()).ok()?;
+        Some(rescale(duration, frames_per_tick.0, frames_per_tick.1))
+    });
     let (origin, end) = match opus_head {
         Some(head) => {
             let origin = track.start_ts.get().max(0).saturating_add(i64::from(head.pre_skip));
@@ -214,27 +254,34 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         // of 0 does not come from a LAME header (its delay includes the decoder's 529 frames):
         // the demuxer reports it for a Xing or Info header without one.
         None if codec == Codec::Mp3 && track.delay.is_none_or(|delay| delay == 0) => (MP3_DECODER_DELAY, None),
-        None => (0, track.num_frames.and_then(|n| i64::try_from(n).ok())),
+        None => (0, total_frames),
     };
 
-    let info = TrackInfo {
-        codec,
-        sample_rate,
-        channels,
-        bits_per_sample: params.bits_per_sample,
-        frames: end.map(|end| (end - origin) as u64),
-        opus_head,
-        md5: match params.verification_check {
-            // An all-zero MD5 means "not computed".
-            Some(VerificationCheck::Md5(md5)) if md5.iter().any(|b| *b != 0) => Some(md5),
-            _ => None,
-        },
+    let bits_per_sample = params.bits_per_sample;
+    let md5 = match params.verification_check {
+        // An all-zero MD5 means "not computed".
+        Some(VerificationCheck::Md5(md5)) if md5.iter().any(|b| *b != 0) => Some(md5),
+        _ => None,
     };
     // Trimming is done by `TrackDecoder`, see the module documentation.
     let decoder = codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(false))
         .map_err(|e| DecodeError::from_symphonia(path, e))?;
-    Ok(Opened { format, decoder, track_id, info, origin, end })
+    let (origin, end) = match codec {
+        Codec::Aac => mp4::playable_range(&mut *format, path, track_id, time_base, sample_rate, end)
+            .map_or((origin, end), |(start, stop)| (start, Some(stop))),
+        _ => (origin, end),
+    };
+    let info = TrackInfo {
+        codec,
+        sample_rate,
+        channels,
+        bits_per_sample,
+        frames: end.map(|end| (end - origin) as u64),
+        opus_head,
+        md5,
+    };
+    Ok(Opened { format, decoder, track_id, info, origin, end, frames_per_tick })
 }
 
 /// The part of the decoder's last buffer that is to be delivered.
@@ -342,14 +389,16 @@ impl TrackDecoder {
         let preroll = match self.opened.info.codec {
             Codec::Opus => OPUS_PREROLL_FRAMES,
             Codec::Mp3 => MP3_PREROLL_MPEG_FRAMES * MP3_FRAMES_PER_MPEG_FRAME,
-            Codec::Flac => 0,
+            Codec::Aac | Codec::Vorbis => TRANSFORM_PREROLL_FRAMES,
+            Codec::Flac | Codec::Alac | Codec::Wav | Codec::Aiff => 0,
         };
         let decode_from = target - preroll;
         // Where the demuxer is asked to go.
         let land = match (self.opened.info.codec, self.opened.end) {
             (Codec::Opus, Some(end)) => decode_from.min(end - OGG_PAGE_MAX_FRAMES),
+            (Codec::Vorbis, Some(end)) => decode_from.min(end - VORBIS_PAGE_MAX_FRAMES),
             // Without a known end the demuxer cannot bisect anyway.
-            (Codec::Opus, None) => i64::MIN,
+            (Codec::Opus | Codec::Vorbis, None) => i64::MIN,
             _ => decode_from,
         };
 
@@ -357,7 +406,13 @@ impl TrackDecoder {
         // avoids every special case of the first packets.
         let mut from_start = land <= origin;
         if !from_start {
-            let to = SeekTo::Timestamp { ts: Timestamp::new(land), track_id: self.opened.track_id };
+            // Once the MP4 atom iterator reaches EOF, seeking only resets its track cursor.
+            if self.finished && matches!(self.opened.info.codec, Codec::Aac | Codec::Alac) {
+                self.opened = open_file(&self.path)?;
+            }
+            let (numerator, denominator) = self.opened.frames_per_tick;
+            let ts = Timestamp::new(rescale(land, denominator, numerator));
+            let to = SeekTo::Timestamp { ts, track_id: self.opened.track_id };
             match self.opened.format.seek(SeekMode::Accurate, to) {
                 Ok(_) => self.opened.decoder.reset(),
                 // The demuxer may have moved already: start over.
@@ -418,18 +473,20 @@ impl TrackDecoder {
                 continue;
             }
 
-            let is_opus = self.opened.info.codec == Codec::Opus;
-            let as_ts = |d: TsDuration| i64::try_from(d.get()).unwrap_or(i64::MAX);
-            let pts = packet.pts.get();
+            let codec = self.opened.info.codec;
+            let (numerator, denominator) = self.opened.frames_per_tick;
+            let to_frames = |ticks| rescale(ticks, numerator, denominator);
+            let as_frames = |d: TsDuration| to_frames(i64::try_from(d.get()).unwrap_or(i64::MAX));
+            let pts = to_frames(packet.pts.get());
             // May be too long for an MP3 packet with trimming, which only costs a decode.
-            let stated_block = as_ts(packet.block_dur());
+            let stated_block = as_frames(packet.block_dur());
             if pts.saturating_add(stated_block) <= self.decode_from {
                 continue;
             }
             // Where an Ogg stream ends is only known as the end trim of its last packets. The
             // other containers state the length, which is applied below.
-            let trim_end = if is_opus { as_ts(packet.trim_end) } else { 0 };
-            let stated_frames = as_ts(packet.dur);
+            let trim_end = if matches!(codec, Codec::Opus | Codec::Vorbis) { as_frames(packet.trim_end) } else { 0 };
+            let stated_frames = as_frames(packet.dur);
 
             // Ask the decoder for the whole packet.
             packet.trim_start = TsDuration::ZERO;
@@ -447,7 +504,7 @@ impl TrackDecoder {
             // length of an Opus packet from its header; for the others the decoder's output is
             // the measure (the MP3 demuxer overstates the length of trimmed packets).
             let block = match decoded {
-                _ if is_opus => stated_block,
+                _ if codec == Codec::Opus => stated_block,
                 Some(frames) => frames,
                 None => stated_frames,
             };

@@ -503,7 +503,7 @@ pub(crate) fn read_jobs(
             let ReadJob { root, dir, entry, look_for_pictures } = job;
             let folder = roots.get(root as usize)?;
             let path = if dir.is_empty() { folder.join(&entry.name) } else { folder.join(&dir).join(&entry.name) };
-            let content = tags::read_file(&path, entry.codec, look_for_pictures).map_err(|error| error_text(&error));
+            let content = tags::read_file(&path, entry.format, look_for_pictures).map_err(|error| error_text(&error));
             let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
             if finished.is_multiple_of(READ_PROGRESS_STEP) {
                 progress(ScanProgress::Reading { done: finished, total });
@@ -541,7 +541,7 @@ fn error_text(error: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{AudioInfo, Codec};
+    use crate::model::{AudioInfo, Codec, FileFormat};
     use crate::tags::FileTags;
 
     fn stamp(size: u64) -> FileStamp {
@@ -549,7 +549,7 @@ mod tests {
     }
 
     fn entry(name: &str, size: u64) -> AudioEntry {
-        AudioEntry { name: name.to_string(), codec: Codec::Opus, stamp: stamp(size), lyrics: None }
+        AudioEntry { name: name.to_string(), format: FileFormat::Opus, stamp: stamp(size), lyrics: None }
     }
 
     fn record(root: u32, dir: &str, name: &str, size: u64) -> FileRecord {

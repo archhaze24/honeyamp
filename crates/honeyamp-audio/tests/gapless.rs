@@ -1,9 +1,8 @@
 //! End-to-end tests of gapless playback on generated signals.
 //!
-//! One continuous stereo sweep is cut into three tracks at arbitrary sample positions, each
-//! track is encoded separately with the real encoders (`flac`, `opusenc`, `lame`), and the queue
-//! is played through the engine into a WAV file. A gapless engine must give back the uncut
-//! signal.
+//! A continuous stereo sweep is cut at arbitrary sample positions. Each track is encoded
+//! separately and the queue is played through the engine into a WAV file. The result is checked
+//! against the original signal or independently decoded reference samples.
 //!
 //! Run with `--nocapture` to see the measured error figures.
 
@@ -20,6 +19,95 @@ use honeyamp_audio::output::NullSink;
 use honeyamp_audio::{DecodeError, Engine, EngineConfig, Event, Track, WavFormat};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
+
+#[test]
+fn aac_alac_pcm_and_vorbis_keep_two_tracks_gapless() {
+    use honeyamp_audio::decode::{Codec, TrackDecoder};
+
+    require_tools!("ffmpeg");
+    let encoders = Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().expect("list encoders");
+    let encoders = String::from_utf8_lossy(&encoders.stdout);
+    let vorbis = if encoders.lines().any(|line| line.split_whitespace().nth(1) == Some("libvorbis")) {
+        "libvorbis"
+    } else {
+        "vorbis"
+    };
+    let dir = common::test_dir("additional_gapless");
+    let rate = 44_100;
+    let source = signal_pcm(rate, 16);
+    let sizes = [31_337, 43_259];
+    for (codec, encoder, ext, format, tolerance) in [
+        (Codec::Aac, "aac", "mp4", "mp4", 0.001),
+        (Codec::Alac, "alac", "m4a", "ipod", 0.0),
+        (Codec::Wav, "pcm_s16le", "wav", "wav", 0.0),
+        (Codec::Aiff, "pcm_s16be", "aiff", "aiff", 0.0),
+        (Codec::Aiff, "pcm_s16le", "aifc", "aiff", 0.0),
+        (Codec::Vorbis, vorbis, "oga", "ogg", 0.001),
+    ] {
+        if !encoders.lines().any(|line| line.split_whitespace().nth(1) == Some(encoder)) {
+            eprintln!("SKIPPED: ffmpeg encoder {encoder} is unavailable");
+            continue;
+        }
+        let mut files = Vec::new();
+        let mut reference = Vec::new();
+        let mut start = 0;
+        for (index, frames) in sizes.into_iter().enumerate() {
+            let input = dir.join("input.wav");
+            let samples = &source[start * 2..(start + frames) * 2];
+            common::write_wav_pcm(&input, rate, 2, 16, samples).expect("write source");
+            let path = dir.join(format!("{ext}-{index}.{ext}"));
+            let mut command = Command::new("ffmpeg");
+            command.args(["-v", "error", "-y", "-i"]).arg(input).args([
+                "-strict",
+                "experimental",
+                "-c:a",
+                encoder,
+                "-f",
+                format,
+            ]);
+            let output = command.arg(&path).output().expect("encode");
+            assert!(output.status.success(), "{ext}: {}", String::from_utf8_lossy(&output.stderr));
+
+            let mut decoder = TrackDecoder::open(&path).unwrap_or_else(|error| panic!("{ext}: {error}"));
+            assert_eq!(decoder.info().codec, codec, "{ext}");
+            assert_eq!(decoder.info().frames, Some(frames as u64), "{ext}");
+            let mut block = Vec::new();
+            let mut decoded = Vec::new();
+            while decoder.next_block(&mut block).expect("decode") {
+                decoded.extend_from_slice(&block);
+            }
+            assert_eq!(decoded.len(), frames * 2, "{ext}");
+            if tolerance == 0.0 {
+                assert_eq!(decoded, pcm_to_f32(samples, 16), "{ext}");
+            } else {
+                // AAC reference decoders can return a whole padded last frame.
+                let output = Command::new("ffmpeg")
+                    .args(["-v", "error", "-i"])
+                    .arg(&path)
+                    .args(["-af", &format!("atrim=end_sample={frames}"), "-f", "f32le", "-"])
+                    .output()
+                    .expect("reference decode");
+                assert!(output.status.success(), "{ext}: {}", String::from_utf8_lossy(&output.stderr));
+                let expected: Vec<f32> =
+                    output.stdout.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect();
+                assert_eq!(expected.len(), decoded.len(), "{ext}");
+                assert!(max_abs_diff(&expected, &decoded) < tolerance, "{ext}");
+            }
+            let seek = frames / 2;
+            assert_eq!(decoder.seek(seek as u64).expect("seek"), seek as u64);
+            assert!(decoder.next_block(&mut block).expect("decode after seek"), "{ext}");
+            assert!(max_abs_diff(&block, &decoded[seek * 2..seek * 2 + block.len()]) <= tolerance, "{ext}");
+            reference.extend(decoded);
+            files.push(path);
+            start += frames;
+        }
+        let (events, wav) = render(tracks(&files, None), rate, WavFormat::F32, &dir.join("render.wav"));
+        assert_eq!(started(&events), [1, 2], "{ext}");
+        assert_eq!(finished(&events), [1, 2], "{ext}");
+        assert_eq!(wav.frames(), sizes.iter().sum::<usize>(), "{ext}");
+        assert_eq!(wav.floats, reference, "{ext}");
+    }
+}
 
 // ---------------------------------------------------------------------------------------------
 // FLAC

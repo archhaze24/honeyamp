@@ -73,6 +73,7 @@ pub mod problem;
 mod scan;
 mod snapshot;
 mod store;
+mod tag_reader;
 mod tags;
 mod walk;
 pub mod watch;

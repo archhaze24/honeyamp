@@ -50,6 +50,157 @@ fn near(actual: u32, expected: u32, tolerance: u32) -> bool {
 }
 
 #[test]
+fn additional_formats_scan_and_preserve_tags_and_covers() {
+    use std::borrow::Cow;
+    use std::process::Command;
+
+    use lofty::TextEncoding;
+    use lofty::config::{ParseOptions, WriteOptions};
+    use lofty::file::AudioFile;
+    use lofty::id3::v2::{AttachedPictureFrame, ExtendedTextFrame, Frame, Id3v2Tag};
+    use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst};
+    use lofty::ogg::{OggPictureStorage, VorbisFile};
+    use lofty::picture::{Picture, PictureType};
+    use lofty::tag::{Accessor, TagExt};
+
+    require_tools!("ffmpeg");
+    let output = Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().expect("list encoders");
+    let encoders = String::from_utf8_lossy(&output.stdout);
+    let available = |encoder| encoders.lines().any(|line| line.split_whitespace().nth(1) == Some(encoder));
+    let vorbis = if available("libvorbis") { "libvorbis" } else { "vorbis" };
+    let fixture = Fixture::new();
+    let picture_path = fixture.cache.join("source.png");
+    fixture.cover_at(&picture_path, [64, 128, 192]);
+    let picture = Picture::unchecked(fs::read(picture_path).expect("image bytes"))
+        .mime_type(lofty::picture::MimeType::Png)
+        .pic_type(PictureType::CoverFront)
+        .build();
+    let mut cases = Vec::new();
+    for (codec, encoder, format, name) in [
+        (Codec::Aac, "aac", "ipod", "Track.M4A"),
+        (Codec::Alac, "alac", "ipod", "Track.m4a"),
+        (Codec::Wav, "pcm_s16le", "wav", "Track.WAV"),
+        (Codec::Aiff, "pcm_s16be", "aiff", "Track.AIF"),
+        (Codec::Aiff, "pcm_s16le", "aiff", "Track.AIFC"),
+        (Codec::Vorbis, vorbis, "ogg", "Track.OGA"),
+    ] {
+        if !available(encoder) {
+            eprintln!("SKIPPED: ffmpeg encoder {encoder} is unavailable");
+            continue;
+        }
+        let title = format!("{encoder} {name}");
+        let metadata: &[(&str, &str)] = if codec == Codec::Wav { &[("artist", "RIFF Artist")] } else { &[] };
+        let path = fixture.ffmpeg(&format!("{title}/{name}"), encoder, format, metadata);
+        match codec {
+            Codec::Aac | Codec::Alac => {
+                let mut tag = Ilst::new();
+                tag.set_title(title.clone());
+                tag.set_album(title.clone());
+                tag.set_artist("One & Two".into());
+                tag.set_track(3);
+                tag.set_disk(2);
+                tag.set_disk_total(4);
+                tag.insert_picture(picture.clone());
+                for (key, values) in [
+                    ("ARTISTS", vec!["One", "Two"]),
+                    ("MusicBrainz Artist Id", vec![ARTIST_A, ARTIST_B]),
+                    ("MusicBrainz Album Artist Id", vec![ARTIST_A]),
+                    ("MusicBrainz Album Id", vec![if codec == Codec::Aac { RELEASE_1 } else { RELEASE_2 }]),
+                    ("MusicBrainz Release Group Id", vec![RELEASE_3]),
+                    ("MusicBrainz Track Id", vec![RELEASE_3]),
+                    ("MusicBrainz Release Track Id", vec![RELEASE_3]),
+                    ("ORIGINALDATE", vec!["1996-11"]),
+                    ("REPLAYGAIN_TRACK_GAIN", vec!["-3.5 dB"]),
+                    ("REPLAYGAIN_TRACK_PEAK", vec!["0.75"]),
+                ] {
+                    let ident =
+                        AtomIdent::Freeform { mean: Cow::Borrowed("com.apple.iTunes"), name: Cow::Borrowed(key) };
+                    let data = values.into_iter().map(|value| AtomData::UTF8(value.into())).collect();
+                    tag.insert(Atom::from_collection(ident, data).expect("atom data"));
+                }
+                for (key, value) in [(b"soar", "Two, One"), (b"aART", "One"), (b"soaa", "One, The")] {
+                    tag.insert(
+                        Atom::from_collection(AtomIdent::Fourcc(*key), vec![AtomData::UTF8(value.into())]).unwrap(),
+                    );
+                }
+                tag.save_to_path(&path, WriteOptions::default()).expect("write ilst");
+            }
+            Codec::Wav | Codec::Aiff => {
+                let mut tag = Id3v2Tag::new();
+                tag.set_title(title.clone());
+                tag.set_album(title.clone());
+                tag.insert(Frame::Picture(AttachedPictureFrame::new(TextEncoding::UTF8, Cow::Owned(picture.clone()))));
+                for (key, value) in [("REPLAYGAIN_TRACK_GAIN", "-3.5 dB"), ("REPLAYGAIN_TRACK_PEAK", "0.75")] {
+                    tag.insert(Frame::UserText(ExtendedTextFrame::new(TextEncoding::UTF8, key, value)));
+                }
+                tag.save_to_path(&path, WriteOptions::default()).expect("write ID3");
+            }
+            Codec::Vorbis => {
+                let mut input = fs::File::open(&path).expect("open Vorbis");
+                let mut file = VorbisFile::read_from(&mut input, ParseOptions::default()).expect("read Vorbis");
+                drop(input);
+                let tag = file.vorbis_comments_mut();
+                tag.set_title(title.clone());
+                tag.set_album(title.clone());
+                tag.insert_picture(picture.clone(), None).expect("add the cover");
+                for (key, value) in [
+                    ("REPLAYGAIN_TRACK_GAIN", "-3.5 dB"),
+                    ("REPLAYGAIN_TRACK_PEAK", "0.75"),
+                    ("R128_TRACK_GAIN", "256"),
+                ] {
+                    tag.insert(key.into(), value.into());
+                }
+                tag.save_to_path(&path, WriteOptions::default()).expect("write comments");
+            }
+            _ => unreachable!(),
+        }
+        cases.push((title, codec, path));
+    }
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    assert!(outcome.cache_errors.is_empty(), "{:?}", outcome.cache_errors);
+    assert_eq!(outcome.library.tracks.len(), cases.len());
+    let cache = CoverCache::new(CoverOptions::new(fixture.cache.join("covers")));
+    for (title, codec, path) in cases {
+        let (_, track) = track(&outcome.library, &title);
+        assert_eq!(track.audio.codec, codec, "{title}");
+        assert_eq!(track.audio.sample_rate, 44_100, "{title}");
+        assert_eq!(track.loudness.replaygain_track_gain_db, Some(-3.5), "{title}");
+        assert_eq!(track.loudness.replaygain_track_peak, Some(0.75), "{title}");
+        assert_eq!(track.loudness.r128_track_gain_q8, None, "{title}");
+        assert_eq!(track.picture, EmbeddedPicture::Present, "{title}");
+        let cover = CoverSource::of_album(&outcome.library, track.album).expect("embedded cover");
+        assert!(cover.embedded);
+        assert_eq!(cover.path, path);
+        cache.prepare(&cover, true).expect("prepare embedded cover");
+        match codec {
+            Codec::Aac | Codec::Alac => {
+                let album = outcome.library.album(track.album).expect("album");
+                assert_eq!(album.mbid, Some(id(if codec == Codec::Aac { RELEASE_1 } else { RELEASE_2 })));
+                assert_eq!(album.release_group_mbid, Some(id(RELEASE_3)));
+                assert_eq!(album.artist_mbids, [id(ARTIST_A)]);
+                assert_eq!(album.artist_sort.as_deref(), Some("One, The"));
+                assert_eq!(album.year, Some(1996));
+                assert_eq!(track.recording_mbid, Some(id(RELEASE_3)));
+                assert_eq!(track.release_track_mbid, Some(id(RELEASE_3)));
+                assert_eq!(track.artists.len(), 2);
+                assert_eq!(track.artist_sort.as_deref(), Some("Two, One"));
+                assert_eq!((track.disc, track.number, album.disc_count), (2, Some(3), 4));
+            }
+            Codec::Wav => assert_eq!(track.artist, "RIFF Artist"),
+            _ => {}
+        }
+    }
+    assert!(rescan(&mut store).stats.unchanged);
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).expect("remove the snapshot");
+    let (reopened, report) = LibraryStore::open(&fixture.cache).expect("reload the database");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(reopened.library().as_ref(), outcome.library.as_ref());
+}
+
+#[test]
 fn a_scan_reads_opus_flac_and_mp3() {
     require_tools!("opusenc", "flac", "lame");
     let fixture = Fixture::new();

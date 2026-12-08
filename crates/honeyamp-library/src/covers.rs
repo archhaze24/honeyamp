@@ -37,7 +37,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, RgbImage};
 
-use crate::model::{AlbumId, Codec, CoverKey, Library, Rgb};
+use crate::model::{AlbumId, CoverKey, FileFormat, Library, Rgb};
 use crate::snapshot::write_atomic;
 use crate::tags;
 
@@ -304,10 +304,10 @@ impl CoverCache {
         let bytes = if source.embedded {
             let no_picture = |message: String| CoverError::NoPicture { path: source.path.clone(), message };
             let extension = source.path.extension().and_then(|extension| extension.to_str());
-            let codec = extension
-                .and_then(Codec::from_extension)
+            let format = extension
+                .and_then(FileFormat::from_extension)
                 .ok_or_else(|| no_picture("not an audio file the library reads".to_string()))?;
-            tags::read_embedded_picture(&source.path, codec)
+            tags::read_embedded_picture(&source.path, format)
                 .map_err(|error| no_picture(error.to_string()))?
                 .ok_or_else(|| no_picture("the file has none".to_string()))?
         } else {

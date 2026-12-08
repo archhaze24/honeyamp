@@ -65,19 +65,30 @@ pub enum Codec {
     Flac,
     /// MPEG audio layer III (`.mp3`).
     Mp3,
+    /// AAC-LC in MP4.
+    Aac,
+    /// Apple Lossless in MP4.
+    Alac,
+    /// WAVE audio.
+    Wav,
+    /// AIFF or AIFF-C audio.
+    Aiff,
+    /// Vorbis in an Ogg container.
+    Vorbis,
 }
 
 impl Codec {
-    /// The codec a file extension stands for (case-insensitive, without the dot).
-    pub fn from_extension(extension: &str) -> Option<Codec> {
-        if extension.eq_ignore_ascii_case("opus") {
-            Some(Codec::Opus)
-        } else if extension.eq_ignore_ascii_case("flac") {
-            Some(Codec::Flac)
-        } else if extension.eq_ignore_ascii_case("mp3") {
-            Some(Codec::Mp3)
-        } else {
-            None
+    /// The codec implied by an extension (case-insensitive, without the dot).
+    /// MP4 extensions require inspecting the file.
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        match FileFormat::from_extension(extension)? {
+            FileFormat::Opus => Some(Self::Opus),
+            FileFormat::Flac => Some(Self::Flac),
+            FileFormat::Mp3 => Some(Self::Mp3),
+            FileFormat::Wav => Some(Self::Wav),
+            FileFormat::Aiff => Some(Self::Aiff),
+            FileFormat::Vorbis => Some(Self::Vorbis),
+            FileFormat::Mp4 => None,
         }
     }
 
@@ -87,6 +98,54 @@ impl Codec {
             Codec::Opus => "Opus",
             Codec::Flac => "FLAC",
             Codec::Mp3 => "MP3",
+            Codec::Aac => "AAC",
+            Codec::Alac => "ALAC",
+            Codec::Wav => "WAV",
+            Codec::Aiff => "AIFF",
+            Codec::Vorbis => "Vorbis",
+        }
+    }
+}
+
+/// Readers the scanner selects from the extension. MP4 carries more than one codec.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FileFormat {
+    Opus,
+    Flac,
+    Mp3,
+    Mp4,
+    Wav,
+    Aiff,
+    Vorbis,
+}
+
+impl FileFormat {
+    pub(crate) fn from_extension(extension: &str) -> Option<Self> {
+        const FORMATS: &[(&str, FileFormat)] = &[
+            ("opus", FileFormat::Opus),
+            ("flac", FileFormat::Flac),
+            ("mp3", FileFormat::Mp3),
+            ("m4a", FileFormat::Mp4),
+            ("mp4", FileFormat::Mp4),
+            ("wav", FileFormat::Wav),
+            ("aif", FileFormat::Aiff),
+            ("aiff", FileFormat::Aiff),
+            ("aifc", FileFormat::Aiff),
+            ("ogg", FileFormat::Vorbis),
+            ("oga", FileFormat::Vorbis),
+        ];
+        FORMATS.iter().find(|(ext, _)| extension.eq_ignore_ascii_case(ext)).map(|&(_, format)| format)
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Opus => Codec::Opus.name(),
+            Self::Flac => Codec::Flac.name(),
+            Self::Mp3 => Codec::Mp3.name(),
+            Self::Mp4 => "MP4",
+            Self::Wav => Codec::Wav.name(),
+            Self::Aiff => Codec::Aiff.name(),
+            Self::Vorbis => Codec::Vorbis.name(),
         }
     }
 }
@@ -822,7 +881,8 @@ mod tests {
         assert_eq!(Codec::from_extension("opus"), Some(Codec::Opus));
         assert_eq!(Codec::from_extension("FLAC"), Some(Codec::Flac));
         assert_eq!(Codec::from_extension("Mp3"), Some(Codec::Mp3));
-        assert_eq!(Codec::from_extension("ogg"), None);
+        assert_eq!(Codec::from_extension("OGG"), Some(Codec::Vorbis));
+        assert_eq!(Codec::from_extension("M4A"), None);
         assert_eq!(Codec::from_extension(""), None);
     }
 

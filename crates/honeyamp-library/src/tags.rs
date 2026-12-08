@@ -1,13 +1,12 @@
 //! Reading one audio file: its tags, in one shape for every format, and its audio
 //! properties.
 //!
-//! Vorbis comments (Opus, FLAC) and ID3v2 frames (MP3) are read through the
+//! Vorbis comments, ID3v2 frames and MP4 atoms are read through the
 //! format-specific readers of `lofty`, which show raw keys and repeated values exactly as
 //! stored. Multi-valued tags are repeated keys in Vorbis comments and NUL-separated values
 //! in ID3v2.4; names are never split on punctuation.
 
 use std::fs::File;
-use std::io::BufReader;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Duration;
@@ -18,13 +17,18 @@ use lofty::file::AudioFile;
 use lofty::flac::FlacFile;
 use lofty::id3::v1::{GENRES, Id3v1Tag};
 use lofty::id3::v2::{Frame, Id3v2Tag};
+use lofty::iff::aiff::AiffFile;
+use lofty::iff::wav::WavFile;
+use lofty::mp4::{AtomData, AtomIdent, AudioObjectType, Ilst, Mp4Codec, Mp4File};
 use lofty::mpeg::MpegFile;
 use lofty::ogg::tag::VorbisComments;
-use lofty::ogg::{OggPictureStorage, OpusFile};
+use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::{Picture, PictureType};
+use lofty::tag::Accessor;
 
 use crate::ids::Mbid;
-use crate::model::{AudioInfo, Codec, EmbeddedPicture, Loudness, PartialDate};
+use crate::model::{AudioInfo, Codec, EmbeddedPicture, FileFormat, Loudness, PartialDate};
+use crate::tag_reader::TagReader;
 
 /// Version of what is read from a file. Raise it whenever reading gives other results for
 /// the same file (a tag that is read now and was not before, a value parsed differently):
@@ -213,6 +217,27 @@ const ID3_USER_FIELDS: &[(&str, Field)] = &[
     ("REPLAYGAIN_ALBUM_PEAK", Field::ReplayGainAlbumPeak),
 ];
 
+const MP4_TEXT_FIELDS: &[(&[u8; 4], Field)] = &[
+    (b"\xa9nam", Field::Title),
+    (b"\xa9ART", Field::Artist),
+    (b"aART", Field::AlbumArtist),
+    (b"\xa9alb", Field::Album),
+    (b"soar", Field::ArtistSort),
+    (b"soaa", Field::AlbumArtistSort),
+    (b"\xa9day", Field::Date),
+    (b"\xa9gen", Field::Genre),
+];
+
+const RIFF_INFO_FIELDS: &[(&str, Field)] = &[
+    ("INAM", Field::Title),
+    ("IART", Field::Artist),
+    ("IPRD", Field::Album),
+    ("ICRD", Field::Date),
+    ("IGNR", Field::Genre),
+    ("ITRK", Field::TrackNumber),
+    ("IPRT", Field::TrackNumber),
+];
+
 /// Owner of the ID3v2 `UFID` frame that holds the MusicBrainz recording ID.
 const MUSICBRAINZ_UFID_OWNER: &str = "http://musicbrainz.org";
 
@@ -378,6 +403,57 @@ impl TagSet {
         }
     }
 
+    fn push_ilst(&mut self, tag: &Ilst) {
+        let number = |value: Option<u32>| value.and_then(|n| u16::try_from(n).ok()).filter(|&n| n != 0);
+        self.tags.track_number = number(tag.track());
+        self.tags.disc_number = number(tag.disk());
+        self.tags.disc_total = number(tag.disk_total());
+        let mut atom_artists = Vec::new();
+        for atom in tag {
+            let field = match atom.ident() {
+                AtomIdent::Fourcc(code) => {
+                    MP4_TEXT_FIELDS.iter().find(|(key, _)| **key == *code).map(|&(_, field)| field)
+                }
+                AtomIdent::Freeform { mean, name } if mean.eq_ignore_ascii_case("com.apple.iTunes") => {
+                    match name.as_ref() {
+                        name if name.eq_ignore_ascii_case("MusicBrainz Track Id") => Some(Field::RecordingId),
+                        name if name.eq_ignore_ascii_case("originaldate") => Some(Field::OriginalDate),
+                        name => lookup(ID3_USER_FIELDS, name),
+                    }
+                }
+                _ => None,
+            };
+            let Some(field) = field else { continue };
+            for data in atom.data() {
+                if let AtomData::UTF8(value) | AtomData::UTF16(value) = data {
+                    for value in value.split('\0') {
+                        self.push(field, value);
+                        if field == Field::Artist && !value.trim().is_empty() {
+                            atom_artists.push(value.trim().to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        if self.tags.artists.is_empty() && atom_artists.len() > 1 {
+            self.tags.artists = atom_artists;
+        }
+    }
+
+    fn read_id3v2(&mut self, tag: Option<&Id3v2Tag>, read_pictures: bool) -> Vec<Picture> {
+        let Some(tag) = tag else { return Vec::new() };
+        self.push_id3v2(tag);
+        if !read_pictures {
+            return Vec::new();
+        }
+        tag.into_iter()
+            .filter_map(|frame| match frame {
+                Frame::Picture(picture) => Some(picture.picture.clone().into_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn push_ape(&mut self, tag: &ApeTag) {
         for item in tag {
             let Some(field) = lookup(VORBIS_FIELDS, item.key()) else { continue };
@@ -473,19 +549,19 @@ struct Parsed {
     pictures: Vec<Picture>,
 }
 
-fn parse(path: &Path, codec: Codec, read_pictures: bool) -> Result<Parsed, ReadError> {
+fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed, ReadError> {
     let file = File::open(path).map_err(ReadError::Open)?;
-    let mut reader = BufReader::new(file);
+    let mut reader = TagReader::new(file);
     let options = ParseOptions::new().read_properties(true).read_cover_art(read_pictures);
     let parse_file_error =
-        |error: lofty::error::FileParseError| ReadError::Parse { codec: codec.name(), message: error.to_string() };
+        |error: lofty::error::FileParseError| ReadError::Parse { codec: format.name(), message: error.to_string() };
 
-    match codec {
-        Codec::Opus => {
+    match format {
+        FileFormat::Opus => {
             let file = OpusFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
             let audio = AudioInfo {
-                codec,
+                codec: Codec::Opus,
                 sample_rate: OPUS_SAMPLE_RATE,
                 bit_depth: None,
                 bitrate_kbps: properties.audio_bitrate(),
@@ -501,11 +577,11 @@ fn parse(path: &Path, codec: Codec, read_pictures: bool) -> Result<Parsed, ReadE
             let pictures = comments.pictures().iter().map(|(picture, _)| picture.clone()).collect();
             Ok(Parsed { set, duration: properties.duration(), pictures })
         }
-        Codec::Flac => {
+        FileFormat::Flac => {
             let file = FlacFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
             let audio = AudioInfo {
-                codec,
+                codec: Codec::Flac,
                 sample_rate: properties.sample_rate(),
                 bit_depth: Some(properties.bit_depth()).filter(|&bits| bits > 0),
                 bitrate_kbps: properties.audio_bitrate(),
@@ -520,27 +596,18 @@ fn parse(path: &Path, codec: Codec, read_pictures: bool) -> Result<Parsed, ReadE
             set.has_picture |= !pictures.is_empty();
             Ok(Parsed { set, duration: properties.duration(), pictures })
         }
-        Codec::Mp3 => {
+        FileFormat::Mp3 => {
             let file = MpegFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
             let audio = AudioInfo {
-                codec,
+                codec: Codec::Mp3,
                 sample_rate: properties.sample_rate(),
                 bit_depth: None,
                 bitrate_kbps: properties.audio_bitrate(),
                 channels: properties.channels(),
             };
             let mut set = TagSet::new(audio);
-            let mut pictures = Vec::new();
-            if let Some(tag) = file.id3v2() {
-                set.push_id3v2(tag);
-                if read_pictures {
-                    pictures.extend(tag.into_iter().filter_map(|frame| match frame {
-                        Frame::Picture(picture) => Some(picture.picture.clone().into_owned()),
-                        _ => None,
-                    }));
-                }
-            }
+            let pictures = set.read_id3v2(file.id3v2(), read_pictures);
             if let Some(tag) = file.ape() {
                 let mut ape = TagSet::new(audio);
                 ape.push_ape(tag);
@@ -551,6 +618,92 @@ fn parse(path: &Path, codec: Codec, read_pictures: bool) -> Result<Parsed, ReadE
                 v1.push_id3v1(tag);
                 set.fill_missing_from(v1);
             }
+            Ok(Parsed { set, duration: properties.duration(), pictures })
+        }
+        FileFormat::Mp4 => {
+            let file = Mp4File::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let codec = match properties.codec() {
+                Some(Mp4Codec::AAC) if properties.audio_object_type() == Some(AudioObjectType::AacLowComplexity) => {
+                    Codec::Aac
+                }
+                Some(Mp4Codec::ALAC) => Codec::Alac,
+                _ => {
+                    return Err(ReadError::Parse {
+                        codec: format.name(),
+                        message: "expected AAC-LC or ALAC audio".into(),
+                    });
+                }
+            };
+            let audio = AudioInfo {
+                codec,
+                sample_rate: properties.sample_rate().unwrap_or_default(),
+                bit_depth: properties.bit_depth().filter(|&bits| codec == Codec::Alac && bits > 0),
+                bitrate_kbps: properties.audio_bitrate().unwrap_or_default(),
+                channels: properties.channels().unwrap_or_default(),
+            };
+            let mut set = TagSet::new(audio);
+            let mut pictures = Vec::new();
+            if let Some(tag) = file.ilst() {
+                set.push_ilst(tag);
+                pictures.extend(tag.pictures().into_iter().flatten().cloned());
+            }
+            set.has_picture = !pictures.is_empty();
+            Ok(Parsed { set, duration: properties.duration(), pictures })
+        }
+        FileFormat::Wav => {
+            let file = WavFile::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let audio = AudioInfo {
+                codec: Codec::Wav,
+                sample_rate: properties.sample_rate(),
+                bit_depth: Some(properties.bit_depth()).filter(|&bits| bits > 0),
+                bitrate_kbps: properties.bitrate(),
+                channels: properties.channels(),
+            };
+            let mut set = TagSet::new(audio);
+            let pictures = set.read_id3v2(file.id3v2(), read_pictures);
+            if let Some(tag) = file.riff_info() {
+                let mut info = TagSet::new(audio);
+                for &(key, field) in RIFF_INFO_FIELDS {
+                    if let Some(value) = tag.get(key) {
+                        info.push(field, value);
+                    }
+                }
+                set.fill_missing_from(info);
+            }
+            Ok(Parsed { set, duration: properties.duration(), pictures })
+        }
+        FileFormat::Aiff => {
+            let file = AiffFile::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let audio = AudioInfo {
+                codec: Codec::Aiff,
+                sample_rate: properties.sample_rate(),
+                bit_depth: u8::try_from(properties.sample_size()).ok().filter(|&bits| bits > 0),
+                bitrate_kbps: properties.audio_bitrate(),
+                channels: u8::try_from(properties.channels()).unwrap_or_default(),
+            };
+            let mut set = TagSet::new(audio);
+            let pictures = set.read_id3v2(file.id3v2(), read_pictures);
+            Ok(Parsed { set, duration: properties.duration(), pictures })
+        }
+        FileFormat::Vorbis => {
+            let file = VorbisFile::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let audio = AudioInfo {
+                codec: Codec::Vorbis,
+                sample_rate: properties.sample_rate(),
+                bit_depth: None,
+                bitrate_kbps: properties.audio_bitrate(),
+                channels: properties.channels(),
+            };
+            let mut set = TagSet::new(audio);
+            let comments = file.vorbis_comments();
+            set.push_vorbis(comments);
+            set.tags.loudness.r128_track_gain_q8 = None;
+            set.tags.loudness.r128_album_gain_q8 = None;
+            let pictures = comments.pictures().iter().map(|(picture, _)| picture.clone()).collect();
             Ok(Parsed { set, duration: properties.duration(), pictures })
         }
     }
@@ -566,18 +719,18 @@ fn guarded<T>(read: impl FnOnce() -> Result<T, ReadError>) -> Result<T, ReadErro
 ///
 /// Embedded pictures are skipped unless `look_for_pictures` is set: decoding them costs
 /// time, and they only matter for an album folder without a cover file.
-pub(crate) fn read_file(path: &Path, codec: Codec, look_for_pictures: bool) -> Result<FileTags, ReadError> {
+pub(crate) fn read_file(path: &Path, format: FileFormat, look_for_pictures: bool) -> Result<FileTags, ReadError> {
     guarded(|| {
-        let parsed = parse(path, codec, look_for_pictures)?;
+        let parsed = parse(path, format, look_for_pictures)?;
         Ok(parsed.set.finish(parsed.duration, look_for_pictures))
     })
 }
 
 /// Reads the bytes of a file's embedded cover: the picture marked as front cover, or the
 /// first one. `Ok(None)` when the file has no picture.
-pub(crate) fn read_embedded_picture(path: &Path, codec: Codec) -> Result<Option<Vec<u8>>, ReadError> {
+pub(crate) fn read_embedded_picture(path: &Path, format: FileFormat) -> Result<Option<Vec<u8>>, ReadError> {
     guarded(|| {
-        let mut pictures = parse(path, codec, true)?.pictures;
+        let mut pictures = parse(path, format, true)?.pictures;
         let front = pictures.iter().position(|picture| picture.pic_type() == PictureType::CoverFront).unwrap_or(0);
         Ok((front < pictures.len()).then(|| pictures.swap_remove(front).into_data()))
     })
@@ -745,16 +898,16 @@ mod tests {
     fn missing_and_broken_files_are_errors() {
         let dir = tempfile::tempdir().expect("temp dir");
         let missing = dir.path().join("missing.opus");
-        assert!(matches!(read_file(&missing, Codec::Opus, false), Err(ReadError::Open(_))));
+        assert!(matches!(read_file(&missing, FileFormat::Opus, false), Err(ReadError::Open(_))));
 
         let garbage = dir.path().join("garbage.flac");
         std::fs::write(&garbage, b"this is not audio at all").expect("write");
-        for codec in [Codec::Opus, Codec::Flac] {
-            assert!(matches!(read_file(&garbage, codec, false), Err(ReadError::Parse { .. })));
+        for format in [FileFormat::Opus, FileFormat::Flac] {
+            assert!(matches!(read_file(&garbage, format, false), Err(ReadError::Parse { .. })));
         }
         let empty = dir.path().join("empty.opus");
         std::fs::write(&empty, b"").expect("write");
-        assert!(read_file(&empty, Codec::Opus, true).is_err());
-        assert!(read_embedded_picture(&empty, Codec::Opus).is_err());
+        assert!(read_file(&empty, FileFormat::Opus, true).is_err());
+        assert!(read_embedded_picture(&empty, FileFormat::Opus).is_err());
     }
 }
