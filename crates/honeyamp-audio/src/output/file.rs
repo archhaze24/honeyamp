@@ -50,7 +50,7 @@ impl Output for FileSink {
         let path = self.path.clone();
         let mut writer = WavWriter::create(&path, self.sample_rate, CHANNELS as u16, self.format)
             .map_err(|e| file_error(&path, &e))?;
-        let worker = thread::Builder::new().name("honeyamp-file-sink".into()).spawn(move || {
+        let worker = thread::Builder::new().name("ha-file-sink".into()).spawn(move || {
             let mut buffer = vec![0.0f32; 16_384 * CHANNELS];
             let mut failed = false;
             loop {

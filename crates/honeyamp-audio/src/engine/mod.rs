@@ -311,7 +311,7 @@ impl Engine {
             state: AtomicU8::new(PlaybackState::Stopped as u8),
         });
         let core = core::Core::new(config, Box::new(output), Box::new(on_event), receiver, Arc::clone(&shared));
-        let worker = thread::Builder::new().name("honeyamp-engine".into()).spawn(move || core.run())?;
+        let worker = thread::Builder::new().name("ha-decode".into()).spawn(move || core.run())?;
         Ok(Self { commands, thread: worker.thread().clone(), shared, worker: Some(worker) })
     }
 

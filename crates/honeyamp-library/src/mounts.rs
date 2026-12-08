@@ -63,7 +63,7 @@ impl Drop for MountWatcher {
 /// When the system's notification cannot be set up, or the thread cannot be started.
 pub fn watch_mounts(on_change: impl FnMut() + Send + 'static) -> io::Result<MountWatcher> {
     let (waiter, stop) = imp::open()?;
-    let thread = thread::Builder::new().name("library-mounts".into()).spawn(move || waiter.run(on_change))?;
+    let thread = thread::Builder::new().name("ha-mounts".into()).spawn(move || waiter.run(on_change))?;
     Ok(MountWatcher { stop: Some(stop), thread: Some(thread) })
 }
 

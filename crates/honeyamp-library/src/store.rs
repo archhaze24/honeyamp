@@ -341,7 +341,11 @@ impl LibraryStore {
             let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
             (cores * 2).clamp(2, MAX_SCAN_THREADS)
         });
-        match rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).build() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads.max(1))
+            .thread_name(|number| format!("ha-scan-{number}"))
+            .build();
+        match pool {
             Ok(pool) => pool.install(|| self.rescan_scope(scope, options, progress)),
             // Without threads of its own the scan runs on the shared pool.
             Err(_) => self.rescan_scope(scope, options, progress),

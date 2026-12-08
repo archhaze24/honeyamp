@@ -92,28 +92,30 @@ fn group_of(name: &str, main: bool) -> &'static str {
     }
     let lower = name.to_ascii_lowercase();
     let starts = |prefix: &str| lower.starts_with(prefix);
-    if starts("honeyamp-engine") {
+    if lower == "ha-decode" {
         "audio engine, decoding"
-    } else if starts("honeyamp-player") {
+    } else if lower == "ha-player" {
         "player"
-    } else if starts("honeyamp-wavefo") {
+    } else if lower == "ha-waveform" {
         "waveform"
-    } else if starts("honeyamp-search") {
+    } else if lower == "ha-search" || starts("ha-query-") || starts("ha-index-") {
         "search"
-    } else if starts("honeyamp-librar") {
+    } else if lower == "ha-library" || starts("ha-scan-") || starts("ha-rayon-") {
         "library scan"
-    } else if starts("library-watch") || starts("library-mounts") {
+    } else if starts("ha-watch-") || lower == "ha-mounts" {
         "library watcher"
-    } else if starts("honeyamp-cache-") {
+    } else if starts("ha-cache-") {
         // The cache build, its builders and its estimate.
         "cache build"
-    } else if starts("cover-") {
+    } else if starts("ha-cover-") {
         "covers"
-    } else if starts("honeyamp-userda") {
+    } else if lower == "ha-userdata" {
         "user data"
-    } else if starts("honeyamp-contro") {
+    } else if matches!(lower.as_str(), "ha-ipc" | "ha-ipc-client") {
         "control socket"
-    } else if starts("honeyamp-null-s")
+    } else if matches!(lower.as_str(), "ha-lyrics-net" | "ha-artist-net") {
+        "network"
+    } else if matches!(lower.as_str(), "ha-null-sink" | "ha-file-sink")
         || ["audio", "alsa", "cpal", "pipewire", "pw-", "data-loop", "pulse"].iter().any(|word| lower.contains(word))
     {
         // The device callback runs on a thread of the sound system.
@@ -122,8 +124,7 @@ fn group_of(name: &str, main: bool) -> &'static str {
         // The graphics driver's own workers: on a machine without a GPU, they draw.
         "graphics driver"
     } else if lower == "honeyamp" || lower.is_empty() {
-        // Threads nobody named take the process's name on Linux and have none on macOS:
-        // GPUI's background executor and the libraries' pools.
+        // Dependency workers can inherit the process name on Linux or have no name.
         "unnamed workers"
     } else {
         "other"
@@ -320,8 +321,8 @@ mod tests {
 
     #[test]
     fn a_stat_line_gives_the_name_and_the_time() {
-        let line = "4242 (honeyamp-wavefo) S 1 2 3 0 -1 4194368 10 0 0 0 150 25 0 0 20 0 1 0 100 0 0";
-        assert_eq!(parse_stat(line), Some(("honeyamp-wavefo".to_string(), 175)));
+        let line = "4242 (ha-waveform) S 1 2 3 0 -1 4194368 10 0 0 0 150 25 0 0 20 0 1 0 100 0 0";
+        assert_eq!(parse_stat(line), Some(("ha-waveform".to_string(), 175)));
         // A name with spaces and parentheses.
         let odd = "7 (a (b) c) R 1 2 3 0 -1 0 0 0 0 0 3 4 0 0";
         assert_eq!(parse_stat(odd), Some(("a (b) c".to_string(), 7)));
@@ -331,13 +332,20 @@ mod tests {
     #[test]
     fn threads_are_grouped_by_what_they_do() {
         assert_eq!(group_of("anything", true), "UI");
-        assert_eq!(group_of("honeyamp-engine", false), "audio engine, decoding");
-        assert_eq!(group_of("honeyamp-wavefo", false), "waveform");
+        assert_eq!(group_of("ha-decode", false), "audio engine, decoding");
+        assert_eq!(group_of("ha-waveform", false), "waveform");
         assert_eq!(group_of("com.apple.audio.IOThread.client", false), "audio output");
         assert_eq!(group_of("cpal_alsa_out", false), "audio output");
-        assert_eq!(group_of("cover-3", false), "covers");
-        assert_eq!(group_of("honeyamp-cache-", false), "cache build");
-        assert_eq!(group_of("library-mounts", false), "library watcher");
+        assert_eq!(group_of("ha-cover-3", false), "covers");
+        assert_eq!(group_of("ha-cache-est", false), "cache build");
+        assert_eq!(group_of("ha-mounts", false), "library watcher");
+        assert_eq!(group_of("ha-watch-events", false), "library watcher");
+        assert_eq!(group_of("ha-query-3", false), "search");
+        assert_eq!(group_of("ha-index-3", false), "search");
+        assert_eq!(group_of("ha-scan-3", false), "library scan");
+        assert_eq!(group_of("ha-rayon-3", false), "library scan");
+        assert_eq!(group_of("ha-lyrics-net", false), "network");
+        assert_eq!(group_of("ha-ipc-client", false), "control socket");
         assert_eq!(group_of("llvmpipe-4", false), "graphics driver");
         assert_eq!(group_of("honeyamp", false), "unnamed workers");
         assert_eq!(group_of("tokio-runtime-w", false), "other");
@@ -354,15 +362,15 @@ mod tests {
         };
         let before = Sample {
             at: start,
-            threads: vec![thread(1, "main", true, 100), thread(2, "cover-0", false, 0)],
+            threads: vec![thread(1, "main", true, 100), thread(2, "ha-cover-0", false, 0)],
             resident: None,
         };
         let after = Sample {
             at: start + Duration::from_millis(500),
             threads: vec![
                 thread(1, "main", true, 150),
-                thread(2, "cover-0", false, 100),
-                thread(3, "cover-1", false, 50),
+                thread(2, "ha-cover-0", false, 100),
+                thread(3, "ha-cover-1", false, 50),
             ],
             resident: Some(1 << 20),
         };

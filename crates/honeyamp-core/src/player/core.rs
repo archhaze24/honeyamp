@@ -1390,7 +1390,7 @@ impl Core {
     fn estimate_caches(&self) {
         let setup = self.cache_setup();
         let publish = self.publish.clone();
-        let spawned = std::thread::Builder::new().name("honeyamp-cache-estimate".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("ha-cache-est".into()).spawn(move || {
             let estimate = cache_build::estimate(&setup);
             publish(Update::CacheEstimate(Arc::new(estimate)));
         });

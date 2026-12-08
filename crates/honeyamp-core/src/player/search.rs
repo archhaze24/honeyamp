@@ -419,7 +419,7 @@ pub(crate) struct SearchClient {
 impl SearchClient {
     pub(crate) fn start(shared: Arc<SearchShared>, publish: Publish) -> std::io::Result<SearchClient> {
         let (jobs, receiver) = mpsc::channel();
-        let thread = thread::Builder::new().name("honeyamp-search".into()).spawn({
+        let thread = thread::Builder::new().name("ha-search".into()).spawn({
             let shared = shared.clone();
             move || answer(&shared, &receiver, &publish)
         })?;

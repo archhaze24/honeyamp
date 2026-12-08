@@ -120,7 +120,7 @@ impl Listener {
         let answer = Arc::new(answer);
         let thread = {
             let (name, stop) = (name.clone(), stop.clone());
-            std::thread::Builder::new().name("honeyamp-control".into()).spawn(move || {
+            std::thread::Builder::new().name("ha-ipc".into()).spawn(move || {
                 let mut waiting = Some(first);
                 loop {
                     let pipe = match waiting.take() {
@@ -146,9 +146,8 @@ impl Listener {
                     waiting = create(&name, false).ok();
                     let answer = answer.clone();
                     let stream = File::from(pipe);
-                    let spawned = std::thread::Builder::new()
-                        .name("honeyamp-control-client".into())
-                        .spawn(move || answer(stream));
+                    let spawned =
+                        std::thread::Builder::new().name("ha-ipc-client".into()).spawn(move || answer(stream));
                     // Without a thread the client is dropped, and sees the pipe close.
                     drop(spawned);
                 }

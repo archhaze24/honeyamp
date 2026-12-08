@@ -67,7 +67,7 @@ impl Output for NullSink {
         let paused = Arc::new(AtomicBool::new(false));
         let frames = Arc::clone(&self.frames);
         let spawned = match self.speed {
-            None => thread::Builder::new().name("honeyamp-null-sink".into()).spawn(move || {
+            None => thread::Builder::new().name("ha-null-sink".into()).spawn(move || {
                 let mut buffer = vec![0.0f32; 16_384 * CHANNELS];
                 loop {
                     let pulled = renderer.pull_blocking(&mut buffer, true);
@@ -80,7 +80,7 @@ impl Output for NullSink {
             Some(speed) => {
                 let (stop, paused) = (Arc::clone(&stop), Arc::clone(&paused));
                 let period = Duration::from_secs_f64(PERIOD_FRAMES as f64 / f64::from(self.sample_rate) / speed);
-                thread::Builder::new().name("honeyamp-null-sink".into()).spawn(move || {
+                thread::Builder::new().name("ha-null-sink".into()).spawn(move || {
                     let mut buffer = vec![0.0f32; PERIOD_FRAMES * CHANNELS];
                     let mut due = Instant::now();
                     while !stop.load(Ordering::Acquire) {

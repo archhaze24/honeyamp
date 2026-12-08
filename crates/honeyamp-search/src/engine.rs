@@ -177,12 +177,12 @@ impl SearchEngine {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .stack_size(STACK_SIZE)
-            .thread_name(|number| format!("honeyamp-search-{number}"))
+            .thread_name(|number| format!("ha-query-{number}"))
             .build()?;
         let build_pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads.div_ceil(2))
             .stack_size(STACK_SIZE)
-            .thread_name(|number| format!("honeyamp-search-build-{number}"))
+            .thread_name(|number| format!("ha-index-{number}"))
             .build()?;
         Ok(SearchEngine { pool, build_pool, current: RwLock::default() })
     }

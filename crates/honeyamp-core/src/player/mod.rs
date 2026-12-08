@@ -576,7 +576,7 @@ impl Player {
         let (done, done_receiver) = mpsc::channel();
         let done = library::DoneSignal(done);
         let handle = thread::Builder::new()
-            .name("honeyamp-library".into())
+            .name("ha-library".into())
             .spawn(move || library::run(setup, job_receiver, own_jobs, library_input, done))?;
         let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
 
@@ -603,8 +603,7 @@ impl Player {
             network,
             gate,
         };
-        let thread =
-            thread::Builder::new().name("honeyamp-player".into()).spawn(move || core::run(core_setup, &inputs))?;
+        let thread = thread::Builder::new().name("ha-player".into()).spawn(move || core::run(core_setup, &inputs))?;
         Ok(Player { input, search, thread: Some(thread), position, spectrum, engine_stats, pictures })
     }
 

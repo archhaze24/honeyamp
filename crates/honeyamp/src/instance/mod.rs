@@ -262,7 +262,7 @@ impl Primary {
     pub fn serve(self, handler: impl Fn(Request) -> Reply + Send + 'static) -> Result<Guard, InstanceError> {
         let Primary { listener, lock, socket } = self;
         std::thread::Builder::new()
-            .name("honeyamp-control".into())
+            .name("ha-ipc".into())
             .spawn(move || {
                 for stream in listener.incoming() {
                     match stream {

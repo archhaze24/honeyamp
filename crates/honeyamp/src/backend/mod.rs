@@ -83,6 +83,9 @@ enum Event {
 
 /// Starts the core player and the cover pool, and the task that shows what they report.
 pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<Backend, BackendError> {
+    // Work outside the dedicated scan and search pools, such as reading lyric sidecars,
+    // uses Rayon's shared workers. Keep the default size and give those workers names too.
+    let _ = rayon::ThreadPoolBuilder::new().thread_name(|number| format!("ha-rayon-{number}")).build_global();
     let started = Instant::now();
     let (events, receiver) = async_channel::unbounded::<Event>();
 

@@ -193,7 +193,7 @@ impl PictureFinder {
         let cache = PictureCache::new(cache_dir);
         // Not joined: quitting does not wait for a lookup.
         std::thread::Builder::new()
-            .name("honeyamp-pictures".into())
+            .name("ha-artist-net".into())
             .spawn(move || find_loop(&gate, &cache, &receiver, &found))?;
         Ok(PictureFinder { sender })
     }

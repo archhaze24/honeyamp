@@ -589,7 +589,7 @@ impl CoverPool {
         let mut pool = CoverPool { shared: shared.clone(), workers: Vec::new() };
         for number in 0..workers.max(1) {
             let shared = shared.clone();
-            let worker = thread::Builder::new().name(format!("cover-{number}")).spawn(move || work(&shared))?;
+            let worker = thread::Builder::new().name(format!("ha-cover-{number}")).spawn(move || work(&shared))?;
             pool.workers.push(worker);
         }
         Ok(pool)

@@ -276,14 +276,14 @@ pub fn watch(
 
     let deliverer_shared = shared.clone();
     let deliverer = thread::Builder::new()
-        .name("library-watch-callback".to_string())
+        .name("ha-watch-events".into())
         .spawn(move || deliver(&deliverer_shared, on_change))
         .map_err(WatchError::Thread)?;
     owner.threads.push(deliverer);
 
     let roots = roots.to_vec();
     let gatherer = thread::Builder::new()
-        .name("library-watch".to_string())
+        .name("ha-watch-files".into())
         .spawn(move || gather(&shared, &roots, identities, &receiver, options))
         .map_err(WatchError::Thread)?;
     owner.threads.push(gatherer);

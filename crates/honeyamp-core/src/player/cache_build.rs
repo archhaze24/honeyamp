@@ -403,7 +403,7 @@ impl CacheBuild {
     pub(crate) fn start(setup: CacheSetup) -> std::io::Result<CacheBuild> {
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
-        let thread = thread::Builder::new().name("honeyamp-cache-build".into()).spawn(move || run(&setup, &stop))?;
+        let thread = thread::Builder::new().name("ha-cache-build".into()).spawn(move || run(&setup, &stop))?;
         Ok(CacheBuild { cancel, thread: Some(thread) })
     }
 
@@ -478,9 +478,8 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>) {
     for number in 0..threads {
         let shared = shared.clone();
         let setup = setup.clone();
-        let spawned = thread::Builder::new()
-            .name(format!("honeyamp-cache-{number}"))
-            .spawn(move || build(&setup, &shared, number));
+        let spawned =
+            thread::Builder::new().name(format!("ha-cache-{number}")).spawn(move || build(&setup, &shared, number));
         if let Ok(builder) = spawned {
             builders.push(builder);
         }

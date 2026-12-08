@@ -188,7 +188,7 @@ impl Fetcher {
         let (sender, receiver) = mpsc::channel();
         // Not joined: a request may take a while, and quitting does not wait for it.
         std::thread::Builder::new()
-            .name("honeyamp-lyrics-fetch".into())
+            .name("ha-lyrics-net".into())
             .spawn(move || fetch_loop(&gate, &cache, &receiver, &*done))?;
         Ok(Fetcher { sender })
     }

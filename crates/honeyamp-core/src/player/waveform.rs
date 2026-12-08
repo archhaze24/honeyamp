@@ -136,7 +136,7 @@ impl WaveformWorker {
     ) -> io::Result<WaveformWorker> {
         let (jobs, receiver) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
-            .name("honeyamp-waveform".into())
+            .name("ha-waveform".into())
             .spawn(move || run(&receiver, &dir, buckets.max(1), &publish, &peak))?;
         Ok(WaveformWorker { jobs: Some(jobs), current: None, thread: Some(thread) })
     }

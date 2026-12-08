@@ -236,7 +236,7 @@ impl Writer {
         let owned = path.to_path_buf();
         let publish = publish.clone();
         let thread = thread::Builder::new()
-            .name("honeyamp-userdata".into())
+            .name("ha-userdata".into())
             .spawn(move || write_loop(&owned, &receiver, &publish))
             .map_err(|source| StoreError::Writer { path: path.to_path_buf(), source })?;
         Ok(Writer { sender, thread: Some(thread) })
