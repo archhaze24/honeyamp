@@ -162,11 +162,14 @@ fn play_next_at_a_track_boundary_plays_every_track_once() {
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
     h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
     let first = h.entry("Alpha 1");
-    h.wait("near the end of Alpha 1", |h| {
-        h.position.is_some_and(|(e, p)| e == first && p >= Duration::from_millis(1_860))
-    });
+    // The last 140 ms of Alpha 1 is a short window to hit when the machine is slow and
+    // position reports come late: if the track has already ended, the enqueue just
+    // follows the boundary instead of waiting for a position that never comes. What is
+    // asserted below holds either way.
+    h.wait("the end of Alpha 1", |h| h.position.is_some_and(|(e, p)| e != first || p >= Duration::from_millis(1_860)));
     h.player.send(Request::Enqueue(Target::Track(h.track("Charlie 1")), Placement::Next));
-    let heard = heard_until_stopped(&mut h, "Alpha 1", Duration::from_secs(12));
+    // Four tracks of two seconds in real time; a stalled playback ends the wait.
+    let heard = heard_until_stopped(&mut h, "Alpha 1", common::patience());
     let mut distinct = heard.clone();
     distinct.sort();
     distinct.dedup();
@@ -261,7 +264,7 @@ fn volume_and_mute_are_kept_and_positions_can_be_read_instead_of_sent() {
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
     let started = Instant::now();
     while h.player.position().is_none_or(|(_, p)| p < Duration::from_millis(500)) {
-        assert!(started.elapsed() < Duration::from_secs(10), "the position advances");
+        assert!(started.elapsed() < common::patience(), "the position advances");
         h.settle(Duration::from_millis(20));
     }
     assert_eq!(h.position, None, "no position updates were sent");

@@ -130,10 +130,12 @@ cpu_power`), at the same % CPU. The "Energy Impact" column of Activity Monitor s
 
 For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
 power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then
-stands still: the spectrum and the playing markers settle into their resting shapes, the visual behind the
-full-screen lyrics fades out (your choice of visual is kept and comes back when the saver mode ends), the About card's
-ambience stops, and titles too long for their place end in an ellipsis instead of scrolling. What moves once, on an
-event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in.
+stands still or goes away: the spectrum in the player bar and in the menu bar (or tray) panel fades out, and the
+seek bar widens into its place; it comes back when the saver mode ends. The playing markers settle into their
+resting shapes, the visual behind the full-screen lyrics fades out (your choice of visual is kept and comes back when
+the saver mode ends), the About card's ambience stops, and titles too long for their place end in an ellipsis instead
+of scrolling.
+What moves once, on an event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in.
 
 A window in the background keeps these rates on mains power and draws at most 30 frames a second on battery and in
 the saver mode; `inactive_fps` in the [config](configuration.md#appearance) sets a fixed limit for it instead.

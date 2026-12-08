@@ -15,7 +15,8 @@ use gpui::{
 
 use crate::{
     controls::Tooltip,
-    motion::{Clock, Motion, Time, Tween},
+    fades::Reveal,
+    motion::{Clock, Time},
     theme::{tabular, text},
     tint::Palette,
 };
@@ -61,15 +62,13 @@ impl std::fmt::Debug for TaskChip {
 pub struct ChipSlot {
     /// What it shows, kept while it fades out.
     chip: Option<TaskChip>,
-    /// Its room, 0 to 1: the width it takes in the bar.
-    room: Tween,
-    /// Its opacity, 0 to 1.
-    shown: Tween,
+    /// How far it has appeared: the width it takes in the bar, and its opacity.
+    reveal: Reveal,
 }
 
 impl Default for ChipSlot {
     fn default() -> Self {
-        Self { chip: None, room: Tween::fixed(0.0), shown: Tween::fixed(0.0) }
+        Self { chip: None, reveal: Reveal::new(false) }
     }
 }
 
@@ -77,43 +76,25 @@ impl ChipSlot {
     /// Shows `chip`, or takes the chip away. A chip that comes opens its room and then
     /// fades in; one that goes fades out and then closes its room.
     pub fn set(&mut self, chip: Option<TaskChip>, clock: &Clock) {
-        let now = clock.now();
-        match chip {
-            Some(chip) => {
-                if self.shown.target() < 1.0 {
-                    let room = clock.tween_at(now, self.room.value(now), 1.0, Motion::SIDEBAR);
-                    let fade_from = room.end().max_with(now);
-                    // A chip still partly visible comes back from where it is.
-                    let start = if self.shown.value(now) > 0.0 { now } else { fade_from };
-                    self.shown = clock.tween_at(start, self.shown.value(now), 1.0, Motion::FADE);
-                    self.room = room;
-                }
-                self.chip = Some(chip);
-            }
-            None => {
-                if self.shown.target() > 0.0 {
-                    self.shown = clock.tween_at(now, self.shown.value(now), 0.0, Motion::FADE);
-                    let close_from = self.shown.end();
-                    self.room = clock.tween_at(close_from, self.room.value(now), 0.0, Motion::SIDEBAR);
-                }
-            }
+        self.reveal.set(chip.is_some(), clock);
+        if chip.is_some() {
+            self.chip = chip;
         }
     }
 
     /// Whether the chip is appearing or going at `now`.
     pub fn is_animating(&self, now: Time) -> bool {
-        !self.room.done(now) || !self.shown.done(now)
+        self.reveal.is_animating(now)
     }
 
     /// The chip at `now`, or `None` once it has gone; it takes `CHIP_WIDTH` and the gap
     /// after it, scaled by its room.
     pub fn element(&mut self, now: Time, palette: &Palette) -> Option<AnyElement> {
-        let room = self.room.value(now);
-        if room <= 0.0 && self.room.target() == 0.0 {
+        if self.reveal.is_closed(now) {
             self.chip = None;
         }
         let chip = self.chip.as_ref()?;
-        let opacity = self.shown.value(now);
+        let (room, opacity) = (self.reveal.room(now), self.reveal.opacity(now));
         Some(
             div()
                 .flex_none()

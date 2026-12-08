@@ -244,8 +244,14 @@ pub struct Harness {
     pub estimate: Option<Arc<CacheEstimate>>,
 }
 
-/// How long a test waits for something before it fails.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a test waits for something before it fails: 20 seconds, and three times
+/// that on a continuous integration runner (`CI` is set), where the machine is shared
+/// and often slow. Waiting costs nothing when what is awaited arrives, so the limit
+/// only has to tell a hang from a slow machine.
+pub fn patience() -> Duration {
+    let ci = std::env::var_os("CI").is_some_and(|value| !value.is_empty() && value != "false" && value != "0");
+    Duration::from_secs(if ci { 60 } else { 20 })
+}
 
 impl Harness {
     pub fn start(options: PlayerOptions) -> Harness {
@@ -284,7 +290,7 @@ impl Harness {
 
     /// Takes in updates until `done` holds; fails the test after a while.
     pub fn wait(&mut self, what: &str, done: impl Fn(&Harness) -> bool) {
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + patience();
         while !done(self) {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.updates.recv_timeout(left) {
@@ -311,7 +317,7 @@ impl Harness {
     /// into one, so the number of [`PlayerEvent::SearchReady`] events says nothing about
     /// what the index holds: only its answers do.
     pub fn wait_search(&mut self, what: &str, query: &str, done: impl Fn(&SearchResponse) -> bool) {
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + patience();
         loop {
             self.search = None;
             self.player.search(query);

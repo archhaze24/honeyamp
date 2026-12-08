@@ -92,6 +92,14 @@ impl Tier {
     pub fn draws_continuously(self) -> bool {
         self != Tier::Saver
     }
+
+    /// Whether the two spectra that have a place of their own, the player bar's and
+    /// the menu bar panel's, are on screen. Not in the saver tier: there they fade out
+    /// (the player bar's gives its room back) instead of standing as a row of dots, and
+    /// fade in again when the tier changes. Asked through [`shows_spectrum`].
+    pub fn shows_spectrum(self) -> bool {
+        self.draws_continuously()
+    }
 }
 
 /// What asks for frames: a tier may hold some of them to fewer frames a second.
@@ -336,6 +344,12 @@ pub fn still(cx: &App) -> bool {
     !tier(cx).draws_continuously()
 }
 
+/// Whether the player bar's spectrum and the menu bar panel's are on screen now
+/// ([`Tier::shows_spectrum`]).
+pub fn shows_spectrum(cx: &App) -> bool {
+    tier(cx).shows_spectrum()
+}
+
 /// Uses the rates set with the `fps` command; the next frame of each animation follows.
 pub fn set_rates(cx: &mut App, rates: Rates) {
     cx.default_global::<Power>().rates = rates;
@@ -502,6 +516,17 @@ mod tests {
         assert!(Tier::Full.draws_continuously());
         assert!(Tier::Battery.draws_continuously(), "battery keeps today's reduced rates");
         assert!(!Tier::Saver.draws_continuously());
+    }
+
+    #[test]
+    fn only_the_saver_tier_hides_the_spectra() {
+        assert!(Tier::Full.shows_spectrum());
+        assert!(Tier::Battery.shows_spectrum());
+        assert!(!Tier::Saver.shows_spectrum());
+        // Low Power Mode with `auto`, and the `saver` setting, hide them; `full` never does.
+        assert!(!tier_of(PowerSetting::Auto, Source::Ac, true).shows_spectrum());
+        assert!(!tier_of(PowerSetting::Saver, Source::Ac, false).shows_spectrum());
+        assert!(tier_of(PowerSetting::Full, Source::Battery, true).shows_spectrum());
     }
 
     #[test]

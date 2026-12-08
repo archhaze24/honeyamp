@@ -18,6 +18,15 @@ tag as the notes of its GitHub release.
 
 ### Changed
 
+- On Wayland, the global shortcuts portal now knows each hotkey by its command, such as
+  `toggle-search-popup`, instead of its place in the `[hotkeys]` list, so it can be bound by
+  name in a compositor config, and does not change when the list is reordered. A Hyprland
+  `global` bind that used `:0` must name the command instead:
+  `io.github.archhaze24.honeyamp:toggle-search-popup`.
+- In the saver mode (`:power saver`, or Low Power Mode with `power = "auto"`) the spectrum in the
+  player bar and in the menu bar (or tray) panel fades out instead of standing as a row of still
+  dots. The player bar closes the room it took, so the waveform widens smoothly; both fade back in
+  when the saver mode ends.
 - The window draws with about a third of the power while music plays on a display faster than
   60 Hz: the spectrum, the visual and scrolling titles draw 60 frames a second instead of on
   every refresh. On a Mac the % CPU in Activity Monitor stays about the same; the energy drops.

@@ -92,7 +92,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the [visual behind the full-screen lyrics](playback.md#lyrics), or switch it off; without an argument or with `next`, go to the next one |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
-| `power [next\|auto\|full\|saver]` | | How often what moves with the music draws: `auto` follows the power source, `full` always draws at the display's rate, `saver` keeps what would move with the music still (see [Frame rates and battery](playback.md#frame-rates-and-battery)); without an argument or with `next`, go to the next one |
+| `power [next\|auto\|full\|saver]` | | How often what moves with the music draws: `auto` follows the power source, `full` always draws at the display's rate, `saver` keeps what would move with the music still and hides the spectrum (see [Frame rates and battery](playback.md#frame-rates-and-battery)); without an argument or with `next`, go to the next one |
 | `fps [ANIMATION default\|vsync\|1-240]` | | How many frames a second an animation draws: `spectrum`, `visual`, `marquee`, `markers` or `gap` (see [Frame rates and battery](playback.md#frame-rates-and-battery)). `default` is honeyamp's own rate, `vsync` every refresh of the display. Without arguments, show the rates of all. The choice is kept |
 | `zoom <in\|out\|reset>` | | Make the interface larger or smaller by 10 %, or reset it to 100 % (50 % to 200 %) |
 | `view <NAME\|N>` | | Switch to the browse view with this name (any letter case) or number, from 1: `view Recently added`, `view 2` |

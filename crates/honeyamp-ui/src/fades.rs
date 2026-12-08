@@ -25,6 +25,82 @@ use crate::{
 /// One half of a [`Swap`]: the old text fading out, or the new one fading in.
 pub const SWAP_HALF: Motion = Motion { seconds: 0.16, easing: Easing::InOutCubic, moves: false };
 
+/// A piece of a view that comes and goes with a room of its own: the status chip of
+/// the player bar, the player bar's spectrum in the saver mode.
+///
+/// Going, it fades out and only then closes its room; coming, it opens its room and
+/// only then fades in. So the neighbours never jump aside, and what fades is never
+/// drawn over something that is moving into its place. With reduced motion the room
+/// opens and closes at once ([`Motion::SIDEBAR`] moves things) and only the fade
+/// remains.
+///
+/// Plain state that a view keeps and samples once per frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Reveal {
+    /// The room it takes, 0 to 1.
+    room: Tween,
+    /// Its opacity, 0 to 1.
+    shown: Tween,
+}
+
+impl Reveal {
+    /// A piece that is there (or not) from the start, with no transition.
+    pub fn new(shown: bool) -> Self {
+        let value = if shown { 1.0 } else { 0.0 };
+        Self { room: Tween::fixed(value), shown: Tween::fixed(value) }
+    }
+
+    /// Whether the piece is wanted: it is there, or on its way.
+    pub fn wanted(&self) -> bool {
+        self.shown.target() > 0.0
+    }
+
+    /// Brings the piece or sends it away, from wherever it is. Asking for what is
+    /// already wanted changes nothing, so a view may say it on every frame.
+    pub fn set(&mut self, shown: bool, clock: &Clock) {
+        let now = clock.now();
+        if shown {
+            if self.shown.target() < 1.0 {
+                let room = clock.tween_at(now, self.room.value(now), 1.0, Motion::SIDEBAR);
+                let fade_from = room.end().max_with(now);
+                // A piece still partly visible comes back from where it is.
+                let start = if self.shown.value(now) > 0.0 { now } else { fade_from };
+                self.shown = clock.tween_at(start, self.shown.value(now), 1.0, Motion::FADE);
+                self.room = room;
+            }
+        } else if self.shown.target() > 0.0 {
+            self.shown = clock.tween_at(now, self.shown.value(now), 0.0, Motion::FADE);
+            let close_from = self.shown.end();
+            self.room = clock.tween_at(close_from, self.room.value(now), 0.0, Motion::SIDEBAR);
+        }
+    }
+
+    /// The share of its room that the piece takes at `now`, from 0 to 1.
+    pub fn room(&self, now: Time) -> f32 {
+        self.room.value(now)
+    }
+
+    /// The piece's opacity at `now`, from 0 to 1.
+    pub fn opacity(&self, now: Time) -> f32 {
+        self.shown.value(now)
+    }
+
+    /// Whether the piece is gone at `now` and stays so: no room, nothing to draw.
+    pub fn is_closed(&self, now: Time) -> bool {
+        self.room.value(now) <= 0.0 && self.room.target() <= 0.0
+    }
+
+    /// Whether the piece is coming or going at `now`, its room or its fade.
+    pub fn is_animating(&self, now: Time) -> bool {
+        !self.room.done(now) || !self.shown.done(now)
+    }
+
+    /// Whether the fade alone is running at `now`, for a piece that takes no room.
+    pub fn is_fading(&self, now: Time) -> bool {
+        !self.shown.done(now)
+    }
+}
+
 /// How long a missing cover waits before its placeholder starts to show: the cover
 /// usually arrives within it, and then there is one fade from the old cover to the new
 /// one instead of two (old cover, placeholder, new cover).
@@ -355,6 +431,73 @@ mod tests {
         let shown = swap.frame(clock.now());
         assert_eq!(shown.iter().map(|text| *text.value).collect::<Vec<_>>(), vec![1]);
         assert_eq!(*swap.current(), 3);
+    }
+
+    #[test]
+    fn a_piece_that_goes_fades_out_and_then_closes_its_room() {
+        let clock = Clock::new();
+        let mut reveal = Reveal::new(true);
+        assert!(!reveal.is_animating(clock.now()));
+        reveal.set(false, &clock);
+        let start = clock.now();
+        assert!(!reveal.wanted());
+        // While it fades its room stays, so that nothing beside it moves yet.
+        let fading = start.after(Motion::FADE.seconds / 2.0);
+        assert_eq!(reveal.room(fading), 1.0);
+        assert!(reveal.opacity(fading) > 0.0 && reveal.opacity(fading) < 1.0);
+        // Then the room closes, with nothing left to draw in it.
+        let closing = start.after(Motion::FADE.seconds + Motion::SIDEBAR.seconds / 2.0);
+        assert_eq!(reveal.opacity(closing), 0.0);
+        assert!(reveal.room(closing) > 0.0 && reveal.room(closing) < 1.0);
+        assert!(!reveal.is_closed(closing));
+        let end = start.after(Motion::FADE.seconds + Motion::SIDEBAR.seconds + 0.01);
+        assert!(reveal.is_closed(end) && !reveal.is_animating(end));
+    }
+
+    #[test]
+    fn a_piece_that_comes_opens_its_room_and_then_fades_in() {
+        let clock = Clock::new();
+        let mut reveal = Reveal::new(false);
+        assert!(reveal.is_closed(clock.now()));
+        reveal.set(true, &clock);
+        let start = clock.now();
+        assert!(reveal.wanted());
+        let opening = start.after(Motion::SIDEBAR.seconds / 2.0);
+        assert!(reveal.room(opening) > 0.0 && reveal.room(opening) < 1.0);
+        assert_eq!(reveal.opacity(opening), 0.0, "nothing shows in a room that is still opening");
+        let end = start.after(Motion::SIDEBAR.seconds + Motion::FADE.seconds + 0.01);
+        assert_eq!((reveal.room(end), reveal.opacity(end)), (1.0, 1.0));
+        assert!(!reveal.is_animating(end));
+    }
+
+    #[test]
+    fn asking_for_what_is_wanted_changes_nothing_and_a_change_of_mind_comes_back() {
+        let clock = Clock::new();
+        let mut reveal = Reveal::new(true);
+        reveal.set(true, &clock);
+        assert!(!reveal.is_animating(clock.now()), "said again on every frame");
+        reveal.set(false, &clock);
+        reveal.set(false, &clock);
+        reveal.set(true, &clock);
+        let start = clock.now();
+        assert!(reveal.wanted());
+        let end = start.after(Motion::SIDEBAR.seconds + Motion::FADE.seconds + 0.01);
+        assert_eq!((reveal.room(end), reveal.opacity(end)), (1.0, 1.0));
+        assert!(!reveal.is_animating(end));
+    }
+
+    #[test]
+    fn with_reduced_motion_the_room_changes_at_once_and_the_fade_remains() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        let mut reveal = Reveal::new(true);
+        reveal.set(false, &clock);
+        let start = clock.now();
+        let fading = start.after(Motion::FADE.seconds / 2.0);
+        assert!(reveal.opacity(fading) > 0.0 && reveal.opacity(fading) < 1.0, "the fade stays");
+        assert_eq!(reveal.room(fading), 1.0);
+        let end = start.after(Motion::FADE.seconds + 0.001);
+        assert!(reveal.is_closed(end), "the room closes in one step once it has faded");
     }
 
     #[test]
