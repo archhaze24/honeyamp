@@ -62,9 +62,8 @@
 //! - With clipping prevention, a positive gain is bounded by the track's peak: from the
 //!   tags, or measured by the waveform where the tags state none (Opus R128 tags never
 //!   do), read back from the waveform cache in later runs. The album gain uses the
-//!   highest peak of the album's tracks, exact once each was measured. An entry's gain is
-//!   decided once and changes only with the gain mode, the tags or the settings, never
-//!   because a peak became known, so a playing track never jumps in level.
+//!   highest peak of the album's tracks, exact once each was measured. A new measurement
+//!   leaves the playing track's gain alone. It can count when the track starts again.
 //! - Positions and the spectrum tap allow for the output delay
 //!   ([`OutputDelayInfo`]): the latency the device reports plus a correction kept per
 //!   device ([`Player::set_output_delay_correction`]), or the config's fixed delay.
@@ -444,6 +443,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::PreviousView
             | Command::LibraryAdd(_)
             | Command::LibraryRemove(_)
+            | Command::MergeData(_)
             | Command::ToggleFormatInfo
             | Command::ToggleWaveform
             | Command::ToggleSpectrum
@@ -466,6 +466,14 @@ pub fn is_player_command(command: &Command) -> bool {
 pub(crate) enum Input {
     Request(Request),
     Engine(honeyamp_audio::Event),
+    MergeData(PathBuf, userdata::MergeReply),
+    DataMerged {
+        report: Result<crate::store::MergeReport, crate::store::StoreError>,
+        reply: Option<userdata::MergeReply>,
+        revision: u64,
+    },
+    SyncPlayback(Sender<()>),
+    PlaybackSynced(Sender<()>),
     Library(library::LibraryMessage),
     /// The waveform worker measured the sample peak of a file.
     Peak(PathBuf, f32),
@@ -625,6 +633,21 @@ impl Player {
     pub fn send(&self, request: Request) {
         // The player thread only ends when the handle is dropped.
         let _ = self.input.send(Input::Request(request));
+    }
+
+    /// Requests an import and receives its summary or error after the store has finished.
+    pub fn merge_data(&self, path: PathBuf) -> Receiver<Result<String, String>> {
+        let (reply, result) = mpsc::channel();
+        let _ = self.input.send(Input::MergeData(path, reply));
+        result
+    }
+
+    /// Waits for earlier requests to reach the engine and for resulting updates to be
+    /// published. Used by tests that advance the output one step at a time.
+    #[doc(hidden)]
+    pub fn sync_playback(&self, timeout: Duration) -> bool {
+        let (done, synced) = mpsc::channel();
+        self.input.send(Input::SyncPlayback(done)).is_ok() && synced.recv_timeout(timeout).is_ok()
     }
 
     /// Runs a command if it belongs to the player ([`is_player_command`]); any other

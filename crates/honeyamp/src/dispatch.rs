@@ -187,6 +187,7 @@ pub fn route(command: &Command) -> Route {
         // The player owns the library folders and rescans them.
         | Command::LibraryAdd(_)
         | Command::LibraryRemove(_)
+        | Command::MergeData(_)
         // The player keeps these settings of the window, which follows what it publishes.
         | Command::ToggleFormatInfo
         | Command::ToggleWaveform
@@ -315,6 +316,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Debug(_)
         | Command::LibraryAdd(_)
         | Command::LibraryRemove(_)
+        | Command::MergeData(_)
         | Command::ToggleFormatInfo
         | Command::ToggleWaveform
         | Command::ToggleSpectrum

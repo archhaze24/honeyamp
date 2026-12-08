@@ -1514,6 +1514,10 @@ impl Player for LivePlayer {
         shared.estimates.push(done);
     }
 
+    fn merge_data(&mut self, path: std::path::PathBuf, _: &mut App) -> Option<crate::player::MergeResult> {
+        self.shared.borrow().core.as_ref().map(|core| core.merge_data(path))
+    }
+
     fn task(&mut self, kind: TaskKind, _: &mut App) -> Option<TaskProgress> {
         self.shared.borrow().tasks.get(&kind).map(|(_, progress)| progress.clone())
     }

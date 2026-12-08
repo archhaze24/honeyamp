@@ -87,7 +87,8 @@ impl Default for LoudnessConfig {
 /// Sample peaks that the player measured itself, for files whose tags state none.
 ///
 /// A player that decodes whole tracks anyway (for a waveform, say) knows each track's sample
-/// peak. The album peak is the highest peak of the album's tracks, which is only certain
+/// peak. Measure it after the decoder applies any Opus header gain, before normalisation.
+/// The album peak is the highest peak of the album's tracks, which is only certain
 /// once every track was measured: until then it is a lower bound.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MeasuredPeaks {

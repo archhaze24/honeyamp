@@ -135,6 +135,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `cache-build [start\|stop]` | | Build the waveforms and covers of the whole library in the background, after saying what it takes; `start` starts without asking, `stop` stops. See [Building the caches](#building-the-caches) |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
+| `merge-data <PATH>` | | Merge plays, lyric offsets and display settings from another computer's copy of your data. See [Where honeyamp keeps its files](getting-started.md#where-honeyamp-keeps-its-files) |
 | `debug [on\|off\|toggle\|trace] [1-120]` | | Show or hide the [debug overlay](#the-debug-overlay); `debug trace 10` records a trace for 10 seconds (5 without a number) |
 | `quit` | `q` | Quit the player |
 

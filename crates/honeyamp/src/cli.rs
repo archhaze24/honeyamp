@@ -1,7 +1,9 @@
 //! The command line: starting the app, and controlling the running one.
 
+use std::path::Path;
+
 use clap::{Parser, Subcommand};
-use honeyamp_core::command::{self, ParseError};
+use honeyamp_core::command::{self, Command, ParseError};
 
 use crate::app::StartOptions;
 use crate::instance::Request;
@@ -131,8 +133,17 @@ pub enum Invocation {
 
 /// A command for the running player that is not a valid command.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}\nRun `honeyamp commands` to see every command.")]
-pub struct CliError(#[from] ParseError);
+pub enum CliError {
+    /// The command line could not be parsed.
+    #[error("{0}\nRun `honeyamp commands` to see every command.")]
+    Command(#[from] ParseError),
+    /// A relative merge path could not be made absolute.
+    #[error("cannot resolve the merge file: {0}")]
+    ResolvePath(#[from] std::io::Error),
+    /// The merge path cannot be represented in the command protocol.
+    #[error("the merge file path cannot be sent to the running player")]
+    InvalidMergePath,
+}
 
 impl Cli {
     /// What the arguments ask for. A command for `cmd` is checked here already, so
@@ -153,8 +164,14 @@ impl Cli {
             Some(CliCommand::VolumeDown { step }) => send(format!("volume -{step}")),
             Some(CliCommand::Cmd { show_window, words }) => {
                 let text = words.join(" ");
-                command::parse(&text)?;
-                let text = text.trim().to_string();
+                let text = if let Command::MergeData(file) = command::parse(&text)? {
+                    let path = std::path::absolute(honeyamp_core::paths::expand_home(Path::new(&file)))?;
+                    let path =
+                        path.to_str().filter(|path| !path.contains(['\n', '\r'])).ok_or(CliError::InvalidMergePath)?;
+                    Command::MergeData(path.to_string()).to_string()
+                } else {
+                    text.trim().to_string()
+                };
                 if show_window { Invocation::Send(Request::ShowAndCommand(text)) } else { send(text) }
             }
             Some(CliCommand::Commands) => Invocation::Print(command::help_text()),
@@ -203,6 +220,13 @@ mod tests {
         assert_eq!(invocation(&["previous"]), command("previous"));
         assert_eq!(invocation(&["volume-up"]), command("volume +5"));
         assert_eq!(invocation(&["volume-down", "10"]), command("volume -10"));
+    }
+
+    #[test]
+    fn resolves_merge_copy_path_in_the_invoking_process() {
+        let relative = "backups/my other #1.sqlite";
+        let expected = Command::MergeData(std::path::absolute(relative).unwrap().to_str().unwrap().to_string());
+        assert_eq!(invocation(&["cmd", "merge-data", relative]), command(&expected.to_string()));
     }
 
     #[test]

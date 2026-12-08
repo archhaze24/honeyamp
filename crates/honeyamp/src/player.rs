@@ -288,6 +288,11 @@ pub trait Player: 'static {
         done(None, cx);
     }
 
+    /// Merges the user data and returns a receiver for the result, if supported.
+    fn merge_data(&mut self, _path: std::path::PathBuf, _cx: &mut App) -> Option<MergeResult> {
+        None
+    }
+
     /// How far long-running work of this kind is, while it runs.
     fn task(&mut self, _kind: TaskKind, _cx: &mut App) -> Option<TaskProgress> {
         None
@@ -296,6 +301,9 @@ pub trait Player: 'static {
 
 /// Takes what building the caches would take ([`Player::estimate_caches`]).
 pub type EstimateDone = Box<dyn FnOnce(Option<Arc<CacheEstimate>>, &mut App)>;
+
+/// Completion of a user data merge requested by the terminal.
+pub type MergeResult = std::sync::mpsc::Receiver<Result<String, String>>;
 
 /// The player of an app without one: plays nothing and knows no albums.
 #[derive(Clone, Copy, Debug, Default)]

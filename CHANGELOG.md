@@ -7,6 +7,18 @@ tag as the notes of its GitHub release.
 
 ## [Unreleased]
 
+### Added
+
+- `merge-data <PATH>` merges another computer's copy of your data into the running player: plays from both are
+  kept, each counted once ([how](docs/getting-started.md#where-honeyamp-keeps-its-files)).
+
+### Changed
+
+- On Linux honeyamp puts itself into its own systemd app scope, so desktop portals that identify apps that way
+  (Hyprland) recognise its global shortcuts without a wrapper.
+- A track's peak measured for its waveform now bounds its gain from the track's next start, not only the next time
+  it is queued.
+
 ### Fixed
 
 - In the saver mode the spectrum in the player bar and in the menu bar (or tray) panel goes

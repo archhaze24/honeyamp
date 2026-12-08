@@ -199,6 +199,21 @@ Your data is an SQLite database. Do not sync the data folder between computers (
 Drive and the like) while honeyamp runs on more than one of them: copies written at the same time can conflict or
 corrupt the database. Copying it to a computer where honeyamp is not running is fine.
 
+A copy replaces everything: plays made on the other computer since the last copy are lost. To keep the plays of
+both computers, merge instead:
+
+1. Quit honeyamp on the other computer and copy its `user-data.sqlite` (in the data folder above) to this one, to
+   any place.
+2. With honeyamp running here, type `:merge-data <PATH>` in its window (`:` opens the
+   [command line](commands.md)), or run `honeyamp cmd merge-data <PATH>` in a terminal, where `<PATH>` is the copied
+   file, e.g. `~/Downloads/user-data.sqlite`. It answers with what it merged; a file that is not honeyamp's data, or
+   comes from a newer version, is refused and nothing changes.
+
+Plays from both are kept, each counted once, so merging the same copy twice changes nothing; lyric offsets and the
+display settings set with commands (waveform, spectrum, lyrics look) take the newer value; volume, the window, the
+queue and the other settings of this computer stay as they are. To bring both computers up to date, merge in each
+direction.
+
 The config file does not exist until you create it, `library-add` writes it, or `open-config` opens it (which
 writes the default file first). `honeyamp default-config` prints the default file with every setting explained.
 See [Configuration](configuration.md).

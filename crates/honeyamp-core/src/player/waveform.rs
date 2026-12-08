@@ -6,9 +6,10 @@
 //! Asking for another track cancels the one being computed.
 //!
 //! The waveform also tells the track's sample peak: each bucket keeps its lowest and highest
-//! sample over all channels, so the largest of them is the peak of the whole track. The
-//! player bounds a positive loudness gain with it where the tags state no peak (Opus R128
-//! tags never do); [`cached_peak`] reads it from the cache without computing anything.
+//! sample over all channels, so the largest magnitude is the track's exact sample peak.
+//! These are decoder samples, including the Opus header gain, before loudness normalisation.
+//! The player bounds a positive loudness gain with this peak where the tags state none.
+//! [`cached_peak`] recovers it from the existing cache format without decoding again.
 
 use std::fs;
 use std::io;
@@ -333,19 +334,21 @@ mod tests {
         assert_eq!(read_cache(&file, 3), None, "another bucket count");
         fs::write(&file, b"HNYWAVE2\x02\x00\x00\x00short").expect("written");
         assert_eq!(read_cache(&file, 2), None);
-        // A file of the first format, without the loudness, is computed again.
+        // A file of the first format, without the RMS column, is computed again.
+        let audio = dir.path().join("a.flac");
+        fs::write(&audio, b"x").expect("written");
+        let first = cache_file(dir.path(), &audio).expect("hashed");
         let mut old = b"HNYWAVE1\x02\x00\x00\x00".to_vec();
         for value in [-0.5_f32, -1.0, 0.25, 1.0] {
             old.extend_from_slice(&value.to_le_bytes());
         }
-        fs::write(&file, &old).expect("written");
-        assert_eq!(read_cache(&file, 2), None, "an old cache file");
+        fs::write(&first, &old).expect("written");
+        assert_eq!(read_cache(&first, 2), None, "an old waveform is refreshed on play");
+        assert_eq!(cached_peak(dir.path(), &audio), None, "an old waveform has no usable peak");
+        assert!(!is_cached(dir.path(), &audio, 2), "cache-build also refreshes old waveforms");
         let uneven = Columns { min: vec![0.0; 2], max: vec![0.0; 2], rms: vec![0.0] };
         assert!(write_cache(&file, &uneven).is_err());
         assert_eq!(cache_file(dir.path(), &dir.path().join("missing.flac")), None);
-        let audio = dir.path().join("a.flac");
-        fs::write(&audio, b"x").expect("written");
-        let first = cache_file(dir.path(), &audio).expect("hashed");
         fs::write(&audio, b"xy").expect("written");
         assert_ne!(cache_file(dir.path(), &audio), Some(first), "a changed file gets a new cache");
     }

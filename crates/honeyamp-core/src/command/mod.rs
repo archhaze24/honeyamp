@@ -666,6 +666,8 @@ pub enum Command {
     LibraryAdd(String),
     /// Remove a folder from the library folders in the config file and rescan.
     LibraryRemove(String),
+    /// Merge history and portable preferences from a copy of the user data.
+    MergeData(String),
     /// Start the player at login, in the menu bar or tray without its window, or stop
     /// doing so. The system's login items are where this is kept, not the config.
     LaunchAtLogin(Switch),
@@ -757,6 +759,7 @@ impl Command {
             Command::CacheBuild(_) => "cache-build",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
+            Command::MergeData(_) => "merge-data",
             Command::LaunchAtLogin(_) => "launch-at-login",
             Command::About => "about",
             Command::Debug(_) => "debug",
@@ -863,7 +866,12 @@ impl fmt::Display for Command {
                 Some(name) => write!(f, " {name}"),
                 None => Ok(()),
             },
-            Command::View(name) | Command::LibraryAdd(name) | Command::LibraryRemove(name) => write!(f, " {name}"),
+            Command::View(name)
+            | Command::LibraryAdd(name)
+            | Command::LibraryRemove(name)
+            | Command::MergeData(name) => {
+                write!(f, " {name}")
+            }
             Command::Search(Some(text)) | Command::Filter(Some(text)) | Command::Help(Some(text)) => {
                 write!(f, " {text}")
             }

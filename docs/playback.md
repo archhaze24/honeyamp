@@ -78,9 +78,9 @@ library ahead of time ([Building the caches](commands.md#building-the-caches)).
 
 While a track's peak is not known, a positive gain is applied up to `max_gain_without_peak_db`, 6 dB by default.
 Whatever then goes past the device's limit is turned down for a moment by a limiter instead of being clipped. A
-track's gain never changes while it plays, and the tracks of an album queued together keep one level, even when a
-peak becomes known on the way: the new peak counts the next time they are queued. Set `max_gain_without_peak_db = 0.0`
-to never raise a track whose peak is unknown. With `prevent_clipping` off, the tags are followed as they are and the
+track's gain never changes while it plays, and the tracks of an album keep one level while it plays through: a peak
+measured on the way counts from the track's next start, or when a stopped queue plays again. Set
+`max_gain_without_peak_db = 0.0` to never raise a track whose peak is unknown. With `prevent_clipping` off, the tags are followed as they are and the
 limiter alone keeps the sound from clipping. `preamp_db` is added to every tagged track.
 
 ## Play counts

@@ -282,13 +282,7 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             }
             Ok(_) => show_then_answer(text, reply, cx),
         },
-        // Asking before the cache build: the terminal gets the estimate, which takes a
-        // moment, instead of a card in the window.
-        AppEvent::Remote { request: Request::Command(text), reply }
-            if matches!(command::parse(&text), Ok(Command::CacheBuild(CacheBuildAction::Ask))) =>
-        {
-            answer_cache_estimate(reply, cx);
-        }
+        AppEvent::Remote { request: Request::Command(text), reply } => answer_command(text, reply, cx),
         AppEvent::Remote { request, reply } => {
             // The client may have given up waiting; nothing to do about that.
             let _ = reply.send(answer_remote(request, cx));
@@ -300,11 +294,36 @@ fn handle_event(event: AppEvent, cx: &mut App) {
 /// cmd --show-window` and replies.
 fn show_then_answer(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
     match show_main_window(cx) {
-        Ok(()) => cx.defer(move |cx| {
-            let _ = reply.send(answer_remote(Request::Command(text), cx));
-        }),
+        Ok(()) => cx.defer(move |cx| answer_command(text, reply, cx)),
         Err(error) => {
             let _ = reply.send(Reply::Error(error.to_string()));
+        }
+    }
+}
+
+fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
+    match command::parse(&text) {
+        Ok(Command::CacheBuild(CacheBuildAction::Ask)) => answer_cache_estimate(reply, cx),
+        Ok(Command::MergeData(path)) => {
+            let result = player::with(cx, |player, cx| player.merge_data(path.into(), cx));
+            let Some(result) = result else {
+                let _ = reply.send(Reply::Error("there is no user data store to merge into".into()));
+                return;
+            };
+            let waiting = reply.clone();
+            if let Err(error) = std::thread::Builder::new().name("ha-merge-reply".into()).spawn(move || {
+                let answer = match result.recv_timeout(ANSWER_TIMEOUT) {
+                    Ok(Ok(message)) => Reply::Ok(Some(message)),
+                    Ok(Err(message)) => Reply::Error(message),
+                    Err(_) => Reply::Error("honeyamp did not answer in time".into()),
+                };
+                let _ = waiting.send(answer);
+            }) {
+                let _ = reply.send(Reply::Error(error.to_string()));
+            }
+        }
+        _ => {
+            let _ = reply.send(answer_remote(Request::Command(text), cx));
         }
     }
 }

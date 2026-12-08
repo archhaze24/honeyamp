@@ -25,6 +25,9 @@ use crate::browse::{GroupKey, UnitKey};
 use crate::history::Play;
 use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Track};
 
+mod merge;
+pub use merge::MergeReport;
+
 /// Marks the database as honeyamp's user data (`hnyd` in ASCII).
 const APPLICATION_ID: i32 = 0x686e_7964;
 
@@ -70,6 +73,17 @@ CREATE TABLE search_picks(
     weight REAL NOT NULL,
     picked_at_ms INTEGER NOT NULL,
     PRIMARY KEY (query, target)) WITHOUT ROWID;
+",
+    "
+ALTER TABLE lyric_offsets ADD COLUMN updated_at_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE settings ADD COLUMN updated_at_ms INTEGER NOT NULL DEFAULT 0;
+DROP INDEX plays_by_track;
+CREATE INDEX plays_by_track ON plays(track_key, started_at_ms);
+CREATE TABLE key_moves(
+    kind TEXT NOT NULL,
+    old_key TEXT NOT NULL,
+    new_key TEXT NOT NULL,
+    PRIMARY KEY (kind, old_key)) WITHOUT ROWID;
 ",
 ];
 
@@ -119,6 +133,17 @@ pub enum StoreError {
     /// A track path that is not valid Unicode cannot be stored.
     #[error("the path {0:?} is not valid Unicode")]
     PathNotUnicode(PathBuf),
+    /// A source filename could not be resolved.
+    #[error("cannot resolve the path {path}: {source}")]
+    ResolvePath {
+        /// The given path.
+        path: PathBuf,
+        /// The underlying error.
+        source: std::io::Error,
+    },
+    /// The player cannot write to its user data file.
+    #[error("the player has no writable user data file")]
+    NoWritableStore,
     /// A time or duration outside the range the store can hold.
     #[error("a time or duration is out of range")]
     TimeOutOfRange,
@@ -540,8 +565,9 @@ impl UserStore {
     /// Stores a setting of the player, such as the volume.
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
         self.conn.execute(
-            "INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![key, value],
+            "INSERT INTO settings(key, value, updated_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at_ms = excluded.updated_at_ms",
+            params![key, value, time_to_millis(SystemTime::now())?],
         )?;
         Ok(())
     }
@@ -652,17 +678,14 @@ impl UserStore {
         Ok(offset.unwrap_or(0))
     }
 
-    /// Sets the lyric offset of a track in milliseconds; 0 removes it.
+    /// Sets the lyric offset of a track in milliseconds. A reset to 0 is stored so
+    /// merging an older copy cannot restore the previous offset.
     pub fn set_lyric_offset(&self, track_key: &str, offset_ms: i64) -> Result<(), StoreError> {
-        if offset_ms == 0 {
-            self.conn.execute("DELETE FROM lyric_offsets WHERE track_key = ?1", [track_key])?;
-        } else {
-            self.conn.execute(
-                "INSERT INTO lyric_offsets(track_key, offset_ms) VALUES (?1, ?2) \
-                 ON CONFLICT(track_key) DO UPDATE SET offset_ms = excluded.offset_ms",
-                params![track_key, offset_ms],
-            )?;
-        }
+        self.conn.execute(
+            "INSERT INTO lyric_offsets(track_key, offset_ms, updated_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(track_key) DO UPDATE SET offset_ms = excluded.offset_ms, updated_at_ms = excluded.updated_at_ms",
+            params![track_key, offset_ms, time_to_millis(SystemTime::now())?],
+        )?;
         Ok(())
     }
 
@@ -674,10 +697,17 @@ impl UserStore {
         let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
+            remember_key_move(&transaction, "track", &old, &new)?;
+            transaction.execute(
+                "DELETE FROM plays AS old WHERE track_key = ?1 AND EXISTS (
+                     SELECT 1 FROM plays AS new WHERE new.track_key = ?2 AND new.started_at_ms = old.started_at_ms
+                 )",
+                [&old, &new],
+            )?;
             transaction.execute("UPDATE plays SET track_key = ?2 WHERE track_key = ?1", [&old, &new])?;
             transaction.execute(
-                "INSERT OR IGNORE INTO lyric_offsets(track_key, offset_ms) \
-                 SELECT ?2, offset_ms FROM lyric_offsets WHERE track_key = ?1",
+                "INSERT OR IGNORE INTO lyric_offsets(track_key, offset_ms, updated_at_ms)
+                 SELECT ?2, offset_ms, updated_at_ms FROM lyric_offsets WHERE track_key = ?1",
                 [&old, &new],
             )?;
             transaction.execute("DELETE FROM lyric_offsets WHERE track_key = ?1", [&old])?;
@@ -686,6 +716,7 @@ impl UserStore {
         }
         for (old, new) in &moves.albums {
             let (old, new) = (old.to_string(), new.to_string());
+            remember_key_move(&transaction, "album", &old, &new)?;
             transaction.execute("UPDATE plays SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
             transaction.execute("UPDATE session_entries SET album_key = ?2 WHERE album_key = ?1", [&old, &new])?;
             move_pick_target(&transaction, &format!("album:{old}"), &format!("album:{new}"))?;
@@ -853,6 +884,11 @@ impl UserStore {
         transaction.commit()?;
         Ok(())
     }
+}
+
+fn remember_key_move(conn: &Connection, kind: &str, old: &str, new: &str) -> Result<(), StoreError> {
+    conn.execute("INSERT OR IGNORE INTO key_moves(kind, old_key, new_key) VALUES (?1, ?2, ?3)", [kind, old, new])?;
+    Ok(())
 }
 
 /// What the header and the schema say about a database file.
@@ -1069,8 +1105,14 @@ mod tests {
         assert_eq!(store.lyric_offset("u").expect("offset"), 900);
         store.set_lyric_offset("t", 0).expect("reset");
         assert_eq!(store.lyric_offset("t").expect("offset"), 0);
-        let rows: i64 = store.conn.query_row("SELECT COUNT(*) FROM lyric_offsets", [], |r| r.get(0)).expect("count");
-        assert_eq!(rows, 1);
+        let reset: (i64, i64) = store
+            .conn
+            .query_row("SELECT offset_ms, updated_at_ms FROM lyric_offsets WHERE track_key = 't'", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .expect("stored reset");
+        assert_eq!(reset.0, 0);
+        assert!(reset.1 > 0);
     }
 
     #[test]
@@ -1260,9 +1302,19 @@ mod tests {
         drop(raw);
         let store = UserStore::open(&path).expect("opens");
         assert_eq!(store.lyric_offset("t").expect("offset"), 250);
+        let timestamp: i64 = store
+            .conn
+            .query_row("SELECT updated_at_ms FROM lyric_offsets WHERE track_key = 't'", [], |r| r.get(0))
+            .expect("migrated timestamp");
+        assert_eq!(timestamp, 0);
         // Upgraded: the settings of version 2 work.
         store.set_setting("volume", "40").expect("stored");
         assert_eq!(store.setting("volume").expect("read").as_deref(), Some("40"));
+        let timestamp: i64 = store
+            .conn
+            .query_row("SELECT updated_at_ms FROM settings WHERE key = 'volume'", [], |r| r.get(0))
+            .expect("settings timestamp");
+        assert!(timestamp > 0);
     }
 
     #[test]
@@ -1383,7 +1435,9 @@ mod tests {
         let (_dir, path) = temp();
         drop(UserStore::open(&path).expect("opens"));
         let writer = Connection::open(&path).expect("another connection");
-        writer.execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets VALUES ('x', 1);").expect("holds the lock");
+        writer
+            .execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets(track_key, offset_ms) VALUES ('x', 1);")
+            .expect("holds the lock");
         let started = std::time::Instant::now();
         let store = UserStore::open(&path).expect("opens while the other one writes");
         assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());

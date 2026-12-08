@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use honeyamp_audio::loudness::MeasuredPeaks;
+use honeyamp_audio::loudness::{LoudnessSource, MeasuredPeaks};
 use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState};
 use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
@@ -201,7 +201,7 @@ struct Core {
     /// changes (the gain mode, the tags, the settings), but not when a peak becomes known:
     /// the peak of the playing track arrives while it plays, and changing its gain then
     /// would be heard as a jump; the tracks of an album queued together keep one level.
-    /// A peak learnt now serves entries decided later.
+    /// A peak learnt now serves entries decided later and fresh starts (see `start_current`).
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
@@ -434,11 +434,22 @@ impl Core {
             };
             batch.extend(inputs.try_iter());
             let mut quit = false;
+            let mut synced = Vec::new();
             for input in batch {
                 match input {
                     Input::Shutdown => quit = true,
                     Input::Request(request) => self.request(request),
                     Input::Engine(event) => self.engine_event(event),
+                    Input::MergeData(path, reply) => {
+                        self.data.merge_from(expand_home(&path).to_path_buf(), self.input.clone(), Some(reply));
+                    }
+                    Input::DataMerged { report, reply, revision } => self.data_merged(report, reply, revision),
+                    Input::SyncPlayback(done) => {
+                        self.engine.sync();
+                        // Process the engine events queued by the sync before replying.
+                        let _ = self.input.send(Input::PlaybackSynced(done));
+                    }
+                    Input::PlaybackSynced(done) => synced.push(done),
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     Input::LyricsFetched(done) => self.lyrics_fetched(&done),
@@ -453,6 +464,9 @@ impl Core {
             }
             self.tick();
             self.publish_state();
+            for done in synced {
+                let _ = done.send(());
+            }
             if quit {
                 break;
             }
@@ -471,6 +485,44 @@ impl Core {
 
     fn error(&self, text: String) {
         self.send(Update::Event(PlayerEvent::Error(text)));
+    }
+
+    fn data_merged(
+        &mut self,
+        report: Result<crate::store::MergeReport, crate::store::StoreError>,
+        reply: Option<super::userdata::MergeReply>,
+        revision: u64,
+    ) {
+        let result = report
+            .map(|report| {
+                self.data.take_merged_data(revision);
+                for (album, at) in self.load_last_played() {
+                    self.last_played.entry(album).and_modify(|last| *last = (*last).max(at)).or_insert(at);
+                }
+                self.picks = Picks::new(self.data.search_picks());
+                self.search.set_picks(Arc::new(self.picks.clone()));
+                self.ui = load_ui(&mut self.data, &self.config);
+                self.search.set_filter_order(self.ui.filter_order);
+                self.command_usage = Arc::new(
+                    self.data
+                        .setting(COMMAND_USAGE_SETTING)
+                        .map(|text| CommandUsage::from_setting(&text))
+                        .unwrap_or_default(),
+                );
+                self.state_dirty = true;
+                self.publish_view(true);
+                self.publish_lyrics();
+                self.request_index();
+                report.to_string()
+            })
+            .map_err(|error| format!("Could not merge user data: {error}"));
+        match (reply, result) {
+            (Some(reply), result) => {
+                let _ = reply.send(result);
+            }
+            (None, Ok(notice)) => self.notice(notice),
+            (None, Err(error)) => self.error(error),
+        }
     }
 
     fn publish_state(&mut self) {
@@ -928,11 +980,25 @@ impl Core {
             self.stop_engine();
             return;
         };
+        let entry = self.queue.entry_id(index);
+        let gains = self.gains.get_mut();
+        if !self.engine_active {
+            // A new playback run, including replay of an existing queue, gets fresh gains.
+            gains.clear();
+        } else if position.is_zero()
+            && let Some(entry) = entry
+            && gains.get(&entry).is_some_and(|gain| {
+                matches!(gain.loudness.source, LoudnessSource::R128Track | LoudnessSource::ReplayGainTrack)
+            })
+        {
+            // A track-level restart can use what its waveform has measured. Keep the
+            // album decisions shared by the entries of an album already playing.
+            gains.remove(&entry);
+        }
         // The tracks of this start are told apart from those of the starts before.
         self.start_generation = (self.start_generation + 1) & START_GENERATIONS;
         let tracks: Vec<honeyamp_audio::Track> =
             std::iter::once(index).chain(self.queue.upcoming()).filter_map(|i| self.engine_track(i)).collect();
-        let entry = self.queue.entry_id(index);
         self.current_gain = entry.zip(tracks.first().map(|track| track.gain));
         self.start_position = entry.map(|entry| (entry, position));
         self.pending_start = None;
@@ -1487,6 +1553,7 @@ impl Core {
                 self.change_roots(RootChange::Add(folder));
             }
             Command::LibraryRemove(folder) => self.change_roots(RootChange::Remove(PathBuf::from(folder))),
+            Command::MergeData(file) => self.data.merge_from(PathBuf::from(file), self.input.clone(), None),
             Command::ToggleFormatInfo => {
                 self.ui.format_info = !self.ui.format_info;
                 self.save_setting(FORMAT_INFO_SETTING, self.ui.format_info.to_string());

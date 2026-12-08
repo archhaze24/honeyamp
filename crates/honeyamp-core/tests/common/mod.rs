@@ -10,10 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use honeyamp_audio::output::NullSink;
+use honeyamp_audio::OutputError;
+use honeyamp_audio::output::{NullSink, Output, OutputEvents, OutputInfo, Pulled, Renderer, StreamState};
 use honeyamp_core::browse::ArrangedView;
 use honeyamp_core::config::Config;
 use honeyamp_core::player::{
@@ -24,25 +26,36 @@ use honeyamp_core::queue::EntryId;
 use honeyamp_core::task::TaskProgress;
 use honeyamp_library::{AlbumKey, TrackKey};
 
-/// Whether the encoders are installed; prints a note otherwise.
-pub fn have_encoders() -> bool {
-    let works =
-        |tool: &str| Command::new(tool).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok();
-    let found = works("flac") && works("opusenc");
+pub const FRAMES_PER_MS: usize = 48;
+
+/// Whether the test tools are installed; prints a note otherwise.
+pub fn have_tools(tools: &[&str]) -> bool {
+    let found = tools.iter().all(|tool| {
+        let version = if *tool == "ffmpeg" { "-version" } else { "--version" };
+        Command::new(tool).arg(version).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    });
     if !found {
         let thread = std::thread::current();
-        eprintln!("SKIPPED {}: needs flac and opusenc on PATH", thread.name().unwrap_or("a test"));
+        eprintln!("SKIPPED {}: needs {} on PATH", thread.name().unwrap_or("a test"), tools.join(", "));
     }
     found
 }
 
-/// Returns from the test when an encoder is missing.
+/// Returns from the test when a tool is missing.
+#[macro_export]
+macro_rules! require_tools {
+    ($($tool:literal),+ $(,)?) => {
+        if !common::have_tools(&[$($tool),+]) {
+            return;
+        }
+    };
+}
+
+/// Returns from the test when a fixture encoder is missing.
 #[macro_export]
 macro_rules! require_encoders {
     () => {
-        if !common::have_encoders() {
-            return;
-        }
+        $crate::require_tools!("flac", "opusenc");
     };
 }
 
@@ -171,8 +184,89 @@ impl Fixture {
         options
     }
 
+    /// Player options with audio that advances only when the test asks for frames.
+    pub fn manual_options(&self, config: Config) -> (PlayerOptions, ManualPlayback) {
+        let mut options = self.options(config);
+        let (opened, streams) = mpsc::channel();
+        options.output = OutputChoice::Custom(Box::new(ManualOutput { opened, worker: None }));
+        // A step after a seek or restart measures frames at the new position.
+        options.engine.ramp = Duration::ZERO;
+        (options, ManualPlayback { streams, steps: None })
+    }
+
     pub fn path(&self) -> &Path {
         self.temp.path()
+    }
+}
+
+struct Step {
+    frames: usize,
+    done: Sender<Pulled>,
+}
+
+struct ManualOutput {
+    opened: Sender<Sender<Option<Step>>>,
+    worker: Option<(Sender<Option<Step>>, JoinHandle<()>)>,
+}
+
+impl Output for ManualOutput {
+    fn prepare(&mut self) -> Result<OutputInfo, OutputError> {
+        Ok(OutputInfo { name: "manual".into(), sample_rate: 48_000, channels: 2 })
+    }
+
+    fn start(&mut self, mut renderer: Renderer, _events: OutputEvents) -> Result<(), OutputError> {
+        let (steps, requests) = mpsc::channel::<Option<Step>>();
+        let worker = thread::Builder::new()
+            .name("manual-output".into())
+            .spawn(move || {
+                let mut samples = Vec::new();
+                while let Ok(Some(step)) = requests.recv() {
+                    samples.resize(step.frames * 2, 0.0);
+                    let _ = step.done.send(renderer.pull_blocking(&mut samples, false));
+                }
+            })
+            .map_err(|error| OutputError::Backend(error.to_string()))?;
+        let _ = self.opened.send(steps.clone());
+        self.worker = Some((steps, worker));
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        if let Some((steps, worker)) = self.worker.take() {
+            // The engine closes the renderer before closing the output, releasing any pull.
+            let _ = steps.send(None);
+            worker.join().expect("manual output worker");
+        }
+    }
+}
+
+pub struct ManualPlayback {
+    streams: Receiver<Sender<Option<Step>>>,
+    steps: Option<Sender<Option<Step>>>,
+}
+
+impl ManualPlayback {
+    pub fn advance(&mut self, h: &mut Harness, millis: usize) {
+        self.advance_frames(h, millis * FRAMES_PER_MS);
+    }
+
+    pub fn advance_frames(&mut self, h: &mut Harness, frames: usize) {
+        let pulled = self.pull(h, frames);
+        assert_eq!(pulled.frames, frames, "expected {frames} frames: {pulled:?}");
+    }
+
+    pub fn pull(&mut self, h: &mut Harness, frames: usize) -> Pulled {
+        h.sync_playback();
+        for steps in self.streams.try_iter() {
+            self.steps = Some(steps);
+        }
+        let steps = self.steps.as_ref().expect("the engine opened the output");
+        let (done, pulled) = mpsc::channel();
+        steps.send(Some(Step { frames, done })).expect("manual output is open");
+        let pulled = pulled.recv_timeout(patience()).expect("the output finished the step");
+        assert_ne!(pulled.state, StreamState::Closed);
+        h.sync_playback();
+        pulled
     }
 }
 
@@ -222,7 +316,7 @@ fn write_wav(path: &Path, millis: u32) {
     fs::write(path, bytes).expect("write the WAV file");
 }
 
-fn run(command: &mut Command) {
+pub fn run(command: &mut Command) {
     let output = command.stdin(Stdio::null()).output().expect("start the encoder");
     assert!(output.status.success(), "{command:?} failed: {}", String::from_utf8_lossy(&output.stderr));
 }
@@ -254,6 +348,11 @@ pub fn patience() -> Duration {
 }
 
 impl Harness {
+    pub fn start_manual(fixture: &Fixture, config: Config) -> (Self, ManualPlayback) {
+        let (options, audio) = fixture.manual_options(config);
+        (Self::start(options), audio)
+    }
+
     pub fn start(options: PlayerOptions) -> Harness {
         let (player, updates) = Player::with_channel(options).expect("the player starts");
         Harness {
@@ -285,6 +384,13 @@ impl Harness {
             Update::Task(progress) => self.tasks.push(progress),
             Update::CacheEstimate(estimate) => self.estimate = Some(estimate),
             Update::ArtistPicture { .. } => {}
+        }
+    }
+
+    pub fn sync_playback(&mut self) {
+        assert!(self.player.sync_playback(patience()), "the player and engine responded");
+        while let Ok(update) = self.updates.try_recv() {
+            self.apply(update);
         }
     }
 

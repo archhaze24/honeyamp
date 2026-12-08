@@ -40,6 +40,39 @@ pub fn user_store_file() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join("user-data.sqlite"))
 }
 
+/// An absolute SQLite file URI for opening an existing database read-only.
+pub(crate) fn sqlite_read_only_uri(path: &Path) -> Result<String, crate::store::StoreError> {
+    use crate::store::StoreError;
+    let absolute = std::path::absolute(expand_home(path))
+        .map_err(|source| StoreError::ResolvePath { path: path.to_path_buf(), source })?;
+    let filename = absolute.to_str().ok_or_else(|| StoreError::PathNotUnicode(absolute.clone()))?;
+    #[cfg(windows)]
+    let (filename, prefix) = {
+        let filename = filename.replace('\\', "/");
+        let filename = filename.strip_prefix("//?/").unwrap_or(&filename);
+        if let Some(unc) = filename.strip_prefix("UNC/") {
+            (unc.to_string(), "file:////")
+        } else if let Some(unc) = filename.strip_prefix("//") {
+            (unc.to_string(), "file:////")
+        } else {
+            (filename.to_string(), "file:///")
+        }
+    };
+    #[cfg(not(windows))]
+    let prefix = "file://";
+    let mut uri = String::from(prefix);
+    for byte in filename.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/:-._~".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            write!(uri, "%{byte:02X}").expect("writing to a string");
+        }
+    }
+    uri.push_str("?mode=ro");
+    Ok(uri)
+}
+
 /// The cache folder.
 pub fn cache_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|dir| dir.join(APP))

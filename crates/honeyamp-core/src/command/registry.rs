@@ -251,6 +251,7 @@ const ZOOM_ARG: &[ArgSpec] = &[ArgSpec { name: "zoom", forms: "in|out|reset", op
 const OFFSET_ARG: &[ArgSpec] = &[ArgSpec { name: "offset", forms: "+SECS|-SECS|SECS", optional: false }];
 const HELP_ARG: &[ArgSpec] = &[ArgSpec { name: "command", forms: "COMMAND", optional: true }];
 const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", optional: false }];
+const FILE_ARG: &[ArgSpec] = &[ArgSpec { name: "file", forms: "PATH", optional: false }];
 const DELAY_ARG: &[ArgSpec] = &[ArgSpec { name: "correction", forms: "+MS|-MS|MS|reset", optional: false }];
 const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle", optional: true }];
 const CACHE_BUILD_ARG: &[ArgSpec] = &[ArgSpec { name: "action", forms: "start|stop", optional: true }];
@@ -565,6 +566,9 @@ static COMMANDS: &[CommandSpec] = &[
     ),
     spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
         a.required_text().map(Command::LibraryAdd)
+    }),
+    spec("merge-data", &[], App, FILE_ARG, "Merge user data from another honeyamp database", |a| {
+        a.required_text().map(Command::MergeData)
     }),
     spec(
         "library-remove",

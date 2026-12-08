@@ -14,9 +14,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::history::Play;
-use crate::store::{SearchPick, Session, StoreError, UserStore};
+use crate::store::{MergeReport, SearchPick, Session, StoreError, UserStore};
 
-use super::{PlayerEvent, Publish, Update};
+use super::{Input, PlayerEvent, Publish, Update};
+
+pub(crate) type MergeReply = Sender<Result<String, String>>;
 
 /// How long opening the store at start may wait for another program.
 const OPEN_AT_START: Duration = Duration::from_secs(2);
@@ -44,6 +46,12 @@ pub(crate) enum Write {
     },
     /// Keys that gained MusicBrainz IDs: their data moves to the new keys.
     MoveKeys(honeyamp_library::KeyMoves),
+    Merge {
+        path: PathBuf,
+        input: Sender<Input>,
+        reply: Option<MergeReply>,
+        revision: u64,
+    },
 }
 
 enum Message {
@@ -71,9 +79,10 @@ pub(crate) struct UserData {
     backend: Backend,
     /// Lyric offsets and settings written in this run, so that reads see them before the
     /// writer has stored them.
-    offsets: HashMap<String, i64>,
-    settings: HashMap<String, String>,
+    offsets: HashMap<String, (i64, u64)>,
+    settings: HashMap<String, (String, u64)>,
     corrections: HashMap<String, i32>,
+    revision: u64,
 }
 
 impl UserData {
@@ -102,6 +111,7 @@ impl UserData {
             offsets: HashMap::new(),
             settings: HashMap::new(),
             corrections: HashMap::new(),
+            revision: 0,
         })
     }
 
@@ -120,7 +130,7 @@ impl UserData {
     }
 
     pub(crate) fn lyric_offset(&mut self, track: &str) -> i64 {
-        if let Some(&offset) = self.offsets.get(track) {
+        if let Some(&(offset, _)) = self.offsets.get(track) {
             return offset;
         }
         self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
@@ -136,7 +146,7 @@ impl UserData {
     }
 
     pub(crate) fn setting(&mut self, key: &str) -> Option<String> {
-        if let Some(value) = self.settings.get(key) {
+        if let Some((value, _)) = self.settings.get(key) {
             return Some(value.clone());
         }
         self.reader().and_then(|store| store.setting(key).ok().flatten())
@@ -170,12 +180,13 @@ impl UserData {
     /// Stores a change. Returns at once; the writer reports failures other than a busy
     /// database itself.
     pub(crate) fn write(&mut self, write: Write) -> Result<(), StoreError> {
+        self.revision += 1;
         match &write {
             Write::LyricOffset { track, offset_ms } => {
-                self.offsets.insert(track.clone(), *offset_ms);
+                self.offsets.insert(track.clone(), (*offset_ms, self.revision));
             }
             Write::Setting { key, value } => {
-                self.settings.insert(key.clone(), value.clone());
+                self.settings.insert(key.clone(), (value.clone(), self.revision));
             }
             Write::OutputDelayCorrection { device, correction_ms } => {
                 self.corrections.insert(device.clone(), *correction_ms);
@@ -187,16 +198,33 @@ impl UserData {
                     }
                 }
             }
-            Write::Play(_) | Write::Session(_) | Write::SearchPick(_) => {}
+            Write::Play(_) | Write::Session(_) | Write::SearchPick(_) | Write::Merge { .. } => {}
         }
         match &mut self.backend {
-            Backend::Memory(store) => apply(store, &write),
+            Backend::Memory(store) => apply(store, &write).map(|_| ()),
             Backend::File { writer, .. } => {
                 // The writer only ends after a shutdown.
                 let _ = writer.sender.send(Message::Write(write));
                 Ok(())
             }
         }
+    }
+
+    pub(crate) fn merge_from(&self, path: PathBuf, input: Sender<Input>, reply: Option<MergeReply>) {
+        let revision = self.revision;
+        if let Backend::File { writer, .. } = &self.backend {
+            let write = Write::Merge { path, input: input.clone(), reply: reply.clone(), revision };
+            if writer.sender.send(Message::Write(write)).is_ok() {
+                return;
+            }
+        }
+        let _ = input.send(Input::DataMerged { report: Err(StoreError::NoWritableStore), reply, revision });
+    }
+
+    /// Old staged values are on disk before the merge. Keep any edits made meanwhile.
+    pub(crate) fn take_merged_data(&mut self, revision: u64) {
+        self.offsets.retain(|_, (_, at)| *at > revision);
+        self.settings.retain(|_, (_, at)| *at > revision);
     }
 
     /// Writes what is left and stops the writer, waiting at most `patience`.
@@ -216,7 +244,7 @@ impl Drop for UserData {
     }
 }
 
-fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
+fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, StoreError> {
     match write {
         Write::Play(play) => store.record_play(play),
         Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
@@ -227,7 +255,9 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<(), StoreError> {
             store.set_output_delay_correction(device, *correction_ms)
         }
         Write::MoveKeys(moves) => store.move_keys(moves),
+        Write::Merge { path, .. } => return store.merge_from(path).map(Some),
     }
+    .map(|()| None)
 }
 
 impl Writer {
@@ -250,6 +280,11 @@ struct Backlog(VecDeque<Write>);
 
 impl Backlog {
     fn push(&mut self, write: Write) {
+        // A merge must see all writes that preceded it, including any queued here.
+        if self.0.iter().any(|write| matches!(write, Write::Merge { .. })) {
+            self.0.push_back(write);
+            return;
+        }
         match &write {
             Write::Session(_) => self.0.retain(|queued| !matches!(queued, Write::Session(_))),
             Write::Setting { key, .. } => {
@@ -261,7 +296,7 @@ impl Backlog {
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
-            Write::Play(_) | Write::LyricOffset { .. } | Write::MoveKeys(_) => {}
+            Write::Play(_) | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
         }
         self.0.push_back(write);
     }
@@ -317,15 +352,26 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
                 }
                 Err(failure) => {
                     error(format!("the user data cannot be written: {failure}; {} changes are lost", backlog.0.len()));
-                    backlog.0.clear();
+                    for write in backlog.0.drain(..) {
+                        if let Write::Merge { input, reply, revision, .. } = write {
+                            let _ = input.send(Input::DataMerged {
+                                report: Err(StoreError::NoWritableStore),
+                                reply,
+                                revision,
+                            });
+                        }
+                    }
                 }
             }
             continue;
         };
         let write = backlog.0.front().expect("not empty");
         match apply(opened, write) {
-            Ok(()) => {
-                backlog.0.pop_front();
+            Ok(report) => {
+                if let Some(Write::Merge { input, reply, revision, .. }) = backlog.0.pop_front() {
+                    let _ =
+                        input.send(Input::DataMerged { report: Ok(report.expect("merge report")), reply, revision });
+                }
                 pause = Duration::from_millis(20);
             }
             // Kept at the front and tried again: a lock never costs data.
@@ -334,8 +380,13 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
                 pause = (pause * 2).min(MAX_RETRY_PAUSE);
             }
             Err(failure) => {
-                error(format!("{} was not saved: {failure}", describe(write)));
-                backlog.0.pop_front();
+                if let Some(write) = backlog.0.pop_front() {
+                    if let Write::Merge { input, reply, revision, .. } = write {
+                        let _ = input.send(Input::DataMerged { report: Err(failure), reply, revision });
+                    } else {
+                        error(format!("{} was not saved: {failure}", describe(&write)));
+                    }
+                }
             }
         }
     }
@@ -350,6 +401,7 @@ fn describe(write: &Write) -> &'static str {
         Write::SearchPick(_) => "a pick from the search results",
         Write::OutputDelayCorrection { .. } => "the output delay correction",
         Write::MoveKeys(_) => "the move of retagged tracks' data to their new keys",
+        Write::Merge { .. } => "the user data merge",
     }
 }
 
@@ -386,7 +438,9 @@ mod tests {
         let path = dir.path().join("user-data.sqlite");
         drop(UserStore::open(&path).expect("created"));
         let other = rusqlite::Connection::open(&path).expect("another program");
-        other.execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets VALUES ('x', 1);").expect("holds the lock");
+        other
+            .execute_batch("BEGIN IMMEDIATE; INSERT INTO lyric_offsets(track_key, offset_ms) VALUES ('x', 1);")
+            .expect("holds the lock");
 
         let (publish, errors) = errors();
         let started = Instant::now();

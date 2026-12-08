@@ -116,6 +116,7 @@ mod tests {
     #[test]
     fn a_measured_peak_bounds_the_gain_of_its_scope() {
         let (tags, playback) = quiet_opus();
+        let playback = PlaybackConfig { max_gain_without_peak_db: 0.0, ..playback };
         let peaks = |scope: PeakScope| match scope {
             PeakScope::Track => MeasuredPeaks { track: Some(0.25), ..MeasuredPeaks::default() },
             PeakScope::Album => MeasuredPeaks { track: Some(0.25), album: Some(0.5), album_complete: true },
@@ -126,11 +127,15 @@ mod tests {
         let album = resolve(Some(&tags), GainMode::Album, &playback, peaks);
         assert!(close(album.db, 20.0 * 2f64.log10()), "the album's loudest track bounds it: {album:?}");
         assert_eq!(album.peak, Some(0.5));
+        let rfc = PlaybackConfig { r128_offset_db: 5.0, ..playback.clone() };
+        let track = resolve(Some(&tags), GainMode::Track, &rfc, peaks);
+        assert!(close(track.requested_db, 14.0));
+        assert!(close(track.db, 20.0 * 4f64.log10()), "the offset is applied before the peak limit: {track:?}");
         // Some tracks of the album measured: bounded by them and capped.
         let partly = |_: PeakScope| MeasuredPeaks { track: Some(0.25), album: Some(0.25), album_complete: false };
         let album = resolve(Some(&tags), GainMode::Album, &playback, partly);
         assert_eq!(album.peak_origin, PeakOrigin::PartlyMeasured);
-        assert!(close(album.db, 6.0), "{album:?}");
+        assert!(close(album.db, 0.0), "{album:?}");
     }
 
     #[test]

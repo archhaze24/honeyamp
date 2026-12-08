@@ -48,6 +48,25 @@ fn decayed(score: f64, last: u64, now: u64) -> f64 {
 }
 
 impl CommandUsage {
+    /// Keeps the stronger decayed score of each command line without adding shared history.
+    pub(crate) fn merge_max(&mut self, other: Self, now: SystemTime) -> usize {
+        let now = millis(now);
+        let before = self.entries.clone();
+        for incoming in other.entries {
+            let score = |entry: &Entry| decayed(entry.score, entry.last, now);
+            match self.entries.iter_mut().find(|entry| entry.line == incoming.line) {
+                Some(local) if score(local) >= score(&incoming) => continue,
+                Some(local) => *local = incoming,
+                None => self.entries.push(incoming),
+            }
+        }
+        if self.entries.len() > KEPT {
+            self.entries.sort_by(|a, b| decayed(b.score, b.last, now).total_cmp(&decayed(a.score, a.last, now)));
+            self.entries.truncate(KEPT);
+        }
+        self.entries.iter().filter(|entry| !before.contains(entry)).count()
+    }
+
     /// Notes a run of `line` at `now`.
     pub fn record(&mut self, line: &str, now: SystemTime) {
         let now = millis(now);

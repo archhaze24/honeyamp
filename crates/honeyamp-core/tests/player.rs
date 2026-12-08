@@ -4,18 +4,58 @@
 mod common;
 
 use std::fs;
+use std::process::Command as Process;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
+use honeyamp_audio::loudness::db_to_linear;
+use honeyamp_audio::output::{FileSink, NullSink};
+use honeyamp_audio::{WavFormat, waveform_peaks};
 use honeyamp_core::browse::{GroupKey, UnitKey};
 use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Switch, Zoom};
-use honeyamp_core::config::OutputDelaySetting;
+use honeyamp_core::config::{Config, OutputDelaySetting};
 use honeyamp_core::gain::{GainMode, GainSetting};
 use honeyamp_core::net::{Http, HttpError, HttpResponse};
-use honeyamp_core::player::{LyricsSource, Playback, PlayerEvent, Request, SectionKind, Target, UiSettings};
+use honeyamp_core::player::{
+    LyricsSource, OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, SectionKind, Target, UiSettings,
+};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::{BrowseState, UserStore, WindowFrame};
+
+#[test]
+fn merge_data_command_imports_into_the_running_player() {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let source = dir.path().join("another machine #1.sqlite");
+    let remote = UserStore::open(&source).expect("source");
+    remote.set_setting("ui.waveform", "false").expect("waveform setting");
+    remote.set_setting("volume", "5").expect("remote volume");
+    remote.set_lyric_offset("remote track", 100).expect("offset");
+    drop(remote);
+    let local = dir.path().join("local.sqlite");
+    let store = UserStore::open(&local).expect("local");
+    store.set_setting("volume", "42").expect("local volume");
+    drop(store);
+
+    let options = honeyamp_core::player::PlayerOptions::with_paths(
+        honeyamp_core::config::Config::default(),
+        dir.path().join("cache"),
+        local.clone(),
+    );
+    let mut h = Harness::start(options);
+    let command = honeyamp_core::command::parse(&format!("merge-data {}", source.display())).expect("command");
+    h.player.command(command).expect("player command");
+    h.wait("merge notice and updated preferences", |h| {
+        !h.state.ui.waveform
+            && h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("1 lyric offsets")))
+    });
+    assert_eq!(h.state.volume, 42);
+    let report = h.player.merge_data(source).recv_timeout(common::patience()).expect("merge reply").expect("merge");
+    assert!(report.contains("0 lyric offsets"), "{report}");
+    h.player.shutdown();
+    assert_eq!(UserStore::open(&local).expect("store").lyric_offset("remote track").expect("offset"), 100);
+}
 
 #[test]
 fn plays_an_album_and_counts_every_track() {
@@ -130,44 +170,94 @@ fn fits_the_tone(db: f64) -> bool {
 }
 
 #[test]
-fn a_quiet_track_is_raised_to_its_measured_peak_from_its_second_play() {
-    require_encoders!();
-    let fixture = Fixture::new(1_000);
-    let quiet = || {
-        let mut config = fixture.config();
-        // Bravo 1 asks for +2 dB from its R128 tag; the preamp makes it a very quiet track.
-        config.playback.preamp_db = 25.0;
+fn a_quiet_opus_track_uses_its_measured_peak_on_replay() {
+    require_tools!("ffmpeg", "opusenc");
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let root = dir.path().join("music");
+    fs::create_dir(&root).expect("music folder");
+    let pcm = dir.path().join("tone.wav");
+    let opus = root.join("Tone.opus");
+    common::run(
+        Process::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=2", "-ac", "2"])
+            .arg(&pcm),
+    );
+    common::run(
+        Process::new("opusenc")
+            .args([
+                "--quiet",
+                "--title",
+                "Tone",
+                "--artist",
+                "Sine",
+                "--album",
+                "Tones",
+                "--comment",
+                "R128_TRACK_GAIN=7680",
+            ])
+            .arg(&pcm)
+            .arg(&opus),
+    );
+    let options = || {
+        let mut config = Config::default();
+        config.library.roots = vec![root.clone()];
+        config.playback.max_gain_without_peak_db = 0.0;
         config.playback.gain = GainSetting::Track;
-        config
+        let mut options = PlayerOptions::with_paths(config, dir.path().join("cache"), dir.path().join("data.sqlite"));
+        options.watch = false;
+        options.search_threads = Some(2);
+        options.waveform_buckets = 64;
+        options
     };
-    let mut h = Harness::start(fixture.paced_options(quiet()));
-    h.wait_ready();
-    let bravo = h.track("Bravo 1");
-    h.player.send(Request::Play(Target::Track(bravo)));
-    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    let mut paced = options();
+    paced.output = OutputChoice::Custom(Box::new(NullSink::paced(48_000, 1.0)));
+    let mut h = Harness::start(paced);
+    let has_album = |h: &Harness| h.view.as_ref().is_some_and(|view| view.albums().next().is_some());
+    h.wait("the tone's album", has_album);
+    let tone = h.track("Tone");
+    h.player.send(Request::Play(Target::Track(tone)));
+    h.wait("Tone", |h| h.now() == Some("Tone") && h.state.playback == Playback::Playing);
     let gain = h.state.gain.expect("gain");
     assert_eq!(gain.mode, GainMode::Track);
-    assert_eq!(gain.db, 6.0, "no peak known: capped: {gain:?}");
+    assert_eq!(gain.db, 0.0, "no peak known under the strict cap: {gain:?}");
 
     // Its waveform measures the peak while it plays, and the playing track keeps its gain:
     // a change now would be heard.
     h.wait("the waveform", |h| h.waveforms >= 1);
     h.player.command(Command::Pause).expect("a player command");
     h.wait("paused", |h| h.state.playback == Playback::Paused);
-    assert_eq!(h.state.gain.expect("gain").db, 6.0);
+    assert_eq!(h.state.gain.expect("gain").db, 0.0);
 
-    // Played again, it gets what its peak allows.
-    h.player.send(Request::Play(Target::Track(bravo)));
-    h.wait("Bravo 1 raised", |h| h.state.gain.is_some_and(|gain| fits_the_tone(gain.db)));
+    // Replay the same queue entry. The level shown is the limited gain the engine gets.
+    let entry = h.entry("Tone");
+    h.player.command(Command::Stop).expect("a player command");
+    h.wait("stopped", |h| h.state.playback == Playback::Stopped);
+    h.player.command(Command::Play).expect("a player command");
+    h.wait("Tone again", |h| h.now() == Some("Tone") && h.state.playback == Playback::Playing);
+    assert_eq!(h.entry("Tone"), entry);
+    let gain = h.state.gain.expect("gain");
+    let raw = waveform_peaks(&opus, 1, &AtomicBool::new(false)).expect("decoded peak");
+    let peak = f64::from(raw.min[0].abs().max(raw.max[0].abs()));
+    assert!(gain.db > 0.0 && gain.db < 35.0, "{gain:?}");
+    assert!((peak * db_to_linear(gain.db) - 1.0).abs() < 1e-6, "{peak}, {gain:?}");
     h.player.shutdown();
 
-    // The peak is kept in the waveform cache: a new run knows it at once.
-    let mut h = Harness::start(fixture.paced_options(quiet()));
-    h.wait_ready();
-    h.player.send(Request::Play(Target::Track(bravo)));
-    h.wait("Bravo 1", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
-    let gain = h.state.gain.expect("gain");
-    assert!(fits_the_tone(gain.db), "{gain:?}");
+    // A new run uses the cached peak from its first sample. FileSink captures float audio
+    // before device limiting or integer conversion can hide a clipped peak.
+    let rendered = dir.path().join("rendered.wav");
+    let mut captured = options();
+    captured.output = OutputChoice::Custom(Box::new(FileSink::new(&rendered, 48_000, WavFormat::F32)));
+    let mut h = Harness::start(captured);
+    h.wait("the tone's album", has_album);
+    h.player.command(Command::Volume(Change::To(100))).expect("a player command");
+    h.player.send(Request::Play(Target::Track(tone)));
+    h.wait("Tone to play out", |h| h.plays_counted() == 1 && h.state.playback == Playback::Stopped);
+    h.player.shutdown();
+    let wav = fs::read(rendered).expect("rendered WAV");
+    assert_eq!(&wav[36..40], b"data");
+    let samples = wav[44..].as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes);
+    let output_peak = samples.map(f32::abs).fold(0.0, f32::max);
+    assert!((0.95..=1.0).contains(&output_peak), "rendered peak {output_peak}");
 }
 
 #[test]

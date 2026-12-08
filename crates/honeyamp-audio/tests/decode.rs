@@ -252,6 +252,11 @@ fn opus_header_gain_is_applied_like_the_reference_decoder_does() {
         assert_eq!(ours.len(), unity.len());
         assert!(ours.iter().zip(&unity).all(|(a, b)| *a == *b * factor));
 
+        let peaks = honeyamp_audio::waveform_peaks(&patched, 8, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+        let waveform_peak = peaks.min.iter().chain(&peaks.max).map(|sample| sample.abs()).fold(0.0, f32::max);
+        let decoded_peak = ours.iter().map(|sample| sample.abs()).fold(0.0, f32::max);
+        assert_eq!(waveform_peak, decoded_peak, "the peak used for normalisation includes the header gain");
+
         // opusdec applies the header gain too; a decoder that ignores it is far off. With the
         // largest gains opusdec clips, so only moderate ones are compared.
         if gain_q8 == -1664 {
