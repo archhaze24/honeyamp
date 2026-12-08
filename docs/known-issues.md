@@ -1,6 +1,6 @@
 # Known issues
 
-Problems known in honeyamp 0.1.2. If you run into something that is not here, please
+Problems known in honeyamp 0.1.3. If you run into something that is not here, please
 [open an issue](https://github.com/archhaze24/honeyamp/issues).
 
 ## On every system
@@ -22,7 +22,6 @@ Linux support is experimental and has not been tried in depth, so expect more th
 
 - On GNOME the tray icon needs an extension (such as AppIndicator support), and the search popup and the tray panel
   may open in the wrong place, since Wayland does not let an application place its own windows.
-- Text looks less smooth than on macOS.
 - On Hyprland the global hotkeys may not reach honeyamp through the desktop portal when it is started from a terminal
   or a launcher: the portal may not recognise honeyamp then, and `hyprctl globalshortcuts` does not list its
   shortcuts. Bind `honeyamp toggle-popup` to a key in the Hyprland config instead
@@ -32,6 +31,6 @@ Linux support is experimental and has not been tried in depth, so expect more th
 
 Windows support is experimental; these are the problems seen so far:
 
-- Frames can stutter now and then, and text looks less smooth than on macOS.
+- Frames can stutter now and then, most of all on displays faster than 120 Hz.
 - The first scan of a library on a hard drive is slow: Microsoft Defender checks every file that honeyamp opens,
   and the drive spends its time moving between files.

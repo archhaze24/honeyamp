@@ -7,12 +7,19 @@ tag as the notes of its GitHub release.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-09
+
+More audio formats, plays merged from another computer, Windows media controls, a smoother and
+lighter window, and many fixes on Windows.
+
 ### Added
 
-- `merge-data <PATH>` merges another computer's copy of your data into the running player: plays from both are
-  kept, each counted once ([how](docs/getting-started.md#where-honeyamp-keeps-its-files)).
-- More audio formats: AAC and Apple Lossless (`.m4a`), WAV, AIFF and Ogg Vorbis, with gapless playback
-  ([Files](docs/library.md#files)).
+- The `merge-data <PATH>` command (`:merge-data` in the window, or `honeyamp cmd merge-data` in a terminal) adds
+  the plays of another computer's copy of your data to this one, each play counted once
+  ([how](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)).
+- More audio formats: AAC and Apple Lossless (`.m4a`), WAV, AIFF and Ogg Vorbis, gapless like the others. Such
+  files in your library folders appear after the next scan
+  ([supported files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)).
 - Windows: the media controls of Windows (the flyout with the volume) show the playing track with its cover and
   control honeyamp.
 
@@ -22,12 +29,17 @@ tag as the notes of its GitHub release.
   files stay as they are).
 - The spectrum keeps up with the beat, and the glow of the About card swells with it.
 - On Linux honeyamp puts itself into its own systemd app scope, so desktop portals that identify apps that way
-  (Hyprland) recognise its global shortcuts without a wrapper.
-- A track's peak measured for its waveform now bounds its gain from the track's next start, not only the next time
-  it is queued.
+  (Hyprland) recognise its global shortcuts without a wrapper script. Nothing to set up.
+- Loudness: a track's peak, measured when its waveform is drawn, limits how much a quiet track is raised from the
+  track's next start, not only the next time it is queued.
 - The tray icon on Linux and Windows is the one-colour bee-note instead of the colour app icon, which was hard to see
   on a dark panel: white, or black on a light Windows taskbar and on KDE Plasma with a light colour scheme.
 - Windows: the tray panel opens just above the tray icon.
+- Text on Windows and Linux is smoothed in shades of grey, as on macOS, without coloured fringes.
+- The window does less work per frame: the album grid scrolls more evenly, titles in the grid scroll only under
+  the cursor, and the debug overlay no longer slows the window down.
+- Search answers faster on large libraries.
+- `:debug trace` records the steps of each frame.
 
 ### Fixed
 
@@ -37,6 +49,10 @@ tag as the notes of its GitHub release.
 - The hint of an empty library wraps into centred lines in a narrow window.
 - Windows: no rectangle around the search popup and the tray panel; the minimise, maximise and close buttons are
   level with the title bar and light up under the pointer at once.
+- Windows: the search popup and the tray panel open without a flash of their frame; the window buttons stay
+  usable over the full-screen lyrics; the seek bar reacts to the pointer.
+- `gp` goes to the playing album also after a change of view.
+- The search popup no longer flashes the hints of the modifier keys of the shortcut that opened it.
 
 ## [0.1.2] - 2026-12-08
 
