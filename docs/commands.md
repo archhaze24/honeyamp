@@ -195,10 +195,10 @@ What to look for: with nothing moving on screen and the music paused, the main w
 and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
 culprit worth reporting. While music plays, `playback feed` frames are expected.
 
-`debug trace 10` records the same for 10 seconds (up to 120), with every frame and what asked for it, and saves a
-trace file in the `traces` folder of honeyamp's cache (see [Getting started](getting-started.md) for where that
-is); a message shows the full path. Open it in [Perfetto](https://ui.perfetto.dev) or
-`chrome://tracing`.
+`debug trace 10` records the same for 10 seconds (up to 120), with every frame, how long each step of drawing it
+took and what asked for it: start it, then do what stutters. It saves a trace file in the `traces` folder of
+honeyamp's cache (see [Getting started](getting-started.md) for where that is); a message shows the full path. Open
+it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
 
 ## Counts
 

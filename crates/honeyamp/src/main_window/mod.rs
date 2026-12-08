@@ -2174,6 +2174,19 @@ impl MainWindow {
         // It draws nothing and takes no clicks.
         (overlay, painted.absolute().size_full().into_any_element())
     }
+
+    /// An element that marks the start of the prepaint and of the paint of each frame
+    /// for the trace; placed first in the root, it draws nothing.
+    fn phase_marks() -> gpui::AnyElement {
+        use honeyamp_ui::debug::{FramePhase, frame_phase};
+        canvas(
+            |_, window, cx| frame_phase(window, cx, FramePhase::Prepaint),
+            |_, _, window, cx| frame_phase(window, cx, FramePhase::Paint),
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
+    }
 }
 
 /// Takes `steps` zoom steps, positive in, as the keys would: same limits, same toast.
@@ -2258,6 +2271,7 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
+            .child(Self::phase_marks())
             .child(self.zoom_gestures(cx))
             .child(self.shell.clone())
             .children(toast)

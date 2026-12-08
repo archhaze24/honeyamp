@@ -104,6 +104,19 @@ struct FrameRecord {
     interval_ms: Option<f32>,
     /// From its start to the end of its paint, where the window reports it.
     work_ms: Option<f32>,
+    /// When its prepaint and its paint began, where the window marks them
+    /// ([`frame_phase`]); kept only while a trace records.
+    prepaint: Option<Instant>,
+    paint: Option<Instant>,
+}
+
+/// A phase of a frame that a window marks for the trace ([`frame_phase`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramePhase {
+    /// The views are laid out; the elements place their children and hitboxes.
+    Prepaint,
+    /// The elements draw into the scene.
+    Paint,
 }
 
 /// What the profiler knows of one window.
@@ -312,7 +325,7 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
     let interval = now.saturating_duration_since(frames.last);
     frames.last = now;
     let interval_ms = (interval <= PAUSE).then_some(interval.as_secs_f32() * 1000.0);
-    frames.frames.push_back(FrameRecord { at: now, interval_ms, work_ms: None });
+    frames.frames.push_back(FrameRecord { at: now, interval_ms, work_ms: None, prepaint: None, paint: None });
     while frames.frames.front().is_some_and(|frame| now.saturating_duration_since(frame.at) > KEPT) {
         frames.frames.pop_front();
     }
@@ -372,7 +385,57 @@ pub fn frame_painted(window: &Window, cx: &App) {
     let took = now.saturating_duration_since(frame.at);
     frame.work_ms = Some(took.as_secs_f32() * 1000.0);
     let start = frame.at;
+    let (prepaint, paint) = (frame.prepaint, frame.paint);
     record(&mut state, TraceEvent::Span { name: Cow::Borrowed("frame"), window: Some(id), start, took });
+    if state.trace.is_none() {
+        return;
+    }
+    // The phases of the frame, where the window marked them: the views rendered into
+    // elements; laid out (GPUI computes the layout as the prepaint starts) and placed;
+    // drawn into the scene.
+    if let (Some(prepaint), Some(paint)) = (prepaint, paint) {
+        for (name, from, to) in
+            [("render", start, prepaint), ("layout + prepaint", prepaint, paint), ("paint", paint, now)]
+        {
+            let took = to.saturating_duration_since(from);
+            record(&mut state, TraceEvent::Span { name: Cow::Borrowed(name), window: Some(id), start: from, took });
+        }
+    }
+    drop(state);
+    // What GPUI does after the paint (the scene to the GPU, the present) ends the frame
+    // before the UI thread runs its next task.
+    cx.spawn(async move |cx| {
+        let ended = Instant::now();
+        cx.update(|cx| {
+            with_state(cx, |state| {
+                let took = ended.saturating_duration_since(now);
+                record(
+                    state,
+                    TraceEvent::Span { name: Cow::Borrowed("after paint"), window: Some(id), start: now, took },
+                );
+            });
+        });
+    })
+    .detach();
+}
+
+/// Marks where a frame of `window` is, for the trace: call it with
+/// [`FramePhase::Prepaint`] and [`FramePhase::Paint`] from the prepaint and the paint of
+/// a canvas placed first in the window's root. Costs nothing while no trace records.
+pub fn frame_phase(window: &Window, cx: &App, phase: FramePhase) {
+    let Some(profiler) = cx.try_global::<Profiler>() else { return };
+    let mut state = profiler.state.borrow_mut();
+    if state.trace.is_none() {
+        return;
+    }
+    let id = window.window_handle().window_id();
+    let now = Instant::now();
+    let Some(frame) = state.windows.get_mut(&id).and_then(|frames| frames.frames.back_mut()) else { return };
+    let mark = match phase {
+        FramePhase::Prepaint => &mut frame.prepaint,
+        FramePhase::Paint => &mut frame.paint,
+    };
+    mark.get_or_insert(now);
 }
 
 /// What the overlay shows of one window.
@@ -576,10 +639,22 @@ mod tests {
         let mut frames = WindowFrames::new(now, true);
         for step in 0..30u64 {
             let at = now - Duration::from_millis(16 * (30 - step));
-            frames.frames.push_back(FrameRecord { at, interval_ms: Some(16.0), work_ms: Some(2.0) });
+            frames.frames.push_back(FrameRecord {
+                at,
+                interval_ms: Some(16.0),
+                work_ms: Some(2.0),
+                prepaint: None,
+                paint: None,
+            });
             frames.causes.push_back((at, if step % 3 == 0 { "toast" } else { "grid" }));
         }
-        frames.frames.push_back(FrameRecord { at: now, interval_ms: Some(40.0), work_ms: Some(9.0) });
+        frames.frames.push_back(FrameRecord {
+            at: now,
+            interval_ms: Some(40.0),
+            work_ms: Some(9.0),
+            prepaint: None,
+            paint: None,
+        });
         let report = report(Some("main"), WindowId::from(1), &frames, now);
         assert_eq!(report.name, "main");
         assert_eq!(report.frames, 31);
