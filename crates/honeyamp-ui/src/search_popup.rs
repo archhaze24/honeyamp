@@ -1251,8 +1251,9 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
         // away only afterwards. Shown that way, the popup flashed for a frame. It opens
         // hidden instead and is shown by activating it once ready
         // (`Window::activate_window`), which draws its first frame as it orders it in.
-        // Elsewhere the window shows with its first frame anyway.
-        show: !cfg!(target_os = "macos"),
+        // Windows: the same, so that the frame the app takes away is never seen. On
+        // Linux the window shows with its first frame anyway.
+        show: cfg!(target_os = "linux"),
         kind,
         is_movable: false,
         is_resizable: false,
@@ -1267,7 +1268,8 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
 
 /// The ways to open the popup's window on this platform, best first, each with a name
 /// for messages. Try them in order until one opens, and activate the window that did
-/// (`Window::activate_window`): on macOS it opens hidden, to show with its first frame.
+/// (`Window::activate_window`): on macOS and Windows it opens hidden, to show with its
+/// first frame.
 ///
 /// - macOS: a non-activating panel ([`gpui::WindowKind::PopUp`]) that floats over
 ///   other applications without bringing the rest of the application forward.

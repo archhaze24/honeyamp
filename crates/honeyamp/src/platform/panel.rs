@@ -582,7 +582,9 @@ fn options(kind: WindowKind, bounds: Bounds<Pixels>, display: Option<DisplayId>)
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: None,
         focus: true,
-        show: true,
+        // Windows: hidden until activated (`open`), so that the frame the app takes away
+        // first is never seen.
+        show: !cfg!(windows),
         kind,
         is_movable: false,
         is_resizable: false,
