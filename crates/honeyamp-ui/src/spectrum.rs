@@ -54,9 +54,9 @@ pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
 /// rise makes the bars look late.
 pub const ATTACK: f32 = 0.007;
 /// See [`ATTACK`].
-pub const DECAY: f32 = 0.12;
+pub const DECAY: f32 = 0.075;
 /// How long a bar stays at a peak before it falls, in seconds.
-pub const HOLD: f32 = 0.045;
+pub const HOLD: f32 = 0.03;
 /// Over what share of the time between two analyses the bars glide to the newer one.
 ///
 /// On a display faster than the analyses (120 Hz, an analysis every other frame) a
@@ -471,14 +471,13 @@ mod tests {
         assert!(risen > 0.8, "up within 0.1 s: {risen}");
         meter.push(&[-80.0; BANDS], 1.1);
         meter.step(1.1 + 1.0 / 60.0);
-        meter.step(1.1 + 2.0 / 60.0);
         let held = meter.levels().bands[0];
         assert!((held - risen).abs() < 0.05, "held at the peak a moment: {held}");
-        for step in 3..=9 {
+        for step in 2..=9 {
             meter.step(1.1 + f64::from(step) / 60.0);
         }
         let falling = meter.levels().bands[0];
-        assert!(falling < held && falling > 0.3, "falls slowly: {falling}");
+        assert!(falling < held - 0.3 && falling > 0.15, "falls, not drops: {falling}");
     }
 
     #[test]

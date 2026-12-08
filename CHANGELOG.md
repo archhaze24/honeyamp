@@ -16,6 +16,9 @@ tag as the notes of its GitHub release.
 
 ### Changed
 
+- Lyrics lines that only mark the music, such as `♪` or `(instrumental)`, show as an instrumental gap (the lyrics
+  files stay as they are).
+- The spectrum keeps up with the beat, and the glow of the About card swells with it.
 - On Linux honeyamp puts itself into its own systemd app scope, so desktop portals that identify apps that way
   (Hyprland) recognise its global shortcuts without a wrapper.
 - A track's peak measured for its waveform now bounds its gain from the track's next start, not only the next time

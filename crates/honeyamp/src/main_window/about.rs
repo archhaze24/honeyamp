@@ -252,6 +252,8 @@ pub(super) struct AboutState {
     last_frame: Option<Time>,
     /// The recent loudness of the low bands, so that a beat above it shows as a pulse.
     beat_average: f32,
+    /// The pulse as shown: it swells into a beat and fades out of it, never blinks.
+    beat_shown: f32,
 }
 
 impl Default for AboutState {
@@ -269,6 +271,7 @@ impl Default for AboutState {
             phase: 0.0,
             last_frame: None,
             beat_average: 0.0,
+            beat_shown: 0.0,
         }
     }
 }
@@ -289,6 +292,10 @@ const FLARE_TIME: f32 = 1.3;
 /// How fast the recent loudness follows the music, in seconds: a beat louder than it
 /// pulses the glow.
 const BEAT_SETTLE: f32 = 0.35;
+/// How long the glow takes to swell into a beat and to fade out of it (time constants,
+/// in seconds): fast enough to follow the music, slow enough not to blink.
+const SWELL: f32 = 0.09;
+const FADE: f32 = 0.45;
 /// The specks: where each is on the loop (a share of it), how bright it is at most, its
 /// size, and how many fading dots trail it, how far apart (radians of the loop).
 const SPECKS: [(f32, f32, f32, usize); 3] = [(0.0, 1.0, 4.0, 8), (0.37, 0.55, 2.6, 5), (0.71, 0.4, 2.2, 4)];
@@ -338,7 +345,7 @@ fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
 /// How strongly the music pulses the glow: some of its loudness `loud`, and most of all
 /// how far it rises above the recent `average`, so that beats stand out.
 fn pulse(loud: f32, average: f32) -> f32 {
-    (0.45 * loud + 2.2 * (loud - average).max(0.0)).min(1.0)
+    (0.5 * loud + 1.6 * (loud - average).max(0.0)).min(1.0)
 }
 
 impl AboutState {
@@ -533,9 +540,13 @@ impl MainWindow {
                 let loud =
                     beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual));
                 state.beat_average += (loud - state.beat_average) * (1.0 - (-step / BEAT_SETTLE).exp());
-                pulse(loud, state.beat_average)
+                let aim = pulse(loud, state.beat_average);
+                let time = if aim > state.beat_shown { SWELL } else { FADE };
+                state.beat_shown += (aim - state.beat_shown) * (1.0 - (-step / time).exp());
+                state.beat_shown
             } else {
                 state.beat_average = 0.0;
+                state.beat_shown = 0.0;
                 0.0
             };
             if flaring {
@@ -1094,10 +1105,10 @@ mod tests {
         // Steady music lifts the glow a little; the same loudness as a beat, a lot.
         let steady = pulse(0.5, 0.5);
         let hit = pulse(0.5, 0.2);
-        assert!(steady > 0.0 && hit > steady + 0.5, "{steady} {hit}");
+        assert!(steady > 0.0 && hit > steady + 0.4, "{steady} {hit}");
         assert_eq!(pulse(1.0, 0.0), 1.0);
         assert_eq!(pulse(0.0, 0.6), 0.0, "a quiet moment after a loud one does not pulse");
-        assert!(Ambience { beat: hit, ..still }.glow() > 0.9);
+        assert!(Ambience { beat: hit, ..still }.glow() > 0.8);
     }
 
     #[test]
