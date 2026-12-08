@@ -1,5 +1,6 @@
 //! What the system's media controls see of the player, and what they ask of it, in
-//! plain data: the media keys, the Now Playing widget of macOS, MPRIS on Linux.
+//! plain data: the media keys, the Now Playing widget of macOS, MPRIS on Linux, the media
+//! overlay of Windows.
 //!
 //! The platform code turns a [`Snapshot`] into its own form and reports the controls
 //! the user touches as [`RemoteCommand`]s; [`super::media`] keeps the snapshot and
@@ -56,13 +57,13 @@ pub(crate) struct Snapshot {
 
 /// What a media control asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(windows, allow(dead_code, reason = "Windows has no system media controls here yet"))]
 pub(crate) enum RemoteCommand {
     /// Start or resume playback.
     Play,
     /// Pause.
     Pause,
     /// Pause if playing, play otherwise.
+    #[cfg_attr(windows, allow(dead_code, reason = "the media overlay of Windows asks for play or pause"))]
     PlayPause,
     /// Stop.
     Stop,
@@ -71,14 +72,14 @@ pub(crate) enum RemoteCommand {
     /// The previous track.
     Previous,
     /// Move the position by this many milliseconds (negative: back).
-    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "only MPRIS clients ask for this"))]
+    #[cfg_attr(any(target_os = "macos", windows), allow(dead_code, reason = "only MPRIS clients ask for this"))]
     SeekBy(i64),
     /// Move to this position in the current track.
     SeekTo(Duration),
     /// Bring the main window to the front.
-    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "only MPRIS clients ask for this"))]
+    #[cfg_attr(any(target_os = "macos", windows), allow(dead_code, reason = "only MPRIS clients ask for this"))]
     Raise,
     /// Quit the player.
-    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "only MPRIS clients ask for this"))]
+    #[cfg_attr(any(target_os = "macos", windows), allow(dead_code, reason = "only MPRIS clients ask for this"))]
     Quit,
 }

@@ -1,7 +1,6 @@
 //! What plays, for what shows it or controls it outside the main window: the media
-//! keys and the Now Playing widget of macOS, MPRIS on Linux, and the menu bar panel.
-//! Windows has only the panel here: its media keys are global hotkeys (`hotkey`), and
-//! the system's media controls do not show honeyamp yet.
+//! keys and the Now Playing widget of macOS, MPRIS on Linux, the media overlay of
+//! Windows (its media keys are global hotkeys, `hotkey`), and the tray panel.
 //!
 //! The backend reports the player's state here ([`player_state`], [`position`],
 //! [`artwork`], [`waveform`]). The [`Media`] global keeps the latest of it, sends what changed to
@@ -40,6 +39,9 @@ pub(crate) struct Media {
     now_playing: super::macos::now_playing::NowPlaying,
     #[cfg(target_os = "linux")]
     mpris: super::mpris::Mpris,
+    /// `None` when Windows refused them.
+    #[cfg(windows)]
+    smtc: Option<super::windows::smtc::Smtc>,
 }
 
 impl Global for Media {}
@@ -145,6 +147,8 @@ pub(crate) struct NowShowing {
 /// Starts following the player and takes the system's media controls; their commands
 /// are posted to `events`.
 pub(crate) fn install(events: async_channel::Sender<AppEvent>, cx: &mut App) {
+    #[cfg(windows)]
+    let overlay_events = events.clone();
     let handler: Rc<dyn Fn(RemoteCommand)> = Rc::new(move |command| {
         let action = Action::Command(command_for(command));
         let _ = events.try_send(AppEvent::Dispatch { action, origin: Origin::System });
@@ -156,10 +160,18 @@ pub(crate) fn install(events: async_channel::Sender<AppEvent>, cx: &mut App) {
     };
     #[cfg(target_os = "linux")]
     let media = Media { state: RefCell::default(), mpris: super::mpris::Mpris::start(handler, cx) };
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
     let media = {
         let _ = handler;
-        Media { state: RefCell::default() }
+        // The overlay asks on a thread of its own: the command goes straight to the
+        // app's events, which are safe to send to from any thread.
+        let smtc = super::windows::smtc::Smtc::start(move |command| {
+            let action = Action::Command(command_for(command));
+            let _ = overlay_events.try_send(AppEvent::Dispatch { action, origin: Origin::System });
+        })
+        .inspect_err(|error| crate::log::warn(format_args!("no media overlay of Windows: {error}")))
+        .ok();
+        Media { state: RefCell::default(), smtc }
     };
     cx.set_global(media);
 }
@@ -256,6 +268,10 @@ pub(crate) fn position(entry: EntryId, position: Duration, cx: &mut App) {
     };
     #[cfg(target_os = "linux")]
     media.mpris.set_position(position);
+    #[cfg(windows)]
+    if let Some(smtc) = &media.smtc {
+        smtc.set_position(position);
+    }
     if seeked {
         publish(true, cx);
     }
@@ -379,8 +395,13 @@ fn publish(seeked: bool, cx: &mut App) {
         let mpris = media.mpris.clone();
         mpris.update(&snapshot, seeked, cx);
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    let _ = (seeked, snapshot);
+    #[cfg(windows)]
+    {
+        let _ = seeked;
+        if let Some(smtc) = &media.smtc {
+            smtc.update(&snapshot);
+        }
+    }
     // Asking for the global mutably is what notifies its observers.
     cx.global_mut::<Media>();
 }

@@ -1,10 +1,12 @@
 //! The Win32 calls of the app: the console of a start from a terminal, the login entry
 //! in the registry ([`login`]), where the power comes from, and frameless floating
-//! windows and the place of the tray icon ([`chrome`]).
+//! windows and the place of the tray icon ([`chrome`]), and the media overlay
+//! ([`smtc`]).
 
 pub(crate) mod chrome;
 pub(crate) mod login;
 mod registry;
+pub(crate) mod smtc;
 
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE};
