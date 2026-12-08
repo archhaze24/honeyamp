@@ -70,6 +70,9 @@ pub struct PlayerState {
     /// saved ([`Request::SaveCommandUsage`](super::Request::SaveCommandUsage)), read from
     /// the user data at start.
     pub command_usage: Arc<crate::command::CommandUsage>,
+    /// How many music folders the library has, as the config file lists them now: also
+    /// after `library-add` and `library-remove` changed it.
+    pub library_folders: usize,
 }
 
 /// Settings of the interface that the player keeps in the user data, changed by the

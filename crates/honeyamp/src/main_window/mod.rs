@@ -1131,6 +1131,11 @@ impl MainWindow {
         self.refresh_web_links(cx);
     }
 
+    /// The library has `folders` music folders now, as the player says.
+    pub(crate) fn set_library_folders(&mut self, folders: usize, cx: &mut Context<Self>) {
+        self.center.update(cx, |center, cx| center.set_folders(folders, cx));
+    }
+
     fn grid_action(&self, action: &dyn gpui::Action, window: &mut Window, cx: &mut App) {
         self.grid.read(cx).focus_handle(cx).dispatch_action(action, window, cx);
     }

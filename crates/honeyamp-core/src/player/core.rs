@@ -586,6 +586,7 @@ impl Core {
             ui: self.ui,
             browse: self.browse.clone(),
             command_usage: self.command_usage.clone(),
+            library_folders: self.config.library.roots.len(),
         }
     }
 

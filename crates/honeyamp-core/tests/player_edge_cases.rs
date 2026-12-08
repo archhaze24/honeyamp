@@ -338,10 +338,12 @@ fn library_folders_are_added_and_removed_in_the_config_file() {
     h.wait_ready();
     let library_size = |h: &Harness| h.view.as_ref().map_or(0, |view| view.catalog.library().albums.len());
     assert_eq!(library_size(&h), 3);
+    assert_eq!(h.state.library_folders, 1);
 
     let opus = fixture.opus_root.to_string_lossy().into_owned();
     h.player.command(Command::LibraryAdd(opus.clone())).expect("a player command");
     h.wait("the copy in the new folder", |h| library_size(h) == 4);
+    assert_eq!(h.state.library_folders, 2, "the state counts the new folder");
     h.player.command(Command::LibraryRemove(flac.clone())).expect("a player command");
     h.wait("only the new folder", |h| library_size(h) == 1);
     let text = fs::read_to_string(&config_file).expect("read");
@@ -349,4 +351,7 @@ fn library_folders_are_added_and_removed_in_the_config_file() {
     assert!(text.contains(&opus) && !text.contains(&flac), "{text}");
     h.player.command(Command::LibraryAdd(fixture.path().join("nowhere").to_string_lossy().into_owned())).ok();
     h.wait("a refusal", |h| notices(h, "is not a folder").next().is_some());
+    // The last folder removed: the window learns there is none left.
+    h.player.command(Command::LibraryRemove(opus.clone())).expect("a player command");
+    h.wait("no folder left", |h| h.state.library_folders == 0);
 }

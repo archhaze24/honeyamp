@@ -810,6 +810,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now);
     media::player_state(&state, cx);
+    // The empty library's hint names the folders the player has now.
+    with_window(shared, cx, |window, cx| window.set_library_folders(state.library_folders, cx));
     // The tiles show their tag notes anew when the MusicBrainz ID notes are switched.
     let renotes = {
         let shared = shared.borrow();
