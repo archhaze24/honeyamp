@@ -250,6 +250,8 @@ pub(super) struct AboutState {
     phase: f32,
     /// The time of the last frame drawn, to move `phase` on.
     last_frame: Option<Time>,
+    /// The recent loudness of the low bands, so that a beat above it shows as a pulse.
+    beat_average: f32,
 }
 
 impl Default for AboutState {
@@ -266,6 +268,7 @@ impl Default for AboutState {
             opened: None,
             phase: 0.0,
             last_frame: None,
+            beat_average: 0.0,
         }
     }
 }
@@ -283,6 +286,9 @@ const FLIGHT_REACH: (f32, f32) = (122.0, 30.0);
 const LIFT_TIME: f32 = 5.6;
 /// How long the glow flares as a card opens, settling into its breath, in seconds.
 const FLARE_TIME: f32 = 1.3;
+/// How fast the recent loudness follows the music, in seconds: a beat louder than it
+/// pulses the glow.
+const BEAT_SETTLE: f32 = 0.35;
 /// The specks: where each is on the loop (a share of it), how bright it is at most, its
 /// size, and how many fading dots trail it, how far apart (radians of the loop).
 const SPECKS: [(f32, f32, f32, usize); 3] = [(0.0, 1.0, 4.0, 8), (0.37, 0.55, 2.6, 5), (0.71, 0.4, 2.2, 4)];
@@ -293,7 +299,8 @@ const TRAIL_STEP: f32 = 0.075;
 struct Ambience {
     /// The time of the ambience, in seconds; still with reduced motion.
     t: f32,
-    /// How loud the low bands of the music are, from 0 (silent, nothing plays) to 1.
+    /// How strongly the music pulses the glow, from 0 (silent, nothing plays) to 1: its
+    /// low bands, most of all where they rise above their recent loudness.
     beat: f32,
     /// How much of the flare of opening is left, from 1 (just opened) to 0.
     flare: f32,
@@ -304,7 +311,8 @@ impl Ambience {
     /// of a card that has just opened.
     fn glow(self) -> f32 {
         let breath = 0.5 - 0.5 * (self.t * std::f32::consts::TAU / BREATH).cos();
-        (0.55 + 0.25 * breath + 0.45 * self.beat + 0.45 * self.flare).min(1.0)
+        // A low resting glow leaves room for the music to lift it.
+        (0.35 + 0.2 * breath + 0.65 * self.beat + 0.45 * self.flare).min(1.0)
     }
 
     /// How far the icon's shadow has lifted, from 0 (settled) to 1.
@@ -325,6 +333,12 @@ impl Ambience {
 fn beat(levels: &honeyamp_ui::spectrum::Levels) -> f32 {
     let low = &levels.bands[..3];
     (low.iter().sum::<f32>() / low.len() as f32 * levels.live).clamp(0.0, 1.0)
+}
+
+/// How strongly the music pulses the glow: some of its loudness `loud`, and most of all
+/// how far it rises above the recent `average`, so that beats stand out.
+fn pulse(loud: f32, average: f32) -> f32 {
+    (0.45 * loud + 2.2 * (loud - average).max(0.0)).min(1.0)
 }
 
 impl AboutState {
@@ -516,8 +530,12 @@ impl MainWindow {
                 1.0 - Easing::InOutCubic.apply((since - 0.25) / (FLARE_TIME - 0.25))
             };
             let beat = if alive {
-                beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual))
+                let loud =
+                    beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual));
+                state.beat_average += (loud - state.beat_average) * (1.0 - (-step / BEAT_SETTLE).exp());
+                pulse(loud, state.beat_average)
             } else {
+                state.beat_average = 0.0;
                 0.0
             };
             if flaring {
@@ -602,7 +620,7 @@ fn ground(palette: &Palette) -> Rgba {
 fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::Div {
     let mut shadows = honeyamp_ui::search_popup::popup_shadow();
     let accent = palette.accent_soft;
-    shadows.extend(theme::glow(Rgba { a: (0.12 + 0.28 * glow) * strength, ..accent }, 14.0 + 10.0 * glow, 0.0));
+    shadows.extend(theme::glow(Rgba { a: (0.08 + 0.36 * glow) * strength, ..accent }, 12.0 + 14.0 * glow, 0.0));
     div()
         .occlude()
         .relative()
@@ -622,13 +640,13 @@ fn card_frame(width: f32, palette: &Palette, glow: f32, strength: f32) -> gpui::
 /// [`Ambience::glow`]) times `strength`.
 fn icon_glow(side: f32, glow: f32, strength: f32, palette: &Palette) -> gpui::Div {
     let accent = palette.accent_soft;
-    let alpha = (0.30 + 0.40 * glow).min(0.7) * strength;
+    let alpha = (0.18 + 0.6 * glow).min(0.78) * strength;
     // Only the blurred shadow of the circle shows, reaching well past the icon in front
     // of it: a glow without an edge.
     div().absolute().size(px(side)).rounded_full().shadow(theme::glow(
         Rgba { a: alpha, ..accent },
         side * 0.28,
-        side * 0.06 * glow,
+        side * 0.12 * glow,
     ))
 }
 
@@ -1068,6 +1086,19 @@ fn thanks_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_beat_above_the_recent_loudness_lifts_the_glow_most() {
+        let still = Ambience { t: 0.0, beat: 0.0, flare: 0.0 };
+        assert!(still.glow() < 0.4, "a low resting glow: {}", still.glow());
+        // Steady music lifts the glow a little; the same loudness as a beat, a lot.
+        let steady = pulse(0.5, 0.5);
+        let hit = pulse(0.5, 0.2);
+        assert!(steady > 0.0 && hit > steady + 0.5, "{steady} {hit}");
+        assert_eq!(pulse(1.0, 0.0), 1.0);
+        assert_eq!(pulse(0.0, 0.6), 0.0, "a quiet moment after a loud one does not pulse");
+        assert!(Ambience { beat: hit, ..still }.glow() > 0.9);
+    }
 
     #[test]
     fn the_friends_file_lists_names_with_optional_pages() {
