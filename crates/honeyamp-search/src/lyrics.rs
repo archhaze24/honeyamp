@@ -311,9 +311,14 @@ struct Accepted {
 }
 
 thread_local! {
-    /// Per reading, the lines it matches in the chunk being scanned. Kept from one chunk
-    /// and one query to the next.
-    static ACCEPTED: RefCell<Vec<Vec<Accepted>>> = const { RefCell::new(Vec::new()) };
+    static SCAN_WORK: RefCell<ScanWork> = RefCell::default();
+}
+
+#[derive(Default)]
+struct ScanWork {
+    seen: Vec<u64>,
+    reading: Candidates,
+    best: Vec<Hit>,
 }
 
 /// What one worker collects over the chunks it scans.
@@ -331,6 +336,10 @@ struct Candidates {
 impl Candidates {
     fn add(&mut self, hit: Hit, limit: usize) {
         self.total += 1;
+        self.keep(hit, limit);
+    }
+
+    fn keep(&mut self, hit: Hit, limit: usize) {
         if limit == 0 || self.floor.is_some_and(|floor| better_first(&hit, &floor).is_gt()) {
             return;
         }
@@ -584,50 +593,45 @@ impl LyricIndex {
         limit: usize,
         candidates: &mut Candidates,
     ) {
-        let mut keep = |found: &Accepted, number: u8| {
+        let hit_of = |found: Accepted, number: u8| {
             let rank = (found.score as u64) << 16 | self.track_popularity[found.track as usize] as u64;
-            candidates.add(Hit { rank, line: found.line, at: found.at, needle: number }, limit);
+            Hit { rank, line: found.line, at: found.at, needle: number }
         };
         if let [scan] = scans {
-            self.matching_lines(chunk, scan, allowed, false, |found| keep(&found, scan.number));
+            self.matching_lines(chunk, scan, allowed, false, |found| candidates.add(hit_of(found, scan.number), limit));
             return;
         }
-        // Several readings: collect the lines of each (the chunk stays in the cache between
-        // them), then go through the lines in order and keep the best reading of each.
-        ACCEPTED.with(|cell| {
-            let mut own = Vec::new();
+        // Count distinct lines with a bitset. Only the best `limit` lines of each
+        // reading can make the final list: every line ahead of a discarded line still
+        // beats it when we take the best reading of that line.
+        SCAN_WORK.with(|cell| {
+            let mut own = ScanWork::default();
             let mut borrowed = cell.try_borrow_mut();
-            let accepted = match &mut borrowed {
-                Ok(accepted) => &mut **accepted,
+            let ScanWork { seen, reading, best } = match &mut borrowed {
+                Ok(work) => &mut **work,
                 Err(_) => &mut own,
             };
-            accepted.resize_with(scans.len().max(accepted.len()), Vec::new);
-            for (lines, scan) in accepted.iter_mut().zip(scans) {
-                lines.clear();
-                self.matching_lines(chunk, scan, allowed, false, |found| lines.push(found));
+            let first = self.chunks[chunk];
+            let count = (self.chunks[chunk + 1] - first) as usize;
+            seen.clear();
+            seen.resize(count.div_ceil(64), 0);
+            best.clear();
+            for scan in scans {
+                reading.hits.clear();
+                reading.floor = candidates.floor;
+                self.matching_lines(chunk, scan, allowed, false, |found| {
+                    let line = (found.line - first) as usize;
+                    seen[line / 64] |= 1 << (line % 64);
+                    reading.keep(hit_of(found, scan.number), limit);
+                });
+                keep_best(&mut reading.hits, limit);
+                best.extend_from_slice(&reading.hits);
             }
-            let accepted = &accepted[..scans.len()];
-            let mut heads = [0usize; MAX_SCANS];
-            loop {
-                let next_line = accepted
-                    .iter()
-                    .zip(&heads)
-                    .filter_map(|(lines, &head)| lines.get(head))
-                    .map(|found| found.line)
-                    .min();
-                let Some(line) = next_line else { break };
-                let mut best: Option<(&Accepted, u8)> = None;
-                for ((lines, head), scan) in accepted.iter().zip(heads.iter_mut()).zip(scans) {
-                    if let Some(found) = lines.get(*head).filter(|found| found.line == line) {
-                        *head += 1;
-                        if best.is_none_or(|(known, _)| found.score > known.score) {
-                            best = Some((found, scan.number));
-                        }
-                    }
-                }
-                if let Some((found, number)) = best {
-                    keep(found, number);
-                }
+            candidates.total += seen.iter().map(|word| word.count_ones() as usize).sum::<usize>();
+            best.sort_unstable_by(|a, b| a.line.cmp(&b.line).then(b.rank.cmp(&a.rank)).then(a.needle.cmp(&b.needle)));
+            best.dedup_by_key(|hit| hit.line);
+            for &hit in best.iter() {
+                candidates.keep(hit, limit);
             }
         });
     }

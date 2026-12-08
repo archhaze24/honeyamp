@@ -97,6 +97,11 @@ impl Form {
     pub(crate) fn len(&self) -> usize {
         self.wide.len()
     }
+
+    /// Whether a match needs its first character at a word boundary.
+    pub(crate) fn needs_initial(&self) -> bool {
+        self.len() < MIN_INNER || self.is_number() || self.edits > 0
+    }
 }
 
 /// How a query word matched a text.
@@ -248,21 +253,19 @@ fn match_in<T: Unit>(
     }
     // Chains and scattered matches need the letters in order at least; most texts that
     // have all the letters do not have them in order, and this is the cheapest way to tell.
-    if best.is_none() && !in_order(hay, needle) {
+    let can_chain = n >= 2 && starts_a_word && form.rest & initials != 0;
+    let can_scatter = scatter && n >= MIN_SCATTER && starts_a_word;
+    if best.is_none() && (!(can_chain || can_scatter) || !in_order(hay, needle)) {
         return None;
     }
     // A chain has a second run, so a later letter of the word must begin a word too.
-    if n >= 2
-        && starts_a_word
-        && form.rest & initials != 0
-        && let Some(hit) = chain(hay, needle, taken, scratch, out.as_deref_mut())
-    {
+    if can_chain && let Some(hit) = chain(hay, needle, taken, scratch, out.as_deref_mut()) {
         return Some(hit);
     }
     if let Some(found) = best {
         return Some(in_one_piece(found, out));
     }
-    if scatter && n >= MIN_SCATTER && starts_a_word {
+    if can_scatter {
         return scattered(hay, needle, taken, scratch, out);
     }
     None

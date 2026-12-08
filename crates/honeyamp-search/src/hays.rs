@@ -14,6 +14,7 @@ const WIDE: u32 = 1 << 31;
 struct Loc {
     off: u32,
     lens: [u16; 3],
+    letters: [u16; 3],
 }
 
 /// Folded text of many records, see the module documentation.
@@ -55,6 +56,11 @@ impl Hays {
         self.locs.len()
     }
 
+    #[inline]
+    pub(crate) fn letters(&self, rec: usize, region: usize) -> usize {
+        self.locs[rec].letters[region] as usize
+    }
+
     /// Region `region` of record `rec`: 0 is the name, 1 and 2 are the contexts.
     #[inline]
     pub(crate) fn region(&self, rec: usize, region: usize) -> Hay<'_> {
@@ -84,7 +90,10 @@ impl Hays {
             }
             off | WIDE
         };
-        self.locs.push(Loc { off, lens });
+        let letters = std::array::from_fn(|region| {
+            lens[region] - memchr::memchr_iter(b' ', regions[region].as_bytes()).count() as u16
+        });
+        self.locs.push(Loc { off, lens, letters });
         let masks = regions.map(masks_of);
         self.any.push(masks[0].0 | masks[1].0 | masks[2].0);
         self.masks.push(masks.map(|region| region.0));
@@ -105,7 +114,7 @@ impl Hays {
         let moved = |off: u32| off + if off & WIDE == 0 { bases[0] } else { bases[1] };
         self.ascii.extend_from_slice(&other.ascii);
         self.wide.extend_from_slice(&other.wide);
-        self.locs.extend(other.locs.iter().map(|loc| Loc { off: moved(loc.off), lens: loc.lens }));
+        self.locs.extend(other.locs.into_iter().map(|loc| Loc { off: moved(loc.off), ..loc }));
         self.any.extend_from_slice(&other.any);
         self.masks.extend_from_slice(&other.masks);
         self.inits.extend_from_slice(&other.inits);

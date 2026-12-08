@@ -738,11 +738,11 @@ impl Placed {
 /// Whether every word of `variant`, as typed, is a whole word of region `region` of record
 /// `rec` and together they are the whole region: the region equals the query.
 fn exact_in(hays: &Hays, rec: usize, region: usize, variant: &Variant, scratch: &mut Scratch) -> bool {
-    let hay = hays.region(rec, region);
     let total: usize = variant.atoms.iter().map(|atom| atom.forms[0].len()).sum();
-    if total == 0 || hay.letters() != total {
+    if total == 0 || hays.letters(rec, region) != total {
         return false;
     }
+    let hay = hays.region(rec, region);
     let mut taken = [(0u16, 0u16); MAX_WORDS];
     for (count, atom) in variant.atoms.iter().take(MAX_WORDS).enumerate() {
         let form = &atom.forms[0];
@@ -798,13 +798,18 @@ fn score_variant(
     // A word matches within one region: every word needs a region that has all its letters,
     // or a field that matches it. This is what rejects most items, before anything is
     // compared.
+    let inits = hays.inits[rec];
+    let layout = variant.interpretation == Interpretation::OtherLayout;
     let fits = |form: &Form, region: usize| form.mask & !masks[region] == 0;
-    let somewhere = |form: &Form| fits(form, 0) || (contexts && form.len() >= 2 && (fits(form, 1) || fits(form, 2)));
+    let may_match = |form: &Form, region: usize| {
+        fits(form, region) && (!(layout || form.needs_initial()) || form.first & inits[region] != 0)
+    };
+    let somewhere =
+        |form: &Form| may_match(form, 0) || (contexts && form.len() >= 2 && (may_match(form, 1) || may_match(form, 2)));
     if !variant.atoms.iter().enumerate().all(|(at, atom)| by_field & (1 << at) != 0 || atom.forms.iter().any(somewhere))
     {
         return None;
     }
-    let inits = hays.inits[rec];
     let name = hays.region(rec, 0);
     let (mut sum, mut in_name) = (0u32, 0u32);
     // Characters of the query matched in each region.
@@ -960,13 +965,13 @@ fn score_variant(
     let mut name_len = 0;
     let mut exact = false;
     let share = |region: usize| {
-        let letters = (hays.region(rec, region).letters() as u32).max(1);
+        let letters = (hays.letters(rec, region) as u32).max(1);
         COVERAGE * covered[region].min(letters) / letters
     };
     if in_name > 0 {
         score += share(0);
         if in_name == count {
-            if covered[0] as usize == name.letters() {
+            if covered[0] as usize == hays.letters(rec, 0) {
                 score += EXACT;
                 exact = true;
             }
