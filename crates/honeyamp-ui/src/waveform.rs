@@ -323,6 +323,9 @@ impl Waveform {
         canvas(
             |bounds, window, _| pointer::hitbox(bounds, window),
             move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
+                // A pointer that left for a window on top sends no leave of its own; the
+                // window redraws as it stops being under the pointer.
+                let hover = hover.filter(|_| window.is_window_hovered());
                 let height = f32::from(bounds.size.height);
                 let count = bars.len();
                 // The bars are centred in the width left over by the pitch.

@@ -881,6 +881,8 @@ impl Render for LyricsScreen {
         let viewport = window.viewport_size();
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let now = frame.now;
+        // Whether the window draws its buttons in the top-right corner (Windows).
+        let buttons = shell::draws_window_buttons(window);
         // The layout follows the window and the lyrics: when it changes (across the
         // width that stacks it, or the next track has lyrics where the last had none),
         // the cover glides to its new place while the rest fades out and in.
@@ -1080,14 +1082,23 @@ impl Render for LyricsScreen {
             .child(row)
             .child(self.cover_element(cover_now, now))
             // The screen covers the window's title strip: its top edge moves the window
-            // as the strip does. The header's links start below it.
-            .child(drag_area().absolute().top_0().left_0().right_0().h(px(size::TITLE_BAR)).block_mouse_except_scroll())
+            // as the strip does, up to the window buttons where the window draws them
+            // (over them it would take their clicks). The header's links start below it.
+            .child(
+                drag_area()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right(px(if buttons { size::WINDOW_BUTTONS } else { 0.0 }))
+                    .h(px(size::TITLE_BAR))
+                    .block_mouse_except_scroll(),
+            )
             .child(
                 div()
                     .absolute()
-                    // Clear of the window buttons, where the window draws them.
-                    .right(px(if shell::draws_window_buttons(window) { 40.0 + size::WINDOW_BUTTONS } else { 40.0 }))
-                    .top(px(30.0))
+                    // Under the window buttons, where the window draws them.
+                    .right(px(if buttons { 20.0 } else { 40.0 }))
+                    .top(px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
                     .flex()
                     .items_center()
                     .gap(px(18.0))
