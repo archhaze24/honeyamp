@@ -18,9 +18,9 @@ struct ThreadTime {
     cpu: Duration,
 }
 
-/// The process at the moment of a sample.
+/// The process at the moment of a sample ([`sample`]).
 #[derive(Clone, Debug)]
-struct Sample {
+pub(crate) struct Sample {
     at: Instant,
     threads: Vec<ThreadTime>,
     /// Resident memory in bytes.
@@ -52,10 +52,10 @@ pub(crate) struct CpuMeter {
 }
 
 impl CpuMeter {
-    /// What was used since the last call; `None` on the first call, or where the system
-    /// says nothing.
-    pub(crate) fn read(&mut self) -> Option<CpuReading> {
-        let sample = sample()?;
+    /// What was used between the last sample and `sample`; `None` for the first one, or
+    /// without a sample (where the system says nothing).
+    pub(crate) fn read(&mut self, sample: Option<Sample>) -> Option<CpuReading> {
+        let sample = sample?;
         let reading = self.last.as_ref().map(|last| compare(last, &sample));
         self.last = Some(sample);
         reading
@@ -131,8 +131,34 @@ fn group_of(name: &str, main: bool) -> &'static str {
     }
 }
 
+/// The id of the calling thread as [`sample`] names it; call it on the UI thread.
+pub(crate) fn this_thread() -> u64 {
+    #[cfg(target_os = "linux")]
+    {
+        // The main thread's id is the process id.
+        u64::from(std::process::id())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: returns the Mach port of the calling thread, kept by the thread.
+        #[allow(deprecated)]
+        u64::from(unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) })
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // SAFETY: no arguments.
+        u64::from(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() })
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    0
+}
+
+/// The threads of the process and their CPU time; `ui` is the UI thread's id
+/// ([`this_thread`]). It may take a while (on Windows it lists every thread of the
+/// system), so it is taken off the UI thread.
 #[cfg(target_os = "linux")]
-fn sample() -> Option<Sample> {
+pub(crate) fn sample(ui: u64) -> Option<Sample> {
+    let _ = ui;
     use std::fs;
 
     let at = Instant::now();
@@ -173,7 +199,7 @@ fn parse_stat(stat: &str) -> Option<(String, u64)> {
 
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // libc points to the mach2 crate for these; the calls are the same.
-fn sample() -> Option<Sample> {
+pub(crate) fn sample(ui: u64) -> Option<Sample> {
     use std::ffi::CStr;
     use std::mem::{MaybeUninit, size_of};
 
@@ -190,8 +216,6 @@ fn sample() -> Option<Sample> {
     // thread port and the list itself are given back before returning.
     unsafe {
         let task = libc::mach_task_self();
-        // The sample is taken on the UI thread.
-        let main = libc::pthread_mach_thread_np(libc::pthread_self());
         let mut list: libc::thread_act_array_t = std::ptr::null_mut();
         let mut count: libc::mach_msg_type_number_t = 0;
         if libc::task_threads(task, &mut list, &mut count) != libc::KERN_SUCCESS {
@@ -220,7 +244,7 @@ fn sample() -> Option<Sample> {
                 threads.push(ThreadTime {
                     id: u64::from(port),
                     name,
-                    main: port == main,
+                    main: u64::from(port) == ui,
                     cpu: time(info.user_time) + time(info.system_time),
                 });
             }
@@ -242,7 +266,7 @@ fn sample() -> Option<Sample> {
 }
 
 #[cfg(target_os = "windows")]
-fn sample() -> Option<Sample> {
+pub(crate) fn sample(ui: u64) -> Option<Sample> {
     use std::mem::size_of;
 
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE, LocalFree};
@@ -251,7 +275,7 @@ fn sample() -> Option<Sample> {
     };
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, GetThreadDescription, GetThreadTimes, OpenThread,
+        GetCurrentProcess, GetCurrentProcessId, GetThreadDescription, GetThreadTimes, OpenThread,
         THREAD_QUERY_LIMITED_INFORMATION,
     };
 
@@ -264,8 +288,7 @@ fn sample() -> Option<Sample> {
     // handle opened here is closed, and the description is freed as documented.
     unsafe {
         let process = GetCurrentProcessId();
-        // The sample is taken on the UI thread.
-        let main = GetCurrentThreadId();
+        // A snapshot holds the threads of every process: slow, so not on the UI thread.
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if snapshot == INVALID_HANDLE_VALUE {
             return None;
@@ -292,7 +315,7 @@ fn sample() -> Option<Sample> {
                         threads.push(ThreadTime {
                             id: u64::from(id),
                             name,
-                            main: id == main,
+                            main: u64::from(id) == ui,
                             cpu: time(kernel) + time(user),
                         });
                     }
@@ -311,7 +334,7 @@ fn sample() -> Option<Sample> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn sample() -> Option<Sample> {
+pub(crate) fn sample(_ui: u64) -> Option<Sample> {
     None
 }
 
@@ -387,13 +410,14 @@ mod tests {
     #[test]
     fn this_process_can_be_sampled() {
         let mut meter = CpuMeter::default();
-        assert_eq!(meter.read(), None, "the first sample has nothing to compare with");
+        let ui = this_thread();
+        assert_eq!(meter.read(sample(ui)), None, "the first sample has nothing to compare with");
         let main_thread = |sample: &Sample| {
             let thread = sample.threads.iter().find(|thread| thread.main).expect("sampled main thread");
             (thread.id, thread.cpu)
         };
         let (before_id, before_cpu) = main_thread(meter.last.as_ref().expect("first sample"));
-        let reading = meter.read().expect("a reading");
+        let reading = meter.read(sample(ui)).expect("a reading");
         let (after_id, after_cpu) = main_thread(meter.last.as_ref().expect("second sample"));
         assert_eq!(before_id, after_id);
         assert!(after_cpu >= before_cpu);

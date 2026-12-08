@@ -86,8 +86,8 @@ fn set_overlay(on: bool, cx: &mut App) {
     cx.default_global::<Profile>().overlay = on;
     debug::set_overlay(cx, on);
     if on {
-        // The first numbers right away, the CPU from the next sample on.
-        take_readout(cx);
+        // The first numbers right away, the CPU once two samples are in.
+        take_readout(None, cx);
         ensure_sampler(cx);
     }
     if let Some(main) = app::main_window(cx) {
@@ -101,11 +101,14 @@ fn ensure_sampler(cx: &mut App) {
     if cx.default_global::<Profile>().sampler.is_some() {
         return;
     }
+    let ui = cpu::this_thread();
     let task = cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(EVERY).await;
+            // Off the UI thread: listing the threads can take longer than a frame.
+            let sample = cx.background_executor().spawn(async move { cpu::sample(ui) }).await;
             let go_on = cx.update(|cx| {
-                take_readout(cx);
+                take_readout(sample, cx);
                 finish_trace_when_due(cx);
                 let wanted = overlay_shown(cx) || debug::trace_until(cx).is_some();
                 if !wanted {
@@ -123,11 +126,11 @@ fn ensure_sampler(cx: &mut App) {
 
 /// Takes the numbers, keeps them for the overlay and, during a trace, records the
 /// sampled ones there.
-fn take_readout(cx: &mut App) {
+fn take_readout(sample: Option<cpu::Sample>, cx: &mut App) {
     let frames = debug::snapshot(cx);
     let engine = player::with(cx, |player, cx| player.engine_stats(cx));
     let images = honeyamp_ui::images::ImageStore::usage(cx);
-    let cpu = cx.default_global::<Profile>().meter.read();
+    let cpu = cx.default_global::<Profile>().meter.read(sample);
     if debug::trace_until(cx).is_some() {
         if let Some(cpu) = &cpu {
             let mut values: Vec<(String, f64)> =
