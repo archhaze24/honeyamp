@@ -1,6 +1,6 @@
 # Known issues
 
-Problems known in honeyamp 0.1.1. If you run into something that is not here, please
+Problems known in honeyamp 0.1.2. If you run into something that is not here, please
 [open an issue](https://github.com/archhaze24/honeyamp/issues).
 
 ## On every system

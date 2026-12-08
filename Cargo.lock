@@ -2604,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ashpd",
  "async-channel",
@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-audio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "rtrb",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "dirs 6.0.0",
  "fastrand",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-library"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "fast_image_resize",
  "image",
@@ -2691,7 +2691,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-search"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "memchr",
  "nucleo-matcher",
@@ -2701,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "honeyamp-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gpui-platform-gpui-unofficial",
  "gpui-unofficial",

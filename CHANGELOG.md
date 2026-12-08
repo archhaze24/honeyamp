@@ -5,7 +5,10 @@ All notable changes to honeyamp are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The release workflow publishes the section of a
 tag as the notes of its GitHub release.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-08
+
+The window draws with a third of the power on fast displays, the saver mode hides the spectra,
+and on Hyprland the global hotkeys can be bound by name.
 
 ### Added
 
