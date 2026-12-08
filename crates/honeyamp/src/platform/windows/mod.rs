@@ -1,6 +1,8 @@
 //! The Win32 calls of the app: the console of a start from a terminal, the login entry
-//! in the registry ([`login`]) and where the power comes from.
+//! in the registry ([`login`]), where the power comes from, and frameless floating
+//! windows and the place of the tray icon ([`chrome`]).
 
+pub(crate) mod chrome;
 pub(crate) mod login;
 mod registry;
 

@@ -63,7 +63,7 @@ impl PopupWindow {
         // Only the rounded popup and its own shadow show, not the window around them.
         // On macOS the window is still hidden here (see `search_popup::window_candidates`),
         // so the frame it loses is never seen.
-        platform::make_frameless(window);
+        platform::make_frameless(window, cx);
         // The popup fades in and out by itself.
         platform::animate_itself(window);
         let popup = cx.new(|cx| SearchPopup::new(window, cx));

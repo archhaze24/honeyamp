@@ -44,10 +44,12 @@ libc = "0.2"
 [target.'cfg(target_os = "windows")'.dependencies]
 tray-icon = { version = "0.28", default-features = false }
 # The control pipe, the login entry in the registry, the power source, the console of
-# `honeyamp cmd` and the debug overlay's CPU and memory readings. The same version as
-# `tray-icon`'s.
+# `honeyamp cmd`, the debug overlay's CPU and memory readings, frameless floating
+# windows and the place of the tray icon. The same version as `tray-icon`'s.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
@@ -58,7 +60,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
 ] }
+# The Win32 window behind a GPUI window.
+raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tray-icon = { version = "0.28", default-features = false }

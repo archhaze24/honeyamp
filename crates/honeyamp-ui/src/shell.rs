@@ -46,8 +46,9 @@ pub fn window_options(title: &str) -> WindowOptions {
     }
 }
 
-/// The size of each window button of Windows, as the system draws them.
-const WINDOW_BUTTON: (f32, f32) = (46.0, 32.0);
+/// The size of each window button of Windows: as wide as the system draws them, as
+/// tall as the title strip, so that their glyphs sit level with its controls.
+const WINDOW_BUTTON: (f32, f32) = (46.0, sizes::TITLE_BAR);
 /// The red under the close button of Windows while the pointer is on it.
 const CLOSE_HOVER: u32 = 0xc42b1c;
 

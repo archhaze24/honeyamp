@@ -10,6 +10,9 @@
 //! - On macOS it waits on a `kqueue` for file system events (`EVFILT_FS`), which the
 //!   kernel sends when a volume is mounted or unmounted, the same events Disk
 //!   Arbitration and the Finder learn of.
+//! - On Windows it looks at the drive letters in use twice a second, a call that only
+//!   reads a mask, and calls back when they change, and every [`FALLBACK_INTERVAL`]
+//!   for what keeps the letters (a network share reconnected).
 //! - Elsewhere it calls back every [`FALLBACK_INTERVAL`], so that a caller still finds
 //!   out, a little later.
 //!
@@ -324,6 +327,7 @@ mod imp {
 mod imp {
     use std::io;
     use std::sync::{Arc, Condvar, Mutex, PoisonError};
+    use std::time::Duration;
 
     use super::FALLBACK_INTERVAL;
 
@@ -351,18 +355,46 @@ mod imp {
     impl Waiter {
         pub(super) fn run(self, mut on_change: impl FnMut()) {
             let (stopped, wake) = &*self.0;
+            let mut drives = drive_letters();
+            let mut since_call = Duration::ZERO;
             let mut guard = stopped.lock().unwrap_or_else(PoisonError::into_inner);
             loop {
-                let (next, _) = wake.wait_timeout(guard, FALLBACK_INTERVAL).unwrap_or_else(PoisonError::into_inner);
+                let (next, _) = wake.wait_timeout(guard, LOOK_INTERVAL).unwrap_or_else(PoisonError::into_inner);
                 guard = next;
                 if *guard {
                     return;
                 }
+                since_call += LOOK_INTERVAL;
+                let now = drive_letters();
+                if now == drives && since_call < FALLBACK_INTERVAL {
+                    continue;
+                }
+                drives = now;
+                since_call = Duration::ZERO;
                 drop(guard);
                 on_change();
                 guard = stopped.lock().unwrap_or_else(PoisonError::into_inner);
             }
         }
+    }
+
+    /// How often the drive letters are looked at: a plain call that reads a mask.
+    #[cfg(windows)]
+    const LOOK_INTERVAL: Duration = Duration::from_millis(500);
+    #[cfg(not(windows))]
+    const LOOK_INTERVAL: Duration = FALLBACK_INTERVAL;
+
+    /// The drive letters in use (Windows): a drive plugged in or ejected adds or takes
+    /// away one, so it is noticed within [`LOOK_INTERVAL`]. A change that keeps the
+    /// letters (a share reconnected) waits for [`FALLBACK_INTERVAL`].
+    #[cfg(windows)]
+    fn drive_letters() -> u32 {
+        // SAFETY: no arguments; returns a bit mask, 0 on failure.
+        unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() }
+    }
+    #[cfg(not(windows))]
+    fn drive_letters() -> u32 {
+        0
     }
 }
 

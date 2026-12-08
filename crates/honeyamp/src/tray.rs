@@ -58,7 +58,7 @@ const CLICK_STATE: MouseButtonState = MouseButtonState::Up;
 
 /// Keeps the icon; dropping it removes the icon.
 pub(crate) struct Tray {
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "only macOS can tell where the icon is"))]
+    #[cfg_attr(target_os = "linux", allow(dead_code, reason = "Linux does not tell where the icon is"))]
     icon: TrayIcon,
     /// The check item of starting at login.
     launch_at_login: CheckMenuItem,
@@ -70,9 +70,8 @@ impl Tray {
         self.launch_at_login.set_checked(on);
     }
 
-    /// Where the icon is on the screen, for hanging the panel under it; `None` where
-    /// the system does not tell (Linux) or the panel goes to the corner anyway
-    /// (Windows).
+    /// Where the icon is on the screen, for placing the panel by it; `None` where the
+    /// system does not tell (Linux).
     pub(crate) fn anchor(&self) -> Option<Anchor> {
         #[cfg(target_os = "macos")]
         {
@@ -85,7 +84,17 @@ impl Tray {
             };
             Some(Anchor { display: DisplayId::new(u64::from(frame.display)), bounds })
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            let rect = self.icon.rect()?;
+            crate::platform::windows::chrome::anchor(
+                rect.position.x,
+                rect.position.y,
+                rect.size.width,
+                rect.size.height,
+            )
+        }
+        #[cfg(target_os = "linux")]
         None
     }
 }

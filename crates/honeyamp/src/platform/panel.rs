@@ -5,8 +5,9 @@
 //! cover.
 //!
 //! Like the search popup it is a window of its own, created when shown and removed
-//! when hidden: a frameless panel under the menu bar icon on macOS, a layer-shell
-//! overlay in the top-right corner on Wayland, an undecorated window there on X11.
+//! when hidden: a frameless panel under the menu bar icon on macOS and above the tray
+//! icon on Windows, a layer-shell overlay in the top-right corner on Wayland, an
+//! undecorated window there on X11.
 //! It goes away on Escape, when it loses the keyboard, or with another click on the
 //! icon. What it shows comes from [`media`]; what it does goes to the dispatcher.
 
@@ -46,6 +47,9 @@ const PADDING_X: f32 = 18.0;
 /// edges of the screen.
 const GAP: f32 = 6.0;
 const SCREEN_EDGE: f32 = 8.0;
+/// The gap between the taskbar and the panel on Windows, as between the taskbar and
+/// the system's own flyouts.
+const FLYOUT_GAP: f32 = 12.0;
 /// The panel's drop shadow: how far down it falls, its blur, how far its shape is
 /// inset from the panel's edges, and its opacity. GPUI's blur radius is the standard
 /// deviation of the Gaussian (half the CSS blur): the shadow fades over three blur
@@ -76,13 +80,13 @@ const SPECTRUM_HEIGHT: f32 = 18.0;
 const TICK_MIN: Duration = Duration::from_millis(250);
 const TICK_MAX: Duration = Duration::from_secs(2);
 
-/// Where the icon that opened the panel is: its rectangle relative to the top-left
-/// corner of its display, and the display.
+/// Where the icon that opened the panel is: its rectangle and the display it is on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Anchor {
     /// The display the icon is on.
     pub display: DisplayId,
-    /// The icon's rectangle.
+    /// The icon's rectangle in the coordinates windows are placed in: relative to the
+    /// top-left corner of its display on macOS, of the whole desktop on Windows.
     pub bounds: Bounds<Pixels>,
 }
 
@@ -107,7 +111,7 @@ pub(crate) struct TrayPanel {
 impl TrayPanel {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title("honeyamp");
-        super::make_frameless(window);
+        super::make_frameless(window, cx);
         honeyamp_ui::debug::name_window(window, cx, "panel");
         let seek_bar = cx.new(Waveform::new);
         sync_seek_bar(&seek_bar, cx);
@@ -541,6 +545,27 @@ fn window_bounds_under(icon: Bounds<Pixels>, display_width: Pixels) -> Bounds<Pi
     Bounds { origin: point(left - px(MARGIN_X), top - px(MARGIN_TOP)), size }
 }
 
+/// Where the panel's window goes for a notification area icon at `icon` on a display
+/// whose usable part is `visible` (Windows, both in desktop coordinates): centred on
+/// the icon and kept on the usable part, as the system's own flyouts are. The panel
+/// stands above a taskbar at the bottom or at a side, and hangs below one at the top;
+/// its shadow may fall over the taskbar.
+fn window_bounds_by(icon: Bounds<Pixels>, visible: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = window_size();
+    let centre = icon.origin.x + icon.size.width / 2.0;
+    let leftmost = visible.origin.x + px(SCREEN_EDGE);
+    let rightmost = visible.origin.x + visible.size.width - px(PANEL_WIDTH + SCREEN_EDGE);
+    let left = (centre - px(PANEL_WIDTH / 2.0)).min(rightmost).max(leftmost);
+    let visible_bottom = visible.origin.y + visible.size.height;
+    let at_the_top = icon.origin.y + icon.size.height / 2.0 < visible.origin.y + visible.size.height / 2.0;
+    let top = if at_the_top {
+        (icon.origin.y + icon.size.height).max(visible.origin.y) + px(FLYOUT_GAP)
+    } else {
+        icon.origin.y.min(visible_bottom) - px(FLYOUT_GAP + PANEL_HEIGHT)
+    };
+    Bounds { origin: point(left - px(MARGIN_X), top - px(MARGIN_TOP)), size }
+}
+
 /// Where the panel's window goes without an icon to hang under: the top-right corner
 /// of the usable part of a display, or on Windows the bottom-right one, above the
 /// taskbar's notification area.
@@ -582,6 +607,7 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
         window_bounds_in_corner(visible)
     };
     let bounds = match (&anchor, &display) {
+        (Some(anchor), Some(display)) if cfg!(windows) => window_bounds_by(anchor.bounds, display.visible_bounds()),
         (Some(anchor), Some(display)) => window_bounds_under(anchor.bounds, display.bounds().size.width),
         _ => corner(),
     };
@@ -662,6 +688,21 @@ mod tests {
         assert_eq!(near_right.origin.x + px(MARGIN_X + PANEL_WIDTH), px(1440.0 - SCREEN_EDGE));
         let near_left = window_bounds_under(bounds(0.0, 0.0, 20.0, 24.0), px(1440.0));
         assert_eq!(near_left.origin.x + px(MARGIN_X), px(SCREEN_EDGE));
+    }
+
+    #[test]
+    fn on_windows_the_panel_stands_by_the_tray_icon() {
+        // A second display to the right, with the taskbar at the bottom.
+        let visible = bounds(1920.0, 0.0, 1920.0, 1032.0);
+        let panel = |window: Bounds<Pixels>| (window.origin.x + px(MARGIN_X), window.origin.y + px(MARGIN_TOP));
+        let (left, top) = panel(window_bounds_by(bounds(3500.0, 1040.0, 24.0, 40.0), visible));
+        assert_eq!(left, px(3512.0 - PANEL_WIDTH / 2.0), "centred on the icon");
+        assert_eq!(top + px(PANEL_HEIGHT), px(1032.0 - FLYOUT_GAP), "above the taskbar");
+        let (left, _) = panel(window_bounds_by(bounds(3820.0, 1040.0, 24.0, 40.0), visible));
+        assert_eq!(left + px(PANEL_WIDTH), px(3840.0 - SCREEN_EDGE), "kept on the display");
+        // The taskbar at the top.
+        let (_, top) = panel(window_bounds_by(bounds(3500.0, 0.0, 24.0, 40.0), bounds(1920.0, 48.0, 1920.0, 1032.0)));
+        assert_eq!(top, px(48.0 + FLYOUT_GAP), "below the taskbar");
     }
 
     #[test]

@@ -207,6 +207,10 @@ pub(crate) enum CenterEvent {
 /// (a jump the wheel interrupted, say), in seconds of the animation clock.
 const PICK_HOLD: f32 = 1.5;
 
+/// The widest the line under the heading of an empty library gets, in logical pixels:
+/// longer text wraps into centred lines.
+const EMPTY_HINT_WIDTH: f32 = 640.0;
+
 /// Which entry of the letter index is marked: the letter of the first tile of the
 /// row at the top of the grid, or, right after a click, the letter clicked. That
 /// letter's first tile may sit in the middle of the row at the top, after tiles of
@@ -413,7 +417,15 @@ impl Render for CenterView {
                                 .text_color(palette.text_2)
                                 .child(heading),
                         )
-                        .child(div().text_color(palette.text_3).child(detail))
+                        // A long config path wraps; each line stays centred.
+                        .child(
+                            div()
+                                .max_w(px(EMPTY_HINT_WIDTH))
+                                .px(px(theme::size::GAP * 2.0))
+                                .text_center()
+                                .text_color(palette.text_3)
+                                .child(detail),
+                        )
                         .child(div().text_color(palette.text_4).child("Type : for commands, ? for help")),
                 )
             })
