@@ -51,8 +51,8 @@ Alt+Space opens the [search popup](search.md) from any application. Some desktop
 choose another key under [`[hotkeys]`](configuration.md#hotkeys) if yours does.
 
 - **X11:** the hotkeys of the config file work directly.
-- **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one; the desktop
-  may ask you to confirm the keys.
+- **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one. GNOME and KDE
+  may ask you to confirm the keys; Hyprland assigns none, see below.
 - **Wayland without the portal** (many compositors): the `[hotkeys]` table has no effect. Bind keys to honeyamp's
   [command line](cli.md) in the compositor or desktop settings instead. In sway, for example:
 
@@ -61,6 +61,18 @@ bindsym Mod1+space exec honeyamp toggle-popup
 bindsym XF86AudioPlay exec honeyamp play-pause
 bindsym Ctrl+Mod1+Right exec honeyamp next
 ```
+
+**Hyprland** does not assign keys to the shortcuts honeyamp asks the portal for. Bind the command line in
+`~/.config/hypr/hyprland.conf` instead:
+
+```text
+bind = ALT, SPACE, exec, honeyamp toggle-popup
+```
+
+Hyprland can also bind the portal's shortcuts by name: while honeyamp runs, `hyprctl globalshortcuts` lists them,
+such as `io.github.archhaze24.honeyamp:toggle-search-popup` for the popup, and
+`bind = ALT, SPACE, global, io.github.archhaze24.honeyamp:toggle-search-popup` binds it. If honeyamp is not in that
+list, use the `exec` binding.
 
 ## Windows on Wayland and X11
 

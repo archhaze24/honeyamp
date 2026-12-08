@@ -7,7 +7,9 @@
 //!   Next, Previous, Stop) are registered the same way, as honeyamp does not offer
 //!   itself to the system's media controls there.
 //! - Wayland: the GlobalShortcuts interface of the desktop portal, where the desktop
-//!   offers it; it may ask the user to confirm the keys. Where it does not, the user
+//!   offers it; it may ask the user to confirm the keys. A shortcut's id is its command
+//!   (`toggle-search-popup`), which is also the name to bind in a compositor such as
+//!   Hyprland (`<app id>:<id>`). Where the portal is missing, the user
 //!   binds `honeyamp toggle-popup` or `honeyamp cmd <command>` to keys in the
 //!   compositor instead.
 //!
@@ -196,8 +198,37 @@ fn xdg_trigger(stroke: &KeyStroke) -> String {
     parts.join("+")
 }
 
+/// The portal ids of the shortcuts, one for each command in the list: the command line,
+/// reduced to the characters `A-Z a-z 0-9 . _ -` that are safe in a compositor's config
+/// (`volume +5` is `volume-5`). Two commands that give the same id get `-2`, `-3`, ... in
+/// list order, so an id does not change when `[hotkeys]` is reordered, unless it repeats.
+#[cfg(any(target_os = "linux", test))]
+fn shortcut_ids<'a>(commands: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for command in commands {
+        let mut base = String::new();
+        for c in command.chars() {
+            let c = if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '-' };
+            if c != '-' || !base.ends_with('-') {
+                base.push(c);
+            }
+        }
+        let base = base.trim_matches('-');
+        let base = if base.is_empty() { "shortcut" } else { base };
+        let mut id = base.to_string();
+        let mut n = 1;
+        while ids.contains(&id) {
+            n += 1;
+            id = format!("{base}-{n}");
+        }
+        ids.push(id);
+    }
+    ids
+}
+
 #[cfg(target_os = "linux")]
 mod portal {
+    use std::collections::HashMap;
     use std::time::Duration;
 
     use ashpd::desktop::CreateSessionOptions;
@@ -208,7 +239,7 @@ mod portal {
     use honeyamp_core::command::Command;
     use honeyamp_core::keys::KeyStroke;
 
-    use super::{pressed, xdg_trigger};
+    use super::{pressed, shortcut_ids, xdg_trigger};
     use crate::app::{APP_ID, AppEvent};
     use crate::log;
 
@@ -253,15 +284,20 @@ mod portal {
             }
         };
 
-        // Each shortcut is known to the portal by its place in the list.
+        // Each shortcut is known to the portal by its command, so that a user can bind it
+        // by name in a compositor config.
+        let names: Vec<String> = bindings.iter().map(|(_, command)| command.to_string()).collect();
+        let ids = shortcut_ids(names.iter().map(String::as_str));
         let triggers: Vec<String> = bindings.iter().map(|(stroke, _)| xdg_trigger(stroke)).collect();
         let shortcuts: Vec<NewShortcut> = bindings
             .iter()
             .enumerate()
             .map(|(index, (_, command))| {
-                NewShortcut::new(index.to_string(), command.to_string()).preferred_trigger(triggers[index].as_str())
+                NewShortcut::new(ids[index].as_str(), command.to_string()).preferred_trigger(triggers[index].as_str())
             })
             .collect();
+        let commands: HashMap<&str, &Command> =
+            ids.iter().map(String::as_str).zip(bindings.iter().map(|(_, command)| command)).collect();
         let bound = async {
             portal.bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default()).await?.response()
         }
@@ -289,9 +325,8 @@ mod portal {
             }
         };
         while let Some(activation) = activations.next().await {
-            let command = activation.shortcut_id().parse::<usize>().ok().and_then(|index| bindings.get(index));
-            if let Some((_, command)) = command
-                && events.send(pressed(command.clone())).await.is_err()
+            if let Some(command) = commands.get(activation.shortcut_id())
+                && events.send(pressed((*command).clone())).await.is_err()
             {
                 break;
             }
@@ -334,5 +369,37 @@ mod tests {
         assert_eq!(xdg_trigger(&stroke("<C-S-k>")), "CTRL+SHIFT+k");
         assert_eq!(xdg_trigger(&stroke("<D-Enter>")), "LOGO+Return");
         assert_eq!(xdg_trigger(&stroke("<C-A-PageDown>")), "CTRL+ALT+Page_Down");
+    }
+
+    #[test]
+    fn a_shortcut_id_is_its_command() {
+        assert_eq!(
+            shortcut_ids(["toggle-search-popup", "play-pause", "next"]),
+            ["toggle-search-popup", "play-pause", "next"]
+        );
+    }
+
+    #[test]
+    fn a_shortcut_id_keeps_the_arguments_safe() {
+        assert_eq!(shortcut_ids(["volume +5", "seek 10"]), ["volume-5", "seek-10"]);
+        assert_eq!(shortcut_ids(["  search  my   song! ", "a.b_c-d"]), ["search-my-song", "a.b_c-d"]);
+        assert_eq!(shortcut_ids(["play \"x:y\"/z", "дом"]), ["play-x-y-z", "shortcut"]);
+        assert_eq!(shortcut_ids([""]), ["shortcut"]);
+    }
+
+    #[test]
+    fn repeated_shortcut_ids_are_numbered_in_list_order() {
+        assert_eq!(
+            shortcut_ids(["volume +5", "volume -5", "volume 5", "next"]),
+            ["volume-5", "volume-5-2", "volume-5-3", "next"]
+        );
+        // A number that is taken is skipped.
+        assert_eq!(shortcut_ids(["a", "a-2", "a"]), ["a", "a-2", "a-3"]);
+    }
+
+    #[test]
+    fn the_default_popup_binding_has_a_readable_id() {
+        let command = Command::ToggleSearchPopup.to_string();
+        assert_eq!(shortcut_ids([command.as_str()]), ["toggle-search-popup"]);
     }
 }
