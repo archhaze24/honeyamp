@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         # Windows has no reference encoders installed: the tests that need them skip.
-        os: [macos-15, ubuntu-latest, windows-latest]
+        # macOS on Intel: Apple Silicon runners are often not available.
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

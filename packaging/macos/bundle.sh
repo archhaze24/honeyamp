@@ -6,7 +6,11 @@
 # so the Xcode Command Line Tools are enough. The bundle is signed ad hoc when
 # `codesign` is there.
 #
-# Usage: sh packaging/macos/bundle.sh        (from any directory, on macOS)
+# Usage: sh packaging/macos/bundle.sh [TARGET]   (from any directory, on macOS)
+#
+# TARGET is a Rust target triple to build for instead of the Mac's own, such as
+# aarch64-apple-darwin on an Intel Mac (`rustup target add` it first). The bundle
+# goes to the same place either way.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -18,13 +22,21 @@ if [ "$(uname -s)" != Darwin ]; then
   exit 1
 fi
 
-cargo build --release -p honeyamp --features runtime-shaders
+TRIPLE=${1:-}
 
 TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
 case $TARGET in
   /*) ;;
   *) TARGET=$ROOT/$TARGET ;;
 esac
+
+if [ -n "$TRIPLE" ]; then
+  cargo build --release -p honeyamp --features runtime-shaders --target "$TRIPLE"
+  BINARY=$TARGET/$TRIPLE/release/honeyamp
+else
+  cargo build --release -p honeyamp --features runtime-shaders
+  BINARY=$TARGET/release/honeyamp
+fi
 # `cargo pkgid` ends in `#<version>` or `#honeyamp@<version>`.
 ID=$(cargo pkgid -p honeyamp)
 VERSION=${ID##*#}
@@ -33,7 +45,7 @@ VERSION=${VERSION##*@}
 APP=$TARGET/release/honeyamp.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$TARGET/release/honeyamp" "$APP/Contents/MacOS/honeyamp"
+cp "$BINARY" "$APP/Contents/MacOS/honeyamp"
 cp "$HERE/honeyamp.icns" "$APP/Contents/Resources/honeyamp.icns"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
