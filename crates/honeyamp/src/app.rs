@@ -475,9 +475,10 @@ fn apply_appearance(cx: &mut App) {
     Theme::set_tint_enabled(cx, appearance.cover_tint);
     cx.update_global::<Clock, _>(|clock, _| clock.set_reduce_motion(appearance.reduce_motion));
     crate::platform::power::apply_inactive_fps(appearance.inactive_fps, cx);
-    // Windows: text smoothed in shades of grey, as on macOS. ClearType's coloured edges
-    // stand out on the cover-tinted surfaces and its strokes look thinner.
-    #[cfg(windows)]
+    // Windows and Linux: text smoothed in shades of grey, as on macOS. Subpixel smoothing
+    // (ClearType on Windows; on Linux GPUI uses it whatever the screen's subpixel order)
+    // gives coloured edges that stand out on the cover-tinted surfaces.
+    #[cfg(not(target_os = "macos"))]
     cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
 }
 
