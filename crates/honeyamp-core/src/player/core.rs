@@ -1101,7 +1101,7 @@ impl Core {
             Event::TrackStarted { id, info } => self.engine_started(entry_of(&id), info.duration()),
             Event::TrackFinished { id } => self.end_listen(entry_of(&id), None),
             Event::TrackSkipped { id, position } => self.end_listen(entry_of(&id), Some(position)),
-            Event::TrackError { id, error } => {
+            Event::TrackError { id, path, error } => {
                 let entry = entry_of(&id);
                 // The engine opens files ahead of time, so the error can come before the
                 // start of the track it plays first; either way the file is broken.
@@ -1113,11 +1113,7 @@ impl Core {
                     }
                     self.last_reported = Some(entry);
                 }
-                let path = self.queue.index_of(entry).and_then(|index| self.queue.track(index));
-                self.send(Update::Event(PlayerEvent::TrackFailed {
-                    path: path.map(|track| track.path.clone()).unwrap_or_default(),
-                    error: error.to_string(),
-                }));
+                self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
             }
             Event::Seeked { id, position } => {
                 if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry_of(&id)) {

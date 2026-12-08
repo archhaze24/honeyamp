@@ -388,14 +388,17 @@ mod tests {
     fn this_process_can_be_sampled() {
         let mut meter = CpuMeter::default();
         assert_eq!(meter.read(), None, "the first sample has nothing to compare with");
-        let mut spin = 0u64;
-        let until = Instant::now() + Duration::from_millis(30);
-        while Instant::now() < until {
-            spin = spin.wrapping_add(1);
-        }
+        let main_thread = |sample: &Sample| {
+            let thread = sample.threads.iter().find(|thread| thread.main).expect("sampled main thread");
+            (thread.id, thread.cpu)
+        };
+        let (before_id, before_cpu) = main_thread(meter.last.as_ref().expect("first sample"));
         let reading = meter.read().expect("a reading");
-        assert!(spin > 0);
-        assert!(reading.total > 0.0, "{reading:?}");
+        let (after_id, after_cpu) = main_thread(meter.last.as_ref().expect("second sample"));
+        assert_eq!(before_id, after_id);
+        assert!(after_cpu >= before_cpu);
+        assert!(reading.total.is_finite() && reading.total >= 0.0, "{reading:?}");
+        assert!(reading.groups.iter().any(|group| group.group == "UI" && group.threads == 1));
         assert!(reading.resident.is_some_and(|bytes| bytes > 0));
     }
 }

@@ -735,7 +735,7 @@ impl Core {
         let (mut decoder, mapper) = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
-                self.emit(Event::TrackError { id: track.id, error });
+                self.emit(Event::TrackError { id: track.id, path: track.path, error });
                 return;
             }
         };
@@ -754,7 +754,7 @@ impl Core {
                     match TrackDecoder::open(&track.path) {
                         Ok(fresh) => decoder = fresh,
                         Err(error) => {
-                            self.emit(Event::TrackError { id: track.id, error });
+                            self.emit(Event::TrackError { id: track.id, path: track.path, error });
                             return;
                         }
                     }
@@ -774,7 +774,7 @@ impl Core {
         let begin = match stream.begin_track(info.sample_rate, &mut self.resampled) {
             Ok(begin) => begin,
             Err(error) => {
-                self.emit(Event::TrackError { id: track.id, error });
+                self.emit(Event::TrackError { id: track.id, path: track.path, error });
                 return;
             }
         };
@@ -851,7 +851,8 @@ impl Core {
         if let Some(error) = error {
             flight.cut_short = true;
             let id = flight.track.id;
-            self.emit(Event::TrackError { id, error });
+            let path = flight.track.path.clone();
+            self.emit(Event::TrackError { id, path, error });
         }
     }
 

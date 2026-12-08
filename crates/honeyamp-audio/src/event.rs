@@ -1,5 +1,6 @@
 //! What the engine reports to its owner.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::decode::TrackInfo;
@@ -51,6 +52,8 @@ pub enum Event {
     TrackError {
         /// The caller's id of the track.
         id: TrackId,
+        /// The audio file the engine tried to use.
+        path: PathBuf,
         /// What went wrong.
         error: DecodeError,
     },

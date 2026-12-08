@@ -447,16 +447,16 @@ fn a_broken_file_in_the_queue_is_reported_and_skipped() {
     ];
     let (events, out) = render(queue, rate, WavFormat::S16, &dir.join("out.wav"));
 
-    let errors: Vec<(u64, &DecodeError)> = events
+    let errors: Vec<_> = events
         .iter()
         .filter_map(|event| match event {
-            Event::TrackError { id, error } => Some((id.0, error)),
+            Event::TrackError { id, path, error } => Some((id.0, path, error)),
             _ => None,
         })
         .collect();
-    let failed: Vec<u64> = errors.iter().map(|(id, _)| *id).collect();
-    assert_eq!(failed, [2, 3, 6], "{errors:?}");
-    assert!(matches!(errors[1].1, DecodeError::Io { kind: std::io::ErrorKind::NotFound, .. }));
+    let failed: Vec<_> = errors.iter().map(|(id, path, _)| (*id, *path)).collect();
+    assert_eq!(failed, [(2, &garbage), (3, &missing), (6, &garbage)], "{errors:?}");
+    assert!(matches!(errors[1].2, DecodeError::Io { kind: std::io::ErrorKind::NotFound, .. }));
     // Only tracks that could be opened are announced, and the truncated one plays what it has.
     assert_eq!(started(&events), [1, 4, 5]);
     assert_eq!(finished(&events), [1, 4, 5]);
@@ -508,7 +508,7 @@ fn unsupported_files_are_reported_and_skipped() {
     let errors: Vec<u64> = events
         .iter()
         .filter_map(|event| match event {
-            Event::TrackError { id, error: DecodeError::Unsupported(_) } => Some(id.0),
+            Event::TrackError { id, error: DecodeError::Unsupported(_), .. } => Some(id.0),
             _ => None,
         })
         .collect();

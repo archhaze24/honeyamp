@@ -8,6 +8,7 @@
 //! mounts or unmounts a drive ([`honeyamp_library::mounts`]), which it tells without
 //! being asked: nothing is polled.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -18,7 +19,8 @@ use std::time::{Duration, Instant};
 use honeyamp_library::mounts::{self, MountWatcher};
 use honeyamp_library::watch::{self, LibraryWatcher, WatchOptions};
 use honeyamp_library::{
-    CoverKey, Library, LibraryStore, LyricsStore, Rgb, ScanOptions, ScanOutcome, ScanProgress, available_roots,
+    Codec, CoverKey, Library, LibraryStore, LyricsStore, ProblemKind, Rgb, ScanOptions, ScanOutcome, ScanProgress,
+    available_roots,
 };
 
 use crate::catalog::Catalog;
@@ -77,30 +79,46 @@ pub struct ScanSummary {
     pub albums_removed: usize,
     /// Files and folders that could not be used.
     pub problems: usize,
-    /// The first of them, at most [`PROBLEMS_NAMED`], as `path: what is wrong`, for the
-    /// log: a count alone does not say which file to look at.
+    /// Every failed audio file, plus the first [`PROBLEMS_NAMED`] other problems, for the log.
     pub named_problems: Vec<String>,
     /// How long the rescan took.
     pub elapsed: Duration,
 }
 
-/// The most problems a [`ScanSummary`] names: a library with thousands of broken
-/// files should not flood the log.
+/// The most non-audio problems a [`ScanSummary`] names.
 pub const PROBLEMS_NAMED: usize = 20;
 
 impl ScanSummary {
     fn of(outcome: &ScanOutcome) -> ScanSummary {
+        let mut audio_paths = HashSet::new();
+        let mut other_problems = 0;
+        let mut named_problems = Vec::new();
+        for problem in &outcome.problems {
+            let audio = match problem.kind {
+                ProblemKind::UnreadableAudio(_) => true,
+                ProblemKind::UnreadableEntry(_) | ProblemKind::NotAFile | ProblemKind::NameNotUnicode => {
+                    problem.path.extension().and_then(|ext| ext.to_str()).and_then(Codec::from_extension).is_some()
+                }
+                _ => false,
+            };
+            if audio {
+                // A failed directory entry can also have a cached tag-reading error.
+                if audio_paths.insert(&problem.path) {
+                    named_problems.push(problem.to_string());
+                }
+            } else {
+                other_problems += 1;
+                if other_problems <= PROBLEMS_NAMED {
+                    named_problems.push(problem.to_string());
+                }
+            }
+        }
         ScanSummary {
             albums_added: outcome.changes.albums_added.len(),
             albums_changed: outcome.changes.albums_changed.len(),
             albums_removed: outcome.changes.albums_removed.len(),
-            problems: outcome.problems.len(),
-            named_problems: outcome
-                .problems
-                .iter()
-                .take(PROBLEMS_NAMED)
-                .map(|problem| format!("{}: {}", problem.path.display(), problem.kind))
-                .collect(),
+            problems: audio_paths.len() + other_problems,
+            named_problems,
             elapsed: outcome.stats.total_time,
         }
     }
@@ -508,5 +526,38 @@ mod tests {
         let few = ScanSummary { problems: 1, named_problems: vec!["/m/a.opus: bad".into()], ..ScanSummary::default() };
         assert_eq!(few.problem_lines(), ["/m/a.opus: bad"]);
         assert!(ScanSummary::default().problem_lines().is_empty());
+    }
+
+    #[test]
+    fn scan_summary_names_every_failed_audio_file_once() {
+        let music = tempfile::tempdir().expect("music");
+        let cache = tempfile::tempdir().expect("cache");
+        let (mut store, _) = LibraryStore::open(cache.path()).expect("store");
+        store.set_roots(vec![music.path().into()]).expect("roots");
+        let count = PROBLEMS_NAMED + 2;
+        for i in 0..count {
+            std::fs::write(music.path().join(format!("{i}.opus")), b"not an Opus file").expect("write fixture");
+        }
+        let mut outcome = store.rescan(&ScanOptions::default(), &|_| {});
+        assert_eq!(outcome.problems.len(), count);
+
+        // A metadata failure for a file with a previously cached decoding error.
+        let path = music.path().join("0.opus");
+        outcome.problems.insert(
+            0,
+            honeyamp_library::Problem {
+                path: path.clone(),
+                kind: ProblemKind::UnreadableEntry("metadata error".into()),
+            },
+        );
+        let summary = ScanSummary::of(&outcome);
+        assert_eq!(summary.problems, count);
+        let lines = summary.problem_lines();
+        assert_eq!(lines.len(), count);
+        assert_eq!(lines[0], format!("{}: cannot read the file's attributes: metadata error", path.display()));
+        for i in 1..count {
+            let prefix = format!("{}: not a readable Opus file:", music.path().join(format!("{i}.opus")).display());
+            assert!(lines.iter().any(|line| line.starts_with(&prefix)), "{prefix}");
+        }
     }
 }

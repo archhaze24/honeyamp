@@ -982,8 +982,10 @@ fn show_waveform(shared: &Rc<RefCell<Shared>>, waveform: Arc<Waveform>, cx: &mut
 fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
     let (message, error) = match event {
         PlayerEvent::TrackFailed { path, error } => {
+            log::info(format_args!("cannot play {}: {error}", path.display()));
             let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            (format!("cannot play {name}: {error}"), true)
+            with_window(shared, cx, |window, cx| window.notify_error(format!("cannot play {name}: {error}"), cx));
+            return;
         }
         PlayerEvent::Notice(text) => (text, false),
         PlayerEvent::Error(text) => (text, true),
@@ -997,7 +999,6 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
                 summary.albums_removed,
                 summary.problems
             ));
-            // Which files, so that they can be found and fixed; the first few only.
             for line in summary.problem_lines() {
                 log::info(format_args!("  {line}"));
             }

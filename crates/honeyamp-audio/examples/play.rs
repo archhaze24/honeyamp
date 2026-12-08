@@ -227,7 +227,7 @@ fn main() -> ExitCode {
                     Event::TrackSkipped { id, position } => {
                         println!("skipped   {:3}  {} at {}", id.0, name(&id), clock(position));
                     }
-                    Event::TrackError { id, error } => println!("ERROR     {:3}  {}: {error}", id.0, name(&id)),
+                    Event::TrackError { id, error, .. } => println!("ERROR     {:3}  {}: {error}", id.0, name(&id)),
                     Event::Seeked { id, position } => println!("seeked    {:3}  to {}", id.0, clock(position)),
                     Event::SeekFailed { id, error } => println!("ERROR     {:3}  seek failed: {error}", id.0),
                     Event::QueueEnded => {
