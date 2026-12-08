@@ -475,6 +475,10 @@ fn apply_appearance(cx: &mut App) {
     Theme::set_tint_enabled(cx, appearance.cover_tint);
     cx.update_global::<Clock, _>(|clock, _| clock.set_reduce_motion(appearance.reduce_motion));
     crate::platform::power::apply_inactive_fps(appearance.inactive_fps, cx);
+    // Windows: text smoothed in shades of grey, as on macOS. ClearType's coloured edges
+    // stand out on the cover-tinted surfaces and its strokes look thinner.
+    #[cfg(windows)]
+    cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
 }
 
 fn window_closed(cx: &mut App, id: WindowId) {
