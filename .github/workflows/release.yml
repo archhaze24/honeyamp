@@ -73,7 +73,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      # Both architectures build on the same runner: without a key of their own they share one cache,
+      # which then lacks the dependencies of one of them.
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
 
       - name: Add the cross-compilation target
         if: matrix.target != ''
