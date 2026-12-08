@@ -5,6 +5,13 @@ All notable changes to honeyamp are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The release workflow publishes the section of a
 tag as the notes of its GitHub release.
 
+## [Unreleased]
+
+### Fixed
+
+- In the saver mode the spectrum in the player bar and in the menu bar (or tray) panel goes
+  away at once instead of in a jerky fade.
+
 ## [0.1.2] - 2026-12-08
 
 The window draws with a third of the power on fast displays, the saver mode hides the spectra,

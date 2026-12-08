@@ -20,7 +20,7 @@ use gpui::{
     WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use honeyamp_core::command::{Change, Command};
-use honeyamp_ui::fades::{self, CoverPicture, Layers, Reveal};
+use honeyamp_ui::fades::{self, CoverPicture, Layers};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::motion::Clock;
@@ -101,10 +101,6 @@ pub(crate) struct TrayPanel {
     seeking: Option<f32>,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
-    /// The spectrum beside the transport fades out in the power saver mode and back in
-    /// after it. Set by the first frame: a panel that opens in the saver mode never
-    /// shows the spectrum.
-    spectrum_reveal: Option<Reveal>,
     _subscriptions: [gpui::Subscription; 3],
 }
 
@@ -140,7 +136,6 @@ impl TrayPanel {
             seek_bar,
             seeking: None,
             cover: Layers::new(),
-            spectrum_reveal: None,
             _subscriptions: subscriptions,
         }
     }
@@ -420,18 +415,8 @@ impl Render for TrayPanel {
 
         // The player bar's spectrum, small, at the right of the transport: it moves
         // with the music while the panel is open, and stands as a row of dots paused.
-        // In the power saver mode it fades out (nothing is analysed or drawn once it
-        // has), and it fades back in after it. It floats beside the transport, which
-        // stays where it is, so nothing else moves.
-        let saver_allows = honeyamp_ui::power::shows_spectrum(cx);
-        let reveal = self.spectrum_reveal.get_or_insert_with(|| Reveal::new(saver_allows));
-        reveal.set(saver_allows, Clock::global(cx));
-        let spectrum_opacity = reveal.opacity(frame.now);
-        let spectrum_gone = !reveal.wanted() && spectrum_opacity <= 0.0;
-        if reveal.is_fading(frame.now) {
-            honeyamp_ui::debug::animate(window, cx, "panel spectrum fade");
-        }
-        let levels = (track.is_some() && !spectrum_gone)
+        // The power saver mode takes it away, as it does the player bar's.
+        let levels = (track.is_some() && honeyamp_ui::power::shows_spectrum(cx))
             .then(|| spectrum::levels(window, cx, "panel spectrum", spectrum::Pace::Marker));
         let spectrum = levels.map(|levels| {
             let (low, high) = (palette.accent, mix(palette.accent_soft, palette.white(1.0), 0.35));
@@ -441,7 +426,6 @@ impl Render for TrayPanel {
                 .top(px((44.0 - SPECTRUM_HEIGHT) / 2.0))
                 .w(px(SPECTRUM_WIDTH))
                 .h(px(SPECTRUM_HEIGHT))
-                .opacity(spectrum_opacity)
                 .child(spectrum::bars(&levels, spectrum::BANDS, low, high))
         });
         let controls = div().relative().flex().justify_center().children(spectrum).child(transport_row(

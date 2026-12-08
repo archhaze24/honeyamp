@@ -15,7 +15,7 @@ use gpui::{
 use crate::{
     album_grid::MetaPart,
     controls::Tooltip,
-    fades::{self, CoverPicture, Layers, Reveal, Swap, cover_layer},
+    fades::{self, CoverPicture, Layers, Swap, cover_layer},
     format,
     icon::{Icon, icon},
     images::ImageStore,
@@ -110,10 +110,6 @@ pub struct PlayerBar {
     spectrum_enabled: bool,
     /// Whether the last frame had room for the spectrum.
     spectrum_shown: bool,
-    /// The power saver hides the spectrum: it fades out and its room closes, and comes
-    /// back the other way round when the saver mode ends. Set by the first frame, so
-    /// that a bar that opens in the saver mode never shows the spectrum.
-    spectrum_reveal: Option<Reveal>,
     /// Whether the codec and the sample rate are shown.
     format_shown: bool,
     /// The status of long-running work, while there is some.
@@ -179,7 +175,6 @@ impl PlayerBar {
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             spectrum_enabled: true,
             spectrum_shown: false,
-            spectrum_reveal: None,
             format_shown: false,
             task: ChipSlot::default(),
             obscured: Obscured::default(),
@@ -380,17 +375,11 @@ impl PlayerBar {
         let width = f32::from(bounds.size.width);
         let entity: Entity<Self> = cx.entity();
 
-        // The saver mode takes the spectrum away, and gives it back after: only that is
-        // animated, a spectrum switched off or one that does not fit goes at once.
         let now = frame.now;
-        let saver_allows = power::shows_spectrum(cx);
-        let reveal = self.spectrum_reveal.get_or_insert_with(|| Reveal::new(saver_allows));
-        reveal.set(saver_allows, Clock::global(cx));
-        let (spectrum_room, spectrum_opacity) = (reveal.room(now), reveal.opacity(now));
-        let (spectrum_gone, spectrum_moving) = (reveal.is_closed(now), reveal.is_animating(now));
 
-        // What fits: the seek bar keeps at least a third of the width.
-        let show_spectrum = self.spectrum_enabled && width >= 1180.0 && !spectrum_gone;
+        // What fits: the seek bar keeps at least a third of the width. The saver mode
+        // takes the spectrum away as switching it off does.
+        let show_spectrum = self.spectrum_enabled && width >= 1180.0 && power::shows_spectrum(cx);
         let show_format = self.format_shown && width >= 1040.0;
         let show_volume = width >= 860.0;
         let show_title = width >= 620.0;
@@ -538,24 +527,12 @@ impl PlayerBar {
             aux = aux.child(div().flex_none().mr(px(-14.0)).child(chip));
         }
         if show_spectrum {
-            if spectrum_moving {
-                crate::debug::animate(window, cx, "spectrum reveal");
-            }
-            // The spectrum's own gap is part of its room, which opens and closes with
-            // it, as the chip's does; the group's gap before the next item is taken back.
             aux = aux.child(
                 div()
+                    .w(px(SPECTRUM_WIDTH))
+                    .h(px(SPECTRUM_HEIGHT))
                     .flex_none()
-                    .overflow_hidden()
-                    .w(px((SPECTRUM_WIDTH + AUX_GAP) * spectrum_room))
-                    .mr(px(-AUX_GAP))
-                    .opacity(spectrum_opacity)
-                    .child(
-                        div()
-                            .w(px(SPECTRUM_WIDTH))
-                            .h(px(SPECTRUM_HEIGHT))
-                            .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
-                    ),
+                    .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
             );
         }
         if show_format && let Some(track) = &self.track {
