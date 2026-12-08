@@ -723,19 +723,25 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
         };
         state.view = Some(view.clone());
         prepare_colours(&mut state, &view);
+        // The group tile the playing album is in belongs to the view: it changes with it.
+        let playing = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album);
+        let playing_group = playing.and_then(|album| state.group_of(album));
         // While a filter is set, the grid waits for the filter of the new view, which
         // follows within milliseconds, instead of showing every tile in between.
         let filtering = state.filter.as_ref().is_some_and(|filter| filter.active);
-        (!filtering).then(|| Filtered {
+        let shown = (!filtering).then(|| Filtered {
             text: String::new(),
             groups: view.group != GroupBy::None,
             letters: convert::letters(&view, 0..tiles.len()),
             tiles,
             count: None,
             correction: None,
-        })
+        });
+        (shown, playing_group)
     };
+    let (shown, playing_group) = shown;
     with_window(shared, cx, |window, cx| {
+        window.set_playing_group(playing_group, cx);
         if let Some(shown) = shown {
             window.set_filtered(shown, cx);
         }

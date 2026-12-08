@@ -1131,6 +1131,16 @@ impl MainWindow {
         self.refresh_web_links(cx);
     }
 
+    /// The group tile of the current view that holds the playing album (an artist, a
+    /// genre…), `None` in a view of albums: it changes with the view.
+    pub(crate) fn set_playing_group(&mut self, group: Option<AlbumKey>, cx: &mut Context<Self>) {
+        if self.playing_group != group {
+            self.playing_group = group;
+            let album = self.playing_album;
+            self.grid.update(cx, |grid, cx| grid.set_playing(album, group, cx));
+        }
+    }
+
     /// The library has `folders` music folders now, as the player says.
     pub(crate) fn set_library_folders(&mut self, folders: usize, cx: &mut Context<Self>) {
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
