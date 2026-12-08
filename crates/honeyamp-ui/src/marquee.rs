@@ -184,8 +184,21 @@ const REVEAL: Motion = Motion { seconds: 0.36, easing: Easing::Linear, moves: fa
 /// fade out, then the ellipsis fades in. An inactive marquee costs what a cut-off text
 /// does.
 pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Canvas<AnyElement> {
-    let id = id.into();
-    let text = text.into();
+    marquee_from(id.into(), text.into(), active, false)
+}
+
+/// How long a marquee turned inactive still moves: back to its start, then the
+/// ellipsis returns. Afterwards it looks like a plain cut-off text.
+pub const SETTLE_SECONDS: f32 = RETURN + REVEAL.seconds;
+
+/// [`marquee_when`] for a text that has been a plain cut-off text until now (a grid
+/// tile, which shows its title plainly while the cursor is elsewhere): when it first
+/// shows active, its ellipsis fades out as if it had been inactive before.
+pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Canvas<AnyElement> {
+    marquee_from(id.into(), text.into(), active, true)
+}
+
+fn marquee_from(id: ElementId, text: SharedString, active: bool, from_rest: bool) -> Canvas<AnyElement> {
     sized(move |bounds, window, cx| {
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let still = |text: SharedString| div().w(px(width)).h(px(height)).truncate().child(text).into_any_element();
@@ -196,12 +209,14 @@ pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, act
             (clock.now(), clock.reduce_motion() || crate::power::still(cx), clock.time_scale())
         };
         let start = if active { 1.0 } else { 0.0 };
+        // A text that was plain until now starts as an inactive marquee at rest.
+        let born_active = active && !from_rest;
         let state = window.use_keyed_state(id, cx, |_, _| MarqueeState {
             text: text.clone(),
             since: now,
             wake: None,
-            active,
-            reveal: Tween::fixed(start),
+            active: born_active,
+            reveal: Tween::fixed(if born_active { start } else { 0.0 }),
             back: (0.0, Time(f64::MIN)),
         });
         let (turned, resting) = {
