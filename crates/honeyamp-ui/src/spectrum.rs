@@ -378,17 +378,20 @@ pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> 
             let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
             let count = heights.len().max(1) as f32;
             let bar = width / (count + (count - 1.0) * GAP_SHARE);
-            for (index, share) in heights.iter().enumerate() {
-                let bar_height = share * height;
-                let origin = point(
-                    bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
-                    bounds.origin.y + px(height - bar_height),
-                );
-                let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
-                window.paint_quad(
-                    fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient).corner_radii(px(bar / 2.0)),
-                );
-            }
+            // One layer for all the bars, which the scene then orders as one shape.
+            window.paint_layer(|window| {
+                for (index, share) in heights.iter().enumerate() {
+                    let bar_height = share * height;
+                    let origin = point(
+                        bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
+                        bounds.origin.y + px(height - bar_height),
+                    );
+                    let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
+                    window.paint_quad(
+                        fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient).corner_radii(px(bar / 2.0)),
+                    );
+                }
+            });
         },
     )
     .size_full()

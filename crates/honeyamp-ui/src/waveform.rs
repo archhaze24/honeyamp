@@ -328,21 +328,25 @@ impl Waveform {
                 // The bars are centred in the width left over by the pitch.
                 let used = count as f32 * PITCH - (PITCH - BAR);
                 let left = bounds.origin.x + px(((f32::from(bounds.size.width) - used) / 2.0).max(0.0));
-                for (index, share) in bars.iter().enumerate() {
-                    let bar_height = (share * height).max(BAR);
-                    let x = index as f32 / count.max(1) as f32;
-                    let lit: Rgba = mix(lit_start, lit_end, x);
-                    let unlit = match hover {
-                        Some(hover) if played_share(index, count, hover) >= 0.5 => reach,
-                        _ => rest,
-                    };
-                    let color = mix(unlit, lit, played_share(index, count, progress));
-                    let origin =
-                        point(left + px(index as f32 * PITCH), bounds.origin.y + px((height - bar_height) / 2.0));
-                    window.paint_quad(
-                        fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color).corner_radii(px(BAR / 2.0)),
-                    );
-                }
+                // One layer for all the bars: the scene orders them as one shape instead
+                // of placing each of hundreds of quads among the rest, every frame.
+                window.paint_layer(|window| {
+                    for (index, share) in bars.iter().enumerate() {
+                        let bar_height = (share * height).max(BAR);
+                        let x = index as f32 / count.max(1) as f32;
+                        let lit: Rgba = mix(lit_start, lit_end, x);
+                        let unlit = match hover {
+                            Some(hover) if played_share(index, count, hover) >= 0.5 => reach,
+                            _ => rest,
+                        };
+                        let color = mix(unlit, lit, played_share(index, count, progress));
+                        let origin =
+                            point(left + px(index as f32 * PITCH), bounds.origin.y + px((height - bar_height) / 2.0));
+                        window.paint_quad(
+                            fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color).corner_radii(px(BAR / 2.0)),
+                        );
+                    }
+                });
                 pointer::track(&hitbox, window, move |pointer, _, cx| {
                     entity.update(cx, |this, cx| this.pointer(pointer, cx));
                 });
