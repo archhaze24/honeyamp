@@ -64,8 +64,11 @@ pub fn draws_window_buttons(window: &Window) -> bool {
 /// does a title bar's own buttons (snap layouts on the maximize button included).
 pub fn window_buttons(window: &Window, palette: Palette) -> Div {
     let glyph = palette.text_2;
-    let button = |area: WindowControlArea, hover: Rgba| {
+    let button = |id: &'static str, area: WindowControlArea, hover: Rgba| {
+        // With an id the button keeps its hover state and redraws as soon as the
+        // pointer comes or goes, also when nothing else would draw a frame.
         div()
+            .id(id)
             .w(px(WINDOW_BUTTON.0))
             .h(px(WINDOW_BUTTON.1))
             .flex()
@@ -88,9 +91,13 @@ pub fn window_buttons(window: &Window, palette: Palette) -> Div {
     };
     div()
         .flex()
-        .child(button(WindowControlArea::Min, soft).child(div().w(px(10.0)).h(px(1.0)).bg(glyph)))
-        .child(button(WindowControlArea::Max, soft).child(maximize))
-        .child(button(WindowControlArea::Close, gpui::rgb(CLOSE_HOVER)).child(icon(Icon::Close, 16.0, glyph)))
+        .child(button("window-minimize", WindowControlArea::Min, soft).child(div().w(px(10.0)).h(px(1.0)).bg(glyph)))
+        .child(button("window-maximize", WindowControlArea::Max, soft).child(maximize))
+        .child(button("window-close", WindowControlArea::Close, gpui::rgb(CLOSE_HOVER)).child(icon(
+            Icon::Close,
+            16.0,
+            glyph,
+        )))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click

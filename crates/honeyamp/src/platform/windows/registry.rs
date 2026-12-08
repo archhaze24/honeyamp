@@ -5,8 +5,8 @@ use std::ptr;
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_ROUTINE_FLAGS, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
-    RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_ROUTINE_FLAGS, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 
 /// A string as Windows takes it: UTF-16, ending in a zero.
@@ -50,6 +50,12 @@ fn read(key: &str, name: &str, flags: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
     }
     data.truncate(size as usize);
     Some(data)
+}
+
+/// The number (`DWORD`) value `name` of the key `key`, if there is one.
+pub(super) fn read_number(key: &str, name: &str) -> Option<u32> {
+    let data = read(key, name, RRF_RT_REG_DWORD)?;
+    Some(u32::from_le_bytes(data.get(..4)?.try_into().ok()?))
 }
 
 /// The string value `name` of the key `key`, if there is one.

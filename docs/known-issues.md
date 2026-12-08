@@ -30,13 +30,8 @@ Linux support is experimental and has not been tried in depth, so expect more th
 
 ## Windows
 
-Windows support is experimental. In a first test playback, the tray, the hotkey and the media keys worked; these
-are the problems seen so far:
+Windows support is experimental; these are the problems seen so far:
 
-- The search popup and the tray panel have an extra frame around them.
-- The tray panel does not open next to the tray icon.
-- The minimise, maximise and close buttons are not level with the rest of the title bar.
-- Centred text that wraps onto a second line can shift sideways in a window that is not maximised.
 - Frames can stutter now and then, and text looks less smooth than on macOS.
-- There is no entry in the media overlay of Windows (the one that shows with the volume); the media keys work.
-- A drive that is connected or ejected is noticed within a few seconds rather than at once.
+- The first scan of a library on a hard drive is slow: Microsoft Defender checks every file that honeyamp opens,
+  and the drive spends its time moving between files.

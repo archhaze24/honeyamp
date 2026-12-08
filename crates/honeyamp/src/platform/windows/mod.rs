@@ -31,6 +31,14 @@ pub(crate) fn attach_console() {
     }
 }
 
+/// Whether the taskbar, and with it the notification area, is light: the "Windows
+/// mode" of the colour settings, apart from the apps' mode. Dark when unknown, as by
+/// default.
+pub(crate) fn taskbar_is_light() -> bool {
+    registry::read_number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme")
+        .is_some_and(|light| light != 0)
+}
+
 /// Where the power comes from, as Windows says: `Some(true)` on mains power,
 /// `Some(false)` on the battery, `None` when it does not know.
 pub(crate) fn on_mains_power() -> Option<bool> {

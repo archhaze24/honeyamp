@@ -9,13 +9,12 @@
 //! takes the frame, the border, the rounded corners and the shadow away.
 
 use std::ffi::c_void;
-use std::mem::size_of;
 
 use gpui::{Bounds, DisplayId, point, px, size};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+    DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_CLOAK, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -38,9 +37,37 @@ pub(crate) fn hwnd(window: &impl raw_window_handle::HasWindowHandle) -> Option<H
     }
 }
 
-/// Turns an open window into a frameless one: no frame, border, rounded corners or
-/// shadow of the system's; only what the window draws shows. A visible window keeps
-/// the place of its drawn area.
+/// Hides a window that has just opened until [`make_frameless`] and [`reveal`] are
+/// done with it, so that its frame is never seen; takes the border and the rounded
+/// corners of Windows 11 away at once. Safe to call while the app handles an event:
+/// nothing of it changes the window's size.
+pub(crate) fn conceal(hwnd: HWND) {
+    let attributes: [(u32, u32); 3] = [
+        (DWMWA_CLOAK as u32, 1),
+        (DWMWA_BORDER_COLOR as u32, DWMWA_COLOR_NONE),
+        (DWMWA_WINDOW_CORNER_PREFERENCE as u32, DWMWCP_DONOTROUND as u32),
+    ];
+    set_attributes(hwnd, &attributes);
+}
+
+/// Shows a window [`conceal`] hid.
+pub(crate) fn reveal(hwnd: HWND) {
+    set_attributes(hwnd, &[(DWMWA_CLOAK as u32, 0)]);
+}
+
+/// Sets attributes of the desktop window manager on a window. Older versions of
+/// Windows refuse those they do not know, which is fine.
+fn set_attributes(hwnd: HWND, attributes: &[(u32, u32)]) {
+    for (attribute, value) in attributes {
+        // SAFETY: the value is a `u32` that outlives the call; a closed window only
+        // makes it fail.
+        let _ = unsafe { DwmSetWindowAttribute(hwnd, *attribute, (&raw const *value).cast::<c_void>(), 4) };
+    }
+}
+
+/// Turns an open window into a frameless one: no frame or shadow of the system's;
+/// only what the window draws shows. A visible window keeps the place of its drawn
+/// area.
 ///
 /// Call it from a task of its own, not while the app handles an event: the window
 /// hears of its new size at once, and GPUI handles that by updating the app.
@@ -70,19 +97,9 @@ pub(crate) fn make_frameless(hwnd: HWND) {
         // GPUI keeps the size of the frame, to size the window for a drawn area of a
         // given size; it measures it again on a change of the system's frame metrics.
         SendMessageW(hwnd, WM_SETTINGCHANGE, SPI_SETNONCLIENTMETRICS as usize, 0);
-
-        // Windows 11: no border and no rounded corners; any version: no shadow. Older
-        // versions refuse the attributes they do not know, which is fine.
-        let attributes: [(u32, u32); 3] = [
-            (DWMWA_BORDER_COLOR as u32, DWMWA_COLOR_NONE),
-            (DWMWA_WINDOW_CORNER_PREFERENCE as u32, DWMWCP_DONOTROUND as u32),
-            (DWMWA_NCRENDERING_POLICY as u32, DWMNCRP_DISABLED as u32),
-        ];
-        for (attribute, value) in attributes {
-            let _ =
-                DwmSetWindowAttribute(hwnd, attribute, (&raw const value).cast::<c_void>(), size_of::<u32>() as u32);
-        }
     }
+    // No shadow of the system's.
+    set_attributes(hwnd, &[(DWMWA_NCRENDERING_POLICY as u32, DWMNCRP_DISABLED as u32)]);
 }
 
 /// Where a rectangle of the screen in device pixels is, as the panel's windows are

@@ -13,6 +13,8 @@ tag as the notes of its GitHub release.
   kept, each counted once ([how](docs/getting-started.md#where-honeyamp-keeps-its-files)).
 - More audio formats: AAC and Apple Lossless (`.m4a`), WAV, AIFF and Ogg Vorbis, with gapless playback
   ([Files](docs/library.md#files)).
+- Windows: the media controls of Windows (the flyout with the volume) show the playing track with its cover and
+  control honeyamp.
 
 ### Changed
 
@@ -23,11 +25,18 @@ tag as the notes of its GitHub release.
   (Hyprland) recognise its global shortcuts without a wrapper.
 - A track's peak measured for its waveform now bounds its gain from the track's next start, not only the next time
   it is queued.
+- The tray icon on Linux and Windows is the one-colour bee-note instead of the colour app icon, which was hard to see
+  on a dark panel: white, or black on a light Windows taskbar and on KDE Plasma with a light colour scheme.
+- Windows: the tray panel opens just above the tray icon.
 
 ### Fixed
 
 - In the saver mode the spectrum in the player bar and in the menu bar (or tray) panel goes
   away at once instead of in a jerky fade.
+- After `library-remove` took the last folder away, the empty window still said the library was being read.
+- The hint of an empty library wraps into centred lines in a narrow window.
+- Windows: no rectangle around the search popup and the tray panel; the minimise, maximise and close buttons are
+  level with the title bar and light up under the pointer at once.
 
 ## [0.1.2] - 2026-12-08
 

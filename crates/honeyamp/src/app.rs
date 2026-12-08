@@ -189,8 +189,9 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         covers::install(backend.covers, cx);
         // The keys of the popup come from the keymap, ahead of its text field.
         cx.intercept_keystrokes(popup::intercept).detach();
-        let tray =
-            tray::create(events.clone()).inspect_err(|error| log::warn(format_args!("no tray icon: {error}"))).ok();
+        let tray = tray::create(events.clone(), tray::panel_is_light(cx))
+            .inspect_err(|error| log::warn(format_args!("no tray icon: {error}")))
+            .ok();
         let hotkey = hotkey::register(&config.hotkeys, events.clone(), cx);
         cx.set_global(AppState {
             options,

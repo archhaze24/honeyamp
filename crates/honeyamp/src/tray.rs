@@ -4,9 +4,9 @@
 //! the transport buttons, a middle click plays or pauses, and a right click (or a
 //! Control-click on macOS) opens the menu: Show honeyamp, Play/Pause, Next, Previous,
 //! Launch at Login (checked while it is set), Quit, under the version of a development
-//! build or of a release from before 1.0. On macOS the icon is the bee-note as a
-//! template image, which the system draws in the colour of the menu bar; on Linux and
-//! Windows it is the colour app icon.
+//! build or of a release from before 1.0. The icon is the bee-note in one colour: on
+//! macOS a template image, which the system draws in the colour of the menu bar; on
+//! Linux and Windows white, or black on a light panel.
 //!
 //! `tray-icon` draws an `NSStatusItem` on macOS, a notification area icon on Windows
 //! and, with its `ksni` feature, offers a StatusNotifierItem over D-Bus on Linux,
@@ -36,15 +36,12 @@ const ENTRIES: [(&str, &str, Command); 4] = [
 const QUIT: &str = "quit";
 const LAUNCH_AT_LOGIN: &str = "launch-at-login";
 
-/// The menu bar icon: the template image at 36 px, drawn at 18 pt on a Retina display.
-#[cfg(target_os = "macos")]
+/// The icon: the bee-note in one colour at 36 px. macOS draws it as a template image at
+/// 18 pt on a Retina display, in the colour of the menu bar; elsewhere it is drawn white
+/// or black for the panel it sits in ([`panel_is_light`]) and the tray scales it.
 const ICON: &[u8] = include_bytes!("../../../assets/icon/menu-bar-template.png");
 #[cfg(target_os = "macos")]
 const ICON_SCALE: f64 = 2.0;
-/// The tray icon: the app icon at 48 px; the tray scales it to its size.
-#[cfg(not(target_os = "macos"))]
-const ICON: &[u8] =
-    include_bytes!("../../../packaging/linux/icons/hicolor/48x48/apps/io.github.archhaze24.honeyamp.png");
 #[cfg(not(target_os = "macos"))]
 const ICON_SCALE: f64 = 1.0;
 
@@ -99,11 +96,47 @@ impl Tray {
     }
 }
 
+/// Whether the panel the icon sits in is light, so that the icon is drawn black on it
+/// rather than white (Linux, Windows; macOS tints the icon itself).
+///
+/// Windows says so for the taskbar. Linux does not: GNOME's top bar is dark in the
+/// light style too, and most other panels are dark, so only KDE in the light style
+/// counts as light.
+pub(crate) fn panel_is_light(cx: &gpui::App) -> bool {
+    #[cfg(windows)]
+    {
+        let _ = cx;
+        crate::platform::windows::taskbar_is_light()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let kde = std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|desktop| desktop.split(':').any(|name| name.eq_ignore_ascii_case("kde")));
+        kde && matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        false
+    }
+}
+
+/// Paints every pixel of a one-colour icon white, or black on a light panel, keeping its
+/// transparency.
+#[cfg_attr(target_os = "macos", allow(dead_code, reason = "macOS tints the template image itself"))]
+fn paint(rgba: &mut [u8], light_panel: bool) {
+    let value = if light_panel { 0 } else { 255 };
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        pixel[..3].fill(value);
+    }
+}
+
 /// Creates the icon and its menu; clicks and menu choices are posted to `events`.
+/// `light_panel`: whether the panel it sits in is light ([`panel_is_light`]).
 ///
 /// Runs on the main thread while the app's event loop runs: on macOS the menu and the
 /// status item are AppKit objects. GPUI calls the app's start-up code there.
-pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, String> {
+pub(crate) fn create(events: async_channel::Sender<AppEvent>, light_panel: bool) -> Result<Tray, String> {
     let menu = Menu::new();
     // A build that will still change says so at the top, as a line that does nothing.
     if let Some(mark) = build_info::Mark::current() {
@@ -124,7 +157,12 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>) -> Result<Tray, St
     ])
     .map_err(|error| error.to_string())?;
 
-    let (rgba, width, height) = decode_png(ICON)?;
+    #[cfg_attr(target_os = "macos", allow(unused_mut, reason = "the template image stays as it is"))]
+    let (mut rgba, width, height) = decode_png(ICON)?;
+    #[cfg(not(target_os = "macos"))]
+    paint(&mut rgba, light_panel);
+    #[cfg(target_os = "macos")]
+    let _ = light_panel;
     let icon = Icon::from_rgba_with_scale(rgba, width, height, ICON_SCALE).map_err(|error| error.to_string())?;
     let builder =
         TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip("honeyamp");
@@ -188,5 +226,16 @@ mod tests {
         assert_eq!(pixels.len(), (width * height * 4) as usize);
         assert!(pixels.chunks(4).any(|pixel| pixel[3] == 0), "a transparent ground");
         assert!(pixels.chunks(4).any(|pixel| pixel[3] == 255), "an opaque glyph");
+    }
+
+    #[test]
+    fn the_icon_is_white_on_a_dark_panel_and_black_on_a_light_one() {
+        let (mut pixels, ..) = decode_png(ICON).expect("the bundled icon decodes");
+        let alpha: Vec<u8> = pixels.chunks(4).map(|pixel| pixel[3]).collect();
+        paint(&mut pixels, false);
+        assert!(pixels.chunks(4).all(|pixel| pixel[..3] == [255, 255, 255]));
+        paint(&mut pixels, true);
+        assert!(pixels.chunks(4).all(|pixel| pixel[..3] == [0, 0, 0]));
+        assert_eq!(pixels.chunks(4).map(|pixel| pixel[3]).collect::<Vec<_>>(), alpha, "the shape stays");
     }
 }

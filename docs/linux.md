@@ -13,7 +13,8 @@ shortcuts portal to recognise honeyamp.
 ## The tray icon
 
 honeyamp keeps running when you close its window, with an icon in the system tray (a StatusNotifierItem). KDE Plasma
-shows it; GNOME needs an extension for tray icons, such as AppIndicator support.
+shows it; GNOME needs an extension for tray icons, such as AppIndicator support. The icon is the bee-note in white,
+or in black on KDE Plasma with a light colour scheme.
 
 - **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum
   beside them, the waveform seek bar and the track that comes next. It opens in the top-right corner of the screen.

@@ -87,6 +87,11 @@ pub(crate) fn leave_dock_after_close(cx: &mut App, still_closed: fn(&App) -> boo
     }
 }
 
+/// How long a floating window stays hidden on Windows while its frame goes: two frames
+/// at 60 Hz, for it to draw itself at its new size.
+#[cfg(windows)]
+const REVEAL_AFTER: std::time::Duration = std::time::Duration::from_millis(34);
+
 /// Takes the system's frame and shadow away from a floating window that draws its
 /// own rounded panel and shadow on a transparent ground (macOS, Windows). On Linux
 /// such a window has neither already.
@@ -98,9 +103,19 @@ pub(crate) fn make_frameless(window: &Window, cx: &App) {
     }
     #[cfg(windows)]
     if let Some(hwnd) = windows::chrome::hwnd(window) {
-        // Not while the app is busy with the window that is opening: the window hears
-        // of its new size at once and GPUI updates the app for it.
-        cx.foreground_executor().spawn(async move { windows::chrome::make_frameless(hwnd) }).detach();
+        // Hidden at once, so that the frame it opened with is never seen; the frame
+        // goes in a task of its own, not while the app is busy with the window that is
+        // opening (the window hears of its new size at once and GPUI updates the app
+        // for it); shown again once it has drawn a frame at its new size.
+        windows::chrome::conceal(hwnd);
+        let timer = cx.background_executor().timer(REVEAL_AFTER);
+        cx.foreground_executor()
+            .spawn(async move {
+                windows::chrome::make_frameless(hwnd);
+                timer.await;
+                windows::chrome::reveal(hwnd);
+            })
+            .detach();
     }
     #[cfg(target_os = "linux")]
     let _ = (window, cx);

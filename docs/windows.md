@@ -15,13 +15,14 @@ them, and the maximise button shows the snap layouts.
 
 ## The tray icon
 
-honeyamp keeps running when you close its window, with an icon in the notification area of the taskbar. Windows may
+honeyamp keeps running when you close its window, with an icon in the notification area of the taskbar: the
+bee-note in white, or in black if the taskbar is light (Settings, Personalization, Colors). Windows may
 put new icons in the overflow menu (the arrow beside the icons) at first; drag the icon onto the taskbar to keep it
 in sight.
 
 - **Click** the icon for a small panel: the cover, the track, play/pause, previous and next with a small spectrum
-  beside them, the waveform seek bar and the track that comes next. It opens in the bottom-right corner of the
-  screen, above the taskbar. Esc or a click elsewhere closes it.
+  beside them, the waveform seek bar and the track that comes next. It opens just above the icon. Esc or a click
+  elsewhere closes it.
 - **Middle-click** plays or pauses.
 - **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit, under the version
   of a [development build](getting-started.md#development-builds).
@@ -46,7 +47,8 @@ like, for example `"<A-Space>" = "toggle-search-popup"` to take it after all.
 The media keys of the keyboard (Play/Pause, Next, Previous, Stop) control honeyamp while it runs, whichever window
 is active. A media key that another program has taken already stays with that program.
 
-honeyamp does not yet appear in the media controls of Windows (the volume flyout and the lock screen).
+The media controls of Windows (the flyout that shows with the volume, and the quick settings) show the playing
+track with its cover, play/pause, previous, next and a seek bar, also while honeyamp runs only in the tray.
 
 ## Control shortcuts
 
@@ -75,7 +77,6 @@ honeyamp plays to the default output device through WASAPI, in shared mode.
 
 ## Not there yet
 
-- The media controls of Windows (see above).
 - A signed program: SmartScreen warns before the first start (see [Getting started](getting-started.md#windows)).
-- Folders on drives that come and go are checked every few seconds rather than as Windows reports them.
+- Drives that come and go are noticed by their drive letters, twice a second, rather than as Windows reports them.
 - Builds for Windows on Arm.
