@@ -82,7 +82,17 @@ pub struct LyricsVisualView {
     flowed: Option<Time>,
     /// Where the cover stands, from the view's top left corner, for the halo.
     cover: Option<Bounds<Pixels>>,
+    /// The spectrum as the visuals follow it: calmer than the bars ([`SWELL`],
+    /// [`EBB`]), so that large soft lights breathe with the music instead of flickering.
+    calm: [f32; BANDS],
+    /// When `calm` last moved on.
+    calmed: Option<Time>,
 }
+
+/// How quickly the visuals swell with the music and ebb after it (time constants, in
+/// seconds): much slower than the bars of the spectrum, which follow every beat.
+const SWELL: f32 = 0.12;
+const EBB: f32 = 0.5;
 
 impl LyricsVisualView {
     /// A visual at rest.
@@ -97,7 +107,20 @@ impl LyricsVisualView {
             flow: 0.0,
             flowed: None,
             cover: None,
+            calm: [0.0; BANDS],
+            calmed: None,
         }
+    }
+
+    /// Moves the calm spectrum on towards `levels`, to `now`.
+    fn calm_on(&mut self, now: Time, levels: &Levels) -> Levels {
+        let dt = self.calmed.map_or(0.0, |last| now.since(last).clamp(0.0, 0.1));
+        self.calmed = Some(now);
+        for (calm, &level) in self.calm.iter_mut().zip(&levels.bands) {
+            let time = if level > *calm { SWELL } else { EBB };
+            *calm += (level - *calm) * (1.0 - (-dt / time).exp());
+        }
+        Levels { bands: self.calm, live: levels.live }
     }
 
     /// The variant chosen; in the saver tier none is drawn meanwhile.
@@ -198,9 +221,11 @@ impl Render for LyricsVisualView {
         }
         if self.drawn == LyricsVisual::None && self.previous.is_none_or(|previous| previous == LyricsVisual::None) {
             self.flowed = None;
+            self.calmed = None;
             return root;
         }
-        let levels = spectrum::levels(window, cx, "lyrics visual", Pace::Visual);
+        let heard = spectrum::levels(window, cx, "lyrics visual", Pace::Visual);
+        let levels = self.calm_on(now, &heard);
         if fading {
             crate::debug::animate(window, cx, "lyrics visual change");
         }
