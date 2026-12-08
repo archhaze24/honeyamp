@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - "spikes/**"
       - "**.md"
   pull_request:
   workflow_dispatch:
