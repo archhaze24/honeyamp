@@ -300,6 +300,10 @@ pub struct SearchPopup {
     command_held: bool,
     /// Whether Option (Alt) is held: the first rows show the digits that pick them.
     option_held: bool,
+    /// Whether every modifier has been let go since the popup opened. Until then the
+    /// ones held are those of the shortcut that opened it (Control+Alt+Space), not a
+    /// wish to see the Command or Option hints, which would flash as it opens.
+    modifiers_released: bool,
     /// Whether the user moved the selection (keys, a click) since the query changed:
     /// only then does it stay on its result when the results are shown again.
     moved: bool,
@@ -352,6 +356,8 @@ impl SearchPopup {
             related: Vec::new(),
             command_held: false,
             option_held: false,
+            // Opened by a click or a command with nothing held: hints from the first key.
+            modifiers_released: !window.modifiers().modified(),
             moved: false,
             // It fades in from its first frame on: nothing shows before it is ready.
             presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
@@ -811,6 +817,12 @@ impl Render for SearchPopup {
             .on_action(cx.listener(Self::on_select_previous))
             .on_action(cx.listener(Self::on_enqueue))
             .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, _, cx| {
+                if !event.modifiers.modified() {
+                    this.modifiers_released = true;
+                }
+                if !this.modifiers_released {
+                    return;
+                }
                 let held = command_held(&event.modifiers);
                 let option = event.modifiers.alt && !held && !event.modifiers.control;
                 if held != this.command_held || option != this.option_held {
