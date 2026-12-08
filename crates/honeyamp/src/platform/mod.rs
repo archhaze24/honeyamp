@@ -23,6 +23,8 @@ mod mpris;
 pub(crate) mod panel;
 pub(crate) mod power;
 pub(crate) mod remote;
+#[cfg(target_os = "linux")]
+pub(crate) mod scope;
 pub(crate) mod window_actions;
 pub(crate) mod window_state;
 #[cfg(windows)]

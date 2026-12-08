@@ -28,6 +28,7 @@ async-channel = "2"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "wrap_help"] }
 # Decodes the tray icon; the same version as GPUI's image decoding.
 png = "0.18"
+rayon = "1"
 # The list of testers on the Thanks card; the same versions as the core's config.
 serde = { version = "1", features = ["derive"] }
 toml = "1"
@@ -78,6 +79,8 @@ tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 # The desktop portal for global shortcuts on Wayland; the same version and runtime
 # feature as GPUI's own use of it.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
+# Bound the startup call to systemd using the same I/O backend as ashpd.
+async-io = "2"
 futures-util = { version = "0.3", default-features = false }
 # MPRIS on the session bus; its zbus is the one GPUI's notifications use.
 mpris-server = "0.11"

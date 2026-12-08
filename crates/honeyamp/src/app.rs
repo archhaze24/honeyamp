@@ -168,6 +168,8 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             return ExitCode::FAILURE;
         }
     };
+    #[cfg(target_os = "linux")]
+    crate::platform::scope::enter();
     let (config, config_path, config_notice) = load_config();
 
     let application = honeyamp_ui::application().with_quit_mode(QuitMode::Explicit);
