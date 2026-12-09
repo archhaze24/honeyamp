@@ -20,6 +20,8 @@ struct Frame {
     start: Instant,
     painted: Option<Instant>,
     refresh: Option<Duration>,
+    /// The wait the frame was asked for when all requests held it to a frame rate.
+    paced: Option<Duration>,
     callback_at: Option<Instant>,
 }
 
@@ -27,6 +29,9 @@ struct MissedFrame {
     previous: Frame,
     current: Frame,
     refresh: Duration,
+    /// How long the frame was due after the previous one: the paced wait, never less
+    /// than a refresh, or the refresh.
+    expected: Duration,
     work: Vec<Work>,
 }
 
@@ -39,7 +44,9 @@ struct Attribution {
 
 /// Finds all overlaps with the gap after the previous frame's paint. A partial overlap
 /// contributes only the part inside the gap. Sources can nest, so totals across sources
-/// are not wall-clock occupancy.
+/// are not wall-clock occupancy. A frame is missed when it comes later than 1.5 times
+/// what it was due after the previous one: a refresh, or the wait a paced animation
+/// asked for.
 fn missed_frames(frames: &[Frame], work: &[Work]) -> Vec<MissedFrame> {
     let mut next = 0;
     let mut active = Vec::new();
@@ -47,7 +54,8 @@ fn missed_frames(frames: &[Frame], work: &[Work]) -> Vec<MissedFrame> {
     for pair in frames.windows(2) {
         let [previous, current] = [pair[0], pair[1]];
         let Some(refresh) = current.refresh.filter(|refresh| !refresh.is_zero()) else { continue };
-        if current.start.saturating_duration_since(previous.start) <= refresh.mul_f64(1.5) {
+        let expected = current.paced.map_or(refresh, |wait| wait.max(refresh));
+        if current.start.saturating_duration_since(previous.start) <= expected.mul_f64(1.5) {
             continue;
         }
         let gap_start = previous.painted.unwrap_or(previous.start);
@@ -66,7 +74,7 @@ fn missed_frames(frames: &[Frame], work: &[Work]) -> Vec<MissedFrame> {
                 (start < end).then_some(Work { start, end, source: span.source })
             })
             .collect();
-        missed.push(MissedFrame { previous, current, refresh, work });
+        missed.push(MissedFrame { previous, current, refresh, expected, work });
     }
     missed
 }
@@ -87,6 +95,13 @@ fn attribution(missed: &[MissedFrame]) -> Vec<(&'static str, Attribution)> {
     sources
 }
 
+/// The `frame_intervals` section of a trace. A frame is missed when it starts later than
+/// `miss_threshold_refresh_periods` (1.5; the key keeps its name) times `expected_us`
+/// after the previous one. `expected_us`, in each missed frame, is how long the frame
+/// was due: the display's refresh (`refresh_us`), or, when every animation that asked
+/// for it was held to a frame rate (the spectrum at 60 a second), that interval, never
+/// less than a refresh. A frame also asked for by an animation on every refresh, or by
+/// nothing, is due on the refresh.
 pub(super) fn json(
     trace: &Trace,
     names: &HashMap<WindowId, &'static str>,
@@ -96,11 +111,12 @@ pub(super) fn json(
     let mut windows = BTreeMap::<_, Vec<Frame>>::new();
     for event in &trace.events {
         match *event {
-            TraceEvent::FrameStart { window, at, refresh, callback_at } => {
+            TraceEvent::FrameStart { window, at, refresh, paced, callback_at } => {
                 windows.entry(window.as_u64()).or_default().push(Frame {
                     start: at,
                     painted: None,
                     refresh,
+                    paced,
                     callback_at,
                 });
             }
@@ -133,8 +149,8 @@ pub(super) fn json(
                 format!("{:.1}", us(frame.current.start.saturating_duration_since(at)))
             });
             format!(
-                r#"{{"frame_ts_us":{:.1},"interval_us":{:.1},"refresh_us":{:.1},"after_pause":{},"previous_paint_end_us":{gap_start},"callback_to_render_us":{callback_to_render},"ui_work":[{}]}}"#,
-                ts(frame.current.start), us(interval), us(frame.refresh), interval > PAUSE, spans.join(",")
+                r#"{{"frame_ts_us":{:.1},"interval_us":{:.1},"refresh_us":{:.1},"expected_us":{:.1},"after_pause":{},"previous_paint_end_us":{gap_start},"callback_to_render_us":{callback_to_render},"ui_work":[{}]}}"#,
+                ts(frame.current.start), us(interval), us(frame.refresh), us(frame.expected), interval > PAUSE, spans.join(",")
             )
         }).collect();
         let table: Vec<_> = sources.iter().map(|(name, entry)| format!(
@@ -166,6 +182,7 @@ mod tests {
             start: at(ms),
             painted: Some(at(ms + 2)),
             refresh: hz_known.then_some(Duration::from_millis(6)),
+            paced: None,
             callback_at: None,
         };
         let span = |source, start, end| Work { source, start: at(start), end: at(end) };
@@ -193,5 +210,44 @@ mod tests {
             (table[1].0, table[1].1.frames, table[1].1.spans, table[1].1.overlap),
             ("input", 1, 2, Duration::from_millis(3))
         );
+    }
+
+    #[test]
+    fn paced_frames_are_judged_by_their_own_interval() {
+        let origin = Instant::now();
+        let at = |ms| origin + Duration::from_millis(ms);
+        // A 180 Hz display and animations held to 60 frames a second.
+        let refresh = Some(Duration::from_micros(5_556));
+        let pace = Some(Duration::from_micros(16_667));
+        let frame = |ms, paced| Frame { start: at(ms), painted: Some(at(ms + 1)), refresh, paced, callback_at: None };
+        let frames = [
+            frame(0, None),
+            frame(17, pace),  // on pace: not missed
+            frame(34, pace),  // on pace
+            frame(51, None),  // 17 ms after a frame asked for the next refresh: missed
+            frame(76, pace),  // 25 ms, not over 1.5 x 16.7: not missed
+            frame(110, pace), // 34 ms: missed
+        ];
+        let missed = missed_frames(&frames, &[]);
+        let starts: Vec<_> = missed.iter().map(|m| m.current.start).collect();
+        assert_eq!(starts, [at(51), at(110)]);
+        assert_eq!(missed[0].expected, Duration::from_micros(5_556));
+        assert_eq!(missed[1].expected, Duration::from_micros(16_667));
+    }
+
+    #[test]
+    fn a_pace_faster_than_the_display_expects_a_refresh() {
+        let origin = Instant::now();
+        let at = |ms| origin + Duration::from_millis(ms);
+        let frame = |ms| Frame {
+            start: at(ms),
+            painted: None,
+            refresh: Some(Duration::from_millis(33)),
+            paced: Some(Duration::from_millis(16)),
+            callback_at: None,
+        };
+        let missed = missed_frames(&[frame(0), frame(40), frame(100)], &[]);
+        assert_eq!(missed.len(), 1);
+        assert_eq!(missed[0].expected, Duration::from_millis(33));
     }
 }

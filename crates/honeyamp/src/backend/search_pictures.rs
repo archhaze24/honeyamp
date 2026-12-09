@@ -1,21 +1,23 @@
 //! Prepares the popup's artist thumbnails before publishing a batch of results.
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use gpui::{App, AppContext, RenderImage, Task};
-use honeyamp_core::library::ArtistKey;
+use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
+use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey};
 use honeyamp_core::net::{ArtistWish, cached_picture, load_picture_thumbnail};
 use honeyamp_core::player::{SearchResponse, Target};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::ArtistPicture;
 use rayon::prelude::*;
 
-use super::{Shared, convert};
+use super::{Shared, art, convert};
 use crate::app;
 
 // 128 images at 64 square pixels take 2 MiB of decoded pixel data.
@@ -92,7 +94,7 @@ impl SearchPictures {
 
 pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: &mut App) {
     let query = response.query.clone();
-    let (generation, serial, side, cache_dir, converted, missing) = {
+    let (generation, serial, side, cache_dir, converted, missing, wanted, cache) = {
         let mut state = shared.borrow_mut();
         let on = state.artist_pictures_on();
         let pictures = &mut state.search_pictures;
@@ -111,38 +113,128 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: 
                 missing.push((*artist, slot));
             }
         }
-        (pictures.generation.clone(), serial, side, pictures.cache_dir.clone(), converted, missing)
+        let (generation, cache_dir) = (pictures.generation.clone(), pictures.cache_dir.clone());
+        let rows = converted.results.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id));
+        let wanted = wanted_covers(
+            rows,
+            &converted.albums,
+            |key| state.thumbs.contains_key(key),
+            |album| state.cover_source(album),
+            READY_ROWS,
+        );
+        (generation, serial, side, cache_dir, converted, missing, wanted, state.cache.clone())
     };
-    if missing.is_empty() {
-        install(shared, query, side, converted, cx);
+    if missing.is_empty() && wanted.is_empty() {
+        install(shared, query, side, converted, Vec::new(), cx);
         return;
     }
     // Keep the old results on screen until the cached pictures for the new rows are
-    // ready. A newer query supersedes the pending batch.
-    let task = cx.background_spawn(async move {
-        missing.into_par_iter().for_each(|(artist, slot)| {
-            if generation.load(Ordering::Relaxed) == serial {
-                slot.get_or_init(|| decode(&cached_picture(&cache_dir, artist)?, side));
-            }
-        });
+    // ready, and, for up to `COVER_WAIT`, the covers of the first rows that the cache
+    // has. A newer query supersedes the pending batch.
+    let pictures = (!missing.is_empty()).then(|| {
+        let generation = generation.clone();
+        cx.background_spawn(async move {
+            missing.into_par_iter().for_each(|(artist, slot)| {
+                if generation.load(Ordering::Relaxed) == serial {
+                    slot.get_or_init(|| decode(&cached_picture(&cache_dir, artist)?, side));
+                }
+            });
+        })
+    });
+    let covers = Arc::new(Mutex::new(Vec::new()));
+    // The covers' decoding and the deadline each wake the task once; the first counts.
+    let (wake, woken) = async_channel::bounded::<()>(2);
+    let waiting = !wanted.is_empty();
+    let decoding = waiting.then(|| {
+        let (covers, wake) = (covers.clone(), wake.clone());
+        cx.background_spawn(async move {
+            wanted.into_par_iter().for_each(|source| {
+                if generation.load(Ordering::Relaxed) == serial
+                    && let Some(image) = decode_cover(&cache, &source)
+                {
+                    covers.lock().unwrap_or_else(PoisonError::into_inner).push((source.key, image));
+                }
+            });
+            let _ = wake.try_send(());
+        })
+    });
+    let deadline = waiting.then(|| {
+        let timer = cx.background_executor().timer(COVER_WAIT);
+        cx.background_spawn(async move {
+            timer.await;
+            let _ = wake.try_send(());
+        })
     });
     let target = Rc::downgrade(shared);
     let pending = cx.spawn(async move |cx| {
-        task.await;
+        if let Some(pictures) = pictures {
+            pictures.await;
+        }
+        if waiting {
+            let _ = woken.recv().await;
+        }
+        // What is still decoding is let go of: the pool brings those covers.
+        drop((decoding, deadline));
         cx.update(|cx| {
             let Some(shared) = target.upgrade() else { return };
             if shared.borrow().search_pictures.generation.load(Ordering::Relaxed) != serial {
                 return;
             }
-            install(&shared, query, side, converted, cx);
+            let covers = std::mem::take(&mut *covers.lock().unwrap_or_else(PoisonError::into_inner));
+            install(&shared, query, side, converted, covers, cx);
         });
     });
     shared.borrow_mut().search_pictures.pending = Some(pending);
 }
 
-fn install(shared: &Rc<RefCell<Shared>>, query: String, side: u32, mut converted: convert::Search, cx: &mut App) {
+/// How many rows from the top of the results have their covers made ready before the
+/// results show: the popup shows about eight and scrolls by a row.
+const READY_ROWS: usize = 10;
+/// The longest the results wait for those covers: a frame of a 120 Hz display, so that a
+/// keystroke never feels slower. What is not ready arrives later, through the cover pool.
+const COVER_WAIT: Duration = Duration::from_millis(8);
+
+/// The covers to have ready for the first `limit` rows: those of the albums the rows
+/// show, once each, that are not at hand.
+fn wanted_covers(
+    rows: impl Iterator<Item = u64>,
+    albums: &HashMap<u64, LibraryKey>,
+    at_hand: impl Fn(&CoverKey) -> bool,
+    source_of: impl Fn(&LibraryKey) -> Option<CoverSource>,
+    limit: usize,
+) -> Vec<CoverSource> {
+    let mut wanted: Vec<CoverSource> = Vec::new();
+    for id in rows.take(limit) {
+        let Some(source) = albums.get(&id).and_then(&source_of) else { continue };
+        if !at_hand(&source.key) && wanted.iter().all(|known| known.key != source.key) {
+            wanted.push(source);
+        }
+    }
+    wanted
+}
+
+/// A small cover the cache already has, decoded. One it would have to make from the
+/// original is the pool's to make: that takes long.
+fn decode_cover(cache: &CoverCache, source: &CoverSource) -> Option<Arc<RenderImage>> {
+    if !cache.cached_path(source.key, Variant::Small).is_file() {
+        return None;
+    }
+    art::render(cache.load(source, Variant::Small).ok()?.image)
+}
+
+fn install(
+    shared: &Rc<RefCell<Shared>>,
+    query: String,
+    side: u32,
+    mut converted: convert::Search,
+    covers: Vec<(CoverKey, Arc<RenderImage>)>,
+    cx: &mut App,
+) {
     let results = {
         let mut state = shared.borrow_mut();
+        for (key, image) in covers {
+            state.thumbs.insert(key, image);
+        }
         if let Some((_, sent)) = state.search_sent.take_if(|(asked, _)| *asked == query) {
             honeyamp_ui::debug::measure(cx, "search", sent.elapsed());
         }
@@ -295,6 +387,29 @@ fn needs_picture(state: &Shared, artist: ArtistKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_first_rows_covers_that_are_not_at_hand_are_made_ready() {
+        let album = |number: u64| LibraryKey::from_names("artist", &number.to_string());
+        let key = |number: u64| CoverKey([number as u8; 16]);
+        // Rows 1..=6 show albums 1..=6, except 3 (a track of album 2: the same cover)
+        // and 5 (no album).
+        let albums: HashMap<u64, LibraryKey> =
+            [(1, 1), (2, 2), (3, 2), (4, 4), (6, 6)].into_iter().map(|(row, a)| (row, album(a))).collect();
+        let source_of = |wanted: &LibraryKey| {
+            (1..=6).find(|number| album(*number) == *wanted).map(|number| CoverSource {
+                key: key(number),
+                path: PathBuf::new(),
+                embedded: false,
+            })
+        };
+        let keys = |wanted: Vec<CoverSource>| wanted.into_iter().map(|source| source.key).collect::<Vec<_>>();
+        // Cover 1 is in memory already; 2 is asked once for two rows; 5 has none.
+        let wanted = wanted_covers(1..=6, &albums, |known| *known == key(1), source_of, 5);
+        assert_eq!(keys(wanted), [key(2), key(4)], "row 6 is past the limit");
+        let wanted = wanted_covers(1..=6, &albums, |_| false, source_of, 99);
+        assert_eq!(keys(wanted), [key(1), key(2), key(4), key(6)]);
+    }
 
     #[test]
     fn thumbnails_reuse_in_flight_work_and_keep_recent_sizes() {

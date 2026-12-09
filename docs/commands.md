@@ -209,7 +209,7 @@ What to look for: with nothing moving on screen and the music paused, the main w
 and the CPU should be near zero; an animation name that keeps drawing then, or a thread that keeps working, is the
 culprit worth reporting. While music plays, `playback feed` frames are expected.
 
-`debug trace 10` records the same for 10 seconds (up to 120), with every frame, how long each step of drawing it
+`:debug trace 10` records the same for 10 seconds (up to 120), with every frame, how long each step of drawing it
 took and what asked for it: start it, then do what stutters. It saves a trace file in the `traces` folder of
 honeyamp's cache (see [Getting started](getting-started.md) for where that is); a message shows the full path. Open
 it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
@@ -218,9 +218,11 @@ In Perfetto each window has a row of its frames, and the `UI thread work` row sh
 frames: key presses, clicks, timers, animation wake-ups. The end of the file, readable in any text editor, has two
 summaries:
 
-- `frame_intervals`: every gap between frames longer than one and a half screen refreshes (25 ms on a 60 Hz screen),
-  with the work that ran during it, and a total per kind of work. When the picture stutters, this shows what came
-  before the late frames.
+- `frame_intervals`: every late frame, with the work that ran just before it, and a total per kind of work. When the
+  picture stutters, this shows what held it up. A frame is late when it comes more than one and a half times later
+  than expected: on a 60 Hz screen, after 25 ms. Some animations, such as the spectrum, draw only 60 frames a second
+  on purpose, even on a faster screen; their frames are expected at that rate, so they do not count as late. Each
+  entry's `expected_us` is the interval it was expected in, in microseconds.
 - `energy`: average power over the trace, in milliwatts. On macOS it is honeyamp's own CPU power, with the share
   spent on the fast (performance) cores. On Linux it is the power of the whole CPU, all programs together, and only
   where the system lets programs read it. Elsewhere it says `unavailable`.

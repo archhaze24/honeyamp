@@ -438,6 +438,27 @@ impl AlbumGrid {
         });
     }
 
+    /// Replaces the tiles with those of the view `view`. A view that is shown again
+    /// comes back as it was left: its selected tile (found by its key; if that is gone,
+    /// the tile at its place), its scroll, and the covers it showed around its viewport
+    /// at full opacity. A view shown for the first time starts at its first tile. While
+    /// a view is not shown, the covers it keeps for its return are bounded in memory.
+    /// For tiles of the view already shown, and for an empty `view`, this is
+    /// [`AlbumGrid::set_albums`].
+    pub fn set_view_albums(&mut self, view: &str, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        self.initial_covers = None;
+        self.apply(cx, |model, clock| {
+            model.set_view_albums(view, albums, clock.now());
+            true
+        });
+    }
+
+    /// Lets go of the covers that the views not shown keep for their return, such as
+    /// the artist pictures once they are switched off.
+    pub fn forget_remembered_covers(&mut self) {
+        self.model.forget_remembered_covers();
+    }
+
     /// Selects the first tile and shows the top of the grid at once, for tiles that
     /// replace a different list (a new filter, another view).
     pub fn jump_to_first(&mut self, cx: &mut Context<Self>) {

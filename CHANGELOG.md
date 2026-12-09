@@ -42,6 +42,11 @@ tag as the notes of its GitHub release.
 - When another album starts, its title and the queue's playing marker no longer flash the previous album's colour
   first. The title takes the new album's colour within a moment, and the marker shows that colour from the start.
 - In the Artists view, artist pictures already downloaded show at once, without the album covers flashing first.
+- Each view (Albums, Artists, and the others) keeps its own selection and scroll position: moving around in one no
+  longer moves you in another. A view you open for the first time starts at the top.
+- Going back to a view shows its covers and artist pictures at once, instead of fading some of them in again, and
+  switching to the Artists view no longer stutters.
+- In the search popup, covers no longer blink when you type the first letter or delete back to an earlier search.
 - A performance trace recorded with `debug trace` (to report a stutter) opens in the Perfetto trace viewer without
   errors.
 - Linux: on GNOME and other desktops that leave the window frame to the application, the window has minimise,

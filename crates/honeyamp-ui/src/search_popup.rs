@@ -10,7 +10,7 @@
 //! first, [`prepare_window`] finishes it once open, and [`window_content`] lays the
 //! popup out inside it.
 
-use std::{cell::Cell, ops::Range, sync::Arc, time::Duration};
+use std::{cell::Cell, collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ObjectFit,
@@ -109,6 +109,27 @@ pub struct ArtistPicture {
     pub image: Arc<RenderImage>,
     /// Moment the picture arrived, or `None` if it was cached before the row appeared.
     pub fade_from: Option<Time>,
+}
+
+/// The fade an artist picture starts with when its row is shown again. The same image
+/// as the row's picture before keeps that picture's fade, as it stands: a keystroke
+/// during the fade, which republishes the picture as cached, neither snaps it to full
+/// nor starts it over. A different image fades as it came, unless its row is offscreen:
+/// pictures that arrived there are already in place when the row scrolls into view.
+fn picture_fade(previous: Option<&ArtistPicture>, incoming: &ArtistPicture, visible: bool) -> Option<Time> {
+    match previous.filter(|previous| Arc::ptr_eq(&previous.image, &incoming.image)) {
+        Some(previous) => previous.fade_from,
+        None if visible => incoming.fade_from,
+        None => None,
+    }
+}
+
+/// Whether the cover of `incoming` is late: its row stands on screen without it, and it
+/// comes now. Such a cover fades in over the row's colour instead of popping in. One
+/// that came with its row (in memory, or ready within the wait for the results) is there
+/// at once, and so is one for a row offscreen.
+fn cover_is_late(previous: Option<&SearchRow>, incoming: &SearchRow, visible: bool) -> bool {
+    visible && incoming.cover.is_some() && previous.is_some_and(|previous| previous.cover.is_none())
 }
 
 /// Width and height of a row's image, in logical pixels.
@@ -301,6 +322,8 @@ pub fn footer_equalizer(window: &Window, cx: &App) -> [f32; EQUALIZER_BARS] {
 pub struct SearchPopup {
     input: Entity<TextInput>,
     sections: Vec<SearchSection>,
+    /// The rows whose cover came late and is fading in, by row id, with when it came.
+    cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
     selected: usize,
     summary: SharedString,
@@ -361,6 +384,7 @@ impl SearchPopup {
         Self {
             input,
             sections: Vec::new(),
+            cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
             summary: SharedString::default(),
@@ -474,29 +498,31 @@ impl SearchPopup {
         summary: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        let now = Clock::global(cx).now();
+        let mut cover_fades = HashMap::new();
         for row in sections.iter_mut().flat_map(|section| &mut section.rows) {
             ImageStore::track_option(cx, row.cover.as_ref());
-            if let Some(picture) = &mut row.artist_picture {
+            if let Some(picture) = &row.artist_picture {
                 ImageStore::track(cx, &picture.image);
-                if picture.fade_from.is_some() {
-                    let flat = self.flat_of(row.id);
-                    let previous = flat
-                        .and_then(|flat| self.row(flat))
-                        .and_then(|row| row.artist_picture.as_ref())
-                        .filter(|previous| Arc::ptr_eq(&previous.image, &picture.image));
-                    if let Some(previous) = previous {
-                        picture.fade_from = previous.fade_from;
-                    } else if !flat
-                        .and_then(|flat| self.layout.row_span(flat))
-                        .is_some_and(|(top, bottom)| top < self.scroll + self.viewport && bottom > self.scroll)
-                    {
-                        // Pictures that arrived offscreen are already there on the
-                        // first frame their rows scroll into view.
-                        picture.fade_from = None;
-                    }
-                }
+            }
+            let flat = self.flat_of(row.id);
+            let before = flat.and_then(|flat| self.row(flat));
+            let visible = flat
+                .and_then(|flat| self.layout.row_span(flat))
+                .is_some_and(|(top, bottom)| top < self.scroll + self.viewport && bottom > self.scroll);
+            if let Some(picture) = &mut row.artist_picture {
+                picture.fade_from = picture_fade(before.and_then(|row| row.artist_picture.as_ref()), picture, visible);
+            }
+            if cover_is_late(before, row, visible) {
+                cover_fades.insert(row.id, now);
+            } else if let Some(&from) = self.cover_fades.get(&row.id)
+                && row.cover.is_some()
+                && now.since(from) < Motion::COVER.seconds
+            {
+                cover_fades.insert(row.id, from);
             }
         }
+        self.cover_fades = cover_fades;
         let stacked: Vec<Vec<bool>> =
             sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
         let selected_id = self.selected_id();
@@ -680,8 +706,19 @@ impl SearchPopup {
                     if (picture.is_none() || opacity < 1.0)
                         && let Some(image) = &data.cover
                     {
-                        cover =
-                            cover.child(img(image.clone()).size(side).rounded(px(corner)).object_fit(ObjectFit::Cover));
+                        let shown = self.cover_fades.get(&id).map_or(1.0, |&from| {
+                            Motion::COVER.easing.apply(frame.now.since(from) / Motion::COVER.seconds)
+                        });
+                        if shown < 1.0 {
+                            crate::debug::animate(window, cx, "popup cover");
+                        }
+                        cover = cover.child(
+                            img(image.clone())
+                                .size(side)
+                                .rounded(px(corner))
+                                .object_fit(ObjectFit::Cover)
+                                .opacity(shown),
+                        );
                     }
                     if let Some(picture) = picture {
                         cover = cover.child(
@@ -1488,6 +1525,53 @@ mod tests {
                 available,
             })
             .collect()
+    }
+
+    #[test]
+    fn only_a_cover_that_comes_after_its_row_fades() {
+        let row = |cover: bool| SearchRow {
+            id: 1,
+            cover: cover.then(|| crate::images::render_image(1, 1, vec![0; 4]).expect("one pixel")),
+            artist_picture: None,
+            colors: CoverColors::single(crate::tint::Rgb::new(40, 40, 40)),
+            round: false,
+            title: "Title".into(),
+            matches: Vec::new(),
+            subtitle: "Subtitle".into(),
+            stacked: false,
+            meta: SearchMeta::None,
+            action: "Play".into(),
+        };
+        // The row stood there bare, the cover comes: it fades.
+        assert!(cover_is_late(Some(&row(false)), &row(true), true));
+        // The row comes with its cover (in memory, or made ready in time): at once.
+        assert!(!cover_is_late(None, &row(true), true));
+        // A row that had it, or has none, or is offscreen, has nothing to fade.
+        assert!(!cover_is_late(Some(&row(true)), &row(true), true));
+        assert!(!cover_is_late(Some(&row(false)), &row(false), true));
+        assert!(!cover_is_late(Some(&row(false)), &row(true), false));
+    }
+
+    #[test]
+    fn a_picture_keeps_its_fade_across_a_republish() {
+        let image = || crate::images::render_image(1, 1, vec![0; 4]).expect("one pixel");
+        let shown = image();
+        let fading = ArtistPicture { image: shown.clone(), fade_from: Some(Time(2.0)) };
+        // The picture comes again as cached, with no fade of its own: the fade goes on.
+        let republished = ArtistPicture { image: shown.clone(), fade_from: None };
+        assert_eq!(picture_fade(Some(&fading), &republished, true), Some(Time(2.0)));
+        assert_eq!(picture_fade(Some(&fading), &republished, false), Some(Time(2.0)));
+        // One that was in place stays in place, whatever the new value says.
+        let settled = ArtistPicture { image: shown.clone(), fade_from: None };
+        let again = ArtistPicture { image: shown, fade_from: Some(Time(5.0)) };
+        assert_eq!(picture_fade(Some(&settled), &again, true), None);
+        // Another image fades as it came, if its row is on screen; offscreen it is in place.
+        let fresh = ArtistPicture { image: image(), fade_from: Some(Time(5.0)) };
+        assert_eq!(picture_fade(Some(&fading), &fresh, true), Some(Time(5.0)));
+        assert_eq!(picture_fade(None, &fresh, true), Some(Time(5.0)));
+        assert_eq!(picture_fade(None, &fresh, false), None);
+        let cached = ArtistPicture { image: image(), fade_from: None };
+        assert_eq!(picture_fade(None, &cached, true), None);
     }
 
     #[test]

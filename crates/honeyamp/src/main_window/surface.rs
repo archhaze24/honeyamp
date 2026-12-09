@@ -158,6 +158,9 @@ impl LinkTags {
 /// match the live filter.
 #[derive(Clone, Debug, Default)]
 pub struct Filtered {
+    /// The name of the view the tiles are of; empty when they are of none. The grid
+    /// keeps a cursor, a scroll and covers for each view.
+    pub view: String,
     /// The filter text these tiles answer; empty for the whole view.
     pub text: String,
     /// The tiles in order: albums, or groups of albums.
@@ -188,7 +191,7 @@ impl MainWindow {
         self.view_groups = filtered.groups;
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
-            grid.set_albums(filtered.tiles, cx);
+            grid.set_view_albums(&filtered.view, filtered.tiles, cx);
             if filtered.groups {
                 grid.set_initial_covers(initial_artist_pictures);
             }
@@ -265,6 +268,10 @@ impl MainWindow {
     /// their covers at once; on, the cached pictures of the tiles on screen show with the
     /// next frame, and the others are asked for as they would be on scrolling.
     pub(crate) fn set_artist_pictures(&mut self, on: bool, cx: &mut Context<Self>) {
+        // Views not shown would bring the pictures back with them.
+        if !on {
+            self.grid.update(cx, |grid, _| grid.forget_remembered_covers());
+        }
         if !self.view_groups {
             return;
         }
@@ -501,11 +508,15 @@ impl MainWindow {
         let _work = honeyamp_ui::debug::ui_work(cx, "task: playback feed");
         let feeder = self.feeder.clone()?;
         let feed = feeder();
-        honeyamp_ui::debug::frame_for(self.window_handle.window_id(), cx, "playback feed: position");
+        // The next feed is due after `until_tick`, which is as long as the frame it makes
+        // may take: the trace judges that frame by it.
+        let wait = honeyamp_ui::power::until_tick(POSITION_FEED_FPS);
+        let interval = honeyamp_ui::power::interval(POSITION_FEED_FPS);
+        honeyamp_ui::debug::frame_for_paced(self.window_handle.window_id(), cx, "playback feed: position", interval);
         if let Some(position) = feed.position {
             self.set_position(position, cx);
         }
-        Some(honeyamp_ui::power::until_tick(POSITION_FEED_FPS))
+        Some(wait)
     }
 
     /// Shows the volume, from 0 to 1.

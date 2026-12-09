@@ -49,6 +49,33 @@ impl Cover {
     }
 }
 
+/// How many bytes of cover pixels the views that are not shown hold between them, for
+/// when they come back. A cover is 320 px square by default (0.4 MiB), an artist's
+/// picture up to 512 px (1 MiB), and the tiles on screen and nearby are some 60 to 100:
+/// the bound holds the pictures of one view and the covers of another. The `Arc`s also
+/// keep their GPU textures alive.
+const REMEMBERED_BYTES: usize = 128 << 20;
+
+/// What a view leaves behind when another takes the grid: where its cursor and its
+/// scroll were, and the images it showed around its viewport.
+struct Remembered {
+    /// The selected tile and its place.
+    selected: Option<AlbumKey>,
+    index: usize,
+    /// The scroll offset, and the tile that held its place on screen with the distance
+    /// of its row from the top: the view comes back to that tile even if the tiles
+    /// before it have changed.
+    scroll: f32,
+    anchor: Option<(AlbumKey, f32)>,
+    /// The images of the tiles on screen, then of those nearby, and of their collages.
+    covers: Vec<(AlbumKey, Arc<RenderImage>)>,
+}
+
+/// The bytes of pixels an image holds.
+fn image_bytes(image: &RenderImage) -> usize {
+    image.as_bytes(0).map_or(0, <[u8]>::len)
+}
+
 /// The scroll offset is driven by a spring while the user moves around, and by a
 /// tween while a panel opens or closes, so that it runs in step with the panel.
 pub(super) enum ScrollMotion {
@@ -354,6 +381,10 @@ pub(super) struct Model {
     playing_titles: HashMap<AlbumKey, ColorFade>,
     pub covers: HashMap<AlbumKey, Cover>,
     pub large_cover: Option<(AlbumKey, Arc<RenderImage>)>,
+    /// The view whose tiles these are (lower case; empty when it is not told) and what
+    /// the views left since have behind, the one left longest ago first.
+    view: String,
+    remembered: Vec<(String, Remembered)>,
 
     pub scroll: ScrollMotion,
     /// Offset of the selection ring from the selected cell; it springs to zero.
@@ -431,6 +462,8 @@ impl Model {
             playing_titles: HashMap::new(),
             covers: HashMap::new(),
             large_cover: None,
+            view: String::new(),
+            remembered: Vec::new(),
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
             ring_shown: Tween::fixed(1.0),
@@ -654,9 +687,14 @@ impl Model {
     /// The album whose place on screen a change of albums keeps, with the distance
     /// of its row from the top of the viewport.
     fn anchor(&self, now: Time) -> Option<(AlbumKey, f32)> {
+        self.anchor_at(now, self.scroll.value(now))
+    }
+
+    /// [`Model::anchor`] for the grid scrolled to `scroll`.
+    fn anchor_at(&self, now: Time, scroll: f32) -> Option<(AlbumKey, f32)> {
         let layout = self.layout(now)?;
         let last = self.albums.len().checked_sub(1)?;
-        let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        let scroll = scroll.clamp(0.0, layout.max_scroll(false));
         let visible = layout.visible_rows(scroll);
         let album = if visible.contains(&layout.row_of(self.selected)) {
             self.selected
@@ -664,6 +702,136 @@ impl Model {
             layout.albums_in(visible).start.min(last)
         };
         Some((self.albums[album].key, layout.row_top(layout.row_of(album), false) - scroll))
+    }
+
+    /// Replaces the albums with those of the view `view` (compared without regard to
+    /// case). Tiles of the view already shown go as with [`Model::set_albums`]. Those of
+    /// another view take the grid with what that view left the last time: its selected
+    /// tile (by key; if the tile is gone, the one now at its place, or the last), its
+    /// scroll, and the images it showed around its viewport, at full opacity. A view
+    /// seen for the first time starts at its first tile. The view that is left is
+    /// remembered the same way. Tiles of no view (empty name) are just replaced.
+    pub fn set_view_albums(&mut self, view: &str, albums: Vec<GridAlbum>, now: Time) {
+        let view = view.to_lowercase();
+        if view.is_empty() || view == self.view {
+            self.set_albums(albums, now);
+            return;
+        }
+        let left = std::mem::replace(&mut self.view, view);
+        // An empty grid has nothing to remember, and must not wipe what was.
+        if !left.is_empty() && !self.albums.is_empty() {
+            let remembered = self.remember(now);
+            self.remembered.retain(|(view, _)| *view != left);
+            self.remembered.push((left, remembered));
+            self.trim_remembered();
+        }
+        self.set_albums(albums, now);
+        self.enter_view(now);
+    }
+
+    /// What the view shown leaves behind. The covers come first for the tiles on screen,
+    /// then for those nearby, up to [`REMEMBERED_BYTES`]; they are clones, so that they
+    /// outlive the grid letting go of its own far from the viewport.
+    fn remember(&self, now: Time) -> Remembered {
+        let places: Vec<usize> = match &self.ranges {
+            Some((visible, nearby, _, _)) => visible
+                .clone()
+                .chain(nearby.start..visible.start)
+                .chain(visible.end.max(nearby.start)..nearby.end)
+                .collect(),
+            None => (0..self.albums.len()).collect(),
+        };
+        let mut seen = HashSet::new();
+        let mut room = REMEMBERED_BYTES;
+        let mut covers = Vec::new();
+        'tiles: for tile in places.iter().filter_map(|place| self.albums.get(*place)) {
+            for key in std::iter::once(tile.key).chain(tile.collage.iter().copied()) {
+                let Some(cover) = self.covers.get(&key).filter(|_| seen.insert(key)) else { continue };
+                let bytes = image_bytes(&cover.image);
+                if bytes > room {
+                    break 'tiles;
+                }
+                room -= bytes;
+                covers.push((key, cover.image.clone()));
+            }
+        }
+        let scroll = self.scroll.target();
+        Remembered {
+            selected: self.selected_key(),
+            index: self.selected,
+            scroll,
+            anchor: self.anchor_at(now, scroll),
+            covers,
+        }
+    }
+
+    /// Keeps the images of the views that are not shown within [`REMEMBERED_BYTES`],
+    /// letting go of those of the view left longest ago first. Where their cursor and
+    /// scroll were costs nothing and stays.
+    fn trim_remembered(&mut self) {
+        let bytes =
+            |remembered: &Remembered| remembered.covers.iter().map(|(_, image)| image_bytes(image)).sum::<usize>();
+        let mut total: usize = self.remembered.iter().map(|(_, remembered)| bytes(remembered)).sum();
+        for (_, old) in &mut self.remembered {
+            if total <= REMEMBERED_BYTES {
+                break;
+            }
+            total -= bytes(old);
+            old.covers.clear();
+        }
+    }
+
+    /// Puts the grid where the view it now shows was left, once its tiles are in.
+    fn enter_view(&mut self, now: Time) {
+        // Tiles of a filter without matches: the view stays remembered for the next.
+        let Some(last) = self.albums.len().checked_sub(1) else { return };
+        let saved = self.remembered.iter().position(|(view, _)| *view == self.view);
+        let Some(saved) = saved.map(|position| self.remembered.remove(position).1) else {
+            self.jump_to_first(now);
+            return;
+        };
+        for (key, image) in saved.covers {
+            if self.wants_cover(key) && !self.covers.contains_key(&key) {
+                self.covers.insert(key, Cover { image, since: None });
+            }
+        }
+        let previous = self.selected_key();
+        let found = saved.selected.and_then(|key| self.index_of(key));
+        self.selected = found.unwrap_or(saved.index.min(last));
+        self.ring = (Spring::rest(0.0), Spring::rest(0.0));
+        self.pulse = Pulse::None;
+        self.pending_scroll = None;
+        match self.layout(now) {
+            Some(layout) => {
+                let anchored = saved.anchor.and_then(|(key, offset)| Some((self.index_of(key)?, offset)));
+                let goal = match anchored {
+                    Some((album, offset)) => layout.row_top(layout.row_of(album), false) - offset,
+                    None => saved.scroll,
+                };
+                self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
+                // The tile is gone: the view comes back where it was, and moves only as
+                // far as it takes to show the tile that took its place.
+                self.reveal_pending = found.is_none();
+            }
+            // Not laid out yet: the first layout puts the scroll back.
+            None => {
+                self.pending_scroll = found.map(|_| saved.scroll);
+                self.reveal_pending = true;
+            }
+        }
+        if let Some(key) = self.selected_key()
+            && Some(key) != previous
+        {
+            self.events.push(GridEvent::Selected(key));
+        }
+    }
+
+    /// Lets go of the images the views that are not shown remember, for artist pictures
+    /// that have been switched off: those views would bring them back.
+    pub fn forget_remembered_covers(&mut self) {
+        for (_, remembered) in &mut self.remembered {
+            remembered.covers.clear();
+        }
     }
 
     /// Selects the first tile and shows the top of the grid at once, without an
@@ -2906,6 +3074,194 @@ mod tests {
         assert_eq!(model.selected, 0);
         assert_eq!(model.scroll.value(Time(2.0)), 0.0);
         assert_eq!(model.take_events(), vec![GridEvent::Selected(AlbumKey(0))]);
+    }
+
+    /// The tiles of a view of groups: 40 of them keyed 1000.., each with a collage of
+    /// one album that no album tile is.
+    fn groups() -> Vec<GridAlbum> {
+        (1000..1040).map(|key| GridAlbum { collage: vec![AlbumKey(key - 900)], ..album(key) }).collect()
+    }
+
+    /// A grid showing the view `albums` with the first tile selected.
+    fn albums_view() -> (Model, Clock) {
+        let (mut model, clock) = grid();
+        model.set_view_albums("Albums", albums(0..50), Time(0.0));
+        model.take_events();
+        (model, clock)
+    }
+
+    #[test]
+    fn each_view_keeps_its_own_cursor_and_scroll() {
+        let (mut model, clock) = albums_view();
+        model.select(40, &clock, Time(1.0));
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        let albums_scroll = model.scroll.target();
+        assert!(albums_scroll > 0.0);
+
+        // A view seen for the first time starts at its first tile, at the top.
+        model.set_view_albums("Artists", groups(), Time(3.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(1000)));
+        assert_eq!(model.scroll.target(), 0.0);
+        model.prepare(Time(3.1), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(33, &clock, Time(3.2));
+        model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
+        let groups_scroll = model.scroll.target();
+        assert!(groups_scroll > 0.0);
+
+        // Moving in one view moved nothing in the other. The name is not case sensitive.
+        model.set_view_albums("ALBUMS", albums(0..50), Time(5.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(40)));
+        assert!((model.scroll.target() - albums_scroll).abs() < 1e-3);
+        model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert!((model.scroll.value(Time(5.1)) - albums_scroll).abs() < 1e-3, "no scroll to reveal anything");
+        model.select(24, &clock, Time(5.2));
+
+        model.set_view_albums("artists", groups(), Time(6.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(1033)));
+        assert!((model.scroll.target() - groups_scroll).abs() < 1e-3);
+        model.set_view_albums("albums", albums(0..50), Time(7.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(24)));
+    }
+
+    #[test]
+    fn new_tiles_of_the_view_shown_keep_the_place_as_before() {
+        let (mut model, clock) = albums_view();
+        model.select(22, &clock, Time(1.0));
+        model.set_view_albums("albums", albums((0..50).filter(|key| *key != 3)), Time(2.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(22)), "followed by its key, as set_albums does");
+    }
+
+    #[test]
+    fn a_view_comes_back_to_the_tile_at_the_place_of_one_that_is_gone() {
+        let (mut model, clock) = albums_view();
+        model.select(30, &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let albums_scroll = model.scroll.target();
+        assert!(albums_scroll > 0.0);
+        model.set_view_albums("artists", groups(), Time(2.0));
+        model.prepare(Time(2.1), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(39, &clock, Time(2.2));
+        model.prepare(Time(4.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.scroll.target() > albums_scroll + 100.0, "the other view is scrolled further");
+
+        model.set_view_albums("albums", albums((0..50).filter(|key| *key != 30)), Time(5.0));
+        assert_eq!(model.selected, 30);
+        assert_eq!(model.selected_key(), Some(AlbumKey(31)), "the tile that took its place");
+        model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert!((model.scroll.value(Time(5.1)) - albums_scroll).abs() < 1e-3, "where the view was, not the other's");
+        let layout = model.layout(Time(5.1)).expect("laid out");
+        assert_eq!(layout.scroll_to_reveal(layout.row_of(30), model.scroll.target()), None, "in view");
+
+        // Fewer tiles than before: the last one.
+        model.set_view_albums("artists", groups(), Time(6.0));
+        model.set_view_albums("albums", albums(0..10), Time(7.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(9)));
+    }
+
+    #[test]
+    fn a_view_seen_with_no_tiles_is_not_forgotten() {
+        let (mut model, clock) = albums_view();
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.select(7, &clock, Time(1.0));
+        model.set_view_albums("albums", albums(0..50), Time(2.0));
+        // A filter that matches no artist: the view has nothing to put back, and its
+        // memory stays for the next time.
+        model.set_view_albums("artists", Vec::new(), Time(3.0));
+        model.set_view_albums("albums", albums(0..50), Time(4.0));
+        model.set_view_albums("artists", groups(), Time(5.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(1007)));
+    }
+
+    #[test]
+    fn covers_that_were_shown_come_back_at_once_and_at_full_opacity() {
+        let (mut model, _) = albums_view();
+        model.set_cover(AlbumKey(3), image(), Some(Time(1.0)));
+        model.set_cover(AlbumKey(40), image(), Some(Time(1.0)));
+        let (_, nearby, _, _) = model.ranges.clone().expect("a range was reported");
+        assert!(nearby.contains(&3) && !nearby.contains(&40), "{nearby:?}");
+
+        // In the other view neither is held: the grid keeps only what it shows.
+        model.set_view_albums("artists", groups(), Time(3.0));
+        assert!(!model.covers.contains_key(&AlbumKey(3)));
+
+        // Back: the one near the viewport is there before any frame, settled. The one
+        // far away is let go as always, and fades in when it is loaded again.
+        model.set_view_albums("albums", albums(0..50), Time(4.0));
+        let cover = &model.covers[&AlbumKey(3)];
+        assert_eq!(cover.since, None);
+        assert_eq!(cover.opacity(Time(4.0)), 1.0);
+        assert!(!model.covers.contains_key(&AlbumKey(40)));
+        assert!(model.set_cover(AlbumKey(40), image(), Some(Time(4.0))));
+        assert_eq!(model.covers[&AlbumKey(40)].opacity(Time(4.0)), 0.0);
+    }
+
+    #[test]
+    fn a_groups_picture_and_the_covers_of_its_collage_come_back_with_it() {
+        let (mut model, _) = albums_view();
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &Clock::new());
+        assert!(model.set_cover(AlbumKey(1001), image(), None));
+        assert!(model.set_cover(AlbumKey(101), image(), Some(Time(1.0))));
+        model.set_view_albums("albums", albums(0..50), Time(2.0));
+        assert!(!model.covers.contains_key(&AlbumKey(1001)));
+
+        model.set_view_albums("artists", groups(), Time(3.0));
+        assert!(model.covers.contains_key(&AlbumKey(1001)), "no decoding for the first frame");
+        assert_eq!(model.covers[&AlbumKey(1001)].opacity(Time(3.0)), 1.0);
+        assert_eq!(model.covers[&AlbumKey(101)].opacity(Time(3.0)), 1.0);
+    }
+
+    #[test]
+    fn the_cover_of_a_tile_that_is_gone_is_not_put_back_nor_kept() {
+        let (mut model, _) = albums_view();
+        let kept = image();
+        model.set_cover(AlbumKey(3), kept.clone(), Some(Time(1.0)));
+        model.set_view_albums("artists", groups(), Time(2.0));
+        // Album 3 left the library while the other view was shown.
+        model.set_view_albums("albums", albums((0..50).filter(|key| *key != 3)), Time(3.0));
+        assert!(!model.covers.contains_key(&AlbumKey(3)));
+        assert_eq!(Arc::strong_count(&kept), 1, "only the test holds it: nothing is kept for gone tiles");
+    }
+
+    #[test]
+    fn what_a_view_remembers_is_bounded_by_the_size_of_the_pixels() {
+        let (mut model, _) = albums_view();
+        // 16 MiB each: eight fit.
+        let big = images::render_image(2048, 2048, vec![0; 2048 * 2048 * 4]).expect("big");
+        for key in 0..20 {
+            model.set_cover(AlbumKey(key), big.clone(), None);
+        }
+        model.set_view_albums("artists", groups(), Time(1.0));
+        let remembered = &model.remembered[0].1;
+        assert_eq!(remembered.covers.len(), REMEMBERED_BYTES / image_bytes(&big));
+        let keys: Vec<u64> = remembered.covers.iter().map(|(key, _)| key.0).collect();
+        assert_eq!(keys, (0..8).collect::<Vec<_>>(), "the tiles on screen come first");
+
+        // Views left longer ago give up their images first; their cursor stays.
+        model.set_view_albums("albums", albums(0..50), Time(2.0));
+        for key in 0..20 {
+            model.set_cover(AlbumKey(key), big.clone(), None);
+        }
+        model.set_view_albums("artists", groups(), Time(3.0));
+        for key in 1000..1010 {
+            model.set_cover(AlbumKey(key), big.clone(), None);
+        }
+        model.set_view_albums("years", albums(100..140), Time(4.0));
+        let held: Vec<(&str, usize)> =
+            model.remembered.iter().map(|(view, remembered)| (view.as_str(), remembered.covers.len())).collect();
+        assert_eq!(held, [("albums", 0), ("artists", 8)]);
+        assert_eq!(model.remembered[0].1.selected, Some(AlbumKey(0)));
+    }
+
+    #[test]
+    fn pictures_switched_off_are_not_brought_back_by_a_view() {
+        let (mut model, _) = albums_view();
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.set_cover(AlbumKey(1001), image(), None);
+        model.set_view_albums("albums", albums(0..50), Time(2.0));
+        model.forget_remembered_covers();
+        model.set_view_albums("artists", groups(), Time(3.0));
+        assert!(!model.covers.contains_key(&AlbumKey(1001)));
     }
 
     #[test]

@@ -135,6 +135,10 @@ struct WindowFrames {
     frames: VecDeque<FrameRecord>,
     /// The animations that asked for the next frame while this one was drawn.
     asked: Vec<&'static str>,
+    /// Whether one of them asked for the display's next refresh, not a held rate.
+    asked_unheld: bool,
+    /// The shortest wait among those that asked at a held rate ([`crate::power::rate`]).
+    asked_held: Option<Duration>,
     /// What each recent frame was drawn for.
     causes: VecDeque<(Instant, &'static str)>,
     /// For the HUD: intervals since its last line, in milliseconds, and when that was.
@@ -151,6 +155,8 @@ impl WindowFrames {
             active,
             frames: VecDeque::new(),
             asked: Vec::new(),
+            asked_unheld: false,
+            asked_held: None,
             causes: VecDeque::new(),
             hud_intervals: Vec::new(),
             reported: now,
@@ -206,6 +212,9 @@ enum TraceEvent {
         at: Instant,
         callback_at: Option<Instant>,
         refresh: Option<Duration>,
+        /// The wait the frame was asked for when every request held it to a frame rate
+        /// (the spectrum's 60 a second); `None` when it is due on the display's refresh.
+        paced: Option<Duration>,
     },
     Frame {
         window: WindowId,
@@ -236,10 +245,12 @@ pub fn animate_at(window: &Window, cx: &App, what: &'static str, pace: crate::po
             return;
         }
         let id = window.window_handle().window_id();
-        if let Some(frames) = state.windows.get_mut(&id)
-            && !frames.asked.contains(&what)
-        {
-            frames.asked.push(what);
+        let held = crate::power::rate(window, cx, pace).map(crate::power::interval);
+        if let Some(frames) = state.windows.get_mut(&id) {
+            if !frames.asked.contains(&what) {
+                frames.asked.push(what);
+            }
+            note_wait(frames, held);
         }
     });
 }
@@ -255,6 +266,39 @@ pub fn frame_for(window: WindowId, cx: &App, what: &'static str) {
             frames.asked.push(what);
         }
     });
+}
+
+/// [`frame_for`] for a timer that comes every `wait` and no sooner: the frame is due
+/// after `wait`, not on the display's next refresh, as a trace judges it
+/// ([`TraceEvent::FrameStart`]'s `paced`).
+pub fn frame_for_paced(window: WindowId, cx: &App, what: &'static str, wait: Duration) {
+    frame_for(window, cx, what);
+    with_state(cx, |state| {
+        if state.collecting()
+            && let Some(frames) = state.windows.get_mut(&window)
+        {
+            note_wait(frames, Some(wait));
+        }
+    });
+}
+
+impl WindowFrames {
+    /// How long the frame that begins was due after the one before, from what asked for
+    /// it: the shortest wait, if every request was held to a rate, else `None`, the
+    /// display's refresh. Starts the count for the next frame.
+    fn take_paced(&mut self) -> Option<Duration> {
+        let held = self.asked_held.take();
+        if std::mem::take(&mut self.asked_unheld) { None } else { held }
+    }
+}
+
+/// Notes the wait a request for the next frame was held to; `None` is a request for the
+/// display's next refresh.
+fn note_wait(frames: &mut WindowFrames, wait: Option<Duration>) {
+    match wait {
+        Some(wait) => frames.asked_held = Some(frames.asked_held.map_or(wait, |kept| kept.min(wait))),
+        None => frames.asked_unheld = true,
+    }
 }
 
 /// Names `window` in the overlay and in traces: `main`, `popup`.
@@ -453,6 +497,7 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
     // What asked for this frame.
     let causes: Vec<&'static str> =
         if frames.asked.is_empty() { vec![OTHER] } else { std::mem::take(&mut frames.asked) };
+    let paced = frames.take_paced();
     for cause in &causes {
         frames.causes.push_back((now, cause));
     }
@@ -487,7 +532,7 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
     {
         record(
             &mut state,
-            TraceEvent::FrameStart { window: id, at: now, callback_at, refresh: window.refresh_interval(cx) },
+            TraceEvent::FrameStart { window: id, at: now, callback_at, refresh: window.refresh_interval(cx), paced },
         );
         for name in causes {
             record(&mut state, TraceEvent::Moment { name, window: Some(id), at: now });
@@ -858,6 +903,23 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_is_paced_only_when_every_request_for_it_was() {
+        let ms = Duration::from_millis;
+        let mut frames = WindowFrames::new(Instant::now(), true);
+        assert_eq!(frames.take_paced(), None, "nothing asked: the refresh");
+        // A feed every 66 ms and a spectrum every 17: the frame is due with the nearer.
+        note_wait(&mut frames, Some(ms(66)));
+        note_wait(&mut frames, Some(ms(17)));
+        assert_eq!(frames.take_paced(), Some(ms(17)));
+        assert_eq!(frames.take_paced(), None, "taking starts the count anew");
+        // One asked for the refresh: the frame is due on it, whatever else was held.
+        note_wait(&mut frames, Some(ms(66)));
+        note_wait(&mut frames, None);
+        assert_eq!(frames.take_paced(), None);
+        assert_eq!(frames.take_paced(), None);
+    }
+
+    #[test]
     fn a_trace_is_chrome_json() {
         let start = Instant::now();
         let window = WindowId::from(7);
@@ -896,9 +958,15 @@ mod tests {
             start,
             until: at(1_000_000),
             events: vec![
-                TraceEvent::FrameStart { window, at: at(490), callback_at: None, refresh: None },
+                TraceEvent::FrameStart { window, at: at(490), callback_at: None, refresh: None, paced: None },
                 TraceEvent::Frame { window, start: at(490), end: at(7_510), phases: Some((at(2_510), at(4_490))) },
-                TraceEvent::FrameStart { window, at: at(9_490), callback_at: Some(at(4_510)), refresh: None },
+                TraceEvent::FrameStart {
+                    window,
+                    at: at(9_490),
+                    callback_at: Some(at(4_510)),
+                    refresh: None,
+                    paced: None,
+                },
                 TraceEvent::Frame { window, start: at(9_490), end: at(16_490), phases: Some((at(17_600), at(13_490))) },
             ],
             ui_work: Arc::new(Mutex::new(intervals::WorkLog {

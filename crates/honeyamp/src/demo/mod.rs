@@ -645,7 +645,15 @@ impl Player for DemoPlayer {
             let Some(window) = state.window.clone() else { return };
             let tiles = state.tiles(&text);
             let count = (!text.trim().is_empty()).then_some(tiles.len());
-            let filtered = Filtered { text, tiles, groups: false, letters: Vec::new(), count, correction: None };
+            let filtered = Filtered {
+                view: String::new(),
+                text,
+                tiles,
+                groups: false,
+                letters: Vec::new(),
+                count,
+                correction: None,
+            };
             window.update(cx, |window, cx| window.set_filtered(filtered, cx)).ok();
         });
     }

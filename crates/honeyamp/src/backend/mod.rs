@@ -14,6 +14,7 @@ mod convert;
 mod keys;
 mod search_pictures;
 pub(crate) mod spectrum;
+mod thumbs;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -147,6 +148,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
                 for event in without_stale_positions(batch) {
                     handle(&drained, event, cx);
                 }
+                flush_search_covers(&drained, cx);
                 flush_colours(&drained, cx);
             });
         }
@@ -220,8 +222,12 @@ struct Shared {
     first_cover_logged: bool,
     /// Whether a batch of colours is about to be sent.
     colour_flush_pending: bool,
-    /// The small covers of the queue and the search results, while they are shown.
-    thumbs: HashMap<CoverKey, Arc<RenderImage>>,
+    /// The small covers of the queue and the search results: those shown, and the ones
+    /// shown last that are not any more ([`thumbs::SPARE`]).
+    thumbs: thumbs::Thumbs,
+    /// Whether covers arrived that the popup does not have yet: they go in one update at
+    /// the end of the turn ([`flush_search_covers`]).
+    search_covers_dirty: bool,
     /// The covers the queue shows, with where they come from, and the queue entries
     /// that show each.
     queue_covers: HashMap<CoverKey, (CoverSource, Vec<u64>)>,
@@ -289,7 +295,8 @@ impl Shared {
             first_view_logged: false,
             first_cover_logged: false,
             colour_flush_pending: false,
-            thumbs: HashMap::new(),
+            thumbs: thumbs::Thumbs::default(),
+            search_covers_dirty: false,
             queue_covers: HashMap::new(),
             search_covers: HashMap::new(),
             search_rows: HashMap::new(),
@@ -387,11 +394,11 @@ impl Shared {
         results
     }
 
-    /// Lets go of the thumbnails nothing shows, and asks the cover pool for those
-    /// missing, after the grid's covers.
+    /// Lets go of the thumbnails nothing shows beyond the spare ones, and asks the cover
+    /// pool for those missing, after the grid's covers.
     fn request_thumbs(&mut self) {
         let (queue, search) = (&self.queue_covers, &self.search_covers);
-        self.thumbs.retain(|key, _| queue.contains_key(key) || search.contains_key(key));
+        self.thumbs.settle(|key| queue.contains_key(key) || search.contains_key(key), thumbs::SPARE);
         let mut asked = HashSet::new();
         let missing = queue
             .iter()
@@ -728,6 +735,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
         // follows within milliseconds, instead of showing every tile in between.
         let filtering = state.filter.as_ref().is_some_and(|filter| filter.active);
         let shown = (!filtering).then(|| Filtered {
+            view: view.name.clone(),
             text: String::new(),
             groups: view.group != GroupBy::None,
             letters: convert::letters(&view, 0..tiles.len()),
@@ -775,6 +783,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             };
             let tiles = places.iter().map(|place| all[*place].clone()).collect::<Vec<_>>();
             Filtered {
+                view: view.name.clone(),
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 count: Some(tiles.len()),
@@ -784,6 +793,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             }
         } else {
             Filtered {
+                view: view.name.clone(),
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 letters: convert::letters(&view, 0..all.len()),
@@ -1078,9 +1088,10 @@ fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App)
     });
 }
 
-/// Hands a small cover to the queue entries and search results that show it, if any.
+/// Hands a small cover to the queue entries that show it, and notes it for the search
+/// results that do: [`flush_search_covers`] shows what arrived in the same turn at once.
 fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &mut App) {
-    let (entries, search) = {
+    let entries = {
         let mut state = shared.borrow_mut();
         let entries = state.queue_covers.get(&thumbnail.key).map(|(_, entries)| entries.clone());
         let in_search = state.search_covers.contains_key(&thumbnail.key);
@@ -1088,7 +1099,8 @@ fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &m
             return;
         }
         state.thumbs.insert(thumbnail.key, thumbnail.image.clone());
-        (entries.unwrap_or_default(), in_search.then(|| (state.search_query.clone(), state.search_results())))
+        state.search_covers_dirty |= in_search;
+        entries.unwrap_or_default()
     };
     if !entries.is_empty() {
         let image = thumbnail.image.clone();
@@ -1098,9 +1110,19 @@ fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &m
             }
         });
     }
-    if let Some((query, results)) = search {
-        app::update_search_results(&query, results, cx);
-    }
+}
+
+/// Shows the search results again with the covers that arrived since: one update for
+/// all that came in the turn, not one for each.
+fn flush_search_covers(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
+    let (query, results) = {
+        let mut state = shared.borrow_mut();
+        if !std::mem::take(&mut state.search_covers_dirty) {
+            return;
+        }
+        (state.search_query.clone(), state.search_results())
+    };
+    app::update_search_results(&query, results, cx);
 }
 
 /// Hands a grid cover to the albums that asked for it, and notes a colour the library
