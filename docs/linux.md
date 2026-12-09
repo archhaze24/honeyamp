@@ -21,7 +21,8 @@ or in black on KDE Plasma with a light colour scheme.
   Esc, a click elsewhere or another click on the icon closes it.
 - **Middle-click** plays or pauses.
 - **Right-click** for the menu: Show honeyamp, Play/Pause, Next, Previous, Launch at Login, Quit, under the version
-  of a [development build](getting-started.md#development-builds).
+  of a [development build](getting-started.md#development-builds). Whether the menu shows depends on the tray: KDE
+  Plasma and waybar show it, swaybar does not. Without it, the same actions are in the panel and in the window.
 
 Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` to bring the window back, and
 `honeyamp quit` to quit.
