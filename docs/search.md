@@ -17,6 +17,7 @@ lately: the playing track first, then the albums played last.
 
 Artist results show [artist pictures](browsing.md#artist-pictures) when available. Cached pictures appear with
 the result, even offline. With the network on, a picture found while you search fades in over the cover.
+`:artist-pictures off` shows the covers instead.
 
 | Key | What it does |
 |---|---|

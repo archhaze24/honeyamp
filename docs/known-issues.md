@@ -8,7 +8,6 @@ Problems known in honeyamp 0.1.3. If you run into something that is not here, pl
 - Artist pictures and lyrics from [LRCLIB](playback.md#lyrics-from-lrclib) (an online lyrics database) take a while
   to appear the first time: each service is asked at most about once a second, so a screen of artists fills in
   gradually.
-- The search popup shows coloured tiles for artists, not their pictures.
 - The first scan of a large library can take minutes, longer on a hard drive. Later starts open from the cache at
   once.
 

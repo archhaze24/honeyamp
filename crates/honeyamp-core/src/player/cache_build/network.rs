@@ -35,19 +35,20 @@ impl Jobs {
         let Some(gate) = gate.filter(|gate| gate.is_on()) else { return Jobs::default() };
         let pictures = PictureCache::new(&setup.cache_dir);
         let lyrics = LyricsCache::new(&setup.cache_dir);
-        Self::collect(&setup.catalog, gate, &pictures, &lyrics, action)
+        Self::collect(&setup.catalog, gate, &pictures, setup.artist_pictures.is_on(), &lyrics, action)
     }
 
     fn collect(
         catalog: &Catalog,
         gate: &Gate,
         pictures: &PictureCache,
+        pictures_on: bool,
         lyrics: &LyricsCache,
         action: CacheBuildAction,
     ) -> Jobs {
         let library = catalog.library();
         let now = unix_now();
-        let picture_jobs = if action == CacheBuildAction::Lyrics {
+        let picture_jobs = if action == CacheBuildAction::Lyrics || !pictures_on {
             Vec::new()
         } else {
             library
@@ -86,8 +87,10 @@ impl Jobs {
         if !self.pictures.is_empty() {
             let cache = PictureCache::new(&setup.cache_dir);
             let publish = setup.publish.clone();
+            let wanted = setup.artist_pictures.clone();
             workers.pictures = Worker::start("ha-cache-pictures", gate.clone(), self.pictures, move |gate, wish| {
-                if !cache.missing(&wish.artist, unix_now()) {
+                // Switched off meanwhile: the rest of the artists are left alone.
+                if !wanted.is_on() || !cache.missing(&wish.artist, unix_now()) {
                     return Ok(false);
                 }
                 let (picture, cached) = cache.fetch(gate, &wish, false)?;
@@ -243,6 +246,7 @@ mod tests {
 
     fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
         CacheSetup {
+            artist_pictures: NetworkSwitch::new(true),
             catalog,
             cache_dir: dir.to_path_buf(),
             waveform_dir: dir.join("waveforms"),
@@ -297,6 +301,27 @@ mod tests {
         assert_eq!(fixtures.asked().len(), 2);
         assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Synced(_)));
         assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+    }
+
+    #[test]
+    fn artist_pictures_off_leaves_the_pictures_part_out() {
+        let dir = tempfile::tempdir().expect("cache directory");
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
+        let setup = setup(dir.path(), catalog, gate.clone());
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (1, 2));
+        setup.artist_pictures.set(false);
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 2));
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Pictures).counts(), (0, 0));
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics).counts(), (0, 2));
+        // Switched off after the survey: the lookups that were to come are left out.
+        setup.artist_pictures.set(true);
+        let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Pictures);
+        assert_eq!(work.counts(), (1, 0));
+        setup.artist_pictures.set(false);
+        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 0, 0));
+        assert!(fixtures.asked().is_empty());
     }
 
     #[test]

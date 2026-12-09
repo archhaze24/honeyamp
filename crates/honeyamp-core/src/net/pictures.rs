@@ -20,7 +20,7 @@ use image::{DynamicImage, GenericImageView as _};
 use serde::{Deserialize, Serialize};
 
 use super::wikimedia::{self, Lookup};
-use super::{Gate, file_stem, unix_now, write_atomically};
+use super::{Gate, NetworkSwitch, file_stem, unix_now, write_atomically};
 
 /// The side of a picture as kept, in pixels: a large tile on a high-density display.
 pub(crate) const SIDE: u32 = 512;
@@ -230,6 +230,8 @@ pub fn cached_picture(cache_dir: &Path, artist: ArtistKey) -> Option<PathBuf> {
 /// The thread that looks for pictures, as the player holds it.
 pub(crate) struct PictureFinder {
     sender: mpsc::Sender<Wishes>,
+    /// Whether pictures are wanted at all (the `artist-pictures` setting).
+    enabled: NetworkSwitch,
 }
 
 enum Wishes {
@@ -239,36 +241,40 @@ enum Wishes {
 
 impl PictureFinder {
     /// Starts the thread. `found` gets each artist wished for and its picture: the path
-    /// of the picture in the cache, or `None` when there is none to be had.
+    /// of the picture in the cache, or `None` when there is none to be had. While
+    /// `enabled` is off nothing is looked up or answered, and wishes are dropped.
     pub(crate) fn start(
         gate: Gate,
         cache_dir: &Path,
+        enabled: NetworkSwitch,
         found: impl Fn(ArtistKey, Option<PathBuf>, bool) + Send + 'static,
     ) -> std::io::Result<PictureFinder> {
         let (sender, receiver) = mpsc::channel();
         let cache = PictureCache::new(cache_dir);
+        let wanted = enabled.clone();
         // Not joined: quitting does not wait for a lookup.
         std::thread::Builder::new()
             .name("ha-artist-net".into())
-            .spawn(move || find_loop(&gate, &cache, &receiver, &found))?;
-        Ok(PictureFinder { sender })
+            .spawn(move || find_loop(&gate, &cache, &wanted, &receiver, &found))?;
+        Ok(PictureFinder { sender, enabled })
     }
 
     /// The artists on screen now, nearest first: they replace the wishes before.
     pub(crate) fn wish(&self, wishes: Vec<ArtistWish>) {
         // The thread ends only with the player.
-        let _ = self.sender.send(Wishes::Grid(wishes));
+        let _ = self.sender.send(Wishes::Grid(if self.enabled.is_on() { wishes } else { Vec::new() }));
     }
 
     /// The popup and the grid replace their own wishes independently.
     pub(crate) fn wish_search(&self, wishes: Vec<ArtistWish>) {
-        let _ = self.sender.send(Wishes::Search(wishes));
+        let _ = self.sender.send(Wishes::Search(if self.enabled.is_on() { wishes } else { Vec::new() }));
     }
 }
 
 fn find_loop(
     gate: &Gate,
     cache: &PictureCache,
+    enabled: &NetworkSwitch,
     receiver: &Receiver<Wishes>,
     found: &dyn Fn(ArtistKey, Option<PathBuf>, bool),
 ) {
@@ -294,6 +300,12 @@ fn find_loop(
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
+        }
+        // Switched off since they were wished for: nothing is looked up or answered.
+        if !enabled.is_on() {
+            grid.clear();
+            search.clear();
+            continue;
         }
         let Some(wish) = search.pop_front().or_else(|| grid.pop_front()) else { continue };
         let now = unix_now();
@@ -397,7 +409,7 @@ mod tests {
         let switch = NetworkSwitch::new(true);
         let gate = Gate::unspaced(fixtures.clone(), switch.clone());
         let (sender, answers) = mpsc::channel();
-        let finder = PictureFinder::start(gate, dir.path(), move |artist, path, cached| {
+        let finder = PictureFinder::start(gate, dir.path(), NetworkSwitch::new(true), move |artist, path, cached| {
             let _ = sender.send((artist, path, cached));
         })
         .expect("started");
@@ -424,5 +436,35 @@ mod tests {
         assert_eq!(cached_picture(dir.path(), untagged), None);
         assert_eq!(answers.recv_timeout(Duration::from_secs(5)).expect("an answer"), (tagged, Some(path), true));
         assert_eq!(fixtures.asked().len(), asked);
+    }
+
+    #[test]
+    fn the_finder_ignores_wishes_while_pictures_are_off() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
+        let enabled = NetworkSwitch::new(false);
+        let (sender, answers) = mpsc::channel();
+        let finder = PictureFinder::start(gate, dir.path(), enabled.clone(), move |artist, path, cached| {
+            let _ = sender.send((artist, path, cached));
+        })
+        .expect("started");
+        let cached = ArtistKey::from_name("Cached Artist");
+        let unknown = ArtistKey::from_name("Unknown Artist");
+        let mbid = Mbid::parse("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0").expect("id");
+        let path = PictureCache::new(dir.path()).keep_picture(&cached, b"jpeg", mbid, unix_now()).expect("kept");
+        let wishes = vec![
+            ArtistWish { artist: cached, name: "Cached Artist".into() },
+            ArtistWish { artist: unknown, name: "Unknown Artist".into() },
+        ];
+        finder.wish(wishes.clone());
+        finder.wish_search(wishes.clone());
+        assert!(answers.recv_timeout(Duration::from_millis(300)).is_err(), "nothing is answered");
+        assert!(fixtures.asked().is_empty(), "nothing is looked up");
+        // Switched on again, a new wish is answered as usual.
+        enabled.set(true);
+        finder.wish(wishes[..1].to_vec());
+        assert_eq!(answers.recv_timeout(Duration::from_secs(5)).expect("an answer"), (cached, Some(path), true));
+        assert!(fixtures.asked().is_empty());
     }
 }

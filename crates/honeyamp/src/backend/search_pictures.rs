@@ -94,6 +94,7 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: 
     let query = response.query.clone();
     let (generation, serial, side, cache_dir, converted, missing) = {
         let mut state = shared.borrow_mut();
+        let on = state.artist_pictures_on();
         let pictures = &mut state.search_pictures;
         if pictures.query.as_deref() != Some(&query) {
             return;
@@ -102,7 +103,8 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: 
         let side = pictures.side;
         let mut missing = Vec::new();
         let converted = convert::search(response);
-        for target in converted.targets.values() {
+        // With the pictures off, artist results show their covers: nothing to prepare.
+        for target in converted.targets.values().filter(|_| on) {
             let Target::Artist(artist) = target else { continue };
             let slot = pictures.slot((*artist, side));
             if slot.get().is_none() {
@@ -144,8 +146,10 @@ fn install(shared: &Rc<RefCell<Shared>>, query: String, side: u32, mut converted
         if let Some((_, sent)) = state.search_sent.take_if(|(asked, _)| *asked == query) {
             honeyamp_ui::debug::measure(cx, "search", sent.elapsed());
         }
+        // Switched off while the thumbnails were decoded: the rows keep their covers.
+        let on = state.artist_pictures_on();
         let rows = converted.results.sections.iter_mut().flat_map(|section| section.rows.iter_mut());
-        for row in rows {
+        for row in rows.filter(|_| on) {
             if let Some(Target::Artist(artist)) = converted.targets.get(&row.id)
                 && let Some(slot) = state.search_pictures.touch((*artist, side))
                 && let Some(Some(image)) = slot.get()
@@ -176,6 +180,7 @@ pub(super) fn request(state: &Shared) {
     let Some(core) = &state.core else { return };
     if state.search_pictures.query.as_deref() != Some(&state.search_query)
         || !state.state.as_ref().is_some_and(|player| player.ui.network)
+        || !state.artist_pictures_on()
     {
         core.search_artist_pictures(Vec::new());
         return;
@@ -190,6 +195,41 @@ pub(super) fn request(state: &Shared) {
     core.search_artist_pictures(wishes.collect());
 }
 
+/// The artist pictures were switched on or off: the rows of the results change at once.
+/// Off, they show their covers. On, those whose thumbnail was decoded before show it
+/// with no wait, the others as soon as their cached picture is decoded.
+pub(super) fn switched(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
+    let (query, results, cache_dir, later) = {
+        let mut state = shared.borrow_mut();
+        let on = state.artist_pictures_on();
+        let side = state.search_pictures.shown_side;
+        let cache_dir = state.search_pictures.cache_dir.clone();
+        let Shared { search, targets, search_pictures, .. } = &mut *state;
+        let mut later = Vec::new();
+        for row in search.sections.iter_mut().flat_map(|section| &mut section.rows) {
+            let Some(Target::Artist(artist)) = targets.get(&row.id) else { continue };
+            if !on {
+                row.artist_picture = None;
+            } else if row.artist_picture.is_none() {
+                match search_pictures.touch((*artist, side)).as_ref().and_then(|slot| slot.get()) {
+                    Some(Some(image)) => {
+                        row.artist_picture = Some(ArtistPicture { image: image.clone(), fade_from: None });
+                    }
+                    _ => later.push(*artist),
+                }
+            }
+        }
+        request(&state);
+        (state.search_query.clone(), state.search_results(), cache_dir, later)
+    };
+    app::update_search_results(&query, results, cx);
+    for artist in later {
+        if let Some(path) = cached_picture(&cache_dir, artist) {
+            deliver(shared, artist, path, true, cx);
+        }
+    }
+}
+
 fn decode(path: &Path, side: u32) -> Option<Arc<RenderImage>> {
     let picture = load_picture_thumbnail(path, side)?;
     honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)
@@ -199,7 +239,7 @@ fn decode(path: &Path, side: u32) -> Option<Arc<RenderImage>> {
 pub(super) fn deliver(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, path: PathBuf, cached: bool, cx: &mut App) {
     let (key, slot) = {
         let mut state = shared.borrow_mut();
-        if state.search_pictures.query.is_none() || !needs_picture(&state, artist) {
+        if state.search_pictures.query.is_none() || !state.artist_pictures_on() || !needs_picture(&state, artist) {
             return;
         }
         let key = (artist, state.search_pictures.shown_side);
@@ -221,7 +261,10 @@ pub(super) fn deliver(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, path: Pat
                 state.search_pictures.loading.remove(&key);
                 let Some(image) = image else { return };
                 state.search_pictures.keep(key, Arc::new(OnceLock::from(Some(image.clone()))));
-                if state.search_pictures.shown_side != key.1 || !needs_picture(&state, artist) {
+                if state.search_pictures.shown_side != key.1
+                    || !state.artist_pictures_on()
+                    || !needs_picture(&state, artist)
+                {
                     return;
                 }
                 let id =

@@ -59,6 +59,8 @@ pub(crate) enum Topic {
     Network,
     /// `musicbrainz-warnings`: the notes of albums out of view change.
     MusicbrainzWarnings,
+    /// `artist-pictures`: the pictures of artists out of view change.
+    ArtistPictures,
     /// `lyrics-offset`: the lines move by a tenth of a second.
     LyricsOffset,
     /// `output-delay`: everything shown moves by a few milliseconds.
@@ -89,6 +91,7 @@ impl Topic {
             Command::Fps(_) => Topic::Fps,
             Command::Network(_) => Topic::Network,
             Command::MusicbrainzWarnings(_) => Topic::MusicbrainzWarnings,
+            Command::ArtistPictures(_) => Topic::ArtistPictures,
             Command::LyricsOffset(_) => Topic::LyricsOffset,
             Command::OutputDelay(_) => Topic::OutputDelay,
             Command::QueueRandomAlbum => Topic::RandomAlbum,
@@ -119,6 +122,7 @@ impl Topic {
             Topic::Fps => old.ui.fps != new.ui.fps,
             Topic::Network => old.ui.network != new.ui.network,
             Topic::MusicbrainzWarnings => old.ui.musicbrainz_warnings != new.ui.musicbrainz_warnings,
+            Topic::ArtistPictures => old.ui.artist_pictures != new.ui.artist_pictures,
             Topic::LyricsOffset => old.lyrics_offset != new.lyrics_offset,
             Topic::OutputDelay => old.output != new.output,
             Topic::RandomAlbum => {
@@ -167,6 +171,7 @@ impl Topic {
             Topic::MusicbrainzWarnings => {
                 value("MusicBrainz ID notes", if state.ui.musicbrainz_warnings { "shown" } else { "hidden" })
             }
+            Topic::ArtistPictures => value("Artist pictures", on_off(state.ui.artist_pictures)),
             Topic::LyricsOffset => match state.lyrics_offset {
                 Some(offset) => value("Lyrics offset", seconds(offset)),
                 None => value("No lyrics to shift", ""),
@@ -551,6 +556,7 @@ mod tests {
         );
         assert_eq!(says(Topic::Network).as_deref(), Some("Network on · lyrics and artist pictures"));
         assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));
+        assert_eq!(says(Topic::ArtistPictures).as_deref(), Some("Artist pictures on"));
         assert_eq!(says(Topic::LyricsOffset).as_deref(), Some("Lyrics offset −1.25 s"));
         assert_eq!(says(Topic::RandomAlbum).as_deref(), Some("Queued Loveless — My Bloody Valentine"));
         assert_eq!(says(Topic::QueueClear).as_deref(), Some("Queue cleared"));

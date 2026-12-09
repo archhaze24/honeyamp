@@ -62,6 +62,12 @@ Pictures are kept in honeyamp's cache ([The cache](library.md#the-cache)) and sh
 off; they are looked up again after half a year. An artist without a picture keeps the tile of covers and is looked up
 again after a month. MusicBrainz is asked at most once a second.
 
+`:artist-pictures off` turns the pictures off: the tiles go back to the covers at once, the
+[search popup](search.md#the-popup) shows covers for artists too, and honeyamp looks up no picture, also not for
+[`cache-build`](commands.md#building-the-caches). The pictures already in the cache stay on disk, and come back with
+`:artist-pictures on`. honeyamp remembers the choice across restarts; `appearance.artist_pictures` in the
+[config](configuration.md#appearance) only sets it until you first switch.
+
 To make the covers larger or smaller, pinch on the trackpad, scroll with Command held (Control on Linux), or use
 Command+= and Command+- (`zoom in`, `zoom out`). Each step is 10 %, from 50 % to 200 %; Command+0 goes back to
 100 %. The zoom scales the whole interface, so the covers in the grid change size with it.

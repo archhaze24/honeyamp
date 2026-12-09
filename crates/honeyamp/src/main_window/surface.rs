@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Context, RenderImage, SharedString};
+use gpui::{App, Context, RenderImage, SharedString};
 use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
 use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
@@ -32,6 +32,16 @@ const COVER_RANGE: (f32, f32) = (96.0, 300.0);
 /// The cover size the grid aims for at a zoom level in percent.
 fn zoomed_cover(zoom: u16) -> f32 {
     (COVER_AT_100 * f32::from(zoom) / 100.0).clamp(COVER_RANGE.0, COVER_RANGE.1)
+}
+
+/// The cached pictures of the artists among `tiles`, decoded before the first frame of a
+/// grid that shows them.
+fn initial_artist_pictures(tiles: &[AlbumKey], cx: &mut App) -> Vec<(AlbumKey, Arc<RenderImage>)> {
+    if tiles.is_empty() {
+        return Vec::new();
+    }
+    let _work = honeyamp_ui::debug::ui_work(cx, "grid: initial artist pictures");
+    covers::with(cx, |provider, _| provider.initial_artist_pictures(tiles))
 }
 
 /// What a track without lyrics shows where they would be.
@@ -180,13 +190,7 @@ impl MainWindow {
         self.grid.update(cx, |grid, cx| {
             grid.set_albums(filtered.tiles, cx);
             if filtered.groups {
-                grid.set_initial_covers(|tiles, cx| {
-                    if tiles.is_empty() {
-                        return Vec::new();
-                    }
-                    let _work = honeyamp_ui::debug::ui_work(cx, "grid: initial artist pictures");
-                    covers::with(cx, |provider, _| provider.initial_artist_pictures(tiles))
-                });
+                grid.set_initial_covers(initial_artist_pictures);
             }
             if jump {
                 grid.jump_to_first(cx);
@@ -254,6 +258,27 @@ impl MainWindow {
                 grid.set_colors(album, colors, cx);
             }
             grid.set_cover(album, cover.image, cx);
+        });
+    }
+
+    /// Follows the `artist-pictures` setting in a view of groups: off, the tiles go back to
+    /// their covers at once; on, the cached pictures of the tiles on screen show with the
+    /// next frame, and the others are asked for as they would be on scrolling.
+    pub(crate) fn set_artist_pictures(&mut self, on: bool, cx: &mut Context<Self>) {
+        if !self.view_groups {
+            return;
+        }
+        self.grid.update(cx, |grid, cx| {
+            if on {
+                grid.set_initial_covers(initial_artist_pictures);
+            } else {
+                // In a view of groups the covers held for tiles are artist pictures.
+                let pictures: Vec<AlbumKey> = grid.covers().filter(|key| grid.index_of(*key).is_some()).collect();
+                for tile in pictures {
+                    grid.release_cover(tile, cx);
+                }
+            }
+            grid.report_range_again(cx);
         });
     }
 

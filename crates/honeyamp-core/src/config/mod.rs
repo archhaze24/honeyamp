@@ -237,6 +237,8 @@ pub struct AppearanceConfig {
     pub filter_order: crate::command::FilterOrder,
     /// How often what moves with the music draws, until `power` changes it.
     pub power: crate::command::PowerSetting,
+    /// Show artist pictures and look them up, until `artist-pictures` changes it.
+    pub artist_pictures: bool,
     /// The frame rate of a window in the background.
     pub inactive_fps: InactiveFps,
 }
@@ -251,6 +253,7 @@ impl Default for AppearanceConfig {
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,
             power: crate::command::PowerSetting::Auto,
+            artist_pictures: true,
             inactive_fps: InactiveFps::Auto,
         }
     }

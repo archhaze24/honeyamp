@@ -488,6 +488,8 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
             Command::Network(Switch::Off) => !live?.ui.network,
             Command::MusicbrainzWarnings(Switch::On) => live?.ui.musicbrainz_warnings,
             Command::MusicbrainzWarnings(Switch::Off) => !live?.ui.musicbrainz_warnings,
+            Command::ArtistPictures(Switch::On) => live?.ui.artist_pictures,
+            Command::ArtistPictures(Switch::Off) => !live?.ui.artist_pictures,
             _ => false,
         };
         return current.then(|| "current".to_string());
@@ -518,6 +520,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "fps" => rates_changed(live.ui.fps),
         "network" => on_off(live.ui.network),
         "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
+        "artist-pictures" => on_off(live.ui.artist_pictures),
         "cache-build" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
         _ => return None,
     })

@@ -556,6 +556,12 @@ impl AlbumGrid {
         self.apply(cx, |model, _| model.release_cover(album));
     }
 
+    /// Reports the tiles on screen and nearby again with the next frame
+    /// ([`GridEvent::RangeChanged`]), so that the owner asks for their covers anew.
+    pub fn report_range_again(&mut self, cx: &mut Context<Self>) {
+        self.apply(cx, |model, _| model.report_range_again());
+    }
+
     /// Gives the grid a larger cover for the panel of an album. Until then the panel
     /// shows the grid cover. The previous large cover is let go.
     pub fn set_large_cover(&mut self, album: AlbumKey, image: Arc<RenderImage>, cx: &mut Context<Self>) {

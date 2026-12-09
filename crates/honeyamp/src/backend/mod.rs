@@ -625,6 +625,12 @@ impl Shared {
         })
     }
 
+    /// Whether artist pictures are used (the `artist-pictures` setting); until the player
+    /// has told, they are.
+    fn artist_pictures_on(&self) -> bool {
+        self.state.as_ref().is_none_or(|state| state.ui.artist_pictures)
+    }
+
     /// The tile of the first group of the current view that holds the album, when the
     /// view shows groups.
     fn group_of(&self, album: LibraryKey) -> Option<AlbumKey> {
@@ -818,6 +824,13 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             .is_some_and(|before| before != state.ui.musicbrainz_warnings)
             .then(|| (shared.view.clone(), shared.filter.clone().filter(|filter| filter.active)))
     };
+    // The tiles and the popup's results change their pictures when those are switched.
+    let pictures_switched = shared
+        .borrow()
+        .state
+        .as_ref()
+        .is_some_and(|old| old.ui.artist_pictures != state.ui.artist_pictures)
+        .then_some(state.ui.artist_pictures);
     let (changed, now, peaks, lyrics, albums, feeder) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
@@ -892,6 +905,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     });
     if changed {
         load_art(shared, cx);
+    }
+    if let Some(on) = pictures_switched {
+        with_window(shared, cx, |window, cx| window.set_artist_pictures(on, cx));
+        search_pictures::switched(shared, cx);
     }
     match renotes {
         Some((_, Some(filter))) => show_filter(shared, filter, cx),
@@ -1573,6 +1590,9 @@ impl CoverProvider for LiveCovers {
     fn initial_artist_pictures(&self, tiles: &[AlbumKey]) -> Vec<(AlbumKey, Arc<RenderImage>)> {
         let artists: Vec<_> = {
             let shared = self.shared.borrow();
+            if !shared.artist_pictures_on() {
+                return Vec::new();
+            }
             tiles
                 .iter()
                 .filter_map(|&tile| match shared.group(tile)?.key {
@@ -1603,7 +1623,8 @@ impl CoverProvider for LiveCovers {
         // the others wished for, nearest first.
         let mut wishes = Vec::new();
         let mut known = Vec::new();
-        for album in &albums {
+        let pictures_on = shared.artist_pictures_on();
+        for album in albums.iter().filter(|_| pictures_on) {
             let Some(GroupKey::Artist(artist)) = shared.group(*album).map(|group| &group.key) else { continue };
             match shared.artist_pictures.get(artist) {
                 Some(Some(path)) => known.push((*album, path.clone())),
@@ -1650,6 +1671,10 @@ fn artist_picture(
 ) {
     let tile = {
         let mut state = shared.borrow_mut();
+        // An answer that was on its way when the pictures were switched off.
+        if !state.artist_pictures_on() {
+            return;
+        }
         state.artist_pictures.insert(artist, picture.clone());
         let key = convert::group_key(&GroupKey::Artist(artist));
         state.groups.contains_key(&key).then_some(key)
@@ -1678,12 +1703,13 @@ fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cac
         let image = task.await;
         cx.update(|cx| {
             let _work = honeyamp_ui::debug::ui_work(cx, "task: artist picture");
-            let sink = {
+            let (sink, on) = {
                 let mut state = shared.borrow_mut();
                 state.artist_pictures_loading.remove(&tile);
-                state.sink.clone()
+                (state.sink.clone(), state.artist_pictures_on())
             };
-            if let (Some(sink), Some(image)) = (sink, image) {
+            // Decoded while the pictures were switched off: not shown.
+            if let (Some(sink), Some(image), true) = (sink, image, on) {
                 sink.deliver_artist_picture(tile, image, cached, cx);
             }
         });

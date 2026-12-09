@@ -14,10 +14,13 @@ use honeyamp_audio::loudness::db_to_linear;
 use honeyamp_audio::output::{FileSink, NullSink};
 use honeyamp_audio::{WavFormat, waveform_peaks};
 use honeyamp_core::browse::{GroupKey, UnitKey};
-use honeyamp_core::command::{Change, Command, FilterOrder, LyricsVisual, PowerSetting, Switch, Zoom};
+use honeyamp_core::command::{
+    CacheBuildAction, Change, Command, FilterOrder, LyricsVisual, PowerSetting, Switch, Zoom,
+};
 use honeyamp_core::config::{Config, OutputDelaySetting};
 use honeyamp_core::gain::{GainMode, GainSetting};
-use honeyamp_core::net::{Http, HttpError, HttpResponse};
+use honeyamp_core::library::ArtistKey;
+use honeyamp_core::net::{ArtistWish, Http, HttpError, HttpResponse};
 use honeyamp_core::player::{
     LyricsSource, OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, SectionKind, Target, UiSettings,
 };
@@ -644,6 +647,7 @@ fn interface_settings_survive_a_restart() {
         Command::Power(None),
         Command::Network(Switch::Toggle),
         Command::MusicbrainzWarnings(Switch::Off),
+        Command::ArtistPictures(Switch::Off),
     ] {
         h.player.command(command).expect("a player command");
     }
@@ -656,6 +660,7 @@ fn interface_settings_survive_a_restart() {
         power: PowerSetting::Full,
         network: false,
         musicbrainz_warnings: false,
+        artist_pictures: false,
         ..UiSettings::default()
     };
     h.wait("the settings", |h| h.state.ui == expected);
@@ -701,6 +706,48 @@ fn interface_settings_survive_a_restart() {
     let mut config = fixture.config();
     config.network.enabled = true;
     config.library.musicbrainz_warnings = true;
+    config.appearance.artist_pictures = true;
     let mut h = Harness::start(fixture.options(config));
-    h.wait("the kept switches", |h| !h.state.ui.network && !h.state.ui.musicbrainz_warnings);
+    h.wait("the kept switches", |h| {
+        !h.state.ui.network && !h.state.ui.musicbrainz_warnings && !h.state.ui.artist_pictures
+    });
+}
+
+#[test]
+fn artist_pictures_off_makes_no_lookups_and_cache_build_says_so() {
+    require_encoders!();
+    let fixture = Fixture::new(300);
+    let http = Arc::new(FakeLrclib::default());
+    let mut options = fixture.options(fixture.config());
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    let looked_up = |http: &FakeLrclib| {
+        http.asked.lock().expect("lock").iter().any(|url| url.contains("musicbrainz") || url.contains("wikidata"))
+    };
+    let wish = ArtistWish { artist: ArtistKey::from_name("Tin Foxes"), name: "Tin Foxes".into() };
+
+    h.player.command(Command::ArtistPictures(Switch::Off)).expect("a player command");
+    h.wait("pictures off", |h| !h.state.ui.artist_pictures);
+    h.player.artist_pictures(vec![wish.clone()]);
+    h.player.search_artist_pictures(vec![wish.clone()]);
+    h.player.command(Command::CacheBuild(CacheBuildAction::Pictures)).expect("a player command");
+    h.wait("the answer", |h| {
+        h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("artist pictures are off")))
+    });
+    h.settle(Duration::from_millis(500));
+    assert!(!looked_up(&http), "{:?}", http.asked.lock().expect("lock"));
+
+    // On again, the same wish is looked up.
+    h.player.command(Command::ArtistPictures(Switch::On)).expect("a player command");
+    h.wait("pictures on", |h| h.state.ui.artist_pictures);
+    h.player.artist_pictures(vec![wish]);
+    // The lookup itself sends no update: ask the fake service until it was asked.
+    for _ in 0..50 {
+        if looked_up(&http) {
+            break;
+        }
+        h.settle(Duration::from_millis(100));
+    }
+    assert!(looked_up(&http), "{:?}", http.asked.lock().expect("lock"));
 }

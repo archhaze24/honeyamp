@@ -83,6 +83,7 @@ const FILTER_ORDER_SETTING: &str = "ui.filter_order";
 const POWER_SETTING: &str = "ui.power";
 const NETWORK_SETTING: &str = "network";
 const MUSICBRAINZ_WARNINGS_SETTING: &str = "ui.musicbrainz_warnings";
+const ARTIST_PICTURES_SETTING: &str = "ui.artist_pictures";
 /// Followed by `.` and the animation's name: `ui.fps.spectrum`.
 const FPS_SETTING: &str = "ui.fps";
 
@@ -115,6 +116,9 @@ pub(crate) struct CoreSetup {
     pub(crate) publish: Publish,
     /// Whether the network may be used, shared with everything that fetches.
     pub(crate) network: NetworkSwitch,
+    /// Whether artist pictures are looked up, shared with the picture finder and the cache
+    /// build.
+    pub(crate) artist_pictures: NetworkSwitch,
     /// The way to the network; `None` when the player has no HTTP client.
     pub(crate) gate: Option<Gate>,
 }
@@ -217,6 +221,8 @@ struct Core {
     lyrics: Option<LyricsStore>,
     /// Whether the network may be used.
     network: NetworkSwitch,
+    /// Whether artist pictures are looked up.
+    artist_pictures: NetworkSwitch,
     gate: Option<Gate>,
     /// Lyrics from LRCLIB for tracks without an `.lrc` file; `None` without a network.
     online_lyrics: Option<OnlineLyrics>,
@@ -332,6 +338,7 @@ impl Core {
         );
         let picks = Picks::new(data.search_picks());
         setup.network.set(ui.network);
+        setup.artist_pictures.set(ui.artist_pictures);
         let online_lyrics = setup.gate.clone().and_then(|gate| {
             let input = setup.input.clone();
             OnlineLyrics::start(gate, &setup.cache_dir, move |done| {
@@ -359,6 +366,7 @@ impl Core {
             catalog,
             lyrics: None,
             network: setup.network,
+            artist_pictures: setup.artist_pictures,
             gate: setup.gate,
             online_lyrics,
             view_index,
@@ -1427,6 +1435,7 @@ impl Core {
             publish: self.publish.clone(),
             fast: self.full_power.clone(),
             gate: self.gate.clone(),
+            artist_pictures: self.artist_pictures.clone(),
         }
     }
 
@@ -1438,6 +1447,8 @@ impl Core {
             CacheBuildAction::Start | CacheBuildAction::Pictures | CacheBuildAction::Lyrics => {
                 if self.cache_build.is_some() {
                     self.notice("the caches are being built already".to_string());
+                } else if action == CacheBuildAction::Pictures && !self.ui.artist_pictures {
+                    self.notice("artist pictures are off: switch them on with artist-pictures".to_string());
                 } else if action != CacheBuildAction::Start && !self.gate.as_ref().is_some_and(Gate::is_on) {
                     self.notice("switch the network on to fetch artist pictures or lyrics".to_string());
                 } else if self.catalog.albums().is_empty() {
@@ -1601,6 +1612,11 @@ impl Core {
             Command::MusicbrainzWarnings(switch) => {
                 self.ui.musicbrainz_warnings = switch.apply(self.ui.musicbrainz_warnings);
                 self.save_setting(MUSICBRAINZ_WARNINGS_SETTING, self.ui.musicbrainz_warnings.to_string());
+            }
+            Command::ArtistPictures(switch) => {
+                self.ui.artist_pictures = switch.apply(self.ui.artist_pictures);
+                self.save_setting(ARTIST_PICTURES_SETTING, self.ui.artist_pictures.to_string());
+                self.artist_pictures.set(self.ui.artist_pictures);
             }
             Command::Fps(Some((animation, rate))) => {
                 self.ui.fps.set(animation, rate);
@@ -2046,6 +2062,7 @@ impl Core {
         self.ui = load_ui(&mut self.data, &self.config);
         self.search.set_filter_order(self.ui.filter_order);
         self.apply_network();
+        self.artist_pictures.set(self.ui.artist_pictures);
         if views_changed {
             self.view_index = find_view(&self.config.views, &view_name)
                 .and_then(|view| self.config.views.iter().position(|v| v == view))
@@ -2340,6 +2357,7 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
     let format_info = flag(FORMAT_INFO_SETTING, false);
     let waveform = flag(WAVEFORM_SETTING, config.appearance.waveform);
     let spectrum = flag(SPECTRUM_SETTING, config.appearance.spectrum);
+    let artist_pictures = flag(ARTIST_PICTURES_SETTING, config.appearance.artist_pictures);
     let zoom = data
         .setting(ZOOM_SETTING)
         .and_then(|value| value.parse::<u16>().ok())
@@ -2373,6 +2391,7 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         power,
         network,
         musicbrainz_warnings,
+        artist_pictures,
     }
 }
 

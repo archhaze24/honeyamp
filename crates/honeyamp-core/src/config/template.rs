@@ -90,6 +90,10 @@ filter_order = {filter_order}
 # still in Low Power Mode; "full" and "saver" draw at those rates or keep it still whatever the
 # power. The power command switches it, and the choice is kept.
 power = {power}
+# Show artist pictures on the artists' tiles and in the search popup, and look them up on the
+# network. With false, covers show instead and no picture is looked up. The artist-pictures
+# command switches it, and the choice is kept.
+artist_pictures = {artist_pictures}
 # The most frames a second a window draws while it is in the background: "auto" (as many as in
 # front on mains power, 30 on battery, in Low Power Mode and with power = "saver") or a number.
 inactive_fps = {inactive_fps}
@@ -131,6 +135,7 @@ inactive_fps = {inactive_fps}
         spectrum = appearance.spectrum,
         filter_order = quoted(appearance.filter_order.name()),
         power = quoted(appearance.power.name()),
+        artist_pictures = appearance.artist_pictures,
         inactive_fps = appearance.inactive_fps.to_toml(),
     );
     for view in default_views() {

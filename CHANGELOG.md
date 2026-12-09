@@ -21,6 +21,9 @@ tag as the notes of its GitHub release.
 - `:cache-build` also fetches the missing artist pictures and synced lyrics when the network is on;
   `:cache-build pictures` and `:cache-build lyrics` fetch only those
   ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)).
+- `:artist-pictures off` turns artist pictures off: the Artists view and the search popup show album covers
+  instead, and no picture is looked up. honeyamp remembers the choice; `appearance.artist_pictures = false` in the
+  config sets it before you first switch.
 - The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
   built into honeyamp.
 

@@ -769,6 +769,13 @@ impl Model {
         self.covers.remove(&key).is_some()
     }
 
+    /// Makes the next frame report the tiles on screen and nearby again, though they
+    /// have not changed, so that the owner asks for their covers anew.
+    pub fn report_range_again(&mut self) -> bool {
+        self.ranges = None;
+        true
+    }
+
     pub fn set_large_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>) -> bool {
         if self.index_of(key).is_none() {
             return false;

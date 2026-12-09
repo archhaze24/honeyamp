@@ -456,6 +456,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::Fps(_)
             | Command::Network(_)
             | Command::MusicbrainzWarnings(_)
+            | Command::ArtistPictures(_)
             | Command::LyricsFetch(LyricsFetchScope::Current)
             | Command::NextAlbum
             | Command::PreviousAlbum
@@ -567,12 +568,19 @@ impl Player {
         // Off until the player thread has read the setting.
         let network = NetworkSwitch::new(false);
         let gate = options.http.map(|http| Gate::new(http, network.clone()));
+        // On until the player thread has read the setting, which it does first thing.
+        let artist_pictures = NetworkSwitch::new(true);
         let pictures = match &gate {
             Some(gate) => {
                 let publish = publish.clone();
-                Some(PictureFinder::start(gate.clone(), &options.cache_dir, move |artist, picture, cached| {
-                    publish(Update::ArtistPicture { artist, picture, cached });
-                })?)
+                Some(PictureFinder::start(
+                    gate.clone(),
+                    &options.cache_dir,
+                    artist_pictures.clone(),
+                    move |artist, picture, cached| {
+                        publish(Update::ArtistPicture { artist, picture, cached });
+                    },
+                )?)
             }
             None => None,
         };
@@ -617,6 +625,7 @@ impl Player {
             library_thread,
             publish,
             network,
+            artist_pictures,
             gate,
         };
         let thread = thread::Builder::new().name("ha-player".into()).spawn(move || core::run(core_setup, &inputs))?;
@@ -728,14 +737,16 @@ impl Player {
     /// [`Update::ArtistPicture`] once it is known: at once from the cache, else after a
     /// lookup in the background (MusicBrainz, Wikidata, Wikimedia Commons), which happens
     /// only while the `network` setting allows it. Answered pictures need not be wished
-    /// for again.
+    /// for again. While the `artist-pictures` setting is off, nothing is looked up or
+    /// answered, and the wishes made before are dropped.
     pub fn artist_pictures(&self, wishes: Vec<ArtistWish>) {
         if let Some(pictures) = &self.pictures {
             pictures.wish(wishes);
         }
     }
 
-    /// Wishes for the popup's artist pictures, independently of the grid.
+    /// Wishes for the popup's artist pictures, independently of the grid; answered as
+    /// [`Player::artist_pictures`] says.
     pub fn search_artist_pictures(&self, wishes: Vec<ArtistWish>) {
         if let Some(pictures) = &self.pictures {
             pictures.wish_search(wishes);

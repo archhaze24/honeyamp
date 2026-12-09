@@ -121,6 +121,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. The choice is kept and wins over `network.enabled` in the config. See [The network](configuration.md#network) |
 | `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs, for a library that was never tagged with them; the other notes stay. Without an argument, switch. The choice is kept and wins over `library.musicbrainz_warnings` in the config |
+| `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. The choice is kept and wins over `appearance.artist_pictures` in the config |
 | `help [COMMAND]` | | Show the keys (the palette's keys mode, in the window) or the commands (from a terminal), or the usage of one command |
 | `show-window` | | Bring the main window to the front |
 | `show-in-window [artist\|year\|genre\|album]` | | Close the search popup and show the selected result, or its artist, year, genre or album, in the main window |
@@ -151,7 +152,8 @@ With the [network](configuration.md#network) on, the same build also looks up th
 while the waveforms and covers are being made. Both go into the cache, never into your music folders. It skips
 artists that have a picture or were looked up lately without one, and tracks that have an `.lrc` file or an answer
 from LRCLIB already. To go easy on LRCLIB, the build sends it at most one request every two seconds, so lyrics for a
-large library take hours.
+large library take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build leaves the pictures
+out, and its estimate does not count them.
 
 First a card above the player bar says what is missing, about how much room it takes, where it goes and about how
 long it takes, for example "Missing: waveforms of 9,120 tracks and 40 covers. About 120 MB in
@@ -173,7 +175,8 @@ build while the waveforms and covers continue. The next build skips work already
 the build is done.
 
 `:cache-build pictures` and `:cache-build lyrics` fetch only the missing pictures or only the lyrics, without the
-waveforms and covers. Both start without asking and need the network on. From a terminal, `honeyamp cmd cache-build` prints the estimate.
+waveforms and covers. Both start without asking and need the network on; `pictures` also needs artist pictures on,
+and says so when they are off. From a terminal, `honeyamp cmd cache-build` prints the estimate.
 `honeyamp cmd cache-build start`, `honeyamp cmd cache-build pictures`, `honeyamp cmd cache-build lyrics` and
 `honeyamp cmd cache-build stop` work as they do in the palette ([Command line](cli.md)).
 

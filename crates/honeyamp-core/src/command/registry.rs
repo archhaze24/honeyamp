@@ -608,6 +608,14 @@ static COMMANDS: &[CommandSpec] = &[
             Ok(Command::MusicbrainzWarnings(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
         },
     ),
+    spec(
+        "artist-pictures",
+        &[],
+        App,
+        SWITCH_ARG,
+        "Show artist pictures, or covers instead and no picture lookups",
+        |a| Ok(Command::ArtistPictures(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
+    ),
     spec("about", &[], App, NO_ARGS, "Show the version of honeyamp, its thanks and links", |_| Ok(Command::About)),
     spec(
         "debug",
@@ -866,6 +874,9 @@ mod tests {
         assert_eq!(ok("network"), Command::Network(Switch::Toggle));
         assert_eq!(ok("network OFF"), Command::Network(Switch::Off));
         assert_eq!(ok("musicbrainz-warnings off"), Command::MusicbrainzWarnings(Switch::Off));
+        assert_eq!(ok("artist-pictures"), Command::ArtistPictures(Switch::Toggle));
+        assert_eq!(ok("artist-pictures Off"), Command::ArtistPictures(Switch::Off));
+        assert!(matches!(parse("artist-pictures maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("lyrics-fetch"), Command::LyricsFetch(LyricsFetchScope::Current));
         assert_eq!(ok("lyrics-fetch album"), Command::LyricsFetch(LyricsFetchScope::Album));
         assert!(matches!(parse("lyrics-fetch artist"), Err(ParseError::InvalidArgument { argument: "scope", .. })));
@@ -981,6 +992,8 @@ mod tests {
             Command::Network(Switch::Off),
             Command::Network(Switch::Toggle),
             Command::MusicbrainzWarnings(Switch::On),
+            Command::ArtistPictures(Switch::Off),
+            Command::ArtistPictures(Switch::Toggle),
         ];
         for command in samples {
             assert_eq!(parse(&command.to_string()), Ok(command.clone()), "{command}");

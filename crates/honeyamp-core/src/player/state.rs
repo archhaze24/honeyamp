@@ -77,7 +77,8 @@ pub struct PlayerState {
 
 /// Settings of the interface that the player keeps in the user data, changed by the
 /// commands `toggle-format-info`, `toggle-waveform`, `toggle-spectrum`, `zoom`,
-/// `lyrics-visual`, `filter-order`, `power`, `fps`, `network` and `musicbrainz-warnings`.
+/// `lyrics-visual`, `filter-order`, `power`, `fps`, `network`, `musicbrainz-warnings` and
+/// `artist-pictures`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiSettings {
     /// The visualization behind the full-screen lyrics.
@@ -107,6 +108,10 @@ pub struct UiSettings {
     /// Whether the tag notes about missing MusicBrainz IDs are shown. Until
     /// `musicbrainz-warnings` changes it, the config's `library.musicbrainz_warnings`.
     pub musicbrainz_warnings: bool,
+    /// Whether artist pictures are used: on the Artists view's tiles and in the search
+    /// popup's artist results. Off, covers show instead and no picture is looked up. Until
+    /// `artist-pictures` changes it, the config's `appearance.artist_pictures`.
+    pub artist_pictures: bool,
     /// The frame rates the `fps` command set; honeyamp's own until then.
     pub fps: FrameRates,
 }
@@ -124,7 +129,8 @@ impl UiSettings {
 
 impl Default for UiSettings {
     /// No format info, waveform and spectrum shown, 100 %, a glow behind the full-screen
-    /// lyrics, the filter by relevance, the network used, every tag note shown.
+    /// lyrics, the filter by relevance, the network used, every tag note shown, artist
+    /// pictures shown.
     fn default() -> UiSettings {
         UiSettings {
             format_info: false,
@@ -136,6 +142,7 @@ impl Default for UiSettings {
             power: PowerSetting::default(),
             network: true,
             musicbrainz_warnings: true,
+            artist_pictures: true,
             fps: FrameRates::default(),
         }
     }

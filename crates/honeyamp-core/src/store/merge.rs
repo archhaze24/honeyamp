@@ -46,6 +46,7 @@ fn portable_setting(key: &str) -> bool {
             | "ui.lyrics_visual"
             | "ui.filter_order"
             | "ui.musicbrainz_warnings"
+            | "ui.artist_pictures"
     )
 }
 

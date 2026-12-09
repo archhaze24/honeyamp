@@ -29,7 +29,7 @@ use honeyamp_library::{CoverKey, Rgb};
 
 use crate::catalog::Catalog;
 use crate::command::CacheBuildAction;
-use crate::net::Gate;
+use crate::net::{Gate, NetworkSwitch};
 use crate::task::{self, Eta, TaskKind, TaskProgress};
 
 use super::{Input, Publish, Request, Update, waveform};
@@ -77,7 +77,7 @@ pub struct CacheEstimate {
     pub bytes: u64,
     /// About how long building them takes.
     pub time: Duration,
-    /// Artists to look up with the network on.
+    /// Artists to look up with the network on; none while artist pictures are off.
     pub pictures_missing: usize,
     /// Tracks to look up with the network on.
     pub lyrics_missing: usize,
@@ -97,10 +97,13 @@ impl CacheEstimate {
         (pictures + lyrics > 0).then(|| {
             let artists = if pictures == 1 { "artist" } else { "artists" };
             let tracks = if lyrics == 1 { "track" } else { "tracks" };
+            let looked_up = [
+                (pictures > 0).then(|| format!("pictures for {} {artists}", task::count(pictures as u64))),
+                (lyrics > 0).then(|| format!("lyrics for {} {tracks}", task::count(lyrics as u64))),
+            ];
             format!(
-                "Online: pictures for {} {artists}, lyrics for {} {tracks} · about {}.",
-                task::count(pictures as u64),
-                task::count(lyrics as u64),
+                "Online: {} · about {}.",
+                looked_up.into_iter().flatten().collect::<Vec<_>>().join(", "),
                 task::rough_duration(network::estimate_time(pictures, lyrics)),
             )
         })
@@ -230,6 +233,9 @@ pub(crate) struct CacheSetup {
     /// then uses more builders at a higher priority. Followed while it runs.
     pub(crate) fast: Arc<AtomicBool>,
     pub(crate) gate: Option<Gate>,
+    /// Whether artist pictures are looked up: the `artist-pictures` setting, followed
+    /// while the build runs.
+    pub(crate) artist_pictures: NetworkSwitch,
 }
 
 /// A track whose waveform is missing.

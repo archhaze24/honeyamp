@@ -411,6 +411,11 @@ mod tests {
         assert!(found.iter().all(|s| s.kind == SuggestionKind::Argument && s.usage == "toggle-panel <left|right>"));
         assert_eq!(labels("shuffle al"), ["albums"]);
         assert_eq!(labels("zoom r"), ["reset"]);
+        assert_eq!(
+            suggest("artist-pictures ", &[]).iter().map(|s| s.line.as_str()).collect::<Vec<_>>(),
+            ["artist-pictures on", "artist-pictures off", "artist-pictures toggle"]
+        );
+        assert_eq!(labels("artist-pictures of"), ["off"]);
         assert_eq!(labels("view art"), ["Artists"]);
         assert_eq!(labels("view ra"), ["Recently added"], "by the initials of its words");
         assert_eq!(labels("help seek")[0], "seek");

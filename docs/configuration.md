@@ -91,11 +91,12 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
 | `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or never (the saver mode: it stands still). See [Frame rates and battery](playback.md#frame-rates-and-battery). |
+| `artist_pictures` | boolean | `true` | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup. With `false` they show covers, and honeyamp looks up no picture, also not for `cache-build`. Pictures already cached stay on disk. |
 | `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
 
-`waveform`, `spectrum`, `filter_order` and `power` are starting values. Once you change one with its command
-(`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power`), honeyamp keeps your choice and no longer reads the
-file's value for it.
+`waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
+command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power`, `artist-pictures`), honeyamp keeps your choice
+and no longer reads the file's value for it.
 
 A changed `inactive_fps` applies at once to the animations; the rest of the window's drawing in the background
 follows it when the window next opens (the search popup and the menu bar panel each time they open, the main window

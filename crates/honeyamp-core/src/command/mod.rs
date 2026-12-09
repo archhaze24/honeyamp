@@ -631,6 +631,9 @@ pub enum Command {
     /// Show or hide the tag notes about missing MusicBrainz IDs, for libraries that
     /// were never tagged with them.
     MusicbrainzWarnings(Switch),
+    /// Show artist pictures (the Artists view's tiles, the search popup's artist
+    /// results), or the covers instead, with no picture looked up.
+    ArtistPictures(Switch),
     /// Open the `:` command line.
     CommandLine,
     /// Show help, for one command or all of them.
@@ -750,6 +753,7 @@ impl Command {
             Command::LyricsFetch(_) => "lyrics-fetch",
             Command::Network(_) => "network",
             Command::MusicbrainzWarnings(_) => "musicbrainz-warnings",
+            Command::ArtistPictures(_) => "artist-pictures",
             Command::CommandLine => "command-line",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
@@ -860,6 +864,7 @@ impl fmt::Display for Command {
             Command::LaunchAtLogin(switch)
             | Command::Network(switch)
             | Command::MusicbrainzWarnings(switch)
+            | Command::ArtistPictures(switch)
             | Command::Debug(DebugAction::Overlay(switch)) => {
                 write!(f, " {}", args::switch_name(*switch))
             }
