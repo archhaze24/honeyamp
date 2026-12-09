@@ -49,8 +49,8 @@ playerctl --player=honeyamp play-pause
 
 ## Global hotkeys
 
-Alt+Space opens the [search popup](search.md) from any application. Some desktops use Alt+Space for the window menu;
-choose another key under [`[hotkeys]`](configuration.md#hotkeys) if yours does.
+Alt+Space opens the [search popup](search.md) from any application. On GNOME the default is Ctrl+Alt+Space
+because Alt+Space opens the window menu. Change the key under [`[hotkeys]`](configuration.md#hotkeys).
 
 - **X11:** the hotkeys of the config file work directly.
 - **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one. GNOME and KDE
@@ -59,7 +59,7 @@ choose another key under [`[hotkeys]`](configuration.md#hotkeys) if yours does.
   [command line](cli.md) in the compositor or desktop settings instead. In sway, for example:
 
 ```text
-bindsym Mod1+space exec honeyamp toggle-popup
+bindsym Mod1+space exec honeyamp toggle-search-popup
 bindsym XF86AudioPlay exec honeyamp play-pause
 bindsym Ctrl+Mod1+Right exec honeyamp next
 ```
@@ -68,7 +68,7 @@ bindsym Ctrl+Mod1+Right exec honeyamp next
 `~/.config/hypr/hyprland.conf` instead:
 
 ```text
-bind = ALT, SPACE, exec, honeyamp toggle-popup
+bind = ALT, SPACE, exec, honeyamp toggle-search-popup
 ```
 
 Hyprland can also bind the portal's shortcuts by name: while honeyamp runs, `hyprctl globalshortcuts` lists them,
@@ -78,6 +78,9 @@ list, use the `exec` binding.
 
 ## Windows on Wayland and X11
 
+- On desktops that leave the window frame to the application, such as GNOME, honeyamp draws its own minimise,
+  maximise and close buttons in the top-right corner. Drag the top strip to move the window, double-click it to
+  maximise, right-click it for the window menu, and drag an edge or a corner to resize.
 - The search popup and the tray panel are overlays without a frame: a layer-shell surface on Wayland compositors that
   have layer shell, an undecorated window on GNOME and on X11.
 - honeyamp remembers the main window's size and whether it was maximised or full screen. On X11 it also remembers

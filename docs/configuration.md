@@ -197,8 +197,9 @@ in the notation above (no sequences, no `<leader>`), bound to a command.
 |---|---|
 | `"<A-Space>"` | `"toggle-search-popup"` |
 
-On Windows the default key is `"<C-A-Space>"`, since Alt+Space opens the window menu there. Bind more, or set a default to `""` to remove it. Playback has no hotkeys by default, since a key taken here is
-taken from every other application. For example:
+The default key on GNOME and Windows is `"<C-A-Space>"` because Alt+Space opens the window menu there.
+Bind `"toggle-search-popup"` to another key to replace the default, or set the default key to `""` to remove it.
+Playback has no hotkeys by default, since a key taken here is taken from every other application. For example:
 
 ```toml
 [hotkeys]

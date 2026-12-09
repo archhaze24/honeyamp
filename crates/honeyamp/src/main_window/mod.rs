@@ -374,7 +374,7 @@ impl MainWindow {
             lyrics_fullscreen: false,
             screen_shown: false,
             screen_return: None,
-            width: f32::from(window.viewport_size().width),
+            width: f32::from(shell::content_size(window).width),
             position: 0.0,
             line_seek: None,
             filter,
@@ -499,6 +499,10 @@ impl MainWindow {
     /// A side panel was shown or hidden, by its key or with the mouse: one shown in
     /// place of the grid takes the keyboard, one that went gives it back to the grid.
     fn on_shell_event(&mut self, event: ShellEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event == ShellEvent::CloseRequested {
+            dispatch::post(Action::Command(Command::CloseWindow), Origin::Window, cx);
+            return;
+        }
         // The left panel in place of the grid is the full-screen lyrics, which take the
         // keyboard as they come and give it back as they go.
         self.sync_screen(window, cx);
@@ -550,7 +554,7 @@ impl MainWindow {
     /// panel was beside the grid, the panel turns into the full-screen lyrics (unless
     /// they are shown already); widened again, they turn back into the panel.
     fn on_resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.width = f32::from(window.viewport_size().width);
+        self.width = f32::from(shell::content_size(window).width);
         let width = self.width;
         let beside_before = self.shell.read(cx).left_visible();
         let area = self.area(window, cx);
@@ -2057,7 +2061,7 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "palette size");
         }
         self.palette_height = Some(height);
-        let viewport = window.viewport_size();
+        let viewport = shell::content_size(window);
         let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
         // A fifth of the way down, as the search popup sits on the screen; higher in a
         // short window, so that the whole palette shows.
@@ -2278,7 +2282,7 @@ impl Render for MainWindow {
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
-        div()
+        let content = div()
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
@@ -2291,7 +2295,8 @@ impl Render for MainWindow {
             .children(palette)
             .children(about)
             .children(debug)
-            .child(painted)
+            .child(painted);
+        shell::decorate(window, content)
     }
 }
 

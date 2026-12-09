@@ -1,9 +1,9 @@
 # Search
 
 The search popup finds albums, artists, tracks and lyric lines in the whole library, from any application.
-Option+Space on macOS, Alt+Space on Linux and Ctrl+Alt+Space on Windows open it; the key can be changed under
-[`[hotkeys]`](configuration.md#hotkeys). In the main window `,f` opens it too, and from a terminal
-`honeyamp toggle-popup` or `honeyamp cmd search <query>`.
+Option+Space on macOS, Ctrl+Alt+Space on GNOME and Windows, and Alt+Space on other Linux desktops open it.
+Change the key under [`[hotkeys]`](configuration.md#hotkeys). In the main window `,f` opens it too, and from a terminal
+`honeyamp toggle-search-popup` or `honeyamp cmd search <query>`.
 
 To narrow the current view instead of searching everywhere, use the [live filter](browsing.md#the-live-filter)
 (`/`). It matches by the same rules.

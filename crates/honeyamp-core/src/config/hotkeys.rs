@@ -11,16 +11,21 @@ use std::collections::BTreeMap;
 use crate::command::{self, Command, ParseError};
 use crate::keys::{KeyError, KeyStroke};
 
-/// The default hotkeys: key and command. Playback has none by default, since any key
-/// taken here is taken from every other application. On Windows Alt-Space opens the
-/// window menu of the active window, so the search popup is on Ctrl-Alt-Space there.
-#[cfg(not(windows))]
-pub const DEFAULT_HOTKEYS: &[(&str, &str)] = &[("<A-Space>", "toggle-search-popup")];
-/// The default hotkeys: key and command. Playback has none by default, since any key
-/// taken here is taken from every other application. On Windows Alt-Space opens the
-/// window menu of the active window, so the search popup is on Ctrl-Alt-Space there.
-#[cfg(windows)]
-pub const DEFAULT_HOTKEYS: &[(&str, &str)] = &[("<C-A-Space>", "toggle-search-popup")];
+/// The default search popup hotkey and its command. GNOME and Windows reserve Alt-Space
+/// for the window menu. Playback has no default global shortcuts.
+pub fn default_popup_hotkey() -> (&'static str, &'static str) {
+    let gnome =
+        cfg!(target_os = "linux") && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| is_gnome(&desktop));
+    (popup_key(cfg!(windows) || gnome), "toggle-search-popup")
+}
+
+fn is_gnome(desktop: &str) -> bool {
+    desktop.split(':').any(|name| name.trim().eq_ignore_ascii_case("GNOME"))
+}
+
+fn popup_key(alt_space_reserved: bool) -> &'static str {
+    if alt_space_reserved { "<C-A-Space>" } else { "<A-Space>" }
+}
 
 /// Commands that are useful as hotkeys, offered as commented examples in the default
 /// config file.
@@ -64,10 +69,10 @@ pub struct Hotkeys {
 impl Default for Hotkeys {
     /// The default hotkeys.
     fn default() -> Self {
-        let bindings = DEFAULT_HOTKEYS
-            .iter()
+        let bindings = [default_popup_hotkey()]
+            .into_iter()
             // The defaults are checked by the tests; a broken one is skipped, not fatal.
-            .filter_map(|&(keys, text)| Some((keys.parse::<KeyStroke>().ok()?, command::parse(text).ok()?)))
+            .filter_map(|(keys, text)| Some((keys.parse::<KeyStroke>().ok()?, command::parse(text).ok()?)))
             .collect();
         Hotkeys { bindings }
     }
@@ -76,18 +81,29 @@ impl Default for Hotkeys {
 impl Hotkeys {
     /// The defaults changed by the bindings of the `[hotkeys]` table.
     pub(crate) fn from_raw(raw: &BTreeMap<String, String>) -> Result<Hotkeys, HotkeyError> {
-        let mut hotkeys = Hotkeys::default();
+        Self::with_default(raw, default_popup_hotkey().0)
+    }
+
+    fn with_default(raw: &BTreeMap<String, String>, popup: &str) -> Result<Hotkeys, HotkeyError> {
+        let mut bindings = BTreeMap::new();
         for (keys, text) in raw {
             let stroke =
                 keys.parse::<KeyStroke>().map_err(|source| HotkeyError::Keys { keys: keys.clone(), source })?;
             if text.trim().is_empty() {
-                hotkeys.bindings.remove(&stroke);
+                bindings.insert(stroke, None);
                 continue;
             }
             let command = command::parse(text).map_err(|source| HotkeyError::Command { keys: keys.clone(), source })?;
-            hotkeys.bindings.insert(stroke, command);
+            bindings.insert(stroke, Some(command));
         }
-        Ok(hotkeys)
+        if !bindings.values().any(|command| command.as_ref() == Some(&Command::ToggleSearchPopup))
+            && let Ok(stroke) = popup.parse()
+        {
+            bindings.entry(stroke).or_insert(Some(Command::ToggleSearchPopup));
+        }
+        Ok(Hotkeys {
+            bindings: bindings.into_iter().filter_map(|(stroke, command)| Some((stroke, command?))).collect(),
+        })
     }
 
     /// Every hotkey with its command, in key order.
@@ -115,15 +131,33 @@ mod tests {
 
     #[test]
     fn defaults_and_examples_are_valid() {
-        for &(keys, text) in DEFAULT_HOTKEYS.iter().chain(HOTKEY_EXAMPLES) {
+        for &(keys, text) in [default_popup_hotkey()].iter().chain(HOTKEY_EXAMPLES) {
             keys.parse::<KeyStroke>().unwrap_or_else(|e| panic!("{keys}: {e}"));
             command::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"));
         }
         let hotkeys = Hotkeys::default();
-        assert_eq!(hotkeys.bindings().count(), DEFAULT_HOTKEYS.len());
-        let popup = if cfg!(windows) { "<C-A-Space>" } else { "<A-Space>" };
+        assert_eq!(hotkeys.bindings().count(), 1);
+        let popup = default_popup_hotkey().0;
         assert_eq!(hotkeys.get(&key(popup)), Some(&Command::ToggleSearchPopup));
         assert_eq!(hotkeys.get(&key("<C-A-p>")), None, "playback is unbound by default");
+    }
+
+    #[test]
+    fn gnome_uses_control_alt_space() {
+        for desktop in ["GNOME", "ubuntu:GNOME", "ubuntu:gNoMe"] {
+            assert!(is_gnome(desktop));
+            let hotkeys = Hotkeys::with_default(&raw(&[]), popup_key(is_gnome(desktop))).expect("valid");
+            assert_eq!(hotkeys.get(&key("<C-A-Space>")), Some(&Command::ToggleSearchPopup));
+            let custom = raw(&[("<A-Space>", "toggle-search-popup")]);
+            let hotkeys = Hotkeys::with_default(&custom, popup_key(is_gnome(desktop))).expect("valid");
+            assert_eq!(hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+            assert_eq!(hotkeys.get(&key("<C-A-Space>")), None);
+        }
+        for desktop in ["", "KDE", "sway", "Hyprland", "GNOME-like"] {
+            assert!(!is_gnome(desktop));
+            let hotkeys = Hotkeys::with_default(&raw(&[]), popup_key(is_gnome(desktop))).expect("valid");
+            assert_eq!(hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+        }
     }
 
     #[test]

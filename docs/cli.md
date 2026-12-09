@@ -10,7 +10,7 @@ honeyamp [OPTIONS] [COMMAND]
 | Command | What it does |
 |---|---|
 | (none), `show` | Start the player, or bring the running one's window to the front |
-| `toggle-popup` | Show or hide the search popup |
+| `toggle-search-popup` | Show or hide the search popup |
 | `play-pause` | Pause when playing, play otherwise |
 | `next` | Go to the next track |
 | `previous` | Restart the track, or go to the previous one in its first seconds |
@@ -76,6 +76,6 @@ exit with 2.
 On macOS, honeyamp registers its own global hotkeys (the `[hotkeys]` table of the
 [config file](configuration.md), Option+Space for the search popup by default) and answers the media keys, so nothing
 else is needed. Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
-commands in the desktop's own keyboard settings: `honeyamp toggle-popup`, `honeyamp play-pause`, `honeyamp next`,
+commands in the desktop's own keyboard settings: `honeyamp toggle-search-popup`, `honeyamp play-pause`, `honeyamp next`,
 `honeyamp previous`, `honeyamp volume-up`, `honeyamp volume-down`, or any `honeyamp cmd …`. See
 [Linux](linux.md#global-hotkeys).

@@ -638,6 +638,8 @@ pub fn commands() -> &'static [CommandSpec] {
 
 /// The command with this name or alias.
 pub fn find(name: &str) -> Option<&'static CommandSpec> {
+    // Keep the old CLI spelling usable without advertising it in help or completion.
+    let name = if name == "toggle-popup" { "toggle-search-popup" } else { name };
     COMMANDS.iter().find(|spec| spec.answers_to(name))
 }
 
@@ -997,6 +999,13 @@ mod tests {
             assert_eq!(parse(&command.to_string()), Ok(command));
             assert!(!spec.description.is_empty() && !spec.description.ends_with('.'));
         }
+    }
+
+    #[test]
+    fn the_legacy_popup_name_parses_without_appearing_in_help() {
+        assert_eq!(parse("toggle-popup"), Ok(Command::ToggleSearchPopup));
+        assert!(complete("toggle-popup").is_empty());
+        assert!(!help_text().contains("toggle-popup"));
     }
 
     #[test]

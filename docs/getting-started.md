@@ -172,7 +172,7 @@ To try the interface without music, start it with `honeyamp --demo`: made-up alb
 | Space | Play or pause |
 | `]` `[` | Next and previous track |
 | `/` | Filter the view as you type |
-| Option+Space (macOS), Alt+Space (Linux), Ctrl+Alt+Space (Windows) | Search from any application |
+| Option+Space (macOS), Ctrl+Alt+Space (GNOME and Windows), Alt+Space (other Linux desktops) | Search from any application |
 | `:` | The command line |
 | `?` | All keys |
 

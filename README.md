@@ -83,8 +83,8 @@ package, Nix without flakes, the development packages Linux needs to build, and 
 1. Start honeyamp. The window is empty.
 2. Type `:library-add ~/Music` (your music folder) and Enter. Your albums appear when the scan is done.
 3. Move with the arrow keys or `h` `j` `k` `l`, Enter opens an album, Shift+Enter plays it, Space pauses.
-4. `/` filters the view as you type. Option+Space (Alt+Space on Linux, Ctrl+Alt+Space on Windows) searches from
-   anywhere.
+4. `/` filters the view as you type. Option+Space (Ctrl+Alt+Space on GNOME and Windows, Alt+Space on other Linux
+   desktops) searches from anywhere.
 5. `?` shows every key.
 
 honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)

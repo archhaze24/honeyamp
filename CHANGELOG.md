@@ -23,11 +23,19 @@ tag as the notes of its GitHub release.
 ### Changed
 
 - Scrolling the album grid takes less work per frame.
+- The command that shows or hides the search popup from a terminal is now `honeyamp toggle-search-popup`, the same
+  name as in the window; `honeyamp toggle-popup` still works.
+- Linux: on GNOME the search popup opens with Ctrl+Alt+Space by default, since GNOME keeps Alt+Space for the window
+  menu. Other desktops keep Alt+Space; a key set under `[hotkeys]` wins. If an earlier version made your config file
+  (type `:open-config` in honeyamp to open it), the file sets `"<A-Space>" = "toggle-search-popup"` itself: delete
+  that line to get the new default ([hotkeys](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#hotkeys)).
 
 ### Fixed
 
 - When another album starts, its title and the queue's playing marker no longer flash the previous album's colour
   first: they fade from the plain colour to their own.
+- Linux: on GNOME and other desktops that leave the window frame to the application, the window has minimise,
+  maximise and close buttons and can be moved and resized.
 - Linux: the tray icon is no longer a white square in some tray bars (such as sway's).
 - Linux: when the desktop's shortcut service does not answer, honeyamp stops waiting for it after 10 seconds.
 - Linux: seeking while paused shows the new position in media controls even for a short jump.

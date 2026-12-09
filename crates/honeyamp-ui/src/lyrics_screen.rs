@@ -878,10 +878,10 @@ impl Render for LyricsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
-        let viewport = window.viewport_size();
+        let viewport = shell::content_size(window);
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let now = frame.now;
-        // Whether the window draws its buttons in the top-right corner (Windows).
+        // Whether the window draws its buttons in the top-right corner.
         let buttons = shell::draws_window_buttons(window);
         // The layout follows the window and the lyrics: when it changes (across the
         // width that stacks it, or the next track has lyrics where the last had none),
@@ -1089,7 +1089,7 @@ impl Render for LyricsScreen {
                     .absolute()
                     .top_0()
                     .left_0()
-                    .right(px(if buttons { size::WINDOW_BUTTONS } else { 0.0 }))
+                    .right(px(if buttons { shell::WINDOW_BUTTONS } else { 0.0 }))
                     .h(px(size::TITLE_BAR))
                     .block_mouse_except_scroll(),
             )

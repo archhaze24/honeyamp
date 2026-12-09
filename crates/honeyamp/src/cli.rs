@@ -29,11 +29,11 @@ Examples:
   honeyamp commands         list every command `cmd` accepts
 
 Global hotkeys:
-  Option+Space (macOS), Alt+Space (Linux) or Ctrl+Alt+Space (Windows) shows the search \
+  Option+Space (macOS), Ctrl+Alt+Space (GNOME and Windows) or Alt+Space (other Linux desktops) shows the search \
 popup. Where the desktop does not let applications register global hotkeys (many Wayland \
 compositors), bind keys to \
 these commands in the desktop's own keyboard settings instead, for example \
-`honeyamp toggle-popup` and `honeyamp play-pause`.
+`honeyamp toggle-search-popup` and `honeyamp play-pause`.
 
 Files:
   The config file is ~/.config/honeyamp/config.toml; `honeyamp default-config` prints \
@@ -74,7 +74,8 @@ enum CliCommand {
     /// no command)
     Show,
     /// Show or hide the search popup of the running player
-    TogglePopup,
+    #[command(alias = "toggle-popup")]
+    ToggleSearchPopup,
     /// Pause when playing, play otherwise
     PlayPause,
     /// Go to the next track
@@ -155,7 +156,9 @@ impl Cli {
             None | Some(CliCommand::Show) => {
                 Invocation::Start { options, demo: self.demo, null_audio: self.null_audio }
             }
-            Some(CliCommand::TogglePopup) => Invocation::Send(Request::TogglePopup),
+            Some(CliCommand::ToggleSearchPopup) => {
+                Invocation::Send(Request::Command(Command::ToggleSearchPopup.to_string()))
+            }
             Some(CliCommand::Quit) => Invocation::Send(Request::Quit),
             Some(CliCommand::PlayPause) => send("play-pause".into()),
             Some(CliCommand::Next) => send("next".into()),
@@ -212,8 +215,16 @@ mod tests {
     }
 
     #[test]
+    fn both_popup_spellings_send_the_canonical_command() {
+        assert_eq!(invocation(&["toggle-search-popup"]), command("toggle-search-popup"));
+        assert_eq!(invocation(&["toggle-popup"]), command("toggle-search-popup"));
+        let help = Cli::try_parse_from(["honeyamp", "--help"]).expect_err("help output").to_string();
+        assert!(help.contains("toggle-search-popup"));
+        assert!(!help.contains("toggle-popup"));
+    }
+
+    #[test]
     fn control_commands_become_requests() {
-        assert_eq!(invocation(&["toggle-popup"]), Invocation::Send(Request::TogglePopup));
         assert_eq!(invocation(&["quit"]), Invocation::Send(Request::Quit));
         assert_eq!(invocation(&["play-pause"]), command("play-pause"));
         assert_eq!(invocation(&["next"]), command("next"));

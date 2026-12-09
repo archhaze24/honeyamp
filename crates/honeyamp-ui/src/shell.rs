@@ -8,8 +8,9 @@
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyView, App, Context, Div, EventEmitter, MouseButton, MouseDownEvent, Point, RenderImage, Rgba, StyleRefinement,
-    TitlebarOptions, Window, WindowControlArea, WindowOptions, div, point, prelude::*, px, size,
+    AnyView, App, Context, CursorStyle, Decorations, Div, EventEmitter, MouseButton, MouseDownEvent, Pixels, Point,
+    RenderImage, ResizeEdge, Rgba, Size, StyleRefinement, Tiling, TitlebarOptions, Window, WindowControlArea,
+    WindowOptions, div, point, prelude::*, px, size,
 };
 
 use crate::{
@@ -42,39 +43,52 @@ pub fn window_options(title: &str) -> WindowOptions {
         // The strip is drawn by the shell, which moves the window itself.
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(560.0), px(420.0))),
+        // Let the compositor negotiate decorations. Debug builds can request client
+        // decorations on a compositor that supports both.
+        window_decorations: (cfg!(all(target_os = "linux", debug_assertions))
+            && std::env::var_os("HONEYAMP_TEST_CSD").is_some())
+        .then_some(gpui::WindowDecorations::Client),
         ..Default::default()
     }
 }
 
-/// The size of each window button of Windows: as wide as the system draws them, as
-/// tall as the title strip, so that their glyphs sit level with its controls.
-const WINDOW_BUTTON: (f32, f32) = (46.0, sizes::TITLE_BAR);
+/// Width of a button in the window's title strip.
+const WINDOW_BUTTON_WIDTH: f32 = if cfg!(target_os = "windows") { 46.0 } else { 44.0 };
+/// Width reserved for the three window buttons.
+pub(crate) const WINDOW_BUTTONS: f32 = 3.0 * WINDOW_BUTTON_WIDTH;
 /// The red under the close button of Windows while the pointer is on it.
 const CLOSE_HOVER: u32 = 0xc42b1c;
 
-/// Whether the window draws the window buttons itself: on Windows, where the shell
-/// takes the place of the system's title bar.
-pub fn draws_window_buttons(window: &Window) -> bool {
-    cfg!(target_os = "windows") && !window.is_fullscreen()
+fn client_decorations(window: &Window) -> Option<Tiling> {
+    if cfg!(target_os = "linux")
+        && let Decorations::Client { tiling } = window.window_decorations()
+    {
+        return Some(tiling);
+    }
+    None
 }
 
-/// The minimize, maximize (or restore) and close buttons of Windows, for the top-right
-/// corner of a window that hides the system's title bar ([`window_options`]). Each is
-/// marked as that part of the window, so the system hit-tests and clicks them as it
-/// does a title bar's own buttons (snap layouts on the maximize button included).
-pub fn window_buttons(window: &Window, palette: Palette) -> Div {
+/// Whether the shell draws the window buttons.
+pub fn draws_window_buttons(window: &Window) -> bool {
+    (cfg!(target_os = "windows") || client_decorations(window).is_some()) && !window.is_fullscreen()
+}
+
+/// The minimize, maximize (or restore) and close buttons. Windows handles these
+/// areas natively, including snap layouts. On Linux the buttons handle clicks.
+fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>) -> Div {
+    let client = client_decorations(window).is_some();
     let glyph = palette.text_2;
     let button = |id: &'static str, area: WindowControlArea, hover: Rgba| {
         // With an id the button keeps its hover state and redraws as soon as the
         // pointer comes or goes, also when nothing else would draw a frame.
         div()
             .id(id)
-            .w(px(WINDOW_BUTTON.0))
-            .h(px(WINDOW_BUTTON.1))
+            .w(px(WINDOW_BUTTON_WIDTH))
+            .h(px(sizes::TITLE_BAR))
             .flex()
             .items_center()
             .justify_center()
-            .window_control_area(area)
+            .when(!client, |button| button.window_control_area(area))
             .hover(move |style| style.bg(hover))
     };
     let soft = Rgba { a: 0.08, ..palette.text };
@@ -91,28 +105,134 @@ pub fn window_buttons(window: &Window, palette: Palette) -> Div {
     };
     div()
         .flex()
-        .child(button("window-minimize", WindowControlArea::Min, soft).child(div().w(px(10.0)).h(px(1.0)).bg(glyph)))
-        .child(button("window-maximize", WindowControlArea::Max, soft).child(maximize))
-        .child(button("window-close", WindowControlArea::Close, gpui::rgb(CLOSE_HOVER)).child(icon(
-            Icon::Close,
-            16.0,
-            glyph,
-        )))
+        .child(
+            button("window-minimize", WindowControlArea::Min, soft)
+                .when(client, |button| button.on_click(|_, window, _| window.minimize_window()))
+                .child(div().w(px(10.0)).h(px(1.0)).bg(glyph)),
+        )
+        .child(
+            button("window-maximize", WindowControlArea::Max, soft)
+                .when(client, |button| button.on_click(|_, window, _| window.zoom_window()))
+                .child(maximize),
+        )
+        .child(
+            button("window-close", WindowControlArea::Close, gpui::rgb(CLOSE_HOVER))
+                .when(client, |button| {
+                    button.on_click(move |_, _, cx| shell.update(cx, |_, cx| cx.emit(ShellEvent::CloseRequested)))
+                })
+                .child(icon(Icon::Close, 16.0, glyph)),
+        )
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
 /// zooms it. Use it for the free space between the controls of a title bar.
 pub fn drag_area() -> Div {
-    div().h_full().window_control_area(WindowControlArea::Drag).on_mouse_down(
-        MouseButton::Left,
-        |event: &MouseDownEvent, window, _| {
+    div()
+        .h_full()
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+            let client = client_decorations(window).is_some();
+            if client && window.is_fullscreen() {
+                return;
+            }
             if event.click_count >= 2 {
-                window.titlebar_double_click();
+                if client {
+                    window.zoom_window();
+                } else {
+                    window.titlebar_double_click();
+                }
             } else {
                 window.start_window_move();
             }
-        },
-    )
+        })
+        .on_mouse_down(MouseButton::Right, |event, window, _| {
+            if client_decorations(window).is_some() && !window.is_fullscreen() {
+                window.show_window_menu(event.position);
+            }
+        })
+}
+
+/// Invisible space outside the content for the compositor's resize grab.
+const RESIZE_MARGIN: Pixels = px(6.0);
+
+fn resize_tiling(window: &Window) -> Option<Tiling> {
+    client_decorations(window).filter(|_| !window.is_maximized() && !window.is_fullscreen() && window.is_resizable())
+}
+
+/// Size inside the resize margins.
+pub fn content_size(window: &Window) -> Size<Pixels> {
+    let mut viewport = window.viewport_size();
+    if let Some(tiling) = resize_tiling(window) {
+        viewport.width -= RESIZE_MARGIN * (u8::from(!tiling.left) + u8::from(!tiling.right)) as f32;
+        viewport.height -= RESIZE_MARGIN * (u8::from(!tiling.top) + u8::from(!tiling.bottom)) as f32;
+    }
+    viewport
+}
+
+/// Gives Linux client-decorated windows resize margins on their free sides.
+pub fn decorate(window: &mut Window, content: Div) -> Div {
+    let tiling = resize_tiling(window);
+    if client_decorations(window).is_some() && window.client_inset() != Some(RESIZE_MARGIN) {
+        // GPUI excludes the inset from the Wayland geometry on each untiled side.
+        window.set_client_inset(RESIZE_MARGIN);
+    }
+    let Some(tiling) = tiling else { return content };
+    let resize = |edge, cursor| {
+        div().absolute().occlude().cursor(cursor).on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            cx.stop_propagation();
+            window.start_window_resize(edge);
+        })
+    };
+    div()
+        .size_full()
+        .relative()
+        .when(!tiling.top, |root| root.pt(RESIZE_MARGIN))
+        .when(!tiling.bottom, |root| root.pb(RESIZE_MARGIN))
+        .when(!tiling.left, |root| root.pl(RESIZE_MARGIN))
+        .when(!tiling.right, |root| root.pr(RESIZE_MARGIN))
+        .child(content)
+        .when(!tiling.top, |root| {
+            root.child(resize(ResizeEdge::Top, CursorStyle::ResizeUp).top_0().left_0().right_0().h(RESIZE_MARGIN))
+        })
+        .when(!tiling.bottom, |root| {
+            root.child(
+                resize(ResizeEdge::Bottom, CursorStyle::ResizeDown).bottom_0().left_0().right_0().h(RESIZE_MARGIN),
+            )
+        })
+        .when(!tiling.left, |root| {
+            root.child(resize(ResizeEdge::Left, CursorStyle::ResizeLeft).left_0().top_0().bottom_0().w(RESIZE_MARGIN))
+        })
+        .when(!tiling.right, |root| {
+            root.child(
+                resize(ResizeEdge::Right, CursorStyle::ResizeRight).right_0().top_0().bottom_0().w(RESIZE_MARGIN),
+            )
+        })
+        .when(!tiling.top && !tiling.left, |root| {
+            root.child(
+                resize(ResizeEdge::TopLeft, CursorStyle::ResizeUpLeftDownRight).top_0().left_0().size(RESIZE_MARGIN),
+            )
+        })
+        .when(!tiling.top && !tiling.right, |root| {
+            root.child(
+                resize(ResizeEdge::TopRight, CursorStyle::ResizeUpRightDownLeft).top_0().right_0().size(RESIZE_MARGIN),
+            )
+        })
+        .when(!tiling.bottom && !tiling.left, |root| {
+            root.child(
+                resize(ResizeEdge::BottomLeft, CursorStyle::ResizeUpRightDownLeft)
+                    .bottom_0()
+                    .left_0()
+                    .size(RESIZE_MARGIN),
+            )
+        })
+        .when(!tiling.bottom && !tiling.right, |root| {
+            root.child(
+                resize(ResizeEdge::BottomRight, CursorStyle::ResizeUpLeftDownRight)
+                    .bottom_0()
+                    .right_0()
+                    .size(RESIZE_MARGIN),
+            )
+        })
 }
 
 /// The views shown in the regions of the window.
@@ -129,9 +249,11 @@ pub struct ShellSlots {
     pub bottom: AnyView,
 }
 
-/// A side panel was shown or hidden.
+/// A control in the shell was used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellEvent {
+    /// The window's close button was clicked.
+    CloseRequested,
     /// The left panel is now open (`true`) or hidden.
     LeftToggled(bool),
     /// The right panel is now open (`true`) or hidden.
@@ -507,7 +629,7 @@ impl Render for Shell {
         let left_room = sizes::LEFT_PANEL + sizes::GAP;
         let right_room = sizes::RIGHT_PANEL + sizes::GAP;
         // A narrow window gives up the right panel first, then the left one.
-        self.fit_width(f32::from(window.viewport_size().width), cx);
+        self.fit_width(f32::from(content_size(window).width), cx);
         self.laid_out = true;
         // A panel that now fits beside the content gives the content its place back.
         if self.takeover.is_some() && self.takeover().is_none() {
@@ -537,18 +659,18 @@ impl Render for Shell {
         let toolbar_end = sizes::GAP + 6.0 + lights + 28.0;
         let title_left = (toolbar_end + 14.0) + (TITLE_LEFT_OPEN - toolbar_end - 14.0).max(0.0) * left;
 
-        // The window buttons of Windows take the top-right corner.
+        // The window buttons take the top-right corner.
         let buttons = draws_window_buttons(window);
         let entity = cx.entity();
         let toggle_left = entity.clone();
-        let toggle_right = entity;
+        let toggle_right = entity.clone();
         let strip = div()
             .h(px(sizes::TITLE_BAR))
             .flex_none()
             .flex()
             .items_center()
             .px(px(sizes::GAP + 6.0))
-            .when(buttons, |strip| strip.pr(px(sizes::WINDOW_BUTTONS + 6.0)))
+            .when(buttons, |strip| strip.pr(px(WINDOW_BUTTONS + 6.0)))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
                 IconButton::new("toggle-left", Icon::PanelLeft)
@@ -692,7 +814,9 @@ impl Render for Shell {
                 )
             })
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
-            .when(buttons, |root| root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette))))
+            .when(buttons, |root| {
+                root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette, entity)))
+            })
     }
 }
 

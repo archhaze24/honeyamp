@@ -28,7 +28,7 @@ use crate::keymap::{Keymap, KeymapError, RawKeymap};
 use crate::paths::expand_home;
 use crate::queue::QueueEndPolicy;
 
-pub use hotkeys::{DEFAULT_HOTKEYS, HOTKEY_EXAMPLES, HotkeyError, Hotkeys};
+pub use hotkeys::{HOTKEY_EXAMPLES, HotkeyError, Hotkeys, default_popup_hotkey};
 pub use links::{LinkTemplate, Tag, TemplateError, UrlTemplate};
 pub use locate::Location;
 pub use roots::{RootChange, RootsChanged, change_library_roots};
@@ -876,7 +876,7 @@ mod tests {
         let key = |text: &str| text.parse::<KeyStroke>().expect("key");
         assert_eq!(config.hotkeys.get(&key("<A-Space>")), None);
         assert_eq!(config.hotkeys.get(&key("<C-A-p>")), Some(&Command::PlayPause));
-        assert_eq!(Config::default().hotkeys.get(&key(DEFAULT_HOTKEYS[0].0)), Some(&Command::ToggleSearchPopup));
+        assert_eq!(Config::default().hotkeys.get(&key(default_popup_hotkey().0)), Some(&Command::ToggleSearchPopup));
         let (location, problem) = error("[hotkeys]\n\"g g\" = \"next\"\n");
         assert_eq!(location, Some((2, 1)));
         assert!(matches!(&problem, ConfigProblem::Hotkey(e) if matches!(**e, HotkeyError::Keys { .. })), "{problem}");

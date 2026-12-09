@@ -50,8 +50,6 @@ pub mod size {
     pub const RIGHT_PANEL: f32 = 300.0;
     /// Room kept free for the macOS window buttons at the left of the title bar.
     pub const TRAFFIC_LIGHTS: f32 = 76.0;
-    /// The width of the Windows window buttons at the right of the title bar.
-    pub const WINDOW_BUTTONS: f32 = 3.0 * 46.0;
 }
 
 /// A font size with its line height, in logical pixels.

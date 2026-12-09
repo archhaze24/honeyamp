@@ -24,7 +24,7 @@ Linux support is experimental and has not been tried in depth, so expect more th
   may open in the wrong place, since Wayland does not let an application place its own windows.
 - On Hyprland the global hotkeys may not reach honeyamp through the desktop portal when it is started from a terminal
   or a launcher: the portal may not recognise honeyamp then, and `hyprctl globalshortcuts` does not list its
-  shortcuts. Bind `honeyamp toggle-popup` to a key in the Hyprland config instead
+  shortcuts. Bind `honeyamp toggle-search-popup` to a key in the Hyprland config instead
   ([Global hotkeys](linux.md#global-hotkeys)).
 
 ## Windows

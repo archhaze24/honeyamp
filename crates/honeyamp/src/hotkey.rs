@@ -10,7 +10,7 @@
 //!   offers it; it may ask the user to confirm the keys. A shortcut's id is its command
 //!   (`toggle-search-popup`), which is also the name to bind in a compositor such as
 //!   Hyprland (`<app id>:<id>`). Where the portal is missing, the user
-//!   binds `honeyamp toggle-popup` or `honeyamp cmd <command>` to keys in the
+//!   binds `honeyamp toggle-search-popup` or `honeyamp cmd <command>` to keys in the
 //!   compositor instead.
 //!
 //! Registration is best effort: a hotkey that cannot be registered is logged and the
@@ -269,7 +269,7 @@ mod portal {
             Either::Left((Err(error), _)) => {
                 log::warn(format_args!(
                     "no global hotkeys: the desktop portal has no global shortcuts ({error}); \
-                     bind `honeyamp toggle-popup` to a key in the desktop settings instead"
+                     bind `honeyamp toggle-search-popup` to a key in the desktop settings instead"
                 ));
                 return;
             }
@@ -364,6 +364,7 @@ mod tests {
     #[test]
     fn triggers_follow_the_xdg_syntax() {
         assert_eq!(xdg_trigger(&stroke("<A-Space>")), "ALT+space");
+        assert_eq!(xdg_trigger(&stroke("<C-A-Space>")), "CTRL+ALT+space");
         assert_eq!(xdg_trigger(&stroke("<C-S-k>")), "CTRL+SHIFT+k");
         assert_eq!(xdg_trigger(&stroke("<D-Enter>")), "LOGO+Return");
         assert_eq!(xdg_trigger(&stroke("<C-A-PageDown>")), "CTRL+ALT+Page_Down");

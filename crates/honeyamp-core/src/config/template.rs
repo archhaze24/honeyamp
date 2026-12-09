@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::{AppearanceConfig, DEFAULT_HOTKEYS, HOTKEY_EXAMPLES, PlaybackConfig, default_views};
+use super::{AppearanceConfig, HOTKEY_EXAMPLES, PlaybackConfig, default_popup_hotkey, default_views};
 use crate::keymap::{Context, DEFAULT_BINDINGS, DEFAULT_LEADER};
 
 /// A TOML string literal.
@@ -178,9 +178,9 @@ leader = {leader}
 [hotkeys]
 "#
     );
-    for &(keys, command) in DEFAULT_HOTKEYS {
-        let _ = writeln!(text, "{} = {}", quoted(keys), quoted(command));
-    }
+    let (keys, command) = default_popup_hotkey();
+    let _ = writeln!(text, "# honeyamp chooses the default search popup key for your desktop.");
+    let _ = writeln!(text, "# {} = {}", quoted(keys), quoted(command));
     let _ = writeln!(text, "# Playback has no hotkeys by default. For example:");
     for &(keys, command) in HOTKEY_EXAMPLES {
         let _ = writeln!(text, "# {} = {}", quoted(keys), quoted(command));
