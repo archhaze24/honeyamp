@@ -51,10 +51,11 @@ impl Cover {
 
 /// How many bytes of cover pixels the views that are not shown hold between them, for
 /// when they come back. A cover is 320 px square by default (0.4 MiB), an artist's
-/// picture up to 512 px (1 MiB), and the tiles on screen and nearby are some 60 to 100:
-/// the bound holds the pictures of one view and the covers of another. The `Arc`s also
-/// keep their GPU textures alive.
-const REMEMBERED_BYTES: usize = 128 << 20;
+/// picture up to 512 px (1 MiB), a collage four covers, and the tiles on screen and
+/// nearby are some 60 to 100: the bound holds the covers of the albums, the pictures of
+/// the artists and the collages of a third view. The `Arc`s also keep their GPU
+/// textures alive.
+const REMEMBERED_BYTES: usize = 192 << 20;
 
 /// What a view leaves behind when another takes the grid: where its cursor and its
 /// scroll were, and the images it showed around its viewport.
@@ -385,6 +386,8 @@ pub(super) struct Model {
     /// the views left since have behind, the one left longest ago first.
     view: String,
     remembered: Vec<(String, Remembered)>,
+    /// [`REMEMBERED_BYTES`]; smaller in tests.
+    remembered_limit: usize,
 
     pub scroll: ScrollMotion,
     /// Offset of the selection ring from the selected cell; it springs to zero.
@@ -464,6 +467,7 @@ impl Model {
             large_cover: None,
             view: String::new(),
             remembered: Vec::new(),
+            remembered_limit: REMEMBERED_BYTES,
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
             ring_shown: Tween::fixed(1.0),
@@ -742,10 +746,12 @@ impl Model {
             None => (0..self.albums.len()).collect(),
         };
         let mut seen = HashSet::new();
-        let mut room = REMEMBERED_BYTES;
+        let mut room = self.remembered_limit;
         let mut covers = Vec::new();
         'tiles: for tile in places.iter().filter_map(|place| self.albums.get(*place)) {
-            for key in std::iter::once(tile.key).chain(tile.collage.iter().copied()) {
+            // A tile with its own image (an artist's picture) does not show its collage.
+            let collage = if self.covers.contains_key(&tile.key) { &[][..] } else { &tile.collage[..] };
+            for key in std::iter::once(tile.key).chain(collage.iter().copied()) {
                 let Some(cover) = self.covers.get(&key).filter(|_| seen.insert(key)) else { continue };
                 let bytes = image_bytes(&cover.image);
                 if bytes > room {
@@ -765,19 +771,31 @@ impl Model {
         }
     }
 
-    /// Keeps the images of the views that are not shown within [`REMEMBERED_BYTES`],
-    /// letting go of those of the view left longest ago first. Where their cursor and
-    /// scroll were costs nothing and stays.
+    /// Keeps the images of the views that are not shown within [`REMEMBERED_BYTES`]. An
+    /// image several views hold counts once. The view left longest ago lets go first, of
+    /// its farthest tiles first, so that what was on screen stays longest. Where their
+    /// cursor and scroll were costs nothing and stays.
     fn trim_remembered(&mut self) {
-        let bytes =
-            |remembered: &Remembered| remembered.covers.iter().map(|(_, image)| image_bytes(image)).sum::<usize>();
-        let mut total: usize = self.remembered.iter().map(|(_, remembered)| bytes(remembered)).sum();
-        for (_, old) in &mut self.remembered {
-            if total <= REMEMBERED_BYTES {
-                break;
+        let mut holders: HashMap<*const RenderImage, usize> = HashMap::new();
+        let mut total = 0;
+        for (_, remembered) in &self.remembered {
+            for (_, image) in &remembered.covers {
+                let count = holders.entry(Arc::as_ptr(image)).or_default();
+                if *count == 0 {
+                    total += image_bytes(image);
+                }
+                *count += 1;
             }
-            total -= bytes(old);
-            old.covers.clear();
+        }
+        for (_, old) in &mut self.remembered {
+            while total > self.remembered_limit {
+                let Some((_, image)) = old.covers.pop() else { break };
+                let count = holders.get_mut(&Arc::as_ptr(&image)).expect("counted above");
+                *count -= 1;
+                if *count == 0 {
+                    total -= image_bytes(&image);
+                }
+            }
         }
     }
 
@@ -926,9 +944,12 @@ impl Model {
         if !self.wants_cover(key) {
             return false;
         }
-        if self.covers.get(&key).is_some_and(|cover| Arc::ptr_eq(&cover.image, &image)) {
-            return false;
-        }
+        // A cover already shown is only swapped: it does not fade in again.
+        let since = match self.covers.get(&key) {
+            Some(cover) if Arc::ptr_eq(&cover.image, &image) => return false,
+            Some(cover) => cover.since,
+            None => since,
+        };
         self.covers.insert(key, Cover { image, since });
         true
     }
@@ -3196,19 +3217,73 @@ mod tests {
     }
 
     #[test]
-    fn a_groups_picture_and_the_covers_of_its_collage_come_back_with_it() {
+    fn a_groups_picture_or_the_covers_of_its_collage_come_back_with_it() {
         let (mut model, _) = albums_view();
         model.set_view_albums("artists", groups(), Time(1.0));
         model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &Clock::new());
+        // Group 1001 shows its picture over its collage (album 101); 1002 shows its
+        // collage (album 102).
         assert!(model.set_cover(AlbumKey(1001), image(), None));
         assert!(model.set_cover(AlbumKey(101), image(), Some(Time(1.0))));
+        assert!(model.set_cover(AlbumKey(102), image(), Some(Time(1.0))));
         model.set_view_albums("albums", albums(0..50), Time(2.0));
         assert!(!model.covers.contains_key(&AlbumKey(1001)));
 
         model.set_view_albums("artists", groups(), Time(3.0));
         assert!(model.covers.contains_key(&AlbumKey(1001)), "no decoding for the first frame");
         assert_eq!(model.covers[&AlbumKey(1001)].opacity(Time(3.0)), 1.0);
-        assert_eq!(model.covers[&AlbumKey(101)].opacity(Time(3.0)), 1.0);
+        assert_eq!(model.covers[&AlbumKey(102)].opacity(Time(3.0)), 1.0);
+        assert!(!model.covers.contains_key(&AlbumKey(101)), "a collage under a picture is not kept");
+    }
+
+    #[test]
+    fn a_cover_shown_again_by_the_pool_does_not_fade_in_again() {
+        let (mut model, _) = albums_view();
+        model.set_cover(AlbumKey(3), image(), None);
+        // Another decode of the same cover, delivered late.
+        assert!(model.set_cover(AlbumKey(3), image(), Some(Time(5.0))));
+        assert_eq!(model.covers[&AlbumKey(3)].opacity(Time(5.0)), 1.0);
+    }
+
+    #[test]
+    fn covers_come_back_after_a_round_through_several_views() {
+        let distinct =
+            |side: u32| images::render_image(side, side, vec![0; (side * side * 4) as usize]).expect("image");
+        let (mut model, clock) = albums_view();
+        let bytes = image_bytes(&distinct(16));
+        let shown: Vec<u64> = (0..50).collect();
+        for key in &shown {
+            model.set_cover(AlbumKey(*key), distinct(16), None);
+        }
+        let on_screen = {
+            let (visible, _, _, _) = model.ranges.clone().expect("a range was reported");
+            visible.map(|place| place as u64).collect::<Vec<_>>()
+        };
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        for key in 1000..1040 {
+            model.set_cover(AlbumKey(key), distinct(16), None);
+        }
+        // A view of collages: each tile shows four covers.
+        let genres: Vec<GridAlbum> = (2000..2040)
+            .map(|key| GridAlbum { collage: (0..4).map(|n| AlbumKey(3000 + key * 4 + n)).collect(), ..album(key) })
+            .collect();
+        model.set_view_albums("genres", genres.clone(), Time(2.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        for tile in &genres {
+            for key in &tile.collage {
+                model.set_cover(*key, distinct(16), None);
+            }
+        }
+        // Room for one image less than the three views hold: the albums' farthest goes.
+        let (_, nearby, _, _) = model.ranges.clone().expect("a range was reported");
+        let held: usize = model.remembered.iter().map(|(_, remembered)| remembered.covers.len()).sum();
+        model.remembered_limit = (held + 4 * nearby.len() - 1) * bytes;
+        model.set_view_albums("albums", albums(0..50), Time(3.0));
+        for key in on_screen {
+            let cover = model.covers.get(&AlbumKey(key)).unwrap_or_else(|| panic!("album {key} is back"));
+            assert_eq!(cover.opacity(Time(3.0)), 1.0);
+        }
     }
 
     #[test]
@@ -3226,30 +3301,35 @@ mod tests {
     #[test]
     fn what_a_view_remembers_is_bounded_by_the_size_of_the_pixels() {
         let (mut model, _) = albums_view();
-        // 16 MiB each: eight fit.
-        let big = images::render_image(2048, 2048, vec![0; 2048 * 2048 * 4]).expect("big");
+        let big = || images::render_image(64, 64, vec![0; 64 * 64 * 4]).expect("big");
+        // Eight fit.
+        model.remembered_limit = 8 * image_bytes(&big());
         for key in 0..20 {
-            model.set_cover(AlbumKey(key), big.clone(), None);
+            model.set_cover(AlbumKey(key), big(), None);
         }
         model.set_view_albums("artists", groups(), Time(1.0));
         let remembered = &model.remembered[0].1;
-        assert_eq!(remembered.covers.len(), REMEMBERED_BYTES / image_bytes(&big));
         let keys: Vec<u64> = remembered.covers.iter().map(|(key, _)| key.0).collect();
         assert_eq!(keys, (0..8).collect::<Vec<_>>(), "the tiles on screen come first");
 
-        // Views left longer ago give up their images first; their cursor stays.
+        // Views left longer ago give up their images first, the farthest first; their
+        // cursor stays. An image two views hold counts once.
         model.set_view_albums("albums", albums(0..50), Time(2.0));
         for key in 0..20 {
-            model.set_cover(AlbumKey(key), big.clone(), None);
+            model.set_cover(AlbumKey(key), big(), None);
         }
         model.set_view_albums("artists", groups(), Time(3.0));
-        for key in 1000..1010 {
-            model.set_cover(AlbumKey(key), big.clone(), None);
+        let shared = big();
+        for key in 1000..1004 {
+            model.set_cover(AlbumKey(key), shared.clone(), None);
         }
         model.set_view_albums("years", albums(100..140), Time(4.0));
-        let held: Vec<(&str, usize)> =
-            model.remembered.iter().map(|(view, remembered)| (view.as_str(), remembered.covers.len())).collect();
-        assert_eq!(held, [("albums", 0), ("artists", 8)]);
+        let held: Vec<(&str, Vec<u64>)> = model
+            .remembered
+            .iter()
+            .map(|(view, remembered)| (view.as_str(), remembered.covers.iter().map(|(key, _)| key.0).collect()))
+            .collect();
+        assert_eq!(held, [("albums", (0..7).collect()), ("artists", (1000..1004).collect())]);
         assert_eq!(model.remembered[0].1.selected, Some(AlbumKey(0)));
     }
 
