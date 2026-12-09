@@ -58,9 +58,10 @@ honeyamp cmd -w goto-playing
 honeyamp cmd --show-window view Artists
 ```
 
-`cache-build`, which asks first in the window, prints what building the caches would take instead (after a second
-or so, while it times a track); `cache-build start` then starts the build, and `cache-build stop` stops it
-([Building the caches](commands.md#building-the-caches)):
+`honeyamp cmd cache-build` prints the estimate that the window shows before starting.
+`cache-build start` starts the full build, including online lookups if the network is on.
+`cache-build pictures` and `cache-build lyrics` fill just those caches, and `cache-build stop` stops the build.
+See [Building the caches](commands.md#building-the-caches).
 
 ```sh
 honeyamp cmd cache-build

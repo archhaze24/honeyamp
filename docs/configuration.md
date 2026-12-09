@@ -44,7 +44,7 @@ choice and no longer reads the file's value.
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `enabled` | boolean | `true` | Let honeyamp use the network: [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) for tracks without an `.lrc` file, and [artist pictures](browsing.md#artist-pictures) for the artists view. With `false`, honeyamp makes no network request at all. |
+| `enabled` | boolean | `true` | Let honeyamp use the network for [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures). With `false`, honeyamp makes no network request at all. |
 
 `enabled` is a starting value: the file's value applies until you switch the network with the `network` command;
 from then on honeyamp keeps your choice and no longer reads the file's value. `:network off` in the command palette
@@ -54,9 +54,9 @@ lyrics and pictures still show while it is off.
 What is sent where, and only while the network is on:
 
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without an `.lrc` file, when it
-  plays or is about to, or when `lyrics-fetch` asks.
-- **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID whose tile is on screen in
-  a view that groups by artist.
+  plays or is about to, or when `lyrics-fetch` or [`cache-build`](commands.md#building-the-caches) asks.
+- **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
+  result needs a picture, or when `cache-build` looks for missing pictures.
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**
   (`commons.wikimedia.org`, `upload.wikimedia.org`) the name of the picture file Wikidata gives for it.
 

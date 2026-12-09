@@ -499,12 +499,16 @@ fn window_closed(cx: &mut App, id: WindowId) {
         state.main = None;
         state.main_frame = None;
     }
-    if state.popup.is_some_and(|popup| popup.window_id() == id) {
+    let popup_closed = state.popup.is_some_and(|popup| popup.window_id() == id);
+    if popup_closed {
         state.popup = None;
     }
     if state.panel.is_some_and(|panel| panel.window_id() == id) {
         state.panel = None;
         state.panel_closed = Some(Instant::now());
+    }
+    if popup_closed {
+        player::with(cx, |player, _| player.end_search());
     }
     if main_closed {
         log::info("the main window is closed; honeyamp keeps running until `quit`");

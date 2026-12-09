@@ -1,0 +1,325 @@
+//! Network work for a cache build. Each service runs independently of the local
+//! builders, using the same caches and request gate as on-demand lookups.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use honeyamp_library::{Track, TrackKey};
+
+use crate::catalog::Catalog;
+use crate::command::CacheBuildAction;
+use crate::net::lrclib::{self, Found, Query};
+use crate::net::lyrics::LyricsCache;
+use crate::net::pictures::PictureCache;
+use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
+use crate::task::CacheNetworkProgress;
+
+use super::{CacheSetup, Input, Update};
+
+// A typical lookup makes calls to several services; their own spacing still applies.
+const PICTURE_TIME: Duration = Duration::from_secs(2);
+const FIRST_BACKOFF: Duration = Duration::from_secs(4);
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+pub(super) struct Jobs {
+    pictures: Vec<ArtistWish>,
+    lyrics: Vec<(TrackKey, Query)>,
+}
+
+impl Jobs {
+    pub(super) fn survey(setup: &CacheSetup, gate: Option<&Gate>, action: CacheBuildAction) -> Jobs {
+        let Some(gate) = gate.filter(|gate| gate.is_on()) else { return Jobs::default() };
+        let pictures = PictureCache::new(&setup.cache_dir);
+        let lyrics = LyricsCache::new(&setup.cache_dir);
+        Self::collect(&setup.catalog, gate, &pictures, &lyrics, action)
+    }
+
+    fn collect(
+        catalog: &Catalog,
+        gate: &Gate,
+        pictures: &PictureCache,
+        lyrics: &LyricsCache,
+        action: CacheBuildAction,
+    ) -> Jobs {
+        let library = catalog.library();
+        let now = unix_now();
+        let picture_jobs = if action == CacheBuildAction::Lyrics {
+            Vec::new()
+        } else {
+            library
+                .artists
+                .iter()
+                .take_while(|_| gate.is_on())
+                .filter(|artist| pictures.missing(&artist.key, now))
+                .map(|artist| ArtistWish { artist: artist.key, name: artist.name.clone() })
+                .collect()
+        };
+        let mut seen = HashSet::new();
+        let lyric_jobs = if action == CacheBuildAction::Pictures {
+            Vec::new()
+        } else {
+            catalog
+                .albums()
+                .iter()
+                .filter_map(|&album| library.album(album))
+                .flat_map(|album| album.track_ids())
+                .filter_map(|id| library.track(id))
+                .take_while(|_| gate.is_on())
+                .filter(|track| seen.insert(track.key) && needs_lyrics(track, lyrics))
+                .map(|track| (track.key, Query::for_track(library, track)))
+                .collect()
+        };
+        Jobs { pictures: picture_jobs, lyrics: lyric_jobs }
+    }
+
+    pub(super) fn counts(&self) -> (usize, usize) {
+        (self.pictures.len(), self.lyrics.len())
+    }
+
+    pub(super) fn start(self, setup: &CacheSetup, gate: Option<Gate>) -> Workers {
+        let mut workers = Workers::default();
+        let Some(gate) = gate else { return workers };
+        if !self.pictures.is_empty() {
+            let cache = PictureCache::new(&setup.cache_dir);
+            let publish = setup.publish.clone();
+            workers.pictures = Worker::start("ha-cache-pictures", gate.clone(), self.pictures, move |gate, wish| {
+                if !cache.missing(&wish.artist, unix_now()) {
+                    return Ok(false);
+                }
+                let (picture, cached) = cache.fetch(gate, &wish, false)?;
+                let found = !cached && picture.is_some();
+                publish(Update::ArtistPicture { artist: wish.artist, picture, cached });
+                Ok(found)
+            });
+        }
+        if !self.lyrics.is_empty() {
+            let cache = LyricsCache::new(&setup.cache_dir);
+            let input = setup.input.clone();
+            workers.lyrics =
+                Worker::start("ha-cache-lyrics", gate.clone(), self.lyrics, move |gate, (track, query)| {
+                    let found = fetch_lyrics(gate, &cache, track, &query)?;
+                    if found {
+                        let _ = input.send(Input::CacheLyrics(track));
+                    }
+                    Ok(found)
+                });
+        }
+        workers.gate = Some(gate);
+        workers
+    }
+}
+
+fn needs_lyrics(track: &Track, cache: &LyricsCache) -> bool {
+    track.lyrics.is_none() && !track.title.trim().is_empty() && cache.read(&track.key).is_none()
+}
+
+fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<bool, HttpError> {
+    if cache.read(&track).is_some() {
+        return Ok(false);
+    }
+    let found = lrclib::fetch(gate, query)?;
+    if !gate.is_on() {
+        return Err(HttpError::Offline);
+    }
+    let written =
+        cache.write_bulk(&track, &found, unix_now()).map_err(|error| HttpError::Transport(error.to_string()))?;
+    Ok(written && matches!(found, Found::Synced(_)))
+}
+
+pub(super) fn estimate_time(pictures: usize, lyrics: usize) -> Duration {
+    PICTURE_TIME.mul_f64(pictures as f64).max(BULK_LYRICS_SPACING.mul_f64(lyrics as f64))
+}
+
+#[derive(Default)]
+struct Counts {
+    done: AtomicUsize,
+    found: AtomicUsize,
+    failed: AtomicUsize,
+}
+
+#[derive(Default)]
+struct Worker {
+    total: usize,
+    counts: Arc<Counts>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Worker {
+    fn start<T: Send + 'static>(
+        name: &str,
+        gate: Gate,
+        jobs: Vec<T>,
+        fetch: impl FnMut(&Gate, T) -> Result<bool, HttpError> + Send + 'static,
+    ) -> Worker {
+        let total = jobs.len();
+        let counts = Arc::new(Counts::default());
+        let report = counts.clone();
+        let thread = thread::Builder::new().name(name.into()).spawn(move || run_jobs(&gate, jobs, &report, fetch)).ok();
+        if thread.is_none() {
+            counts.failed.store(total, Ordering::Relaxed);
+        }
+        Worker { total, counts, thread }
+    }
+
+    fn running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|thread| !thread.is_finished())
+    }
+
+    fn done(&self) -> usize {
+        self.counts.done.load(Ordering::Relaxed)
+    }
+}
+
+fn run_jobs<T>(gate: &Gate, jobs: Vec<T>, counts: &Counts, mut fetch: impl FnMut(&Gate, T) -> Result<bool, HttpError>) {
+    let mut backoff = Duration::ZERO;
+    for job in jobs {
+        gate.wait(backoff);
+        if !gate.is_on() {
+            break;
+        }
+        match fetch(gate, job) {
+            Ok(found) => {
+                counts.found.fetch_add(usize::from(found), Ordering::Relaxed);
+                backoff = Duration::ZERO;
+            }
+            Err(HttpError::Offline) => break,
+            Err(HttpError::Transport(_)) => {
+                counts.failed.fetch_add(1, Ordering::Relaxed);
+                backoff = (backoff * 2).clamp(FIRST_BACKOFF, MAX_BACKOFF);
+            }
+        }
+        counts.done.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Workers {
+    pictures: Worker,
+    lyrics: Worker,
+    gate: Option<Gate>,
+}
+
+impl Workers {
+    pub(super) fn running(&self) -> bool {
+        self.pictures.running() || self.lyrics.running()
+    }
+
+    pub(super) fn progress(&self) -> Option<CacheNetworkProgress> {
+        let (pictures, lyrics) = (&self.pictures, &self.lyrics);
+        (pictures.total + lyrics.total > 0).then(|| CacheNetworkProgress {
+            pictures_done: pictures.done(),
+            pictures_total: pictures.total,
+            lyrics_done: lyrics.done(),
+            lyrics_total: lyrics.total,
+            stopped: self.gate.as_ref().is_some_and(|gate| !gate.is_on())
+                && pictures.done() + lyrics.done() < pictures.total + lyrics.total,
+        })
+    }
+
+    pub(super) fn finish(self) -> (usize, usize, usize) {
+        for thread in [self.pictures.thread, self.lyrics.thread].into_iter().flatten() {
+            let _ = thread.join();
+        }
+        (
+            self.pictures.counts.found.load(Ordering::Relaxed),
+            self.lyrics.counts.found.load(Ordering::Relaxed),
+            self.pictures.counts.failed.load(Ordering::Relaxed) + self.lyrics.counts.failed.load(Ordering::Relaxed),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use honeyamp_library::Sidecar;
+    use honeyamp_library::covers::{CoverCache, CoverOptions};
+
+    use crate::net::{NetworkSwitch, fixture::Fixtures};
+    use crate::testlib::{self, AlbumSpec};
+
+    fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
+        CacheSetup {
+            catalog,
+            cache_dir: dir.to_path_buf(),
+            waveform_dir: dir.join("waveforms"),
+            buckets: 2,
+            covers: CoverCache::new(CoverOptions::new(dir)),
+            input: std::sync::mpsc::channel().0,
+            publish: Arc::new(|_| ()),
+            fast: Arc::default(),
+            gate: Some(gate),
+        }
+    }
+
+    #[test]
+    fn surveys_only_uncached_artists_and_tracks_without_local_or_cached_lyrics() {
+        let dir = tempfile::tempdir().expect("cache directory");
+        let catalog = testlib::library(&[
+            AlbumSpec::new("One", "Already pictured", 2024).guest(0, "Guest"),
+            AlbumSpec::new("Two", "No picture", 2025),
+        ]);
+        let mut library = catalog.library().as_ref().clone();
+        library.tracks[0].lyrics = Some(Sidecar { file_name: "one.lrc".into(), stamp: Default::default() });
+        let catalog = Arc::new(Catalog::new(Arc::new(library)));
+        let library = catalog.library();
+        let pictures = PictureCache::new(dir.path());
+        let lyrics = LyricsCache::new(dir.path());
+        let artist_key = |name| library.artists.iter().find(|artist| artist.name == name).expect("artist").key;
+        pictures
+            .keep_picture(
+                &artist_key("Already pictured"),
+                b"JPEG bytes",
+                honeyamp_library::Mbid::parse("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0").expect("mbid"),
+                1,
+            )
+            .expect("cached picture");
+        pictures.keep_nothing(&artist_key("No picture"), unix_now()).expect("recent miss");
+        lyrics.write(&library.tracks[1].key, &Found::Nothing, 1).expect("cached LRCLIB miss");
+        lyrics.write(&library.tracks[2].key, &Found::Synced("[00:05] words".into()), 1).expect("cached lyrics");
+        let track = library.tracks[3].key;
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true));
+        let setup = setup(dir.path(), catalog, gate.clone());
+        let work = Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start);
+        assert_eq!(work.pictures.iter().map(|wish| wish.name.as_str()).collect::<Vec<_>>(), ["Guest"]);
+        assert_eq!(work.lyrics.iter().map(|(key, _)| *key).collect::<Vec<_>>(), [track]);
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Pictures).counts(), (1, 0));
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Lyrics).counts(), (0, 1));
+        assert!(fixtures.asked().is_empty(), "estimating never makes a request");
+
+        fixtures.answer("https://lrclib.net/api/get?", 200, r#"{"syncedLyrics":"[00:05] words"}"#);
+        fixtures.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
+        assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 1, 0));
+        assert_eq!(fixtures.asked().len(), 2);
+        assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Synced(_)));
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+    }
+
+    #[test]
+    fn offline_builds_and_cancelled_network_work_make_no_requests() {
+        let dir = tempfile::tempdir().expect("cache directory");
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let fixtures = Arc::new(Fixtures::default());
+        let switch = NetworkSwitch::new(false);
+        let gate = Gate::unspaced(fixtures.clone(), switch.clone());
+        let setup = setup(dir.path(), catalog, gate.clone());
+        assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+        switch.set(true);
+        let build_gate = gate.for_build(Arc::default());
+        let work = Jobs::survey(&setup, Some(&build_gate), CacheBuildAction::Start);
+        assert_eq!(work.counts(), (1, 2));
+        switch.set(false);
+        switch.set(true);
+        assert_eq!(work.start(&setup, Some(build_gate)).finish(), (0, 0, 0));
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let build_gate = gate.for_build(cancel.clone());
+        let work = Jobs::survey(&setup, Some(&build_gate), CacheBuildAction::Start);
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(work.start(&setup, Some(build_gate)).finish(), (0, 0, 0));
+        assert!(fixtures.asked().is_empty());
+    }
+}

@@ -15,6 +15,9 @@ when it loses the keyboard focus, or on a click around it. Results come as you t
 tracks and lyrics, up to 20 in each, with the matched parts marked. With nothing typed it shows what you listened to
 lately: the playing track first, then the albums played last.
 
+Artist results show [artist pictures](browsing.md#artist-pictures) when available. Cached pictures appear with
+the result, even offline. With the network on, a picture found while you search fades in over the cover.
+
 | Key | What it does |
 |---|---|
 | Enter | Play the selected result (see below) |

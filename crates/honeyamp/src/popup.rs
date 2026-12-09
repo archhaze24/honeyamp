@@ -144,7 +144,7 @@ impl PopupWindow {
             self.leave_command_mode(window, cx);
         }
         self.popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(query, window, cx)));
-        self.search(query, cx);
+        self.search(query, window, cx);
     }
 
     // ---- the command palette -------------------------------------------------------
@@ -156,6 +156,7 @@ impl PopupWindow {
         let mut opened = Palette::new(KeyContext::Search, cx);
         opened.refresh(rest, cx);
         self.palette = Some(opened);
+        player::with(cx, |player, _| player.end_search());
         self.keys.reset();
         let rest = rest.to_string();
         self.popup.update(cx, |popup, cx| {
@@ -178,7 +179,7 @@ impl PopupWindow {
             });
             popup.set_command(None, cx);
         });
-        self.search("", cx);
+        self.search("", window, cx);
     }
 
     /// Shows the palette as it is: its suggestions, and the dimmed completion in the
@@ -306,9 +307,10 @@ impl PopupWindow {
         }
     }
 
-    fn search(&mut self, query: &str, cx: &mut Context<Self>) {
+    fn search(&mut self, query: &str, window: &Window, cx: &mut Context<Self>) {
         self.query = query.to_string();
-        let results = player::with(cx, |player, cx| player.search(query, cx));
+        let side = (search_popup::RESULT_IMAGE_SIDE * window.scale_factor()).round().max(1.0) as u32;
+        let results = player::with(cx, |player, cx| player.search(query, side, cx));
         self.popup.update(cx, |popup, cx| popup.set_results(results.sections, results.summary, cx));
         self.refresh_related(cx);
     }
@@ -336,7 +338,7 @@ impl PopupWindow {
             SearchPopupEvent::QueryChanged(query) if query.starts_with(':') => {
                 self.enter_command_mode(&query[1..], window, cx);
             }
-            SearchPopupEvent::QueryChanged(query) => self.search(query, cx),
+            SearchPopupEvent::QueryChanged(query) => self.search(query, window, cx),
             SearchPopupEvent::CommandPicked(index) => {
                 if let Some(palette) = &mut self.palette {
                     palette.select(*index);

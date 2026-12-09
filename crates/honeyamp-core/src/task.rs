@@ -45,6 +45,21 @@ impl TaskKind {
     }
 }
 
+/// How far the network work of a cache build is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CacheNetworkProgress {
+    /// Artist lookups completed.
+    pub pictures_done: usize,
+    /// Artist lookups scheduled.
+    pub pictures_total: usize,
+    /// Track lookups completed.
+    pub lyrics_done: usize,
+    /// Track lookups scheduled.
+    pub lyrics_total: usize,
+    /// The network work was interrupted.
+    pub stopped: bool,
+}
+
 /// How far a task is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TaskProgress {
@@ -59,6 +74,8 @@ pub struct TaskProgress {
     pub fraction: Option<f32>,
     /// About how long the rest takes; `None` while there is no good guess.
     pub eta: Option<Duration>,
+    /// The pictures and lyrics being looked up alongside the local work.
+    pub network: Option<CacheNetworkProgress>,
     /// Whether the task is over (done, stopped or failed): the last report of a run.
     pub finished: bool,
 }
@@ -66,7 +83,7 @@ pub struct TaskProgress {
 impl TaskProgress {
     /// A task that has just started and knows nothing yet.
     pub fn started(kind: TaskKind) -> TaskProgress {
-        TaskProgress { kind, done: 0, total: None, fraction: None, eta: None, finished: false }
+        TaskProgress { kind, done: 0, total: None, fraction: None, eta: None, network: None, finished: false }
     }
 
     /// The last report of a run.

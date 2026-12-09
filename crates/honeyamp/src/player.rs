@@ -257,7 +257,10 @@ pub trait Player: 'static {
 
     /// Searches the library for the popup. Results that change later (covers
     /// arriving) are handed in with [`crate::app::update_search_results`].
-    fn search(&mut self, query: &str, cx: &mut App) -> SearchResults;
+    fn search(&mut self, query: &str, thumbnail_side: u32, cx: &mut App) -> SearchResults;
+
+    /// The search popup closed or became a command palette.
+    fn end_search(&mut self) {}
 
     /// Filters the current view by what is typed in the filter field of the main
     /// window, on every keystroke; empty text shows the whole view. The matching tiles
@@ -332,7 +335,7 @@ impl Player for StubPlayer {
         None
     }
 
-    fn search(&mut self, _: &str, _: &mut App) -> SearchResults {
+    fn search(&mut self, _: &str, _: u32, _: &mut App) -> SearchResults {
         SearchResults { sections: Vec::new(), summary: "no library yet".into() }
     }
 }

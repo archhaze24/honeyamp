@@ -409,6 +409,7 @@ impl Worker {
                         total: Some(total as u64),
                         fraction: Some(fraction),
                         eta: reports.eta.as_mut().and_then(|eta| eta.update(fraction, now)),
+                        network: None,
                         finished: false,
                     }
                 }

@@ -50,6 +50,7 @@ pub(crate) const RETRY_FAILED: Duration = Duration::from_secs(15 * 60);
 
 /// The most answers kept in memory.
 const REMEMBERED: usize = 512;
+static KEEP: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -130,6 +131,20 @@ impl LyricsCache {
 
     /// Keeps an answer.
     pub(crate) fn write(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
+        let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.store(track, found, fetched_at)
+    }
+
+    /// Gives an on-demand answer that arrived during the build precedence.
+    pub(crate) fn write_bulk(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<bool> {
+        let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.read(track).is_some() {
+            return Ok(false);
+        }
+        self.store(track, found, fetched_at).map(|()| true)
+    }
+
+    fn store(&self, track: &TrackKey, found: &Found, fetched_at: u64) -> std::io::Result<()> {
         let (outcome, synced, plain) = match found {
             Found::Synced(text) => (Outcome::Synced, Some(text.clone()), None),
             Found::Plain(text) => (Outcome::Plain, None, Some(text.clone())),
@@ -279,6 +294,11 @@ pub(crate) struct OnlineLyrics {
 }
 
 impl OnlineLyrics {
+    /// A separate cache build wrote a new answer.
+    pub(crate) fn forget(&mut self, track: &TrackKey) {
+        self.remembered.remove(track);
+    }
+
     /// Starts the thread that asks. `done` hands its answers to the player thread.
     pub(crate) fn start(
         gate: Gate,

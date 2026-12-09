@@ -460,7 +460,12 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::NextAlbum
             | Command::PreviousAlbum
             | Command::Rescan
-            | Command::CacheBuild(CacheBuildAction::Start | CacheBuildAction::Stop)
+            | Command::CacheBuild(
+                CacheBuildAction::Start
+                    | CacheBuildAction::Pictures
+                    | CacheBuildAction::Lyrics
+                    | CacheBuildAction::Stop
+            )
     )
 }
 
@@ -483,6 +488,7 @@ pub(crate) enum Input {
     CacheBuilt(cache_build::BuildReport),
     /// LRCLIB answered for a track, or did not.
     LyricsFetched(crate::net::lyrics::LyricsDone),
+    CacheLyrics(honeyamp_library::TrackKey),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
@@ -726,6 +732,13 @@ impl Player {
     pub fn artist_pictures(&self, wishes: Vec<ArtistWish>) {
         if let Some(pictures) = &self.pictures {
             pictures.wish(wishes);
+        }
+    }
+
+    /// Wishes for the popup's artist pictures, independently of the grid.
+    pub fn search_artist_pictures(&self, wishes: Vec<ArtistWish>) {
+        if let Some(pictures) = &self.pictures {
+            pictures.wish_search(wishes);
         }
     }
 

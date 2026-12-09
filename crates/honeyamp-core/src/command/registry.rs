@@ -254,9 +254,13 @@ const FOLDER_ARG: &[ArgSpec] = &[ArgSpec { name: "folder", forms: "PATH", option
 const FILE_ARG: &[ArgSpec] = &[ArgSpec { name: "file", forms: "PATH", optional: false }];
 const DELAY_ARG: &[ArgSpec] = &[ArgSpec { name: "correction", forms: "+MS|-MS|MS|reset", optional: false }];
 const SWITCH_ARG: &[ArgSpec] = &[ArgSpec { name: "switch", forms: "on|off|toggle", optional: true }];
-const CACHE_BUILD_ARG: &[ArgSpec] = &[ArgSpec { name: "action", forms: "start|stop", optional: true }];
-const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> =
-    &[("start", CacheBuildAction::Start), ("stop", CacheBuildAction::Stop)];
+const CACHE_BUILD_ARG: &[ArgSpec] = &[ArgSpec { name: "action", forms: "start|pictures|lyrics|stop", optional: true }];
+const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> = &[
+    ("start", CacheBuildAction::Start),
+    ("pictures", CacheBuildAction::Pictures),
+    ("lyrics", CacheBuildAction::Lyrics),
+    ("stop", CacheBuildAction::Stop),
+];
 const LYRICS_FETCH_ARG: &[ArgSpec] = &[ArgSpec { name: "scope", forms: "album", optional: true }];
 const LYRICS_FETCH_SCOPES: Choices<LyricsFetchScope> = &[("album", LyricsFetchScope::Album)];
 const DEBUG_ARGS: &[ArgSpec] = &[
@@ -561,7 +565,7 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         App,
         CACHE_BUILD_ARG,
-        "Build the waveforms and covers of the whole library in the background, after asking; start skips asking",
+        "Build library caches in the background; start, pictures and lyrics skip asking",
         |a| Ok(Command::CacheBuild(a.optional(|word| args::choice(CACHE_BUILD_ACTIONS, word))?.unwrap_or_default())),
     ),
     spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
@@ -830,6 +834,10 @@ mod tests {
         assert_eq!(ok("rescan"), Command::Rescan);
         assert_eq!(ok("cache-build"), Command::CacheBuild(CacheBuildAction::Ask));
         assert_eq!(ok("cache-build start"), Command::CacheBuild(CacheBuildAction::Start));
+        assert_eq!(ok("cache-build pictures"), Command::CacheBuild(CacheBuildAction::Pictures));
+        assert_eq!(ok("cache-build LYRICS"), Command::CacheBuild(CacheBuildAction::Lyrics));
+        assert_eq!(ok("cache-build lyrics").to_string(), "cache-build lyrics");
+        assert_eq!(ok("cache-build pictures").to_string(), "cache-build pictures");
         assert_eq!(ok("cache-build STOP"), Command::CacheBuild(CacheBuildAction::Stop));
         assert_eq!(ok("cache-build stop").to_string(), "cache-build stop");
         assert_eq!(ok("cache-build").to_string(), "cache-build");

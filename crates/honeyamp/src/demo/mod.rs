@@ -584,7 +584,7 @@ impl Player for DemoPlayer {
         })
     }
 
-    fn search(&mut self, query: &str, _: &mut App) -> SearchResults {
+    fn search(&mut self, query: &str, _: u32, _: &mut App) -> SearchResults {
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
             return SearchResults::default();
@@ -598,6 +598,7 @@ impl Player for DemoPlayer {
             |id: u64, album: &Album, title: &str, matches, subtitle: String, meta: String, action: &str| SearchRow {
                 id,
                 cover: None,
+                artist_picture: None,
                 colors: album.colors,
                 round: false,
                 title: title.to_string().into(),

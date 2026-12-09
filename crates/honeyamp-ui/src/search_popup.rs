@@ -24,7 +24,7 @@ use crate::{
     highlight::highlighted,
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Motion, Spring, Tween},
+    motion::{Clock, Motion, Spring, Time, Tween},
     sized::sized,
     text_input::{TextInput, TextInputEvent},
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
@@ -80,6 +80,8 @@ pub struct SearchRow {
     pub id: u64,
     /// The small cover.
     pub cover: Option<Arc<RenderImage>>,
+    /// An artist picture over the fallback cover.
+    pub artist_picture: Option<ArtistPicture>,
     /// The cover's colours, shown until the cover arrives; the selected row's
     /// colours also glow behind the text field.
     pub colors: CoverColors,
@@ -99,6 +101,18 @@ pub struct SearchRow {
     /// What Return does with this result, for the footer: `Play album`.
     pub action: SharedString,
 }
+
+/// One picture for an artist result, with a fade only when just fetched.
+#[derive(Clone)]
+pub struct ArtistPicture {
+    /// The decoded thumbnail.
+    pub image: Arc<RenderImage>,
+    /// Moment the picture arrived, or `None` if it was cached before the row appeared.
+    pub fade_from: Option<Time>,
+}
+
+/// Width and height of a row's image, in logical pixels.
+pub const RESULT_IMAGE_SIDE: f32 = 32.0;
 
 /// A group of results under a heading.
 #[derive(Clone)]
@@ -456,12 +470,32 @@ impl SearchPopup {
     /// the best match of the results as they are now.
     pub fn update_results(
         &mut self,
-        sections: Vec<SearchSection>,
+        mut sections: Vec<SearchSection>,
         summary: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
-        for row in sections.iter().flat_map(|section| section.rows.iter()) {
+        for row in sections.iter_mut().flat_map(|section| &mut section.rows) {
             ImageStore::track_option(cx, row.cover.as_ref());
+            if let Some(picture) = &mut row.artist_picture {
+                ImageStore::track(cx, &picture.image);
+                if picture.fade_from.is_some() {
+                    let flat = self.flat_of(row.id);
+                    let previous = flat
+                        .and_then(|flat| self.row(flat))
+                        .and_then(|row| row.artist_picture.as_ref())
+                        .filter(|previous| Arc::ptr_eq(&previous.image, &picture.image));
+                    if let Some(previous) = previous {
+                        picture.fade_from = previous.fade_from;
+                    } else if !flat
+                        .and_then(|flat| self.layout.row_span(flat))
+                        .is_some_and(|(top, bottom)| top < self.scroll + self.viewport && bottom > self.scroll)
+                    {
+                        // Pictures that arrived offscreen are already there on the
+                        // first frame their rows scroll into view.
+                        picture.fade_from = None;
+                    }
+                }
+            }
         }
         let stacked: Vec<Vec<bool>> =
             sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
@@ -631,12 +665,38 @@ impl SearchPopup {
                     let data = &self.sections[section].rows[row];
                     let id = data.id;
                     let selected = flat == self.selected;
-                    let corner = if data.round { 16.0 } else { radius::COVER_TINY };
-                    let mut cover =
-                        div().size(px(32.0)).flex_none().rounded(px(corner)).bg(placeholder(data.colors.primary));
-                    if let Some(image) = &data.cover {
-                        cover = cover
-                            .child(img(image.clone()).size(px(32.0)).rounded(px(corner)).object_fit(ObjectFit::Cover));
+                    let corner = if data.round { RESULT_IMAGE_SIDE / 2.0 } else { radius::COVER_TINY };
+                    let side = px(RESULT_IMAGE_SIDE);
+                    let mut cover = div()
+                        .relative()
+                        .size(side)
+                        .flex_none()
+                        .rounded(px(corner))
+                        .bg(placeholder(data.colors.primary));
+                    let picture = data.artist_picture.as_ref();
+                    let opacity = picture
+                        .and_then(|picture| picture.fade_from)
+                        .map_or(1.0, |from| Motion::COVER.easing.apply(frame.now.since(from) / Motion::COVER.seconds));
+                    if (picture.is_none() || opacity < 1.0)
+                        && let Some(image) = &data.cover
+                    {
+                        cover =
+                            cover.child(img(image.clone()).size(side).rounded(px(corner)).object_fit(ObjectFit::Cover));
+                    }
+                    if let Some(picture) = picture {
+                        cover = cover.child(
+                            img(picture.image.clone())
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .size(side)
+                                .rounded(px(corner))
+                                .object_fit(ObjectFit::Cover)
+                                .opacity(opacity),
+                        );
+                        if opacity < 1.0 {
+                            crate::debug::animate(window, cx, "popup artist picture");
+                        }
                     }
                     let (title_text, subtitle_text) =
                         if data.stacked { (STACKED_TITLE, STACKED_SUBTITLE) } else { (ROW_TITLE, ROW_SUBTITLE) };

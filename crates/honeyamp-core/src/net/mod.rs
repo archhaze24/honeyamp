@@ -21,11 +21,11 @@ pub(crate) mod lyrics;
 pub(crate) mod pictures;
 pub(crate) mod wikimedia;
 
-pub use pictures::{ArtistWish, Picture, cached_picture, load_picture};
+pub use pictures::{ArtistWish, Picture, cached_picture, load_picture, load_picture_thumbnail};
 
 use std::collections::HashMap;
 use std::io::Read as _;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -69,6 +69,13 @@ pub trait Http: Send + Sync {
     ///
     /// When no answer came.
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError>;
+
+    /// Fetches the response together with any wait requested by the server.
+    /// # Errors
+    /// When no answer came.
+    fn get_with_retry_after(&self, url: &str) -> Result<(HttpResponse, Option<Duration>), HttpError> {
+        self.get(url).map(|response| (response, None))
+    }
 }
 
 impl std::fmt::Debug for dyn Http {
@@ -102,8 +109,17 @@ struct UreqClient(ureq::Agent);
 
 impl Http for UreqClient {
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+        self.get_with_retry_after(url).map(|(response, _)| response)
+    }
+
+    fn get_with_retry_after(&self, url: &str) -> Result<(HttpResponse, Option<Duration>), HttpError> {
         let response = self.0.get(url).call().map_err(|error| HttpError::Transport(error.to_string()))?;
         let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| retry_delay(value, unix_now()));
         let mut body = Vec::new();
         response
             .into_body()
@@ -111,26 +127,37 @@ impl Http for UreqClient {
             .take(MAX_BODY)
             .read_to_end(&mut body)
             .map_err(|error| HttpError::Transport(error.to_string()))?;
-        Ok(HttpResponse { status, body })
+        Ok((HttpResponse { status, body }, retry_after))
     }
+}
+
+fn retry_delay(value: &str, now: u64) -> Option<Duration> {
+    let value = value.trim();
+    let seconds = value.parse().ok().or_else(|| {
+        let then = chrono::DateTime::parse_from_rfc2822(value).ok()?.timestamp().max(0) as u64;
+        Some(then.saturating_sub(now))
+    })?;
+    Some(Duration::from_secs(seconds))
 }
 
 /// Whether the network may be used: one flag shared by everything that fetches, set by
 /// the player from `network.enabled` and the `network` command.
 #[derive(Clone, Debug)]
-pub(crate) struct NetworkSwitch(Arc<AtomicBool>);
+pub(crate) struct NetworkSwitch(Arc<AtomicU64>);
 
 impl NetworkSwitch {
     pub(crate) fn new(on: bool) -> NetworkSwitch {
-        NetworkSwitch(Arc::new(AtomicBool::new(on)))
+        NetworkSwitch(Arc::new(AtomicU64::new(u64::from(on))))
     }
 
     pub(crate) fn set(&self, on: bool) {
-        self.0.store(on, Ordering::Release);
+        let _ = self.0.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+            (state % 2 != u64::from(on)).then(|| state.wrapping_add(1))
+        });
     }
 
     pub(crate) fn is_on(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.load(Ordering::Acquire) % 2 == 1
     }
 }
 
@@ -158,19 +185,31 @@ impl Service {
     }
 }
 
+/// Minimum time between LRCLIB requests during a cache build.
+pub(crate) const BULK_LYRICS_SPACING: Duration = Duration::from_secs(2);
+const SWITCH_CHECK: Duration = Duration::from_millis(50);
+
+#[derive(Default)]
+struct ServiceTiming {
+    last_request: Option<Instant>,
+    retry_at: Option<Instant>,
+}
+
 /// The way every request goes: refused while the network is off, spaced per service.
 #[derive(Clone)]
 pub(crate) struct Gate {
     http: Arc<dyn Http>,
     switch: NetworkSwitch,
-    last: Arc<Mutex<HashMap<Service, Instant>>>,
+    timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
+    /// A build stays stopped after any network switch, even if it is switched back on.
+    build: Option<(u64, Arc<AtomicBool>)>,
     /// Requests are not spaced in tests.
     spaced: bool,
 }
 
 impl Gate {
     pub(crate) fn new(http: Arc<dyn Http>, switch: NetworkSwitch) -> Gate {
-        Gate { http, switch, last: Arc::default(), spaced: true }
+        Gate { http, switch, timing: Arc::default(), build: None, spaced: true }
     }
 
     #[cfg(test)]
@@ -179,31 +218,63 @@ impl Gate {
     }
 
     pub(crate) fn is_on(&self) -> bool {
-        self.switch.is_on()
+        let state = self.switch.0.load(Ordering::Acquire);
+        state % 2 == 1
+            && self.build.as_ref().is_none_or(|(started, cancel)| state == *started && !cancel.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn for_build(&self, cancel: Arc<AtomicBool>) -> Gate {
+        Gate { build: Some((self.switch.0.load(Ordering::Acquire), cancel)), ..self.clone() }
+    }
+
+    pub(crate) fn wait(&self, duration: Duration) {
+        let started = Instant::now();
+        while self.is_on() {
+            let left = duration.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(SWITCH_CHECK));
+        }
     }
 
     /// Asks `service` for `url`, after waiting out its spacing.
     pub(crate) fn get(&self, service: Service, url: &str) -> Result<HttpResponse, HttpError> {
-        if !self.switch.is_on() {
-            return Err(HttpError::Offline);
-        }
-        if self.spaced {
-            let wait = {
-                let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-                let now = Instant::now();
-                let next = last.get(&service).map_or(now, |at| (*at + service.spacing()).max(now));
-                last.insert(service, next);
-                next - now
-            };
-            if !wait.is_zero() {
-                std::thread::sleep(wait);
-            }
-            // Switched off while waiting.
-            if !self.switch.is_on() {
+        let spacing =
+            if service == Service::Lrclib && self.build.is_some() { BULK_LYRICS_SPACING } else { service.spacing() };
+        loop {
+            if !self.is_on() {
                 return Err(HttpError::Offline);
             }
+            let wait = {
+                let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
+                let timing = timings.entry(service).or_default();
+                let now = Instant::now();
+                let paced = timing.last_request.filter(|_| self.spaced).map_or(now, |at| at + spacing);
+                let wait = paced.max(timing.retry_at.unwrap_or(now)).saturating_duration_since(now);
+                if wait.is_zero() {
+                    timing.last_request = Some(now);
+                }
+                wait
+            };
+            if wait.is_zero() {
+                break;
+            }
+            self.wait(wait);
         }
-        self.http.get(url)
+        if !self.is_on() {
+            return Err(HttpError::Offline);
+        }
+        let (response, retry_after) = self.http.get_with_retry_after(url)?;
+        if let Some(retry_at) = retry_after.and_then(|delay| Instant::now().checked_add(delay)) {
+            let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
+            let timing = timings.entry(service).or_default();
+            timing.retry_at = timing.retry_at.max(Some(retry_at));
+        }
+        if self.build.is_some() && !self.is_on() {
+            return Err(HttpError::Offline);
+        }
+        Ok(response)
     }
 }
 
@@ -224,9 +295,10 @@ pub(crate) fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> std::io:
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let temporary = path.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&temporary, bytes)?;
-    std::fs::rename(&temporary, path).inspect_err(|_| {
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let serial = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_extension(format!("tmp{}-{serial}", std::process::id()));
+    std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path)).inspect_err(|_| {
         let _ = std::fs::remove_file(&temporary);
     })
 }
@@ -303,6 +375,36 @@ mod tests {
             gate.get(Service::Wikidata, "https://www.wikidata.org/").expect("answered");
         }
         assert!(started.elapsed() >= Duration::from_millis(1000), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn retry_after_accepts_seconds_and_http_dates() {
+        assert_eq!(retry_delay(" 12 ", 0), Some(Duration::from_secs(12)));
+        assert_eq!(retry_delay("Thu, 01 Jan 1970 00:01:00 GMT", 40), Some(Duration::from_secs(20)));
+        assert_eq!(retry_delay("Thu, 01 Jan 1970 00:01:00 GMT", 100), Some(Duration::ZERO));
+        assert_eq!(retry_delay("later", 0), None);
+    }
+
+    #[test]
+    fn a_build_cannot_send_another_request_after_network_off() {
+        struct SwitchesOff(Arc<AtomicU64>, NetworkSwitch);
+
+        impl Http for SwitchesOff {
+            fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                self.1.set(false);
+                self.1.set(true);
+                Ok(HttpResponse { status: 404, body: Vec::new() })
+            }
+        }
+
+        let asked = Arc::new(AtomicU64::new(0));
+        let switch = NetworkSwitch::new(true);
+        let http = Arc::new(SwitchesOff(asked.clone(), switch.clone()));
+        let gate = Gate::unspaced(http, switch).for_build(Arc::default());
+        assert_eq!(gate.get(Service::Lrclib, "https://lrclib.net/api/get"), Err(HttpError::Offline));
+        assert_eq!(gate.get(Service::Lrclib, "https://lrclib.net/api/search"), Err(HttpError::Offline));
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
     }
 
     #[test]

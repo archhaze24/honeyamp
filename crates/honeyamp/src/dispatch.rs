@@ -199,7 +199,9 @@ pub fn route(command: &Command) -> Route {
         // The player owns everything that fetches, and the lyrics of the playing track.
         | Command::Network(_)
         | Command::LyricsFetch(LyricsFetchScope::Current)
-        | Command::CacheBuild(CacheBuildAction::Start | CacheBuildAction::Stop)
+        | Command::CacheBuild(
+            CacheBuildAction::Start | CacheBuildAction::Pictures | CacheBuildAction::Lyrics | CacheBuildAction::Stop,
+        )
         | Command::Zoom(_) => Route::Player,
         // The selected album, which the window resolves.
         Command::LyricsFetch(LyricsFetchScope::Album) => Route::Window,
@@ -730,6 +732,8 @@ mod tests {
         }
         let player = [
             Command::CacheBuild(CacheBuildAction::Start),
+            Command::CacheBuild(CacheBuildAction::Pictures),
+            Command::CacheBuild(CacheBuildAction::Lyrics),
             Command::CacheBuild(CacheBuildAction::Stop),
             Command::PlayPause,
             Command::Next,

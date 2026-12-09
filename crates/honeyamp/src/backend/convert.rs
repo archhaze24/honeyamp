@@ -582,6 +582,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                     SearchRow {
                         id,
                         cover: None,
+                        artist_picture: None,
                         colors: colors(hit.cover_colour, place),
                         round: section.kind == SectionKind::Artists,
                         title: hit.title.clone().into(),

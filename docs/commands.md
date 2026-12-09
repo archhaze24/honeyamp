@@ -132,7 +132,7 @@ shows the usage of one command; `honeyamp commands` prints this list in a termin
 | `open-config` | `config` | Open the config file in the system's editor, writing the default file first when there is none |
 | `reload-config` | `reload` | Read the config file again |
 | `rescan` | | Scan the library folders again for changes |
-| `cache-build [start\|stop]` | | Build the waveforms and covers of the whole library in the background, after saying what it takes; `start` starts without asking, `stop` stops. See [Building the caches](#building-the-caches) |
+| `cache-build [start\|pictures\|lyrics\|stop]` | | Build library caches in the background. `start` starts without asking, `pictures` and `lyrics` fetch only that kind, and `stop` stops the build. See [Building the caches](#building-the-caches) |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
 | `merge-data <PATH>` | | Merge plays, lyric offsets and display settings from another computer's copy of your data. See [Where honeyamp keeps its files](getting-started.md#where-honeyamp-keeps-its-files) |
@@ -146,11 +146,19 @@ cover first shows (see [The cache](library.md#the-cache)). `:cache-build` makes 
 whole library, so that every seek bar shows its waveform at once and every album plays at its exact
 [loudness](playback.md#loudness) from the first time.
 
+With the [network](configuration.md#network) on, the same build also looks up the missing
+[artist pictures](browsing.md#artist-pictures) and [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib)
+while the waveforms and covers are being made. Both go into the cache, never into your music folders. It skips
+artists that have a picture or were looked up lately without one, and tracks that have an `.lrc` file or an answer
+from LRCLIB already. To go easy on LRCLIB, the build sends it at most one request every two seconds, so lyrics for a
+large library take hours.
+
 First a card above the player bar says what is missing, about how much room it takes, where it goes and about how
 long it takes, for example "Missing: waveforms of 9,120 tracks and 40 covers. About 120 MB in
 ~/Library/Caches/honeyamp. About 25 min in the background." The time is measured: honeyamp makes the first missing
 waveform and cover while it works out the estimate. Enter (or Start) starts the build, Esc (or Cancel) leaves
-it. When nothing is missing, a message says so instead.
+it. The card gives a separate estimate for the online part, with the number of artists and tracks to look up.
+When nothing is missing, a message says so instead.
 
 The build runs in the background below the window, so the music, the window and the covers on screen always come
 first. On mains power it uses half of the processor's cores (two to six) at a priority just below the window's; on
@@ -160,11 +168,14 @@ copies of the albums that play now (see
 [the same album in two folders](library.md#the-same-album-in-two-library-folders)). While it runs, a chip in the
 player bar says how far it is and about how long it still takes; the menu bar (or tray) panel says the same beside
 "Up next", and the palette shows it beside `cache-build`. A click on the chip or `:cache-build stop` stops it.
-What was built stays: the next `:cache-build` skips everything that is cached and still matches its file, so it
-goes on where the last one stopped. A message says when it is done.
+The chip and palette show online progress separately. Turning the network off stops the online lookups for that
+build while the waveforms and covers continue. The next build skips work already cached. A message says when
+the build is done.
 
-From a terminal, `honeyamp cmd cache-build` prints the estimate, and `honeyamp cmd cache-build start` starts the build
-without asking ([Command line](cli.md)).
+`:cache-build pictures` and `:cache-build lyrics` fetch only the missing pictures or only the lyrics, without the
+waveforms and covers. Both start without asking and need the network on. From a terminal, `honeyamp cmd cache-build` prints the estimate.
+`honeyamp cmd cache-build start`, `honeyamp cmd cache-build pictures`, `honeyamp cmd cache-build lyrics` and
+`honeyamp cmd cache-build stop` work as they do in the palette ([Command line](cli.md)).
 
 ## Work in the background
 

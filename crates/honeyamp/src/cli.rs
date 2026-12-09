@@ -245,6 +245,8 @@ mod tests {
         assert_eq!(invocation(&["cmd", "seek", "-10"]), command("seek -10"));
         assert_eq!(invocation(&["cmd", "view", "Recently", "added"]), command("view Recently added"));
         assert_eq!(invocation(&["cmd", "toggle-panel left"]), command("toggle-panel left"));
+        assert_eq!(invocation(&["cmd", "cache-build", "pictures"]), command("cache-build pictures"));
+        assert_eq!(invocation(&["cmd", "cache-build", "lyrics"]), command("cache-build lyrics"));
     }
 
     #[test]

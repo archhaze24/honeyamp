@@ -1116,6 +1116,7 @@ impl Gallery {
                     // Given by the section below.
                     id: 0,
                     cover: self.covers.get(&index).cloned(),
+                    artist_picture: None,
                     colors: self.albums[index].colors,
                     round: false,
                     title: title.to_string().into(),

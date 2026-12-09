@@ -105,6 +105,43 @@ impl PictureCache {
         }
     }
 
+    /// Bulk builds leave existing pictures alone and respect the expiry of a miss.
+    pub(crate) fn missing(&self, artist: &ArtistKey, now: u64) -> bool {
+        matches!(self.kept(artist, now), None | Some(Kept::Nothing { due: true }))
+    }
+
+    /// Looks up a picture and keeps the answer, without replacing an existing picture
+    /// with a miss. Shared by the viewport finder and the cache builder.
+    pub(crate) fn fetch(
+        &self,
+        gate: &Gate,
+        wish: &ArtistWish,
+        refresh_picture: bool,
+    ) -> Result<(Option<PathBuf>, bool), super::HttpError> {
+        let picture = match wikimedia::lookup(gate, wish.artist.0.mbid(), &wish.name)? {
+            Lookup::Picture { bytes, mbid } => square_jpeg(&bytes).map(|jpeg| (jpeg, mbid)),
+            Lookup::Nothing => None,
+        };
+        // The finder and builder can answer at the same time. Keep the image and its
+        // metadata together when writing; a miss must never undo a successful lookup.
+        static KEEP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !gate.is_on() {
+            return Err(super::HttpError::Offline);
+        }
+        let now = unix_now();
+        if let Some(Kept::Picture { path, .. }) = self.kept(&wish.artist, now)
+            && (!refresh_picture || picture.is_none())
+        {
+            return Ok((Some(path), true));
+        }
+        let result = match picture {
+            Some((jpeg, mbid)) => self.keep_picture(&wish.artist, &jpeg, mbid, now).map(Some),
+            None => self.keep_nothing(&wish.artist, now).map(|()| None),
+        };
+        result.map(|path| (path, false)).map_err(|error| super::HttpError::Transport(error.to_string()))
+    }
+
     pub(crate) fn keep_picture(
         &self,
         artist: &ArtistKey,
@@ -176,6 +213,12 @@ pub fn load_picture(path: &Path) -> Option<Picture> {
     Some(Picture { width: image.width(), height: image.height(), rgba: image.into_raw() })
 }
 
+/// Decodes and scales an artist picture to a thumbnail's physical pixel size.
+pub fn load_picture_thumbnail(path: &Path, side: u32) -> Option<Picture> {
+    let image = image::open(path).ok()?.resize_exact(side, side, image::imageops::FilterType::CatmullRom).to_rgba8();
+    Some(Picture { width: image.width(), height: image.height(), rgba: image.into_raw() })
+}
+
 /// Looks up an artist's existing picture on disk without making a network request.
 pub fn cached_picture(cache_dir: &Path, artist: ArtistKey) -> Option<PathBuf> {
     match PictureCache::new(cache_dir).kept(&artist, unix_now())? {
@@ -186,7 +229,12 @@ pub fn cached_picture(cache_dir: &Path, artist: ArtistKey) -> Option<PathBuf> {
 
 /// The thread that looks for pictures, as the player holds it.
 pub(crate) struct PictureFinder {
-    sender: mpsc::Sender<Vec<ArtistWish>>,
+    sender: mpsc::Sender<Wishes>,
+}
+
+enum Wishes {
+    Grid(Vec<ArtistWish>),
+    Search(Vec<ArtistWish>),
 }
 
 impl PictureFinder {
@@ -209,73 +257,64 @@ impl PictureFinder {
     /// The artists on screen now, nearest first: they replace the wishes before.
     pub(crate) fn wish(&self, wishes: Vec<ArtistWish>) {
         // The thread ends only with the player.
-        let _ = self.sender.send(wishes);
+        let _ = self.sender.send(Wishes::Grid(wishes));
+    }
+
+    /// The popup and the grid replace their own wishes independently.
+    pub(crate) fn wish_search(&self, wishes: Vec<ArtistWish>) {
+        let _ = self.sender.send(Wishes::Search(wishes));
     }
 }
 
 fn find_loop(
     gate: &Gate,
     cache: &PictureCache,
-    receiver: &Receiver<Vec<ArtistWish>>,
+    receiver: &Receiver<Wishes>,
     found: &dyn Fn(ArtistKey, Option<PathBuf>, bool),
 ) {
-    let mut waiting: VecDeque<ArtistWish> = VecDeque::new();
+    let mut grid = VecDeque::new();
+    let mut search = VecDeque::new();
     let mut failed: HashMap<ArtistKey, Instant> = HashMap::new();
     loop {
-        if waiting.is_empty() {
+        let idle = grid.is_empty() && search.is_empty();
+        let mut replace = |wishes| match wishes {
+            Wishes::Grid(wishes) => grid = wishes.into(),
+            Wishes::Search(wishes) => search = wishes.into(),
+        };
+        if idle {
             match receiver.recv() {
-                Ok(wishes) => waiting = wishes.into(),
+                Ok(wishes) => replace(wishes),
                 Err(_) => return,
             }
         }
         // Only the newest wishes count.
         loop {
             match receiver.try_recv() {
-                Ok(wishes) => waiting = wishes.into(),
+                Ok(wishes) => replace(wishes),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        let Some(wish) = waiting.pop_front() else { continue };
+        let Some(wish) = search.pop_front().or_else(|| grid.pop_front()) else { continue };
         let now = unix_now();
-        let refresh = match cache.kept(&wish.artist, now) {
+        let (refresh, shown) = match cache.kept(&wish.artist, now) {
             Some(Kept::Picture { path, due }) => {
                 found(wish.artist, Some(path), true);
-                due
+                (due, true)
             }
             Some(Kept::Nothing { due: false }) => {
                 found(wish.artist, None, true);
-                false
+                (false, false)
             }
-            Some(Kept::Nothing { due: true }) | None => true,
+            Some(Kept::Nothing { due: true }) | None => (true, false),
         };
         if !refresh || !gate.is_on() || failed.get(&wish.artist).is_some_and(|at| at.elapsed() < RETRY_FAILED) {
             continue;
         }
         // A picture shown already is replaced quietly: the new one shows from the next start.
-        let shown = matches!(cache.kept(&wish.artist, now), Some(Kept::Picture { .. }));
-        match wikimedia::lookup(gate, wish.artist.0.mbid(), &wish.name) {
-            Ok(Lookup::Picture { bytes, mbid }) => match square_jpeg(&bytes) {
-                Some(jpeg) => {
-                    if let Ok(path) = cache.keep_picture(&wish.artist, &jpeg, mbid, now)
-                        && !shown
-                    {
-                        found(wish.artist, Some(path), false);
-                    }
-                }
-                None => {
-                    if !shown {
-                        let _ = cache.keep_nothing(&wish.artist, now);
-                        found(wish.artist, None, false);
-                    }
-                }
-            },
-            Ok(Lookup::Nothing) => {
-                if !shown {
-                    let _ = cache.keep_nothing(&wish.artist, now);
-                    found(wish.artist, None, false);
-                }
-            }
+        match cache.fetch(gate, &wish, shown) {
+            Ok((path, cached)) if !shown => found(wish.artist, path, cached),
+            Ok(_) | Err(super::HttpError::Offline) => {}
             Err(_) => {
                 failed.insert(wish.artist, Instant::now());
             }
@@ -313,6 +352,15 @@ mod tests {
         let wide = image::load_from_memory(&square_jpeg(&png(300, 200)).expect("a picture")).expect("decodes");
         assert_eq!(wide.dimensions(), (200, 200), "small pictures are not scaled up");
         assert_eq!(square_jpeg(b"not a picture"), None);
+    }
+
+    #[test]
+    fn popup_thumbnails_are_scaled_to_the_requested_pixel_size() {
+        let dir = tempfile::tempdir().expect("cache directory");
+        let path = dir.path().join("artist.png");
+        std::fs::write(&path, png(256, 256)).expect("fixture");
+        let picture = load_picture_thumbnail(&path, 64).expect("decoded thumbnail");
+        assert_eq!((picture.width, picture.height, picture.rgba.len()), (64, 64, 64 * 64 * 4));
     }
 
     #[test]

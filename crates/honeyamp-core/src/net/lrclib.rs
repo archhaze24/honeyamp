@@ -31,6 +31,21 @@ pub(crate) struct Query {
     pub(crate) duration_s: Option<u32>,
 }
 
+impl Query {
+    pub(crate) fn for_track(library: &honeyamp_library::Library, track: &honeyamp_library::Track) -> Query {
+        let album = library
+            .album(track.album)
+            .filter(|album| album.kind != honeyamp_library::AlbumKind::NonAlbumTracks)
+            .map_or(String::new(), |album| album.title.clone());
+        Query {
+            artist: track.artist.clone(),
+            title: track.title.clone(),
+            album,
+            duration_s: (track.duration_ms > 0).then(|| track.duration_ms.saturating_add(500) / 1000),
+        }
+    }
+}
+
 /// What LRCLIB has for a track.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Found {

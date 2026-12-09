@@ -217,6 +217,7 @@ struct Core {
     lyrics: Option<LyricsStore>,
     /// Whether the network may be used.
     network: NetworkSwitch,
+    gate: Option<Gate>,
     /// Lyrics from LRCLIB for tracks without an `.lrc` file; `None` without a network.
     online_lyrics: Option<OnlineLyrics>,
     view_index: usize,
@@ -331,7 +332,7 @@ impl Core {
         );
         let picks = Picks::new(data.search_picks());
         setup.network.set(ui.network);
-        let online_lyrics = setup.gate.and_then(|gate| {
+        let online_lyrics = setup.gate.clone().and_then(|gate| {
             let input = setup.input.clone();
             OnlineLyrics::start(gate, &setup.cache_dir, move |done| {
                 // The player thread outlives the fetcher's answers it cares about.
@@ -358,6 +359,7 @@ impl Core {
             catalog,
             lyrics: None,
             network: setup.network,
+            gate: setup.gate,
             online_lyrics,
             view_index,
             order_view: view.clone(),
@@ -453,6 +455,12 @@ impl Core {
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     Input::LyricsFetched(done) => self.lyrics_fetched(&done),
+                    Input::CacheLyrics(track) => {
+                        if let Some(online) = &mut self.online_lyrics {
+                            online.forget(&track);
+                        }
+                        self.show_fetched_lyrics(track);
+                    }
                     Input::CacheBuilt(report) => {
                         // The build's thread has ended, or is about to: dropping it waits.
                         self.cache_build = None;
@@ -729,17 +737,7 @@ impl Core {
     /// What LRCLIB is asked for a track.
     fn lyrics_query(&self, id: honeyamp_library::TrackId) -> Option<LyricsQuery> {
         let library = self.catalog.library();
-        let track = library.track(id)?;
-        let album = library
-            .album(track.album)
-            .filter(|album| album.kind != honeyamp_library::AlbumKind::NonAlbumTracks)
-            .map_or(String::new(), |album| album.title.clone());
-        Some(LyricsQuery {
-            artist: track.artist.clone(),
-            title: track.title.clone(),
-            album,
-            duration_s: (track.duration_ms > 0).then(|| (track.duration_ms + 500) / 1000),
-        })
+        Some(LyricsQuery::for_track(library, library.track(id)?))
     }
 
     /// `lyrics-fetch`: asks LRCLIB again for the playing track, whatever the cache holds.
@@ -794,12 +792,18 @@ impl Core {
             self.notice(text);
         }
         self.state_dirty = true;
+        if done.synced == Some(true) {
+            self.show_fetched_lyrics(done.track);
+        }
+    }
+
+    fn show_fetched_lyrics(&mut self, track: honeyamp_library::TrackKey) {
         let shown = self
             .shown_index()
             .and_then(|index| self.queue.track(index))
             .and_then(|track| self.catalog.queued(track))
             .map(|(_, track)| track.key);
-        if done.synced == Some(true) && shown == Some(done.track) {
+        if shown == Some(track) {
             self.publish_lyrics();
         }
     }
@@ -1422,6 +1426,7 @@ impl Core {
             input: self.input.clone(),
             publish: self.publish.clone(),
             fast: self.full_power.clone(),
+            gate: self.gate.clone(),
         }
     }
 
@@ -1430,16 +1435,20 @@ impl Core {
         match action {
             // Asking is the interface's: it estimates first.
             CacheBuildAction::Ask => {}
-            CacheBuildAction::Start if self.cache_build.is_some() => {
-                self.notice("the caches are being built already".to_string());
+            CacheBuildAction::Start | CacheBuildAction::Pictures | CacheBuildAction::Lyrics => {
+                if self.cache_build.is_some() {
+                    self.notice("the caches are being built already".to_string());
+                } else if action != CacheBuildAction::Start && !self.gate.as_ref().is_some_and(Gate::is_on) {
+                    self.notice("switch the network on to fetch artist pictures or lyrics".to_string());
+                } else if self.catalog.albums().is_empty() {
+                    self.notice("there is no library to build caches for".to_string());
+                } else {
+                    match CacheBuild::start(self.cache_setup(), action) {
+                        Ok(build) => self.cache_build = Some(build),
+                        Err(error) => self.error(format!("the cache build cannot start: {error}")),
+                    }
+                }
             }
-            CacheBuildAction::Start if self.catalog.albums().is_empty() => {
-                self.notice("there is no library to build caches for".to_string());
-            }
-            CacheBuildAction::Start => match CacheBuild::start(self.cache_setup()) {
-                Ok(build) => self.cache_build = Some(build),
-                Err(error) => self.error(format!("the cache build cannot start: {error}")),
-            },
             CacheBuildAction::Stop => match &self.cache_build {
                 // It reports when it has stopped.
                 Some(build) => build.stop(),

@@ -423,6 +423,10 @@ pub enum CacheBuildAction {
     Ask,
     /// Start building at once, in the background.
     Start,
+    /// Fetch only missing artist pictures.
+    Pictures,
+    /// Fetch only missing synced lyrics.
+    Lyrics,
     /// Stop the build that runs. What was built stays; the next build goes on from there.
     Stop,
 }
@@ -433,6 +437,8 @@ impl CacheBuildAction {
         match self {
             CacheBuildAction::Ask => None,
             CacheBuildAction::Start => Some("start"),
+            CacheBuildAction::Pictures => Some("pictures"),
+            CacheBuildAction::Lyrics => Some("lyrics"),
             CacheBuildAction::Stop => Some("stop"),
         }
     }

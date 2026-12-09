@@ -12,6 +12,7 @@
 mod art;
 mod convert;
 mod keys;
+mod search_pictures;
 pub(crate) mod spectrum;
 
 use std::cell::RefCell;
@@ -124,7 +125,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
         let _ = events.try_send(event);
     })?;
 
-    let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, started)));
+    let shared = Rc::new(RefCell::new(Shared::new(core, pool, cache, cache_dir.clone(), started)));
     // Every spectrum on screen follows the music while it plays; the views ask for it
     // while they draw.
     let levels = Rc::downgrade(&shared);
@@ -229,6 +230,7 @@ struct Shared {
     search_rows: HashMap<u64, CoverKey>,
     /// The query of the latest search results.
     search_query: String,
+    search_pictures: search_pictures::SearchPictures,
     /// The grid's latest wishes to the cover pool; the thumbnails are asked for after
     /// them.
     grid_requests: Vec<CoverRequest>,
@@ -255,7 +257,7 @@ struct Shared {
 }
 
 impl Shared {
-    fn new(core: CorePlayer, pool: CoverPool, cache: CoverCache, started: Instant) -> Self {
+    fn new(core: CorePlayer, pool: CoverPool, cache: CoverCache, cache_dir: PathBuf, started: Instant) -> Self {
         Self {
             analyser: Analyser::new(core.spectrum_tap()),
             core: Some(core),
@@ -292,6 +294,7 @@ impl Shared {
             search_covers: HashMap::new(),
             search_rows: HashMap::new(),
             search_query: String::new(),
+            search_pictures: search_pictures::SearchPictures::new(cache_dir),
             grid_requests: Vec::new(),
             fed: false,
             rescan_asked: false,
@@ -669,28 +672,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::Lyrics(lyrics)) => show_lyrics(shared, lyrics, cx),
         Event::Update(Update::Waveform(waveform)) => show_waveform(shared, waveform, cx),
         Event::Update(Update::Filter(filter)) => show_filter(shared, filter, cx),
-        Event::Update(Update::Search(response)) => {
-            let converted = convert::search(&response);
-            let results = {
-                let mut shared = shared.borrow_mut();
-                if let Some((_, sent)) = shared.search_sent.take_if(|(query, _)| *query == response.query) {
-                    honeyamp_ui::debug::measure(cx, "search", sent.elapsed());
-                }
-                shared.search = converted.results;
-                shared.targets = converted.targets;
-                shared.search_query = response.query.clone();
-                shared.search_covers.clear();
-                shared.search_rows.clear();
-                for (row, album) in converted.albums {
-                    let Some(source) = shared.cover_source(&album) else { continue };
-                    shared.search_rows.insert(row, source.key);
-                    shared.search_covers.insert(source.key, source);
-                }
-                shared.request_thumbs();
-                shared.search_results()
-            };
-            app::update_search_results(&response.query, results, cx);
-        }
+        Event::Update(Update::Search(response)) => search_pictures::show(shared, &response, cx),
         Event::Update(Update::Event(event)) => show_event(shared, event, cx),
         Event::Update(Update::Task(progress)) => show_task(shared, progress, cx),
         Event::Update(Update::CacheEstimate(estimate)) => {
@@ -839,7 +821,11 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let (changed, now, peaks, lyrics, albums, feeder) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
+        let network_on = state.ui.network && shared.state.as_ref().is_none_or(|previous| !previous.ui.network);
         shared.state = Some(state.clone());
+        if network_on {
+            search_pictures::request(&shared);
+        }
         let path = state.now_playing.as_ref().map(|now| now.path.clone());
         // Another copy of the same track (its drive went away) is shown anew too: its
         // format differs. The waveform and the lyrics go back in as they are.
@@ -1504,14 +1490,21 @@ impl Player for LivePlayer {
         convert::link_target(&link, &app::state(cx).config.views)
     }
 
-    fn search(&mut self, query: &str, _: &mut App) -> SearchResults {
+    fn search(&mut self, query: &str, thumbnail_side: u32, _: &mut App) -> SearchResults {
         let mut shared = self.shared.borrow_mut();
+        let retain = shared.search_pictures.search(Some(query.to_string()), thumbnail_side);
         if let Some(core) = &shared.core {
             core.search(query);
         }
         shared.search_sent = Some((query.to_string(), Instant::now()));
         // The results arrive later; until then the last ones stay, without a flicker.
-        if query.trim().is_empty() { SearchResults::default() } else { shared.search_results() }
+        if retain && !query.trim().is_empty() { shared.search_results() } else { SearchResults::default() }
+    }
+
+    fn end_search(&mut self) {
+        let mut shared = self.shared.borrow_mut();
+        shared.search_pictures.search(None, 0);
+        search_pictures::request(&shared);
     }
 
     fn filter(&mut self, text: &str, _: &mut App) {
@@ -1661,8 +1654,11 @@ fn artist_picture(
         let key = convert::group_key(&GroupKey::Artist(artist));
         state.groups.contains_key(&key).then_some(key)
     };
-    if let (Some(tile), Some(path)) = (tile, picture) {
-        load_picture(shared, tile, path, cached, cx);
+    if let Some(path) = picture {
+        if let Some(tile) = tile {
+            load_picture(shared, tile, path.clone(), cached, cx);
+        }
+        search_pictures::deliver(shared, artist, path, cached, cx);
     }
 }
 

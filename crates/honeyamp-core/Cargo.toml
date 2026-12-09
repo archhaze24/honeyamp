@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+chrono = { version = "0.4", default-features = false }
 honeyamp-audio = { path = "../honeyamp-audio" }
 honeyamp-library = { path = "../honeyamp-library" }
 honeyamp-search = { path = "../honeyamp-search" }

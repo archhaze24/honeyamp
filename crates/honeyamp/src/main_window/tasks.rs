@@ -29,6 +29,11 @@ use crate::dispatch::{self, Action, Origin};
 /// How far a task is, in a few words: `42% · 12 min left`, `3,412 files`, `starting`;
 /// below one percent, the count: `37 of 12,688 · 2 h left`.
 pub(crate) fn progress_text(progress: &TaskProgress) -> String {
+    if let Some(online) = &progress.network {
+        let local =
+            progress.total.map(|total| format!("Local {} of {} · ", task::count(progress.done), task::count(total)));
+        return format!("{}{}", local.unwrap_or_default(), online_progress(online));
+    }
     let left = |eta| format!(" · {} left", task::rough_duration(eta));
     if let (Some(0), Some(total)) = (progress.percent(), progress.total) {
         let eta = progress.eta.map(left).unwrap_or_default();
@@ -42,6 +47,21 @@ pub(crate) fn progress_text(progress: &TaskProgress) -> String {
     }
 }
 
+fn online_progress(online: &task::CacheNetworkProgress) -> String {
+    if online.stopped {
+        return "Online lookups stopped".into();
+    }
+    let counts = |label, done, total| format!("{label} {} of {}", task::count(done as u64), task::count(total as u64));
+    [
+        (online.pictures_total > 0).then(|| counts("Pictures", online.pictures_done, online.pictures_total)),
+        (online.lyrics_total > 0).then(|| counts("Lyrics", online.lyrics_done, online.lyrics_total)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
 /// The tooltip of a task's chip: the whole story, and how to stop it.
 fn tooltip(progress: &TaskProgress) -> String {
     let done = match progress.total {
@@ -51,10 +71,14 @@ fn tooltip(progress: &TaskProgress) -> String {
     let left = progress.eta.map(|eta| format!(", about {} left", task::rough_duration(eta))).unwrap_or_default();
     match progress.kind {
         TaskKind::Rescan => format!("Scanning the library folders for changes: {done}{left}"),
-        TaskKind::CacheBuild => format!(
-            "Building the waveforms and covers of the whole library: {done}{left}. Click to stop; the next \
-             cache-build goes on from there"
-        ),
+        TaskKind::CacheBuild => {
+            let progress = if progress.network.is_some() {
+                progress_text(progress)
+            } else {
+                format!("Waveforms and covers: {done}{left}")
+            };
+            format!("{progress}. Click to stop. The next cache build picks up where this one stops.")
+        }
     }
 }
 
@@ -70,20 +94,33 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
             dispatch::post(Action::Command(command.clone()), Origin::Window, cx);
         }) as ChipAction
     });
-    let label = match (progress.kind, progress.fraction) {
+    let label: SharedString = match (progress.kind, progress.fraction, progress.total) {
         // While it is not known how much there is, it is looking for it.
-        (TaskKind::CacheBuild, None) => "Preparing caches",
-        (kind, _) => kind.label(),
+        (TaskKind::CacheBuild, None, _) => "Preparing caches".into(),
+        (TaskKind::CacheBuild, _, Some(total)) if progress.network.is_some() => {
+            format!("Caches · local {}%", progress.done * 100 / total.max(1)).into()
+        }
+        (kind, _, _) => kind.label().into(),
     };
     // Below a percent the count moves, and the time left would not fit beside it: the
     // tooltip has it.
-    let detail = match (progress.percent(), progress.total) {
-        (Some(0), Some(total)) => format!("{} of {}", task::count(progress.done), task::count(total)),
-        _ => progress_text(progress),
+    let detail = if let Some(online) = &progress.network {
+        if online.stopped {
+            online_progress(online)
+        } else {
+            let done = online.pictures_done + online.lyrics_done;
+            let total = online.pictures_total + online.lyrics_total;
+            format!("Online {} of {}", task::count(done as u64), task::count(total as u64))
+        }
+    } else {
+        match (progress.percent(), progress.total) {
+            (Some(0), Some(total)) => format!("{} of {}", task::count(progress.done), task::count(total)),
+            _ => progress_text(progress),
+        }
     };
     Some(TaskChip {
         key: progress.kind as u64,
-        label: label.into(),
+        label,
         detail: detail.into(),
         fraction: progress.fraction,
         tooltip: tooltip(progress).into(),
@@ -262,16 +299,22 @@ impl MainWindow {
     }
 }
 
-/// What the card says for an estimate (`None` while it is worked out): always three
-/// lines, so that the card keeps its height when the estimate arrives.
-fn card_lines(estimate: Option<&Option<Arc<CacheEstimate>>>) -> [SharedString; 3] {
+/// What the card says for an estimate (`None` while it is worked out).
+fn card_lines(estimate: Option<&Option<Arc<CacheEstimate>>>) -> [SharedString; 4] {
     match estimate {
-        None => ["Looking at the library and timing a track…".into(), "".into(), "".into()],
-        Some(None) => ["There is no library cache to build here.".into(), "".into(), "".into()],
+        None => ["Looking at the library and timing a track…".into(), "".into(), "".into(), "".into()],
+        Some(None) => ["There is no library cache to build here.".into(), "".into(), "".into(), "".into()],
+        Some(Some(estimate)) if estimate.tracks_missing + estimate.covers_missing == 0 => [
+            "All waveforms and covers are cached.".into(),
+            estimate.network_summary().unwrap_or_default().into(),
+            "".into(),
+            "".into(),
+        ],
         Some(Some(estimate)) => [
             format!("Missing: {}.", estimate.missing()).into(),
             format!("About {} in {}.", task::size(estimate.bytes), honeyamp_core::paths::display(&estimate.dir)).into(),
             format!("About {} in the background.", task::rough_duration(estimate.time)).into(),
+            estimate.network_summary().unwrap_or_default().into(),
         ],
     }
 }
@@ -298,6 +341,16 @@ mod tests {
         assert_eq!(progress_text(&progress), "42%");
         progress.eta = Some(Duration::from_secs(30));
         assert_eq!(progress_text(&progress), "42% · under a minute left");
+        progress.done = 4;
+        progress.total = Some(8);
+        progress.network = Some(task::CacheNetworkProgress {
+            pictures_done: 1,
+            pictures_total: 3,
+            lyrics_done: 2,
+            lyrics_total: 9,
+            stopped: false,
+        });
+        assert_eq!(progress_text(&progress), "Local 4 of 8 · Pictures 1 of 3 · Lyrics 2 of 9");
     }
 
     #[test]
@@ -322,12 +375,15 @@ mod tests {
             covers_missing: 40,
             bytes: 120_000_000,
             time: Duration::from_secs(25 * 60),
+            pictures_missing: 3,
+            lyrics_missing: 120,
             dir: "/var/cache/honeyamp".into(),
         };
         let lines = card_lines(Some(&Some(Arc::new(estimate))));
         assert_eq!(lines[0].as_ref(), "Missing: waveforms of 9,120 tracks and 40 covers.");
         assert_eq!(lines[1].as_ref(), "About 120 MB in /var/cache/honeyamp.");
         assert_eq!(lines[2].as_ref(), "About 25 min in the background.");
-        assert_eq!(card_lines(None).len(), 3, "as many lines while it is worked out");
+        assert_eq!(lines[3].as_ref(), "Online: pictures for 3 artists, lyrics for 120 tracks · about 4 min.");
+        assert_eq!(card_lines(None).len(), 4, "as many lines while it is worked out");
     }
 }
