@@ -14,6 +14,7 @@
 //! Chrome trace JSON, which <https://ui.perfetto.dev> opens.
 
 mod cpu;
+mod energy;
 mod overlay;
 
 use std::path::PathBuf;
@@ -51,6 +52,7 @@ struct Profile {
     meter: CpuMeter,
     readout: Readout,
     sampler: Option<Task<()>>,
+    trace_energy: Option<Task<Option<debug::TraceEnergy>>>,
 }
 
 impl Global for Profile {}
@@ -74,7 +76,9 @@ pub(crate) fn run(action: DebugAction, cx: &mut App) -> Outcome {
             Ok(None)
         }
         DebugAction::Trace(seconds) => {
-            debug::start_trace(cx, Duration::from_secs(u64::from(seconds)));
+            let until = debug::start_trace(cx, Duration::from_secs(u64::from(seconds)));
+            let task = cx.background_spawn(energy::measure(cx.background_executor().clone(), until));
+            cx.default_global::<Profile>().trace_energy = Some(task);
             ensure_sampler(cx);
             Ok(Some(format!("recording a trace for {seconds} s")))
         }
@@ -108,7 +112,10 @@ fn ensure_sampler(cx: &mut App) {
             // Off the UI thread: listing the threads can take longer than a frame.
             let sample = cx.background_executor().spawn(async move { cpu::sample(ui) }).await;
             let go_on = cx.update(|cx| {
-                take_readout(sample, cx);
+                {
+                    let _work = debug::ui_work(cx, "timer: debug sampler");
+                    take_readout(sample, cx);
+                }
                 finish_trace_when_due(cx);
                 let wanted = overlay_shown(cx) || debug::trace_until(cx).is_some();
                 if !wanted {
@@ -168,7 +175,8 @@ fn finish_trace_when_due(cx: &mut App) {
     if debug::trace_until(cx).is_none_or(|until| Instant::now() < until) {
         return;
     }
-    let Some(json) = debug::finish_trace(cx) else { return };
+    let Some(trace) = debug::finish_trace(cx) else { return };
+    let energy = cx.default_global::<Profile>().trace_energy.take();
     let Some(path) = trace_path() else {
         app::notify_main_window("the trace was not saved: there is no cache folder".to_string(), cx);
         return;
@@ -176,6 +184,11 @@ fn finish_trace_when_due(cx: &mut App) {
     let write = cx.background_spawn({
         let path = path.clone();
         async move {
+            let energy = match energy {
+                Some(task) => task.await,
+                None => None,
+            };
+            let json = trace.to_json(energy);
             if let Some(folder) = path.parent() {
                 std::fs::create_dir_all(folder)?;
             }

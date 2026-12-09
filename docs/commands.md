@@ -200,6 +200,20 @@ took and what asked for it: start it, then do what stutters. It saves a trace fi
 honeyamp's cache (see [Getting started](getting-started.md) for where that is); a message shows the full path. Open
 it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
 
+In Perfetto each window has a row of its frames, and the `UI thread work` row shows what else the app did between
+frames: key presses, clicks, timers, animation wake-ups. The end of the file, readable in any text editor, has two
+summaries:
+
+- `frame_intervals`: every gap between frames longer than one and a half screen refreshes (25 ms on a 60 Hz screen),
+  with the work that ran during it, and a total per kind of work. When the picture stutters, this shows what came
+  before the late frames.
+- `energy`: average power over the trace, in milliwatts. On macOS it is honeyamp's own CPU power, with the share
+  spent on the fast (performance) cores. On Linux it is the power of the whole CPU, all programs together, and only
+  where the system lets programs read it. Elsewhere it says `unavailable`.
+
+A trace holds timings and the names of the app's own parts, not what you typed or which music played. To report a
+stutter, attach it to an [issue](https://github.com/archhaze24/honeyamp/issues).
+
 ## Counts
 
 A count typed before a key repeats commands that move or change something by a step: `5j` moves five down, `3]`

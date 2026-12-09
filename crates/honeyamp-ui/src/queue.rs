@@ -475,6 +475,7 @@ impl QueueView {
     /// unfolded album for [`HOVER_ATTENTION`], the album's time to fold starts again,
     /// and starts once more when the pointer leaves; passing over it changes nothing.
     fn on_block_hover(&mut self, entry: u64, hovered: bool, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: queue hover");
         if hovered {
             if self.hovered.is_some_and(|(current, _)| current == entry) {
                 return;
@@ -485,6 +486,7 @@ impl QueueView {
             self.hover_timer = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
                 this.update(cx, |this, cx| {
+                    let _work = crate::debug::ui_work(cx, "timer: queue hover");
                     if let Some((current, attended)) = &mut this.hovered
                         && *current == entry
                     {
@@ -526,6 +528,7 @@ impl QueueView {
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             this.update(cx, |this, cx| {
+                let _work = crate::debug::ui_work(cx, "timer: queue fold");
                 this.fold_timer = None;
                 this.fold_expired(cx);
             })
@@ -671,6 +674,7 @@ impl QueueView {
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: queue scroll");
         let clock = Clock::global(cx);
         let max = self.geometry.max_scroll(self.viewport);
         match event.delta {

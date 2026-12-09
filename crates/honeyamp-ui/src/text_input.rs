@@ -306,6 +306,7 @@ impl TextInput {
             loop {
                 cx.background_executor().timer(BLINK).await;
                 let running = this.update_in(cx, |this, window, cx| {
+                    let _work = crate::debug::ui_work(cx, "timer: caret blink");
                     if this.blink_epoch != epoch {
                         return false;
                     }
@@ -477,6 +478,7 @@ impl TextInput {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: text selection click");
         window.focus(&self.focus_handle, cx);
         let index = self.index_for_mouse_position(event.position);
         match event.click_count {
@@ -506,6 +508,7 @@ impl TextInput {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: text selection drag");
         if self.is_selecting {
             self.select_to(self.index_for_mouse_position(event.position), window, cx);
         }
@@ -771,6 +774,7 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let _work = crate::debug::ui_work(cx, "input: text commit");
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -804,6 +808,7 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let _work = crate::debug::ui_work(cx, "input: text composition");
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))

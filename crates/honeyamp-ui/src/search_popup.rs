@@ -568,6 +568,7 @@ impl SearchPopup {
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: search popup scroll");
         let delta = match event.delta {
             ScrollDelta::Pixels(delta) => f32::from(delta.y),
             ScrollDelta::Lines(delta) => delta.y * ROW,

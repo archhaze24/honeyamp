@@ -1089,6 +1089,7 @@ impl MainWindow {
         self.feedback_timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(at.saturating_duration_since(Instant::now())).await;
             this.update(cx, |this, cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "timer: playback feedback");
                 if let Some(text) = this.feedback.tick(Instant::now()) {
                     this.show_feedback(text, cx);
                 }
@@ -1108,6 +1109,7 @@ impl MainWindow {
         let timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(time).await;
             this.update(cx, |this, cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "timer: toast fade");
                 let clock = Clock::global(cx);
                 let now = clock.now();
                 if let Some(toast) = &mut this.toast {
@@ -1407,6 +1409,7 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
         let context = self.key_context(window, cx);
         let layout = keyseq::layout(cx);
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
@@ -1470,6 +1473,7 @@ impl MainWindow {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;
                 this.update_in(cx, |this, window, cx| {
+                    let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
                     for resolved in this.keys.timeout() {
                         dispatch::post_counted(resolved.command, resolved.count, Origin::Keymap, cx);
                     }
@@ -1502,6 +1506,7 @@ impl MainWindow {
                 self.which_key_timer = Some(cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(WHICH_KEY_DELAY).await;
                     this.update(cx, |this, cx| {
+                        let _work = honeyamp_ui::debug::ui_work(cx, "timer: which-key delay");
                         if let Some((context, typed)) = this.keys.pending() {
                             let shown = Clock::global(cx).tween(0.0, 1.0, Motion::FADE);
                             this.which_key =
@@ -1681,7 +1686,11 @@ impl MainWindow {
         }
         self.save_timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
-            this.update(cx, |this, cx| this.save_now(cx)).ok();
+            this.update(cx, |this, cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "timer: save browse position");
+                this.save_now(cx);
+            })
+            .ok();
         }));
     }
 
@@ -2118,6 +2127,7 @@ impl MainWindow {
                     if phase != DispatchPhase::Capture {
                         return;
                     }
+                    let _work = honeyamp_ui::debug::ui_work(cx, "input: pinch zoom");
                     let steps = pinch.update(cx, |this, _| this.zoom_gesture.pinch(event.delta, event.phase));
                     zoom_by(steps.unwrap_or(0), cx);
                     cx.stop_propagation();
@@ -2127,6 +2137,7 @@ impl MainWindow {
                     if phase != DispatchPhase::Capture || !event.modifiers.secondary(cx) {
                         return;
                     }
+                    let _work = honeyamp_ui::debug::ui_work(cx, "input: scroll zoom");
                     let steps = scroll.update(cx, |this, _| this.zoom_gesture.scroll(event.delta, event.touch_phase));
                     zoom_by(steps.unwrap_or(0), cx);
                     cx.stop_propagation();

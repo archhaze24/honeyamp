@@ -33,12 +33,15 @@ use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     fmt::Write as _,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use gpui::{App, BorrowAppContext, Global, Window, WindowId};
 
 use crate::motion::Clock;
+
+mod intervals;
 
 /// A frame interval longer than this, in milliseconds, counts as slow: more than one
 /// display refresh at 60 Hz.
@@ -123,6 +126,8 @@ pub enum FramePhase {
 struct WindowFrames {
     /// Whether this frame has been counted already.
     counted: bool,
+    /// The first app callback in the request that leads to the next draw.
+    callback_at: Option<Instant>,
     /// When the last frame began.
     last: Instant,
     /// Whether the window was active at the last frame.
@@ -141,6 +146,7 @@ impl WindowFrames {
     fn new(now: Instant, active: bool) -> Self {
         Self {
             counted: false,
+            callback_at: None,
             last: now,
             active,
             frames: VecDeque::new(),
@@ -168,6 +174,8 @@ struct Trace {
     start: Instant,
     until: Instant,
     events: Vec<TraceEvent>,
+    ui_work: Arc<Mutex<intervals::WorkLog>>,
+    dropped_events: usize,
 }
 
 /// The most events a trace keeps, so that a trace of a busy app cannot eat memory.
@@ -175,11 +183,30 @@ const TRACE_EVENTS: usize = 400_000;
 
 enum TraceEvent {
     /// Something that took a while, on the app's track (`window: None`) or a window's.
-    Span { name: Cow<'static, str>, window: Option<WindowId>, start: Instant, took: Duration },
+    Span {
+        name: Cow<'static, str>,
+        window: Option<WindowId>,
+        start: Instant,
+        took: Duration,
+    },
     /// A moment: an animation asking for a frame.
-    Moment { name: &'static str, window: Option<WindowId>, at: Instant },
+    Moment {
+        name: &'static str,
+        window: Option<WindowId>,
+        at: Instant,
+    },
     /// Values sampled together, such as the CPU use of each thread.
-    Counter { name: &'static str, at: Instant, values: Vec<(String, f64)> },
+    Counter {
+        name: &'static str,
+        at: Instant,
+        values: Vec<(String, f64)>,
+    },
+    FrameStart {
+        window: WindowId,
+        at: Instant,
+        callback_at: Option<Instant>,
+        refresh: Option<Duration>,
+    },
 }
 
 fn with_state<R>(cx: &App, f: impl FnOnce(&mut State) -> R) -> Option<R> {
@@ -245,7 +272,8 @@ pub fn set_overlay(cx: &mut App, on: bool) {
 pub fn start_trace(cx: &mut App, length: Duration) -> Instant {
     let start = Instant::now();
     let until = start + length;
-    cx.default_global::<Profiler>().state.get_mut().trace = Some(Trace { start, until, events: Vec::new() });
+    cx.default_global::<Profiler>().state.get_mut().trace =
+        Some(Trace { start, until, events: Vec::new(), ui_work: Arc::default(), dropped_events: 0 });
     until
 }
 
@@ -254,16 +282,43 @@ pub fn trace_until(cx: &App) -> Option<Instant> {
     with_state(cx, |state| state.trace.as_ref().map(|trace| trace.until)).flatten()
 }
 
-/// Ends the trace under way and returns it as Chrome trace JSON, which Perfetto and
-/// `chrome://tracing` open; `None` without one.
-pub fn finish_trace(cx: &mut App) -> Option<String> {
+/// Energy measured during a trace. Use `None` for readings the platform cannot supply.
+pub struct TraceEnergy {
+    /// What consumed the energy, for example the process or the system's CPU packages.
+    pub scope: &'static str,
+    /// Actual time between the first and last energy readings.
+    pub seconds: f64,
+    /// Average power over the sample, in milliwatts.
+    pub average_mw: Option<f64>,
+    /// Fraction of energy attributed to P-cores, from zero to one.
+    pub p_core_energy_share: Option<f64>,
+    /// CPU cycles, with the total and the P-core portion if available.
+    pub cycles: Option<(u64, Option<u64>)>,
+    /// Retired CPU instructions, with the total and the P-core portion if available.
+    pub instructions: Option<(u64, Option<u64>)>,
+}
+
+/// A completed recording ready to serialize outside the UI thread.
+pub struct CompletedTrace {
+    trace: Trace,
+    names: HashMap<WindowId, &'static str>,
+}
+
+impl CompletedTrace {
+    /// Serializes the recording in Chrome trace format, with summary and energy metadata.
+    pub fn to_json(self, energy: Option<TraceEnergy>) -> String {
+        chrome_json(&self.trace, &self.names, energy)
+    }
+}
+
+/// Ends the trace under way. Returns `None` without one.
+pub fn finish_trace(cx: &mut App) -> Option<CompletedTrace> {
     let state = cx.default_global::<Profiler>().state.get_mut();
     let trace = state.trace.take()?;
-    let json = chrome_json(&trace, &state.names);
     if !state.collecting() {
         state.windows.clear();
     }
-    Some(json)
+    Some(CompletedTrace { trace, names: state.names.clone() })
 }
 
 /// Keeps how long `what` took, ending now: the overlay shows the last of each, a trace
@@ -289,10 +344,49 @@ pub fn counter(cx: &App, name: &'static str, values: Vec<(String, f64)>) {
 }
 
 fn record(state: &mut State, event: TraceEvent) {
-    if let Some(trace) = &mut state.trace
-        && trace.events.len() < TRACE_EVENTS
-    {
-        trace.events.push(event);
+    if let Some(trace) = &mut state.trace {
+        if trace.events.len() < TRACE_EVENTS {
+            trace.events.push(event);
+        } else {
+            trace.dropped_events += 1;
+        }
+    }
+}
+
+/// Records synchronous work on the UI thread until the returned guard is dropped.
+/// Place it after any await. The guard stays tied to the recording it started in.
+pub fn ui_work(cx: &App, source: &'static str) -> Option<UiWork> {
+    with_state(cx, |state| {
+        state.trace.as_ref().map(|trace| UiWork {
+            log: trace.ui_work.clone(),
+            start: Instant::now(),
+            until: trace.until,
+            source,
+        })
+    })
+    .flatten()
+}
+
+/// Scope of a synchronous UI handler or foreground task.
+#[must_use]
+pub struct UiWork {
+    log: Arc<Mutex<intervals::WorkLog>>,
+    start: Instant,
+    until: Instant,
+    source: &'static str,
+}
+
+impl Drop for UiWork {
+    fn drop(&mut self) {
+        let end = Instant::now().min(self.until);
+        if end > self.start {
+            let mut log = self.log.lock().expect("only the UI thread records work");
+            if log.spans.len() < TRACE_EVENTS {
+                log.spans.push(intervals::Work { source: self.source, start: self.start, end });
+            } else {
+                log.dropped += 1;
+            }
+        }
     }
 }
 
@@ -308,17 +402,38 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
     let now = Instant::now();
     let active = window.is_window_active();
     let hud = state.hud;
+    let trace_start = state.trace.as_ref().map(|trace| trace.start);
     let frames = state.windows.entry(id).or_insert_with(|| WindowFrames::new(now, active));
     if frames.counted {
         return;
     }
     frames.counted = true;
+    let callback_at = frames.callback_at.take().filter(|at| trace_start.is_some_and(|start| *at >= start));
     // The next frame is counted anew; the callback runs as that frame starts.
     window.on_next_frame(move |_, cx| {
-        if let Some(profiler) = cx.try_global::<Profiler>()
-            && let Some(frames) = profiler.state.borrow_mut().windows.get_mut(&id)
-        {
+        let at = with_state(cx, |state| {
+            let trace_active = state.trace.is_some();
+            let frames = state.windows.get_mut(&id)?;
             frames.counted = false;
+            frames.callback_at = trace_active.then(Instant::now);
+            frames.callback_at
+        })
+        .flatten();
+        if let Some(at) = at {
+            // A callback can run without a draw. Expire the mark on the next
+            // foreground turn so a later invalidation cannot claim it.
+            cx.spawn(async move |cx| {
+                cx.update(|cx| {
+                    with_state(cx, |state| {
+                        if let Some(frames) = state.windows.get_mut(&id)
+                            && frames.callback_at == Some(at)
+                        {
+                            frames.callback_at = None;
+                        }
+                    });
+                });
+            })
+            .detach();
         }
     });
 
@@ -361,7 +476,13 @@ pub(crate) fn frame_begins(window: &mut Window, cx: &App) {
         }
     }
     frames.active = active;
-    if state.trace.is_some() {
+    if let Some(trace) = &state.trace
+        && now <= trace.until
+    {
+        record(
+            &mut state,
+            TraceEvent::FrameStart { window: id, at: now, callback_at, refresh: window.refresh_interval(cx) },
+        );
         for name in causes {
             record(&mut state, TraceEvent::Moment { name, window: Some(id), at: now });
         }
@@ -387,9 +508,7 @@ pub fn frame_painted(window: &Window, cx: &App) {
     let start = frame.at;
     let (prepaint, paint) = (frame.prepaint, frame.paint);
     record(&mut state, TraceEvent::Span { name: Cow::Borrowed("frame"), window: Some(id), start, took });
-    if state.trace.is_none() {
-        return;
-    }
+    let Some(trace_start) = state.trace.as_ref().map(|trace| trace.start) else { return };
     // The phases of the frame, where the window marked them: the views rendered into
     // elements; laid out (GPUI computes the layout as the prepaint starts) and placed;
     // drawn into the scene.
@@ -408,6 +527,9 @@ pub fn frame_painted(window: &Window, cx: &App) {
         let ended = Instant::now();
         cx.update(|cx| {
             with_state(cx, |state| {
+                if state.trace.as_ref().is_none_or(|trace| trace.start != trace_start) {
+                    return;
+                }
                 let took = ended.saturating_duration_since(now);
                 record(
                     state,
@@ -563,7 +685,7 @@ fn json_string(text: &str) -> String {
 
 /// The trace in the Trace Event Format: the app on track 1, each window on a track
 /// of its own named after it, times in microseconds from the start.
-fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>) -> String {
+fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: Option<TraceEnergy>) -> String {
     let micros = |at: Instant| at.saturating_duration_since(trace.start).as_secs_f64() * 1e6;
     let mut tracks: Vec<WindowId> = Vec::new();
     let mut track = |window: Option<WindowId>| -> usize {
@@ -604,10 +726,25 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>) -> String
                     args.join(",")
                 )
             }
+            TraceEvent::FrameStart { window, at, callback_at: Some(callback), .. } => format!(
+                r#"{{"name":"next-frame callback to render","cat":"scheduling","ph":"X","pid":1,"tid":{},"ts":{:.1},"dur":{:.1}}}"#,
+                track(Some(*window)), micros(*callback), at.saturating_duration_since(*callback).as_secs_f64() * 1e6,
+            ),
+            TraceEvent::FrameStart { .. } => continue,
         });
+    }
+    let work = trace.ui_work.lock().expect("only the UI thread records work");
+    for span in &work.spans {
+        events.push(format!(
+            r#"{{"name":{},"cat":"ui work","ph":"X","pid":1,"tid":0,"ts":{:.1},"dur":{:.1}}}"#,
+            json_string(span.source),
+            micros(span.start),
+            span.end.duration_since(span.start).as_secs_f64() * 1e6,
+        ));
     }
     let mut metadata = vec![
         r#"{"name":"process_name","ph":"M","pid":1,"args":{"name":"honeyamp"}}"#.to_string(),
+        r#"{"name":"thread_name","ph":"M","pid":1,"tid":0,"args":{"name":"UI thread work"}}"#.to_string(),
         r#"{"name":"thread_name","ph":"M","pid":1,"tid":1,"args":{"name":"app"}}"#.to_string(),
     ];
     for (index, id) in tracks.iter().enumerate() {
@@ -619,7 +756,37 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>) -> String
         ));
     }
     metadata.extend(events);
-    format!("{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\"}}\n", metadata.join(",\n"))
+    let intervals = intervals::json(trace, names, &work.spans, work.dropped);
+    let energy = energy_json(energy);
+    format!(
+        "{{\"traceEvents\":[\n{}\n],\"displayTimeUnit\":\"ms\",\"frame_intervals\":{intervals},\"energy\":{energy}}}\n",
+        metadata.join(",\n")
+    )
+}
+
+fn energy_json(energy: Option<TraceEnergy>) -> String {
+    let Some(energy) = energy else { return r#"{"status":"unavailable"}"#.into() };
+    let number = |value: Option<f64>| value.map_or_else(|| "null".into(), |value| format!("{value:.6}"));
+    let counts = |value: Option<(u64, Option<u64>)>| {
+        value.map_or_else(
+            || "null".into(),
+            |(total, p)| {
+                let p = p.filter(|p| *p <= total);
+                let integer = |n: Option<u64>| n.map_or_else(|| "null".into(), |n| n.to_string());
+                format!(r#"{{"total":{total},"p_cores":{},"e_cores":{}}}"#, integer(p), integer(p.map(|p| total - p)))
+            },
+        )
+    };
+    let status = if energy.average_mw.is_some() { "available" } else { "unavailable" };
+    format!(
+        r#"{{"status":"{status}","scope":{},"sample_seconds":{:.6},"average_mw":{},"p_core_energy_share":{},"cycles":{},"instructions":{}}}"#,
+        json_string(energy.scope),
+        energy.seconds,
+        number(energy.average_mw),
+        number(energy.p_core_energy_share),
+        counts(energy.cycles),
+        counts(energy.instructions)
+    )
 }
 
 #[cfg(test)]
@@ -688,8 +855,10 @@ mod tests {
                 },
                 TraceEvent::Counter { name: "cpu %", at: start, values: vec![("UI".into(), 12.5)] },
             ],
+            ui_work: Arc::default(),
+            dropped_events: 0,
         };
-        let json = chrome_json(&trace, &HashMap::from([(window, "main")]));
+        let json = chrome_json(&trace, &HashMap::from([(window, "main")]), None);
         assert!(json.starts_with("{\"traceEvents\":["), "{json}");
         assert!(json.contains(r#""name":"frame","ph":"X","pid":1,"tid":2,"ts":0.0,"dur":3000.0"#), "{json}");
         assert!(json.contains(r#""args":{"name":"main window"}"#), "{json}");

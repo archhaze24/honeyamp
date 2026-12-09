@@ -297,6 +297,7 @@ fn marquee_from(id: ElementId, text: SharedString, active: bool, from_rest: bool
                         let task = cx.spawn(async move |this, cx| {
                             cx.background_executor().timer(wait).await;
                             this.update(cx, |state, cx| {
+                                let _work = crate::debug::ui_work(cx, "timer: marquee pause");
                                 state.wake = None;
                                 cx.notify();
                             })

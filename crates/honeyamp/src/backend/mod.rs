@@ -135,6 +135,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     cx.spawn(async move |cx| {
         while let Ok(event) = receiver.recv().await {
             cx.update(|cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "task: backend event pump");
                 // Whatever else is waiting goes in the same turn.
                 let mut batch = vec![event];
                 while let Ok(event) = receiver.try_recv() {
@@ -1131,6 +1132,7 @@ fn flush_colours(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let shared = shared.clone();
     cx.spawn(async move |cx| {
         cx.background_executor().timer(COLOUR_BATCH).await;
+        let _work = cx.update(|cx| honeyamp_ui::debug::ui_work(cx, "timer: cover colour batch"));
         let mut state = shared.borrow_mut();
         state.colour_flush_pending = false;
         let colours = std::mem::take(&mut state.colours);
@@ -1167,6 +1169,7 @@ fn load_art(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let art = task.await;
         cx.update(|cx| {
+            let _work = honeyamp_ui::debug::ui_work(cx, "task: now playing artwork");
             let (now, peaks, position) = {
                 let mut state = shared.borrow_mut();
                 if state.art_loading == Some(album) {
@@ -1634,6 +1637,7 @@ fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cx:
     cx.spawn(async move |cx| {
         let Some(image) = task.await else { return };
         cx.update(|cx| {
+            let _work = honeyamp_ui::debug::ui_work(cx, "task: artist picture");
             let sink = shared.borrow().sink.clone();
             if let Some(sink) = sink {
                 sink.deliver(tile, Cover { image, colors: None }, cx);

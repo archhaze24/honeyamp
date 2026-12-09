@@ -638,6 +638,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
 /// became of it.
 pub fn post(action: Action, origin: Origin, cx: &mut App) {
     cx.defer(move |cx| {
+        let _work = honeyamp_ui::debug::ui_work(cx, "deferred: command dispatch");
         let outcome = dispatch(action, origin, cx);
         report(outcome, origin, cx);
     });
@@ -648,6 +649,7 @@ pub fn post(action: Action, origin: Origin, cx: &mut App) {
 pub fn post_counted(command: Command, count: u32, origin: Origin, cx: &mut App) {
     let times = if takes_count(&command) { count.max(1) } else { 1 };
     cx.defer(move |cx| {
+        let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         for _ in 0..times {
             let outcome = dispatch(Action::Command(command.clone()), origin, cx);
             let failed = outcome.is_err();

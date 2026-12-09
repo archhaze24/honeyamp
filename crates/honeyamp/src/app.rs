@@ -229,7 +229,10 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         }
         cx.spawn(async move |cx: &mut AsyncApp| {
             while let Ok(event) = receiver.recv().await {
-                cx.update(|cx| handle_event(event, cx));
+                cx.update(|cx| {
+                    let _work = honeyamp_ui::debug::ui_work(cx, "task: app event pump");
+                    handle_event(event, cx);
+                });
             }
         })
         .detach();

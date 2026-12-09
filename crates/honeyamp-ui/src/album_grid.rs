@@ -790,6 +790,7 @@ impl AlbumGrid {
     // ---- input ---------------------------------------------------------------------
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: album grid scroll");
         self.apply(cx, |model, clock| model.scroll_by(event.delta, clock, clock.now()));
     }
 
@@ -1215,6 +1216,7 @@ impl AlbumGrid {
                     .top(px(NOTES_INSET))
                     .left(px(NOTES_INSET))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let _work = crate::debug::ui_work(cx, "input: album notes click");
                         cx.stop_propagation();
                         window.focus(&this.focus, cx);
                         let Some(index) = this.model.index_of(key) else { return };
@@ -1238,6 +1240,7 @@ impl AlbumGrid {
             .opacity(opacity)
             .cursor_pointer()
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                let _work = crate::debug::ui_work(cx, "input: album grid click");
                 window.focus(&this.focus, cx);
                 // The tiles may have changed since this frame: go by the key.
                 let Some(index) = this.model.index_of(key) else { return };

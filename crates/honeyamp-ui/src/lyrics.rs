@@ -603,6 +603,7 @@ impl LyricsView {
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let _work = crate::debug::ui_work(cx, "input: lyrics scroll");
         let now = Clock::global(cx).now();
         let delta = match event.delta {
             ScrollDelta::Pixels(delta) => f32::from(delta.y),
@@ -619,6 +620,7 @@ impl LyricsView {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MANUAL_SCROLL_HOLD).await;
             this.update(cx, |this, cx| {
+                let _work = crate::debug::ui_work(cx, "timer: lyrics scroll");
                 if this.manual_generation == generation {
                     Clock::global(cx).spring_to(&mut this.manual, 0.0, Spring::SCROLL * 0.5);
                     cx.notify();

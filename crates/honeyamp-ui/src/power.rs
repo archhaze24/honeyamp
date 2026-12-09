@@ -411,6 +411,15 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
         .spawn(async move {
             timer.await;
             async_cx.update(|cx| {
+                let source = match pace {
+                    Pace::Motion => "Pace: motion",
+                    Pace::Spectrum => "Pace: spectrum",
+                    Pace::Visual => "Pace: visual",
+                    Pace::Marquee => "Pace: marquee",
+                    Pace::Marker => "Pace: marker",
+                    Pace::Gap => "Pace: lyrics gap",
+                };
+                let _work = crate::debug::ui_work(cx, source);
                 if let Some(power) = cx.try_global::<Power>() {
                     power.pending.borrow_mut().remove(&view);
                 }

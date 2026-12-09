@@ -109,7 +109,11 @@ impl PopupWindow {
         let fade = self.popup.update(cx, |popup, cx| popup.hide(cx));
         self.hide_task = Some(cx.spawn_in(window, async move |_, cx| {
             cx.background_executor().timer(fade).await;
-            cx.update(|window, _| window.remove_window()).ok();
+            cx.update(|window, cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "timer: close search popup");
+                window.remove_window();
+            })
+            .ok();
         }));
     }
 
@@ -387,6 +391,7 @@ impl PopupWindow {
     /// Reads a keystroke with the `search` context of the keymap. Returns whether it
     /// was taken; one that was not is typed into the field.
     fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let _work = honeyamp_ui::debug::ui_work(cx, "input: search popup key");
         // Keys typed while the popup fades out would land in a field about to go.
         if self.is_hiding() {
             return true;
@@ -426,6 +431,7 @@ impl PopupWindow {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;
                 this.update_in(cx, |this, window, cx| {
+                    let _work = honeyamp_ui::debug::ui_work(cx, "timer: popup key sequence");
                     for resolved in this.keys.timeout() {
                         this.run_key(resolved.command, window, cx);
                     }

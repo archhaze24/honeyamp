@@ -444,6 +444,7 @@ impl MainWindow {
 
     /// Takes one feed and says how long until the next, or `None` without a feeder.
     fn feed(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+        let _work = honeyamp_ui::debug::ui_work(cx, "task: playback feed");
         let feeder = self.feeder.clone()?;
         let feed = feeder();
         honeyamp_ui::debug::frame_for(self.window_handle.window_id(), cx, "playback feed: position");
@@ -496,7 +497,11 @@ impl MainWindow {
             let wait = if self.lyrics_fetching { LYRICS_FETCH_WAIT } else { LYRICS_BACK_WITHIN };
             self.lyrics_note_timer = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
-                this.update(cx, |this, cx| this.show_lyrics_note(true, cx)).ok();
+                this.update(cx, |this, cx| {
+                    let _work = honeyamp_ui::debug::ui_work(cx, "timer: lyrics availability");
+                    this.show_lyrics_note(true, cx);
+                })
+                .ok();
             }));
         }
     }

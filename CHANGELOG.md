@@ -7,6 +7,11 @@ tag as the notes of its GitHub release.
 
 ## [Unreleased]
 
+### Added
+
+- A trace from `debug trace` now shows what came before each stutter, and the CPU power used during the trace on
+  macOS and Linux ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)).
+
 ## [0.1.3] - 2026-12-09
 
 More audio formats, plays merged from another computer, Windows media controls, a smoother and
