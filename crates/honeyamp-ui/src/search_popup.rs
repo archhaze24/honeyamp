@@ -1292,7 +1292,7 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
 ///   where the compositor has no layer shell (GNOME), an undecorated window.
 /// - X11 and elsewhere: an undecorated window. (A pop-up there is a window that the
 ///   window manager never gives the keyboard.)
-pub fn window_candidates(app_id: &str, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
+pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
     let mut candidates = Vec::new();
     if cfg!(any(target_os = "macos", target_os = "windows")) {
         candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
@@ -1318,7 +1318,14 @@ pub fn window_candidates(app_id: &str, cx: &App) -> Vec<(&'static str, gpui::Win
         });
         candidates.push(("layer-shell overlay", window_options(layer, app_id, cx)));
     }
-    candidates.push(("undecorated window", window_options(gpui::WindowKind::Normal, app_id, cx)));
+    let toplevel = || window_options(gpui::WindowKind::Normal, app_id, cx);
+    if gnome_overlay {
+        let mut options = toplevel();
+        // Mutter paints black behind fullscreen surfaces; maximized ones can show the desktop.
+        options.window_bounds = options.window_bounds.map(|bounds| gpui::WindowBounds::Maximized(bounds.get_bounds()));
+        candidates.push(("GNOME maximized overlay", options));
+    }
+    candidates.push(("undecorated window", toplevel()));
     candidates
 }
 
@@ -1346,10 +1353,15 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
 ///
 /// The popup fades in as it rises a few pixels into place, and fades out when hidden;
 /// its height follows its results smoothly instead of jumping as they change.
-pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) -> gpui::Div {
+pub fn window_content(popup: &Entity<SearchPopup>, gnome_overlay: bool, window: &Window, cx: &App) -> gpui::Div {
     let clock = Clock::global(cx);
     let now = clock.now();
-    let room = f32::from(window.viewport_size().height) - MARGIN_TOP - MARGIN_BOTTOM;
+    let viewport_height = f32::from(window.viewport_size().height);
+    let top = if gnome_overlay { (viewport_height * SCREEN_POSITION).max(MARGIN_TOP) } else { MARGIN_TOP };
+    let mut room = viewport_height - top - MARGIN_BOTTOM;
+    if gnome_overlay {
+        room = room.min(POPUP_SIZE.1);
+    }
     let view = popup.read(cx);
     let wanted = view.content_height().min(room.max(FIELD + FOOTER));
     let mut height = view.height.get().unwrap_or_else(|| Spring::rest(wanted));
@@ -1371,14 +1383,16 @@ pub fn window_content(popup: &Entity<SearchPopup>, window: &Window, cx: &App) ->
     let dismissed = popup.clone();
     div()
         .size_full()
-        .pt(px(MARGIN_TOP + rise))
+        .pt(px(top + rise))
         .px(px(MARGIN_X))
+        .when(gnome_overlay, |root| root.flex().flex_col().items_center())
         .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
         .child(
             div()
                 // The popup itself takes its own clicks.
                 .occlude()
                 .w_full()
+                .when(gnome_overlay, |card| card.max_w(px(POPUP_SIZE.0)).flex_none())
                 .h(px(height.value(now).round()))
                 .opacity(shown)
                 .rounded(px(radius::BAR))

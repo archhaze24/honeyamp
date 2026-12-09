@@ -91,6 +91,7 @@ pub(crate) enum AppEvent {
 
 /// The state shared by the windows.
 pub(crate) struct AppState {
+    pub(crate) gnome_overlay: bool,
     options: StartOptions,
     /// The config in use.
     pub(crate) config: Config,
@@ -179,6 +180,11 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
         let _ = reopen.try_send(AppEvent::Dispatch { action, origin: Origin::System });
     });
     application.run(move |cx: &mut App| {
+        let gnome_overlay = cfg!(target_os = "linux")
+            && cx.compositor_name() == "Wayland"
+            && std::env::var_os("HONEYAMP_GNOME_OVERLAY").is_some_and(|value| value == "1")
+            && std::env::var("XDG_CURRENT_DESKTOP")
+                .is_ok_and(|desktop| desktop.split(':').any(|name| name.trim().eq_ignore_ascii_case("GNOME")));
         honeyamp_ui::init(cx);
         // Slow motion and frame times, for looking at animations; see the UI crate.
         honeyamp_ui::debug::from_env(cx);
@@ -194,6 +200,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             .ok();
         let hotkey = hotkey::register(&config.hotkeys, events.clone(), cx);
         cx.set_global(AppState {
+            gnome_overlay,
             options,
             config,
             config_path,

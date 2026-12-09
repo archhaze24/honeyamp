@@ -93,6 +93,7 @@ pub(crate) struct Anchor {
 /// The root view of the panel window.
 pub(crate) struct TrayPanel {
     focus: FocusHandle,
+    gnome_overlay: bool,
     /// Whether the window has had the keyboard yet: it only hides on losing it once it
     /// has had it.
     was_active: bool,
@@ -109,7 +110,7 @@ pub(crate) struct TrayPanel {
 }
 
 impl TrayPanel {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(gnome_overlay: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title("honeyamp");
         super::make_frameless(window, cx);
         honeyamp_ui::debug::name_window(window, cx, "panel");
@@ -135,6 +136,7 @@ impl TrayPanel {
         ];
         Self {
             focus: cx.focus_handle(),
+            gnome_overlay,
             was_active: window.is_window_active(),
             tick: None,
             seek_bar,
@@ -520,6 +522,7 @@ impl Render for TrayPanel {
             .size_full()
             .pt(px(MARGIN_TOP))
             .px(px(MARGIN_X))
+            .when(self.gnome_overlay, |root| root.flex().flex_col().items_end())
             .child(panel)
     }
 }
@@ -637,6 +640,11 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
         });
         candidates.push(("layer-shell overlay", options(layer, bounds, display_id)));
     }
+    if crate::app::state(cx).gnome_overlay {
+        let mut overlay = options(WindowKind::Normal, bounds, display_id);
+        overlay.window_bounds = Some(WindowBounds::Maximized(bounds));
+        candidates.push(("GNOME maximized overlay", overlay));
+    }
     candidates.push(("undecorated window", options(WindowKind::Normal, bounds, display_id)));
     candidates
 }
@@ -647,7 +655,8 @@ pub(crate) fn open(anchor: Option<Anchor>, cx: &mut App) -> Result<WindowHandle<
     let mut failures = Vec::new();
     for (kind, mut options) in candidates(anchor, cx) {
         super::power::limit_frames(&mut options, cx);
-        match cx.open_window(options, |window, cx| cx.new(|cx| TrayPanel::new(window, cx))) {
+        let gnome_overlay = matches!(options.window_bounds, Some(WindowBounds::Maximized(_)));
+        match cx.open_window(options, |window, cx| cx.new(|cx| TrayPanel::new(gnome_overlay, window, cx))) {
             Ok(handle) => {
                 if !failures.is_empty() {
                     log::info(format_args!("menu bar panel opened as {kind}; {}", failures.join("; ")));

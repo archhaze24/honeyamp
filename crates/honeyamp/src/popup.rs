@@ -39,6 +39,7 @@ use crate::{log, platform};
 /// The root view of the popup window.
 pub struct PopupWindow {
     popup: Entity<SearchPopup>,
+    gnome_overlay: bool,
     /// What the results shown are for.
     query: String,
     /// Whether the window goes away when it loses the keyboard focus.
@@ -57,7 +58,13 @@ pub struct PopupWindow {
 }
 
 impl PopupWindow {
-    fn new(query: Option<String>, autohide: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        query: Option<String>,
+        autohide: bool,
+        gnome_overlay: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         search_popup::prepare_window(window);
         honeyamp_ui::debug::name_window(window, cx, "popup");
         // Only the rounded popup and its own shadow show, not the window around them.
@@ -85,6 +92,7 @@ impl PopupWindow {
         ];
         let mut this = Self {
             popup,
+            gnome_overlay,
             query: String::new(),
             autohide,
             was_active: window.is_window_active(),
@@ -485,7 +493,7 @@ impl PopupWindow {
 
 impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        search_popup::window_content(&self.popup, window, cx)
+        search_popup::window_content(&self.popup, self.gnome_overlay, window, cx)
     }
 }
 
@@ -583,10 +591,13 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 /// Opens the popup window with `query` typed in it and gives it the keyboard.
 pub(crate) fn open(query: Option<String>, autohide: bool, cx: &mut App) -> Result<WindowHandle<PopupWindow>, String> {
     let mut failures = Vec::new();
-    for (kind, mut options) in search_popup::window_candidates(APP_ID, cx) {
+    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx) {
+        let gnome_overlay = matches!(options.window_bounds, Some(gpui::WindowBounds::Maximized(_)));
         crate::platform::power::limit_frames(&mut options, cx);
         let query = query.clone();
-        match cx.open_window(options, move |window, cx| cx.new(|cx| PopupWindow::new(query, autohide, window, cx))) {
+        match cx.open_window(options, move |window, cx| {
+            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, window, cx))
+        }) {
             Ok(handle) => {
                 if !failures.is_empty() {
                     log::info(format_args!("search popup opened as {kind}; {}", failures.join("; ")));

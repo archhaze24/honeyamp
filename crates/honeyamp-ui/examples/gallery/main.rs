@@ -1236,7 +1236,7 @@ impl Gallery {
     fn open_popup(&mut self, cx: &mut Context<Self>) {
         let mut failures = Vec::new();
         // The same borderless overlay as the player's, a fifth of the way down the screen.
-        for (kind, options) in search_popup::window_candidates("honeyamp-gallery", cx) {
+        for (kind, options) in search_popup::window_candidates("honeyamp-gallery", false, cx) {
             let gallery = cx.entity();
             let query = self.query.clone();
             let opened = cx.open_window(options, move |window, cx| {

@@ -264,6 +264,6 @@ pub struct PopupWindow {
 
 impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        search_popup::window_content(&self.popup, window, cx)
+        search_popup::window_content(&self.popup, false, window, cx)
     }
 }
