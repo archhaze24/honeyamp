@@ -70,6 +70,8 @@ struct Remembered {
     anchor: Option<(AlbumKey, f32)>,
     /// The images of the tiles on screen, then of those nearby, and of their collages.
     covers: Vec<(AlbumKey, Arc<RenderImage>)>,
+    /// How many of `covers` are of the tiles that were on screen.
+    on_screen: usize,
 }
 
 /// The bytes of pixels an image holds.
@@ -737,18 +739,25 @@ impl Model {
     /// then for those nearby, up to [`REMEMBERED_BYTES`]; they are clones, so that they
     /// outlive the grid letting go of its own far from the viewport.
     fn remember(&self, now: Time) -> Remembered {
-        let places: Vec<usize> = match &self.ranges {
-            Some((visible, nearby, _, _)) => visible
-                .clone()
-                .chain(nearby.start..visible.start)
-                .chain(visible.end.max(nearby.start)..nearby.end)
-                .collect(),
-            None => (0..self.albums.len()).collect(),
+        let (places, visible): (Vec<usize>, usize) = match &self.ranges {
+            Some((visible, nearby, _, _)) => (
+                visible
+                    .clone()
+                    .chain(nearby.start..visible.start)
+                    .chain(visible.end.max(nearby.start)..nearby.end)
+                    .collect(),
+                visible.len(),
+            ),
+            None => ((0..self.albums.len()).collect(), 0),
         };
         let mut seen = HashSet::new();
         let mut room = self.remembered_limit;
         let mut covers = Vec::new();
-        'tiles: for tile in places.iter().filter_map(|place| self.albums.get(*place)) {
+        let mut on_screen = None;
+        'tiles: for (place, tile) in places.iter().filter_map(|place| self.albums.get(*place)).enumerate() {
+            if place == visible {
+                on_screen = Some(covers.len());
+            }
             // A tile with its own image (an artist's picture) does not show its collage.
             let collage = if self.covers.contains_key(&tile.key) { &[][..] } else { &tile.collage[..] };
             for key in std::iter::once(tile.key).chain(collage.iter().copied()) {
@@ -761,6 +770,8 @@ impl Model {
                 covers.push((key, cover.image.clone()));
             }
         }
+        // No tile nearby was reached: all of them were on screen.
+        let on_screen = on_screen.unwrap_or(covers.len());
         let scroll = self.scroll.target();
         Remembered {
             selected: self.selected_key(),
@@ -768,13 +779,14 @@ impl Model {
             scroll,
             anchor: self.anchor_at(now, scroll),
             covers,
+            on_screen,
         }
     }
 
     /// Keeps the images of the views that are not shown within [`REMEMBERED_BYTES`]. An
-    /// image several views hold counts once. The view left longest ago lets go first, of
-    /// its farthest tiles first, so that what was on screen stays longest. Where their
-    /// cursor and scroll were costs nothing and stays.
+    /// image several views hold counts once. The tiles that were nearby go first, of the
+    /// view left longest ago first; only then what was on screen, in the same order.
+    /// Where their cursor and scroll were costs nothing and stays.
     fn trim_remembered(&mut self) {
         let mut holders: HashMap<*const RenderImage, usize> = HashMap::new();
         let mut total = 0;
@@ -787,14 +799,18 @@ impl Model {
                 *count += 1;
             }
         }
-        for (_, old) in &mut self.remembered {
-            while total > self.remembered_limit {
-                let Some((_, image)) = old.covers.pop() else { break };
-                let count = holders.get_mut(&Arc::as_ptr(&image)).expect("counted above");
-                *count -= 1;
-                if *count == 0 {
-                    total -= image_bytes(&image);
+        for nearby in [true, false] {
+            for (_, old) in &mut self.remembered {
+                let keep = if nearby { old.on_screen } else { 0 };
+                while total > self.remembered_limit && old.covers.len() > keep {
+                    let Some((_, image)) = old.covers.pop() else { break };
+                    let count = holders.get_mut(&Arc::as_ptr(&image)).expect("counted above");
+                    *count -= 1;
+                    if *count == 0 {
+                        total -= image_bytes(&image);
+                    }
                 }
+                old.on_screen = old.on_screen.min(old.covers.len());
             }
         }
     }
@@ -3275,10 +3291,14 @@ mod tests {
                 model.set_cover(*key, distinct(16), None);
             }
         }
-        // Room for one image less than the three views hold: the albums' farthest goes.
+        // Room for less than the three views hold, beyond all the albums' nearby tiles:
+        // the nearby tiles of the artists go too before any album that was on screen.
         let (_, nearby, _, _) = model.ranges.clone().expect("a range was reported");
         let held: usize = model.remembered.iter().map(|(_, remembered)| remembered.covers.len()).sum();
-        model.remembered_limit = (held + 4 * nearby.len() - 1) * bytes;
+        let albums_nearby = model.remembered[0].1.covers.len() - model.remembered[0].1.on_screen;
+        let artists_nearby = model.remembered[1].1.covers.len() - model.remembered[1].1.on_screen;
+        assert!(albums_nearby > 0 && artists_nearby > 0);
+        model.remembered_limit = (held + 4 * nearby.len() - albums_nearby - 1) * bytes;
         model.set_view_albums("albums", albums(0..50), Time(3.0));
         for key in on_screen {
             let cover = model.covers.get(&AlbumKey(key)).unwrap_or_else(|| panic!("album {key} is back"));
