@@ -46,7 +46,7 @@ use crate::{
     motion::{Clock, Motion, Time, Tween},
     playing_bars::{self, PlayingBars},
     sized::{WidthHint, sized_rows},
-    theme::{self, Frame, radius, tabular, text},
+    theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette, PanelColors, Rgb, placeholder},
 };
 
@@ -873,6 +873,12 @@ impl AlbumGrid {
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
         let mut animating = prepared.moving;
+        animating |= self.model.update_playing_titles(
+            palette.text,
+            Theme::global(cx).target_palette().accent_soft,
+            Clock::global(cx),
+            now,
+        );
         self.bars_frame = self.bars.frame(window, cx);
         let mut content: Vec<AnyElement> = Vec::new();
         let selected = self.model.selected;
@@ -1088,59 +1094,76 @@ impl AlbumGrid {
 
     /// The picture of a tile `side` wide: the album's cover, or the collage of a
     /// group. The flag says whether a cover is still fading in.
-    fn tile_art(&self, album: &GridAlbum, side: f32, now: Time) -> (Div, bool) {
+    fn tile_art(&self, album: &GridAlbum, side: f32, now: Time, hairline: Rgba) -> (AnyElement, bool) {
+        let background = placeholder(album.colors.primary);
+        let radius = px(radius::COVER);
+        let shadow = || theme::drop_shadow(10.0, 26.0, -12.0, 0.75);
+        let own = self.model.covers.get(&album.key);
+        // A group's own picture takes the place of its collage once it has faded in.
+        let own_settled = own.is_some_and(|cover| now.since(cover.since) >= Motion::COVER.seconds);
+        let collage = if own_settled { &[] } else { album.collage.as_slice() };
+        let single = match collage {
+            [] => Some(album.key),
+            [key] if own.is_none() => Some(*key),
+            _ => None,
+        };
+        if let Some(key) = single {
+            match self.model.covers.get(&key) {
+                Some(loaded) if now.since(loaded.since) >= Motion::COVER.seconds => {
+                    // Keep the background under transparent pixels and the rounded edges.
+                    let cover = img(loaded.image.clone())
+                        .size(px(side))
+                        .rounded(radius)
+                        .bg(background)
+                        .border_1()
+                        .border_color(hairline)
+                        .shadow(shadow())
+                        .object_fit(ObjectFit::Cover);
+                    return (cover.into_any_element(), false);
+                }
+                None => {
+                    let cover = div()
+                        .size(px(side))
+                        .rounded(radius)
+                        .bg(background)
+                        .border_1()
+                        .border_color(hairline)
+                        .shadow(shadow());
+                    return (cover.into_any_element(), false);
+                }
+                Some(_) => {}
+            }
+        }
+
         let mut fading = false;
         let mut piece = |key: AlbumKey, left: f32, top: f32, width: f32, height: f32, corners: [bool; 4]| {
             let rounded = |element: Div| {
-                let r = px(radius::COVER);
-                let element = if corners[0] { element.rounded_tl(r) } else { element };
-                let element = if corners[1] { element.rounded_tr(r) } else { element };
-                let element = if corners[2] { element.rounded_br(r) } else { element };
-                if corners[3] { element.rounded_bl(r) } else { element }
+                let element = if corners[0] { element.rounded_tl(radius) } else { element };
+                let element = if corners[1] { element.rounded_tr(radius) } else { element };
+                let element = if corners[2] { element.rounded_br(radius) } else { element };
+                if corners[3] { element.rounded_bl(radius) } else { element }
             };
-            let mut cell = rounded(
-                div()
-                    .absolute()
-                    .left(px(left))
-                    .top(px(top))
-                    .w(px(width))
-                    .h(px(height))
-                    .bg(placeholder(album.colors.primary)),
-            );
+            let mut cell =
+                rounded(div().absolute().left(px(left)).top(px(top)).w(px(width)).h(px(height)).bg(background));
             if let Some(loaded) = self.model.covers.get(&key) {
                 let opacity = (now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
                 fading |= opacity < 1.0;
-                let r = px(radius::COVER);
                 let image = img(loaded.image.clone())
                     .w(px(width))
                     .h(px(height))
                     .object_fit(ObjectFit::Cover)
                     .opacity(Motion::COVER.easing.apply(opacity));
-                let image = if corners[0] { image.rounded_tl(r) } else { image };
-                let image = if corners[1] { image.rounded_tr(r) } else { image };
-                let image = if corners[2] { image.rounded_br(r) } else { image };
-                let image = if corners[3] { image.rounded_bl(r) } else { image };
+                let image = if corners[0] { image.rounded_tl(radius) } else { image };
+                let image = if corners[1] { image.rounded_tr(radius) } else { image };
+                let image = if corners[2] { image.rounded_br(radius) } else { image };
+                let image = if corners[3] { image.rounded_bl(radius) } else { image };
                 cell = cell.child(image);
             }
             cell
         };
         let half = side / 2.0;
-        // A group's own picture (an artist's photo) covers its collage once it is there,
-        // fading in over it; the collage stays under it until the fade is over.
-        if !album.collage.is_empty()
-            && let Some(own) = self.model.covers.get(&album.key)
-            && now.since(own.since) >= Motion::COVER.seconds
-        {
-            let art = div()
-                .size(px(side))
-                .relative()
-                .rounded(px(radius::COVER))
-                .shadow(theme::drop_shadow(10.0, 26.0, -12.0, 0.75))
-                .child(piece(album.key, 0.0, 0.0, side, side, [true; 4]));
-            return (art, fading);
-        }
         // Corners: top left, top right, bottom right, bottom left.
-        let mut pieces: Vec<Div> = match album.collage.as_slice() {
+        let pieces = match collage {
             [] => vec![piece(album.key, 0.0, 0.0, side, side, [true; 4])],
             [one] => vec![piece(*one, 0.0, 0.0, side, side, [true; 4])],
             [a, b] => vec![
@@ -1159,28 +1182,27 @@ impl AlbumGrid {
                 piece(*d, half, half, half, half, [false, false, true, false]),
             ],
         };
-        if !album.collage.is_empty()
-            && let Some(own) = self.model.covers.get(&album.key)
-        {
-            let opacity = (now.since(own.since) / Motion::COVER.seconds).min(1.0);
+        let over_collage = own.filter(|_| !collage.is_empty()).map(|cover| {
+            let opacity = now.since(cover.since) / Motion::COVER.seconds;
             fading = true;
-            pieces.push(
-                div().absolute().left_0().top_0().size(px(side)).child(
-                    img(own.image.clone())
-                        .size(px(side))
-                        .rounded(px(radius::COVER))
-                        .object_fit(ObjectFit::Cover)
-                        .opacity(Motion::COVER.easing.apply(opacity)),
-                ),
-            );
-        }
+            div().absolute().left_0().top_0().size(px(side)).child(
+                img(cover.image.clone())
+                    .size(px(side))
+                    .rounded(radius)
+                    .object_fit(ObjectFit::Cover)
+                    .opacity(Motion::COVER.easing.apply(opacity)),
+            )
+        });
         let art = div()
             .size(px(side))
             .relative()
-            .rounded(px(radius::COVER))
-            .shadow(theme::drop_shadow(10.0, 26.0, -12.0, 0.75))
-            .children(pieces);
-        (art, fading)
+            .rounded(radius)
+            .shadow(shadow())
+            .children(pieces)
+            .children(over_collage)
+            // A hairline that keeps dark covers apart from the dark ground.
+            .child(div().absolute().inset_0().rounded(radius).border_1().border_color(hairline));
+        (art.into_any_element(), fading)
     }
 
     /// One cell at its place; a title that does not fit scrolls while `marquee` (the
@@ -1201,35 +1223,29 @@ impl AlbumGrid {
         let key = album.key;
         let palette = &frame.palette;
         let side = place.side;
-        let (art, fading) = self.tile_art(album, side, frame.now);
-        // A hairline that keeps dark covers apart from the dark ground.
-        let art = art
-            .child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(palette.white(0.07)));
+        let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07));
         // A small warning in the top left corner of an album whose tags have notes; a
         // click opens them (as `!` does for the selected tile).
         let open = self.model.notes_open() == Some(index);
-        let art = art.when(!album.notes.is_empty(), |art| {
-            art.child(
-                notes_badge(NOTES_BADGE, open, palette)
-                    .id(("notes", index))
-                    .absolute()
-                    .top(px(NOTES_INSET))
-                    .left(px(NOTES_INSET))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        let _work = crate::debug::ui_work(cx, "input: album notes click");
-                        cx.stop_propagation();
-                        window.focus(&this.focus, cx);
-                        let Some(index) = this.model.index_of(key) else { return };
-                        this.apply(cx, |model, clock| {
-                            model.select(index, clock, clock.now());
-                            model.toggle_notes(index)
-                        });
-                    })),
-            )
+        let notes = (!album.notes.is_empty()).then(|| {
+            notes_badge(NOTES_BADGE, open, palette)
+                .id(("notes", index))
+                .absolute()
+                .top(px(NOTES_INSET))
+                .left(px(NOTES_INSET))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    let _work = crate::debug::ui_work(cx, "input: album notes click");
+                    cx.stop_propagation();
+                    window.focus(&this.focus, cx);
+                    let Some(index) = this.model.index_of(key) else { return };
+                    this.apply(cx, |model, clock| {
+                        model.select(index, clock, clock.now());
+                        model.toggle_notes(index)
+                    });
+                }))
         });
 
-        let playing = self.model.playing == Some(key) || self.model.playing_group == Some(key);
-        let title_color = if playing { palette.accent_soft } else { palette.text };
+        let title_color = self.model.title_color(key, palette.text, frame.now);
         let cell = div()
             .id(("album", index))
             .absolute()
@@ -1251,6 +1267,7 @@ impl AlbumGrid {
                 }
             }))
             .child(art)
+            .children(notes)
             .child(
                 div()
                     .mt(px(9.0))
@@ -1846,7 +1863,7 @@ impl AlbumGrid {
                         .child(cursor::marker(&self.cursor_mark, shape)),
                 )
             });
-            let playing = self.model.playing == Some(key);
+            let title_color = self.model.title_color(key, palette.text, now);
             let reasons = (!album.reasons.is_empty()).then(|| {
                 div()
                     .h(px(panel::INNER_REASONS))
@@ -1882,7 +1899,7 @@ impl AlbumGrid {
                             .text_size(px(text::BODY.size))
                             .line_height(px(text::BODY.line))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .when(playing, |title| title.text_color(palette.accent_soft))
+                            .text_color(title_color)
                             .child(marquee::marquee_when("group-title", album.title.clone(), selected)),
                     )
                     .child(

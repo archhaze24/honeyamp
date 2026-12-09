@@ -172,6 +172,11 @@ impl Theme {
         if self.transition.done(now) { self.to } else { self.from.lerp(&self.to, self.transition.value(now)) }
     }
 
+    /// The palette of the current cover, before applying the window's cross-fade.
+    pub(crate) fn target_palette(&self) -> Palette {
+        self.to
+    }
+
     /// Whether the colours are still changing at `now`.
     pub fn is_animating(&self, now: Time) -> bool {
         !self.transition.done(now)

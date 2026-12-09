@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 
-use gpui::{RenderImage, ScrollDelta};
+use gpui::{RenderImage, Rgba, ScrollDelta};
 
 use super::{
     AlbumKey, GridAlbum, GridEvent, GridFocus, GridStep,
@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     motion::{Clock, Easing, Motion, Spring, Time, Tween, lerp},
-    tint::{CoverColors, CoverGlide},
+    tint::{ColorFade, CoverColors, CoverGlide},
 };
 
 /// Rows beyond the viewport that count as nearby.
@@ -344,6 +344,8 @@ pub(super) struct Model {
     pub playing: Option<AlbumKey>,
     /// The tile of the group the playing album belongs to.
     pub playing_group: Option<AlbumKey>,
+    /// Colours of titles still highlighted or on their way back to plain.
+    playing_titles: HashMap<AlbumKey, ColorFade>,
     pub covers: HashMap<AlbumKey, Cover>,
     pub large_cover: Option<(AlbumKey, Arc<RenderImage>)>,
 
@@ -420,6 +422,7 @@ impl Model {
             selected: 0,
             playing: None,
             playing_group: None,
+            playing_titles: HashMap::new(),
             covers: HashMap::new(),
             large_cover: None,
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
@@ -692,6 +695,25 @@ impl Model {
         self.playing = key;
         self.playing_group = group;
         changed
+    }
+
+    pub fn update_playing_titles(&mut self, plain: Rgba, accent: Rgba, clock: &Clock, now: Time) -> bool {
+        let playing = [self.playing, self.playing_group];
+        self.playing_titles.retain(|key, fade| {
+            if playing.contains(&Some(*key)) {
+                return true;
+            }
+            fade.fade_to(plain, clock, now);
+            fade.is_animating(now)
+        });
+        for key in playing.into_iter().flatten() {
+            self.playing_titles.entry(key).or_insert_with(|| ColorFade::new(plain)).fade_to(accent, clock, now);
+        }
+        self.playing_titles.values().any(|fade| fade.is_animating(now))
+    }
+
+    pub fn title_color(&self, key: AlbumKey, plain: Rgba, now: Time) -> Rgba {
+        self.playing_titles.get(&key).map_or(plain, |fade| fade.at(now))
     }
 
     pub fn set_playing_track(&mut self, key: AlbumKey, track: Option<usize>) -> bool {
@@ -2057,11 +2079,40 @@ mod tests {
     use crate::{
         album_grid::{AlbumTrack, GroupAlbum, MetaPart, TrackMark},
         images,
-        tint::Rgb,
+        tint::{Palette, Rgb, mix},
     };
 
     const WIDTH: f32 = 776.0;
     const HEIGHT: f32 = 600.0;
+
+    #[test]
+    fn playing_titles_fade_independently_when_the_album_changes() {
+        let clock = Clock::new();
+        let (old, new, group) = (AlbumKey(1), AlbumKey(2), AlbumKey(3));
+        let mut model = Model::new(vec![album(old.0), album(new.0), album(group.0)]);
+        let plain = Palette::neutral().text;
+        let green = Palette::tinted(CoverColors::single(Rgb::hex(0x20bb40))).accent_soft;
+        let red = Palette::tinted(CoverColors::single(Rgb::hex(0xdd2230))).accent_soft;
+        model.set_playing(Some(old), Some(group));
+        assert!(model.update_playing_titles(plain, green, &clock, Time(0.0)));
+
+        model.set_playing(Some(new), Some(group));
+        let switch = Time(1.0);
+        assert!(model.update_playing_titles(plain, red, &clock, switch));
+        assert_eq!(model.title_color(new, plain, switch), plain);
+        assert_eq!(model.title_color(old, plain, switch), green);
+        assert_eq!(model.title_color(group, plain, switch), green);
+
+        let halfway = switch.after(Motion::TINT.seconds / 2.0);
+        assert_eq!(model.title_color(new, plain, halfway), mix(plain, red, 0.5));
+        assert_eq!(model.title_color(old, plain, halfway), mix(green, plain, 0.5));
+        assert_eq!(model.title_color(group, plain, halfway), mix(green, red, 0.5));
+
+        assert!(!model.update_playing_titles(plain, red, &clock, Time(2.0)));
+        assert_eq!(model.title_color(new, plain, Time(2.0)), red);
+        assert_eq!(model.title_color(old, plain, Time(2.0)), plain);
+        assert!(!model.playing_titles.contains_key(&old));
+    }
 
     fn album(key: u64) -> GridAlbum {
         GridAlbum {

@@ -23,7 +23,7 @@ use crate::{
     scrollbar,
     sized::sized,
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
-    tint::{CoverColors, placeholder},
+    tint::{ColorFade, CoverColors, placeholder},
 };
 
 /// An album in the queue.
@@ -310,6 +310,8 @@ pub struct QueueView {
     highlight_glides: bool,
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
+    /// The playing entry and its marker colour.
+    marker_color: Option<(u64, ColorFade)>,
 }
 
 impl EventEmitter<QueueEvent> for QueueView {}
@@ -342,6 +344,7 @@ impl QueueView {
             highlight: Spring::rest(0.0),
             highlight_glides: false,
             bars: PlayingBars::default(),
+            marker_color: None,
         }
     }
 
@@ -694,6 +697,17 @@ impl QueueView {
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
+        let entry = self.playing.map(|(entry, _)| entry);
+        if self.marker_color.as_ref().map(|(entry, _)| *entry) != entry {
+            self.marker_color = entry.map(|entry| (entry, ColorFade::new(palette.text)));
+        }
+        let marker_color = self.marker_color.as_mut().map_or(palette.text, |(_, fade)| {
+            fade.fade_to(Theme::global(cx).target_palette().accent, Clock::global(cx), now);
+            if fade.is_animating(now) {
+                crate::debug::animate(window, cx, "playing marker");
+            }
+            fade.at(now)
+        });
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let playing = self.playing.and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
         if self.viewport == 0.0
@@ -885,7 +899,7 @@ impl QueueView {
                     .text_color(dim);
                 let number = if is_playing {
                     self.bars.drew();
-                    number.child(playing_bars::marker(bars, 12.0, palette.accent))
+                    number.child(playing_bars::marker(bars, 12.0, marker_color))
                 } else {
                     number.relative().top(px(dim_shift)).child(track.number.clone())
                 };

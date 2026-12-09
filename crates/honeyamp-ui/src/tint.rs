@@ -421,6 +421,35 @@ pub fn mix(from: Rgba, to: Rgba, t: f32) -> Rgba {
     }
 }
 
+/// A colour transition that can be redirected from its current colour.
+pub(crate) struct ColorFade {
+    from: Rgba,
+    to: Rgba,
+    progress: Tween,
+}
+
+impl ColorFade {
+    pub fn new(color: Rgba) -> Self {
+        Self { from: color, to: color, progress: Tween::fixed(1.0) }
+    }
+
+    pub fn at(&self, now: Time) -> Rgba {
+        if self.progress.done(now) { self.to } else { mix(self.from, self.to, self.progress.value(now)) }
+    }
+
+    pub fn is_animating(&self, now: Time) -> bool {
+        !self.progress.done(now)
+    }
+
+    pub fn fade_to(&mut self, to: Rgba, clock: &Clock, now: Time) {
+        if self.to != to {
+            self.from = self.at(now);
+            self.to = to;
+            self.progress = clock.tween_at(now, 0.0, 1.0, Motion::TINT);
+        }
+    }
+}
+
 /// `top` painted over the opaque colour `bottom`.
 pub fn over(top: Rgba, bottom: Rgba) -> Rgba {
     Rgba {

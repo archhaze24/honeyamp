@@ -16,8 +16,14 @@ tag as the notes of its GitHub release.
 - The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
   built into honeyamp.
 
+### Changed
+
+- Scrolling the album grid takes less work per frame.
+
 ### Fixed
 
+- When another album starts, its title and the queue's playing marker no longer flash the previous album's colour
+  first: they fade from the plain colour to their own.
 - Linux: the tray icon is no longer a white square in some tray bars (such as sway's).
 - Linux: when the desktop's shortcut service does not answer, honeyamp stops waiting for it after 10 seconds.
 - Linux: seeking while paused shows the new position in media controls even for a short jump.
