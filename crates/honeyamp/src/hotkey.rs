@@ -30,11 +30,6 @@ pub(crate) struct HotkeyGuard {
     _manager: global_hotkey::GlobalHotKeyManager,
 }
 
-/// The event a hotkey press posts.
-fn pressed(command: Command) -> AppEvent {
-    AppEvent::Dispatch { action: Action::Command(command), origin: Origin::Hotkey }
-}
-
 /// The media keys, which honeyamp registers like hotkeys where the system's media
 /// controls do not reach it (Windows), and the commands they run.
 #[cfg(target_os = "windows")]
@@ -157,7 +152,7 @@ fn native(
             return;
         }
         if let Some((_, command)) = registered.iter().find(|(id, _)| *id == event.id) {
-            let _ = events.try_send(pressed(command.clone()));
+            let _ = events.try_send(AppEvent::Hotkey { command: command.clone(), activation_token: None });
         } else if let Some((_, command)) = media.iter().find(|(id, _)| *id == event.id) {
             let action = Action::Command(command.clone());
             let _ = events.try_send(AppEvent::Dispatch { action, origin: Origin::System });
@@ -239,7 +234,7 @@ mod portal {
     use honeyamp_core::command::Command;
     use honeyamp_core::keys::KeyStroke;
 
-    use super::{pressed, shortcut_ids, xdg_trigger};
+    use super::{shortcut_ids, xdg_trigger};
     use crate::app::{APP_ID, AppEvent};
     use crate::log;
 
@@ -323,9 +318,13 @@ mod portal {
             }
         };
         while let Some(activation) = activations.next().await {
-            if let Some(command) = commands.get(activation.shortcut_id())
-                && events.send(pressed((*command).clone())).await.is_err()
-            {
+            let Some(command) = commands.get(activation.shortcut_id()) else { continue };
+            let activation_token = activation
+                .options()
+                .get("activation_token")
+                .and_then(|value| value.downcast_ref::<&str>().ok())
+                .map(str::to_owned);
+            if events.send(AppEvent::Hotkey { command: (*command).clone(), activation_token }).await.is_err() {
                 break;
             }
         }

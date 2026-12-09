@@ -192,7 +192,13 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>, light_panel: bool)
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         let TrayIconEvent::Click { button, button_state, .. } = event else { return };
         let posted = match (button, button_state) {
-            (MouseButton::Left, state) if state == CLICK_STATE => AppEvent::TogglePanel,
+            (MouseButton::Left, state) if state == CLICK_STATE => {
+                #[cfg(target_os = "linux")]
+                let activation_token = ksni::current_xdg_activation_token();
+                #[cfg(not(target_os = "linux"))]
+                let activation_token = None;
+                AppEvent::TogglePanel(activation_token)
+            }
             (MouseButton::Middle, MouseButtonState::Up) => {
                 AppEvent::Dispatch { action: Action::Command(Command::PlayPause), origin: Origin::Tray }
             }

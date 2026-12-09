@@ -43,6 +43,9 @@ tag as the notes of its GitHub release.
   errors.
 - Linux: on GNOME and other desktops that leave the window frame to the application, the window has minimise,
   maximise and close buttons and can be moved and resized.
+- Linux on Wayland: on desktops that guard against windows taking the keyboard (GNOME set to strict focus), typing
+  after the global shortcut or a click on the tray icon could go to the window in front instead of the search popup
+  or the tray panel. honeyamp now passes on the desktop's go-ahead, so they get the keyboard.
 - Linux: the tray icon is no longer a white square in some tray bars (such as sway's).
 - Linux: when the desktop's shortcut service does not answer, honeyamp stops waiting for it after 10 seconds.
 - Linux: seeking while paused shows the new position in media controls even for a short jump.

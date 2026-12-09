@@ -170,6 +170,18 @@ impl Endpoint {
 
     /// Sends a request to the running instance and waits for its reply.
     pub fn send(&self, request: &Request) -> Result<Reply, SendError> {
+        let reply = self.exchange(request)?;
+        // An older instance rejects the new verb before toggling anything. Retry
+        // only that explicit rejection, since toggling twice would undo the user's action.
+        if matches!(request, Request::TogglePopupWithToken(_))
+            && matches!(&reply, Reply::Error(message) if message == &format!("unknown request `{}`", protocol::TOGGLE_WITH_TOKEN))
+        {
+            return self.exchange(&Request::TogglePopup);
+        }
+        Ok(reply)
+    }
+
+    fn exchange(&self, request: &Request) -> Result<Reply, SendError> {
         let path = self.socket_path();
         let stream = match connect(&path) {
             Ok(stream) => stream,
@@ -382,6 +394,10 @@ mod tests {
         let reply = endpoint.send(&Request::Command("seek +10".into())).expect("send");
         assert_eq!(reply, Reply::Ok(Some("seek +10".into())));
         assert_eq!(endpoint.send(&Request::TogglePopup).expect("send"), Reply::Ok(Some("toggle-popup".into())));
+        assert_eq!(
+            endpoint.send(&Request::TogglePopupWithToken("example-token".into())).expect("send"),
+            Reply::Ok(Some("toggle-popup-with-token example-token".into()))
+        );
         assert_eq!(endpoint.send(&Request::Quit).expect("send"), Reply::Error("not now".into()));
 
         // A second process finds the instance.
@@ -394,6 +410,39 @@ mod tests {
         assert!(matches!(endpoint.send(&Request::Show), Err(SendError::NotRunning)));
         // The lock went with the guard: the next process becomes the instance.
         assert!(matches!(endpoint.claim().expect("claim"), Claim::Primary(_)));
+    }
+
+    #[test]
+    fn a_token_request_falls_back_when_an_older_instance_rejects_the_verb() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let endpoint = Endpoint::in_dir(dir.path());
+        let _guard = primary(&endpoint)
+            .serve(|request| match request {
+                Request::TogglePopupWithToken(_) => Reply::Error("unknown request `toggle-popup-with-token`".into()),
+                Request::TogglePopup => Reply::Ok(Some("popup shown".into())),
+                _ => panic!("unexpected request"),
+            })
+            .expect("serve");
+        assert_eq!(
+            endpoint.send(&Request::TogglePopupWithToken("example-token".into())).expect("send"),
+            Reply::Ok(Some("popup shown".into()))
+        );
+    }
+
+    #[test]
+    fn a_failed_token_request_is_not_replayed() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let endpoint = Endpoint::in_dir(dir.path());
+        let _guard = primary(&endpoint)
+            .serve(|request| match request {
+                Request::TogglePopupWithToken(_) => Reply::Error("honeyamp did not answer in time".into()),
+                _ => Reply::Ok(None),
+            })
+            .expect("serve");
+        assert_eq!(
+            endpoint.send(&Request::TogglePopupWithToken("example-token".into())).expect("send"),
+            Reply::Error("honeyamp did not answer in time".into())
+        );
     }
 
     #[cfg(unix)]

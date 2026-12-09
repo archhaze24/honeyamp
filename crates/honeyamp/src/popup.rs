@@ -486,10 +486,10 @@ impl PopupWindow {
     }
 
     /// Gives the keyboard to the search field.
-    fn take_focus(&self, window: &mut Window, cx: &mut App) {
+    fn take_focus(&self, window: &mut Window, activation_token: Option<&str>, cx: &mut App) {
         window.focus(&self.popup.read(cx).focus_handle(cx), cx);
         // Only this window: activating the app would bring the main window up too.
-        window.activate_window();
+        crate::platform::activate_window(window, activation_token);
     }
 }
 
@@ -591,7 +591,12 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 }
 
 /// Opens the popup window with `query` typed in it and gives it the keyboard.
-pub(crate) fn open(query: Option<String>, autohide: bool, cx: &mut App) -> Result<WindowHandle<PopupWindow>, String> {
+pub(crate) fn open(
+    query: Option<String>,
+    autohide: bool,
+    activation_token: Option<&str>,
+    cx: &mut App,
+) -> Result<WindowHandle<PopupWindow>, String> {
     let mut failures = Vec::new();
     for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx) {
         let gnome_overlay = matches!(options.window_bounds, Some(gpui::WindowBounds::Maximized(_)));
@@ -604,7 +609,7 @@ pub(crate) fn open(query: Option<String>, autohide: bool, cx: &mut App) -> Resul
                 if !failures.is_empty() {
                     log::info(format_args!("search popup opened as {kind}; {}", failures.join("; ")));
                 }
-                handle.update(cx, |popup, window, cx| popup.take_focus(window, cx)).ok();
+                handle.update(cx, |popup, window, cx| popup.take_focus(window, activation_token, cx)).ok();
                 return Ok(handle);
             }
             Err(error) => failures.push(format!("{kind}: {error:#}")),

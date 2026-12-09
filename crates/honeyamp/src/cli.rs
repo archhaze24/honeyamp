@@ -150,6 +150,14 @@ impl Cli {
     /// What the arguments ask for. A command for `cmd` is checked here already, so
     /// that a typo gets its message without a running player.
     pub fn invocation(self) -> Result<Invocation, CliError> {
+        #[cfg(target_os = "linux")]
+        let activation_token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+        #[cfg(not(target_os = "linux"))]
+        let activation_token = None;
+        self.invocation_with_token(activation_token)
+    }
+
+    fn invocation_with_token(self, activation_token: Option<String>) -> Result<Invocation, CliError> {
         let options = StartOptions { autohide: !self.no_autohide, background: self.background };
         let send = |text: String| Invocation::Send(Request::Command(text));
         Ok(match self.command {
@@ -157,7 +165,10 @@ impl Cli {
                 Invocation::Start { options, demo: self.demo, null_audio: self.null_audio }
             }
             Some(CliCommand::ToggleSearchPopup) => {
-                Invocation::Send(Request::Command(Command::ToggleSearchPopup.to_string()))
+                match activation_token.filter(|token| crate::instance::protocol::valid_activation_token(token)) {
+                    Some(token) => Invocation::Send(Request::TogglePopupWithToken(token)),
+                    None => send(Command::ToggleSearchPopup.to_string()),
+                }
             }
             Some(CliCommand::Quit) => Invocation::Send(Request::Quit),
             Some(CliCommand::PlayPause) => send("play-pause".into()),
@@ -189,7 +200,7 @@ mod tests {
 
     fn invocation(args: &[&str]) -> Invocation {
         let cli = Cli::try_parse_from(std::iter::once("honeyamp").chain(args.iter().copied())).expect("valid");
-        cli.invocation().expect("valid command")
+        cli.invocation_with_token(None).expect("valid command")
     }
 
     fn command(text: &str) -> Invocation {
@@ -221,6 +232,15 @@ mod tests {
         let help = Cli::try_parse_from(["honeyamp", "--help"]).expect_err("help output").to_string();
         assert!(help.contains("toggle-search-popup"));
         assert!(!help.contains("toggle-popup"));
+    }
+
+    #[test]
+    fn the_popup_command_forwards_a_launcher_token() {
+        let cli = Cli::try_parse_from(["honeyamp", "toggle-search-popup"]).expect("valid");
+        assert_eq!(
+            cli.invocation_with_token(Some("example-token".into())).expect("valid command"),
+            Invocation::Send(Request::TogglePopupWithToken("example-token".into()))
+        );
     }
 
     #[test]

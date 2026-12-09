@@ -25,6 +25,8 @@ pub(crate) mod power;
 pub(crate) mod remote;
 #[cfg(target_os = "linux")]
 pub(crate) mod scope;
+#[cfg(target_os = "linux")]
+mod wayland;
 pub(crate) mod window_actions;
 pub(crate) mod window_state;
 #[cfg(windows)]
@@ -36,6 +38,18 @@ use std::time::Duration;
 #[cfg(target_os = "macos")]
 use gpui::AsyncApp;
 use gpui::{ActivationPolicy, App, Window};
+
+/// Gives a floating window the keyboard, using the desktop's activation token when available.
+pub(crate) fn activate_window(window: &Window, activation_token: Option<&str>) {
+    #[cfg(target_os = "linux")]
+    if let Some(token) = activation_token.filter(|token| !token.is_empty())
+        && wayland::activate(window, token).is_some()
+    {
+        return;
+    }
+    let _ = activation_token;
+    window.activate_window();
+}
 
 /// How often the app looks whether it has stopped being the active application after
 /// hiding itself, and how long it waits for that at most (macOS).

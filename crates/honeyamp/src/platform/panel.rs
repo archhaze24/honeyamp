@@ -651,7 +651,11 @@ fn candidates(anchor: Option<Anchor>, cx: &App) -> Vec<(&'static str, WindowOpti
 
 /// Opens the panel under `anchor` (or in the corner of the screen without one) and
 /// gives it the keyboard.
-pub(crate) fn open(anchor: Option<Anchor>, cx: &mut App) -> Result<WindowHandle<TrayPanel>, String> {
+pub(crate) fn open(
+    anchor: Option<Anchor>,
+    activation_token: Option<&str>,
+    cx: &mut App,
+) -> Result<WindowHandle<TrayPanel>, String> {
     let mut failures = Vec::new();
     for (kind, mut options) in candidates(anchor, cx) {
         super::power::limit_frames(&mut options, cx);
@@ -664,7 +668,7 @@ pub(crate) fn open(anchor: Option<Anchor>, cx: &mut App) -> Result<WindowHandle<
                 handle
                     .update(cx, |panel, window, cx| {
                         window.focus(&panel.focus, cx);
-                        window.activate_window();
+                        super::activate_window(window, activation_token);
                     })
                     .ok();
                 return Ok(handle);

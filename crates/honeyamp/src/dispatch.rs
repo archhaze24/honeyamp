@@ -516,6 +516,15 @@ pub type Outcome = Result<Option<String>, DispatchError>;
 /// Carries out an action. Call it outside of any window update; inside one, [`post`]
 /// the action instead.
 pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
+    dispatch_with_activation(action, origin, None, cx)
+}
+
+pub(crate) fn dispatch_with_activation(
+    action: Action,
+    origin: Origin,
+    activation_token: Option<&str>,
+    cx: &mut App,
+) -> Outcome {
     if !prepare_lyrics_screen(&action, origin, cx) {
         return Ok(None);
     }
@@ -568,7 +577,7 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
                 }
                 Err(command) => match route(&command) {
                     Route::Window => app::run_in_main_window(command, cx),
-                    Route::App | Route::Player => run_app_command(command, origin, cx),
+                    Route::App | Route::Player => run_app_command(command, origin, activation_token, cx),
                 },
             }
         }
@@ -590,7 +599,7 @@ fn with_main_window(cx: &mut App, f: impl FnOnce(&mut MainWindow, &mut gpui::Con
 }
 
 /// Carries out a command whose route is [`Route::App`].
-fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
+fn run_app_command(command: Command, origin: Origin, activation_token: Option<&str>, cx: &mut App) -> Outcome {
     match command {
         Command::ShowWindow => app::show_main_window(cx).map(|()| None),
         // Without a popup to name a result, the window comes forward as it is.
@@ -614,8 +623,8 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
             Ok(Some(format!("{}: {}", spec.usage(), spec.description)))
         }
         // The popup speaks for itself in the window; the message is for the terminal.
-        Command::ToggleSearchPopup if origin.in_main_window() => app::toggle_popup(None, cx).map(|_| None),
-        Command::ToggleSearchPopup => app::toggle_popup(None, cx),
+        Command::ToggleSearchPopup if origin.in_main_window() => app::toggle_popup(activation_token, cx).map(|_| None),
+        Command::ToggleSearchPopup => app::toggle_popup(activation_token, cx),
         Command::CloseWindow => window_actions::close_window(cx),
         Command::Minimize => window_actions::minimize_window(cx),
         Command::Hide => window_actions::hide_app(cx),
@@ -626,7 +635,7 @@ fn run_app_command(command: Command, origin: Origin, cx: &mut App) -> Outcome {
         Command::Debug(action) => crate::profile::run(action, cx),
         Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
             SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
-            SearchTarget::Popup => app::show_popup(query, cx),
+            SearchTarget::Popup => app::show_popup(query, activation_token, cx),
         },
         // `dispatch` sends everything else elsewhere.
         other => {

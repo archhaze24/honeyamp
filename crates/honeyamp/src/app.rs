@@ -72,7 +72,9 @@ pub struct StartOptions {
 /// What other threads ask of the main thread.
 pub(crate) enum AppEvent {
     /// A left click on the menu bar or tray icon: show the panel, or hide it.
-    TogglePanel,
+    TogglePanel(Option<String>),
+    /// A global shortcut and any activation token supplied by the compositor.
+    Hotkey { command: Command, activation_token: Option<String> },
     /// An action from the tray, the hotkey, the media controls or the Dock.
     Dispatch {
         /// The action.
@@ -279,7 +281,16 @@ fn ask_app(events: &async_channel::Sender<AppEvent>, request: Request) -> Reply 
 
 fn handle_event(event: AppEvent, cx: &mut App) {
     match event {
-        AppEvent::TogglePanel => toggle_panel(cx),
+        AppEvent::TogglePanel(activation_token) => toggle_panel(activation_token.as_deref(), cx),
+        AppEvent::Hotkey { command, activation_token } => {
+            let outcome = dispatch::dispatch_with_activation(
+                Action::Command(command),
+                Origin::Hotkey,
+                activation_token.as_deref(),
+                cx,
+            );
+            dispatch::report(outcome, Origin::Hotkey, cx);
+        }
         AppEvent::Dispatch { action, origin } => {
             let outcome = dispatch::dispatch(action, origin, cx);
             dispatch::report(outcome, origin, cx);
@@ -341,9 +352,14 @@ fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
 
 /// Carries out a request from a `honeyamp` command.
 fn answer_remote(request: Request, cx: &mut App) -> Reply {
+    let mut activation_token = None;
     let action = match request {
         Request::Show => Action::Command(Command::ShowWindow),
         Request::TogglePopup => Action::Command(Command::ToggleSearchPopup),
+        Request::TogglePopupWithToken(token) => {
+            activation_token = Some(token);
+            Action::Command(Command::ToggleSearchPopup)
+        }
         Request::Quit => Action::Command(Command::Quit),
         // `handle_event` shows the window of this one first.
         Request::Command(text) | Request::ShowAndCommand(text) => match command::parse(&text) {
@@ -351,7 +367,7 @@ fn answer_remote(request: Request, cx: &mut App) -> Reply {
             Err(error) => return Reply::Error(error.to_string()),
         },
     };
-    match dispatch::dispatch(action, Origin::Remote, cx) {
+    match dispatch::dispatch_with_activation(action, Origin::Remote, activation_token.as_deref(), cx) {
         Ok(message) => Reply::Ok(message),
         Err(error) => {
             log::info(&error);
@@ -664,8 +680,8 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
     }
 }
 
-/// Shows the search popup with `query` typed in it, or hides it if it is shown.
-pub(crate) fn toggle_popup(query: Option<String>, cx: &mut App) -> Outcome {
+/// Shows the search popup, or hides it if it is shown.
+pub(crate) fn toggle_popup(activation_token: Option<&str>, cx: &mut App) -> Outcome {
     // A popup that is fading out counts as hidden: the key brings it back.
     let shown = state(cx).popup.and_then(|open| {
         open.update(cx, |popup, window, cx| {
@@ -680,31 +696,31 @@ pub(crate) fn toggle_popup(query: Option<String>, cx: &mut App) -> Outcome {
     if shown == Some(true) {
         return Ok(Some("popup hidden".into()));
     }
-    show_popup(query, cx)
+    show_popup(None, activation_token, cx)
 }
 
 /// Shows the search popup, with `query` typed in it if one is given.
-pub(crate) fn show_popup(query: Option<String>, cx: &mut App) -> Outcome {
+pub(crate) fn show_popup(query: Option<String>, activation_token: Option<&str>, cx: &mut App) -> Outcome {
     if let Some(open) = state(cx).popup {
         let updated = open.update(cx, |popup, window, cx| {
             popup.reappear(cx);
             if let Some(query) = &query {
                 popup.set_query(query, window, cx);
             }
-            window.activate_window();
+            crate::platform::activate_window(window, activation_token);
         });
         if updated.is_ok() {
             return Ok(Some("popup shown".into()));
         }
     }
     let autohide = state(cx).options.autohide;
-    let popup = popup::open(query, autohide, cx).map_err(DispatchError::Popup)?;
+    let popup = popup::open(query, autohide, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
     Ok(Some("popup shown".into()))
 }
 
 /// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.
-fn toggle_panel(cx: &mut App) {
+fn toggle_panel(activation_token: Option<&str>, cx: &mut App) {
     let open = cx.global_mut::<AppState>().panel.take();
     if open.is_some_and(|panel| panel.update(cx, |_, window, _| window.remove_window()).is_ok()) {
         return;
@@ -713,7 +729,7 @@ fn toggle_panel(cx: &mut App) {
         return;
     }
     let anchor = state(cx).tray.as_ref().and_then(Tray::anchor);
-    match panel::open(anchor, cx) {
+    match panel::open(anchor, activation_token, cx) {
         Ok(panel) => cx.global_mut::<AppState>().panel = Some(panel),
         Err(error) => log::warn(format_args!("cannot open the menu bar panel: {error}")),
     }

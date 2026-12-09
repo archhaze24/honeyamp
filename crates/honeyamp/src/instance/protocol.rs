@@ -6,6 +6,7 @@
 //! ```text
 //! show
 //! toggle-popup
+//! toggle-popup-with-token <XDG activation token>
 //! quit
 //! cmd <command text>
 //! cmd-show <command text>
@@ -18,6 +19,12 @@
 
 use std::fmt;
 
+pub(super) const TOGGLE_WITH_TOKEN: &str = "toggle-popup-with-token";
+
+pub(crate) fn valid_activation_token(token: &str) -> bool {
+    !token.is_empty() && !token.contains(|c: char| c.is_whitespace() || c.is_control())
+}
+
 /// What a client asks the running instance to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -25,6 +32,8 @@ pub enum Request {
     Show,
     /// Show the search popup, or hide it if it is shown.
     TogglePopup,
+    /// Toggle the search popup with a Wayland activation token from the launcher.
+    TogglePopupWithToken(String),
     /// Quit.
     Quit,
     /// Run a command as typed on the `:` command line, such as `seek +10`.
@@ -56,6 +65,9 @@ pub enum ProtocolError {
     /// `cmd` or `cmd-show` without a command after it.
     #[error("`cmd` needs a command after it")]
     MissingCommand,
+    /// The activation token is missing or cannot fit on a request line.
+    #[error("invalid activation token")]
+    InvalidActivationToken,
     /// A reply that starts with neither `ok` nor `error`.
     #[error("unexpected reply {0:?}")]
     UnknownReply(String),
@@ -82,6 +94,13 @@ impl Request {
             }
             "show" => Ok(Request::Show),
             "toggle-popup" => Ok(Request::TogglePopup),
+            TOGGLE_WITH_TOKEN => {
+                if valid_activation_token(rest) {
+                    Ok(Request::TogglePopupWithToken(rest.to_string()))
+                } else {
+                    Err(ProtocolError::InvalidActivationToken)
+                }
+            }
             "quit" => Ok(Request::Quit),
             "cmd" | "cmd-show" if rest.is_empty() => Err(ProtocolError::MissingCommand),
             "cmd" => Ok(Request::Command(rest.to_string())),
@@ -98,6 +117,10 @@ impl fmt::Display for Request {
         match self {
             Request::Show => f.write_str("show"),
             Request::TogglePopup => f.write_str("toggle-popup"),
+            Request::TogglePopupWithToken(token) if valid_activation_token(token) => {
+                write!(f, "{TOGGLE_WITH_TOKEN} {token}")
+            }
+            Request::TogglePopupWithToken(_) => f.write_str(TOGGLE_WITH_TOKEN),
             Request::Quit => f.write_str("quit"),
             Request::Command(text) => write!(f, "cmd {}", text.replace(['\n', '\r'], " ")),
             Request::ShowAndCommand(text) => write!(f, "cmd-show {}", text.replace(['\n', '\r'], " ")),
@@ -141,6 +164,7 @@ mod tests {
         for request in [
             Request::Show,
             Request::TogglePopup,
+            Request::TogglePopupWithToken("example-token".into()),
             Request::Quit,
             Request::Command("seek +10".into()),
             Request::Command("view Recently added".into()),
@@ -151,6 +175,13 @@ mod tests {
         }
         assert_eq!(Request::ShowAndCommand("gp\nnow".into()).to_string(), "cmd-show gp now");
         assert_eq!(Request::decode("cmd-show"), Err(ProtocolError::MissingCommand));
+    }
+
+    #[test]
+    fn activation_tokens_cannot_add_requests() {
+        let line = Request::TogglePopupWithToken("token\nquit".into()).to_string();
+        assert_eq!(Request::decode(&line), Err(ProtocolError::InvalidActivationToken));
+        assert!(!line.contains('\n'));
     }
 
     #[test]

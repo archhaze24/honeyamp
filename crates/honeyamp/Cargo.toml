@@ -85,6 +85,12 @@ raw-window-handle = "0.6"
 [target.'cfg(target_os = "linux")'.dependencies]
 # `ksni`: a StatusNotifierItem over D-Bus, without GTK or a GTK main loop.
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+ksni = { version = "0.3.8", default-features = false, features = ["async-io"] }
+# Activate the GPUI surface with a token from the desktop.
+raw-window-handle = "0.6"
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # The desktop portal for global shortcuts on Wayland; the same version and runtime
 # feature as GPUI's own use of it.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
