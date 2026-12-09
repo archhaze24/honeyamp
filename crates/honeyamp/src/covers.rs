@@ -45,10 +45,19 @@ impl CoverSink {
     pub fn deliver(&self, album: AlbumKey, cover: Cover, cx: &mut App) {
         self.window.update(cx, |main, cx| main.set_cover(album, cover, cx)).ok();
     }
+
+    pub(crate) fn deliver_artist_picture(&self, tile: AlbumKey, image: Arc<RenderImage>, cached: bool, cx: &mut App) {
+        self.window.update(cx, |main, cx| main.set_artist_picture(tile, image, cached, cx)).ok();
+    }
 }
 
 /// Loads covers for the grid.
 pub trait CoverProvider: 'static {
+    /// Loads already cached artist pictures for the visible tiles of a newly shown grid.
+    fn initial_artist_pictures(&self, _tiles: &[AlbumKey]) -> Vec<(AlbumKey, Arc<RenderImage>)> {
+        Vec::new()
+    }
+
     /// The albums near the viewport whose covers the grid lacks, nearest first: load
     /// them and deliver each through `sink` when it is ready. Every call names all of
     /// them, so it replaces the wishes of the call before: covers asked for earlier

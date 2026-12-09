@@ -33,7 +33,10 @@ tag as the notes of its GitHub release.
 ### Fixed
 
 - When another album starts, its title and the queue's playing marker no longer flash the previous album's colour
-  first: they fade from the plain colour to their own.
+  first. The title takes the new album's colour within a moment, and the marker shows that colour from the start.
+- In the Artists view, artist pictures already downloaded show at once, without the album covers flashing first.
+- A performance trace recorded with `debug trace` (to report a stutter) opens in the Perfetto trace viewer without
+  errors.
 - Linux: on GNOME and other desktops that leave the window frame to the application, the window has minimise,
   maximise and close buttons and can be moved and resized.
 - Linux: the tray icon is no longer a white square in some tray bars (such as sway's).

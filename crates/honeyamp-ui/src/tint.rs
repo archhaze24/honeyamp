@@ -441,11 +441,11 @@ impl ColorFade {
         !self.progress.done(now)
     }
 
-    pub fn fade_to(&mut self, to: Rgba, clock: &Clock, now: Time) {
+    pub fn fade_to(&mut self, to: Rgba, clock: &Clock, now: Time, motion: Motion) {
         if self.to != to {
             self.from = self.at(now);
             self.to = to;
-            self.progress = clock.tween_at(now, 0.0, 1.0, Motion::TINT);
+            self.progress = clock.tween_at(now, 0.0, 1.0, motion);
         }
     }
 }

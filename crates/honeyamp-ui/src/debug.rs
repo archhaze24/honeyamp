@@ -207,6 +207,12 @@ enum TraceEvent {
         callback_at: Option<Instant>,
         refresh: Option<Duration>,
     },
+    Frame {
+        window: WindowId,
+        start: Instant,
+        end: Instant,
+        phases: Option<(Instant, Instant)>,
+    },
 }
 
 fn with_state<R>(cx: &App, f: impl FnOnce(&mut State) -> R) -> Option<R> {
@@ -507,22 +513,14 @@ pub fn frame_painted(window: &Window, cx: &App) {
     frame.work_ms = Some(took.as_secs_f32() * 1000.0);
     let start = frame.at;
     let (prepaint, paint) = (frame.prepaint, frame.paint);
-    record(&mut state, TraceEvent::Span { name: Cow::Borrowed("frame"), window: Some(id), start, took });
-    let Some(trace_start) = state.trace.as_ref().map(|trace| trace.start) else { return };
     // The phases of the frame, where the window marked them: the views rendered into
     // elements; laid out (GPUI computes the layout as the prepaint starts) and placed;
     // drawn into the scene.
-    if let (Some(prepaint), Some(paint)) = (prepaint, paint) {
-        for (name, from, to) in
-            [("render", start, prepaint), ("layout + prepaint", prepaint, paint), ("paint", paint, now)]
-        {
-            let took = to.saturating_duration_since(from);
-            record(&mut state, TraceEvent::Span { name: Cow::Borrowed(name), window: Some(id), start: from, took });
-        }
-    }
+    record(&mut state, TraceEvent::Frame { window: id, start, end: now, phases: prepaint.zip(paint) });
+    let Some(trace_start) = state.trace.as_ref().map(|trace| trace.start) else { return };
     drop(state);
-    // What GPUI does after the paint (the scene to the GPU, the present) ends the frame
-    // before the UI thread runs its next task.
+    // The next task gives an upper bound on the time GPUI spent after paint. A
+    // delayed task can run after another frame has already started.
     cx.spawn(async move |cx| {
         let ended = Instant::now();
         cx.update(|cx| {
@@ -530,7 +528,12 @@ pub fn frame_painted(window: &Window, cx: &App) {
                 if state.trace.as_ref().is_none_or(|trace| trace.start != trace_start) {
                     return;
                 }
-                let took = ended.saturating_duration_since(now);
+                let end = state
+                    .windows
+                    .get(&id)
+                    .and_then(|frames| frames.frames.iter().find(|frame| frame.at > now))
+                    .map_or(ended, |next| ended.min(next.at));
+                let took = end.saturating_duration_since(now);
                 record(
                     state,
                     TraceEvent::Span { name: Cow::Borrowed("after paint"), window: Some(id), start: now, took },
@@ -683,10 +686,21 @@ fn json_string(text: &str) -> String {
     out
 }
 
-/// The trace in the Trace Event Format: the app on track 1, each window on a track
-/// of its own named after it, times in microseconds from the start.
+fn complete_event(name: &str, category: &str, tid: usize, start: u128, end: u128) -> String {
+    format!(
+        r#"{{"name":{},"ph":"X","pid":1,"tid":{tid},"ts":{start},"dur":{},"cat":{}}}"#,
+        json_string(name),
+        end - start,
+        json_string(category),
+    )
+}
+
+/// The trace in the Trace Event Format, with times in microseconds from the start.
 fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: Option<TraceEnergy>) -> String {
     let micros = |at: Instant| at.saturating_duration_since(trace.start).as_secs_f64() * 1e6;
+    // Quantize both endpoints before deriving the duration. Whole microseconds
+    // also let the importer convert both fields to nanoseconds exactly.
+    let boundary = |at: Instant| (at.saturating_duration_since(trace.start).as_nanos() + 500) / 1000;
     let mut tracks: Vec<WindowId> = Vec::new();
     let mut track = |window: Option<WindowId>| -> usize {
         match window {
@@ -696,20 +710,31 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: O
                     tracks.push(id);
                     tracks.len() - 1
                 });
-                index + 2
+                index * 2 + 2
             }
         }
     };
     let mut events: Vec<String> = Vec::with_capacity(trace.events.len() + 8);
     for event in &trace.events {
-        events.push(match event {
-            TraceEvent::Span { name, window, start, took } => format!(
-                r#"{{"name":{},"ph":"X","pid":1,"tid":{},"ts":{:.1},"dur":{:.1}}}"#,
-                json_string(name),
-                track(*window),
-                micros(*start),
-                took.as_secs_f64() * 1e6
-            ),
+        let encoded = match event {
+            TraceEvent::Span { name, window, start, took } => {
+                complete_event(name, "", track(*window), boundary(*start), boundary(*start + *took))
+            }
+            TraceEvent::Frame { window, start, end, phases } => {
+                let tid = track(Some(*window));
+                let (start, end) = (boundary(*start), boundary(*end));
+                events.push(complete_event("frame", "", tid, start, end));
+                if let Some((prepaint, paint)) = phases {
+                    let prepaint = boundary(*prepaint).clamp(start, end);
+                    let paint = boundary(*paint).clamp(prepaint, end);
+                    for (name, from, to) in
+                        [("render", start, prepaint), ("layout + prepaint", prepaint, paint), ("paint", paint, end)]
+                    {
+                        events.push(complete_event(name, "", tid, from, to));
+                    }
+                }
+                continue;
+            }
             TraceEvent::Moment { name, window, at } => format!(
                 r#"{{"name":{},"ph":"i","s":"t","pid":1,"tid":{},"ts":{:.1}}}"#,
                 json_string(name),
@@ -726,21 +751,20 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: O
                     args.join(",")
                 )
             }
-            TraceEvent::FrameStart { window, at, callback_at: Some(callback), .. } => format!(
-                r#"{{"name":"next-frame callback to render","cat":"scheduling","ph":"X","pid":1,"tid":{},"ts":{:.1},"dur":{:.1}}}"#,
-                track(Some(*window)), micros(*callback), at.saturating_duration_since(*callback).as_secs_f64() * 1e6,
+            TraceEvent::FrameStart { window, at, callback_at: Some(callback), .. } => complete_event(
+                "next-frame callback to render",
+                "scheduling",
+                track(Some(*window)) + 1,
+                boundary((*callback).min(*at)),
+                boundary(*at),
             ),
             TraceEvent::FrameStart { .. } => continue,
-        });
+        };
+        events.push(encoded);
     }
     let work = trace.ui_work.lock().expect("only the UI thread records work");
     for span in &work.spans {
-        events.push(format!(
-            r#"{{"name":{},"cat":"ui work","ph":"X","pid":1,"tid":0,"ts":{:.1},"dur":{:.1}}}"#,
-            json_string(span.source),
-            micros(span.start),
-            span.end.duration_since(span.start).as_secs_f64() * 1e6,
-        ));
+        events.push(complete_event(span.source, "ui work", 0, boundary(span.start), boundary(span.end)));
     }
     let mut metadata = vec![
         r#"{"name":"process_name","ph":"M","pid":1,"args":{"name":"honeyamp"}}"#.to_string(),
@@ -749,11 +773,12 @@ fn chrome_json(trace: &Trace, names: &HashMap<WindowId, &'static str>, energy: O
     ];
     for (index, id) in tracks.iter().enumerate() {
         let name = names.get(id).map_or_else(|| format!("window {}", id.as_u64()), |name| format!("{name} window"));
-        metadata.push(format!(
-            r#"{{"name":"thread_name","ph":"M","pid":1,"tid":{},"args":{{"name":{}}}}}"#,
-            index + 2,
-            json_string(&name)
-        ));
+        for (tid, name) in [(index * 2 + 2, name.clone()), (index * 2 + 3, format!("{name} scheduling"))] {
+            metadata.push(format!(
+                r#"{{"name":"thread_name","ph":"M","pid":1,"tid":{tid},"args":{{"name":{}}}}}"#,
+                json_string(&name)
+            ));
+        }
     }
     metadata.extend(events);
     let intervals = intervals::json(trace, names, &work.spans, work.dropped);
@@ -840,12 +865,7 @@ mod tests {
             start,
             until: start + Duration::from_secs(1),
             events: vec![
-                TraceEvent::Span {
-                    name: Cow::Borrowed("frame"),
-                    window: Some(window),
-                    start,
-                    took: Duration::from_millis(3),
-                },
+                TraceEvent::Frame { window, start, end: start + Duration::from_millis(3), phases: None },
                 TraceEvent::Moment { name: "grid", window: Some(window), at: start },
                 TraceEvent::Span {
                     name: Cow::Borrowed("search \"x\""),
@@ -860,10 +880,65 @@ mod tests {
         };
         let json = chrome_json(&trace, &HashMap::from([(window, "main")]), None);
         assert!(json.starts_with("{\"traceEvents\":["), "{json}");
-        assert!(json.contains(r#""name":"frame","ph":"X","pid":1,"tid":2,"ts":0.0,"dur":3000.0"#), "{json}");
+        assert!(json.contains(r#""name":"frame","ph":"X","pid":1,"tid":2,"ts":0,"dur":3000"#), "{json}");
         assert!(json.contains(r#""args":{"name":"main window"}"#), "{json}");
         assert!(json.contains(r#""name":"search \"x\"""#), "{json}");
         assert!(json.contains(r#""args":{"UI":12.50}"#), "{json}");
         assert_eq!(json.matches('{').count(), json.matches('}').count());
+    }
+
+    #[test]
+    fn complete_events_are_nested_or_disjoint_on_every_track() {
+        let start = Instant::now();
+        let at = |ns| start + Duration::from_nanos(ns);
+        let window = WindowId::from(7);
+        let trace = Trace {
+            start,
+            until: at(1_000_000),
+            events: vec![
+                TraceEvent::FrameStart { window, at: at(490), callback_at: None, refresh: None },
+                TraceEvent::Frame { window, start: at(490), end: at(7_510), phases: Some((at(2_510), at(4_490))) },
+                TraceEvent::FrameStart { window, at: at(9_490), callback_at: Some(at(4_510)), refresh: None },
+                TraceEvent::Frame { window, start: at(9_490), end: at(16_490), phases: Some((at(17_600), at(13_490))) },
+            ],
+            ui_work: Arc::new(Mutex::new(intervals::WorkLog {
+                spans: vec![
+                    intervals::Work { source: "inner", start: at(1_510), end: at(5_490) },
+                    intervals::Work { source: "outer", start: at(490), end: at(5_510) },
+                    intervals::Work { source: "next", start: at(5_510), end: at(8_490) },
+                ],
+                dropped: 0,
+            })),
+            dropped_events: 0,
+        };
+        let json = CompletedTrace { trace, names: HashMap::from([(window, "main")]) }.to_json(None);
+        assert!(json.contains(r#""tid":3,"args":{"name":"main window scheduling"}"#));
+        let slices: Vec<_> = json
+            .lines()
+            .filter(|line| line.contains(r#""ph":"X""#))
+            .map(|line| {
+                let number = |field: &str| -> u64 {
+                    line.split_once(field).unwrap().1.split(',').next().unwrap().parse().unwrap()
+                };
+                let start = number(r#""ts":"#);
+                (number(r#""tid":"#), start, start + number(r#""dur":"#))
+            })
+            .collect();
+        assert_eq!(
+            &slices[..9],
+            &[(2, 0, 8), (2, 0, 3), (2, 3, 4), (2, 4, 8), (3, 5, 9), (2, 9, 16), (2, 9, 16), (2, 16, 16), (2, 16, 16)]
+        );
+        for (index, &(tid, a_start, a_end)) in slices.iter().enumerate() {
+            for &(other_tid, b_start, b_end) in &slices[index + 1..] {
+                assert!(
+                    tid != other_tid
+                        || a_end <= b_start
+                        || b_end <= a_start
+                        || (a_start <= b_start && b_end <= a_end)
+                        || (b_start <= a_start && a_end <= b_end),
+                    "partially overlapping slices on tid {tid}: [{a_start}, {a_end}) and [{b_start}, {b_end})"
+                );
+            }
+        }
     }
 }

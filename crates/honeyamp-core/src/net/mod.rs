@@ -21,7 +21,7 @@ pub(crate) mod lyrics;
 pub(crate) mod pictures;
 pub(crate) mod wikimedia;
 
-pub use pictures::{ArtistWish, Picture, load_picture};
+pub use pictures::{ArtistWish, Picture, cached_picture, load_picture};
 
 use std::collections::HashMap;
 use std::io::Read as _;

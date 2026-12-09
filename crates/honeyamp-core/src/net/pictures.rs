@@ -176,6 +176,14 @@ pub fn load_picture(path: &Path) -> Option<Picture> {
     Some(Picture { width: image.width(), height: image.height(), rgba: image.into_raw() })
 }
 
+/// Looks up an artist's existing picture on disk without making a network request.
+pub fn cached_picture(cache_dir: &Path, artist: ArtistKey) -> Option<PathBuf> {
+    match PictureCache::new(cache_dir).kept(&artist, unix_now())? {
+        Kept::Picture { path, .. } => Some(path),
+        Kept::Nothing { .. } => None,
+    }
+}
+
 /// The thread that looks for pictures, as the player holds it.
 pub(crate) struct PictureFinder {
     sender: mpsc::Sender<Vec<ArtistWish>>,
@@ -187,7 +195,7 @@ impl PictureFinder {
     pub(crate) fn start(
         gate: Gate,
         cache_dir: &Path,
-        found: impl Fn(ArtistKey, Option<PathBuf>) + Send + 'static,
+        found: impl Fn(ArtistKey, Option<PathBuf>, bool) + Send + 'static,
     ) -> std::io::Result<PictureFinder> {
         let (sender, receiver) = mpsc::channel();
         let cache = PictureCache::new(cache_dir);
@@ -209,7 +217,7 @@ fn find_loop(
     gate: &Gate,
     cache: &PictureCache,
     receiver: &Receiver<Vec<ArtistWish>>,
-    found: &dyn Fn(ArtistKey, Option<PathBuf>),
+    found: &dyn Fn(ArtistKey, Option<PathBuf>, bool),
 ) {
     let mut waiting: VecDeque<ArtistWish> = VecDeque::new();
     let mut failed: HashMap<ArtistKey, Instant> = HashMap::new();
@@ -232,11 +240,11 @@ fn find_loop(
         let now = unix_now();
         let refresh = match cache.kept(&wish.artist, now) {
             Some(Kept::Picture { path, due }) => {
-                found(wish.artist, Some(path));
+                found(wish.artist, Some(path), true);
                 due
             }
             Some(Kept::Nothing { due: false }) => {
-                found(wish.artist, None);
+                found(wish.artist, None, true);
                 false
             }
             Some(Kept::Nothing { due: true }) | None => true,
@@ -252,20 +260,20 @@ fn find_loop(
                     if let Ok(path) = cache.keep_picture(&wish.artist, &jpeg, mbid, now)
                         && !shown
                     {
-                        found(wish.artist, Some(path));
+                        found(wish.artist, Some(path), false);
                     }
                 }
                 None => {
                     if !shown {
                         let _ = cache.keep_nothing(&wish.artist, now);
-                        found(wish.artist, None);
+                        found(wish.artist, None, false);
                     }
                 }
             },
             Ok(Lookup::Nothing) => {
                 if !shown {
                     let _ = cache.keep_nothing(&wish.artist, now);
-                    found(wish.artist, None);
+                    found(wish.artist, None, false);
                 }
             }
             Err(_) => {
@@ -341,8 +349,8 @@ mod tests {
         let switch = NetworkSwitch::new(true);
         let gate = Gate::unspaced(fixtures.clone(), switch.clone());
         let (sender, answers) = mpsc::channel();
-        let finder = PictureFinder::start(gate, dir.path(), move |artist, path| {
-            let _ = sender.send((artist, path));
+        let finder = PictureFinder::start(gate, dir.path(), move |artist, path, cached| {
+            let _ = sender.send((artist, path, cached));
         })
         .expect("started");
         let tagged = ArtistKey::from_mbid(Mbid::parse(id).expect("id"));
@@ -354,16 +362,19 @@ mod tests {
         ]);
         let first = answers.recv_timeout(Duration::from_secs(5)).expect("an answer");
         assert_eq!(first.0, tagged);
+        assert!(!first.2);
         let path = first.1.expect("a picture");
         assert!(path.is_file());
         assert_eq!(load_picture(&path).map(|p| (p.width, p.height)), Some((512, 512)));
         let second = answers.recv_timeout(Duration::from_secs(5)).expect("an answer");
-        assert_eq!(second, (untagged, None));
+        assert_eq!(second, (untagged, None, false));
         // Wished again with the network off: the cache answers, nothing is asked.
         switch.set(false);
         let asked = fixtures.asked().len();
         finder.wish(vec![ArtistWish { artist: tagged, name: "The Tin Foxes".into() }]);
-        assert_eq!(answers.recv_timeout(Duration::from_secs(5)).expect("an answer"), (tagged, Some(path)));
+        assert_eq!(cached_picture(dir.path(), tagged), Some(path.clone()));
+        assert_eq!(cached_picture(dir.path(), untagged), None);
+        assert_eq!(answers.recv_timeout(Duration::from_secs(5)).expect("an answer"), (tagged, Some(path), true));
         assert_eq!(fixtures.asked().len(), asked);
     }
 }

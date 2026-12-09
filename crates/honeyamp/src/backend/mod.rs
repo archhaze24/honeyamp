@@ -26,7 +26,7 @@ use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{Config, GroupBy};
 use honeyamp_core::library::covers::{CoverCache, CoverEvent, CoverPool, CoverRequest, CoverSource, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey, Rgb as LibraryRgb};
-use honeyamp_core::net::ArtistWish;
+use honeyamp_core::net::{ArtistWish, cached_picture};
 use honeyamp_core::player::{
     CurrentLyrics, LyricsSource, OutputChoice, Playback, Player as CorePlayer, PlayerEvent, PlayerOptions, PlayerState,
     Request, Target, Update, ViewFilter, Waveform,
@@ -46,6 +46,7 @@ use honeyamp_core::command::{Area, Facet, FilterOrder};
 use honeyamp_core::store::BrowseState;
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use keys::{KeyTable, grid_key};
+use rayon::prelude::*;
 use spectrum::Analyser;
 
 /// Threads that make covers.
@@ -94,6 +95,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
         player_options.output = OutputChoice::Null;
     }
     let cover_options = player_options.covers.clone();
+    let cache_dir = player_options.cache_dir.clone();
     let to_main = events.clone();
     let core = CorePlayer::start(player_options, move |update| {
         // The app is gone when nobody listens: nothing to do.
@@ -149,7 +151,10 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
         }
     })
     .detach();
-    Ok(Backend { player: Box::new(LivePlayer { shared: shared.clone() }), covers: Box::new(LiveCovers { shared }) })
+    Ok(Backend {
+        player: Box::new(LivePlayer { shared: shared.clone() }),
+        covers: Box::new(LiveCovers { shared, cache_dir }),
+    })
 }
 
 /// The events of a batch without the positions that the next event replaces. While
@@ -244,6 +249,7 @@ struct Shared {
     /// The artist pictures the player answered: the file in its cache, or `None` for an
     /// artist without one. Asked for once per artist and run.
     artist_pictures: HashMap<ArtistKey, Option<PathBuf>>,
+    artist_pictures_loading: HashSet<AlbumKey>,
     /// Whether the machine runs at full power, as last told to the player.
     full_power_told: Option<bool>,
 }
@@ -294,6 +300,7 @@ impl Shared {
             tasks: BTreeMap::new(),
             estimates: Vec::new(),
             artist_pictures: HashMap::new(),
+            artist_pictures_loading: HashSet::new(),
             full_power_told: None,
         }
     }
@@ -692,7 +699,9 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
                 done(Some(estimate.clone()), cx);
             }
         }
-        Event::Update(Update::ArtistPicture { artist, picture }) => artist_picture(shared, artist, picture, cx),
+        Event::Update(Update::ArtistPicture { artist, picture, cached }) => {
+            artist_picture(shared, artist, picture, cached, cx);
+        }
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
@@ -1564,9 +1573,33 @@ impl Player for LivePlayer {
 /// The library's cover pool behind the [`CoverProvider`] seam.
 struct LiveCovers {
     shared: Rc<RefCell<Shared>>,
+    cache_dir: PathBuf,
 }
 
 impl CoverProvider for LiveCovers {
+    fn initial_artist_pictures(&self, tiles: &[AlbumKey]) -> Vec<(AlbumKey, Arc<RenderImage>)> {
+        let artists: Vec<_> = {
+            let shared = self.shared.borrow();
+            tiles
+                .iter()
+                .filter_map(|&tile| match shared.group(tile)?.key {
+                    GroupKey::Artist(artist) => Some((tile, artist)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let cache_dir = &self.cache_dir;
+        // Only the first viewport waits on these local files. Later range changes
+        // use the ordinary background requests.
+        artists
+            .into_par_iter()
+            .filter_map(|(tile, artist)| {
+                let path = cached_picture(cache_dir, artist)?;
+                Some((tile, decode_picture(&path)?))
+            })
+            .collect()
+    }
+
     fn request(&mut self, albums: Vec<AlbumKey>, sink: CoverSink, cx: &mut App) {
         let mut shared = self.shared.borrow_mut();
         shared.sink = Some(sink);
@@ -1591,9 +1624,6 @@ impl CoverProvider for LiveCovers {
         if let Some(core) = &shared.core {
             core.artist_pictures(wishes);
         }
-        for (tile, path) in known {
-            load_picture(&self.shared, tile, path, cx);
-        }
         for album in albums {
             let Some(id) = shared.keys.album(album) else { continue };
             let Some(source) = CoverSource::of_album(library, id) else { continue };
@@ -1609,12 +1639,22 @@ impl CoverProvider for LiveCovers {
         shared.pool.prioritize(requests.clone());
         shared.grid_requests = requests;
         shared.request_thumbs();
+        drop(shared);
+        for (tile, path) in known {
+            load_picture(&self.shared, tile, path, true, cx);
+        }
     }
 }
 
 /// The player answered for an artist's picture: kept for the run, and shown on the
 /// artist's tile when the current view has one.
-fn artist_picture(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, picture: Option<PathBuf>, cx: &mut App) {
+fn artist_picture(
+    shared: &Rc<RefCell<Shared>>,
+    artist: ArtistKey,
+    picture: Option<PathBuf>,
+    cached: bool,
+    cx: &mut App,
+) {
     let tile = {
         let mut state = shared.borrow_mut();
         state.artist_pictures.insert(artist, picture.clone());
@@ -1622,25 +1662,33 @@ fn artist_picture(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, picture: Opti
         state.groups.contains_key(&key).then_some(key)
     };
     if let (Some(tile), Some(path)) = (tile, picture) {
-        load_picture(shared, tile, path, cx);
+        load_picture(shared, tile, path, cached, cx);
     }
 }
 
-/// Decodes an artist's picture in the background and hands it to the grid as the
-/// cover of the artist's tile, which fades it in over the collage.
-fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cx: &mut App) {
-    let task = cx.background_spawn(async move {
-        let picture = honeyamp_core::net::load_picture(&path)?;
-        honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)
-    });
+fn decode_picture(path: &std::path::Path) -> Option<Arc<RenderImage>> {
+    let picture = honeyamp_core::net::load_picture(path)?;
+    honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)
+}
+
+/// Decodes an artist's picture in the background and hands it to the grid.
+fn load_picture(shared: &Rc<RefCell<Shared>>, tile: AlbumKey, path: PathBuf, cached: bool, cx: &mut App) {
+    if !shared.borrow_mut().artist_pictures_loading.insert(tile) {
+        return;
+    }
+    let task = cx.background_spawn(async move { decode_picture(&path) });
     let shared = shared.clone();
     cx.spawn(async move |cx| {
-        let Some(image) = task.await else { return };
+        let image = task.await;
         cx.update(|cx| {
             let _work = honeyamp_ui::debug::ui_work(cx, "task: artist picture");
-            let sink = shared.borrow().sink.clone();
-            if let Some(sink) = sink {
-                sink.deliver(tile, Cover { image, colors: None }, cx);
+            let sink = {
+                let mut state = shared.borrow_mut();
+                state.artist_pictures_loading.remove(&tile);
+                state.sink.clone()
+            };
+            if let (Some(sink), Some(image)) = (sink, image) {
+                sink.deliver_artist_picture(tile, image, cached, cx);
             }
         });
     })

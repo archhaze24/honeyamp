@@ -352,9 +352,12 @@ const LINE_FADE: f32 = 0.2;
 /// marks others.
 const UNMARKED: f32 = 0.45;
 
+type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc<RenderImage>)>>;
+
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    initial_covers: Option<InitialCovers>,
     focus: FocusHandle,
     width_hint: WidthHint,
     /// The tag notes of a tile on screen, opening, open or fading out.
@@ -392,6 +395,7 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            initial_covers: None,
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
             tile_notes: None,
@@ -427,6 +431,7 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        self.initial_covers = None;
         self.apply(cx, |model, clock| {
             model.set_albums(albums, clock.now());
             true
@@ -518,7 +523,21 @@ impl AlbumGrid {
     /// one; see [`ImageStore`] for when textures are freed.
     pub fn set_cover(&mut self, album: AlbumKey, image: Arc<RenderImage>, cx: &mut Context<Self>) {
         ImageStore::track(cx, &image);
-        self.apply(cx, |model, clock| model.set_cover(album, image, clock.now()));
+        self.apply(cx, |model, clock| model.set_cover(album, image, Some(clock.now())));
+    }
+
+    /// Gives a tile its cached cover at full opacity.
+    pub fn set_cached_cover(&mut self, album: AlbumKey, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        ImageStore::track(cx, &image);
+        self.apply(cx, |model, _| model.set_cover(album, image, None));
+    }
+
+    /// Looks up cached covers once, after laying out the first viewport of the new tiles.
+    pub fn set_initial_covers(
+        &mut self,
+        load: impl FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc<RenderImage>)> + 'static,
+    ) {
+        self.initial_covers = Some(Box::new(load));
     }
 
     /// Whether the grid holds the cover of an album.
@@ -855,6 +874,18 @@ impl AlbumGrid {
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let prepared = self.model.prepare(now, width, height, self.width_hint.get(), Clock::global(cx));
+        if width > 0.0
+            && height > 0.0
+            && let Some(load) = self.initial_covers.take()
+        {
+            let visible = prepared.layout.albums_in(prepared.visible.clone());
+            let missing: Vec<_> =
+                self.model.albums[visible].iter().map(|tile| tile.key).filter(|key| !self.has_cover(*key)).collect();
+            for (key, image) in load(&missing, cx) {
+                ImageStore::track(cx, &image);
+                self.model.set_cover(key, image, None);
+            }
+        }
         for event in self.model.take_events() {
             cx.emit(event);
         }
@@ -1100,7 +1131,7 @@ impl AlbumGrid {
         let shadow = || theme::drop_shadow(10.0, 26.0, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
         // A group's own picture takes the place of its collage once it has faded in.
-        let own_settled = own.is_some_and(|cover| now.since(cover.since) >= Motion::COVER.seconds);
+        let own_settled = own.is_some_and(|cover| cover.opacity(now) >= 1.0);
         let collage = if own_settled { &[] } else { album.collage.as_slice() };
         let single = match collage {
             [] => Some(album.key),
@@ -1109,7 +1140,7 @@ impl AlbumGrid {
         };
         if let Some(key) = single {
             match self.model.covers.get(&key) {
-                Some(loaded) if now.since(loaded.since) >= Motion::COVER.seconds => {
+                Some(loaded) if loaded.opacity(now) >= 1.0 => {
                     // Keep the background under transparent pixels and the rounded edges.
                     let cover = img(loaded.image.clone())
                         .size(px(side))
@@ -1146,7 +1177,7 @@ impl AlbumGrid {
             let mut cell =
                 rounded(div().absolute().left(px(left)).top(px(top)).w(px(width)).h(px(height)).bg(background));
             if let Some(loaded) = self.model.covers.get(&key) {
-                let opacity = (now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
+                let opacity = loaded.opacity(now);
                 fading |= opacity < 1.0;
                 let image = img(loaded.image.clone())
                     .w(px(width))
@@ -1183,7 +1214,7 @@ impl AlbumGrid {
             ],
         };
         let over_collage = own.filter(|_| !collage.is_empty()).map(|cover| {
-            let opacity = now.since(cover.since) / Motion::COVER.seconds;
+            let opacity = cover.opacity(now);
             fading = true;
             div().absolute().left_0().top_0().size(px(side)).child(
                 img(cover.image.clone())
@@ -1829,7 +1860,7 @@ impl AlbumGrid {
                 .bg(placeholder(album.colors.primary))
                 .shadow(theme::drop_shadow(8.0, 22.0, -10.0, 0.6));
             if let Some(loaded) = self.model.covers.get(&key) {
-                let opacity = (now.since(loaded.since) / Motion::COVER.seconds).min(1.0);
+                let opacity = loaded.opacity(now);
                 settling |= opacity < 1.0;
                 cover = cover.child(
                     img(loaded.image.clone())

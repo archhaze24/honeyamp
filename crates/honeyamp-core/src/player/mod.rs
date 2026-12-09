@@ -292,6 +292,8 @@ pub enum Update {
         artist: ArtistKey,
         /// The picture.
         picture: Option<PathBuf>,
+        /// Whether the answer came from disk without a network lookup.
+        cached: bool,
     },
 }
 
@@ -562,8 +564,8 @@ impl Player {
         let pictures = match &gate {
             Some(gate) => {
                 let publish = publish.clone();
-                Some(PictureFinder::start(gate.clone(), &options.cache_dir, move |artist, picture| {
-                    publish(Update::ArtistPicture { artist, picture });
+                Some(PictureFinder::start(gate.clone(), &options.cache_dir, move |artist, picture, cached| {
+                    publish(Update::ArtistPicture { artist, picture, cached });
                 })?)
             }
             None => None,

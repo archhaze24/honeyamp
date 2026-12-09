@@ -22,7 +22,7 @@ use honeyamp_ui::tint::CoverColors;
 
 use super::MainWindow;
 use super::views::Shown;
-use crate::covers::Cover;
+use crate::covers::{self, Cover};
 
 /// The cover size the grid aims for at 100 % zoom, and the smallest and largest it
 /// takes at any zoom.
@@ -179,6 +179,15 @@ impl MainWindow {
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
             grid.set_albums(filtered.tiles, cx);
+            if filtered.groups {
+                grid.set_initial_covers(|tiles, cx| {
+                    if tiles.is_empty() {
+                        return Vec::new();
+                    }
+                    let _work = honeyamp_ui::debug::ui_work(cx, "grid: initial artist pictures");
+                    covers::with(cx, |provider, _| provider.initial_artist_pictures(tiles))
+                });
+            }
             if jump {
                 grid.jump_to_first(cx);
             }
@@ -248,6 +257,25 @@ impl MainWindow {
         });
     }
 
+    pub(crate) fn set_artist_picture(
+        &mut self,
+        tile: AlbumKey,
+        image: Arc<RenderImage>,
+        cached: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.grid.update(cx, |grid, cx| {
+            if grid.has_cover(tile) {
+                return;
+            }
+            if cached {
+                grid.set_cached_cover(tile, image, cx);
+            } else {
+                grid.set_cover(tile, image, cx);
+            }
+        });
+    }
+
     /// Gives albums of the grid the colours of their covers, shown until the covers
     /// themselves arrive.
     pub fn set_album_colors(&mut self, colors: Vec<(AlbumKey, CoverColors)>, cx: &mut Context<Self>) {
@@ -293,6 +321,7 @@ impl MainWindow {
     /// panel, the playing marks of the grid, the tint and the ground of the window.
     /// The waveform is cleared until [`MainWindow::set_peaks`].
     pub fn set_now_playing(&mut self, now: Option<NowPlaying>, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, cx| queue.set_playing_colors(now.as_ref().map(|now| now.colors), cx));
         let previous = self.playing_album;
         self.playing_album = now.as_ref().map(|now| now.album);
         self.playing_group = now.as_ref().and_then(|now| now.group);

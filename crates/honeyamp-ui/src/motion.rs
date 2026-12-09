@@ -102,6 +102,8 @@ impl Motion {
     pub const COVER: Motion = Motion { seconds: 0.24, easing: Easing::OutCubic, moves: false };
     /// The window colours following a new cover.
     pub const TINT: Motion = Motion { seconds: 0.8, easing: Easing::InOutCubic, moves: false };
+    /// The playing album's title changes quickly to acknowledge the selection.
+    pub const PLAYING_TITLE: Motion = Motion { seconds: 0.12, easing: Easing::InOutCubic, moves: false };
     /// Colours following a selection: an open group's panel following the album the
     /// cursor is on, the search popup's glow following the selected result. They wait
     /// [`FOLLOW_DELAY`] after each change before they set off.

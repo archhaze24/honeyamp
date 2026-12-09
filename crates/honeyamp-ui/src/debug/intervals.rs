@@ -104,11 +104,11 @@ pub(super) fn json(
                     callback_at,
                 });
             }
-            TraceEvent::Span { ref name, window: Some(window), start, took } if name == "frame" => {
+            TraceEvent::Frame { window, start, end, .. } => {
                 if let Some(frame) = windows.get_mut(&window.as_u64()).and_then(|frames| frames.last_mut())
                     && frame.start == start
                 {
-                    frame.painted = Some(start + took);
+                    frame.painted = Some(end);
                 }
             }
             _ => {}

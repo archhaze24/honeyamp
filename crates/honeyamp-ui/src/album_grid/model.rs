@@ -39,8 +39,14 @@ type Ranges = (Range<usize>, Range<usize>, Range<usize>, Range<usize>);
 
 pub(super) struct Cover {
     pub image: Arc<RenderImage>,
-    /// When the cover arrived: it fades in from then.
-    pub since: Time,
+    /// When the cover began fading in, if it arrived after its tile.
+    since: Option<Time>,
+}
+
+impl Cover {
+    pub fn opacity(&self, now: Time) -> f32 {
+        self.since.map_or(1.0, |since| (now.since(since) / Motion::COVER.seconds).min(1.0))
+    }
 }
 
 /// The scroll offset is driven by a spring while the user moves around, and by a
@@ -703,11 +709,16 @@ impl Model {
             if playing.contains(&Some(*key)) {
                 return true;
             }
-            fade.fade_to(plain, clock, now);
+            fade.fade_to(plain, clock, now, Motion::PLAYING_TITLE);
             fade.is_animating(now)
         });
         for key in playing.into_iter().flatten() {
-            self.playing_titles.entry(key).or_insert_with(|| ColorFade::new(plain)).fade_to(accent, clock, now);
+            self.playing_titles.entry(key).or_insert_with(|| ColorFade::new(plain)).fade_to(
+                accent,
+                clock,
+                now,
+                Motion::PLAYING_TITLE,
+            );
         }
         self.playing_titles.values().any(|fade| fade.is_animating(now))
     }
@@ -743,14 +754,14 @@ impl Model {
 
     /// Gives an album its cover. The same image again changes nothing; a new one
     /// replaces the old, which is freed once nothing else holds it.
-    pub fn set_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>, now: Time) -> bool {
+    pub fn set_cover(&mut self, key: AlbumKey, image: Arc<RenderImage>, since: Option<Time>) -> bool {
         if !self.wants_cover(key) {
             return false;
         }
         if self.covers.get(&key).is_some_and(|cover| Arc::ptr_eq(&cover.image, &image)) {
             return false;
         }
-        self.covers.insert(key, Cover { image, since: now });
+        self.covers.insert(key, Cover { image, since });
         true
     }
 
@@ -2103,14 +2114,15 @@ mod tests {
         assert_eq!(model.title_color(old, plain, switch), green);
         assert_eq!(model.title_color(group, plain, switch), green);
 
-        let halfway = switch.after(Motion::TINT.seconds / 2.0);
+        let halfway = switch.after(Motion::PLAYING_TITLE.seconds / 2.0);
         assert_eq!(model.title_color(new, plain, halfway), mix(plain, red, 0.5));
         assert_eq!(model.title_color(old, plain, halfway), mix(green, plain, 0.5));
         assert_eq!(model.title_color(group, plain, halfway), mix(green, red, 0.5));
 
-        assert!(!model.update_playing_titles(plain, red, &clock, Time(2.0)));
-        assert_eq!(model.title_color(new, plain, Time(2.0)), red);
-        assert_eq!(model.title_color(old, plain, Time(2.0)), plain);
+        let end = switch.after(Motion::PLAYING_TITLE.seconds);
+        assert!(!model.update_playing_titles(plain, red, &clock, end));
+        assert_eq!(model.title_color(new, plain, end), red);
+        assert_eq!(model.title_color(old, plain, end), plain);
         assert!(!model.playing_titles.contains_key(&old));
     }
 
@@ -2322,7 +2334,7 @@ mod tests {
         model.select(22, &clock, Time(1.0));
         model.open(AlbumKey(22), details(4), &clock, Time(1.0));
         for key in [3, 22, 40] {
-            model.set_cover(AlbumKey(key), image(), Time(1.0));
+            model.set_cover(AlbumKey(key), image(), Some(Time(1.0)));
         }
         model.set_playing(Some(AlbumKey(40)), None);
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
@@ -2370,7 +2382,7 @@ mod tests {
         assert!(events.contains(&GridEvent::Selected(AlbumKey(7))), "{events:?}");
         // Calls naming the gone album do nothing.
         assert!(!model.open(AlbumKey(6), details(4), &clock, Time(3.0)));
-        assert!(!model.set_cover(AlbumKey(6), image(), Time(3.0)));
+        assert!(!model.set_cover(AlbumKey(6), image(), Some(Time(3.0))));
         // An empty grid is fine too.
         model.set_albums(Vec::new(), Time(4.0));
         assert_eq!(model.selected, 0);
@@ -2382,10 +2394,10 @@ mod tests {
     fn the_same_cover_again_does_not_fade_in_again() {
         let (mut model, _) = grid();
         let cover = image();
-        assert!(model.set_cover(AlbumKey(1), cover.clone(), Time(1.0)));
-        assert!(!model.set_cover(AlbumKey(1), cover, Time(2.0)));
-        assert_eq!(model.covers[&AlbumKey(1)].since, Time(1.0));
-        assert!(model.set_cover(AlbumKey(1), image(), Time(3.0)), "a new picture replaces the old one");
+        assert!(model.set_cover(AlbumKey(1), cover.clone(), Some(Time(1.0))));
+        assert!(!model.set_cover(AlbumKey(1), cover, Some(Time(2.0))));
+        assert_eq!(model.covers[&AlbumKey(1)].since, Some(Time(1.0)));
+        assert!(model.set_cover(AlbumKey(1), image(), Some(Time(3.0))), "a new picture replaces the old one");
     }
 
     #[test]
@@ -2870,9 +2882,11 @@ mod tests {
             .expect("a range is reported");
         // The group's own picture first, then its collage.
         assert_eq!(&nearby[..4], &[AlbumKey(0), AlbumKey(100), AlbumKey(101), AlbumKey(1)]);
-        assert!(model.set_cover(AlbumKey(101), image(), Time(1.0)));
-        assert!(model.set_cover(AlbumKey(0), image(), Time(1.0)), "the group's own picture");
-        assert!(!model.set_cover(AlbumKey(555), image(), Time(1.0)), "nothing shows that one");
+        assert!(model.set_cover(AlbumKey(101), image(), Some(Time(1.0))));
+        assert!(model.set_cover(AlbumKey(0), image(), None), "the group's picture is already cached");
+        assert_eq!(model.covers[&AlbumKey(0)].opacity(Time(1.0)), 1.0);
+        assert_eq!(model.covers[&AlbumKey(101)].opacity(Time(1.0)), 0.0);
+        assert!(!model.set_cover(AlbumKey(555), image(), Some(Time(1.0))), "nothing shows that one");
     }
 
     #[test]

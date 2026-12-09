@@ -11,19 +11,19 @@ use std::{collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton, ObjectFit,
-    Pixels, RenderImage, ScrollDelta, ScrollEvent, SharedString, Task, Window, div, img, prelude::*, px,
+    Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window, div, img, prelude::*, px,
 };
 
 use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
-    motion::{Clock, Spring, Time},
+    motion::{Clock, Motion, Spring, Time},
     playing_bars::{self, PlayingBars},
     scrollbar,
     sized::sized,
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
-    tint::{ColorFade, CoverColors, placeholder},
+    tint::{ColorFade, CoverColors, Palette, placeholder},
 };
 
 /// An album in the queue.
@@ -311,6 +311,7 @@ pub struct QueueView {
     /// The marker of the playing track: the music moves it only while it is on screen.
     bars: PlayingBars,
     /// The playing entry and its marker colour.
+    playing_accent: Option<Rgba>,
     marker_color: Option<(u64, ColorFade)>,
 }
 
@@ -344,6 +345,7 @@ impl QueueView {
             highlight: Spring::rest(0.0),
             highlight_glides: false,
             bars: PlayingBars::default(),
+            playing_accent: None,
             marker_color: None,
         }
     }
@@ -648,6 +650,16 @@ impl QueueView {
         self.albums.iter().position(|album| album.id == entry)
     }
 
+    /// Gives the marker the playing album's cover colours, including refinements
+    /// as its artwork finishes loading.
+    pub fn set_playing_colors(&mut self, colors: Option<CoverColors>, cx: &mut Context<Self>) {
+        let accent = colors.map(|colors| Palette::tinted(colors).accent);
+        if self.playing_accent != accent {
+            self.playing_accent = accent;
+            cx.notify();
+        }
+    }
+
     /// Marks the playing track as `(entry id, track)` and brings it into view.
     /// Tracks before it are shown as played; the playing album shows its tracks.
     pub fn set_playing(&mut self, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
@@ -657,6 +669,10 @@ impl QueueView {
         // From one track to the next the highlight glides; when playing starts it is
         // simply there.
         self.highlight_glides = self.playing.is_some() && playing.is_some();
+        // Colours told for the entry before belong to its album, not to the new one.
+        if self.playing.map(|(entry, _)| entry) != playing.map(|(entry, _)| entry) {
+            self.playing_accent = None;
+        }
         self.playing = playing;
         self.relayout();
         // An unfolded album that stopped playing may fold by itself again.
@@ -697,19 +713,29 @@ impl QueueView {
         let frame = Frame::begin(window, cx);
         let now = frame.now;
         let palette = frame.palette;
-        let entry = self.playing.map(|(entry, _)| entry);
-        if self.marker_color.as_ref().map(|(entry, _)| *entry) != entry {
-            self.marker_color = entry.map(|entry| (entry, ColorFade::new(palette.text)));
-        }
-        let marker_color = self.marker_color.as_mut().map_or(palette.text, |(_, fade)| {
-            fade.fade_to(Theme::global(cx).target_palette().accent, Clock::global(cx), now);
+        let playing = self.playing.and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
+        let marker_color = if let Some((album, _)) = playing {
+            let tinted = Theme::global(cx).tint_enabled();
+            let own =
+                if tinted { Palette::tinted(self.albums[album].colors).accent } else { Palette::neutral().accent };
+            let accent = self.playing_accent.filter(|_| tinted).unwrap_or(own);
+            // A new playing entry starts in its own album's colour at once; only later
+            // refinements of that colour fade.
+            let entry = self.albums[album].id;
+            if self.marker_color.as_ref().is_none_or(|(shown, _)| *shown != entry) {
+                self.marker_color = Some((entry, ColorFade::new(own)));
+            }
+            let (_, fade) = self.marker_color.as_mut().expect("set above");
+            fade.fade_to(accent, Clock::global(cx), now, Motion::TINT);
             if fade.is_animating(now) {
                 crate::debug::animate(window, cx, "playing marker");
             }
             fade.at(now)
-        });
+        } else {
+            self.marker_color = None;
+            palette.text
+        };
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let playing = self.playing.and_then(|(entry, track)| Some((self.position_of(entry)?, track)));
         if self.viewport == 0.0
             && let Some((album, stop)) = self.playing_stop()
         {
