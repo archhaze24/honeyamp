@@ -1,0 +1,5 @@
+# Timing tests measure wall-clock time: run them alone, so that the encoders of the
+# format tests do not share the CPU with them.
+[[profile.default.overrides]]
+filter = "test(speed_on_a_hundred_thousand_tracks)"
+threads-required = "num-test-threads"
