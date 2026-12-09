@@ -36,7 +36,7 @@ pub fn have_tools(tools: &[&'static str]) -> bool {
 #[macro_export]
 macro_rules! require_tools {
     ($($tool:literal),+) => {
-        if !common::have_tools(&[$($tool),+]) {
+        if !$crate::common::have_tools(&[$($tool),+]) {
             return;
         }
     };

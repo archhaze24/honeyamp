@@ -1,6 +1,6 @@
 //! Other readings of a query: wrong keyboard layout, typos, transliteration.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{Cancel, Interpretation, Item, Kind, Query, SearchOptions};

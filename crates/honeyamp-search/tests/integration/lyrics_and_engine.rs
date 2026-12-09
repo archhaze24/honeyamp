@@ -1,6 +1,6 @@
 //! Lyric search and the engine's behaviour around a query: cancelling, snapshots, threads.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

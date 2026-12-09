@@ -39,11 +39,25 @@ jobs:
         if: runner.os == 'macOS'
         # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
         run: brew install flac opus-tools lame wavpack mac
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # On macOS the lints run in their own job, at the same time as the tests.
+      - if: runner.os != 'macOS'
+        run: cargo fmt --all --check
+      - if: runner.os != 'macOS'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked
       - run: cargo test --workspace --doc --locked
+
+  macos-lints:
+    name: macos-15-intel lints
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The way to build on a Mac that has only the Xcode Command Line Tools.
       - name: Build the app and the gallery with shaders compiled at startup
-        if: runner.os == 'macOS'
         run: cargo build --locked -p honeyamp -p honeyamp-ui --examples --bins --features honeyamp/runtime-shaders,honeyamp-ui/runtime-shaders

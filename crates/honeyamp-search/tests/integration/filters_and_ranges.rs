@@ -1,6 +1,6 @@
 //! Field filters, and the matched ranges that results carry for highlighting.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{Filter, FilterField, Interpretation, Item, Kind, NameHit, Query};

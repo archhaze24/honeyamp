@@ -3,14 +3,14 @@
 //! reference decoders `flac`, `opusdec` and `lame`:
 //!
 //! ```sh
-//! HONEYAMP_TEST_LIBRARY=~/Music cargo nextest run -p honeyamp-audio --release --test library --no-capture
+//! HONEYAMP_TEST_LIBRARY=~/Music cargo nextest run -p honeyamp-audio --release --test integration library:: --no-capture
 //! ```
 //!
 //! The library is only read. Every folder with audio files in it counts as an album, played in
 //! file name order. The checks of single files take a sample spread evenly over the library:
 //! `HONEYAMP_TEST_LIBRARY_SAMPLE` files of each format, 120 by default.
 
-mod common;
+use crate::common;
 
 use std::fs::File;
 use std::io::{BufReader, Read};

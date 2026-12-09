@@ -1,6 +1,6 @@
 //! Reference comparisons and gapless joins on generated PCM.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::{Path, PathBuf};

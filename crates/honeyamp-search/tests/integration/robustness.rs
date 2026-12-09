@@ -1,6 +1,6 @@
 //! No query and no library content may panic, and every range must be usable.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{

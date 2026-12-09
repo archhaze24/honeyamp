@@ -1,7 +1,7 @@
 //! Numbers that match as numbers, and the fields a query matches without a prefix: the
 //! year and genres of an album, the artist of a track that is not its album's.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{Cancel, Item, Kind, MatchedIn, NameHit, Place, Query, Tier, TrackLyrics};

@@ -2,7 +2,7 @@
 //! library folders (separated like `PATH`) to run it; it is skipped otherwise. Nothing is
 //! written into the library: the cache and the user data go to a temporary folder.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

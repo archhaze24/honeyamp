@@ -2,7 +2,7 @@
 //! while shuffled, the queue going on by itself, track boundaries, sessions whose tracks
 //! are missing, restarts, the user's settings and the library folders.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

@@ -6,7 +6,7 @@
 //!
 //! Run with `--nocapture` to see the measured error figures.
 
-mod common;
+use crate::common;
 
 use std::process::Command;
 use std::sync::atomic::Ordering;

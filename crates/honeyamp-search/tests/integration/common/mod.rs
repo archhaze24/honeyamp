@@ -1,7 +1,5 @@
 //! A small made-up library shared by the integration tests.
 
-#![allow(dead_code)]
-
 use std::ops::Range;
 
 use honeyamp_search::{

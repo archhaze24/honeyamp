@@ -1,7 +1,7 @@
 //! The player end to end over a generated library: playback, the queue, gain, play
 //! counting, the session, rescans and search.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::process::Command as Process;

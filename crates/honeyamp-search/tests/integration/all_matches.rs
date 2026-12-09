@@ -1,7 +1,7 @@
 //! Every match of a query, for filtering a whole list: the same items as the ranked
 //! search, all of them.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{Cancel, Cancelled, Query, SearchOptions, TrackLyrics};

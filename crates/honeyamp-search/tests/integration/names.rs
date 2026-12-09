@@ -1,6 +1,6 @@
 //! Name matching, folding and ranking.
 
-mod common;
+use crate::common;
 
 use common::*;
 use honeyamp_search::{Cancel, Item, Kind, NameResults, Place, Query, SearchOptions, Tier};

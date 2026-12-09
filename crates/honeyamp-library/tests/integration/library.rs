@@ -1,7 +1,7 @@
 //! The library end to end, on a small generated library: scanning, the cache, incremental
 //! rescans, lyrics, covers and watching.
 
-mod common;
+use crate::common;
 
 use std::collections::HashSet;
 use std::fs;

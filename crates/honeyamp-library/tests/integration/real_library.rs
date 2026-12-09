@@ -1,7 +1,7 @@
 //! Checks against a real music library, for whoever has one at hand:
 //!
 //! ```text
-//! HONEYAMP_TEST_LIBRARY=~/Music/library cargo test -p honeyamp-library --test real_library -- --nocapture
+//! HONEYAMP_TEST_LIBRARY=~/Music/library cargo test -p honeyamp-library --test integration real_library:: -- --nocapture
 //! ```
 //!
 //! Several folders can be given, separated like `PATH`. The library is only read; the

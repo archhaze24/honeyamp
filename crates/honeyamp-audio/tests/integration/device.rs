@@ -2,12 +2,12 @@
 //! variable `HONEYAMP_TEST_DEVICE` is set:
 //!
 //! ```sh
-//! HONEYAMP_TEST_DEVICE=1 cargo nextest run -p honeyamp-audio --test device --no-capture
+//! HONEYAMP_TEST_DEVICE=1 cargo nextest run -p honeyamp-audio --test integration device:: --no-capture
 //! ```
 //!
 //! It plays a few seconds of a quiet sweep on the default output device.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

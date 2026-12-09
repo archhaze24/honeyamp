@@ -5,7 +5,7 @@
 //! time, so every command lands at a known frame. The ramps are switched off where samples are
 //! compared, which makes every comparison exact.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 use std::time::Duration;

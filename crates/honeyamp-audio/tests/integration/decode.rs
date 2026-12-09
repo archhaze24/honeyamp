@@ -3,8 +3,8 @@
 //!
 //! Run with `--nocapture` to see the measured figures.
 
-mod common;
-#[path = "../../../tests/fixtures/corrupt_audio.rs"]
+use crate::common;
+#[path = "../../../../tests/fixtures/corrupt_audio.rs"]
 mod corrupt_audio;
 
 #[test]

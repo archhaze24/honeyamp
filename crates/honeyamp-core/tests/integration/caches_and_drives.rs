@@ -1,7 +1,7 @@
 //! Building the caches of the whole library, and the copy of an album that plays while
 //! the library folder holding the preferred copy comes and goes.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::time::Duration;

@@ -1,6 +1,6 @@
 //! Tests of the waveform peaks.
 
-mod common;
+use crate::common;
 
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
