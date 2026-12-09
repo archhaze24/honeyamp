@@ -36,8 +36,10 @@
 //! [`TrackSkipped`]: crate::Event::TrackSkipped
 
 mod mp4;
+mod native;
 mod opus;
 mod stereo;
+mod wavpack;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -122,6 +124,10 @@ pub enum Codec {
     Aiff,
     /// Ogg Vorbis.
     Vorbis,
+    /// WavPack PCM.
+    WavPack,
+    /// Monkey's Audio.
+    Ape,
 }
 
 /// What is known about a track before decoding it.
@@ -169,14 +175,23 @@ pub(crate) fn duration_to_frames(time: Duration, sample_rate: u32) -> u64 {
 
 /// The demuxer and decoder of one file with the facts read from its headers.
 struct Opened {
-    format: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
-    track_id: u32,
+    backend: Backend,
     info: TrackInfo,
     /// Timestamp of the first frame that is played.
     origin: i64,
     /// Timestamp one past the last frame that is played, when known.
     end: Option<i64>,
+}
+
+enum Backend {
+    Symphonia(Symphonia),
+    Native(native::Decoder),
+}
+
+struct Symphonia {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track_id: u32,
     /// Demuxer timestamps converted to decoded frames.
     frames_per_tick: (u64, u64),
 }
@@ -191,6 +206,14 @@ fn rescale(value: i64, numerator: u64, denominator: u64) -> i64 {
 }
 
 fn open_file(path: &Path) -> Result<Opened, DecodeError> {
+    if let Some((decoder, info)) = native::Decoder::open(path)? {
+        return Ok(Opened {
+            end: info.frames.and_then(|n| i64::try_from(n).ok()),
+            info,
+            origin: 0,
+            backend: Backend::Native(decoder),
+        });
+    }
     let file = File::open(path).map_err(|e| DecodeError::io(path, &e))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -281,7 +304,8 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         opus_head,
         md5,
     };
-    Ok(Opened { format, decoder, track_id, info, origin, end, frames_per_tick })
+    let backend = Backend::Symphonia(Symphonia { format, decoder, track_id, frames_per_tick });
+    Ok(Opened { backend, info, origin, end })
 }
 
 /// The part of the decoder's last buffer that is to be delivered.
@@ -322,6 +346,7 @@ pub struct TrackDecoder {
     position: u64,
     finished: bool,
     decode_errors: u32,
+    native_samples: Vec<i32>,
 }
 
 impl TrackDecoder {
@@ -339,6 +364,7 @@ impl TrackDecoder {
             position: 0,
             finished: false,
             decode_errors: 0,
+            native_samples: Vec::new(),
             path,
             opened,
         }
@@ -369,6 +395,13 @@ impl TrackDecoder {
         self.decode_errors
     }
 
+    pub(crate) fn stereo_mapper(&self) -> Result<StereoMapper, DecodeError> {
+        if let Backend::Native(decoder) = &self.opened.backend {
+            return decoder.stereo_mapper(self.opened.info.channels);
+        }
+        StereoMapper::for_codec(self.opened.info.codec, self.opened.info.channels)
+    }
+
     /// Move to frame `frame`, so that the next block starts exactly there. Positions past the
     /// end are clamped to the end. Returns the position reached.
     ///
@@ -384,13 +417,27 @@ impl TrackDecoder {
             self.finished = true;
             return Ok(frame);
         }
+        if matches!(self.opened.backend, Backend::Native(_)) {
+            if self.finished {
+                self.opened = open_file(&self.path)?;
+            }
+            if let Backend::Native(decoder) = &mut self.opened.backend {
+                if let Err(error) = decoder.seek(frame) {
+                    self.finished = true;
+                    return Err(error);
+                }
+                self.position = frame;
+                self.finished = false;
+                return Ok(frame);
+            }
+        }
         let origin = self.opened.origin;
         let target = origin.saturating_add(i64::try_from(frame).unwrap_or(i64::MAX));
         let preroll = match self.opened.info.codec {
             Codec::Opus => OPUS_PREROLL_FRAMES,
             Codec::Mp3 => MP3_PREROLL_MPEG_FRAMES * MP3_FRAMES_PER_MPEG_FRAME,
             Codec::Aac | Codec::Vorbis => TRANSFORM_PREROLL_FRAMES,
-            Codec::Flac | Codec::Alac | Codec::Wav | Codec::Aiff => 0,
+            _ => 0,
         };
         let decode_from = target - preroll;
         // Where the demuxer is asked to go.
@@ -410,13 +457,15 @@ impl TrackDecoder {
             if self.finished && matches!(self.opened.info.codec, Codec::Aac | Codec::Alac) {
                 self.opened = open_file(&self.path)?;
             }
-            let (numerator, denominator) = self.opened.frames_per_tick;
-            let ts = Timestamp::new(rescale(land, denominator, numerator));
-            let to = SeekTo::Timestamp { ts, track_id: self.opened.track_id };
-            match self.opened.format.seek(SeekMode::Accurate, to) {
-                Ok(_) => self.opened.decoder.reset(),
-                // The demuxer may have moved already: start over.
-                Err(_) => from_start = true,
+            if let Backend::Symphonia(backend) = &mut self.opened.backend {
+                let (numerator, denominator) = backend.frames_per_tick;
+                let ts = Timestamp::new(rescale(land, denominator, numerator));
+                let to = SeekTo::Timestamp { ts, track_id: backend.track_id };
+                match backend.format.seek(SeekMode::Accurate, to) {
+                    Ok(_) => backend.decoder.reset(),
+                    // The demuxer may have moved already: start over.
+                    Err(_) => from_start = true,
+                }
             }
         }
         if from_start {
@@ -432,14 +481,17 @@ impl TrackDecoder {
     }
 
     /// Read and decode packets until one has frames to deliver. Returns `None` at the end of
-    /// the track. On `Some`, the frames are in `self.opened.decoder.last_decoded()`.
+    /// the track. On `Some`, the frames are in the Symphonia decoder's last buffer.
     fn advance(&mut self) -> Result<Option<Slice>, DecodeError> {
         if self.finished {
             return Ok(None);
         }
+        let Backend::Symphonia(backend) = &mut self.opened.backend else {
+            unreachable!("native decoders supply their own blocks");
+        };
         let mut demux_errors = 0;
         loop {
-            let mut packet = match self.opened.format.next_packet() {
+            let mut packet = match backend.format.next_packet() {
                 Ok(Some(packet)) => packet,
                 Ok(None) => break,
                 // A file that ends in the middle of a packet has ended.
@@ -469,12 +521,12 @@ impl TrackDecoder {
                 }
             };
             demux_errors = 0;
-            if packet.track_id != self.opened.track_id {
+            if packet.track_id != backend.track_id {
                 continue;
             }
 
             let codec = self.opened.info.codec;
-            let (numerator, denominator) = self.opened.frames_per_tick;
+            let (numerator, denominator) = backend.frames_per_tick;
             let to_frames = |ticks| rescale(ticks, numerator, denominator);
             let as_frames = |d: TsDuration| to_frames(i64::try_from(d.get()).unwrap_or(i64::MAX));
             let pts = to_frames(packet.pts.get());
@@ -491,7 +543,7 @@ impl TrackDecoder {
             // Ask the decoder for the whole packet.
             packet.trim_start = TsDuration::ZERO;
             packet.trim_end = TsDuration::ZERO;
-            let decoded = match self.opened.decoder.decode(&packet) {
+            let decoded = match backend.decoder.decode(&packet) {
                 Ok(buffer) => Some(buffer.frames() as i64),
                 // A damaged packet: its place in the track is kept, filled with silence.
                 Err(SymphoniaError::DecodeError(_)) => None,
@@ -535,10 +587,56 @@ impl TrackDecoder {
         Ok(None)
     }
 
+    fn advance_native(&mut self, out: &mut Vec<i32>) -> Result<bool, DecodeError> {
+        let left = self.frames_left();
+        if self.finished || left == Some(0) {
+            return Ok(false);
+        }
+        let Backend::Native(decoder) = &mut self.opened.backend else {
+            unreachable!("Symphonia decoders supply packet buffers");
+        };
+        match decoder.read(out) {
+            Ok(()) if !out.is_empty() => {
+                let channels = self.opened.info.channels;
+                let frames = (out.len() / channels) as u64;
+                let take = frames.min(left.unwrap_or(frames));
+                out.truncate(take as usize * channels);
+                self.position += take;
+                Ok(true)
+            }
+            Ok(()) if self.opened.info.frames.is_none() => {
+                self.finished = true;
+                Ok(false)
+            }
+            Ok(()) => {
+                self.finished = true;
+                Err(DecodeError::Malformed("audio ended before the stated sample count".into()))
+            }
+            Err(error) => {
+                self.finished = true;
+                Err(error)
+            }
+        }
+    }
+
     /// Decode the next block as interleaved `f32`, replacing the contents of `out`. Returns
     /// `false` at the end of the track.
     pub fn next_block(&mut self, out: &mut Vec<f32>) -> Result<bool, DecodeError> {
         out.clear();
+        if matches!(self.opened.backend, Backend::Native(_)) {
+            let mut samples = std::mem::take(&mut self.native_samples);
+            let result = self.advance_native(&mut samples);
+            if matches!(result, Ok(true)) {
+                if let Some(bits) = self.opened.info.bits_per_sample {
+                    let scale = (1_u32 << (bits - 1)) as f32;
+                    out.extend(samples.iter().map(|&sample| sample as f32 / scale));
+                } else {
+                    out.extend(samples.iter().map(|&sample| f32::from_bits(sample as u32)));
+                }
+            }
+            self.native_samples = samples;
+            return result;
+        }
         let Some(slice) = self.advance()? else {
             return Ok(false);
         };
@@ -547,7 +645,7 @@ impl TrackDecoder {
             out.resize(slice.take * channels, 0.0);
             return Ok(true);
         }
-        self.opened.decoder.last_decoded().copy_to_vec_interleaved::<f32>(out);
+        self.symphonia_samples().copy_to_vec_interleaved::<f32>(out);
         out.truncate((slice.skip + slice.take) * channels);
         out.drain(..slice.skip * channels);
         if self.header_gain != 1.0 {
@@ -560,11 +658,14 @@ impl TrackDecoder {
 
     /// Decode the next block as interleaved integer samples, right-justified to the stream's
     /// bit depth (a 16-bit file yields values in the `i16` range), replacing the contents of
-    /// `out`. Only for codecs that decode to integers (FLAC). Returns `false` at the end of
+    /// `out`. Only for codecs that decode to integers. Returns `false` at the end of
     /// the track.
     pub fn next_block_i32(&mut self, out: &mut Vec<i32>) -> Result<bool, DecodeError> {
         out.clear();
         let bits = self.opened.info.bits_per_sample.ok_or(DecodeError::NotInteger)?;
+        if matches!(self.opened.backend, Backend::Native(_)) {
+            return self.advance_native(out);
+        }
         let shift = 32u32.saturating_sub(bits);
         let Some(slice) = self.advance()? else {
             return Ok(false);
@@ -574,7 +675,7 @@ impl TrackDecoder {
             out.resize(slice.take * channels, 0);
             return Ok(true);
         }
-        match self.opened.decoder.last_decoded() {
+        match self.symphonia_samples() {
             GenericAudioBufferRef::S32(buffer) => {
                 out.extend(
                     buffer
@@ -587,6 +688,13 @@ impl TrackDecoder {
             }
             _ => Err(DecodeError::NotInteger),
         }
+    }
+
+    fn symphonia_samples(&self) -> GenericAudioBufferRef<'_> {
+        let Backend::Symphonia(backend) = &self.opened.backend else {
+            unreachable!("native decoders supply their own blocks");
+        };
+        backend.decoder.last_decoded()
     }
 }
 

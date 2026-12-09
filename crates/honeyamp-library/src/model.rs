@@ -75,6 +75,10 @@ pub enum Codec {
     Aiff,
     /// Vorbis in an Ogg container.
     Vorbis,
+    /// WavPack PCM (`.wv`).
+    WavPack,
+    /// Monkey's Audio (`.ape`).
+    Ape,
 }
 
 impl Codec {
@@ -87,6 +91,8 @@ impl Codec {
             FileFormat::Mp3 => Some(Self::Mp3),
             FileFormat::Wav => Some(Self::Wav),
             FileFormat::Aiff => Some(Self::Aiff),
+            FileFormat::WavPack => Some(Self::WavPack),
+            FileFormat::Ape => Some(Self::Ape),
             FileFormat::Mp4 | FileFormat::Ogg => None,
         }
     }
@@ -102,6 +108,8 @@ impl Codec {
             Codec::Wav => "WAV",
             Codec::Aiff => "AIFF",
             Codec::Vorbis => "Vorbis",
+            Codec::WavPack => "WavPack",
+            Codec::Ape => "Monkey's Audio",
         }
     }
 }
@@ -116,6 +124,8 @@ pub(crate) enum FileFormat {
     Wav,
     Aiff,
     Ogg,
+    WavPack,
+    Ape,
 }
 
 impl FileFormat {
@@ -132,6 +142,8 @@ impl FileFormat {
             ("aifc", FileFormat::Aiff),
             ("ogg", FileFormat::Ogg),
             ("oga", FileFormat::Ogg),
+            ("wv", FileFormat::WavPack),
+            ("ape", FileFormat::Ape),
         ];
         FORMATS.iter().find(|(ext, _)| extension.eq_ignore_ascii_case(ext)).map(|&(_, format)| format)
     }
@@ -145,6 +157,8 @@ impl FileFormat {
             Self::Wav => Codec::Wav.name(),
             Self::Aiff => Codec::Aiff.name(),
             Self::Ogg => "Ogg",
+            Self::WavPack => Codec::WavPack.name(),
+            Self::Ape => Codec::Ape.name(),
         }
     }
 }

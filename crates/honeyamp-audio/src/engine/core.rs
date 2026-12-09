@@ -729,7 +729,7 @@ impl Core {
             _ => TrackDecoder::open(&track.path),
         };
         let prepared = opened.and_then(|decoder| {
-            let mapper = StereoMapper::for_codec(decoder.info().codec, decoder.info().channels)?;
+            let mapper = decoder.stereo_mapper()?;
             Ok((decoder, mapper))
         });
         let (mut decoder, mapper) = match prepared {
@@ -1089,7 +1089,7 @@ impl Core {
             Some(decoding) => decoding,
             None => {
                 let opened = TrackDecoder::open(&path).and_then(|decoder| {
-                    let mapper = StereoMapper::for_codec(decoder.info().codec, decoder.info().channels)?;
+                    let mapper = decoder.stereo_mapper()?;
                     Ok(Decoding::new(decoder, mapper, gain))
                 });
                 match opened {

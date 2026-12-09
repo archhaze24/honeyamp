@@ -201,6 +201,78 @@ fn additional_formats_scan_and_preserve_tags_and_covers() {
 }
 
 #[test]
+fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
+    use lofty::config::WriteOptions;
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
+
+    let fixture = Fixture::new();
+    let picture_path = fixture.cache.join("source.png");
+    fixture.cover_at(&picture_path, [64, 128, 192]);
+    let picture = Picture::unchecked(fs::read(picture_path).unwrap())
+        .mime_type(MimeType::Png)
+        .pic_type(PictureType::CoverFront)
+        .build();
+    let mut cases = Vec::new();
+    for (tool, title, relative, codec) in [
+        ("wavpack", "WavPack tone", "WavPack/01.WV", Codec::WavPack),
+        ("mac", "Monkey's Audio tone", "APE/01.APE", Codec::Ape),
+    ] {
+        if !common::have_tools(&[tool]) {
+            continue;
+        }
+        let path = fixture.ape_tagged_format(relative, tool);
+        let mut tag = Tag::new(TagType::Ape);
+        tag.set_title(title.into());
+        tag.set_album(title.into());
+        tag.set_artist("Tone Artist".into());
+        tag.set_track(3);
+        tag.push_picture(picture.clone());
+        for (key, value) in [
+            (ItemKey::ReplayGainTrackGain, "-3.5 dB"),
+            (ItemKey::ReplayGainTrackPeak, "0.75"),
+            (ItemKey::ReplayGainAlbumGain, "-2.25 dB"),
+            (ItemKey::ReplayGainAlbumPeak, "0.82"),
+        ] {
+            assert!(tag.insert_text(key, value.into()));
+        }
+        tag.save_to_path(&path, WriteOptions::default()).expect("write APEv2");
+        cases.push((title, codec, path));
+    }
+
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    assert_eq!(outcome.library.tracks.len(), cases.len());
+    let cache = CoverCache::new(CoverOptions::new(fixture.cache.join("covers")));
+    for (title, codec, path) in cases {
+        let (_, track) = track(&outcome.library, title);
+        assert_eq!(track.audio.codec, codec);
+        assert_eq!(track.audio.sample_rate, 44_100);
+        assert_eq!(track.audio.bit_depth, Some(16));
+        assert_eq!(track.audio.channels, 1);
+        assert_eq!(track.duration_ms, TRACK_MS);
+        assert_eq!(track.artist, "Tone Artist");
+        assert_eq!(track.number, Some(3));
+        assert_eq!(track.loudness.replaygain_track_gain_db, Some(-3.5));
+        assert_eq!(track.loudness.replaygain_track_peak, Some(0.75));
+        assert_eq!(track.loudness.replaygain_album_gain_db, Some(-2.25));
+        assert_eq!(track.loudness.replaygain_album_peak, Some(0.82));
+        assert_eq!(track.picture, EmbeddedPicture::Present);
+        let cover = CoverSource::of_album(&outcome.library, track.album).expect("embedded cover");
+        assert!(cover.embedded);
+        assert_eq!(cover.path, path);
+        cache.prepare(&cover, true).expect("prepare embedded cover");
+    }
+    assert!(rescan(&mut store).stats.unchanged);
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
+    let (reopened, report) = LibraryStore::open(&fixture.cache).unwrap();
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(reopened.library().as_ref(), outcome.library.as_ref());
+}
+
+#[test]
 fn ogg_opus_has_the_same_tags_as_the_same_stream_with_an_opus_extension() {
     require_tools!("opusenc");
     let fixture = Fixture::new();

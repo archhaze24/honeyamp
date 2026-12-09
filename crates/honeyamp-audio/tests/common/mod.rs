@@ -455,6 +455,10 @@ fn parse_wav(bytes: &[u8]) -> io::Result<WavData> {
                 (3, 32) => {
                     floats.extend(data.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)));
                 }
+                (1, 8) => {
+                    ints.extend(data.iter().map(|&s| i32::from(s) - 128));
+                    floats.extend(ints.iter().map(|&i| i as f32 / 128.0));
+                }
                 (1, 16) => {
                     ints.extend(data.as_chunks::<2>().0.iter().map(|c| i32::from(i16::from_le_bytes(*c))));
                     floats.extend(ints.iter().map(|&i| i as f32 / 32768.0));
@@ -472,17 +476,18 @@ fn parse_wav(bytes: &[u8]) -> io::Result<WavData> {
     Err(bad("no data chunk"))
 }
 
-/// Write interleaved integer samples (right-justified, 16, 24 or 32 bits) as a PCM WAV file,
+/// Write interleaved integer samples (right-justified, 8, 16, 24 or 32 bits) as a PCM WAV file,
 /// to feed the external encoders.
 pub fn write_wav_pcm(path: &Path, rate: u32, channels: u16, bits: u16, samples: &[i32]) -> io::Result<()> {
-    if bits != 16 && bits != 24 && bits != 32 {
-        return Err(bad("only 16, 24 and 32-bit PCM can be written"));
+    if !matches!(bits, 8 | 16 | 24 | 32) {
+        return Err(bad("only 8, 16, 24 and 32-bit PCM can be written"));
     }
     let bytes = usize::from(bits / 8);
     let mut out = BufWriter::new(File::create(path)?);
     let data_len = (samples.len() * bytes) as u32;
     out.write_all(b"RIFF")?;
-    out.write_all(&(36 + data_len).to_le_bytes())?;
+    let padding = data_len % 2;
+    out.write_all(&(36 + data_len + padding).to_le_bytes())?;
     out.write_all(b"WAVEfmt ")?;
     out.write_all(&16u32.to_le_bytes())?;
     out.write_all(&1u16.to_le_bytes())?;
@@ -494,7 +499,11 @@ pub fn write_wav_pcm(path: &Path, rate: u32, channels: u16, bits: u16, samples: 
     out.write_all(b"data")?;
     out.write_all(&data_len.to_le_bytes())?;
     for s in samples {
+        let s = if bits == 8 { s + 128 } else { *s };
         out.write_all(&s.to_le_bytes()[..bytes])?;
+    }
+    if padding != 0 {
+        out.write_all(&[0])?;
     }
     out.flush()
 }

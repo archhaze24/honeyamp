@@ -7,8 +7,10 @@ no files of its own. Everything it learns is kept in its cache folder and can be
 ## Files
 
 - **Audio:** FLAC up to 24 bits (`.flac`), Opus (`.opus`), MP3 (`.mp3`), AAC and Apple Lossless as iTunes and
-  Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`), and Ogg Vorbis or Opus (`.ogg`,
-  `.oga`: honeyamp looks inside the file to tell which).
+  Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`), Ogg Vorbis or Opus (`.ogg`,
+  `.oga`: honeyamp looks inside the file to tell which), WavPack (`.wv`), and Monkey's Audio up to 24 bits (`.ape`).
+  A hybrid WavPack file plays from its `.wv` alone, as the lossy version; the `.wvc` correction file is not used.
+  WavPack DSD and 32-bit Monkey's Audio files are listed but skipped when played.
   Other files, such as protected `.m4p` or `.wma`, are ignored.
 - **Covers:** `cover.jpg` in the album folder. `cover.jpeg`, `cover.png`, `folder.*` and `front.*` (jpg, jpeg or
   png, any letter case) are accepted too, in that order. Without a cover file, the picture embedded in one of the
@@ -63,7 +65,8 @@ playing goes on from the same place in it.
 
 ## Tags
 
-Vorbis comments (FLAC and Opus) and ID3v2 (MP3) are read. Names in ID3v2 follow what Picard writes.
+Vorbis comments (FLAC and Opus) and ID3v2 (MP3) are read, and APEv2 tags (WavPack and Monkey's Audio) by the same
+names as Vorbis comments. Names in ID3v2 follow what Picard writes.
 
 | What | Vorbis comment | ID3v2 |
 |---|---|---|

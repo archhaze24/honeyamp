@@ -134,6 +134,19 @@ pub fn with(mut tags: Vec<(String, String)>, extra: &[(&str, &str)]) -> Vec<(Str
 }
 
 impl Fixture {
+    pub fn ape_tagged_format(&self, relative: &str, tool: &str) -> PathBuf {
+        let path = self.root.join(relative);
+        Self::prepare(&path);
+        let mut command = Command::new(tool);
+        match tool {
+            "wavpack" => command.args(["-q", "-o"]).arg(&path).arg(&self.wav_44k),
+            "mac" => command.arg(&self.wav_44k).arg(&path).arg("-c2000"),
+            _ => unreachable!("fixture encoder"),
+        };
+        run(&mut command);
+        path
+    }
+
     pub fn ffmpeg(&self, relative: &str, encoder: &str, format: &str, metadata: &[(&str, &str)]) -> PathBuf {
         let path = self.root.join(relative);
         Self::prepare(&path);

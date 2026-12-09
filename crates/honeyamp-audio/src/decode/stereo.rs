@@ -67,10 +67,40 @@ impl StereoMapper {
     pub fn for_codec(codec: Codec, channels: usize) -> Result<Self, DecodeError> {
         match codec {
             Codec::Opus => Self::vorbis(channels),
-            Codec::Flac | Codec::Mp3 | Codec::Aac | Codec::Alac | Codec::Wav | Codec::Aiff | Codec::Vorbis => {
-                Self::new(channels)
-            }
+            _ => Self::new(channels),
         }
+    }
+
+    /// A mapper for WAVE channel-mask order. WavPack uses this order for its decoded samples.
+    pub(super) fn from_wave_mask(channels: usize, mask: u32) -> Result<Self, DecodeError> {
+        if channels <= 2 {
+            return Self::new(channels);
+        }
+        if channels > 8 || mask.count_ones() as usize != channels {
+            return Err(DecodeError::UnsupportedChannels(channels));
+        }
+        const POSITIONS: &[Weight] = &[
+            LEFT,
+            RIGHT,
+            CENTRE,
+            DROPPED,
+            SURROUND_LEFT,
+            SURROUND_RIGHT,
+            LEFT,
+            RIGHT,
+            BACK_CENTRE,
+            SURROUND_LEFT,
+            SURROUND_RIGHT,
+        ];
+        if mask >> POSITIONS.len() != 0 {
+            return Err(DecodeError::Unsupported(format!("WavPack channel mask {mask:#x}")));
+        }
+        let layout: Vec<_> = POSITIONS
+            .iter()
+            .enumerate()
+            .filter_map(|(bit, &weight)| (mask & (1 << bit) != 0).then_some(weight))
+            .collect();
+        Ok(Self::with_layout(channels, &layout))
     }
 
     /// A mapper for `channels` input channels in the Vorbis order.

@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Duration;
 
-use lofty::ape::ApeTag;
+use lofty::ape::{ApeFile, ApeTag};
 use lofty::config::ParseOptions;
 use lofty::file::AudioFile;
 use lofty::flac::FlacFile;
@@ -25,7 +25,8 @@ use lofty::mpeg::MpegFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::{Picture, PictureType};
-use lofty::tag::Accessor;
+use lofty::tag::{Accessor, Tag};
+use lofty::wavpack::WavPackFile;
 
 use crate::ids::Mbid;
 use crate::model::{AudioInfo, Codec, EmbeddedPicture, FileFormat, Loudness, PartialDate};
@@ -35,7 +36,7 @@ use crate::tag_reader::TagReader;
 /// the same file (a tag that is read now and was not before, a value parsed differently):
 /// the database is then rebuilt and every file read again, since the stored rows were
 /// read by the old rules.
-pub(crate) const READER_VERSION: u32 = 2;
+pub(crate) const READER_VERSION: u32 = 3;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
@@ -550,6 +551,22 @@ struct Parsed {
     pictures: Vec<Picture>,
 }
 
+fn parse_ape_tags(audio: AudioInfo, duration: Duration, ape: Option<&ApeTag>, id3v1: Option<&Id3v1Tag>) -> Parsed {
+    let mut set = TagSet::new(audio);
+    let mut pictures = Vec::new();
+    if let Some(tag) = ape {
+        set.push_ape(tag);
+        pictures.extend(Tag::from(tag.clone()).pictures().iter().cloned());
+        set.has_picture = !pictures.is_empty();
+    }
+    if let Some(tag) = id3v1 {
+        let mut fallback = TagSet::new(audio);
+        fallback.push_id3v1(tag);
+        set.fill_missing_from(fallback);
+    }
+    Parsed { set, duration, pictures }
+}
+
 fn parse_opus(reader: &mut TagReader<File>, options: ParseOptions) -> Result<Parsed, lofty::error::FileParseError> {
     let file = OpusFile::read_from(reader, options)?;
     let properties = file.properties();
@@ -604,6 +621,30 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
 
     match format {
         FileFormat::Opus => parse_opus(&mut reader, options).map_err(parse_file_error),
+        FileFormat::WavPack => {
+            let file = WavPackFile::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let audio = AudioInfo {
+                codec: Codec::WavPack,
+                sample_rate: properties.sample_rate(),
+                bit_depth: Some(properties.bit_depth()).filter(|&bits| bits > 0),
+                bitrate_kbps: properties.audio_bitrate(),
+                channels: u8::try_from(properties.channels()).unwrap_or_default(),
+            };
+            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), file.id3v1()))
+        }
+        FileFormat::Ape => {
+            let file = ApeFile::read_from(&mut reader, options).map_err(parse_file_error)?;
+            let properties = file.properties();
+            let audio = AudioInfo {
+                codec: Codec::Ape,
+                sample_rate: properties.sample_rate(),
+                bit_depth: Some(properties.bit_depth()).filter(|&bits| bits > 0),
+                bitrate_kbps: properties.bitrate(),
+                channels: properties.channels(),
+            };
+            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), file.id3v1()))
+        }
         FileFormat::Flac => {
             let file = FlacFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();

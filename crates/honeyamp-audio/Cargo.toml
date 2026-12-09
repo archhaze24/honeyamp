@@ -22,4 +22,6 @@ rubato = "5"
 symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "all-meta", "flac", "isomp4", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 # Opus through libopus, compiled from bundled sources (needs CMake and a C compiler).
 symphonia-adapter-libopus = "0.3"
+ape-decoder = "0.3.2"
+oxideav-wavpack = "0.0.5"
 thiserror = "2"

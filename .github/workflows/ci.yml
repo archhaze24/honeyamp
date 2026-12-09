@@ -34,10 +34,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang \
-            flac opus-tools lame
+            flac opus-tools lame wavpack
       - name: Install the reference encoders on macOS
         if: runner.os == 'macOS'
-        run: brew install flac opus-tools lame
+        # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
+        run: brew install flac opus-tools lame wavpack mac
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --no-fail-fast --locked

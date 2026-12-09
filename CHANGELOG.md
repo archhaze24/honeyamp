@@ -13,6 +13,10 @@ tag as the notes of its GitHub release.
   macOS and Linux ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)).
 - Opus files named `.ogg` or `.oga` play; before, they were taken for Ogg Vorbis and skipped. After the update
   honeyamp scans the library once more to find them, as on the first start (your files are only read).
+- WavPack (`.wv`) and Monkey's Audio (`.ape`, up to 24 bits) play, gapless like the others, with their tags,
+  loudness tags and embedded covers; a hybrid WavPack file plays its lossy part, without the `.wvc` correction
+  file. Such files in your library folders appear after the same one-time scan
+  ([supported files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)).
 - The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
   built into honeyamp.
 
