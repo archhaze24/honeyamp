@@ -725,9 +725,11 @@ mod tests {
         index_with_lyrics(&shared, catalog.clone(), &lyrics);
         // The aim is 10 ms for the names on an idle machine with optimizations; the limits
         // leave room for a busy machine, and without optimizations (the default test
-        // profile) everything is several times slower.
+        // profile) everything is several times slower. Unoptimized runs on shared CI
+        // runners swing by 5x (a median of 280 ms against the usual 50-80 ms), so there
+        // the limits only catch a change in complexity, not a few percent.
         let (names_budget, lyrics_budget) = if cfg!(debug_assertions) {
-            (Duration::from_millis(250), Duration::from_millis(2_000))
+            (Duration::from_millis(1_000), Duration::from_millis(4_000))
         } else {
             (Duration::from_millis(25), Duration::from_millis(150))
         };
