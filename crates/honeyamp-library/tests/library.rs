@@ -82,7 +82,7 @@ fn additional_formats_scan_and_preserve_tags_and_covers() {
         (Codec::Wav, "pcm_s16le", "wav", "Track.WAV"),
         (Codec::Aiff, "pcm_s16be", "aiff", "Track.AIF"),
         (Codec::Aiff, "pcm_s16le", "aiff", "Track.AIFC"),
-        (Codec::Vorbis, vorbis, "ogg", "Track.OGA"),
+        (Codec::Vorbis, vorbis, "ogg", "Track.ogg"),
     ] {
         if !available(encoder) {
             eprintln!("SKIPPED: ffmpeg encoder {encoder} is unavailable");
@@ -198,6 +198,39 @@ fn additional_formats_scan_and_preserve_tags_and_covers() {
     let (reopened, report) = LibraryStore::open(&fixture.cache).expect("reload the database");
     assert_eq!(report.source, OpenSource::Database);
     assert_eq!(reopened.library().as_ref(), outcome.library.as_ref());
+}
+
+#[test]
+fn ogg_opus_has_the_same_tags_as_the_same_stream_with_an_opus_extension() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let loudness = [
+        ("R128_TRACK_GAIN", "-512"),
+        ("R128_ALBUM_GAIN", "-700"),
+        ("REPLAYGAIN_TRACK_GAIN", "-3.5 dB"),
+        ("REPLAYGAIN_TRACK_PEAK", "0.75"),
+    ];
+    let tags = |title: &str| with(picard("Artist", ARTIST_A, "Album", RELEASE_1, 1, 1, title), &loudness);
+    fixture.opus("Album/01.opus", &tags("Opus"));
+    fixture.opus("Album/02.OGG", &tags("Ogg"));
+    fixture.opus("Album/03.oga", &tags("Oga"));
+
+    let outcome = rescan(&mut fixture.store());
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    assert_eq!(outcome.library.tracks.len(), 3);
+    let (_, opus) = track(&outcome.library, "Opus");
+    for title in ["Opus", "Ogg", "Oga"] {
+        let (_, other) = track(&outcome.library, title);
+        assert_eq!(other.audio.codec, Codec::Opus);
+        assert_eq!(other.audio.sample_rate, 48_000);
+        assert_eq!(other.duration_ms, opus.duration_ms);
+        assert_eq!(other.loudness, opus.loudness);
+        assert_eq!(other.loudness.opus_header_gain_q8, Some(0));
+        assert_eq!(other.loudness.r128_track_gain_q8, Some(-512));
+        assert_eq!(other.loudness.r128_album_gain_q8, Some(-700));
+        assert_eq!(other.loudness.replaygain_track_gain_db, Some(-3.5));
+        assert_eq!(other.loudness.replaygain_track_peak, Some(0.75));
+    }
 }
 
 #[test]

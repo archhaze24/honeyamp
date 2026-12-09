@@ -89,8 +89,8 @@ package, Nix without flakes, the development packages Linux needs to build, and 
 
 honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)
 (a free tagger that fills in tags from the MusicBrainz music database). Untagged files still show up, named after
-their folders and files. Only `.flac`, `.opus` and `.mp3` files are read: `.m4a`, `.wav` or `.ogg` files are skipped.
-See [The library](docs/library.md).
+their folders and files. FLAC, Opus, MP3, AAC, Apple Lossless, WAV, AIFF and Ogg Vorbis files are read; see
+[The library](docs/library.md).
 
 ## Documentation
 

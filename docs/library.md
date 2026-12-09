@@ -6,8 +6,9 @@ no files of its own. Everything it learns is kept in its cache folder and can be
 
 ## Files
 
-- **Audio:** FLAC up to 24 bits (`.flac`), Opus (`.opus` only), MP3 (`.mp3`), AAC and Apple Lossless as iTunes and
-  Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`) and Ogg Vorbis (`.ogg`, `.oga`).
+- **Audio:** FLAC up to 24 bits (`.flac`), Opus (`.opus`), MP3 (`.mp3`), AAC and Apple Lossless as iTunes and
+  Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`), and Ogg Vorbis or Opus (`.ogg`,
+  `.oga`: honeyamp looks inside the file to tell which).
   Other files, such as protected `.m4p` or `.wma`, are ignored.
 - **Covers:** `cover.jpg` in the album folder. `cover.jpeg`, `cover.png`, `folder.*` and `front.*` (jpg, jpeg or
   png, any letter case) are accepted too, in that order. Without a cover file, the picture embedded in one of the

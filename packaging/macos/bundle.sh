@@ -31,10 +31,10 @@ case $TARGET in
 esac
 
 if [ -n "$TRIPLE" ]; then
-  cargo build --release -p honeyamp --features runtime-shaders --target "$TRIPLE"
+  cargo build --release --locked -p honeyamp --features runtime-shaders --target "$TRIPLE"
   BINARY=$TARGET/$TRIPLE/release/honeyamp
 else
-  cargo build --release -p honeyamp --features runtime-shaders
+  cargo build --release --locked -p honeyamp --features runtime-shaders
   BINARY=$TARGET/release/honeyamp
 fi
 # `cargo pkgid` ends in `#<version>` or `#honeyamp@<version>`.
@@ -47,6 +47,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/honeyamp"
 cp "$HERE/honeyamp.icns" "$APP/Contents/Resources/honeyamp.icns"
+cp LICENSE "$APP/Contents/Resources/"
+sh "$ROOT/packaging/notices.sh" "$APP/Contents/Resources/THIRD-PARTY.txt"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 

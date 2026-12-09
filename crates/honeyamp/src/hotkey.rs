@@ -252,16 +252,14 @@ mod portal {
         events: async_channel::Sender<AppEvent>,
         executor: BackgroundExecutor,
     ) {
-        // The portal knows an application that is not sandboxed by an id with an
-        // installed .desktop file; without one some desktops refuse to bind. Failing
-        // to register is common for a binary run from a build folder.
-        if let Ok(app_id) = APP_ID.parse()
-            && let Err(error) = ashpd::register_host_app(app_id).await
-        {
-            log::info(format_args!("the desktop portal does not know the app id {APP_ID}: {error}"));
-        }
-
         let connect = Box::pin(async {
+            // Host registration goes through the same portal as session creation
+            // and must finish within the same connection timeout.
+            if let Ok(app_id) = APP_ID.parse()
+                && let Err(error) = ashpd::register_host_app(app_id).await
+            {
+                log::info(format_args!("the desktop portal does not know the app id {APP_ID}: {error}"));
+            }
             let portal = GlobalShortcuts::new().await?;
             let session = portal.create_session(CreateSessionOptions::default()).await?;
             Ok::<_, ashpd::Error>((portal, session))

@@ -11,6 +11,16 @@ tag as the notes of its GitHub release.
 
 - A trace from `debug trace` now shows what came before each stutter, and the CPU power used during the trace on
   macOS and Linux ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)).
+- Opus files named `.ogg` or `.oga` play; before, they were taken for Ogg Vorbis and skipped. After the update
+  honeyamp scans the library once more to find them, as on the first start (your files are only read).
+- The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
+  built into honeyamp.
+
+### Fixed
+
+- Linux: the tray icon is no longer a white square in some tray bars (such as sway's).
+- Linux: when the desktop's shortcut service does not answer, honeyamp stops waiting for it after 10 seconds.
+- Linux: seeking while paused shows the new position in media controls even for a short jump.
 
 ## [0.1.3] - 2026-12-09
 

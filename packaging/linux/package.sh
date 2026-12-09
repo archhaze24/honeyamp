@@ -3,8 +3,8 @@
 # machine's architecture: a .tar.gz, a .deb and an .rpm, in <target dir>/dist
 # (or in OUT_DIR).
 #
-# Needs cargo-deb and cargo-generate-rpm (`cargo install --locked cargo-deb
-# cargo-generate-rpm`), and dpkg-shlibdeps from dpkg-dev, which works out the
+# Needs cargo-about, cargo-deb and cargo-generate-rpm, and
+# dpkg-shlibdeps from dpkg-dev, which works out the
 # .deb's dependencies, so it runs on Debian or Ubuntu. The packages need the
 # glibc they were built with or a newer one: build on an old release (the
 # release workflow uses Ubuntu 22.04) for them to install on many systems.
@@ -38,6 +38,8 @@ NAME=honeyamp-$VERSION-linux-$(uname -m)
 
 cargo build --release --locked -p honeyamp
 BIN=$TARGET/release/honeyamp
+NOTICES=$TARGET/release/THIRD-PARTY.txt
+sh "$ROOT/packaging/notices.sh" "$NOTICES"
 # Keep the symbol table, so that a crash report still names the functions.
 strip --strip-debug "$BIN"
 
@@ -46,7 +48,7 @@ rm -f "$OUT"/honeyamp_"$VERSION"-*.deb "$OUT"/honeyamp-"$VERSION"-*.rpm "$OUT/$N
 # What goes into the .deb and the .rpm, and their dependencies, is set in
 # crates/honeyamp/Cargo.toml.
 cargo deb -p honeyamp --no-build --no-strip --output "$OUT/"
-cargo generate-rpm -p crates/honeyamp --auto-req "$HERE/rpm-requires.sh" --output "$OUT/"
+cargo generate-rpm -p crates/honeyamp --target-dir "$TARGET" --auto-req "$HERE/rpm-requires.sh" --output "$OUT/"
 
 # The archive is laid out like /usr/local: bin/, share/applications/, share/icons/.
 STAGE=$(mktemp -d)
@@ -55,7 +57,7 @@ mkdir -p "$STAGE/$NAME/bin" "$STAGE/$NAME/share/applications" "$STAGE/$NAME/shar
 cp "$BIN" "$STAGE/$NAME/bin/honeyamp"
 cp "$HERE/io.github.archhaze24.honeyamp.desktop" "$STAGE/$NAME/share/applications/"
 cp -R "$HERE/icons/hicolor" "$STAGE/$NAME/share/icons/"
-cp LICENSE README.md "$STAGE/$NAME/"
+cp LICENSE README.md "$NOTICES" "$STAGE/$NAME/"
 tar -C "$STAGE" --owner=0 --group=0 --numeric-owner -czf "$OUT/$NAME.tar.gz" "$NAME"
 
 cd "$OUT"

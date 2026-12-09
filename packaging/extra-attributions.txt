@@ -1,0 +1,12 @@
+Copyright notices for dependencies whose crate archives omit them
+
+objc2 0.5.3, objc-sys 0.3.5, objc2-app-kit 0.2.2, objc2-foundation 0.2.2 (MIT)
+Copyright (c) Steven Sheldon
+https://github.com/madsmtm/objc2/blob/5237cbf081d04ef75a1f6a207b4018e7c1ae7438/LICENSE.txt
+
+seahash 4.1.0 (MIT)
+Copyright (c) 2016 Ticki
+https://github.com/redox-os/tfs/blob/344ce0f56dee996f098d239ccc3515df0f6bb8ad/LICENSE
+
+Portions of the Linux build may use FreeType 2.13.2. These portions are
+copyright © 2023 The FreeType Project (www.freetype.org). All rights reserved.

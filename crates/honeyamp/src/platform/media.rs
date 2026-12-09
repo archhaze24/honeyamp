@@ -28,8 +28,7 @@ use crate::app::AppEvent;
 use crate::dispatch::{Action, Origin};
 use crate::platform::remote::{RemoteCommand, Snapshot, Status, Track};
 
-/// A position that differs from where the clock says it should be by more than this
-/// is a seek, which the media controls are told of.
+/// How far the playback clock may drift before a position change counts as a seek.
 const SEEK_TOLERANCE: Duration = Duration::from_millis(1500);
 
 /// What plays, and the system's media controls that show it.
@@ -89,6 +88,14 @@ impl State {
     /// The snapshot with the position of this moment.
     fn snapshot_now(&self) -> Snapshot {
         Snapshot { position: self.position_now(), ..self.snapshot.clone() }
+    }
+
+    fn position_jumped(&self, position: Duration) -> bool {
+        let tolerance = match self.snapshot.status {
+            Status::Paused => Duration::ZERO,
+            Status::Playing | Status::Stopped => SEEK_TOLERANCE,
+        };
+        self.position_now().abs_diff(position) > tolerance
     }
 }
 
@@ -220,9 +227,7 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
     let (changed, seeked) = {
         let mut held = media.state.borrow_mut();
         let same_track = held.snapshot.track == track;
-        let seeked = same_track
-            && held.snapshot.status == status
-            && held.position_now().abs_diff(state.position) > SEEK_TOLERANCE;
+        let seeked = same_track && held.snapshot.status == status && held.position_jumped(state.position);
         let waveform_shown = state.ui.waveform;
         let changed = !same_track
             || held.snapshot.status != status
@@ -261,7 +266,7 @@ pub(crate) fn position(entry: EntryId, position: Duration, cx: &mut App) {
         if held.snapshot.track.as_ref().is_none_or(|track| track.id != entry.0) {
             return;
         }
-        let seeked = held.position_now().abs_diff(position) > SEEK_TOLERANCE;
+        let seeked = held.position_jumped(position);
         held.snapshot.position = position;
         held.at = Some(Instant::now());
         seeked
@@ -447,5 +452,18 @@ mod tests {
         assert!(state.position_now() >= Duration::from_secs(7));
         state.at = Some(Instant::now() - Duration::from_secs(60));
         assert_eq!(state.position_now(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn even_short_seeks_are_published_while_paused() {
+        let mut state = State::default();
+        state.snapshot.status = Status::Paused;
+        state.snapshot.position = Duration::from_secs(5);
+        let sought = Duration::from_millis(6200);
+        assert!(state.position_jumped(sought));
+        assert!(!state.position_jumped(state.snapshot.position));
+
+        state.snapshot.status = Status::Playing;
+        assert!(!state.position_jumped(sought));
     }
 }

@@ -59,7 +59,7 @@ pub(crate) fn index_u32(position: usize) -> u32 {
 /// Audio formats the library reads.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Codec {
-    /// Opus in an Ogg container (`.opus`).
+    /// Opus in an Ogg container.
     Opus,
     /// FLAC (`.flac`).
     Flac,
@@ -79,7 +79,7 @@ pub enum Codec {
 
 impl Codec {
     /// The codec implied by an extension (case-insensitive, without the dot).
-    /// MP4 extensions require inspecting the file.
+    /// MP4 and generic Ogg extensions require inspecting the file.
     pub fn from_extension(extension: &str) -> Option<Self> {
         match FileFormat::from_extension(extension)? {
             FileFormat::Opus => Some(Self::Opus),
@@ -87,8 +87,7 @@ impl Codec {
             FileFormat::Mp3 => Some(Self::Mp3),
             FileFormat::Wav => Some(Self::Wav),
             FileFormat::Aiff => Some(Self::Aiff),
-            FileFormat::Vorbis => Some(Self::Vorbis),
-            FileFormat::Mp4 => None,
+            FileFormat::Mp4 | FileFormat::Ogg => None,
         }
     }
 
@@ -107,7 +106,7 @@ impl Codec {
     }
 }
 
-/// Readers the scanner selects from the extension. MP4 carries more than one codec.
+/// Readers the scanner selects from the extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FileFormat {
     Opus,
@@ -116,7 +115,7 @@ pub(crate) enum FileFormat {
     Mp4,
     Wav,
     Aiff,
-    Vorbis,
+    Ogg,
 }
 
 impl FileFormat {
@@ -131,8 +130,8 @@ impl FileFormat {
             ("aif", FileFormat::Aiff),
             ("aiff", FileFormat::Aiff),
             ("aifc", FileFormat::Aiff),
-            ("ogg", FileFormat::Vorbis),
-            ("oga", FileFormat::Vorbis),
+            ("ogg", FileFormat::Ogg),
+            ("oga", FileFormat::Ogg),
         ];
         FORMATS.iter().find(|(ext, _)| extension.eq_ignore_ascii_case(ext)).map(|&(_, format)| format)
     }
@@ -145,7 +144,7 @@ impl FileFormat {
             Self::Mp4 => "MP4",
             Self::Wav => Codec::Wav.name(),
             Self::Aiff => Codec::Aiff.name(),
-            Self::Vorbis => Codec::Vorbis.name(),
+            Self::Ogg => "Ogg",
         }
     }
 }
@@ -881,7 +880,7 @@ mod tests {
         assert_eq!(Codec::from_extension("opus"), Some(Codec::Opus));
         assert_eq!(Codec::from_extension("FLAC"), Some(Codec::Flac));
         assert_eq!(Codec::from_extension("Mp3"), Some(Codec::Mp3));
-        assert_eq!(Codec::from_extension("OGG"), Some(Codec::Vorbis));
+        assert_eq!(Codec::from_extension("OGG"), None);
         assert_eq!(Codec::from_extension("M4A"), None);
         assert_eq!(Codec::from_extension(""), None);
     }

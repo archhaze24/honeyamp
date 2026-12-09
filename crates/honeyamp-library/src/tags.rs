@@ -7,6 +7,7 @@
 //! in ID3v2.4; names are never split on punctuation.
 
 use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Duration;
@@ -34,7 +35,7 @@ use crate::tag_reader::TagReader;
 /// the same file (a tag that is read now and was not before, a value parsed differently):
 /// the database is then rebuilt and every file read again, since the stored rows were
 /// read by the old rules.
-pub(crate) const READER_VERSION: u32 = 1;
+pub(crate) const READER_VERSION: u32 = 2;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
@@ -549,6 +550,51 @@ struct Parsed {
     pictures: Vec<Picture>,
 }
 
+fn parse_opus(reader: &mut TagReader<File>, options: ParseOptions) -> Result<Parsed, lofty::error::FileParseError> {
+    let file = OpusFile::read_from(reader, options)?;
+    let properties = file.properties();
+    let audio = AudioInfo {
+        codec: Codec::Opus,
+        sample_rate: OPUS_SAMPLE_RATE,
+        bit_depth: None,
+        bitrate_kbps: properties.audio_bitrate(),
+        channels: properties.channels(),
+    };
+    let mut set = TagSet::new(audio);
+    // The header stores the gain as Q7.8; the reader hands it out divided by 256.
+    let header_gain = (properties.output_gain_db() * 256.0).round();
+    set.tags.loudness.opus_header_gain_q8 = Some(header_gain.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16);
+    let comments = file.vorbis_comments();
+    set.push_vorbis(comments);
+    let pictures = comments.pictures().iter().map(|(picture, _)| picture.clone()).collect();
+    Ok(Parsed { set, duration: properties.duration(), pictures })
+}
+
+fn ogg_codec(reader: &mut TagReader<File>) -> Result<Codec, ReadError> {
+    let error = |message| ReadError::Parse { codec: FileFormat::Ogg.name(), message };
+    let mut header = [0; 27];
+    reader.read_exact(&mut header).map_err(|e| error(e.to_string()))?;
+    let segments = usize::from(header[26]);
+    if &header[..5] != b"OggS\0" || header[5] & 0x03 != 0x02 || segments == 0 {
+        return Err(error("expected an Ogg beginning-of-stream page".into()));
+    }
+
+    // The first packet starts after the page's lacing table.
+    let mut lacing = [0; 255];
+    reader.read_exact(&mut lacing[..segments]).map_err(|e| error(e.to_string()))?;
+    let mut packet = [0; 8];
+    let prefix = &mut packet[..usize::from(lacing[0]).min(8)];
+    reader.read_exact(prefix).map_err(|e| error(e.to_string()))?;
+    reader.seek(SeekFrom::Start(0)).map_err(|e| error(e.to_string()))?;
+    if prefix == b"OpusHead" {
+        Ok(Codec::Opus)
+    } else if prefix.starts_with(b"\x01vorbis") {
+        Ok(Codec::Vorbis)
+    } else {
+        Err(error("expected Opus or Vorbis audio".into()))
+    }
+}
+
 fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed, ReadError> {
     let file = File::open(path).map_err(ReadError::Open)?;
     let mut reader = TagReader::new(file);
@@ -557,26 +603,7 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
         |error: lofty::error::FileParseError| ReadError::Parse { codec: format.name(), message: error.to_string() };
 
     match format {
-        FileFormat::Opus => {
-            let file = OpusFile::read_from(&mut reader, options).map_err(parse_file_error)?;
-            let properties = file.properties();
-            let audio = AudioInfo {
-                codec: Codec::Opus,
-                sample_rate: OPUS_SAMPLE_RATE,
-                bit_depth: None,
-                bitrate_kbps: properties.audio_bitrate(),
-                channels: properties.channels(),
-            };
-            let mut set = TagSet::new(audio);
-            // The header stores the gain as Q7.8; the reader hands it out divided by 256.
-            let header_gain = (properties.output_gain_db() * 256.0).round();
-            set.tags.loudness.opus_header_gain_q8 =
-                Some(header_gain.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16);
-            let comments = file.vorbis_comments();
-            set.push_vorbis(comments);
-            let pictures = comments.pictures().iter().map(|(picture, _)| picture.clone()).collect();
-            Ok(Parsed { set, duration: properties.duration(), pictures })
-        }
+        FileFormat::Opus => parse_opus(&mut reader, options).map_err(parse_file_error),
         FileFormat::Flac => {
             let file = FlacFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
@@ -688,7 +715,10 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
             let pictures = set.read_id3v2(file.id3v2(), read_pictures);
             Ok(Parsed { set, duration: properties.duration(), pictures })
         }
-        FileFormat::Vorbis => {
+        FileFormat::Ogg => {
+            if ogg_codec(&mut reader)? == Codec::Opus {
+                return parse_opus(&mut reader, options).map_err(parse_file_error);
+            }
             let file = VorbisFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
             let audio = AudioInfo {

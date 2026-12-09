@@ -127,7 +127,10 @@ pub(crate) fn panel_is_light(cx: &gpui::App) -> bool {
 fn paint(rgba: &mut [u8], light_panel: bool) {
     let value = if light_panel { 0 } else { 255 };
     for pixel in rgba.as_chunks_mut::<4>().0 {
-        pixel[..3].fill(value);
+        // swaybar passes the pixmap to Cairo without premultiplying its alpha.
+        // Keep fully transparent pixels clear in both straight and premultiplied RGBA.
+        let color = if pixel[3] == 0 { 0 } else { value };
+        pixel[..3].fill(color);
     }
 }
 
@@ -233,7 +236,10 @@ mod tests {
         let (mut pixels, ..) = decode_png(ICON).expect("the bundled icon decodes");
         let alpha: Vec<u8> = pixels.chunks(4).map(|pixel| pixel[3]).collect();
         paint(&mut pixels, false);
-        assert!(pixels.chunks(4).all(|pixel| pixel[..3] == [255, 255, 255]));
+        assert!(pixels.as_chunks::<4>().0.iter().all(|pixel| {
+            let expected = if pixel[3] == 0 { 0 } else { 255 };
+            pixel[..3] == [expected; 3]
+        }));
         paint(&mut pixels, true);
         assert!(pixels.chunks(4).all(|pixel| pixel[..3] == [0, 0, 0]));
         assert_eq!(pixels.chunks(4).map(|pixel| pixel[3]).collect::<Vec<_>>(), alpha, "the shape stays");

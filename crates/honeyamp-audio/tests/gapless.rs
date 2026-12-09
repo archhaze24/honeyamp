@@ -42,7 +42,7 @@ fn aac_alac_pcm_and_vorbis_keep_two_tracks_gapless() {
         (Codec::Wav, "pcm_s16le", "wav", "wav", 0.0),
         (Codec::Aiff, "pcm_s16be", "aiff", "aiff", 0.0),
         (Codec::Aiff, "pcm_s16le", "aifc", "aiff", 0.0),
-        (Codec::Vorbis, vorbis, "oga", "ogg", 0.001),
+        (Codec::Vorbis, vorbis, "ogg", "ogg", 0.001),
     ] {
         if !encoders.lines().any(|line| line.split_whitespace().nth(1) == Some(encoder)) {
             eprintln!("SKIPPED: ffmpeg encoder {encoder} is unavailable");
@@ -307,7 +307,10 @@ fn opus_tracks_are_gapless_and_sample_exact_in_length() {
     let rate = 48_000;
     let source = signal_pcm(rate, 16);
     let frames = source.len() / 2;
-    let files = encode_tracks(&dir, rate, 16, &source, Encoder::Opus);
+    let mut files = encode_tracks(&dir, rate, 16, &source, Encoder::Opus);
+    let ogg = files[1].with_extension("ogg");
+    std::fs::rename(&files[1], &ogg).expect("give the middle Opus track an Ogg extension");
+    files[1] = ogg;
     let [a, b] = cuts(frames);
 
     let (events, out) = render(tracks(&files, None), rate, WavFormat::F32, &dir.join("out.wav"));
@@ -395,12 +398,12 @@ fn opus_from_44k1_sources_matches_opusdec_frame_for_frame() {
 }
 
 #[test]
-fn opus_header_gain_reaches_the_output() {
+fn ogg_opus_preserves_pre_skip_and_header_gain() {
     require_tools!("opusenc", "opusdec");
     let dir = common::test_dir("opus_header_gain");
     let source = signal_pcm(48_000, 16);
     let plain = encode(&dir, "plain", 48_000, 16, &source[..48_000 * 2 * 3], Encoder::Opus);
-    let patched = dir.join("gain.opus");
+    let patched = dir.join("gain.ogg");
     // -6.5 dB in Q7.8, and a pre-skip that spans several packets.
     common::patch_opus_head(&plain, &patched, Some(3840), Some(-1664));
 

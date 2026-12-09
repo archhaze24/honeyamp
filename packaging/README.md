@@ -7,10 +7,11 @@ The app id is `io.github.archhaze24.honeyamp` everywhere: the macOS bundle ident
 ## macOS
 
 ```sh
+cargo install --locked cargo-about
 sh packaging/macos/bundle.sh
 ```
 
-This builds honeyamp for release with the Metal shaders compiled at startup (so the Xcode Command Line Tools are enough) and assembles `target/release/honeyamp.app` (under `$CARGO_TARGET_DIR` if that is set). The bundle holds `Info.plist`, the binary and `honeyamp.icns`, and is signed ad hoc when `codesign` is available. With it, the Dock, the app switcher, the menu bar and the Now Playing widget show the honeyamp name and icon.
+This builds honeyamp for release with the Metal shaders compiled at startup (so the Xcode Command Line Tools are enough) and assembles `target/release/honeyamp.app` (under `$CARGO_TARGET_DIR` if that is set). The bundle holds `Info.plist`, the binary, `honeyamp.icns`, the license and `THIRD-PARTY.txt` (the licenses of the libraries, fonts and icons built in, written by `cargo-about`), and is signed ad hoc when `codesign` is available. With it, the Dock, the app switcher, the menu bar and the Now Playing widget show the honeyamp name and icon.
 
 To install it, and to keep the `honeyamp` command at hand in the terminal (any folder on your `PATH` will do instead
 of `/usr/local/bin`):
@@ -46,13 +47,13 @@ Use `/usr/local` (with `sudo`) instead of `~/.local` to install for every user. 
 ### Packages
 
 ```sh
-cargo install --locked cargo-deb cargo-generate-rpm
+cargo install --locked cargo-about cargo-deb cargo-generate-rpm
 sh packaging/linux/package.sh
 ```
 
 This builds honeyamp for release and packages it for the machine's architecture in `target/dist/` (or the folder
 given as an argument): a `.deb`, an `.rpm` and a `.tar.gz` laid out like `/usr/local`. Each holds the binary, the
-desktop entry, the icons and the license. It runs on Debian or Ubuntu, because the `.deb`'s dependencies come from
+desktop entry, the icons, the license and `THIRD-PARTY.txt`, the licenses of the libraries built in. It runs on Debian or Ubuntu, because the `.deb`'s dependencies come from
 `dpkg-shlibdeps` (package `dpkg-dev`). The packages need the glibc they were built with or a newer one, so the
 release packages are built on Ubuntu 22.04 (glibc 2.35).
 
