@@ -1,7 +1,8 @@
 # The library
 
-honeyamp plays the music in the folders you give it (`library-add`, or `roots` in the
-[config file](configuration.md#library)). It reads them and never writes to them: no tags, no ratings, no covers,
+honeyamp plays the music in the folders you give it (`:library-add` in the
+[command palette](commands.md), or `roots` in the [config file](configuration.md#library), which `:open-config`
+opens). It reads them and never writes to them: no tags, no ratings, no covers,
 no files of its own. Everything it learns is kept in its cache folder and can be deleted at any time.
 
 ## Files

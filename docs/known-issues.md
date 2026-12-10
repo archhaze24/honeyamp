@@ -28,7 +28,7 @@ Linux support is experimental and has not been tried in depth, so expect more th
 
 ## Windows
 
-Windows support is experimental; these are the problems seen so far:
+Windows support is experimental.
 
 - Frames can stutter now and then, most of all on displays faster than 120 Hz.
 - The first scan of a library on a hard drive is slow: Microsoft Defender checks every file that honeyamp opens,

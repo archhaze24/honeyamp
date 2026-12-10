@@ -243,9 +243,11 @@ pub enum GridEvent {
 /// How a tile's title is drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Title {
-    /// A marquee: scrolling while `active` (the selected tile), gliding back otherwise.
-    Marquee { active: bool },
-    /// A plain cut-off text, as every title the cursor is not on or just left.
+    /// A marquee: scrolling while the `cursor` is on its tile (the selected one) or the
+    /// pointer has rested on it, gliding back when neither is.
+    Marquee { cursor: bool },
+    /// A plain cut-off text, as every title the cursor or the pointer is not on or
+    /// just left.
     Plain,
 }
 
@@ -362,12 +364,15 @@ pub struct AlbumGrid {
     width_hint: WidthHint,
     /// The tag notes of a tile on screen, opening, open or fading out.
     tile_notes: Option<TileNotes>,
-    /// The tile whose title may scroll (the selected one, while the grid has the
-    /// keyboard), and the ones it was before with the moment each stopped being it:
-    /// their titles glide back for a moment. Every other title is a plain cut-off text,
-    /// which costs far less to draw than a marquee.
-    marquee_tile: Option<AlbumKey>,
+    /// The tiles whose titles may scroll (the selected one, while the grid has the
+    /// keyboard, and the one whose title the pointer is on), and the ones that were
+    /// before with the moment each stopped being one: their titles glide back for a
+    /// moment. Every other title is a plain cut-off text, which costs far less to draw
+    /// than a marquee.
+    marquee_tiles: Vec<AlbumKey>,
     marquee_left: Vec<(AlbumKey, Time)>,
+    /// The tile whose title line the pointer is on.
+    pointer_title: Option<AlbumKey>,
     /// The marker of the playing track in an open album and its heights in the frame
     /// being built: the music moves it only while it is on screen.
     bars: PlayingBars,
@@ -399,8 +404,9 @@ impl AlbumGrid {
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
             tile_notes: None,
-            marquee_tile: None,
+            marquee_tiles: Vec::new(),
             marquee_left: Vec::new(),
+            pointer_title: None,
             bars: PlayingBars::default(),
             bars_frame: playing_bars::REST,
             cursor_mark: cursor::Mark::default(),
@@ -973,17 +979,20 @@ impl AlbumGrid {
         let morphing = self.morph.is_some();
         animating |= morphing;
 
-        // Which titles are marquees this frame: the selected tile's, and for a moment the
-        // one before it, gliding back to its start.
-        let marquee_tile = grid_focused.then(|| self.model.albums.get(selected).map(|album| album.key)).flatten();
-        if marquee_tile != self.marquee_tile {
-            if let Some(left) = self.marquee_tile {
-                self.marquee_left.push((left, now));
-            }
-            self.marquee_tile = marquee_tile;
+        // Which titles are marquees this frame: the selected tile's (the cursor), the one
+        // the pointer is on (which scrolls once it has rested there), and for a moment
+        // the ones before them, gliding back to their start.
+        let cursor_tile = grid_focused.then(|| self.model.albums.get(selected).map(|album| album.key)).flatten();
+        let mut marquee_tiles: Vec<AlbumKey> = cursor_tile.into_iter().collect();
+        if let Some(pointer) = self.pointer_title.filter(|key| Some(*key) != cursor_tile) {
+            marquee_tiles.push(pointer);
+        }
+        for left in self.marquee_tiles.iter().filter(|key| !marquee_tiles.contains(key)) {
+            self.marquee_left.push((*left, now));
         }
         self.marquee_left
-            .retain(|(key, since)| Some(*key) != marquee_tile && now.since(*since) < marquee::SETTLE_SECONDS + 0.1);
+            .retain(|(key, since)| !marquee_tiles.contains(key) && now.since(*since) < marquee::SETTLE_SECONDS + 0.1);
+        self.marquee_tiles = marquee_tiles;
         let settling: Vec<AlbumKey> = self.marquee_left.iter().map(|(key, _)| *key).collect();
 
         for row in prepared.visible.clone() {
@@ -996,10 +1005,12 @@ impl AlbumGrid {
                     selected_place = Some(place);
                 }
                 let key = self.model.albums[album].key;
-                let title = match (album == selected && grid_focused, settling.contains(&key)) {
-                    (true, _) => Title::Marquee { active: true },
-                    (false, true) => Title::Marquee { active: false },
-                    (false, false) => Title::Plain,
+                let title = if Some(key) == cursor_tile {
+                    Title::Marquee { cursor: true }
+                } else if self.marquee_tiles.contains(&key) || settling.contains(&key) {
+                    Title::Marquee { cursor: false }
+                } else {
+                    Title::Plain
                 };
                 let (cell, fading) = self.render_cell(album, place, opacity, title, layout, &frame, cx);
                 animating |= fading;
@@ -1328,15 +1339,26 @@ impl AlbumGrid {
             .children(notes)
             .child(
                 div()
+                    .id(("cell-title", index))
                     .mt(px(9.0))
                     .h(px(text::BODY.line))
                     .text_size(px(text::BODY.size))
                     .line_height(px(text::BODY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(title_color)
+                    // A title the pointer is on becomes a marquee, which scrolls the
+                    // title if it does not fit once the pointer has rested on it.
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        let target = hovered.then_some(key);
+                        if (*hovered || this.pointer_title == Some(key)) && this.pointer_title != target {
+                            let _work = crate::debug::ui_work(cx, "input: grid title hover");
+                            this.pointer_title = target;
+                            cx.notify();
+                        }
+                    }))
                     .map(|line| match title {
-                        Title::Marquee { active } => {
-                            line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), active))
+                        Title::Marquee { cursor } => {
+                            line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
                         }
                         Title::Plain => line.truncate().child(album.title.clone()),
                     }),

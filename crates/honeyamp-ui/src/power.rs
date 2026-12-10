@@ -82,7 +82,7 @@ impl Tier {
     /// Whether what would draw on every frame for as long as music plays does so: the
     /// spectra, the playing markers, the popup's equalizer, the menu bar panel's
     /// spectrum, the visual behind the full-screen lyrics, the About card's ambience,
-    /// titles that scroll because they do not fit. Not in the saver tier: there they
+    /// titles that scroll while they are looked at. Not in the saver tier: there they
     /// settle into their resting shapes and stand still (the visual is not drawn, the
     /// titles end in an ellipsis), so that a window that shows them costs next to
     /// nothing. What moves once, on an event (a panel opening, the lyrics moving to the
@@ -115,7 +115,7 @@ pub enum Pace {
     Marker,
     /// The visualization behind the full-screen lyrics.
     Visual,
-    /// A title too long for its place, scrolling.
+    /// A title too long for its place, scrolling while it is looked at.
     Marquee,
     /// The dots of an instrumental gap in the lyrics, which light up over seconds.
     Gap,
@@ -176,7 +176,7 @@ pub enum InactiveRate {
 /// The frame rate of a window in the background on battery, in Low Power Mode and in
 /// the `saver` setting with `inactive_fps = "auto"`.
 pub const BACKGROUND_FPS: u32 = 30;
-/// The default rate of the spectrum, the visual and scrolling titles: smooth to the eye,
+/// The default rate of the spectrum and the visual: smooth to the eye,
 /// and a third of the frames of a 180 Hz display. On a Mac (Apple Silicon) the processor
 /// time hardly drops with the rate, as the window then runs on the efficiency cores at
 /// a lower clock, but the power does: about 1.3 W against 4.5 W with every animation
@@ -197,11 +197,13 @@ pub const SAVER_FPS: u32 = 30;
 /// frame then lands on the display's next refresh at about the interval.
 const EARLY: Duration = Duration::from_millis(4);
 
-/// honeyamp's own rate of `pace`; `None` is every refresh.
+/// honeyamp's own rate of `pace`; `None` is every refresh. Only titles under the pointer
+/// or keyboard cursor scroll. They draw on every refresh so their steps stay even on a
+/// display that refreshes faster than 60 times a second.
 pub fn default_fps(pace: Pace) -> Option<u32> {
     match pace {
-        Pace::Motion => None,
-        Pace::Spectrum | Pace::Visual | Pace::Marquee => Some(AMBIENT_FPS),
+        Pace::Motion | Pace::Marquee => None,
+        Pace::Spectrum | Pace::Visual => Some(AMBIENT_FPS),
         Pace::Marker => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
     }
@@ -477,10 +479,13 @@ mod tests {
     fn tiers_hold_back_what_matters_least_first() {
         let rates = Rates::default();
         let fps = |tier, pace| max_fps(tier, pace, &rates);
-        for pace in [Pace::Spectrum, Pace::Visual, Pace::Marquee] {
+        for pace in [Pace::Spectrum, Pace::Visual] {
             assert_eq!(fps(Tier::Full, pace), Some(60));
         }
         assert_eq!(fps(Tier::Full, Pace::Motion), None);
+        assert_eq!(fps(Tier::Full, Pace::Marquee), None, "a title that is looked at moves on every refresh");
+        assert_eq!(fps(Tier::Battery, Pace::Marquee), None);
+        assert_eq!(fps(Tier::Saver, Pace::Marquee), Some(30), "held back, though titles stand still there");
         assert_eq!(fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
         assert_eq!(fps(Tier::Full, Pace::Gap), Some(15));
         assert_eq!(fps(Tier::Battery, Pace::Marker), Some(30));

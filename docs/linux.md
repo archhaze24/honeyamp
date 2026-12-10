@@ -29,7 +29,8 @@ Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` t
 
 ## Launch at login
 
-Launch at Login in the tray menu, or `:launch-at-login on`, makes honeyamp start when you log in, in the tray only,
+Launch at Login in the tray menu, or `:launch-at-login on` (type `:` in the main window to open the
+[command palette](commands.md)), makes honeyamp start when you log in, in the tray only,
 without opening its window. honeyamp writes an autostart entry,
 `~/.config/autostart/io.github.archhaze24.honeyamp.desktop` (under `$XDG_CONFIG_HOME` when that is set), that runs
 this `honeyamp` binary with `--background`; `:launch-at-login off` removes it. The entry is the setting: deleting it,
@@ -50,13 +51,14 @@ playerctl --player=honeyamp play-pause
 ## Global hotkeys
 
 Alt+Space opens the [search popup](search.md) from any application. On GNOME the default is Ctrl+Alt+Space
-because Alt+Space opens the window menu. Change the key under [`[hotkeys]`](configuration.md#hotkeys).
+because Alt+Space opens the window menu. Change the key under [`[hotkeys]`](configuration.md#hotkeys) in the config
+file, `~/.config/honeyamp/config.toml` (`:open-config` opens it).
 
 - **X11:** the hotkeys of the config file work directly.
 - **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one. GNOME and KDE
   may ask you to confirm the keys; Hyprland assigns none, see below.
 - **Wayland without the portal** (many compositors): the `[hotkeys]` table has no effect. Bind keys to honeyamp's
-  [command line](cli.md) in the compositor or desktop settings instead. In sway, for example:
+  [command line](cli.md) in the compositor or desktop settings instead. In sway, for example (`Mod1` is Alt):
 
 ```text
 bindsym Mod1+space exec honeyamp toggle-search-popup

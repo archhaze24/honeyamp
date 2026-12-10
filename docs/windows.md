@@ -5,7 +5,8 @@ How honeyamp fits into Windows 10 and 11. Installing is in [Getting started](get
 Windows support is experimental and barely tested yet: expect rough edges, and please
 [open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
 
-Paths are written the Windows way: add your music with `:library-add C:\Users\you\Music` (your music folder).
+Paths are written the Windows way: add your music with `:library-add C:\Users\you\Music` (your music folder). Type `:`
+in the main window to open the [command palette](commands.md) and enter the command there.
 
 ## The window
 

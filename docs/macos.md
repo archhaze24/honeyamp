@@ -18,7 +18,8 @@ Run `honeyamp` again, or choose Show honeyamp, to bring the window back.
 
 ## Launch at login
 
-Launch at Login, in the menu of the menu bar icon or in the honeyamp menu, or `:launch-at-login on`, makes honeyamp
+Launch at Login, in the menu of the menu bar icon or in the honeyamp menu, or `:launch-at-login on` (type `:` in the main window to open the
+[command palette](commands.md)), makes honeyamp
 start when you log in. It starts in the menu bar only, without opening its window, ready for Option+Space and the
 media keys; open the window from the icon when you want it. The item is checked while it is set;
 `:launch-at-login off` (or the item again) stops it, and the command palette shows the current state beside the

@@ -23,7 +23,8 @@ without a year or genre come after the others.
 
 Switch views with `gt` and `gT` (next and previous), Command+1 to Command+6 (Control on Linux), a letter after `g`
 (`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh` Recently played), or `:view` with a
-name or number. The views can be changed or replaced in the [config file](configuration.md#views); `g` and a letter
+name or number (`:` opens the [command palette](commands.md) in the main window). The views can be changed or
+replaced in the [config file](configuration.md#views) (`:open-config` opens it); `g` and a letter
 then reach the view at that place.
 
 honeyamp remembers the view and where you were in it for the next start.

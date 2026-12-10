@@ -1,27 +1,53 @@
-//! A line of text that scrolls by itself when it does not fit.
+//! A line of text that scrolls when it does not fit and is being looked at.
 //!
-//! The text rests at its start, glides until its end is in view, rests there a little,
-//! and returns to the start quickly, over and over: most of the time it reads from the
-//! start. The glide breathes: it starts softly, is a little faster in the middle (at
-//! most [`SWELL`] times its speed near the ends) and slows before it stops. The pace
-//! grows gently with the distance ([`glide_time`]): a text a little too long for its
-//! place drifts over in a moment instead of crawling, and a very long one takes longer
-//! but not ages, faster on its way. A text that fits stays put
-//! and costs nothing: frames are asked for only while the text moves, and the pauses
-//! are timers. With reduced motion the text is cut off with an ellipsis instead.
+//! A text that does not fit is cut off with an ellipsis and stays so, until it is looked
+//! at: the pointer rests on it for [`HOVER_INTENT`] seconds (a pointer on its way
+//! elsewhere sets nothing moving), or the keyboard cursor is on the item that holds it
+//! (the caller says so). Then the ellipsis fades out and the hidden letters fade in; the
+//! text rests, glides until its end is in view, rests there a little, and returns to the
+//! start quickly, over and over: most of the time it reads from the start. When it is no
+//! longer looked at, it glides back to its start from wherever it is, and the ellipsis
+//! fades in again.
+//!
+//! The glide breathes: it starts softly, is a little faster in the middle (at most
+//! [`SWELL`] times its speed near the ends) and slows before it stops. The pace grows
+//! gently with the distance ([`glide_time`]): a text a little too long for its place
+//! drifts over in a moment instead of crawling, and a very long one takes longer but
+//! not ages, faster on its way.
+//!
+//! The moving text is painted by the line itself, not laid out as an element: layout
+//! snaps every box to whole device pixels, and a text that moves a fraction of a pixel
+//! a frame (a glide is some 40 logical pixels a second, a quarter of a pixel a frame on
+//! a 180 Hz display) would then step on irregular frames. GPUI places glyphs on quarter
+//! pixels when they are painted at a fractional position, so the position is left
+//! fractional and the steps stay even. Its frames come at every refresh of the display
+//! ([`crate::power::Pace::Marquee`]): only titles under the pointer or keyboard cursor move.
+//!
+//! A text that fits stays put and costs nothing but its shaping: frames are asked for
+//! only while the text moves, and the pauses are timers. With reduced motion, and in the
+//! saver tier, the text is cut off with an ellipsis whatever is looked at.
 
 use std::f32::consts::{PI, TAU};
 
-use gpui::{AnyElement, Canvas, Context, ElementId, SharedString, Task, div, prelude::*, px};
-
-use crate::{
-    motion::{Clock, Easing, Motion, Time, Tween},
-    sized::sized,
+use gpui::{
+    AnyElement, App, Bounds, ContentMask, Context, DispatchPhase, ElementId, Entity, Hitbox, HitboxBehavior,
+    IntoElement, MouseExitEvent, MouseMoveEvent, Pixels, ShapedLine, SharedString, Task, TextAlign, Window, canvas,
+    div, point, prelude::*, px,
 };
+
+use crate::motion::{Clock, Easing, Motion, Time, Tween};
 
 /// Seconds the text rests at its start, where it is read, and at its end.
 const REST_START: f32 = 3.0;
 const REST_END: f32 = 1.2;
+/// Seconds the pointer must rest on a text before it counts as looking at it: the
+/// time the queue takes to count a pointer as attention.
+pub const HOVER_INTENT: f32 = 0.3;
+/// Seconds a text a pointer looks at rests at its start before it first moves, from
+/// the moment it counts: short, as the one who rests the pointer on a title wants to
+/// read it. Under the keyboard cursor it rests [`REST_START`], as it always has: the
+/// cursor passes by key presses, and each stop on the way would start moving.
+const HOVER_LEAD: f32 = 0.7;
 /// How long the glide over a distance takes: this many seconds per square root of its
 /// logical pixels, so that four times the distance takes twice the time (and goes
 /// twice as fast), and never less or more than these.
@@ -104,17 +130,129 @@ fn back(t: f32) -> f32 {
 /// the timer that ends a pause.
 struct MarqueeState {
     text: SharedString,
+    /// Where the text is in its cycle is counted from this moment. It may lie in the
+    /// future (the text waits for it at its start).
     since: Time,
     /// When the pending timer fires, and the timer.
     wake: Option<(Time, Task<()>)>,
     /// Whether it scrolls.
     active: bool,
+    /// When the pointer came onto the text, if it is there.
+    hover: Option<Time>,
     /// How far the hidden part is revealed: 0 cut off with an ellipsis, 1 whole (see
     /// [`reveal_looks`]).
     reveal: Tween,
     /// Where the text was in its cycle when the marquee stopped scrolling, and when:
     /// it glides back to its start from there before the ellipsis returns.
     back: (f32, Time),
+}
+
+impl MarqueeState {
+    /// A marquee at rest, or one that shows its text whole from its first frame.
+    fn new(text: SharedString, now: Time, active: bool) -> Self {
+        Self {
+            text,
+            since: now,
+            wake: None,
+            active,
+            hover: None,
+            reveal: Tween::fixed(if active { 1.0 } else { 0.0 }),
+            back: (0.0, Time(f64::MIN)),
+        }
+    }
+
+    /// A new text starts its cycle from the beginning.
+    fn restart(&mut self, text: SharedString, now: Time) {
+        self.text = text;
+        self.since = now;
+        self.wake = None;
+        self.back = (0.0, Time(f64::MIN));
+    }
+
+    /// Cut off, nothing looked at: with reduced motion and in the saver tier.
+    fn cut_off(&mut self, now: Time) {
+        self.hover = None;
+        self.wake = None;
+        self.active = false;
+        self.since = now;
+        self.back = (0.0, Time(f64::MIN));
+        self.reveal = Tween::fixed(0.0);
+    }
+
+    /// The text fits: nothing moves, nothing is hidden; if it is looked at by the cursor
+    /// and stops fitting, it starts from its beginning and is shown whole.
+    fn fits(&mut self, cursor: bool, now: Time) {
+        self.hover = None;
+        self.wake = None;
+        self.active = cursor;
+        self.since = now;
+        self.back = (0.0, Time(f64::MIN));
+        self.reveal = Tween::fixed(if cursor { 1.0 } else { 0.0 });
+    }
+
+    /// Whether the text is looked at at `now`: the cursor is on it, or the pointer has
+    /// rested on it long enough.
+    fn looked_at(&self, cursor: bool, now: Time) -> bool {
+        cursor || hover_counts(self.hover, now)
+    }
+
+    /// The text starts or stops moving at `now`. `cursor` says what looks at it, which
+    /// decides how long it rests before it first moves.
+    ///
+    /// Started, it is revealed, and rests at its start before it moves, once it is back
+    /// there from an earlier glide. Stopped, it glides back to its start from where it
+    /// is (never jumps), and only then does the ellipsis return.
+    fn turn(&mut self, clock: &Clock, now: Time, active: bool, cursor: bool, overflow: f32) {
+        let from = self.reveal.value(now);
+        let returning = back_offset(self.back.0, now.since(self.back.1));
+        if active {
+            let base = if returning > 0.0 { self.back.1.after(RETURN).max_with(now) } else { now };
+            let lead = if cursor { REST_START } else { HOVER_LEAD };
+            self.since = base.after(lead - REST_START);
+            self.reveal = clock.tween_at(now, from, 1.0, scaled(REVEAL, 1.0 - from));
+        } else {
+            // Back to the start first, then the ellipsis returns.
+            let offset = if self.active { cycle(elapsed(now, self.since), overflow).0 } else { 0.0 };
+            let offset = offset.max(returning);
+            self.back = (offset, now);
+            let wait = if offset > 0.5 { RETURN } else { 0.0 };
+            self.reveal = clock.tween_at(now.after(wait), from, 0.0, scaled(REVEAL, from));
+        }
+        self.active = active;
+        self.wake = None;
+    }
+
+    /// Where the text is at `now`: its offset from the start, and for how long it rests
+    /// if it does while looked at.
+    fn place(&self, now: Time, active: bool, overflow: f32) -> (f32, Option<f32>) {
+        let returning = back_offset(self.back.0, now.since(self.back.1));
+        let (cycled, rest) = if active { cycle(elapsed(now, self.since), overflow) } else { (0.0, None) };
+        (cycled + returning, rest)
+    }
+
+    /// Whether the text is cut off and stays so.
+    fn resting(&self, now: Time, active: bool) -> bool {
+        !active
+            && self.reveal.value(now) <= 0.0
+            && self.reveal.done(now)
+            && back_offset(self.back.0, now.since(self.back.1)) <= 0.0
+    }
+}
+
+/// Seconds from `since` to `now`; negative before it.
+fn elapsed(now: Time, since: Time) -> f32 {
+    (now.0 - since.0) as f32
+}
+
+/// Whether a pointer that came onto the text at `hover` has rested on it long enough.
+fn hover_counts(hover: Option<Time>, now: Time) -> bool {
+    hover.is_some_and(|since| now.since(since) >= HOVER_INTENT)
+}
+
+/// How much longer a pointer that came onto the text at `hover` has to rest on it to
+/// count, if it is there and does not count yet.
+fn intent_left(hover: Option<Time>, now: Time) -> Option<f32> {
+    hover.filter(|_| !hover_counts(hover, now)).map(|since| (HOVER_INTENT - now.since(since)).max(0.0))
 }
 
 /// How the ellipsis and the hidden part of the text look `reveal` of the way from
@@ -145,8 +283,12 @@ fn cut_index(text: &str, width: f32, font: gpui::Font, size: gpui::Pixels, cx: &
 const ELLIPSIS: &str = "…";
 
 /// Where the text is in its cycle at `elapsed` seconds: its offset from the start,
-/// whether it is moving, and when it starts to move again if it rests.
+/// whether it is moving, and when it starts to move again if it rests. Before the
+/// start of the cycle (`elapsed` below zero) it rests at its start.
 fn cycle(elapsed: f32, overflow: f32) -> (f32, Option<f32>) {
+    if elapsed < 0.0 {
+        return (0.0, Some(REST_START - elapsed));
+    }
     let distance = overflow + END_GAP;
     let travel = glide_time(distance);
     let arrived = REST_START + travel;
@@ -164,177 +306,237 @@ fn cycle(elapsed: f32, overflow: f32) -> (f32, Option<f32>) {
     }
 }
 
-/// A line of text that fills its parent and scrolls when it is wider. The parent
-/// gives it a width and a height (a line's) and the text style; `id` tells it apart
-/// from other marquees of the same view.
-pub fn marquee(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Canvas<AnyElement> {
-    marquee_when(id, text, true)
+/// A line of text that fills its parent and scrolls when it is wider, while the
+/// pointer rests on it. The parent gives it a width and a height (a line's) and the
+/// text style; `id` tells it apart from other marquees of the same view.
+pub fn marquee(id: impl Into<ElementId>, text: impl Into<SharedString>) -> impl IntoElement {
+    marquee_when(id, text, false)
 }
 
 /// The whole way from cut off to whole: the ellipsis fading out, then the hidden
 /// letters fading in (see [`reveal_looks`]); the same way back.
 const REVEAL: Motion = Motion { seconds: 0.36, easing: Easing::Linear, moves: false };
 
-/// A line of text that scrolls when it is wider than its place while `active` (the
-/// tile under the cursor, say), and is cut off with an ellipsis otherwise.
+/// A line of text that scrolls when it is wider than its place while the pointer rests
+/// on it, or while `cursor` (the keyboard cursor is on the item that holds it: the
+/// tile, the queue's album), and is cut off with an ellipsis otherwise.
 ///
-/// There is always one text at full opacity; only its end changes. Turned active, the
+/// There is always one text at full opacity; only its end changes. Looked at, the
 /// ellipsis fades out, then the hidden letters fade in, and the text starts its cycle
-/// at rest. Turned inactive, the text glides back to its start, the hidden letters
-/// fade out, then the ellipsis fades in. An inactive marquee costs what a cut-off text
-/// does.
-pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Canvas<AnyElement> {
-    marquee_from(id.into(), text.into(), active, false)
+/// at rest. No longer looked at, the text glides back to its start, the hidden letters
+/// fade out, then the ellipsis fades in. A marquee that is not looked at costs what a
+/// cut-off text does, and a little for finding out whether the text fits.
+pub fn marquee_when(id: impl Into<ElementId>, text: impl Into<SharedString>, cursor: bool) -> impl IntoElement {
+    marquee_from(id.into(), text.into(), cursor, false)
 }
 
-/// How long a marquee turned inactive still moves: back to its start, then the
+/// How long a marquee no longer looked at still moves: back to its start, then the
 /// ellipsis returns. Afterwards it looks like a plain cut-off text.
 pub const SETTLE_SECONDS: f32 = RETURN + REVEAL.seconds;
 
 /// [`marquee_when`] for a text that has been a plain cut-off text until now (a grid
-/// tile, which shows its title plainly while the cursor is elsewhere): when it first
-/// shows active, its ellipsis fades out as if it had been inactive before.
-pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>, active: bool) -> Canvas<AnyElement> {
-    marquee_from(id.into(), text.into(), active, true)
+/// tile, which shows its title plainly while nothing looks at it): when the cursor
+/// first comes to it, its ellipsis fades out as if it had been cut off before.
+pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>, cursor: bool) -> impl IntoElement {
+    marquee_from(id.into(), text.into(), cursor, true)
 }
 
-fn marquee_from(id: ElementId, text: SharedString, active: bool, from_rest: bool) -> Canvas<AnyElement> {
-    sized(move |bounds, window, cx| {
-        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let still = |text: SharedString| div().w(px(width)).h(px(height)).truncate().child(text).into_any_element();
-        // In the saver tier titles do not scroll, as with reduced motion: they end in an
-        // ellipsis.
-        let (now, reduce, scale) = {
-            let clock = Clock::global(cx);
-            (clock.now(), clock.reduce_motion() || crate::power::still(cx), clock.time_scale())
-        };
-        let start = if active { 1.0 } else { 0.0 };
-        // A text that was plain until now starts as an inactive marquee at rest.
-        let born_active = active && !from_rest;
-        let state = window.use_keyed_state(id, cx, |_, _| MarqueeState {
-            text: text.clone(),
-            since: now,
-            wake: None,
-            active: born_active,
-            reveal: Tween::fixed(if born_active { start } else { 0.0 }),
-            back: (0.0, Time(f64::MIN)),
-        });
-        let (turned, resting) = {
-            let state = state.read(cx);
-            let resting = state.reveal.value(now) <= 0.0 && state.reveal.done(now);
-            (state.active != active, resting && !active)
-        };
-        if state.read(cx).text != text {
-            // A new text starts its cycle from the beginning.
-            state.update(cx, |state, _| {
-                state.text = text.clone();
-                state.since = now;
-                state.wake = None;
-                state.back = (0.0, Time(f64::MIN));
-            });
-        }
-        // Cut off and staying so: what a plain cut-off text costs.
-        if reduce || (resting && !turned) {
-            if turned {
-                state.update(cx, |state, _| state.active = active);
-            }
-            return still(text);
-        }
-        let style = window.text_style();
-        let size = style.font_size.to_pixels(window.rem_size());
-        let shaped = window.text_system().shape_line(text.clone(), size, &[style.to_run(text.len())], None);
-        let overflow = f32::from(shaped.width) - width;
-        if overflow <= 0.5 {
-            state.update(cx, |state, _| {
-                state.active = active;
-                state.reveal = Tween::fixed(start);
-            });
-            return still(text);
-        }
+/// What a marquee draws in a frame.
+enum Body {
+    /// The text as a plain element, cut off with an ellipsis where it does not fit.
+    Still(AnyElement),
+    /// Lines of text, each at its offset from the left edge of the bounds.
+    Lines { lines: Vec<(ShapedLine, f32)>, line_height: Pixels },
+}
 
-        let (since, reveal, back_from) = state.update(cx, |state, cx| {
-            let clock = Clock::global(cx);
-            if turned {
-                let from = state.reveal.value(now);
-                let returning = back_offset(state.back.0, now.since(state.back.1));
-                if active {
-                    // Revealed, it rests at its start before it moves, once it is back
-                    // there from an earlier glide.
-                    let back_end = state.back.1.after(RETURN);
-                    state.since = if returning > 0.0 { back_end.max_with(now) } else { now };
-                    state.reveal = clock.tween_at(now, from, 1.0, scaled(REVEAL, 1.0 - from));
-                } else {
-                    // Back to the start first, then the ellipsis returns.
-                    let offset = if state.active { cycle(now.since(state.since), overflow).0 } else { 0.0 };
-                    let offset = offset.max(returning);
-                    state.back = (offset, now);
-                    let wait = if offset > 0.5 { RETURN } else { 0.0 };
-                    state.reveal = clock.tween_at(now.after(wait), from, 0.0, scaled(REVEAL, from));
+/// What a marquee prepares in a frame and paints.
+struct Drawn {
+    body: Body,
+    /// Where the pointer is told from, for a text that does not fit.
+    hover: Option<(Hitbox, Entity<MarqueeState>)>,
+}
+
+impl Drawn {
+    fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some((hitbox, state)) = self.hover {
+            track_hover(hitbox, state, window, cx);
+        }
+        match self.body {
+            Body::Still(mut element) => element.paint(window, cx),
+            Body::Lines { lines, line_height } => window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                for (line, x) in &lines {
+                    // A fractional position: GPUI places glyphs on quarter pixels.
+                    let origin = point(bounds.origin.x + px(*x), bounds.origin.y);
+                    line.paint(origin, line_height, TextAlign::Left, None, window, cx).ok();
                 }
-                state.active = active;
-                state.wake = None;
-            }
-            (state.since, state.reveal, state.back)
-        });
-        let returning = back_offset(back_from.0, now.since(back_from.1));
-        if !reveal.done(now) || returning > 0.0 {
-            crate::debug::animate(window, cx, "marquee reveal");
+            }),
         }
-        let reveal = reveal.value(now);
+    }
+}
 
-        let (cycled, rest) = if active { cycle(now.since(since), overflow) } else { (0.0, None) };
-        let offset = cycled + returning;
-        match rest {
-            None if active => crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee),
-            None => {}
-            Some(_) if !active => {}
-            Some(seconds) => {
-                // A timer ends the pause; no frames are drawn meanwhile.
-                let at = now.after(seconds);
-                state.update(cx, |state, cx: &mut Context<MarqueeState>| {
-                    if state.wake.as_ref().is_none_or(|(when, _)| (when.0 - at.0).abs() > 0.01) {
-                        let wait = std::time::Duration::from_secs_f32(seconds * scale + 0.005);
-                        let task = cx.spawn(async move |this, cx| {
-                            cx.background_executor().timer(wait).await;
-                            this.update(cx, |state, cx| {
-                                let _work = crate::debug::ui_work(cx, "timer: marquee pause");
-                                state.wake = None;
-                                cx.notify();
-                            })
-                            .ok();
-                        });
-                        state.wake = Some((at, task));
-                    }
+/// A text cut off with an ellipsis where it does not fit, as a plain element.
+fn still(text: SharedString, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Body {
+    let mut element = div().w(bounds.size.width).h(bounds.size.height).truncate().child(text).into_any_element();
+    element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+    Body::Still(element)
+}
+
+/// Tells the state whether the pointer is on the text, from the hitbox, for the next
+/// frame: on every move of the pointer, when it leaves the window, and when the content
+/// moves under a pointer that does not (the hitbox then says it at once).
+fn track_hover(hitbox: Hitbox, state: Entity<MarqueeState>, window: &mut Window, cx: &mut App) {
+    let hovered = |hitbox: &Hitbox, window: &Window, cx: &App| !cx.has_active_drag() && hitbox.is_hovered(window);
+    let now = hovered(&hitbox, window, cx);
+    if now != state.read(cx).hover.is_some() {
+        let state = state.clone();
+        window.defer(cx, move |_, cx| set_hover(&state, now, cx));
+    }
+    let moved = state.clone();
+    window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+        if phase == DispatchPhase::Bubble {
+            set_hover(&moved, hovered(&hitbox, window, cx), cx);
+        }
+    });
+    // The pointer can leave the window without a last move.
+    window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+        if phase == DispatchPhase::Bubble {
+            set_hover(&state, false, cx);
+        }
+    });
+}
+
+/// Notes that the pointer came onto the text, or left it, and draws the view again.
+fn set_hover(state: &Entity<MarqueeState>, hovered: bool, cx: &mut App) {
+    state.update(cx, |state, cx| {
+        if state.hover.is_some() != hovered {
+            state.hover = hovered.then(|| Clock::global(cx).now());
+            cx.notify();
+        }
+    });
+}
+
+fn marquee_from(id: ElementId, text: SharedString, cursor: bool, from_rest: bool) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| prepare(id, text, cursor, from_rest, bounds, window, cx),
+        |bounds, drawn: Drawn, window, cx| drawn.paint(bounds, window, cx),
+    )
+    .size_full()
+}
+
+/// Builds what a marquee draws in this frame, and asks for what it needs next: frames
+/// while the text moves, a timer where it rests.
+fn prepare(
+    id: ElementId,
+    text: SharedString,
+    cursor: bool,
+    from_rest: bool,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Drawn {
+    let width = f32::from(bounds.size.width);
+    // In the saver tier titles do not scroll, as with reduced motion: they end in an
+    // ellipsis.
+    let (now, reduce, scale) = {
+        let clock = Clock::global(cx);
+        (clock.now(), clock.reduce_motion() || crate::power::still(cx), clock.time_scale())
+    };
+    // A text that was plain until now starts as an inactive marquee at rest.
+    let born_active = cursor && !from_rest;
+    let state = window.use_keyed_state(id, cx, |_, _| MarqueeState::new(text.clone(), now, born_active));
+    if state.read(cx).text != text {
+        state.update(cx, |state, _| state.restart(text.clone(), now));
+    }
+    if reduce {
+        state.update(cx, |state, _| state.cut_off(now));
+        return Drawn { body: still(text, bounds, window, cx), hover: None };
+    }
+    let style = window.text_style();
+    let size = style.font_size.to_pixels(window.rem_size());
+    let shaped = window.text_system().shape_line(text.clone(), size, &[style.to_run(text.len())], None);
+    let overflow = f32::from(shaped.width) - width;
+    if overflow <= 0.5 {
+        state.update(cx, |state, _| state.fits(cursor, now));
+        return Drawn { body: still(text, bounds, window, cx), hover: None };
+    }
+
+    let (active, turned) = {
+        let state = state.read(cx);
+        let active = state.looked_at(cursor, now);
+        (active, state.active != active)
+    };
+    if turned {
+        state.update(cx, |state, cx| state.turn(Clock::global(cx), now, active, cursor, overflow));
+    }
+    let (offset, rest, reveal, resting, returning, intent) = {
+        let state = state.read(cx);
+        let (offset, rest) = state.place(now, active, overflow);
+        let returning = back_offset(state.back.0, now.since(state.back.1)) > 0.0;
+        (offset, rest, state.reveal, state.resting(now, active), returning, intent_left(state.hover, now))
+    };
+    if !reveal.done(now) || returning {
+        crate::debug::animate(window, cx, "marquee reveal");
+    }
+    let wake = match (active, rest) {
+        (true, None) => {
+            crate::debug::animate_at(window, cx, "marquee", crate::power::Pace::Marquee);
+            None
+        }
+        // A timer ends the pause; no frames are drawn meanwhile.
+        (true, Some(seconds)) => Some(seconds),
+        // A timer ends the time the pointer must rest on the text to count.
+        (false, _) => intent,
+    };
+    if let Some(seconds) = wake {
+        let at = now.after(seconds);
+        state.update(cx, |state, cx: &mut Context<MarqueeState>| {
+            if state.wake.as_ref().is_none_or(|(when, _)| (when.0 - at.0).abs() > 0.01) {
+                let wait = std::time::Duration::from_secs_f32(seconds * scale + 0.005);
+                let task = cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(wait).await;
+                    this.update(cx, |state, cx| {
+                        let _work = crate::debug::ui_work(cx, "timer: marquee pause");
+                        state.wake = None;
+                        cx.notify();
+                    })
+                    .ok();
                 });
+                state.wake = Some((at, task));
             }
-        }
-        let line = div().w(px(width)).h(px(height)).relative().overflow_hidden();
-        let moving = div().absolute().top_0().left(px(-offset)).h(px(height)).whitespace_nowrap();
-        if reveal >= 1.0 {
-            return line.child(moving.child(text.clone())).into_any_element();
-        }
-        // On the way between cut off and whole: one text, its visible part at full
-        // opacity, the hidden part and the ellipsis after the cut fading in turn.
-        let (ellipsis, hidden) = reveal_looks(reveal);
-        let cut = cut_index(&text, width, style.font(), size, cx);
-        let cut_x = f32::from(shaped.x_for_index(cut));
-        let fade = gpui::HighlightStyle { fade_out: Some(1.0 - hidden), ..Default::default() };
-        let styled = gpui::StyledText::new(text.clone()).with_highlights([(cut..text.len(), fade)]);
-        line.child(moving.child(styled))
-            .when(ellipsis > 0.0, |line| {
-                line.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left(px(cut_x - offset))
-                        .h(px(height))
-                        .whitespace_nowrap()
-                        .opacity(ellipsis)
-                        .child(ELLIPSIS),
-                )
-            })
-            .into_any_element()
-    })
+        });
+    }
+
+    let hover = Some((window.insert_hitbox(bounds, HitboxBehavior::Normal), state));
+    // Cut off and staying so: what a plain cut-off text costs.
+    if resting {
+        return Drawn { body: still(text, bounds, window, cx), hover };
+    }
+    let line_height = style.line_height_in_pixels(window.rem_size());
+    let reveal = reveal.value(now);
+    if reveal >= 1.0 {
+        return Drawn { body: Body::Lines { lines: vec![(shaped, -offset)], line_height }, hover };
+    }
+    // On the way between cut off and whole: one text, its visible part at full
+    // opacity, the hidden part and the ellipsis after the cut fading in turn.
+    let (ellipsis, hidden) = reveal_looks(reveal);
+    let cut = cut_index(&text, width, style.font(), size, cx);
+    let cut_x = f32::from(shaped.x_for_index(cut));
+    let faded = |opacity: f32, len: usize| {
+        let mut run = style.to_run(len);
+        run.color.fade_out(1.0 - opacity);
+        run
+    };
+    let mut runs = Vec::with_capacity(2);
+    if cut > 0 {
+        runs.push(style.to_run(cut));
+    }
+    runs.push(faded(hidden, text.len() - cut));
+    let mut lines = vec![(window.text_system().shape_line(text.clone(), size, &runs, None), -offset)];
+    if ellipsis > 0.0 {
+        let run = faded(ellipsis, ELLIPSIS.len());
+        lines.push((window.text_system().shape_line(ELLIPSIS.into(), size, &[run], None), cut_x - offset));
+    }
+    Drawn { body: Body::Lines { lines, line_height }, hover }
 }
 
 /// `motion` over `share` of its time: the rest of a way that was partly gone.
@@ -443,5 +645,229 @@ mod tests {
             t += 0.005;
         }
         assert!((previous - distance).abs() < 1e-3);
+    }
+
+    /// Where GPUI puts a glyph painted at `x` logical pixels: the nearest quarter of a
+    /// device pixel, in device pixels.
+    fn on_quarters(x: f32, scale: f32) -> f32 {
+        (x * scale * 4.0).round() / 4.0
+    }
+
+    /// Where layout puts a box at `x` logical pixels: the nearest whole device pixel.
+    fn on_whole(x: f32, scale: f32) -> f32 {
+        (x * scale).round()
+    }
+
+    /// The most a frame's step of the text, as the display shows it, differs from the
+    /// step it should be, in device pixels, over the glide at `hz` refreshes a second.
+    fn step_error(overflow: f32, hz: f32, scale: f32, snap: fn(f32, f32) -> f32) -> f32 {
+        let distance = overflow + END_GAP;
+        let total = glide_time(distance);
+        // The middle of the glide, between its ramps.
+        let (from, to) = (RAMP + 0.1, total - RAMP - 0.1);
+        let frames = ((to - from) * hz) as usize;
+        (0..frames)
+            .map(|frame| {
+                let t = from + frame as f32 / hz;
+                let (a, b) = (glide(distance, t), glide(distance, t + 1.0 / hz));
+                ((snap(b, scale) - snap(a, scale)) - (b - a) * scale).abs()
+            })
+            .fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_fractional_position_keeps_the_steps_even_at_any_refresh_rate() {
+        for (hz, scale) in [(60.0, 2.0), (120.0, 2.0), (180.0, 2.0), (180.0, 1.0)] {
+            for overflow in [30.0, 80.0, 300.0, 1200.0] {
+                // On quarter pixels no frame's step is off by more than a quarter of a
+                // pixel: two positions, each at most an eighth away.
+                let quarters = step_error(overflow, hz, scale, on_quarters);
+                assert!(quarters <= 0.25 + 1e-3, "{hz} Hz x{scale}, {overflow}: {quarters}");
+            }
+        }
+        // The slow glides of a text a little too long are the ones whole pixels break:
+        // a frame that steps and one that stays.
+        let whole = step_error(80.0, 180.0, 2.0, on_whole);
+        assert!(whole >= 0.5, "whole pixels step unevenly: {whole}");
+    }
+
+    fn state(active: bool) -> MarqueeState {
+        MarqueeState::new("A title that does not fit".into(), Time(100.0), active)
+    }
+
+    #[test]
+    fn a_pointer_counts_after_it_has_rested() {
+        let came = Time(10.0);
+        assert!(!hover_counts(None, came));
+        assert!(!hover_counts(Some(came), came.after(HOVER_INTENT - 0.01)), "passing by sets nothing moving");
+        assert!(hover_counts(Some(came), came.after(HOVER_INTENT)));
+        assert_eq!(intent_left(None, came), None);
+        assert!(
+            intent_left(Some(came), came.after(0.1)).is_some_and(|left| (left - (HOVER_INTENT - 0.1)).abs() < 1e-5)
+        );
+        assert_eq!(intent_left(Some(came), came.after(HOVER_INTENT + 1.0)), None, "it counts: nothing to wait for");
+        let at_rest = state(false);
+        assert!(!at_rest.looked_at(false, came));
+        assert!(at_rest.looked_at(true, came), "the cursor needs no rest");
+        let hovered = MarqueeState { hover: Some(came), ..state(false) };
+        assert!(!hovered.looked_at(false, came.after(0.1)));
+        assert!(hovered.looked_at(false, came.after(HOVER_INTENT + 0.1)));
+    }
+
+    #[test]
+    fn a_text_looked_at_by_the_pointer_moves_sooner_than_one_under_the_cursor() {
+        let clock = Clock::new();
+        let now = Time(200.0);
+        let overflow = 100.0;
+        let mut pointer = state(false);
+        pointer.turn(&clock, now, true, false, overflow);
+        let mut cursor = state(false);
+        cursor.turn(&clock, now, true, true, overflow);
+        // Both rest at the start for their lead, with the time left to it known.
+        let (offset, rest) = pointer.place(now, true, overflow);
+        assert_eq!(offset, 0.0);
+        assert!(rest.is_some_and(|rest| (rest - HOVER_LEAD).abs() < 1e-3), "{rest:?}");
+        let (_, rest) = cursor.place(now, true, overflow);
+        assert!(rest.is_some_and(|rest| (rest - REST_START).abs() < 1e-3), "{rest:?}");
+        // The pointer's text is moving once its lead is over; the cursor's still rests.
+        let later = now.after(HOVER_LEAD + 0.6);
+        let (offset, rest) = pointer.place(later, true, overflow);
+        assert!(offset > 0.0 && rest.is_none(), "{offset} {rest:?}");
+        assert_eq!(cursor.place(later, true, overflow).0, 0.0);
+        const { assert!(HOVER_LEAD < REST_START) };
+        // It is revealed from the moment it counts.
+        assert!(pointer.reveal.value(now.after(REVEAL.seconds)) >= 1.0);
+        assert!(!pointer.resting(now.after(0.1), true));
+    }
+
+    #[test]
+    fn a_text_that_is_let_go_glides_back_without_a_jump() {
+        let clock = Clock::new();
+        let overflow = 200.0;
+        let mut text = state(false);
+        let began = Time(300.0);
+        text.turn(&clock, began, true, false, overflow);
+        // Let go in the middle of a glide.
+        let left = began.after(HOVER_LEAD + 1.5);
+        let (before, _) = text.place(left, true, overflow);
+        assert!(before > 5.0);
+        text.turn(&clock, left, false, false, overflow);
+        let (after, rest) = text.place(left, false, overflow);
+        assert!((after - before).abs() < 1e-3, "no jump: {before} -> {after}");
+        assert!(rest.is_none());
+        // It goes back evenly and arrives in RETURN seconds, the ellipsis still away.
+        let mut previous = after;
+        for step in 1..=9 {
+            let t = left.after(RETURN * step as f32 / 10.0);
+            let (offset, _) = text.place(t, false, overflow);
+            assert!(offset < previous, "step {step}: {previous} -> {offset}");
+            assert!(text.reveal.value(t) >= 1.0, "the letters stay until it is home");
+            assert!(!text.resting(t, false));
+            previous = offset;
+        }
+        let home = left.after(RETURN);
+        assert_eq!(text.place(home, false, overflow).0, 0.0);
+        // Then the hidden letters and the ellipsis take their turns; at last it rests.
+        assert!(text.reveal.value(home.after(REVEAL.seconds / 2.0)) < 1.0);
+        let settled = home.after(REVEAL.seconds + 0.01);
+        assert!(text.resting(settled, false), "a plain cut-off text again");
+    }
+
+    #[test]
+    fn a_text_let_go_at_its_start_needs_no_way_back() {
+        let clock = Clock::new();
+        let mut text = state(false);
+        let began = Time(400.0);
+        text.turn(&clock, began, true, false, 100.0);
+        // Let go before it moved: the ellipsis returns at once.
+        let left = began.after(0.2);
+        text.turn(&clock, left, false, false, 100.0);
+        assert_eq!(text.place(left, false, 100.0).0, 0.0);
+        assert!(text.reveal.value(left.after(REVEAL.seconds * 0.4)) < 1.0, "fading back already");
+        assert!(text.resting(left.after(REVEAL.seconds + 0.01), false));
+    }
+
+    #[test]
+    fn a_pointer_back_during_the_way_home_starts_from_home() {
+        let clock = Clock::new();
+        let overflow = 200.0;
+        let mut text = state(false);
+        let began = Time(500.0);
+        text.turn(&clock, began, true, false, overflow);
+        let left = began.after(HOVER_LEAD + 2.0);
+        text.turn(&clock, left, false, false, overflow);
+        // Back on the text a little after, with the way home not over.
+        let again = left.after(0.2);
+        let (offset, _) = text.place(again, false, overflow);
+        assert!(offset > 0.0);
+        text.turn(&clock, again, true, false, overflow);
+        // It carries on home, no jump, and starts only after resting there.
+        let (now, rest) = text.place(again, true, overflow);
+        assert!((now - offset).abs() < 1e-3 && rest.is_some());
+        let home = left.after(RETURN);
+        let (offset, rest) = text.place(home, true, overflow);
+        assert_eq!(offset, 0.0);
+        assert!(rest.is_some_and(|rest| (rest - HOVER_LEAD).abs() < 0.02), "{rest:?}");
+        assert!(text.place(home.after(HOVER_LEAD + 0.5), true, overflow).0 > 0.0);
+    }
+
+    #[test]
+    fn a_cursor_that_arrives_during_the_way_home_waits_for_it() {
+        let clock = Clock::new();
+        let overflow = 200.0;
+        let mut text = state(false);
+        let left = Time(600.0);
+        text.turn(&clock, left, true, false, overflow);
+        let at = left.after(REST_START + 2.0);
+        text.turn(&clock, at, false, false, overflow);
+        text.turn(&clock, at.after(0.1), true, true, overflow);
+        let (_, rest) = text.place(at.after(0.1), true, overflow);
+        let home = at.after(RETURN);
+        // The rest counts from the arrival at the start.
+        assert!(rest.is_some_and(|rest| (rest - (REST_START + (home.0 - at.0 - 0.1) as f32)).abs() < 0.02), "{rest:?}");
+    }
+
+    #[test]
+    fn a_text_that_fits_forgets_everything_and_starts_over_when_it_stops_fitting() {
+        let clock = Clock::new();
+        let mut text = state(false);
+        text.hover = Some(Time(0.0));
+        text.turn(&clock, Time(100.0), true, true, 100.0);
+        text.fits(true, Time(900.0));
+        assert!(text.hover.is_none() && text.active);
+        // Stopping to fit again later: its cycle begins then, at rest, revealed.
+        let (offset, rest) = text.place(Time(900.5), true, 100.0);
+        assert_eq!(offset, 0.0, "not in the middle of an old cycle");
+        assert!(rest.is_some());
+        assert!(text.reveal.value(Time(900.5)) >= 1.0);
+        text.fits(false, Time(960.0));
+        assert!(text.resting(Time(960.0), false));
+    }
+
+    #[test]
+    fn nothing_is_looked_at_with_reduced_motion() {
+        let mut text = state(true);
+        text.hover = Some(Time(0.0));
+        text.cut_off(Time(10.0));
+        assert!(text.hover.is_none() && !text.active);
+        assert_eq!(text.text.as_ref(), "A title that does not fit", "the text stays");
+        assert!(text.resting(Time(10.0), false));
+    }
+
+    #[test]
+    fn a_new_text_starts_its_cycle_over() {
+        let clock = Clock::new();
+        let mut text = state(false);
+        text.turn(&clock, Time(100.0), true, true, 100.0);
+        text.restart("Another".into(), Time(130.0));
+        assert_eq!(text.place(Time(130.0), true, 100.0).0, 0.0);
+        assert!(text.place(Time(130.0), true, 100.0).1.is_some());
+    }
+
+    #[test]
+    fn the_cycle_before_its_start_rests() {
+        let (offset, rest) = cycle(-0.4, 100.0);
+        assert_eq!(offset, 0.0);
+        assert!(rest.is_some_and(|rest| (rest - (REST_START + 0.4)).abs() < 1e-5));
     }
 }

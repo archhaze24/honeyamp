@@ -29,6 +29,8 @@ tag as the notes of its GitHub release.
 
 ### Changed
 
+- Long titles scroll when you hover over them or keep their album or queue entry highlighted with the keyboard. They move at
+  the display's refresh rate by default and glide back when you move away.
 - Scrolling the album grid takes less work per frame.
 - The command that shows or hides the search popup from a terminal is now `honeyamp toggle-search-popup`, the same
   name as in the window; `honeyamp toggle-popup` still works.

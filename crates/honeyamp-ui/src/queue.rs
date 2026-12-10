@@ -815,9 +815,9 @@ impl QueueView {
             };
             let foldable = self.geometry.heads[block];
             let first_track = self.geometry.first_track_stop(block);
-            // The title of the playing album and of the one the cursor is in scrolls
-            // when it does not fit.
-            let title_moves = current || cursor.is_some_and(|(album, _)| album == block);
+            // The title of the album the cursor is in scrolls when it does not fit, and
+            // so does any title the pointer rests on.
+            let title_moves = cursor.is_some_and(|(album, _)| album == block);
             let title = div().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD);
             let title = title.child(marquee_when(("queue-title", block), album.title.clone(), title_moves));
             let chevron = foldable.then(|| {

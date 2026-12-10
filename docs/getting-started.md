@@ -150,15 +150,18 @@ clone, it names its commit on the About card (`:about`) and in `honeyamp --versi
 
 Start honeyamp from the application menu or with `honeyamp`. The first window is empty and says "No library yet".
 
-Add your music folder: type `:` to open the command line, then
+Add your music folder: type `:` in the main window to open the [command palette](commands.md), then
 
 ```text
 library-add ~/Music
 ```
 
-and Enter. On macOS you can also use File > Add Music Folder. honeyamp writes the folder into its config file and
-reads it; the albums appear when the first scan is done. Add more folders the same way. The folders are only ever read: see
-[The library](library.md) for what honeyamp expects in them.
+Replace `~/Music` with the path to your music folder and press Enter. Spaces in the path need no quotes in the
+palette. On Windows, for example, enter `library-add C:\Users\you\My Music`. On macOS you can also use
+File > Add Music Folder.
+
+honeyamp saves the folder to its [config file](configuration.md) and scans it. The albums appear when the scan is
+done. Add more folders the same way. See [The library](library.md) for what belongs in your music folders.
 
 To try the interface without music, start it with `honeyamp --demo`: made-up albums, simulated playback.
 

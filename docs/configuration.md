@@ -4,7 +4,8 @@ honeyamp reads one file, `~/.config/honeyamp/config.toml` (on macOS too; `$XDG_C
 that variable is set). It is [TOML](https://toml.io). Without the file every setting has its default, and a setting
 left out of the file keeps its default.
 
-To start, run `:open-config` (`,o`, Command+, on macOS), which writes the default file when there is none and opens
+To start, run `:open-config` (type `:` in the main window to open the [command palette](commands.md); or `,o`, or
+Command+, on macOS), which writes the default file when there is none and opens
 it in the system's editor. The default file sets every value to its default and explains each one.
 
 ## Applying changes

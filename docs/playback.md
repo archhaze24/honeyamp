@@ -18,7 +18,8 @@ random album to the end.
 | `,x` | Stop |
 
 "Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that
-(`previous_restarts_after_seconds` in the [config](configuration.md#playback)).
+(`previous_restarts_after_seconds` in the [config file](configuration.md#playback), which `:open-config` opens; type
+`:` in the main window to open the [command palette](commands.md)).
 
 Shuffle by **tracks** plays the tracks of the queue in random order. Shuffle by **albums** plays the albums in random
 order, each album's tracks in order. Tracks already played keep their places.
@@ -104,15 +105,14 @@ format of the playing track in the player bar, such as `FLAC 44.1 kHz 16 bit`.
 
 ## Frame rates and battery
 
-What draws for as long as the music plays is held to fewer frames a second than a fast display refreshes: on a
-display that refreshes 120 or 180 times a second, drawing every refresh costs several times the power. `:fps` sets
-each rate, by name:
+On a display that refreshes 120 or 180 times a second, drawing every refresh costs more power. Use `:fps` to set
+each animation's frame rate by name.
 
 | Name | What it is | Default |
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
 | `visual` | The visual behind the full-screen lyrics | 60 |
-| `marquee` | A title too long for its place, scrolling | 60 |
+| `marquee` | A long title scrolling while hovered or under the keyboard cursor | Every refresh |
 | `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
 
@@ -122,6 +122,10 @@ choices are kept. On battery the markers draw at most 30 frames a second, whatev
 rates. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are not on the list:
 they always draw on every refresh while the window is in front.
 
+A long title starts scrolling after you hover for a second or highlight its album or queue entry with the keyboard
+for three seconds. It glides back to the start when you move away. With
+[`reduce_motion`](configuration.md#appearance) enabled or in saver mode, it stays still.
+
 On a Mac, the % CPU in Activity Monitor hardly changes with these rates, but the power does. % CPU counts time, not
 energy: at the lower rates the window runs on the efficiency cores, where each frame takes longer and costs far
 less. On a MacBook Air (M4) with a 180 Hz external display, the processor and graphics drew about 1.3 W with the
@@ -129,7 +133,7 @@ defaults while music played, and about 4.5 W with every animation on every refre
 cpu_power`), at the same % CPU. The "Energy Impact" column of Activity Monitor shows the difference.
 
 For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
-power-saver profile (Linux) with `power = "auto"`. Everything that would draw for as long as the music plays then
+power-saver profile (Linux) with `power = "auto"`, which is the default. Everything that would draw for as long as the music plays then
 stands still or goes away: the spectrum in the player bar and in the menu bar (or tray) panel goes away, and
 the seek bar widens into its place; it comes back when the saver mode ends. The playing markers settle into their
 resting shapes, the visual behind the full-screen lyrics fades out (your choice of visual is kept and comes back when
@@ -138,9 +142,10 @@ of scrolling.
 What moves once, on an event, still moves: the lyrics gliding to the next line, a panel opening, a cover fading in.
 
 A window in the background keeps these rates on mains power and draws at most 30 frames a second on battery and in
-the saver mode; `inactive_fps` in the [config](configuration.md#appearance) sets a fixed limit for it instead.
+the saver mode; `inactive_fps` in the [config file](configuration.md#appearance) (`:open-config` opens it) sets a
+fixed limit for it instead.
 
-`:power` switches between `auto` (all of the above), `full` (the rates of mains power whatever the power) and
+`:power` switches between `auto` (the default; all of the above), `full` (the rates of mains power whatever the power) and
 `saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
 system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
 debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
