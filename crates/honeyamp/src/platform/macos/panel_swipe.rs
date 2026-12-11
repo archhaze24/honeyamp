@@ -9,7 +9,6 @@ use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventPhase, NSEventType, NSView};
-use objc2_core_graphics::{CGEvent, CGEventField};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub(crate) struct PanelSwipe {
@@ -33,13 +32,19 @@ impl PanelSwipe {
         let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
             // SAFETY: AppKit keeps this event alive for the duration of the callback.
             let event_ref = unsafe { event.as_ref() };
-            let sample = native_sample(event_ref, &view, main_thread);
-            let accepted = sample.is_some();
-            let action = recognizer.borrow_mut().advance(sample);
-            if trace && event_ref.r#type() == NSEventType::ScrollWheel {
-                trace_scroll(event_ref, main_thread, accepted, action);
+            let (outcome, was_tracking) = {
+                let mut recognizer = recognizer.borrow_mut();
+                let was_tracking = matches!(*recognizer, Recognizer::Tracking { .. });
+                (recognizer.advance(native_sample(event_ref, &view, main_thread)), was_tracking)
+            };
+            if trace {
+                if event_ref.r#type() == NSEventType::ScrollWheel {
+                    trace_scroll(event_ref, main_thread, outcome);
+                } else if was_tracking {
+                    crate::log::info("panel swipe trace: interrupted by other input");
+                }
             }
-            if let Some(action) = action
+            if let Ok(Some(action)) = outcome
                 && let Ok(mut on_action) = on_action.try_borrow_mut()
             {
                 on_action(action);
@@ -72,69 +77,56 @@ impl Drop for PanelSwipe {
     }
 }
 
-fn native_sample(event: &NSEvent, view: &Weak<NSView>, main_thread: MainThreadMarker) -> Option<Sample> {
-    if event.r#type() != NSEventType::ScrollWheel
-        || event.momentumPhase() != NSEventPhase::None
-        || event.modifierFlags().intersects(
-            NSEventModifierFlags::Shift
-                | NSEventModifierFlags::Control
-                | NSEventModifierFlags::Option
-                | NSEventModifierFlags::Command
-                | NSEventModifierFlags::Function,
-        )
-    {
-        return None;
+fn native_sample(event: &NSEvent, view: &Weak<NSView>, main_thread: MainThreadMarker) -> Result<Sample, Rejection> {
+    if event.r#type() != NSEventType::ScrollWheel {
+        return Err(Rejection::Interrupted);
+    }
+    if event.momentumPhase() != NSEventPhase::None {
+        return Err(Rejection::Momentum);
+    }
+    if event.modifierFlags().intersects(
+        NSEventModifierFlags::Shift
+            | NSEventModifierFlags::Control
+            | NSEventModifierFlags::Option
+            | NSEventModifierFlags::Command
+            | NSEventModifierFlags::Function,
+    ) {
+        return Err(Rejection::Modified);
     }
 
-    let view = view.load()?;
-    let window = view.window()?;
+    let view = view.load().ok_or(Rejection::WindowUnavailable)?;
+    let window = view.window().ok_or(Rejection::WindowUnavailable)?;
     let target = event.window(main_thread);
-    if !window.isKeyWindow() || target.as_deref().is_some_and(|target| !std::ptr::eq(target, &*window)) {
-        return None;
+    if !window.isKeyWindow() {
+        return Err(Rejection::InactiveWindow);
+    }
+    if target.as_deref().is_some_and(|target| !std::ptr::eq(target, &*window)) {
+        return Err(Rejection::OtherWindow);
     }
 
-    let time = event.timestamp();
-    let phase = match event.phase() {
-        // A two-finger rest can precede a trackpad scroll. A Magic Mouse can
-        // also send precise phased scrolls, but never sends MayBegin.
-        NSEventPhase::MayBegin => return Some(Sample { time, phase: Phase::MayBegin, motion: Motion::default() }),
-        NSEventPhase::Began => {
-            let bounds = view.bounds();
-            let location = event.locationInWindow();
-            // AppKit reports the event location in screen coordinates when
-            // no window is associated with it.
-            let location = if target.is_some() { location } else { window.convertPointFromScreen(location) };
-            let position = view.convertPoint_fromView(location, None);
-            if !(0.0..bounds.size.height).contains(&(position.y - bounds.origin.y)) {
-                return None;
-            }
-            Phase::Began(side_at(position.x - bounds.origin.x, bounds.size.width)?)
+    let phase = Phase::from_native(event.phase(), || {
+        let bounds = view.bounds();
+        let location = event.locationInWindow();
+        // AppKit uses screen coordinates when the event has no window.
+        let location = if target.is_some() { location } else { window.convertPointFromScreen(location) };
+        let position = view.convertPoint_fromView(location, None);
+        if !(0.0..bounds.size.height).contains(&(position.y - bounds.origin.y)) {
+            return None;
         }
-        NSEventPhase::Changed => Phase::Changed,
-        NSEventPhase::Ended => Phase::Ended,
-        _ => return None,
-    };
-    // Phase-only events can carry no precise deltas and have no target. Only
-    // count movement with precise deltas routed to the main window.
+        side_at(position.x - bounds.origin.x, bounds.size.width)
+    })?;
+    // The local stream can omit its window on individual packets. Once a
+    // gesture starts at the edge, count precise direct motion in that stream.
     let motion = Motion::from_scroll(
         event.scrollingDeltaX(),
         event.scrollingDeltaY(),
         event.isDirectionInvertedFromDevice(),
-        target.is_some() && event.hasPreciseScrollingDeltas(),
+        event.hasPreciseScrollingDeltas(),
     )?;
-    Some(Sample { time, phase, motion })
+    Ok(Sample { time: event.timestamp(), phase, motion })
 }
 
-fn trace_scroll(event: &NSEvent, main_thread: MainThreadMarker, accepted: bool, action: Option<PanelSwipeAction>) {
-    // Quartz metadata can be absent, and a source PID describes the Quartz
-    // event source. Record its presence for diagnosis without exposing the PID.
-    let source = match event.CGEvent() {
-        None => "unavailable",
-        Some(quartz) if CGEvent::integer_value_field(Some(&quartz), CGEventField::EventSourceUnixProcessID) == 0 => {
-            "zero"
-        }
-        Some(_) => "nonzero",
-    };
+fn trace_scroll(event: &NSEvent, main_thread: MainThreadMarker, outcome: Result<Option<PanelSwipeAction>, Rejection>) {
     let phase = event.phase();
     let momentum = event.momentumPhase();
     let window = event.window(main_thread).is_some();
@@ -142,7 +134,7 @@ fn trace_scroll(event: &NSEvent, main_thread: MainThreadMarker, accepted: bool, 
     let moving = event.scrollingDeltaX() != 0.0 || event.scrollingDeltaY() != 0.0;
     crate::log::info(format_args!(
         "panel swipe trace: phase={phase:?} momentum={momentum:?} window={window} precise={precise} \
-         moving={moving} quartz_source={source} accepted={accepted} action={action:?}"
+         moving={moving} outcome={outcome:?}"
     ));
 }
 
@@ -150,7 +142,6 @@ const EDGE_WIDTH: f64 = 20.0;
 const MIN_HORIZONTAL_TRAVEL: f64 = 48.0;
 const MAX_VERTICAL_TRAVEL: f64 = 18.0;
 const MAX_REVERSE_TRAVEL: f64 = 8.0;
-const MAX_START_DELAY: f64 = 1.0;
 const MAX_SWIPE_DURATION: f64 = 1.5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -178,11 +169,57 @@ fn side_at(x: f64, width: f64) -> Option<Side> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Rejection {
+    Interrupted,
+    Momentum,
+    Modified,
+    WindowUnavailable,
+    InactiveWindow,
+    OtherWindow,
+    OutsideEdge,
+    Cancelled,
+    Unphased,
+    ConflictingPhase,
+    ImpreciseMotion,
+    InvalidMotion,
+    MissingBegin,
+    TimedOut,
+    ShortTravel,
+    VerticalTravel,
+    ReverseTravel,
+}
+
 enum Phase {
     MayBegin,
     Began(Side),
     Changed,
     Ended,
+}
+
+impl Phase {
+    fn from_native(phase: NSEventPhase, edge: impl FnOnce() -> Option<Side>) -> Result<Self, Rejection> {
+        if phase.contains(NSEventPhase::Cancelled) {
+            return Err(Rejection::Cancelled);
+        }
+        let begins = phase.intersects(NSEventPhase::MayBegin | NSEventPhase::Began);
+        if !NSEventPhase::all().contains(phase) || (begins && phase.contains(NSEventPhase::Ended)) {
+            return Err(Rejection::ConflictingPhase);
+        }
+        // MayBegin is a touch-down hint. Some trackpad streams start at
+        // Began, which also anchors the scroll to the view under the pointer.
+        if phase.contains(NSEventPhase::Began) {
+            Ok(Self::Began(edge().ok_or(Rejection::OutsideEdge)?))
+        } else if phase.contains(NSEventPhase::Ended) {
+            Ok(Self::Ended)
+        } else if phase.contains(NSEventPhase::MayBegin) {
+            Ok(Self::MayBegin)
+        } else if phase.intersects(NSEventPhase::Changed | NSEventPhase::Stationary) {
+            Ok(Self::Changed)
+        } else {
+            Err(Rejection::Unphased)
+        }
+    }
 }
 
 struct Sample {
@@ -199,17 +236,19 @@ struct Motion {
 }
 
 impl Motion {
-    fn from_scroll(x: f64, y: f64, natural: bool, can_count_delta: bool) -> Option<Self> {
+    fn from_scroll(x: f64, y: f64, natural: bool, precise: bool) -> Result<Self, Rejection> {
         if x == 0.0 && y == 0.0 {
-            return Some(Self::default());
+            return Ok(Self::default());
+        }
+        if !precise {
+            return Err(Rejection::ImpreciseMotion);
+        }
+        if !(x.is_finite() && y.is_finite()) {
+            return Err(Rejection::InvalidMotion);
         }
         // With natural scrolling the content follows the fingers. The delta is
         // positive when the content moves right. Conventional scrolling reverses it.
-        (can_count_delta && x.is_finite() && y.is_finite()).then_some(Self {
-            x: if natural { x } else { -x },
-            travel_x: x.abs(),
-            travel_y: y.abs(),
-        })
+        Ok(Self { x: if natural { x } else { -x }, travel_x: x.abs(), travel_y: y.abs() })
     }
 
     fn append(&mut self, other: Self) {
@@ -218,14 +257,17 @@ impl Motion {
         self.travel_y += other.travel_y;
     }
 
-    fn action(&self, side: Side) -> Option<PanelSwipeAction> {
-        if self.x.abs() < MIN_HORIZONTAL_TRAVEL
-            || self.travel_y > MAX_VERTICAL_TRAVEL
-            || self.travel_x - self.x.abs() > 2.0 * MAX_REVERSE_TRAVEL
-        {
-            return None;
+    fn action(&self, side: Side) -> Result<PanelSwipeAction, Rejection> {
+        if self.travel_y > MAX_VERTICAL_TRAVEL {
+            return Err(Rejection::VerticalTravel);
         }
-        Some(match side {
+        if self.travel_x - self.x.abs() > 2.0 * MAX_REVERSE_TRAVEL {
+            return Err(Rejection::ReverseTravel);
+        }
+        if self.x.abs() < MIN_HORIZONTAL_TRAVEL {
+            return Err(Rejection::ShortTravel);
+        }
+        Ok(match side {
             Side::Left => PanelSwipeAction::Left { open: self.x > 0.0 },
             Side::Right => PanelSwipeAction::Right { open: self.x < 0.0 },
         })
@@ -236,7 +278,6 @@ impl Motion {
 enum Recognizer {
     #[default]
     Idle,
-    Ready(f64),
     Tracking {
         side: Side,
         started: f64,
@@ -245,26 +286,25 @@ enum Recognizer {
 }
 
 impl Recognizer {
-    fn advance(&mut self, sample: Option<Sample>) -> Option<PanelSwipeAction> {
+    fn advance(&mut self, sample: Result<Sample, Rejection>) -> Result<Option<PanelSwipeAction>, Rejection> {
         let previous = std::mem::take(self);
         let Sample { time, phase, motion } = sample?;
         match (previous, phase) {
-            (_, Phase::MayBegin) => *self = Self::Ready(time),
-            (Self::Ready(touched), Phase::Began(side)) if (0.0..=MAX_START_DELAY).contains(&(time - touched)) => {
-                *self = Self::Tracking { side, started: time, motion };
-            }
-            (Self::Tracking { side, started, motion: mut total }, phase @ (Phase::Changed | Phase::Ended))
-                if (0.0..=MAX_SWIPE_DURATION).contains(&(time - started)) =>
-            {
+            (_, Phase::MayBegin) => {}
+            (_, Phase::Began(side)) => *self = Self::Tracking { side, started: time, motion },
+            (Self::Tracking { side, started, motion: mut total }, phase @ (Phase::Changed | Phase::Ended)) => {
+                if !(0.0..=MAX_SWIPE_DURATION).contains(&(time - started)) {
+                    return Err(Rejection::TimedOut);
+                }
                 total.append(motion);
                 if matches!(phase, Phase::Ended) {
-                    return total.action(side);
+                    return total.action(side).map(Some);
                 }
                 *self = Self::Tracking { side, started, motion: total };
             }
-            _ => {}
+            (Self::Idle, Phase::Changed | Phase::Ended) => return Err(Rejection::MissingBegin),
         }
-        None
+        Ok(None)
     }
 }
 
@@ -272,13 +312,18 @@ impl Recognizer {
 mod tests {
     use super::*;
 
-    fn send(recognizer: &mut Recognizer, time: f64, phase: Phase, x: f64, y: f64) -> Option<PanelSwipeAction> {
-        recognizer.advance(Some(Sample { time, phase, motion: Motion::from_scroll(x, y, true, true).unwrap() }))
+    fn send(
+        recognizer: &mut Recognizer,
+        time: f64,
+        phase: Phase,
+        x: f64,
+        y: f64,
+    ) -> Result<Option<PanelSwipeAction>, Rejection> {
+        recognizer.advance(Ok(Sample { time, phase, motion: Motion::from_scroll(x, y, true, true).unwrap() }))
     }
 
     fn start(recognizer: &mut Recognizer, side: Side) {
-        assert_eq!(send(recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), None);
-        assert_eq!(send(recognizer, 0.1, Phase::Began(side), 0.0, 0.0), None);
+        assert_eq!(send(recognizer, 0.1, Phase::Began(side), 0.0, 0.0), Ok(None));
     }
 
     #[test]
@@ -302,10 +347,10 @@ mod tests {
         ] {
             let mut recognizer = Recognizer::default();
             start(&mut recognizer, side);
-            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, delta, 2.0), None);
-            assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, delta, -2.0), None);
-            assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), Some(expected));
-            assert_eq!(send(&mut recognizer, 0.5, Phase::Ended, delta, 0.0), None);
+            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, delta, 2.0), Ok(None));
+            assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, delta, -2.0), Ok(None));
+            assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), Ok(Some(expected)));
+            assert_eq!(send(&mut recognizer, 0.5, Phase::Ended, delta, 0.0), Err(Rejection::MissingBegin));
         }
     }
 
@@ -313,70 +358,107 @@ mod tests {
     fn conventional_and_natural_scrolling_agree_on_physical_direction() {
         for (x, y, natural) in [(50.0, 2.0, true), (-50.0, -2.0, false)] {
             let motion = Motion::from_scroll(x, y, natural, true).unwrap();
-            assert_eq!(motion.action(Side::Left), Some(PanelSwipeAction::Left { open: true }));
+            assert_eq!(motion.action(Side::Left), Ok(PanelSwipeAction::Left { open: true }));
         }
     }
 
     #[test]
-    fn phase_only_begin_and_end_need_no_precise_deltas() {
-        let mut recognizer = Recognizer::default();
-        for (time, phase) in [(0.0, Phase::MayBegin), (0.1, Phase::Began(Side::Left)), (0.2, Phase::Changed)] {
+    fn phase_only_packets_and_optional_preamble_allow_a_direct_swipe() {
+        for preamble in [false, true] {
+            let mut recognizer = Recognizer::default();
+            if preamble {
+                assert_eq!(send(&mut recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), Ok(None));
+            }
+            // The touch-down can precede the actual scroll by more than a second.
+            for (time, phase) in [(2.0, Phase::Began(Side::Left)), (2.1, Phase::Changed)] {
+                let motion = Motion::from_scroll(0.0, 0.0, false, false).unwrap();
+                assert_eq!(recognizer.advance(Ok(Sample { time, phase, motion })), Ok(None));
+            }
+            assert_eq!(send(&mut recognizer, 2.2, Phase::Changed, 64.0, 0.0), Ok(None));
             let motion = Motion::from_scroll(0.0, 0.0, false, false).unwrap();
-            assert_eq!(recognizer.advance(Some(Sample { time, phase, motion })), None);
+            assert_eq!(
+                recognizer.advance(Ok(Sample { time: 2.3, phase: Phase::Ended, motion })),
+                Ok(Some(PanelSwipeAction::Left { open: true }))
+            );
         }
-        assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, 64.0, 0.0), None);
-        let motion = Motion::from_scroll(0.0, 0.0, false, false).unwrap();
-        assert_eq!(
-            recognizer.advance(Some(Sample { time: 0.4, phase: Phase::Ended, motion })),
-            Some(PanelSwipeAction::Left { open: true })
-        );
-        assert!(Motion::from_scroll(64.0, 0.0, true, false).is_none());
-        assert!(Motion::from_scroll(f64::NAN, 0.0, true, true).is_none());
     }
 
     #[test]
-    fn preamble_followed_by_release_cannot_arm_a_later_scroll() {
+    fn coalesced_phase_flags_keep_begin_and_release() {
+        use NSEventPhase as Native;
+
         let mut recognizer = Recognizer::default();
-        assert_eq!(send(&mut recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 0.1, Phase::Ended, 0.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 0.2, Phase::Began(Side::Left), 0.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, 64.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), None);
+        for (time, native, x, expected) in [
+            (0.1, Native::MayBegin | Native::Began | Native::Changed, 12.0, None),
+            (0.2, Native::Stationary, 0.0, None),
+            (0.3, Native::Changed, 24.0, None),
+            (0.4, Native::Ended | Native::Changed, 24.0, Some(PanelSwipeAction::Left { open: true })),
+        ] {
+            let phase = Phase::from_native(native, || Some(Side::Left)).unwrap();
+            assert_eq!(send(&mut recognizer, time, phase, x, 0.0), Ok(expected));
+        }
+    }
+
+    #[test]
+    fn requires_a_begin_at_the_edge() {
+        let mut recognizer = Recognizer::default();
+        assert_eq!(send(&mut recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), Ok(None));
+        assert_eq!(send(&mut recognizer, 0.1, Phase::Ended, 0.0, 0.0), Err(Rejection::MissingBegin));
+        let phase = Phase::from_native(NSEventPhase::Began, || None);
+        assert!(matches!(phase, Err(Rejection::OutsideEdge)));
+        assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, 64.0, 0.0), Err(Rejection::MissingBegin));
+        assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, 0.0, 0.0), Err(Rejection::MissingBegin));
     }
 
     #[test]
     fn rejects_vertical_diagonal_short_and_reversed_motion() {
-        for (x1, y1, x2, y2) in [
-            (0.0, 64.0, 0.0, 0.0),
-            (64.0, 24.0, 0.0, 0.0),
-            (32.0, 12.0, 32.0, -12.0),
-            (32.0, 0.0, 0.0, 0.0),
-            (72.0, 0.0, -12.0, 0.0),
+        for (x1, y1, x2, y2, rejection) in [
+            (0.0, 64.0, 0.0, 0.0, Rejection::VerticalTravel),
+            (64.0, 24.0, 0.0, 0.0, Rejection::VerticalTravel),
+            (32.0, 12.0, 32.0, -12.0, Rejection::VerticalTravel),
+            (32.0, 0.0, 0.0, 0.0, Rejection::ShortTravel),
+            (72.0, 0.0, -12.0, 0.0, Rejection::ReverseTravel),
         ] {
             let mut recognizer = Recognizer::default();
             start(&mut recognizer, Side::Left);
-            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, x1, y1), None);
-            assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, x2, y2), None);
+            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, x1, y1), Ok(None));
+            assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, x2, y2), Err(rejection));
         }
     }
 
     #[test]
-    fn requires_a_fresh_trackpad_preamble_and_uninterrupted_direct_scroll() {
+    fn cancelled_conflicting_and_unphased_packets_cannot_release_a_swipe() {
+        use NSEventPhase as Native;
+
+        for (native, reason) in [
+            (Native::Cancelled | Native::Ended, Rejection::Cancelled),
+            (Native::Began | Native::Ended, Rejection::ConflictingPhase),
+            (Native::None, Rejection::Unphased), // Even a precise wheel can have no phases.
+        ] {
+            let mut recognizer = Recognizer::default();
+            start(&mut recognizer, Side::Left);
+            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, 64.0, 0.0), Ok(None));
+            let sample = Phase::from_native(native, || panic!("a rejected phase must not sample the edge"))
+                .map(|phase| Sample { time: 0.3, phase, motion: Motion::default() });
+            assert_eq!(recognizer.advance(sample), Err(reason));
+            assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), Err(Rejection::MissingBegin));
+        }
+    }
+
+    #[test]
+    fn requires_finite_precise_motion_and_uninterrupted_direct_scroll() {
+        assert!(matches!(Motion::from_scroll(64.0, 0.0, true, false), Err(Rejection::ImpreciseMotion)));
+        assert!(matches!(Motion::from_scroll(f64::NAN, 0.0, true, true), Err(Rejection::InvalidMotion)));
         let mut recognizer = Recognizer::default();
-        assert_eq!(send(&mut recognizer, 0.1, Phase::Began(Side::Left), 50.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 0.2, Phase::Ended, 50.0, 0.0), None);
-
-        assert_eq!(send(&mut recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 1.1, Phase::Began(Side::Left), 50.0, 0.0), None);
-        assert_eq!(send(&mut recognizer, 1.2, Phase::Ended, 50.0, 0.0), None);
-
-        start(&mut recognizer, Side::Left);
-        assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, 64.0, 0.0), None);
-        // Momentum, cancellation, or another input the app did not recognize.
-        assert_eq!(recognizer.advance(None), None);
-        assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, 64.0, 0.0), None);
+        for reason in [Rejection::Momentum, Rejection::Interrupted, Rejection::OtherWindow, Rejection::ImpreciseMotion]
+        {
+            start(&mut recognizer, Side::Left);
+            assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, 64.0, 0.0), Ok(None));
+            assert_eq!(recognizer.advance(Err(reason)), Err(reason));
+            assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, 64.0, 0.0), Err(Rejection::MissingBegin));
+        }
 
         start(&mut recognizer, Side::Left);
-        assert_eq!(send(&mut recognizer, 1.7, Phase::Ended, 64.0, 0.0), None);
+        assert_eq!(send(&mut recognizer, 1.7, Phase::Ended, 64.0, 0.0), Err(Rejection::TimedOut));
     }
 }
