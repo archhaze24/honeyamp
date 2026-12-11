@@ -139,15 +139,17 @@ fn take_readout(sample: Option<cpu::Sample>, cx: &mut App) {
     let images = honeyamp_ui::images::ImageStore::usage(cx);
     let cpu = cx.default_global::<Profile>().meter.read(sample);
     if debug::trace_until(cx).is_some() {
+        let mut memory = vec![("decoded image buffers".to_string(), images.1 as f64 / 1e6)];
         if let Some(cpu) = &cpu {
             let mut values: Vec<(String, f64)> =
                 cpu.groups.iter().map(|load| (load.group.to_string(), f64::from(load.percent))).collect();
             values.push(("total".to_string(), f64::from(cpu.total)));
             debug::counter(cx, "CPU % of one core", values);
             if let Some(bytes) = cpu.resident {
-                debug::counter(cx, "memory MB", vec![("resident".to_string(), bytes as f64 / 1e6)]);
+                memory.push(("resident".to_string(), bytes as f64 / 1e6));
             }
         }
+        debug::counter(cx, "memory MB", memory);
         if let Some(engine) = &engine {
             debug::counter(
                 cx,
