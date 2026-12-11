@@ -40,6 +40,8 @@ enum Mode {
     Maximized,
     /// In full screen.
     Fullscreen,
+    /// Covering the entire display in the current macOS Space.
+    SimpleFullscreen,
 }
 
 impl Mode {
@@ -55,7 +57,11 @@ impl Mode {
 
     /// `frame` shown this way.
     fn apply(self, frame: WindowFrame) -> WindowFrame {
-        WindowFrame { maximized: self == Mode::Maximized, fullscreen: self == Mode::Fullscreen, ..frame }
+        WindowFrame {
+            maximized: self == Mode::Maximized,
+            fullscreen: matches!(self, Mode::Fullscreen | Mode::SimpleFullscreen),
+            ..frame
+        }
     }
 }
 
@@ -137,7 +143,7 @@ pub(crate) fn placement(default: WindowBounds, cx: &App) -> (WindowBounds, Optio
     let bounds = match Mode::of(&frame) {
         Mode::Windowed => WindowBounds::Windowed(bounds),
         Mode::Maximized => WindowBounds::Maximized(bounds),
-        Mode::Fullscreen => WindowBounds::Fullscreen(bounds),
+        Mode::Fullscreen | Mode::SimpleFullscreen => WindowBounds::Fullscreen(bounds),
     };
     (bounds, Some(displays[index].id()))
 }
@@ -169,7 +175,9 @@ pub(crate) fn remember(window: &Window, cx: &mut App) {
     let display = window.display(cx);
     let uuid = display.as_ref().and_then(|display| display.uuid().ok()).map(|uuid| uuid.to_string());
     let origin = display.as_ref().map_or_else(|| point(px(0.0), px(0.0)), |display| display.bounds().origin);
-    let mode = if window.is_fullscreen() {
+    let mode = if window.is_simple_fullscreen() {
+        Mode::SimpleFullscreen
+    } else if window.is_fullscreen() {
         Mode::Fullscreen
     } else if window.is_maximized() {
         Mode::Maximized
@@ -206,6 +214,8 @@ fn note(
 ) -> WindowFrame {
     let windowed = match (mode, previous) {
         (Mode::Windowed, _) => bounds,
+        // GPUI captured the exact frame on entry, including a resize made before the save timer fired.
+        (Mode::SimpleFullscreen, _) => restore,
         (_, Some(previous)) if previous.display == uuid && is_usable(previous) => {
             return mode.apply(previous.clone());
         }
@@ -355,6 +365,21 @@ mod tests {
         let noted =
             note(Some(&before), Mode::Fullscreen, Some("external".into()), zoomed, restore, point(px(1440.0), px(0.0)));
         assert_eq!(noted, WindowFrame { fullscreen: true, ..frame(Some("external"), 60.0, 50.0, 900.0, 600.0) });
+        assert_eq!(Mode::of(&noted), Mode::Fullscreen);
+    }
+
+    #[test]
+    fn borderless_fullscreen_keeps_the_frame_captured_on_entry() {
+        let stale = frame(Some("external"), 60.0, 50.0, 900.0, 600.0);
+        let noted = note(
+            Some(&stale),
+            Mode::SimpleFullscreen,
+            Some("external".into()),
+            rect(1440.0, 0.0, 1920.0, 1080.0),
+            rect(1560.0, 75.0, 1040.0, 680.0),
+            point(px(1440.0), px(0.0)),
+        );
+        assert_eq!(noted, WindowFrame { fullscreen: true, ..frame(Some("external"), 120.0, 75.0, 1040.0, 680.0) });
         assert_eq!(Mode::of(&noted), Mode::Fullscreen);
     }
 }

@@ -229,6 +229,8 @@ pub struct AppearanceConfig {
     pub cover_tint: bool,
     /// Replace animations with instant changes.
     pub reduce_motion: bool,
+    /// Full-screen mode for honeyamp's window controls on macOS.
+    pub fullscreen: FullscreenMode,
     /// Show the waveform in the seek bar.
     pub waveform: bool,
     /// Show the spectrum visualiser.
@@ -249,12 +251,37 @@ impl Default for AppearanceConfig {
             font_family: "Inter".to_string(),
             cover_tint: true,
             reduce_motion: false,
+            fullscreen: FullscreenMode::default(),
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,
             power: crate::command::PowerSetting::Auto,
             artist_pictures: true,
             inactive_fps: InactiveFps::Auto,
+        }
+    }
+}
+
+/// `appearance.fullscreen` controls how honeyamp enters full screen on macOS.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FullscreenMode {
+    /// Use borderless full screen on a display with a notch and native full screen elsewhere.
+    #[default]
+    Auto,
+    /// Enter borderless full screen in the current Space.
+    Borderless,
+    /// Enter the system's full-screen Space.
+    Native,
+}
+
+impl FullscreenMode {
+    /// The spelling in the TOML file.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Borderless => "borderless",
+            Self::Native => "native",
         }
     }
 }
@@ -652,6 +679,7 @@ mod tests {
         assert_eq!(config.playback.output_delay, OutputDelaySetting::Auto);
         assert!(!config.playback.pause_at_zero_volume);
         assert_eq!(config.appearance.font_family, "Inter");
+        assert_eq!(config.appearance.fullscreen, FullscreenMode::Auto);
         assert!(config.links.is_empty());
         assert_eq!(config.views[0].name, "Albums");
         assert_eq!(config.keymap.leader().to_string(), ",");
@@ -660,6 +688,7 @@ mod tests {
     #[test]
     fn the_default_file_reads_back_as_the_defaults() {
         let text = default_config_text();
+        assert!(text.lines().any(|line| line == "fullscreen = \"auto\""));
         let loaded = load(&text);
         assert_eq!(loaded.config, Config::default());
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
@@ -822,6 +851,24 @@ mod tests {
             let (location, found) = error(&format!("[playback]\noutput_delay = {text}\n"));
             assert_eq!(location, Some((2, 16)), "{text}");
             assert!(found.to_string().contains(problem), "{text}: {found}");
+        }
+    }
+
+    #[test]
+    fn fullscreen_mode() {
+        assert_eq!(load("[appearance]\n").config.appearance.fullscreen, FullscreenMode::Auto);
+        for (text, mode) in [
+            ("auto", FullscreenMode::Auto),
+            ("borderless", FullscreenMode::Borderless),
+            ("native", FullscreenMode::Native),
+        ] {
+            let loaded = load(&format!("[appearance]\nfullscreen = \"{text}\"\n"));
+            assert_eq!(loaded.config.appearance.fullscreen, mode);
+            assert!(loaded.warnings.is_empty());
+        }
+        for text in ["\"windowed\"", "\"Auto\"", "true"] {
+            let (location, _) = error(&format!("[appearance]\nfullscreen = {text}\n"));
+            assert_eq!(location, Some((2, 14)), "{text}");
         }
     }
 

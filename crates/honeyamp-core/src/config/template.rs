@@ -78,6 +78,11 @@ font_family = {font}
 cover_tint = {tint}
 # Replace animations with instant changes.
 reduce_motion = {motion}
+# On macOS, "auto" uses borderless full screen on a display with a notch and native full
+# screen elsewhere. "borderless" fills the display without switching desktops. "native"
+# opens the player on its own full-screen desktop. Enter through ⋯, ⌃⌘F or :fullscreen.
+# The green window button and macOS View menu use native full screen.
+fullscreen = {fullscreen}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}
 spectrum = {spectrum}
@@ -131,6 +136,7 @@ inactive_fps = {inactive_fps}
         font = quoted(&appearance.font_family),
         tint = appearance.cover_tint,
         motion = appearance.reduce_motion,
+        fullscreen = quoted(appearance.fullscreen.name()),
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
         filter_order = quoted(appearance.filter_order.name()),

@@ -28,8 +28,33 @@ use crate::{
 const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
 /// Where the title slot starts when the left panel is open: above the content.
 const TITLE_LEFT_OPEN: f32 = 360.0;
+const TITLE_EDGE: f32 = sizes::GAP + 6.0;
+const PANEL_BUTTON: f32 = 28.0;
+const TITLE_AFTER_LEFT_BUTTON: f32 = 14.0;
+const CAMERA_PAD: f32 = sizes::GAP;
 /// The space between the panels and the player bar.
 const BAR_GAP: f32 = 2.0;
+
+/// The camera cutout in window-relative logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Notch {
+    /// Depth of the unsafe area measured from the top of the window.
+    pub top: f32,
+    /// Horizontal coordinate of the left edge.
+    pub left: f32,
+    /// Horizontal coordinate of the right edge.
+    pub right: f32,
+}
+
+impl Notch {
+    /// Widths available to the title view on either side of the camera, after
+    /// reserving the panel buttons, window edges and clearance from the cutout.
+    pub fn title_widths(self, window_width: f32) -> Option<(f32, f32)> {
+        let left = self.left - CAMERA_PAD - TITLE_EDGE - PANEL_BUTTON - TITLE_AFTER_LEFT_BUTTON;
+        let right = window_width - self.right - CAMERA_PAD - TITLE_EDGE - PANEL_BUTTON;
+        (self.left <= self.right && left > 0.0 && right > 0.0).then_some((left, right))
+    }
+}
 
 /// Window options for a window that hosts a [`Shell`]: no system title bar, the
 /// macOS window buttons placed inside the strip, and a sensible minimum size.
@@ -132,7 +157,7 @@ pub fn drag_area() -> Div {
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
             let client = client_decorations(window).is_some();
-            if client && window.is_fullscreen() {
+            if window.is_simple_fullscreen() || (client && window.is_fullscreen()) {
                 return;
             }
             if event.click_count >= 2 {
@@ -349,9 +374,13 @@ impl Obscured {
     }
 }
 
+type TitleNotchFit = Box<dyn Fn(Notch, f32, &mut Window, &App) -> bool>;
+
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
+    notch: Option<Notch>,
+    title_fits_notch: Option<TitleNotchFit>,
     left: Side,
     right: Side,
     backdrop: Backdrop,
@@ -410,6 +439,8 @@ impl Shell {
         .detach();
         Self {
             slots,
+            notch: None,
+            title_fits_notch: None,
             left: Side::new(true),
             right: Side::new(true),
             backdrop: Backdrop::new(),
@@ -424,6 +455,20 @@ impl Shell {
             width_hint: WidthHint::new(),
             laid_out: false,
             focused: None,
+        }
+    }
+
+    /// Lets the title view decide whether its controls fit beside the camera.
+    pub fn with_title_notch_fit(mut self, fits: impl Fn(Notch, f32, &mut Window, &App) -> bool + 'static) -> Self {
+        self.title_fits_notch = Some(Box::new(fits));
+        self
+    }
+
+    /// Sets the camera cutout for the current fullscreen display.
+    pub fn set_notch(&mut self, notch: Option<Notch>, cx: &mut Context<Self>) {
+        if self.notch != notch {
+            self.notch = notch;
+            cx.notify();
         }
     }
 
@@ -629,7 +674,8 @@ impl Render for Shell {
         let left_room = sizes::LEFT_PANEL + sizes::GAP;
         let right_room = sizes::RIGHT_PANEL + sizes::GAP;
         // A narrow window gives up the right panel first, then the left one.
-        self.fit_width(f32::from(content_size(window).width), cx);
+        let width = f32::from(content_size(window).width);
+        self.fit_width(width, cx);
         self.laid_out = true;
         // A panel that now fits beside the content gives the content its place back.
         if self.takeover.is_some() && self.takeover().is_none() {
@@ -654,10 +700,24 @@ impl Render for Shell {
         }
 
         // The window buttons of macOS live in the strip, except in full screen.
-        let lights =
-            if cfg!(target_os = "macos") && !window.is_fullscreen() { sizes::TRAFFIC_LIGHTS - 12.0 } else { 0.0 };
-        let toolbar_end = sizes::GAP + 6.0 + lights + 28.0;
-        let title_left = (toolbar_end + 14.0) + (TITLE_LEFT_OPEN - toolbar_end - 14.0).max(0.0) * left;
+        let safe_top = self.notch.map_or(0.0, |notch| notch.top);
+        let split = self
+            .notch
+            .is_some_and(|notch| self.title_fits_notch.as_ref().is_some_and(|fits| fits(notch, width, window, cx)));
+        let lights = if cfg!(target_os = "macos")
+            && self.notch.is_none()
+            && !window.is_fullscreen()
+            && !window.is_simple_fullscreen()
+        {
+            sizes::TRAFFIC_LIGHTS - 12.0
+        } else {
+            0.0
+        };
+        let toolbar_end = TITLE_EDGE + lights + PANEL_BUTTON;
+        let title_gap = TITLE_AFTER_LEFT_BUTTON
+            + if split { 0.0 } else { (TITLE_LEFT_OPEN - toolbar_end - TITLE_AFTER_LEFT_BUTTON).max(0.0) * left };
+        let (strip_top, strip_height) =
+            if split { (0.0, sizes::TITLE_BAR.max(safe_top)) } else { (safe_top, sizes::TITLE_BAR) };
 
         // The window buttons take the top-right corner.
         let buttons = draws_window_buttons(window);
@@ -665,11 +725,12 @@ impl Render for Shell {
         let toggle_left = entity.clone();
         let toggle_right = entity.clone();
         let strip = div()
-            .h(px(sizes::TITLE_BAR))
+            .mt(px(strip_top))
+            .h(px(strip_height))
             .flex_none()
             .flex()
             .items_center()
-            .px(px(sizes::GAP + 6.0))
+            .px(px(TITLE_EDGE))
             .when(buttons, |strip| strip.pr(px(WINDOW_BUTTONS + 6.0)))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
@@ -678,7 +739,7 @@ impl Render for Shell {
                     .tooltip("Left panel")
                     .on_click(move |_, _, cx| toggle_left.update(cx, |shell, cx| shell.toggle(ShellSide::Left, cx))),
             )
-            .child(drag_area().w(px(title_left - toolbar_end)).flex_none())
+            .child(drag_area().w(px(title_gap)).flex_none())
             .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
             .child(
                 IconButton::new("toggle-right", Icon::PanelRight)
@@ -810,7 +871,7 @@ impl Render for Shell {
                         .occlude()
                         .opacity(overlay_shown)
                         .child(self.backdrop.ground(now, palette.ground))
-                        .child(div().absolute().inset_0().child(overlay)),
+                        .child(div().absolute().inset_0().top(px(safe_top)).child(overlay)),
                 )
             })
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
@@ -823,6 +884,19 @@ impl Render for Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_uses_the_actual_width_on_each_side_of_the_camera() {
+        let notch = Notch { top: 38.0, left: 570.0, right: 750.0 };
+        assert_eq!(notch.title_widths(1440.0), Some((498.0, 632.0)));
+        assert_eq!(notch.title_widths(806.0), None);
+        assert_eq!(Notch { left: 72.0, ..notch }.title_widths(1440.0), None);
+    }
+
+    #[test]
+    fn unknown_side_areas_put_the_title_below_the_notch() {
+        assert_eq!(Notch { top: 38.0, left: 0.0, right: 1440.0 }.title_widths(1440.0), None);
+    }
 
     #[test]
     fn a_narrow_window_gives_up_the_right_panel_first() {

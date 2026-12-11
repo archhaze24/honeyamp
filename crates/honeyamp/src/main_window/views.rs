@@ -18,7 +18,7 @@ use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
-use honeyamp_ui::shell::drag_area;
+use honeyamp_ui::shell::{Notch, content_size, drag_area};
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
 use honeyamp_ui::theme::{self, Frame, Theme, text};
@@ -40,6 +40,7 @@ pub(crate) struct TitleView {
     /// How many tiles the filter matches, and the spelling it corrected the text to.
     count: Option<usize>,
     correction: Option<SharedString>,
+    notch: Option<Notch>,
 }
 
 pub(crate) struct TitleMenu(pub Point<Pixels>);
@@ -51,7 +52,28 @@ impl TitleView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        Self { filter, views, current: 0, more_open: false, count: None, correction: None }
+        Self { filter, views, current: 0, more_open: false, count: None, correction: None, notch: None }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_notch(&mut self, notch: Option<Notch>, cx: &mut Context<Self>) {
+        if self.notch != notch {
+            self.notch = notch;
+            cx.notify();
+        }
+    }
+
+    /// The shell checks both groups before it places the strip at the top.
+    pub(crate) fn fits_notch(&self, notch: Notch, width: f32, window: &mut Window, cx: &App) -> bool {
+        let Some((left, right)) = notch.title_widths(width) else {
+            return false;
+        };
+        let field_room = right - title_actions_width(build_info::Mark::current().is_some());
+        if notch_filter_width(field_room).is_none() {
+            return false;
+        }
+
+        Tabs::fits(&self.views, self.current, left, window, cx)
     }
 
     /// Replaces the names of the views; the current one keeps its place if it can.
@@ -88,26 +110,34 @@ impl Render for TitleView {
         let more_open = self.more_open;
         let count = self.count.map(|count| SharedString::from(count.to_string()));
         let correction = self.correction.clone();
+        let notch = self.notch;
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);
-            // The filter field gives way when the window narrows, and the tabs fit the rest.
-            let field = if width >= 640.0 {
-                Some(200.0)
-            } else if width >= 520.0 {
-                Some(140.0)
+            // The shell places the title at the top only when both sides fit.
+            let split = notch
+                .filter(|notch| f32::from(bounds.origin.y) < notch.top)
+                .and_then(|notch| notch.title_widths(f32::from(content_size(window).width)));
+            let mark = build_info::Mark::current().filter(|_| split.is_some() || width >= 300.0);
+            let actions_width = title_actions_width(mark.is_some());
+            let (field, show_correction, tabs_room) = if let Some((left, right)) = split {
+                let field_room = right - actions_width;
+                let field = notch_filter_width(field_room);
+                let show_correction = field.is_some_and(|field| field_room >= field + TITLE_GAP + FILTER_CORRECTION);
+                (field, show_correction, left)
             } else {
-                None
+                // In the fallback strip, keep a focused filter visible even in a narrow window.
+                let field = if width >= 640.0 {
+                    Some(200.0)
+                } else if width >= 520.0 || (notch.is_some() && filter.read(cx).focus_handle(cx).is_focused(window)) {
+                    Some(140.0)
+                } else {
+                    None
+                };
+                let tabs_room =
+                    width - (DRAG_MIN + 2.0 * TITLE_GAP + actions_width) - field.map_or(0.0, |field| field + TITLE_GAP);
+                (field, width >= 900.0, tabs_room)
             };
-            // The mark of a build that will still change keeps its place at the right end,
-            // until the strip is too narrow for it and a tab.
-            let mark = build_info::Mark::current().filter(|_| width >= 300.0);
-            // The tabs get what the rest leaves: the drag area at its narrowest between two
-            // gaps, the field and the badge with a gap each, and the gap at the end.
-            let tabs_room = width
-                - (DRAG_MIN + 4.0 * TITLE_GAP + 2.0 * HEADER_BUTTON)
-                - field.map_or(0.0, |field| field + TITLE_GAP)
-                - if mark.is_some() { DEV_BADGE_WIDTH + TITLE_GAP } else { 0.0 };
             let names = views.clone();
             let picked = entity.clone();
             let toggled = entity.clone();
@@ -127,25 +157,18 @@ impl Render for TitleView {
                         cx.notify();
                     })
                 });
-            let mut row = div()
-                .w(bounds.size.width)
-                .h(bounds.size.height)
-                .flex()
-                .items_center()
-                .gap(px(TITLE_GAP))
-                .child(tabs)
-                .child(drag_area().flex_1().min_w(px(DRAG_MIN)));
+            let mut actions = div().flex().flex_none().items_center().gap(px(TITLE_GAP));
             if let Some(field) = field {
-                let filter = SearchField::new(filter.clone())
+                let filter = SearchField::new(filter)
                     .width(field)
-                    .count(count.clone())
-                    .correction(correction.clone().filter(|_| width >= 900.0));
+                    .count(count)
+                    .correction(correction.filter(|_| show_correction));
                 let hint =
                     super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &Command::Filter(None));
-                row = row.child(if let Some(hint) = hint { filter.key_hint(hint) } else { filter });
+                actions = actions.child(if let Some(hint) = hint { filter.key_hint(hint) } else { filter });
             }
             let palette = honeyamp_ui::controls::palette(window, cx);
-            row = row
+            actions = actions
                 .child(IconButton::new("search-library", Icon::Search).tooltip("Search library").on_click(
                     |_, _, cx| {
                         dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
@@ -165,14 +188,36 @@ impl Render for TitleView {
                         .cursor_pointer()
                         .tooltip(|_, cx| Tooltip::view("Application menu", cx))
                         .on_click(move |event, _, cx| {
-                            entity.update(cx, |_, cx| cx.emit(TitleMenu(event.position())));
+                            let mut position = event.position();
+                            if let Some(notch) = notch {
+                                position.y = position.y.max(px(notch.top));
+                            }
+                            entity.update(cx, |_, cx| cx.emit(TitleMenu(position)));
                         })
                         .child("⋯"),
                 );
             if let Some(mark) = mark {
-                row = row.child(dev_badge(mark, window, cx));
+                actions = actions.child(dev_badge(mark, window, cx));
             }
-            row.child(div().w(px(0.0))).into_any_element()
+            let actions = actions.child(div().w(px(0.0)));
+            let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
+            if let Some((left, right)) = split {
+                row.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .w(px(left))
+                        .h_full()
+                        .items_center()
+                        .child(tabs)
+                        .child(drag_area().flex_1().min_w_0()),
+                )
+                .child(div().flex_1().min_w_0())
+                .child(actions.w(px(right)).justify_end())
+            } else {
+                row.gap(px(TITLE_GAP)).child(tabs).child(drag_area().flex_1().min_w(px(DRAG_MIN))).child(actions)
+            }
+            .into_any_element()
         })
     }
 }
@@ -184,6 +229,16 @@ const DRAG_MIN: f32 = 8.0;
 const HEADER_BUTTON: f32 = 28.0;
 /// The width of the `dev` badge in the title strip.
 const DEV_BADGE_WIDTH: f32 = 48.0;
+/// The widest the filter correction and the gap beside it get in SearchField.
+const FILTER_CORRECTION: f32 = 230.0;
+
+fn title_actions_width(mark: bool) -> f32 {
+    2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP + if mark { DEV_BADGE_WIDTH + TITLE_GAP } else { 0.0 }
+}
+
+fn notch_filter_width(room: f32) -> Option<f32> {
+    [200.0, 140.0].into_iter().find(|field| field + TITLE_GAP <= room)
+}
 
 /// The mark of a development build or of a release from before 1.0: a small pill in
 /// the accent with a warning sign and `dev`, which explains itself in its tooltip and
@@ -724,6 +779,16 @@ impl Render for NowPlayingView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_filter_gives_way_before_fixed_controls_beside_the_camera() {
+        let fixed = title_actions_width(true);
+        assert_eq!(fixed, 140.0);
+        assert_eq!(notch_filter_width(352.0 - fixed), Some(200.0));
+        assert_eq!(notch_filter_width(351.0 - fixed), Some(140.0));
+        assert_eq!(notch_filter_width(292.0 - fixed), Some(140.0));
+        assert_eq!(notch_filter_width(291.0 - fixed), None);
+    }
 
     /// Entries `#`, A, B, I, K, L whose first tiles are at these places, in rows of 9.
     /// Letters without albums (C to H, J) have no entry at all.

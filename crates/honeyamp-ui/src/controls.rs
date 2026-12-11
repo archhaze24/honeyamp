@@ -358,6 +358,41 @@ impl Tabs {
         self.fit = Some(Fit { width, menu_open, on_toggle: std::rc::Rc::new(on_toggle) });
         self
     }
+
+    /// Whether the row fits, including the current tab and the overflow chip.
+    pub fn fits(labels: &[SharedString], current: usize, width: f32, window: &mut Window, cx: &App) -> bool {
+        let widths = tab_widths(labels, window, cx);
+        let kept = tabs_that_fit(&widths, current, width);
+        let hidden = widths.len() - kept.len();
+        let visible = kept.iter().map(|&index| widths[index]).sum::<f32>();
+        let occupied = if hidden == 0 {
+            visible + TAB_GAP * kept.len().saturating_sub(1) as f32
+        } else {
+            let chip = SharedString::from(format!("More · {hidden}"));
+            visible + tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP * kept.len() as f32
+        };
+        occupied <= width
+    }
+}
+
+fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window, cx: &App) -> f32 {
+    let family = Theme::global(cx).font_family();
+    let font = gpui::Font { weight, ..gpui::font(family) };
+    let run = gpui::TextRun {
+        len: label.len(),
+        font,
+        color: gpui::rgb(0).into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let shaped = window.text_system().shape_line(label.clone(), px(text::BODY.size), &[run], None);
+    f32::from(shaped.width) + 2.0 * TAB_PAD
+}
+
+fn tab_widths(labels: &[SharedString], window: &mut Window, cx: &App) -> Vec<f32> {
+    // Measure tabs in the semibold of the current tab, the widest they get.
+    labels.iter().map(|label| tab_label_width(label, FontWeight::SEMIBOLD, window, cx)).collect()
 }
 
 /// Which of tabs `widths` wide stay in a row `width` wide: the current one always,
@@ -430,25 +465,7 @@ impl RenderOnce for Tabs {
         let Some(fit) = self.fit else {
             return row.children(self.labels.into_iter().enumerate().map(|(index, label)| tab(index, label)));
         };
-        // Tabs are measured in the semibold of the current tab, the widest they get.
-        let family = Theme::global(cx).font_family();
-        let widths: Vec<f32> = self
-            .labels
-            .iter()
-            .map(|label| {
-                let font = gpui::Font { weight: FontWeight::SEMIBOLD, ..gpui::font(family.clone()) };
-                let run = gpui::TextRun {
-                    len: label.len(),
-                    font,
-                    color: palette.text.into(),
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                let shaped = window.text_system().shape_line(label.clone(), px(text::BODY.size), &[run], None);
-                f32::from(shaped.width) + 2.0 * TAB_PAD
-            })
-            .collect();
+        let widths = tab_widths(&self.labels, window, cx);
         let kept = tabs_that_fit(&widths, current, fit.width);
         let hidden: Vec<usize> = (0..self.labels.len()).filter(|index| !kept.contains(index)).collect();
         let row = row.children(kept.iter().map(|index| tab(*index, self.labels[*index].clone())));

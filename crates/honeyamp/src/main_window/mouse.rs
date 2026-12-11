@@ -85,15 +85,25 @@ impl MainWindow {
         true
     }
 
-    pub(super) fn open_application_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn open_application_menu(&mut self, position: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         let command = |label, command: Command| {
             menu_action(label, KeyContext::Grid, Some(command.clone()), Action::Command(command), Origin::Window, cx)
         };
-        let items = vec![
+        let mut items = vec![
             command("Search library", Command::Search(None)),
             command("Filter this view", Command::Filter(None)),
             command("Clear filter", Command::FilterClear).disabled(!self.filtered),
             command("Full-screen lyrics", Command::ToggleLyricsFullscreen).disabled(self.playing_album.is_none()),
+        ];
+        if cfg!(target_os = "macos") {
+            let label = if window.is_simple_fullscreen() || window.is_fullscreen() {
+                "Exit full screen"
+            } else {
+                "Enter full screen"
+            };
+            items.push(command(label, Command::ToggleFullscreen));
+        }
+        items.extend([
             MenuItem::separator(),
             MenuItem::new("Add music folder…", None, |_, cx| crate::platform::menu::add_music_folder(cx)),
             command("Open config", Command::OpenConfig),
@@ -101,7 +111,7 @@ impl MainWindow {
             command("Command palette", Command::CommandLine),
             command("Keyboard shortcuts", Command::Help(None)),
             command("About honeyamp", Command::About),
-        ];
+        ]);
         self.context_menu = Some(ContextMenu::new(position, items));
         cx.notify();
     }

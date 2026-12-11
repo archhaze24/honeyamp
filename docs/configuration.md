@@ -88,12 +88,19 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `font_family` | text, not empty | `"Inter"` | The font of the interface. |
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
 | `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
+| `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
 | `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or never (the saver mode: it stands still). See [Frame rates and battery](playback.md#frame-rates-and-battery). |
 | `artist_pictures` | boolean | `true` | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup. With `false` they show covers, and honeyamp skips picture lookups, including during `build-caches`. Pictures already cached stay on disk. |
 | `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
+
+On macOS, choose **Enter full screen** from the ⋯ menu at the top of the player. To leave, choose
+**Exit full screen** from the same menu. You can also use `⌃⌘F` or `:fullscreen` in either direction.
+After reloading the config, exit and re-enter full screen to use the new setting. The green window button and
+the macOS View menu use native full screen. In borderless mode, the view tabs and toolbar buttons sit beside
+the camera notch when they fit and move below it when space is tight.
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
 command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice

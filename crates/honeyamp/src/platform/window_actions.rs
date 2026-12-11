@@ -43,7 +43,40 @@ pub(crate) fn zoom_window(cx: &mut App) -> Outcome {
 
 /// Puts the main window in full screen, or takes it out.
 pub(crate) fn toggle_full_screen(cx: &mut App) -> Outcome {
+    #[cfg(target_os = "macos")]
+    {
+        let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
+        main.update(cx, |_, window, cx| {
+            if window.is_simple_fullscreen() {
+                window.toggle_simple_fullscreen();
+            } else if window.is_fullscreen() {
+                window.toggle_fullscreen();
+            } else {
+                enter_full_screen(window, cx);
+            }
+        })
+        .map_err(|_| DispatchError::NoWindow)?;
+        Ok(None)
+    }
+    #[cfg(not(target_os = "macos"))]
     with_main_window(cx, |window| window.toggle_fullscreen())
+}
+
+/// Enters the configured mode on the display where the window actually opened.
+#[cfg(target_os = "macos")]
+pub(crate) fn enter_full_screen(window: &gpui::Window, cx: &App) {
+    use honeyamp_core::config::FullscreenMode;
+
+    let borderless = match app::state(cx).config.appearance.fullscreen {
+        FullscreenMode::Auto => super::macos::chrome::has_notch(window),
+        FullscreenMode::Borderless => true,
+        FullscreenMode::Native => false,
+    };
+    if borderless {
+        window.toggle_simple_fullscreen();
+    } else {
+        window.toggle_fullscreen();
+    }
 }
 
 /// Hides the app's windows (macOS).

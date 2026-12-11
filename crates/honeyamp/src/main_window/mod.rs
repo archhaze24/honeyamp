@@ -249,6 +249,11 @@ impl MainWindow {
         let bounds = Bounds::centered(None, size(px(OPEN_SIZE.0), px(OPEN_SIZE.1)), cx);
         // Where it was last time, if anywhere.
         let (bounds, display_id) = crate::platform::window_state::placement(WindowBounds::Windowed(bounds), cx);
+        #[cfg(target_os = "macos")]
+        let (bounds, restore_fullscreen) = match bounds {
+            WindowBounds::Fullscreen(bounds) => (WindowBounds::Windowed(bounds), true),
+            bounds => (bounds, false),
+        };
         let mut options = WindowOptions {
             window_bounds: Some(bounds),
             display_id,
@@ -256,8 +261,14 @@ impl MainWindow {
             ..shell::window_options("honeyamp")
         };
         crate::platform::power::limit_frames(&mut options, cx);
-        cx.open_window(options, |window, cx| cx.new(|cx| MainWindow::new(window, cx)))
-            .map_err(|error| format!("{error:#}"))
+        cx.open_window(options, |window, cx| {
+            #[cfg(target_os = "macos")]
+            if restore_fullscreen {
+                window.defer(cx, |window, cx| crate::platform::window_actions::enter_full_screen(window, cx));
+            }
+            cx.new(|cx| MainWindow::new(window, cx))
+        })
+        .map_err(|error| format!("{error:#}"))
     }
 
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -283,6 +294,7 @@ impl MainWindow {
         });
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
+        let fit_title = title.clone();
         let center = cx.new(|cx| CenterView::new(grid.clone(), config_path, cx));
         let shell = cx.new(|cx| {
             let slots = ShellSlots {
@@ -292,7 +304,9 @@ impl MainWindow {
                 right: queue.clone().into(),
                 bottom: player_bar.clone().into(),
             };
-            let mut shell = Shell::new(slots, cx);
+            let mut shell = Shell::new(slots, cx).with_title_notch_fit(move |notch, width, window, cx| {
+                fit_title.read(cx).fits_notch(notch, width, window, cx)
+            });
             // A left panel the window is too narrow for is the full-screen lyrics.
             shell.set_left_in_place(false, cx);
             shell
@@ -303,7 +317,10 @@ impl MainWindow {
         player_bar.update(cx, |bar, _| bar.set_obscured(obscured));
 
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
-        cx.subscribe(&title, |this, _, TitleMenu(position), cx| this.open_application_menu(*position, cx)).detach();
+        cx.subscribe_in(&title, window, |this, _, TitleMenu(position), window, cx| {
+            this.open_application_menu(*position, window, cx);
+        })
+        .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
@@ -2367,6 +2384,12 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        {
+            let notch = crate::platform::macos::chrome::notch(window);
+            self.title.update(cx, |title, cx| title.set_notch(notch, cx));
+            self.shell.update(cx, |shell, cx| shell.set_notch(notch, cx));
+        }
         let now = Clock::global(cx).now();
         // A which-key panel that has faded out goes.
         if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
