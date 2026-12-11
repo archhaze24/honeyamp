@@ -19,7 +19,7 @@ rtrb = "0.4"
 rubato = "5"
 # Demuxers and decoders. Only the formats the player supports are compiled in; the metadata
 # readers are needed so that tags in front of the audio are skipped when a file is probed.
-symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "all-meta", "flac", "isomp4", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
+symphonia = { version = "0.6", default-features = false, features = ["aac", "aiff", "alac", "all-meta", "caf", "flac", "isomp4", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 # Opus through libopus, compiled from bundled sources (needs CMake and a C compiler).
 symphonia-adapter-libopus = "0.3"
 ape-decoder = "0.3.2"

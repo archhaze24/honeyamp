@@ -21,8 +21,9 @@ fn tool_works(name: &str) -> bool {
 /// Whether all the named encoders are installed. Prints which test is skipped otherwise.
 pub fn have_tools(tools: &[&'static str]) -> bool {
     static FOUND: OnceLock<Vec<&'static str>> = OnceLock::new();
-    let found = FOUND
-        .get_or_init(|| ["flac", "opusenc", "lame", "ffmpeg"].into_iter().filter(|tool| tool_works(tool)).collect());
+    let found = FOUND.get_or_init(|| {
+        ["flac", "opusenc", "lame", "ffmpeg", "wavpack", "mac"].into_iter().filter(|tool| tool_works(tool)).collect()
+    });
     let missing: Vec<&str> = tools.iter().filter(|tool| !found.contains(tool)).copied().collect();
     if !missing.is_empty() {
         // The test harness names each test's thread after the test.

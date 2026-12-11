@@ -42,19 +42,22 @@ mod stereo;
 mod wavpack;
 
 use std::fs::File;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
 use symphonia::core::codecs::audio::well_known::{
-    CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_VORBIS,
+    CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64LE, CODEC_ID_PCM_S16BE, CODEC_ID_PCM_S16LE, CODEC_ID_PCM_S24BE,
+    CODEC_ID_PCM_S24LE, CODEC_ID_PCM_S32BE, CODEC_ID_PCM_S32LE, CODEC_ID_VORBIS,
 };
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions, VerificationCheck};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::well_known::{FORMAT_ID_AIFF, FORMAT_ID_WAVE};
+use symphonia::core::formats::well_known::{FORMAT_ID_AIFF, FORMAT_ID_CAF, FORMAT_ID_ISOMP4, FORMAT_ID_WAVE};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
@@ -93,6 +96,24 @@ const VORBIS_PAGE_MAX_FRAMES: i64 = 255 * 4096;
 /// Demuxer errors in a row after which a file is given up on.
 const MAX_CONSECUTIVE_DEMUX_ERRORS: u32 = 64;
 
+/// What a file is reported as when a demuxer panics on it. The Core Audio Format demuxer does
+/// unchecked arithmetic on header fields, which a damaged file can overflow.
+const DEMUXER_PANIC: &str = "the container is damaged";
+
+/// The linear PCM formats of a CAF file that are played.
+const CAF_PCM: [symphonia::core::codecs::audio::AudioCodecId; 10] = [
+    CODEC_ID_PCM_S16LE,
+    CODEC_ID_PCM_S16BE,
+    CODEC_ID_PCM_S24LE,
+    CODEC_ID_PCM_S24BE,
+    CODEC_ID_PCM_S32LE,
+    CODEC_ID_PCM_S32BE,
+    CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_F32BE,
+    CODEC_ID_PCM_F64LE,
+    CODEC_ID_PCM_F64BE,
+];
+
 /// The codec registry: the enabled Symphonia decoders plus libopus.
 fn codecs() -> &'static CodecRegistry {
     static REGISTRY: OnceLock<CodecRegistry> = OnceLock::new();
@@ -128,6 +149,9 @@ pub enum Codec {
     WavPack,
     /// Monkey's Audio.
     Ape,
+    /// Linear PCM in a Core Audio Format file. ALAC and AAC in CAF are [`Codec::Alac`] and
+    /// [`Codec::Aac`].
+    Caf,
 }
 
 /// What is known about a track before decoding it.
@@ -220,32 +244,47 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
-    let mut format = symphonia::default::get_probe()
-        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| match e {
-            SymphoniaError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                DecodeError::Unsupported("not an audio file this player knows".into())
-            }
-            other => DecodeError::from_symphonia(path, other),
-        })?;
+    let probed = catch_unwind(AssertUnwindSafe(|| {
+        symphonia::default::get_probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
+    }))
+    .map_err(|_| DecodeError::Malformed(DEMUXER_PANIC.into()))?;
+    let mut format = probed.map_err(|e| match e {
+        SymphoniaError::IoError(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            DecodeError::Unsupported("not an audio file this player knows".into())
+        }
+        other => DecodeError::from_symphonia(path, other),
+    })?;
     let track = format.default_track(TrackType::Audio).ok_or(DecodeError::NoAudioTrack)?;
     let track_id = track.id;
     let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or(DecodeError::NoAudioTrack)?;
+    let container = format.format_info().format;
+    let is_caf = container == FORMAT_ID_CAF;
     let codec = match params.codec {
+        // Core Audio Format holds many codecs; only these are played. What FLAC, MP3 and Opus
+        // need from their own containers (STREAMINFO, LAME header, Ogg headers) is not there.
+        c if is_caf && c == CODEC_ID_ALAC => Codec::Alac,
+        c if is_caf && c == CODEC_ID_AAC => Codec::Aac,
+        c if is_caf && CAF_PCM.contains(&c) => Codec::Caf,
+        other if is_caf => return Err(DecodeError::Unsupported(format!("codec {other} in a Core Audio Format file"))),
         c if c == CODEC_ID_FLAC => Codec::Flac,
         c if c == CODEC_ID_OPUS => Codec::Opus,
         c if c == CODEC_ID_MP3 => Codec::Mp3,
         c if c == CODEC_ID_AAC => Codec::Aac,
         c if c == CODEC_ID_ALAC => Codec::Alac,
         c if c == CODEC_ID_VORBIS => Codec::Vorbis,
-        _ if format.format_info().format == FORMAT_ID_WAVE => Codec::Wav,
-        _ if format.format_info().format == FORMAT_ID_AIFF => Codec::Aiff,
+        _ if container == FORMAT_ID_WAVE => Codec::Wav,
+        _ if container == FORMAT_ID_AIFF => Codec::Aiff,
         other => return Err(DecodeError::Unsupported(format!("codec {other}"))),
     };
     let sample_rate = params.sample_rate.filter(|r| *r > 0).ok_or(DecodeError::MissingParameter("sample rate"))?;
     let channels = params.channels.as_ref().map(|c| c.count()).ok_or(DecodeError::MissingParameter("channels"))?;
     // Fail early on layouts that cannot be played.
     StereoMapper::for_codec(codec, channels)?;
+    if is_caf && channels > 2 {
+        // The order of the channels in a CAF file is given by its layout, and the demuxer does not
+        // pass the order on.
+        return Err(DecodeError::UnsupportedChannels(channels));
+    }
     if let (Codec::Flac, Some(bits @ 25..)) = (codec, params.bits_per_sample) {
         // Symphonia decodes the side channel of such files, which needs one bit more than the
         // samples have, wrongly: refused instead of played distorted.
@@ -266,6 +305,21 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         let duration = i64::try_from(track.duration?.get()).ok()?;
         Some(rescale(duration, frames_per_tick.0, frames_per_tick.1))
     });
+    let total_frames = if is_caf {
+        // The packet table states the frames to play (the priming and remainder frames of the
+        // encoder are not among them), and the packets start at minus the priming. Linear PCM
+        // has no packet table to state it: its length is that of the data, which holds the
+        // priming and remainder frames if the file gives any. A length of 0 is what a writer
+        // that did not know the length leaves.
+        let padding = if codec == Codec::Caf {
+            i64::from(track.delay.unwrap_or(0)) + i64::from(track.padding.unwrap_or(0))
+        } else {
+            0
+        };
+        total_frames.map(|n| n.saturating_sub(padding)).filter(|&n| n > 0)
+    } else {
+        total_frames
+    };
     let (origin, end) = match opus_head {
         Some(head) => {
             let origin = track.start_ts.get().max(0).saturating_add(i64::from(head.pre_skip));
@@ -280,7 +334,8 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         None => (0, total_frames),
     };
 
-    let bits_per_sample = params.bits_per_sample;
+    // A CAF file states 0 bits for the compressed formats.
+    let bits_per_sample = params.bits_per_sample.filter(|&bits| bits > 0);
     let md5 = match params.verification_check {
         // An all-zero MD5 means "not computed".
         Some(VerificationCheck::Md5(md5)) if md5.iter().any(|b| *b != 0) => Some(md5),
@@ -291,8 +346,10 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(false))
         .map_err(|e| DecodeError::from_symphonia(path, e))?;
     let (origin, end) = match codec {
-        Codec::Aac => mp4::playable_range(&mut *format, path, track_id, time_base, sample_rate, end)
-            .map_or((origin, end), |(start, stop)| (start, Some(stop))),
+        Codec::Aac if container == FORMAT_ID_ISOMP4 => {
+            mp4::playable_range(&mut *format, path, track_id, time_base, sample_rate, end)
+                .map_or((origin, end), |(start, stop)| (start, Some(stop)))
+        }
         _ => (origin, end),
     };
     let info = TrackInfo {
@@ -461,10 +518,10 @@ impl TrackDecoder {
                 let (numerator, denominator) = backend.frames_per_tick;
                 let ts = Timestamp::new(rescale(land, denominator, numerator));
                 let to = SeekTo::Timestamp { ts, track_id: backend.track_id };
-                match backend.format.seek(SeekMode::Accurate, to) {
-                    Ok(_) => backend.decoder.reset(),
+                match catch_unwind(AssertUnwindSafe(|| backend.format.seek(SeekMode::Accurate, to))) {
+                    Ok(Ok(_)) => backend.decoder.reset(),
                     // The demuxer may have moved already: start over.
-                    Err(_) => from_start = true,
+                    Ok(Err(_)) | Err(_) => from_start = true,
                 }
             }
         }
@@ -491,7 +548,11 @@ impl TrackDecoder {
         };
         let mut demux_errors = 0;
         loop {
-            let mut packet = match backend.format.next_packet() {
+            let Ok(next) = catch_unwind(AssertUnwindSafe(|| backend.format.next_packet())) else {
+                self.finished = true;
+                return Err(DecodeError::Malformed(DEMUXER_PANIC.into()));
+            };
+            let mut packet = match next {
                 Ok(Some(packet)) => packet,
                 Ok(None) => break,
                 // A file that ends in the middle of a packet has ended.

@@ -178,6 +178,7 @@ fn codec_to_int(codec: Codec) -> i64 {
         Codec::Vorbis => 7,
         Codec::WavPack => 8,
         Codec::Ape => 9,
+        Codec::Caf => 10,
     }
 }
 
@@ -193,6 +194,7 @@ fn codec_from_int(value: i64) -> Option<Codec> {
         7 => Some(Codec::Vorbis),
         8 => Some(Codec::WavPack),
         9 => Some(Codec::Ape),
+        10 => Some(Codec::Caf),
         _ => None,
     }
 }

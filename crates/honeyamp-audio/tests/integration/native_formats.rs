@@ -15,7 +15,7 @@ const RATE: u32 = 48_000;
 const FRAMES: usize = 87_019;
 
 // Use non-repeating samples, including low bits a float comparison would miss.
-fn signal(frames: usize, channels: u16, bits: u16) -> Vec<i32> {
+pub(crate) fn signal(frames: usize, channels: u16, bits: u16) -> Vec<i32> {
     let mut random = 0x9b21_20adu32;
     (0..frames * usize::from(channels))
         .map(|_| {
@@ -27,7 +27,7 @@ fn signal(frames: usize, channels: u16, bits: u16) -> Vec<i32> {
         .collect()
 }
 
-fn exact<T: PartialEq + std::fmt::Debug>(actual: &[T], expected: &[T]) {
+pub(crate) fn exact<T: PartialEq + std::fmt::Debug>(actual: &[T], expected: &[T]) {
     assert_eq!(actual.len(), expected.len());
     if let Some(pos) = actual.iter().zip(expected).position(|(a, b)| a != b) {
         assert_eq!(actual[pos], expected[pos], "sample {pos}");

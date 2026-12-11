@@ -10,6 +10,8 @@ no files of its own. Everything it learns is kept in its cache folder and can be
 - **Audio:** FLAC up to 24 bits (`.flac`), Opus (`.opus`), MP3 (`.mp3`), AAC and Apple Lossless as iTunes and
   Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`), Ogg Vorbis or Opus (`.ogg`,
   `.oga`: honeyamp looks inside the file to tell which), WavPack (`.wv`), and Monkey's Audio up to 24 bits (`.ape`).
+  Core Audio Format (`.caf`) can contain mono or stereo AAC-LC, Apple Lossless, or linear PCM. CAF PCM supports
+  16-, 24- and 32-bit integers, and 32- and 64-bit floats.
   A hybrid WavPack file plays from its `.wv` alone, as the lossy version; the `.wvc` correction file is not used.
   WavPack DSD and 32-bit Monkey's Audio files are listed but skipped when played.
   Other files, such as protected `.m4p` or `.wma`, are ignored.
@@ -68,6 +70,9 @@ playing goes on from the same place in it.
 
 Vorbis comments (FLAC and Opus) and ID3v2 (MP3) are read, and APEv2 tags (WavPack and Monkey's Audio) by the same
 names as Vorbis comments. Names in ID3v2 follow what Picard writes.
+
+For CAF, honeyamp reads text tags such as title, artist, album and track number. Put the cover next to the files
+as `cover.jpg`.
 
 | What | Vorbis comment | ID3v2 |
 |---|---|---|

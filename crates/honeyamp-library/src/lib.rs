@@ -57,6 +57,7 @@
 //! or not. A folder that cannot be listed keeps what was known about it.
 
 mod assemble;
+mod caf;
 pub mod covers;
 mod db;
 mod diff;

@@ -4,6 +4,7 @@
 mod common;
 
 mod analysis;
+mod caf;
 mod decode;
 mod device;
 mod gapless;

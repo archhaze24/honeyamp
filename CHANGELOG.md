@@ -17,6 +17,8 @@ tag as the notes of its GitHub release.
   loudness tags and embedded covers; a hybrid WavPack file plays its lossy part, without the `.wvc` correction
   file. Such files in your library folders appear after the same one-time scan
   ([supported files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)).
+- Core Audio Format (`.caf`) files with mono or stereo PCM, AAC-LC or Apple Lossless play, including seeking and
+  gapless transitions. The library reads their text tags and finds existing CAF files on the same one-time scan.
 - Artist results in the search popup show the artist's picture, as the Artists view does.
 - `:cache-build` also fetches the missing artist pictures and synced lyrics when the network is on;
   `:cache-build pictures` and `:cache-build lyrics` fetch only those

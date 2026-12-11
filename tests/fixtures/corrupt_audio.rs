@@ -2,8 +2,8 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-pub const FORMATS: [(&str, &str); 5] =
-    [("flac", "flac"), ("opus", "opusenc"), ("mp3", "lame"), ("wv", "wavpack"), ("ape", "mac")];
+pub const FORMATS: [(&str, &str); 6] =
+    [("flac", "flac"), ("opus", "opusenc"), ("mp3", "lame"), ("wv", "wavpack"), ("ape", "mac"), ("caf", "ffmpeg")];
 
 /// One short mono tone, encoded with the same tools as the playback and tag tests.
 pub fn encoded(dir: &Path, extension: &str, tool: &str) -> Option<Vec<u8>> {
@@ -38,6 +38,11 @@ pub fn encoded(dir: &Path, extension: &str, tool: &str) -> Option<Vec<u8>> {
         "mp3" => command.args(["--quiet", "--tt", "Tone"]).arg(&input).arg(&output),
         "wv" => command.args(["-q", "-y", "-w", "TITLE=Tone", "-o"]).arg(&output).arg(&input),
         "ape" => command.arg(&input).arg(&output).arg("-c2000"),
+        "caf" => command
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&input)
+            .args(["-c:a", "alac", "-metadata", "title=Tone", "-f", "caf"])
+            .arg(&output),
         _ => unreachable!("fixture format"),
     };
     let status = command.stdin(Stdio::null()).output().unwrap();

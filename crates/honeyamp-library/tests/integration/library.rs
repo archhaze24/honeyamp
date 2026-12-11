@@ -202,6 +202,7 @@ fn additional_formats_scan_and_preserve_tags_and_covers() {
 
 #[test]
 fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
+    use lofty::ape::ApeTag;
     use lofty::config::WriteOptions;
     use lofty::picture::{MimeType, Picture, PictureType};
     use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
@@ -236,7 +237,7 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
         ] {
             assert!(tag.insert_text(key, value.into()));
         }
-        tag.save_to_path(&path, WriteOptions::default()).expect("write APEv2");
+        ApeTag::from(tag).save_to_path(&path, WriteOptions::default()).expect("write APEv2 with a binary cover item");
         cases.push((title, codec, path));
     }
 
@@ -250,7 +251,7 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
         assert_eq!(track.audio.codec, codec);
         assert_eq!(track.audio.sample_rate, 44_100);
         assert_eq!(track.audio.bit_depth, Some(16));
-        assert_eq!(track.audio.channels, 1);
+        assert_eq!(track.audio.channels, 2);
         assert_eq!(track.duration_ms, TRACK_MS);
         assert_eq!(track.artist, "Tone Artist");
         assert_eq!(track.number, Some(3));
@@ -258,12 +259,63 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
         assert_eq!(track.loudness.replaygain_track_peak, Some(0.75));
         assert_eq!(track.loudness.replaygain_album_gain_db, Some(-2.25));
         assert_eq!(track.loudness.replaygain_album_peak, Some(0.82));
-        assert_eq!(track.picture, EmbeddedPicture::Present);
+        assert_eq!(track.picture, EmbeddedPicture::Present, "{title}");
         let cover = CoverSource::of_album(&outcome.library, track.album).expect("embedded cover");
         assert!(cover.embedded);
         assert_eq!(cover.path, path);
         cache.prepare(&cover, true).expect("prepare embedded cover");
     }
+    assert!(rescan(&mut store).stats.unchanged);
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
+    let (reopened, report) = LibraryStore::open(&fixture.cache).unwrap();
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(reopened.library().as_ref(), outcome.library.as_ref());
+}
+
+#[test]
+fn caf_imports_tags_and_survives_reopening_the_cache() {
+    let fixture = Fixture::new();
+    let mut file = b"caff\0\x01\0\0".to_vec();
+    let mut description = 8_000f64.to_be_bytes().to_vec();
+    description.extend_from_slice(b"lpcm");
+    for field in [2u32, 2, 1, 1, 16] {
+        description.extend_from_slice(&field.to_be_bytes());
+    }
+    let mut info = 4u32.to_be_bytes().to_vec();
+    info.extend_from_slice(b"title\0Lanterns\0album\0The Quiet Hours\0artist\0Demo Artist\0track number\x003\0");
+    let silence = vec![0; 4 + 8_000];
+    for (name, body) in [(b"desc", description.as_slice()), (b"info", info.as_slice()), (b"data", silence.as_slice())] {
+        file.extend_from_slice(name);
+        file.extend_from_slice(&(body.len() as i64).to_be_bytes());
+        file.extend_from_slice(body);
+    }
+    let album = fixture.root.join("Album");
+    fs::create_dir(&album).unwrap();
+    fs::write(album.join("01.CAF"), &file).unwrap();
+    file[28..32].copy_from_slice(b"ima4");
+    let unsupported = album.join("02.caf");
+    fs::write(&unsupported, file).unwrap();
+
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.library.tracks.len(), 1);
+    let (_, imported) = track(&outcome.library, "Lanterns");
+    assert_eq!(outcome.library.albums[imported.album.index()].title, "The Quiet Hours");
+    assert_eq!(imported.artist, "Demo Artist");
+    assert_eq!(imported.number, Some(3));
+    assert_eq!(imported.duration_ms, 500);
+    assert_eq!(imported.audio.codec, Codec::Caf);
+    assert_eq!(imported.audio.sample_rate, 8_000);
+    assert_eq!(imported.audio.bit_depth, Some(16));
+    assert_eq!(imported.audio.channels, 1);
+    assert!(
+        outcome
+            .problems
+            .iter()
+            .any(|problem| { problem.path == unsupported && matches!(problem.kind, ProblemKind::UnreadableAudio(_)) })
+    );
+
     assert!(rescan(&mut store).stats.unchanged);
     drop(store);
     fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();

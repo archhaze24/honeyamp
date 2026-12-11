@@ -65,9 +65,9 @@ pub enum Codec {
     Flac,
     /// MPEG audio layer III (`.mp3`).
     Mp3,
-    /// AAC-LC in MP4.
+    /// AAC-LC in MP4 or CAF.
     Aac,
-    /// Apple Lossless in MP4.
+    /// Apple Lossless in MP4 or CAF.
     Alac,
     /// WAVE audio.
     Wav,
@@ -79,11 +79,13 @@ pub enum Codec {
     WavPack,
     /// Monkey's Audio (`.ape`).
     Ape,
+    /// Linear PCM in Core Audio Format (`.caf`).
+    Caf,
 }
 
 impl Codec {
     /// The codec implied by an extension (case-insensitive, without the dot).
-    /// MP4 and generic Ogg extensions require inspecting the file.
+    /// MP4, CAF and generic Ogg extensions require inspecting the file.
     pub fn from_extension(extension: &str) -> Option<Self> {
         match FileFormat::from_extension(extension)? {
             FileFormat::Opus => Some(Self::Opus),
@@ -93,7 +95,7 @@ impl Codec {
             FileFormat::Aiff => Some(Self::Aiff),
             FileFormat::WavPack => Some(Self::WavPack),
             FileFormat::Ape => Some(Self::Ape),
-            FileFormat::Mp4 | FileFormat::Ogg => None,
+            FileFormat::Mp4 | FileFormat::Ogg | FileFormat::Caf => None,
         }
     }
 
@@ -110,6 +112,7 @@ impl Codec {
             Codec::Vorbis => "Vorbis",
             Codec::WavPack => "WavPack",
             Codec::Ape => "Monkey's Audio",
+            Codec::Caf => "CAF",
         }
     }
 }
@@ -126,6 +129,7 @@ pub(crate) enum FileFormat {
     Ogg,
     WavPack,
     Ape,
+    Caf,
 }
 
 impl FileFormat {
@@ -144,6 +148,7 @@ impl FileFormat {
             ("oga", FileFormat::Ogg),
             ("wv", FileFormat::WavPack),
             ("ape", FileFormat::Ape),
+            ("caf", FileFormat::Caf),
         ];
         FORMATS.iter().find(|(ext, _)| extension.eq_ignore_ascii_case(ext)).map(|&(_, format)| format)
     }
@@ -159,6 +164,7 @@ impl FileFormat {
             Self::Ogg => "Ogg",
             Self::WavPack => Codec::WavPack.name(),
             Self::Ape => Codec::Ape.name(),
+            Self::Caf => Codec::Caf.name(),
         }
     }
 }

@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Duration;
 
-use lofty::ape::{ApeFile, ApeTag};
+use lofty::ape::{APE_PICTURE_TYPES, ApeFile, ApeTag};
 use lofty::config::ParseOptions;
 use lofty::file::AudioFile;
 use lofty::flac::FlacFile;
@@ -25,7 +25,7 @@ use lofty::mpeg::MpegFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::{Picture, PictureType};
-use lofty::tag::{Accessor, Tag};
+use lofty::tag::Accessor;
 use lofty::wavpack::WavPackFile;
 
 use crate::ids::Mbid;
@@ -36,7 +36,7 @@ use crate::tag_reader::TagReader;
 /// the same file (a tag that is read now and was not before, a value parsed differently):
 /// the database is then rebuilt and every file read again, since the stored rows were
 /// read by the old rules.
-pub(crate) const READER_VERSION: u32 = 3;
+pub(crate) const READER_VERSION: u32 = 4;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
@@ -556,7 +556,11 @@ fn parse_ape_tags(audio: AudioInfo, duration: Duration, ape: Option<&ApeTag>, id
     let mut pictures = Vec::new();
     if let Some(tag) = ape {
         set.push_ape(tag);
-        pictures.extend(Tag::from(tag.clone()).pictures().iter().cloned());
+        // APEv2 stores cover art as binary items. Converting to a generic Tag leaves those behind.
+        pictures.extend(tag.into_iter().filter_map(|item| {
+            let key = APE_PICTURE_TYPES.iter().find(|key| key.eq_ignore_ascii_case(item.key()))?;
+            Picture::from_ape_bytes(key, item.value().binary()?).ok()
+        }));
         set.has_picture = !pictures.is_empty();
     }
     if let Some(tag) = id3v1 {
@@ -621,6 +625,39 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
 
     match format {
         FileFormat::Opus => parse_opus(&mut reader, options).map_err(parse_file_error),
+        FileFormat::Caf => {
+            let parse_caf_error = |message| ReadError::Parse { codec: format.name(), message };
+            let caf = crate::caf::read(&mut reader).map_err(parse_caf_error)?;
+            let codec = match &caf.format {
+                b"lpcm" => Codec::Caf,
+                b"alac" => Codec::Alac,
+                b"aac " => Codec::Aac,
+                _ => return Err(parse_caf_error("expected linear PCM, AAC or Apple Lossless audio".into())),
+            };
+            if caf.channels > 2 {
+                return Err(parse_caf_error("only mono and stereo CAF audio are supported".into()));
+            }
+            let audio = AudioInfo {
+                codec,
+                sample_rate: caf.sample_rate,
+                bit_depth: caf.bit_depth(),
+                bitrate_kbps: caf.bitrate_kbps(),
+                channels: caf.channels as u8,
+            };
+            let duration = caf.duration();
+            let mut set = TagSet::new(audio);
+            for (key, value) in caf.info {
+                let field = if key.eq_ignore_ascii_case("track number") {
+                    Some(Field::TrackNumber)
+                } else {
+                    lookup(VORBIS_FIELDS, &key)
+                };
+                if let Some(field) = field {
+                    set.push(field, &value);
+                }
+            }
+            Ok(Parsed { set, duration, pictures: Vec::new() })
+        }
         FileFormat::WavPack => {
             let file = WavPackFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
