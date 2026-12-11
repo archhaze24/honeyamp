@@ -46,6 +46,11 @@ pub enum Easing {
     OutQuint,
     /// Gentle start and stop, for cross-fades.
     InOutCubic,
+    /// Cubic Hermite curve with a given initial slope and zero final speed.
+    ToRest {
+        /// Initial slope relative to the transition's average speed.
+        initial_slope: f32,
+    },
     /// Overshoots its target a little before settling, for small things that pop in.
     OutBack,
 }
@@ -64,6 +69,9 @@ impl Easing {
                 } else {
                     1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
                 }
+            }
+            Easing::ToRest { initial_slope } => {
+                t * t * (3.0 - 2.0 * t) + initial_slope.clamp(0.0, 3.0) * t * (1.0 - t).powi(2)
             }
             Easing::OutBack => {
                 const OVERSHOOT: f32 = 1.4;

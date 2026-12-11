@@ -357,7 +357,8 @@ const TAKEOVER_WIDTH: f32 = 760.0;
 const PANEL_SLIDE: f32 = 14.0;
 /// How long an opening panel waits for its room to open before it fades in.
 const PANEL_FADE_DELAY: f32 = 0.04;
-const SWIPE_SETTLE: Motion = Motion { seconds: 0.16, easing: Easing::OutCubic, moves: true };
+const SWIPE_VELOCITY_SAMPLE: f32 = 1.0 / 120.0;
+const SWIPE_VELOCITY_EXPIRY: f32 = 0.08;
 const LYRICS_CHROME_RELEASE: f32 = 0.2;
 
 enum SwipeLayout {
@@ -380,19 +381,35 @@ struct PanelSwipe {
     layout: SwipeLayout,
     exposure: Tween,
     lyrics_chrome: Tween,
+    sampled_exposure: f32,
+    sampled_at: Time,
+    velocity: f32,
     phase: SwipePhase,
 }
 
 impl PanelSwipe {
+    fn follow(&mut self, exposure: f32, chrome: f32, now: Time) {
+        let elapsed = now.since(self.sampled_at);
+        if elapsed >= SWIPE_VELOCITY_SAMPLE {
+            self.velocity =
+                if elapsed <= SWIPE_VELOCITY_EXPIRY { (exposure - self.sampled_exposure) / elapsed } else { 0.0 };
+            self.sampled_exposure = exposure;
+            self.sampled_at = now;
+        }
+        self.exposure = Tween::fixed(exposure);
+        self.lyrics_chrome = Tween::fixed(chrome);
+    }
+
     fn settle(&mut self, commit: bool, clock: &Clock) {
         let now = clock.now();
-        let from = self.exposure.value(now);
         let to = u8::from(self.open == commit) as f32;
-        self.exposure = if from == to { Tween::fixed(to) } else { clock.tween_at(now, from, to, SWIPE_SETTLE) };
+        let velocity = self.velocity * (1.0 - now.since(self.sampled_at) / SWIPE_VELOCITY_EXPIRY).max(0.0);
+        self.exposure = swipe_to_rest(clock, now, self.exposure.value(now), to, velocity);
         if matches!(self.layout, SwipeLayout::Lyrics(_)) {
             let chrome = self.lyrics_chrome.value(now);
-            self.lyrics_chrome =
-                if chrome == to { Tween::fixed(to) } else { clock.tween_at(now, chrome, to, SWIPE_SETTLE) };
+            let velocity =
+                if !self.open && (0.0..1.0).contains(&chrome) { velocity / LYRICS_CHROME_RELEASE } else { 0.0 };
+            self.lyrics_chrome = swipe_to_rest(clock, now, chrome, to, velocity);
         }
         self.phase = if commit { SwipePhase::Committed } else { SwipePhase::Returning };
     }
@@ -400,6 +417,18 @@ impl PanelSwipe {
     fn settling(&self, now: Time) -> bool {
         !self.exposure.done(now) || !self.lyrics_chrome.done(now)
     }
+}
+
+fn swipe_to_rest(clock: &Clock, now: Time, from: f32, to: f32, velocity: f32) -> Tween {
+    let remaining = to - from;
+    if remaining == 0.0 || clock.reduce_motion() {
+        return Tween::fixed(to);
+    }
+    // A longer trip gets more time. Keep movement toward the target when the
+    // fingers lift, without letting momentum overshoot a window edge.
+    let seconds = 0.16 + 0.075 * remaining.abs().sqrt();
+    let initial_slope = velocity * seconds / remaining;
+    clock.tween_at(now, from, to, Motion { seconds, easing: Easing::ToRest { initial_slope }, moves: true })
 }
 
 struct Side {
@@ -714,23 +743,22 @@ impl Shell {
         let clock = Clock::global(cx);
         let reduce_motion = clock.reduce_motion();
         let progress = if reduce_motion { 0.0 } else { progress.clamp(0.0, 1.0) };
-        let exposure = Tween::fixed(if open { progress } else { 1.0 - progress });
+        let now = clock.now();
+        let exposure = if open { progress } else { 1.0 - progress };
         // The narrow lyrics view owns its chrome at rest. Give the shell back its
         // title and transport during the first part of the closing movement.
-        let lyrics_chrome = Tween::fixed(if open { 0.0 } else { (1.0 - progress / LYRICS_CHROME_RELEASE).max(0.0) });
+        let lyrics_chrome = if open { 0.0 } else { (1.0 - progress / LYRICS_CHROME_RELEASE).max(0.0) };
         if let Some(swipe) = self.panel_swipe.as_mut()
             && swipe.side == side
             && swipe.open == open
             && swipe.phase == SwipePhase::Following
         {
-            if swipe.exposure == exposure {
+            if swipe.exposure.value(now) == exposure {
                 return;
             }
-            swipe.exposure = exposure;
-            swipe.lyrics_chrome = lyrics_chrome;
+            swipe.follow(exposure, lyrics_chrome, now);
         } else {
             let layout = if panel.fits {
-                let now = clock.now();
                 let center_width = self.window_width
                     - 2.0 * sizes::GAP
                     - self.left.room.value(now) * (sizes::LEFT_PANEL + sizes::GAP)
@@ -747,8 +775,17 @@ impl Shell {
             } else {
                 SwipeLayout::Takeover
             };
-            self.panel_swipe =
-                Some(PanelSwipe { side, open, layout, exposure, lyrics_chrome, phase: SwipePhase::Following });
+            self.panel_swipe = Some(PanelSwipe {
+                side,
+                open,
+                layout,
+                exposure: Tween::fixed(exposure),
+                lyrics_chrome: Tween::fixed(lyrics_chrome),
+                sampled_exposure: exposure,
+                sampled_at: now,
+                velocity: 0.0,
+                phase: SwipePhase::Following,
+            });
         }
         if !reduce_motion {
             cx.notify();
@@ -954,7 +991,11 @@ impl Render for Shell {
             let exposure = swipe.exposure.value(now);
             match &swipe.layout {
                 SwipeLayout::Sidebar { center_width: frozen, right_yields } => {
-                    center_width = Some(*frozen);
+                    // Keep the grid still under the fingers. At commit its existing
+                    // width hint lets it reflow alongside the panel's last movement.
+                    if swipe.phase != SwipePhase::Committed {
+                        center_width = Some(*frozen);
+                    }
                     match swipe.side {
                         ShellSide::Left => {
                             left = exposure;
@@ -1327,12 +1368,36 @@ mod tests {
                 layout: SwipeLayout::Takeover,
                 exposure: Tween::fixed(0.35),
                 lyrics_chrome: Tween::fixed(0.0),
+                sampled_exposure: 0.35,
+                sampled_at: clock.now(),
+                velocity: 0.0,
                 phase: SwipePhase::Following,
             };
             let before = clock.now();
             swipe.settle(commit, &clock);
             assert_eq!(swipe.exposure.value(before), 0.35);
             assert_eq!(swipe.exposure.value(swipe.exposure.end()), target);
+        }
+    }
+
+    #[test]
+    fn swipe_release_carries_speed_and_arrives_without_overshooting() {
+        let clock = Clock::new();
+        let now = clock.now();
+        for (from, to, speed) in [(0.4, 1.0, 2.0), (0.6, 0.0, -2.0)] {
+            let moving = swipe_to_rest(&clock, now, from, to, speed);
+            let stationary = swipe_to_rest(&clock, now, from, to, -speed);
+            let first = now.after(0.001);
+            assert!(((moving.value(first) - from) / 0.001 - speed).abs() < 0.1);
+            assert!((stationary.value(first) - from).abs() < 0.001);
+            let mut last = from;
+            for frame in 1..=240 {
+                let next = moving.value(now.after(frame as f32 / 1000.0));
+                assert!((to - next).abs() <= (to - last).abs());
+                assert!((from.min(to)..=from.max(to)).contains(&next));
+                last = next;
+            }
+            assert_eq!(moving.value(moving.end()), to);
         }
     }
 }
