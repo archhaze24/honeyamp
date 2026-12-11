@@ -1620,8 +1620,13 @@ impl MainWindow {
             Step::Run(resolved) => {
                 cx.stop_propagation();
                 for resolved in resolved {
+                    // A shortcut's key-up can go to the system menu on macOS.
+                    // Use the platform repeat flag. X11 needs the key latch because
+                    // GPUI does not mark its repeated key-down events as held.
                     if resolved.command == Command::CopyFile
-                        && !crate::file_share::claim_copy_key(&event.keystroke.key, window, cx)
+                        && (event.is_held
+                            || cfg!(target_os = "linux")
+                                && !crate::file_share::claim_copy_key(&event.keystroke.key, window, cx))
                     {
                         continue;
                     }
