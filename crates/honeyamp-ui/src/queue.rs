@@ -21,6 +21,7 @@ use gpui::{
 };
 
 use crate::{
+    controls::hover_surface,
     fades::ChangingLabel,
     icon::{Icon, icon},
     images::ImageStore,
@@ -30,7 +31,7 @@ use crate::{
     scrollbar,
     sized::sized,
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
-    tint::{ColorFade, CoverColors, Palette, placeholder},
+    tint::{ColorFade, CoverColors, Palette, mix, placeholder},
 };
 
 /// Paint the moving item last. Hit testing scans the painted order in reverse.
@@ -977,6 +978,11 @@ impl QueueView {
         let lifted = self.lifted(now);
         let lifted_block = |i: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(self.albums[i].id, true));
         let backing = Rgba { a: lifted.as_ref().map_or(0.0, |(_, alpha)| *alpha), ..palette.overlay };
+        let highlight = |surface: gpui::Stateful<gpui::Div>, amount| {
+            surface
+                .when(amount > 0.0, |row| row.bg(mix(palette.white(0.0), palette.white(0.06), amount)))
+                .active(|style| style.bg(palette.white(0.1)))
+        };
         for block in paint_order(blocks, lifted_block) {
             let album = &self.albums[block];
             let folded = self.geometry.folded[block];
@@ -1058,11 +1064,13 @@ impl QueueView {
                 )
                 .children(chevron);
 
-            let hover = palette.white(0.06);
             let collapsing = folded && layout.height > FOLDED + 0.1;
             let marked = self.visual.alpha(block, None, now, window, cx);
-            let mut element = div()
-                .id(("queue-block", entry))
+            // A pointer that stays on an unfolded album starts its time to fold
+            // again, and so does leaving it.
+            let attend = cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx));
+            let (surface, amount) = hover_surface(("queue-block", entry), window, cx, attend);
+            let mut element = surface
                 .absolute()
                 .left(px(PAD_X))
                 .top(px(top))
@@ -1071,9 +1079,6 @@ impl QueueView {
                 .opacity(layout.alpha * self.reorder.opacity(block, None))
                 .when(self.reflow.is_some(), |block| block.overflow_hidden())
                 .rounded(px(14.0))
-                // A pointer that stays on an unfolded album starts its time to fold
-                // again, and so does leaving it.
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx)))
                 .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                 .when(current, |element| element.bg(palette.white(0.055)))
                 .when(marked > 0.0, |element| {
@@ -1083,25 +1088,23 @@ impl QueueView {
                 .when(folded && !collapsing, |element| {
                     element
                         .cursor_pointer()
-                        .when(!lifted_block(block) && marked == 0.0, |element| {
-                            element.hover(move |style| style.bg(hover))
-                        })
+                        .when(!lifted_block(block) && marked == 0.0, |element| highlight(element, amount))
                         .on_click(
                             cx.listener(move |this, event, window, cx| this.click_header(entry, event, window, cx)),
                         )
                 })
                 // The head of an unfolded album folds it again.
                 .when(!folded || collapsing, |element| {
+                    let (header, amount) = hover_surface(("queue-head", entry), window, cx, |_, _, _| {});
                     element.child(
-                        div()
-                            .id(("queue-head", block))
+                        header
                             .absolute()
                             .left(px(4.0))
                             .top(px(BLOCK_TOP - 5.0))
                             .w(px(block_width - 8.0))
                             .h(px(COVER + 10.0))
                             .rounded(px(10.0))
-                            .when(foldable, |header| header.cursor_pointer().hover(move |style| style.bg(hover)))
+                            .when(foldable, |header| highlight(header, amount).cursor_pointer())
                             .on_click(
                                 cx.listener(move |this, event, window, cx| this.click_header(entry, event, window, cx)),
                             ),
@@ -1156,9 +1159,9 @@ impl QueueView {
                 } else {
                     number.relative().top(px(dim_shift)).child(track.number.clone())
                 };
+                let (surface, amount) = hover_surface(("queue-track", track.id), window, cx, |_, _, _| {});
                 element = element.child(
-                    div()
-                        .id(("queue-track", track.id))
+                    surface
                         .absolute()
                         .left(px(4.0))
                         .top(px(y))
@@ -1189,9 +1192,7 @@ impl QueueView {
                             )
                         })
                         .when(lifted_row(row), |row| row.bg(backing).occlude())
-                        .when(!is_playing && !lifted_row(row) && selected == 0.0, |row| {
-                            row.hover(move |style| style.bg(hover))
-                        })
+                        .when(!is_playing && !lifted_row(row) && selected == 0.0, |row| highlight(row, amount))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(cx.listener(move |this, event, window, cx| {
                             if this.position_of(entry).is_some_and(|album| row < this.geometry.counts[album])

@@ -193,10 +193,11 @@ fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palet
     let tooltip = chip.tooltip.clone();
     element = element.tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx));
     if let Some(action) = chip.on_click.clone() {
-        element = element
+        let button = element
             .cursor_pointer()
-            .hover(move |style| style.bg(hover))
+            .active(|style| style.opacity(0.8))
             .on_click(move |_, window, cx| action(window, cx));
+        return crate::controls::HoverTint::new(button, palette.black(0.3), hover).into_any_element();
     }
     element.into_any_element()
 }

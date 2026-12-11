@@ -39,26 +39,77 @@ pub fn button_surface(
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
-    let id = id.into();
-    let state = window.use_keyed_state(id.clone(), cx, |_, _| Tween::fixed(0.0));
+    let (surface, amount) = hover_surface(id, window, cx, |_, _, _| {});
+    surface.bg(crate::tint::mix(rest, hover, amount)).cursor_pointer().active(|style| style.opacity(0.8))
+}
+
+/// A keyed element and the current strength of its hover effect. Share one
+/// listener with the caller so entering a row can also update its tooltip.
+pub fn hover_surface(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+    on_hover: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> (gpui::Stateful<gpui::Div>, f32) {
+    animate_hover(div().id(id), window, cx, on_hover)
+}
+
+fn animate_hover(
+    element: gpui::Stateful<gpui::Div>,
+    window: &mut Window,
+    cx: &mut App,
+    on_hover: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> (gpui::Stateful<gpui::Div>, f32) {
+    let Some(id) = gpui::Element::id(&element) else { return (element, 0.0) };
+    let state = window.use_keyed_state(id, cx, |_, _| Tween::fixed(0.0));
     let now = Clock::global(cx).now();
     let fade = state.read(cx);
     if !fade.done(now) {
         crate::debug::animate(window, cx, "button");
     }
-    div()
-        .id(id)
-        .bg(crate::tint::mix(rest, hover, fade.value(now)))
-        .cursor_pointer()
-        .active(|style| style.opacity(0.8))
-        .on_hover(move |inside, _, cx| {
-            state.update(cx, |fade, cx| {
-                let clock = Clock::global(cx);
-                let motion = Motion { seconds: if *inside { 0.09 } else { 0.14 }, ..Motion::POPUP_SHOW };
-                follow(fade, f32::from(*inside), motion, clock, clock.now());
-                cx.notify();
-            });
-        })
+    let amount = fade.value(now);
+    let surface = element.on_hover(move |inside, window, cx| {
+        state.update(cx, |fade, cx| {
+            let clock = Clock::global(cx);
+            let motion = Motion { seconds: if *inside { 0.09 } else { 0.14 }, ..Motion::POPUP_SHOW };
+            follow(fade, f32::from(*inside), motion, clock, clock.now());
+            cx.notify();
+        });
+        on_hover(inside, window, cx);
+    });
+    (surface, amount)
+}
+
+/// Hover feedback for links and other elements built outside a view's render method.
+/// The wrapped element keeps its own layout, hit box and click handlers.
+#[derive(IntoElement)]
+pub struct HoverTint {
+    element: gpui::Stateful<gpui::Div>,
+    rest: Rgba,
+    hover: Rgba,
+    ink: Option<(Rgba, Rgba)>,
+}
+
+impl HoverTint {
+    /// Interpolate between two background colours.
+    pub fn new(element: gpui::Stateful<gpui::Div>, rest: Rgba, hover: Rgba) -> Self {
+        Self { element, rest, hover, ink: None }
+    }
+
+    /// Interpolate text colour alongside the background.
+    pub fn ink(mut self, rest: Rgba, hover: Rgba) -> Self {
+        self.ink = Some((rest, hover));
+        self
+    }
+}
+
+impl RenderOnce for HoverTint {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (element, amount) = animate_hover(self.element, window, cx, |_, _, _| {});
+        element
+            .bg(crate::tint::mix(self.rest, self.hover, amount))
+            .when_some(self.ink, |element, (rest, hover)| element.text_color(crate::tint::mix(rest, hover, amount)))
+    }
 }
 
 /// How a [`Button`] looks.
@@ -257,8 +308,7 @@ impl RenderOnce for LinkChip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let hover = palette.accent_wash(0.22);
-        div()
-            .id(self.id)
+        button_surface(self.id, palette.accent_wash(0.13), hover, window, cx)
             .h(px(22.0))
             .px(px(9.0))
             .flex()
@@ -266,13 +316,10 @@ impl RenderOnce for LinkChip {
             .items_center()
             .gap(px(5.0))
             .rounded_full()
-            .bg(palette.accent_wash(0.13))
             .text_color(palette.accent_soft)
             .text_size(px(11.5))
             .line_height(px(text::SMALL.line))
             .whitespace_nowrap()
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
             .child(icon(Icon::Link, 11.0, palette.accent_soft))
             .child(self.label)
             .when_some(self.on_click, |chip, handler| chip.on_click(handler))
@@ -542,7 +589,7 @@ impl RenderOnce for Tabs {
         let left = kept.iter().take_while(|&&i| i != current).map(|&i| widths[i] + TAB_GAP).sum();
         let width = widths.get(current).copied().unwrap_or_default();
         let open = self.fit.as_ref().is_some_and(|fit| fit.menu_open) && !hidden.is_empty();
-        let state = window.use_keyed_state("tabs-motion", cx, |_, _| TabMotion {
+        let tabs = window.use_keyed_state("tabs-motion", cx, |_, _| TabMotion {
             current,
             left: Tween::fixed(left),
             width: Tween::fixed(width),
@@ -551,7 +598,7 @@ impl RenderOnce for Tabs {
             cursor: None,
         });
         let now = Clock::global(cx).now();
-        state.update(cx, |state, cx| {
+        tabs.update(cx, |state, cx| {
             let clock = Clock::global(cx);
             state.select(current, left, width, clock, now);
             follow(
@@ -568,7 +615,7 @@ impl RenderOnce for Tabs {
                 state.items.clear();
             }
         });
-        let state = state.read(cx);
+        let state = tabs.read(cx);
         if !state.left.done(now) || !state.width.done(now) || !state.menu.done(now) {
             crate::debug::animate(window, cx, "tabs");
         }
@@ -592,9 +639,8 @@ impl RenderOnce for Tabs {
             )
             .children(kept.iter().map(|&index| {
                 let label = self.labels[index].clone();
-                div()
-                    .id(("tab", index))
-                    .w(px(widths[index]))
+                let (tab, amount) = hover_surface(("tab", index), window, cx, |_, _, _| {});
+                tab.w(px(widths[index]))
                     .flex_none()
                     .py(px(5.0))
                     .text_center()
@@ -604,8 +650,7 @@ impl RenderOnce for Tabs {
                         tab.px(px(TAB_PAD)).truncate().tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
                     })
                     .cursor_pointer()
-                    .text_color(palette.text_3)
-                    .when(index != current, |tab| tab.hover(move |style| style.text_color(palette.text_2)))
+                    .text_color(crate::tint::mix(palette.text_3, palette.text_2, amount))
                     .when(index == current, |tab| tab.text_color(palette.text).font_weight(FontWeight::SEMIBOLD))
                     .when_some(on_select.clone(), |tab, handler| {
                         tab.on_click(move |_, window, cx| handler(index, window, cx))
@@ -614,6 +659,7 @@ impl RenderOnce for Tabs {
             }));
         let Some(fit) = self.fit.filter(|_| !hidden.is_empty()) else { return row };
         let toggle = fit.on_toggle.clone();
+        let state = tabs.read(cx);
         let menu = (open || !state.menu.done(now)).then(|| {
             let close = fit.on_toggle;
             gpui::deferred(
@@ -662,17 +708,15 @@ impl RenderOnce for Tabs {
             )
             .with_priority(1)
         });
+        let (more, amount) = hover_surface("tabs-more", window, cx, |_, _, _| {});
         row.child(
-            div()
-                .id("tabs-more")
-                .relative()
+            more.relative()
                 .px(px(TAB_PAD))
                 .py(px(5.0))
                 .rounded_full()
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .text_color(palette.text_3)
-                .hover(move |style| style.text_color(palette.text_2))
+                .text_color(crate::tint::mix(palette.text_3, palette.text_2, amount))
                 .when(fit.menu_open, |chip| chip.bg(palette.white(0.08)))
                 // While open, a press on More is already a press outside the menu.
                 .when(!fit.menu_open, |chip| {

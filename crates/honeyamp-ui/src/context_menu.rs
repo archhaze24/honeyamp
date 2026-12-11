@@ -341,6 +341,7 @@ impl RenderOnce for ContextMenu {
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .when_some(self.title, |menu, (title, kind)| {
+                let (heading, amount) = crate::controls::hover_surface("context-menu-title", window, cx, |_, _, _| {});
                 menu.child(
                     div()
                         .opacity(reveal(INSET, TITLE_HEIGHT))
@@ -351,8 +352,7 @@ impl RenderOnce for ContextMenu {
                         .border_b_1()
                         .border_color(palette.white(0.12))
                         .child(
-                            div()
-                                .id("context-menu-title")
+                            heading
                                 .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(palette.text)
@@ -361,7 +361,7 @@ impl RenderOnce for ContextMenu {
                                     let dismiss = dismiss.clone();
                                     title
                                         .cursor_pointer()
-                                        .hover(move |style| style.text_color(palette.accent_soft))
+                                        .text_color(crate::tint::mix(palette.text, palette.accent_soft, amount))
                                         .on_click(move |event, window, cx| {
                                             if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
                                                 window.prevent_default();

@@ -91,8 +91,9 @@ impl RenderOnce for LetterIndex {
                         // Labels longer than a letter are set smaller to fit the strip.
                         let wide = label.chars().count() > 1;
                         let hover = palette.text_2;
-                        let entry = div()
-                            .id(("letter", index))
+                        let (entry, amount) =
+                            crate::controls::hover_surface(("letter", index), window, cx, |_, _, _| {});
+                        let entry = entry
                             .h(px(ENTRY))
                             .min_w(px(ENTRY))
                             .flex()
@@ -106,9 +107,11 @@ impl RenderOnce for LetterIndex {
                         let entry = if is_current {
                             entry.bg(palette.text).text_color(palette.ink)
                         } else {
-                            entry
-                                .text_color(if wide { palette.text_3 } else { palette.text_4 })
-                                .hover(move |style| style.text_color(hover))
+                            entry.text_color(crate::tint::mix(
+                                if wide { palette.text_3 } else { palette.text_4 },
+                                hover,
+                                amount,
+                            ))
                         };
                         match on_select.clone() {
                             Some(handler) => entry.on_click(move |_, window, cx| handler(index, window, cx)),

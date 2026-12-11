@@ -92,25 +92,26 @@ pub fn draws_window_buttons(window: &Window) -> bool {
 
 /// The minimize, maximize (or restore) and close buttons. Windows handles these
 /// areas natively, including snap layouts. On Linux the buttons handle clicks.
-fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>) -> Div {
+fn window_buttons(window: &mut Window, palette: Palette, shell: gpui::Entity<Shell>, cx: &mut App) -> Div {
     let client = client_decorations(window).is_some();
     let glyph = palette.text_2;
-    let button = |id: &'static str, area: WindowControlArea, hover: Rgba| {
+    let maximized = window.is_maximized();
+    let mut button = |id: &'static str, area: WindowControlArea, hover: Rgba| {
         // With an id the button keeps its hover state and redraws as soon as the
         // pointer comes or goes, also when nothing else would draw a frame.
-        div()
-            .id(id)
+        let (button, amount) = crate::controls::hover_surface(id, window, cx, |_, _, _| {});
+        button
             .w(px(WINDOW_BUTTON_WIDTH))
             .h(px(sizes::TITLE_BAR))
             .flex()
             .items_center()
             .justify_center()
             .when(!client, |button| button.window_control_area(area))
-            .hover(move |style| style.bg(hover))
+            .bg(Rgba { a: hover.a * amount, ..hover })
     };
     let soft = Rgba { a: 0.08, ..palette.text };
     let square = |side: f32| div().size(px(side)).border_1().border_color(glyph);
-    let maximize = if window.is_maximized() {
+    let maximize = if maximized {
         // Two windows, one behind the other.
         div()
             .size(px(10.0))
@@ -1294,7 +1295,12 @@ impl Render for Shell {
             })
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
             .when(buttons, |root| {
-                root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette, entity.clone())))
+                root.child(div().absolute().top_0().right_0().child(window_buttons(
+                    window,
+                    palette,
+                    entity.clone(),
+                    cx,
+                )))
             })
             .when(borderless && !self.native_buttons, |root| {
                 root.child(

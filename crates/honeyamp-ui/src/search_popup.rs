@@ -1061,10 +1061,9 @@ impl SearchPopup {
                             .children(hint.caps().map(HintKey::kbd))
                             .tooltip(move |_, cx| Tooltip::view(label, cx))
                     };
+                    let (row, amount) = crate::controls::hover_surface(("result", id), window, cx, |_, _, _| {});
                     content.push(
-                        div()
-                            .id(("result", id))
-                            .absolute()
+                        row.absolute()
                             .left(px(LIST_PAD_X))
                             .top(px(top))
                             .w(px(row_width))
@@ -1076,7 +1075,7 @@ impl SearchPopup {
                             .rounded(px(11.0))
                             .when(!pending, |row| {
                                 row.cursor_pointer()
-                                    .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+                                    .when(!selected, |row| row.bg(Rgba { a: hover.a * amount, ..hover }))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         // The results may have changed since this frame.
                                         if let Some(flat) = this.flat_of(id) {

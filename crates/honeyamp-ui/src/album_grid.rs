@@ -44,7 +44,7 @@ pub use panel::{AlbumDetails, AlbumTrack, GroupAlbum, GroupDetails, MetaPart, Tr
 use panel::{GroupGeometry, PanelGeometry, PanelLine, ink};
 
 use crate::{
-    controls::{Button, ButtonStyle},
+    controls::{Button, ButtonStyle, button_surface, hover_surface},
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
@@ -52,7 +52,7 @@ use crate::{
     playing_bars::{self, PlayingBars},
     sized::{WidthHint, sized_rows},
     theme::{self, Frame, Theme, radius, tabular, text},
-    tint::{CoverColors, Palette, PanelColors, Rgb, placeholder},
+    tint::{CoverColors, Palette, PanelColors, Rgb, mix, placeholder},
 };
 
 actions!(
@@ -1668,6 +1668,11 @@ impl AlbumGrid {
         let in_tracks = place.focus == Some(GridFocus::Tracks);
         let morphing = self.morph.is_some();
         let id_base = place.slot * 100_000;
+        // Panel slots shift as preceding panels finish closing. The same album
+        // can also appear in two groups during a transition.
+        let panel_key = self.model.panels[place.slot].key;
+        let meta_id: SharedString = format!("meta-{}-{}", panel_key.0, key.0).into();
+        let track_id: SharedString = format!("track-{}-{}", panel_key.0, key.0).into();
 
         let text_left = at.left + geometry.text_left();
         let title = self.album_title(key, place.slot);
@@ -1736,17 +1741,14 @@ impl AlbumGrid {
                 .whitespace_nowrap()
         };
         let mut stop = 0;
-        let part_element = |index: Option<usize>, stop: &mut usize| -> AnyElement {
-            let hover = white(0.12);
-            let pill = |id: usize| {
-                div()
-                    .id(("meta-link", id_base + id))
+        let mut part_element = |index: Option<usize>, stop: &mut usize| -> AnyElement {
+            let under_cursor = in_meta && body.link == *stop;
+            let mut pill = |id: usize, rest: f32, hover: f32| {
+                button_surface((meta_id.clone(), id), white(rest), white(hover), window, cx)
                     .flex_none()
                     .px(px(4.0))
                     .mx(px(-4.0))
                     .rounded(px(5.0))
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover))
             };
             match index {
                 Some(index) => {
@@ -1754,10 +1756,10 @@ impl AlbumGrid {
                     let Some(link) = part.link else {
                         return div().flex_none().child(part.text.clone()).into_any_element();
                     };
-                    let under_cursor = in_meta && body.link == *stop;
                     *stop += 1;
-                    pill(index)
-                        .when(under_cursor && !morphing, |link| link.bg(white(0.22)).text_color(white(1.0)))
+                    let rest = if under_cursor && !morphing { 0.22 } else { 0.0 };
+                    pill(index, rest, rest + 0.12)
+                        .when(under_cursor && !morphing, |link| link.text_color(white(1.0)))
                         .when(under_cursor, |link| {
                             link.child(cursor::marker(
                                 &self.cursor_mark,
@@ -1775,14 +1777,13 @@ impl AlbumGrid {
                         .into_any_element()
                 }
                 None => {
-                    let under_cursor = in_meta && body.link == *stop;
                     *stop += 1;
                     let label: SharedString = if body.meta_open { "less".into() } else { format!("+{folded}").into() };
                     // An id no part has: parts are counted from zero.
-                    pill(99_999)
+                    let rest = if under_cursor && !morphing { 0.3 } else { 0.14 };
+                    pill(meta_parts.len(), rest, rest + 0.08)
                         .mx(px(0.0))
                         .px(px(CHIP_PAD))
-                        .bg(white(if under_cursor && !morphing { 0.3 } else { 0.14 }))
                         .when(under_cursor && !morphing, |chip| chip.text_color(white(1.0)))
                         .when(under_cursor, |chip| {
                             let radius = (panel::META - 3.0) / 2.0;
@@ -1917,7 +1918,11 @@ impl AlbumGrid {
             let first = geometry.column(column).start;
             for line_index in geometry.lines_in(column, rows.clone()) {
                 let row = line_index - first;
-                let line = div()
+                let (line, hover) = match &body.lines[line_index] {
+                    PanelLine::Disc(_) => (div().id(("disc", id_base + line_index)), 0.0),
+                    PanelLine::Track(index) => hover_surface((track_id.clone(), *index), window, cx, |_, _, _| {}),
+                };
+                let line = line
                     .absolute()
                     .left(px(column_left(column)))
                     .top(px(line_top(row)))
@@ -1949,8 +1954,7 @@ impl AlbumGrid {
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
                         let marked = self.visual.alpha(Scope::Tracks(key), track_index, frame.now);
-                        track_line(line, body, track_index, (drawn, marked), self.bars_frame, dim_shift, palette)
-                            .id(("track", id_base + track_index))
+                        track_line(line, body, track_index, (drawn, marked, hover), self.bars_frame, dim_shift, palette)
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                                 let current = this.model.open_panel().and_then(Panel::album_body);
@@ -2298,14 +2302,14 @@ fn reason_chip(text: SharedString, palette: &Palette) -> Div {
 /// A line of the track list showing a track: number or playing mark, title with the
 /// filter's mark, duration.
 fn track_line(
-    line: Div,
+    line: gpui::Stateful<Div>,
     body: &AlbumBody,
     track_index: usize,
-    (cursor, marked): (bool, f32),
+    (cursor, marked, hover): (bool, f32, f32),
     bars: [f32; playing_bars::BARS],
     dim_shift: f32,
     palette: &Palette,
-) -> Div {
+) -> gpui::Stateful<Div> {
     let white = |alpha: f32| palette.white(alpha);
     let track = &body.details.tracks[track_index];
     let playing = body.details.playing == Some(track_index);
@@ -2349,7 +2353,7 @@ fn track_line(
         .border_color(white(if cursor { 0.72 } else { 0.0 }))
         // The transparent one-pixel border keeps adjacent fills apart without
         // changing hit targets or moving the keyboard outline.
-        .when(playing || marked > 0.0 || track.mark != TrackMark::None, |line| {
+        .when(playing || marked > 0.0 || track.mark != TrackMark::None || hover > 0.0, |line| {
             let base = if playing {
                 0.17
             } else if track.mark != TrackMark::None {
@@ -2358,11 +2362,10 @@ fn track_line(
                 0.0
             };
             let target = if playing { 0.30 } else { 0.18 };
-            line.child(
-                div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(white(base + (target - base) * marked)),
-            )
+            let rest = base + (target - base) * marked;
+            let fill = mix(white(rest), white(rest + 0.08), hover);
+            line.child(div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(fill))
         })
-        .when(!playing && marked == 0.0, |line| line.hover(|style| style.bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 })))
         .child(number)
         .children(mark)
         .child(title)

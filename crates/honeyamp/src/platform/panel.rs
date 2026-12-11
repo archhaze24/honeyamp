@@ -340,9 +340,8 @@ impl Render for TrayPanel {
             dispatch::post(Action::FollowLink(link), Origin::Tray, cx);
             window.remove_window();
         });
-        let hover = palette.white(0.12);
-        let title = div()
-            .id("panel-title")
+        let (heading, amount) = honeyamp_ui::controls::hover_surface("panel-title", window, cx, |_, _, _| {});
+        let title = heading
             .truncate()
             .font_family(frame.display_font.clone())
             .font_weight(FontWeight::SEMIBOLD)
@@ -357,7 +356,7 @@ impl Render for TrayPanel {
                     .mx(px(-LINK_PAD))
                     .rounded(px(5.0))
                     .cursor_pointer()
-                    .hover(move |style| style.bg(hover))
+                    .bg(palette.white(0.12 * amount))
                     .on_click(move |_, window, cx| on_link(link, window, cx))
             });
         let artists = if links.artists.is_empty() {

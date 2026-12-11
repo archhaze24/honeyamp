@@ -284,14 +284,14 @@ fn build_badge(mark: build_info::Mark, window: &mut Window, cx: &App) -> impl In
     let palette = honeyamp_ui::controls::palette(window, cx);
     let tooltip = SharedString::from(mark.explanation());
     let hover = Rgba { a: 0.2, ..palette.accent_soft };
-    mark_pill(mark.badge_label(), &palette)
+    let badge = mark_pill(mark.badge_label(), &palette)
         .id("dev-badge")
         .w(px(build_badge_width(mark)))
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(hover))
         .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-        .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx))
+        .on_click(|_, _, cx| dispatch::post(Action::Command(Command::About), Origin::Window, cx));
+    honeyamp_ui::controls::HoverTint::new(badge, Rgba { a: 0.12, ..palette.accent_soft }, hover)
 }
 
 /// A small pill in the accent with a warning sign and `label`: how the interface marks

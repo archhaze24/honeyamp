@@ -552,16 +552,23 @@ pub fn link_row(
                 ))
         };
         let label = label.id((id, index));
-        row = row.child(label.when_some(linked, |link, (target, handler)| {
-            link.px(px(LINK_PAD))
-                .mx(px(-LINK_PAD))
-                .rounded(px(5.0))
-                .cursor_pointer()
-                .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
-                .when(!under_cursor, |link| link.hover(move |style| style.bg(hover)))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_click(move |_, window, cx| handler(target, window, cx))
-        }));
+        let Some((target, handler)) = linked else {
+            row = row.child(label);
+            continue;
+        };
+        let link = label
+            .px(px(LINK_PAD))
+            .mx(px(-LINK_PAD))
+            .rounded(px(5.0))
+            .cursor_pointer()
+            .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(move |_, window, cx| handler(target, window, cx));
+        row = if under_cursor {
+            row.child(link)
+        } else {
+            row.child(crate::controls::HoverTint::new(link, palette.white(0.0), hover))
+        };
     }
     row
 }
@@ -592,7 +599,7 @@ pub fn web_link_row(
         let under_cursor = cursor == Some(index);
         let (fill, ink) =
             if under_cursor { (palette.white(0.2), palette.text) } else { (palette.white(0.06), palette.text_3) };
-        div()
+        let button = div()
             .id(("web-link", index))
             .h(px(22.0))
             .px(px(9.0))
@@ -608,10 +615,14 @@ pub fn web_link_row(
             .line_height(px(text::TINY.line))
             .text_color(ink)
             .cursor_pointer()
-            .when(!under_cursor, |button| button.hover(move |style| style.bg(hover).text_color(hover_text)))
             .when_some(on_click, |button, on_click| button.on_click(move |_, window, cx| on_click(&url, window, cx)))
             .child(icon(Icon::Link, 10.0, if under_cursor { palette.text_2 } else { palette.text_3 }))
-            .child(link.label.clone())
+            .child(link.label.clone());
+        if under_cursor {
+            button.into_any_element()
+        } else {
+            crate::controls::HoverTint::new(button, fill, hover).ink(ink, hover_text).into_any_element()
+        }
     }))
 }
 

@@ -800,7 +800,7 @@ fn about_card(
     let links = div().mt(px(18.0)).flex().justify_center().gap(px(6.0)).children(LINKS.iter().enumerate().map(
         |(index, label)| {
             let entity = entity.clone();
-            chosen(
+            let button = chosen(
                 div()
                     .id(("about-link", index))
                     .h(px(28.0))
@@ -813,7 +813,6 @@ fn about_card(
                     .line_height(px(18.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(if link == Some(index) { palette.text } else { palette.text_2 })
-                    .hover(move |style| style.bg(hover))
                     .on_click(move |_, window, cx| {
                         entity.update(cx, |this, cx| {
                             this.about_state.link = Some(index);
@@ -823,7 +822,8 @@ fn about_card(
                 link == Some(index),
                 palette,
             )
-            .child(*label)
+            .child(*label);
+            honeyamp_ui::controls::HoverTint::new(button, palette.white(0.0), hover)
         },
     ));
     card_frame(ABOUT_WIDTH, palette, ambience.glow(), 1.0)
@@ -937,6 +937,7 @@ fn thanks_card(
             if linked {
                 place(target, &children);
             }
+            let fill = Rgba { a: if chosen_row == Some(target) { 0.3 } else { 0.16 }, ..palette.accent_soft };
             let pill = chosen(
                 div()
                     .id(("friend", index))
@@ -945,18 +946,20 @@ fn thanks_card(
                     .flex()
                     .items_center()
                     .rounded_full()
-                    .bg(Rgba { a: if chosen_row == Some(target) { 0.3 } else { 0.16 }, ..palette.accent_soft })
+                    .bg(fill)
                     .text_size(px(12.5))
                     .line_height(px(16.0))
                     .text_color(palette.text)
-                    .when(linked, |pill| {
-                        pill.cursor_pointer().hover(|style| style.bg(pill_hover)).on_click(opener(target))
-                    }),
+                    .when(linked, |pill| pill.cursor_pointer().on_click(opener(target))),
                 chosen_row == Some(target),
                 palette,
             )
             .child(SharedString::from(friend.name.clone()));
-            pills = pills.child(pill);
+            pills = if linked && chosen_row != Some(target) {
+                pills.child(honeyamp_ui::controls::HoverTint::new(pill, fill, pill_hover))
+            } else {
+                pills.child(pill)
+            };
         }
         children.push(pills.into_any_element());
     }
@@ -973,32 +976,38 @@ fn thanks_card(
                 .rounded(px(8.0))
                 .cursor_pointer()
                 .when(chosen_row == Some(target), |row| row.bg(palette.white(0.06)))
-                .hover(move |style| style.bg(hover))
                 .on_click(opener(target)),
             chosen_row == Some(target),
             palette,
         )
     };
 
+    let link_row = |row: gpui::Stateful<gpui::Div>, target| {
+        if chosen_row == Some(target) {
+            row.into_any_element()
+        } else {
+            honeyamp_ui::controls::HoverTint::new(row, palette.white(0.0), hover).into_any_element()
+        }
+    };
     children.push(heading("Inspired by").into_any_element());
     for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
         let target = ThanksRow::Inspired(index);
         place(target, &children);
-        children.push(
+        children.push(link_row(
             row_frame(("inspired", index), target)
                 .child(div().flex_none().text_size(px(13.0)).text_color(palette.text).child(*name))
                 .child(div().flex_none().text_size(px(12.0)).text_color(palette.accent_soft).child("↗"))
                 .child(div().flex_1().min_w_0())
-                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(*what))
-                .into_any_element(),
-        );
+                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(*what)),
+            target,
+        ));
     }
 
     children.push(heading("Built with").into_any_element());
     for (index, library) in BUILT_WITH.iter().enumerate() {
         let target = ThanksRow::Library(index);
         place(target, &children);
-        children.push(
+        children.push(link_row(
             row_frame(("library", index), target)
                 .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(palette.text_3).child(
                     highlighted(
@@ -1014,9 +1023,9 @@ fn thanks_card(
                         .font_features(tabular())
                         .text_color(palette.text_4)
                         .child(library.license),
-                )
-                .into_any_element(),
-        );
+                ),
+            target,
+        ));
     }
     let more = more_crates();
     if more > 0 {

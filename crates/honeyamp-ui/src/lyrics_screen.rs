@@ -1001,6 +1001,7 @@ impl Render for LyricsScreen {
         let now = frame.now;
         // Whether the window draws its buttons in the top-right corner.
         let buttons = shell::draws_window_buttons(window);
+        let (back, amount) = crate::controls::hover_surface("lyrics-back", window, cx, |_, _, _| {});
         let back_top = if cfg!(target_os = "macos") && window.is_simple_fullscreen() {
             self.safe_top.max(px(shell::BORDERLESS_TOP_CLEARANCE)) + px((size::TITLE_BAR - BACK_HEIGHT) / 2.0)
         } else {
@@ -1281,9 +1282,7 @@ impl Render for LyricsScreen {
                     .text_color(palette.text_3)
                     .when(!self.note.is_empty(), |notes| notes.child(self.note_label.element(now)))
                     .child(
-                        div()
-                            .id("lyrics-back")
-                            .block_mouse_except_scroll()
+                        back.block_mouse_except_scroll()
                             .flex()
                             .items_center()
                             .gap(px(6.0))
@@ -1291,7 +1290,8 @@ impl Render for LyricsScreen {
                             .px(px(6.0))
                             .rounded(px(theme::radius::KEY))
                             .cursor_pointer()
-                            .hover(move |style| style.bg(palette.white(0.1)).text_color(palette.text))
+                            .bg(palette.white(0.1 * amount))
+                            .text_color(crate::tint::mix(palette.text_3, palette.text, amount))
                             .active(move |style| style.bg(palette.white(0.16)))
                             .children(self.back_shortcut.clone().map(Kbd::new))
                             .child("back")
