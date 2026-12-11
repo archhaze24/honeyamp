@@ -27,7 +27,7 @@ fork honeyamp and make it your own.
 If you use AI for your code or your docs, I'm completely fine with it, and you're not required to disclose it.
 For example, parts of this document were written with AI help because English grammar still trips me up (sorry 😭).
 
-On the other hand, and by the way, if you use AI in music or any other form of art - fuck you and please don't
+On the other hand, and by the way, if you use AI in music or any other form of art - [fuck you](https://youtu.be/U8dcFhF0Dlk) and please don't
 contribute to this project.
 
 I'd love to hear from you in your own words when you open an issue, describe a pull request, or reply to a review.
