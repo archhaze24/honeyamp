@@ -29,10 +29,16 @@ impl PanelSwipe {
         let view = Weak::new(unsafe { handle.ns_view.cast::<NSView>().as_ref() });
         let recognizer = RefCell::new(Recognizer::default());
         let on_action = RefCell::new(on_action);
+        let trace = std::env::var("HONEYAMP_TRACE_PANEL_SWIPE").is_ok_and(|value| value == "1");
         let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
             // SAFETY: AppKit keeps this event alive for the duration of the callback.
-            let sample = native_sample(unsafe { event.as_ref() }, &view, main_thread);
+            let event_ref = unsafe { event.as_ref() };
+            let sample = native_sample(event_ref, &view, main_thread);
+            let accepted = sample.is_some();
             let action = recognizer.borrow_mut().advance(sample);
+            if trace && event_ref.r#type() == NSEventType::ScrollWheel {
+                trace_scroll(event_ref, main_thread, accepted, action);
+            }
             if let Some(action) = action
                 && let Ok(mut on_action) = on_action.try_borrow_mut()
             {
@@ -52,6 +58,9 @@ impl PanelSwipe {
         // SAFETY: The block returns the event pointer supplied by AppKit. A local
         // monitor runs on the main thread before sendEvent dispatches to GPUI.
         let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &handler) }?;
+        if trace {
+            crate::log::info("panel swipe trace: monitor installed");
+        }
         Some(Self { monitor, _main_thread: main_thread })
     }
 }
@@ -66,7 +75,6 @@ impl Drop for PanelSwipe {
 fn native_sample(event: &NSEvent, view: &Weak<NSView>, main_thread: MainThreadMarker) -> Option<Sample> {
     if event.r#type() != NSEventType::ScrollWheel
         || event.momentumPhase() != NSEventPhase::None
-        || !event.hasPreciseScrollingDeltas()
         || event.modifierFlags().intersects(
             NSEventModifierFlags::Shift
                 | NSEventModifierFlags::Control
@@ -80,28 +88,23 @@ fn native_sample(event: &NSEvent, view: &Weak<NSView>, main_thread: MainThreadMa
 
     let view = view.load()?;
     let window = view.window()?;
-    let target = event.window(main_thread)?;
-    if !window.isKeyWindow() || !std::ptr::eq(&*target, &*window) {
-        return None;
-    }
-
-    // App events synthesized directly through GPUI cannot reach this monitor.
-    // Reject native events without Quartz metadata or tagged with a source PID.
-    let quartz = event.CGEvent()?;
-    if CGEvent::integer_value_field(Some(&quartz), CGEventField::EventSourceUnixProcessID) != 0 {
+    let target = event.window(main_thread);
+    if !window.isKeyWindow() || target.as_deref().is_some_and(|target| !std::ptr::eq(target, &*window)) {
         return None;
     }
 
     let time = event.timestamp();
-    let motion =
-        Motion::from_scroll(event.scrollingDeltaX(), event.scrollingDeltaY(), event.isDirectionInvertedFromDevice())?;
     let phase = match event.phase() {
-        // AppKit sends MayBegin when two fingers touch a trackpad. A Magic
-        // Mouse can produce precise deltas and Began, but omits MayBegin.
-        NSEventPhase::MayBegin => Phase::MayBegin,
+        // A two-finger rest can precede a trackpad scroll. A Magic Mouse can
+        // also send precise phased scrolls, but never sends MayBegin.
+        NSEventPhase::MayBegin => return Some(Sample { time, phase: Phase::MayBegin, motion: Motion::default() }),
         NSEventPhase::Began => {
             let bounds = view.bounds();
-            let position = view.convertPoint_fromView(event.locationInWindow(), None);
+            let location = event.locationInWindow();
+            // AppKit reports the event location in screen coordinates when
+            // no window is associated with it.
+            let location = if target.is_some() { location } else { window.convertPointFromScreen(location) };
+            let position = view.convertPoint_fromView(location, None);
             if !(0.0..bounds.size.height).contains(&(position.y - bounds.origin.y)) {
                 return None;
             }
@@ -111,7 +114,36 @@ fn native_sample(event: &NSEvent, view: &Weak<NSView>, main_thread: MainThreadMa
         NSEventPhase::Ended => Phase::Ended,
         _ => return None,
     };
+    // Phase-only events can carry no precise deltas and have no target. Only
+    // count movement with precise deltas routed to the main window.
+    let motion = Motion::from_scroll(
+        event.scrollingDeltaX(),
+        event.scrollingDeltaY(),
+        event.isDirectionInvertedFromDevice(),
+        target.is_some() && event.hasPreciseScrollingDeltas(),
+    )?;
     Some(Sample { time, phase, motion })
+}
+
+fn trace_scroll(event: &NSEvent, main_thread: MainThreadMarker, accepted: bool, action: Option<PanelSwipeAction>) {
+    // Quartz metadata can be absent, and a source PID describes the Quartz
+    // event source. Record its presence for diagnosis without exposing the PID.
+    let source = match event.CGEvent() {
+        None => "unavailable",
+        Some(quartz) if CGEvent::integer_value_field(Some(&quartz), CGEventField::EventSourceUnixProcessID) == 0 => {
+            "zero"
+        }
+        Some(_) => "nonzero",
+    };
+    let phase = event.phase();
+    let momentum = event.momentumPhase();
+    let window = event.window(main_thread).is_some();
+    let precise = event.hasPreciseScrollingDeltas();
+    let moving = event.scrollingDeltaX() != 0.0 || event.scrollingDeltaY() != 0.0;
+    crate::log::info(format_args!(
+        "panel swipe trace: phase={phase:?} momentum={momentum:?} window={window} precise={precise} \
+         moving={moving} quartz_source={source} accepted={accepted} action={action:?}"
+    ));
 }
 
 const EDGE_WIDTH: f64 = 20.0;
@@ -167,10 +199,13 @@ struct Motion {
 }
 
 impl Motion {
-    fn from_scroll(x: f64, y: f64, natural: bool) -> Option<Self> {
+    fn from_scroll(x: f64, y: f64, natural: bool, can_count_delta: bool) -> Option<Self> {
+        if x == 0.0 && y == 0.0 {
+            return Some(Self::default());
+        }
         // With natural scrolling the content follows the fingers. The delta is
         // positive when the content moves right. Conventional scrolling reverses it.
-        (x.is_finite() && y.is_finite()).then_some(Self {
+        (can_count_delta && x.is_finite() && y.is_finite()).then_some(Self {
             x: if natural { x } else { -x },
             travel_x: x.abs(),
             travel_y: y.abs(),
@@ -238,7 +273,7 @@ mod tests {
     use super::*;
 
     fn send(recognizer: &mut Recognizer, time: f64, phase: Phase, x: f64, y: f64) -> Option<PanelSwipeAction> {
-        recognizer.advance(Some(Sample { time, phase, motion: Motion::from_scroll(x, y, true).unwrap() }))
+        recognizer.advance(Some(Sample { time, phase, motion: Motion::from_scroll(x, y, true, true).unwrap() }))
     }
 
     fn start(recognizer: &mut Recognizer, side: Side) {
@@ -277,9 +312,36 @@ mod tests {
     #[test]
     fn conventional_and_natural_scrolling_agree_on_physical_direction() {
         for (x, y, natural) in [(50.0, 2.0, true), (-50.0, -2.0, false)] {
-            let motion = Motion::from_scroll(x, y, natural).unwrap();
+            let motion = Motion::from_scroll(x, y, natural, true).unwrap();
             assert_eq!(motion.action(Side::Left), Some(PanelSwipeAction::Left { open: true }));
         }
+    }
+
+    #[test]
+    fn phase_only_begin_and_end_need_no_precise_deltas() {
+        let mut recognizer = Recognizer::default();
+        for (time, phase) in [(0.0, Phase::MayBegin), (0.1, Phase::Began(Side::Left)), (0.2, Phase::Changed)] {
+            let motion = Motion::from_scroll(0.0, 0.0, false, false).unwrap();
+            assert_eq!(recognizer.advance(Some(Sample { time, phase, motion })), None);
+        }
+        assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, 64.0, 0.0), None);
+        let motion = Motion::from_scroll(0.0, 0.0, false, false).unwrap();
+        assert_eq!(
+            recognizer.advance(Some(Sample { time: 0.4, phase: Phase::Ended, motion })),
+            Some(PanelSwipeAction::Left { open: true })
+        );
+        assert!(Motion::from_scroll(64.0, 0.0, true, false).is_none());
+        assert!(Motion::from_scroll(f64::NAN, 0.0, true, true).is_none());
+    }
+
+    #[test]
+    fn preamble_followed_by_release_cannot_arm_a_later_scroll() {
+        let mut recognizer = Recognizer::default();
+        assert_eq!(send(&mut recognizer, 0.0, Phase::MayBegin, 0.0, 0.0), None);
+        assert_eq!(send(&mut recognizer, 0.1, Phase::Ended, 0.0, 0.0), None);
+        assert_eq!(send(&mut recognizer, 0.2, Phase::Began(Side::Left), 0.0, 0.0), None);
+        assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, 64.0, 0.0), None);
+        assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), None);
     }
 
     #[test]
