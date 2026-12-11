@@ -37,6 +37,7 @@
 
 mod caf;
 mod mp4;
+mod musepack;
 mod native;
 mod opus;
 mod stereo;
@@ -148,6 +149,8 @@ pub enum Codec {
     Vorbis,
     /// WavPack PCM.
     WavPack,
+    /// Musepack SV7 or SV8.
+    Musepack,
     /// Monkey's Audio.
     Ape,
     /// Linear PCM in a Core Audio Format file. ALAC and AAC in CAF are [`Codec::Alac`] and

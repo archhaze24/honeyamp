@@ -87,6 +87,11 @@ pub struct Fixture {
 impl Fixture {
     /// Builds the library with tracks of `track_ms` milliseconds.
     pub fn new(track_ms: u32) -> Fixture {
+        Self::with_copper_lyrics(track_ms, [None, None])
+    }
+
+    /// Optional LYRICS tags for the two tracks of Copper Lake.
+    pub fn with_copper_lyrics(track_ms: u32, lyrics: [Option<&str>; 2]) -> Fixture {
         let temp = tempfile::tempdir().expect("temporary folder");
         let base = fs::canonicalize(temp.path()).expect("resolve the temporary folder");
         let fixture = Fixture {
@@ -133,7 +138,10 @@ impl Fixture {
         )
         .expect("write the lyrics");
         for n in 1..=2u16 {
-            let tags = tags("Copper Lake", RELEASE_C, n, &format!("Charlie {n}"), 2010);
+            let mut tags = tags("Copper Lake", RELEASE_C, n, &format!("Charlie {n}"), 2010);
+            if let Some(text) = lyrics[usize::from(n - 1)] {
+                tags.push(("LYRICS".into(), text.into()));
+            }
             let path = fixture.flac_root.join(format!("Tin Foxes/2010 - Copper Lake/1-0{n}. Charlie {n}.opus"));
             fixture.opus(&wav, &path, &tags, &[]);
         }

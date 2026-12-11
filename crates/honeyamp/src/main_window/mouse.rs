@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
-use honeyamp_core::command::{Area, Change, Command, Facet};
+use honeyamp_core::command::{Area, Change, Command, Facet, LyricsChoice};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Placement;
@@ -448,7 +448,8 @@ impl MainWindow {
         let picked = index.and_then(|index| view.read(cx).menu_line(index).cloned().map(|line| (index, line)));
         let title = picked.as_ref().map(|(_, line)| line.text.clone());
         let mut items = Vec::new();
-        if let Some((index, line)) = picked {
+        let timed = !view.read(cx).is_plain() && !view.read(cx).is_empty();
+        if timed && let Some((index, line)) = picked {
             let hint = if self.screen_shown { None } else { shortcut_hint(cx, context, &Command::Activate) };
             items.push(MenuItem::new("Seek to this line", hint, move |_, cx| {
                 view.update(cx, |view, cx| {
@@ -459,24 +460,36 @@ impl MainWindow {
             }));
             items.push(MenuItem::separator());
         }
-        items.extend([
-            action("Show lyrics earlier", Command::LyricsOffset(Change::By(-100))),
-            action("Show lyrics later", Command::LyricsOffset(Change::By(100))),
-            action("Reset lyric timing", Command::LyricsOffset(Change::To(0))),
-            MenuItem::separator(),
-            action(
-                if self.screen_shown { "Exit full-screen lyrics" } else { "Full-screen lyrics" },
-                Command::ToggleLyricsFullscreen,
-            ),
-        ]);
+        if timed {
+            items.extend([
+                action("Show lyrics earlier", Command::LyricsOffset(Change::By(-100))),
+                action("Show lyrics later", Command::LyricsOffset(Change::By(100))),
+                action("Reset lyric timing", Command::LyricsOffset(Change::To(0))),
+                MenuItem::separator(),
+            ]);
+        }
+        if let Some(local) = self.feedback.lyrics_local() {
+            let (label, choice) = if local {
+                ("Use automatic lyrics", LyricsChoice::Auto)
+            } else {
+                ("Use local lyrics", LyricsChoice::Local)
+            };
+            items.push(action(label, Command::LyricsSource(choice)));
+            items.push(MenuItem::separator());
+        }
+        items.push(action(
+            if self.screen_shown { "Exit full-screen lyrics" } else { "Full-screen lyrics" },
+            Command::ToggleLyricsFullscreen,
+        ));
         if self.screen_shown {
             items.push(action("Next visual", Command::LyricsVisual(None)));
         }
         let menu = ContextMenu::new(position, items);
         self.context_menu = Some(match title {
-            Some(title) if title.trim().is_empty() => menu,
-            Some(title) => Self::copyable_menu(menu.with_title(title.clone(), "Lyrics"), title.to_string(), cx),
-            None => menu.with_title("Lyrics", "Lyrics"),
+            Some(title) if !title.trim().is_empty() => {
+                Self::copyable_menu(menu.with_title(title.clone(), "Lyrics"), title.to_string(), cx)
+            }
+            _ => menu.with_title("Lyrics", "Lyrics"),
         });
         cx.notify();
     }

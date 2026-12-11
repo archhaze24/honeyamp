@@ -457,13 +457,38 @@ impl CacheBuildAction {
     }
 }
 
+/// Where to look for lyrics for the playing track.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LyricsChoice {
+    /// Prefer synced lyrics, using LRCLIB if needed.
+    #[default]
+    Auto,
+    /// Keep showing local lyrics even when LRCLIB has synced lyrics.
+    Local,
+}
+
+impl LyricsChoice {
+    /// The spelling used by `lyrics-source` and in user data.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Local => "local",
+        }
+    }
+
+    /// The source with this name, ignoring case.
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Auto, Self::Local].into_iter().find(|choice| choice.name().eq_ignore_ascii_case(name))
+    }
+}
+
 /// What `lyrics-fetch` asks LRCLIB for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LyricsFetchScope {
     /// The playing track, asked again even when an earlier answer is in the cache.
     #[default]
     Current,
-    /// Every track of the selected album without lyrics of its own, asked again even
+    /// Every track of the selected album without local synced lyrics, asked again even
     /// when an earlier answer found nothing.
     Album,
 }
@@ -651,6 +676,8 @@ pub enum Command {
     FilterOrder(Option<FilterOrder>),
     /// Set or change the current track's lyric offset, in milliseconds.
     LyricsOffset(Change),
+    /// Remember the lyrics source for the current track.
+    LyricsSource(LyricsChoice),
     /// Set or change the correction of the output delay kept for the output device in
     /// use, in milliseconds: how much later than the system reports the sound is heard.
     OutputDelay(Change),
@@ -796,6 +823,7 @@ impl Command {
             Command::FilterClear => "filter-clear",
             Command::FilterOrder(_) => "filter-order",
             Command::LyricsOffset(_) => "lyrics-offset",
+            Command::LyricsSource(_) => "lyrics-source",
             Command::OutputDelay(_) => "output-delay",
             Command::LyricsFetch(_) => "lyrics-fetch",
             Command::Network(_) => "network",
@@ -895,6 +923,8 @@ impl Command {
             Command::LyricsOffset(Change::By(step)) if *step > 0 => "lyrics later",
             Command::LyricsOffset(Change::By(_)) => "lyrics earlier",
             Command::LyricsOffset(Change::To(0)) => "reset lyric timing",
+            Command::LyricsSource(LyricsChoice::Local) => "use local lyrics for this track",
+            Command::LyricsSource(LyricsChoice::Auto) => "choose lyrics automatically for this track",
             Command::Zoom(Zoom::In) => "zoom in",
             Command::Zoom(Zoom::Out) => "zoom out",
             Command::Zoom(Zoom::Reset) => "reset zoom to 100 %",
@@ -923,6 +953,7 @@ impl fmt::Display for Command {
             Command::Seek(change) => write!(f, " {}", args::SeekText(*change)),
             Command::Volume(change) => write!(f, " {}", args::VolumeText(*change)),
             Command::LyricsOffset(change) => write!(f, " {}", args::SecondsText(*change)),
+            Command::LyricsSource(choice) => write!(f, " {}", choice.name()),
             Command::OutputDelay(change) => write!(f, " {}", args::DelayText(*change)),
             Command::Shuffle(Some(mode)) => write!(f, " {}", mode.name()),
             Command::Move(direction) => write!(f, " {}", args::direction_name(*direction)),

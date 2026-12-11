@@ -34,9 +34,10 @@ roots = []
 musicbrainz_warnings = true
 
 [network]
-# Fetch synced lyrics from LRCLIB for tracks without an .lrc file, and artist pictures from
-# MusicBrainz, Wikidata and Wikimedia Commons. With false, honeyamp never uses the network.
-# The network command switches it, and the choice is kept.
+# Fetch synced lyrics from LRCLIB when local lyrics lack timestamps or are missing.
+# Fetch artist pictures from MusicBrainz, Wikidata and Wikimedia Commons.
+# This sets the initial preference. After you use :network, the saved choice wins.
+# Use :network off to disable all online lookups.
 enabled = true
 
 [playback]

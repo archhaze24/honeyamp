@@ -11,7 +11,7 @@ use honeyamp_core::command::LyricsVisual as CoreVisual;
 use honeyamp_core::player::UiSettings;
 use honeyamp_ui::album_grid::{AlbumKey, GridAlbum, GridMetrics, MetaPart};
 use honeyamp_ui::images::ImageStore;
-use honeyamp_ui::lyrics::{LyricLine, has_words};
+use honeyamp_ui::lyrics::{LyricLine, LyricsView, has_words};
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::now_playing::WebLink;
@@ -383,6 +383,9 @@ impl MainWindow {
             self.interrupt_panel_swipe(cx);
         }
         if !same {
+            if self.context_menu.as_ref().and_then(|menu| menu.target_kind()) == Some("Lyrics") {
+                self.dismiss_menu(cx);
+            }
             self.details.reset_scroll();
             if shown.is_none() {
                 self.set_details(false, cx);
@@ -566,17 +569,28 @@ impl MainWindow {
         self.player_bar.update(cx, |bar, cx| bar.set_peaks(peaks, cx));
     }
 
-    /// Shows the synced lyrics of the playing track, ordered by time, at `position`
+    /// Shows the playing track’s lyrics. Timed lines follow playback at `position`
     /// seconds; the current line follows [`MainWindow::set_position`]. No lines hide
     /// the lyrics, and so do lines without words (an instrumental's `.lrc` that only
     /// says so).
-    pub fn set_lyrics(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
+    pub fn set_lyrics(&mut self, lines: Vec<LyricLine>, position: f32, plain: bool, cx: &mut Context<Self>) {
         let lines = if has_words(&lines) { lines } else { Vec::new() };
         let none = lines.is_empty();
+        let changed = self.lyrics_track != self.shown_track;
+        let update = |lyrics: &mut LyricsView, lines, cx: &mut Context<LyricsView>| {
+            if changed && lyrics.is_plain() {
+                lyrics.set_lines(Vec::new(), 0.0, cx);
+            }
+            if plain && !none {
+                lyrics.set_plain_lines(lines, cx);
+            } else {
+                lyrics.set_lines(lines, position, cx);
+            }
+        };
         for lyrics in &self.screen_lyrics {
-            lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines.clone(), position, cx));
+            lyrics.update(cx, |lyrics, cx| update(lyrics, lines.clone(), cx));
         }
-        self.lyrics.update(cx, |lyrics, cx| lyrics.set_lines(lines, position, cx));
+        self.lyrics.update(cx, |lyrics, cx| update(lyrics, lines, cx));
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());
         // A track without lyrics says so quietly, in the panel and on the full-screen
@@ -587,7 +601,7 @@ impl MainWindow {
         // moment: the line waits for that, and never flashes up.
         // Lyrics being fetched from LRCLIB for a new track wait like that too, longer:
         // the line shows when the answer is that there are none.
-        let new_track = self.lyrics_track != self.shown_track;
+        let new_track = changed;
         self.lyrics_track = self.shown_track.clone();
         self.lyrics_note_timer = None;
         if !none {

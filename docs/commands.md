@@ -122,7 +122,8 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 | `filter-order [relevance\|view]` | | Sort filter matches by relevance or keep the view's order. Without an argument, switch between them |
 | `lyrics-offset <+SECS\|-SECS\|SECS>` | | Shift the lyrics of the current track: `+0.5` later, `-0.5` earlier, `0` to reset |
 | `output-delay <+MS\|-MS\|MS\|reset>` | | Correct the [output delay](playback.md#output-delay) of the output device in use, in milliseconds: `+20` shows lyrics and the spectrum later, `-20` earlier, `reset` back to what the system reports. Kept per device |
-| `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track, even if it found none before; with `album`, for every track of the selected album that has no `.lrc` file. Needs the network on |
+| `lyrics-source <local\|auto>` | | Remember which [lyrics](playback.md#lyrics) to show for this track. Use `local` for the file or its tags and `auto` to allow synced lyrics from LRCLIB |
+| `lyrics-fetch [album]` | | Ask [LRCLIB](playback.md#lyrics-from-lrclib) again for the lyrics of the playing track, even if it found none before; with `album`, for every track of the selected album without local synced lyrics. Needs the network on |
 
 ## App
 
@@ -167,7 +168,7 @@ whole library, so that every seek bar shows its waveform at once and every album
 With the [network](configuration.md#network) on, the same build also looks up the missing
 [artist pictures](browsing.md#artist-pictures) and [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib)
 while the waveforms and covers are being made. Both go into the cache, never into your music folders. It skips
-artists that have a picture or were looked up lately without one, and tracks that have an `.lrc` file or an answer
+artists that have a picture or were looked up lately without one, and tracks that have local synced lyrics or an answer
 from LRCLIB already. To go easy on LRCLIB, the build sends it at most one request every two seconds, so lyrics for a
 large library take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build leaves the pictures
 out, and its estimate does not count them.

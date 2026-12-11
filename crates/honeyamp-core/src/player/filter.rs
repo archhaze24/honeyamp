@@ -13,7 +13,7 @@
 //! album, a track; a unit found only in lyrics is [`Tier::Lyrics`], after every other.
 //! Equal units keep their view order.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::time::Duration;
 
@@ -165,7 +165,7 @@ pub struct TrackMatch {
     pub artist: bool,
     /// Whether a line of its lyrics matched.
     pub lyrics: bool,
-    /// When a line of its lyrics matched: when the first such line starts, as
+    /// When a timed line matched: when the first such line starts, as
     /// [`Target::LyricLine`](super::Target::LyricLine) takes it, for playing from the line
     /// ([`Request::PlayFromLine`](super::Request::PlayFromLine)).
     pub line: Option<Duration>,
@@ -284,13 +284,15 @@ impl<'v> Matched<'v> {
     }
 
     /// Adds the tracks whose lyrics matched.
-    pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches) {
+    pub(crate) fn add_lyrics(&mut self, index: &Catalog, lyrics: &LyricMatches, untimed: &HashSet<u64>) {
         let library = self.view.catalog.library();
         let ids = Ids { view: &self.view.catalog, index };
         for (at, &id) in lyrics.tracks.iter().enumerate() {
             let Some(track) = ids.track(id) else { continue };
             self.tracks[track.index()] |= TRACK_LYRICS;
-            if let Some(&time) = lyrics.first_line_ms.get(at) {
+            if !untimed.contains(&id)
+                && let Some(&time) = lyrics.first_line_ms.get(at)
+            {
                 self.lines.insert(track, time);
             }
             if let Some(album) = library.track(track).map(|track| track.album) {

@@ -12,6 +12,10 @@ cannot open the upgraded file.
 
 ### Added
 
+- Play Musepack files (`.mpc`). The first scan after updating rereads tags once and corrects channel counts for multichannel WavPack.
+- Read and search [lyrics](docs/library.md#lyrics) in audio tags and plain-text `.lrc` files. By default,
+  honeyamp asks LRCLIB for synced lyrics even if you have local words without timestamps.
+  Run [`:network off`](docs/configuration.md#network) before playback to stay offline.
 - [Two-finger swipes](docs/configuration.md#appearance) for side panels, library views and tracks on Windows precision touchpads and, when enabled, Wayland.
 - Mark albums or tracks with `v` and add ranges with `V`. Numbers on covers show your order. Play and Play next keep it, even with shuffle on.
   In the queue, remove any selection or move a continuous block of upcoming tracks.
@@ -38,7 +42,8 @@ cannot open the upgraded file.
   tabs use the space below the camera. Only tabs that don’t fit move into the **More** menu.
 - When the next album starts, the queue keeps the track under the keyboard cursor visible.
 - With shuffle on, **Up next**, the time left and dimmed tracks follow playback order.
-- Clicks and scrolling outside the About card no longer reach the player behind it.
+- About, history sync and cache confirmations keep clicks and keyboard shortcuts out of the library and queue.
+  Playback shortcuts still work. Press Esc or click outside to dismiss the card.
 - Search keeps your scroll position when covers load. [Play and queue shortcuts](docs/search.md) count from the first fully visible result.
 - Returning from an expanded album or clearing a filter with no matches restores your place in the library.
 - Scroll through commands with the mouse wheel. The input stays in place as you type in a short window.

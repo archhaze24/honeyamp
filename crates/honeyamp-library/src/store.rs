@@ -36,7 +36,7 @@ const SNAPSHOT_FILE: &str = "library.snapshot";
 
 /// Layout of the library snapshot: raised with every change to the model's types. A test
 /// pins the encoding so that such a change cannot go unnoticed.
-const SNAPSHOT_LAYOUT: u32 = 3;
+const SNAPSHOT_LAYOUT: u32 = 4;
 
 /// The library snapshot's format. Its version combines the layout with the versions of
 /// the rules that build the model and of the tag reader (each below 256), so that a
@@ -679,7 +679,7 @@ mod tests {
         if cfg!(unix) {
             assert_eq!(
                 (SNAPSHOT_LAYOUT, xxhash_rust::xxh3::xxh3_64(&bytes)),
-                (3, 9_146_758_479_165_015_463),
+                (4, 3_124_362_545_167_556_411),
                 "the encoding of the model changed: raise SNAPSHOT_LAYOUT, then update both values here"
             );
         }

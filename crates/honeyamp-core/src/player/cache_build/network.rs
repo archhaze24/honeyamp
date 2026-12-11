@@ -7,14 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use honeyamp_library::{Track, TrackKey};
+use honeyamp_library::TrackKey;
 
-use crate::catalog::Catalog;
 use crate::command::CacheBuildAction;
 use crate::net::lrclib::{self, Found, Query};
 use crate::net::lyrics::LyricsCache;
 use crate::net::pictures::PictureCache;
 use crate::net::{ArtistWish, BULK_LYRICS_SPACING, Gate, HttpError, unix_now};
+use crate::player::lyrics::needs_synced_lyrics;
 use crate::task::CacheNetworkProgress;
 
 use super::{CacheSetup, Input, Update};
@@ -35,20 +35,20 @@ impl Jobs {
         let Some(gate) = gate.filter(|gate| gate.is_on()) else { return Jobs::default() };
         let pictures = PictureCache::new(&setup.cache_dir);
         let lyrics = LyricsCache::new(&setup.cache_dir);
-        Self::collect(&setup.catalog, gate, &pictures, setup.artist_pictures.is_on(), &lyrics, action)
+        Self::collect(setup, gate, &pictures, &lyrics, action)
     }
 
     fn collect(
-        catalog: &Catalog,
+        setup: &CacheSetup,
         gate: &Gate,
         pictures: &PictureCache,
-        pictures_on: bool,
         lyrics: &LyricsCache,
         action: CacheBuildAction,
     ) -> Jobs {
+        let catalog = &setup.catalog;
         let library = catalog.library();
         let now = unix_now();
-        let picture_jobs = if action == CacheBuildAction::Lyrics || !pictures_on {
+        let picture_jobs = if action == CacheBuildAction::Lyrics || !setup.artist_pictures.is_on() {
             Vec::new()
         } else {
             library
@@ -68,9 +68,12 @@ impl Jobs {
                 .iter()
                 .filter_map(|&album| library.album(album))
                 .flat_map(|album| album.track_ids())
-                .filter_map(|id| library.track(id))
                 .take_while(|_| gate.is_on())
-                .filter(|track| seen.insert(track.key) && needs_lyrics(track, lyrics))
+                .filter(|&id| needs_synced_lyrics(setup.local_lyrics.as_ref(), library, id))
+                .filter_map(|id| library.track(id))
+                .filter(|track| {
+                    seen.insert(track.key) && !track.title.trim().is_empty() && lyrics.read(&track.key).is_none()
+                })
                 .map(|track| (track.key, Query::for_track(library, track)))
                 .collect()
         };
@@ -117,10 +120,6 @@ impl Jobs {
         workers.gate = Some(gate);
         workers
     }
-}
-
-fn needs_lyrics(track: &Track, cache: &LyricsCache) -> bool {
-    track.lyrics.is_none() && !track.title.trim().is_empty() && cache.read(&track.key).is_none()
 }
 
 fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query) -> Result<bool, HttpError> {
@@ -246,6 +245,7 @@ impl Workers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::Catalog;
     use honeyamp_library::Sidecar;
     use honeyamp_library::covers::{CoverCache, CoverOptions};
 
@@ -254,6 +254,7 @@ mod tests {
 
     fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
         CacheSetup {
+            local_lyrics: None,
             artist_pictures: NetworkSwitch::new(true),
             catalog,
             cache_dir: dir.to_path_buf(),

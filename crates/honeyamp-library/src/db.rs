@@ -20,12 +20,14 @@ use rusqlite::{Connection, ErrorCode, Row, params};
 
 use crate::assemble::{DirKey, FileRecord};
 use crate::ids::Mbid;
-use crate::model::{AudioInfo, Codec, CoverKey, EmbeddedPicture, FileStamp, Loudness, PartialDate, Rgb, Sidecar};
+use crate::model::{
+    AudioInfo, Codec, CoverKey, EmbeddedLyrics, EmbeddedPicture, FileStamp, Loudness, PartialDate, Rgb, Sidecar,
+};
 use crate::tags::{self, FileTags};
 
 /// Version of the schema below. Change it whenever the schema or the meaning of a column
 /// changes; databases of any other version are rebuilt.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 /// What `PRAGMA user_version` holds: the schema and the tag reader that filled the rows.
 const DATABASE_VERSION: i64 = (SCHEMA_VERSION << 16) | tags::READER_VERSION as i64;
@@ -63,6 +65,7 @@ CREATE TABLE files(
     channels INTEGER,
     duration_ms INTEGER,
     picture INTEGER,
+    embedded_lyrics INTEGER,
     title TEXT,
     artist TEXT,
     artists TEXT,
@@ -106,14 +109,14 @@ CREATE TABLE cover_colours(
 /// The columns of `files` in the order both the insert and the select use.
 const FILE_COLUMNS: &str = "root, dir, name, size, mtime_ns, ctime_ns, unsettled, lrc_name, lrc_size, \
     lrc_mtime_ns, lrc_ctime_ns, error, codec, sample_rate, bit_depth, bitrate_kbps, channels, duration_ms, \
-    picture, title, artist, artists, artist_mbids, artist_sort, album, album_artist, album_artist_mbids, \
+    picture, embedded_lyrics, title, artist, artists, artist_mbids, artist_sort, album, album_artist, album_artist_mbids, \
     album_artist_sort, album_mbid, release_group_mbid, recording_mbid, release_track_mbid, track_number, \
     disc_number, disc_total, date, original_date, genres, rg_track_gain, rg_track_peak, rg_album_gain, \
     rg_album_peak, r128_track_gain, r128_album_gain, opus_header_gain";
 
 const FILE_PLACEHOLDERS: &str = "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, \
     ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, \
-    ?42, ?43, ?44, ?45";
+    ?42, ?43, ?44, ?45, ?46";
 
 /// Everything the database holds.
 #[derive(Debug, Default)]
@@ -179,6 +182,7 @@ fn codec_to_int(codec: Codec) -> i64 {
         Codec::WavPack => 8,
         Codec::Ape => 9,
         Codec::Caf => 10,
+        Codec::Musepack => 11,
     }
 }
 
@@ -195,6 +199,7 @@ fn codec_from_int(value: i64) -> Option<Codec> {
         8 => Some(Codec::WavPack),
         9 => Some(Codec::Ape),
         10 => Some(Codec::Caf),
+        11 => Some(Codec::Musepack),
         _ => None,
     }
 }
@@ -319,6 +324,11 @@ fn record_from_row(row: &Row<'_>, root_positions: &HashMap<i64, u32>) -> rusqlit
                 audio,
                 duration_ms: columns.number()?.unwrap_or_default(),
                 picture: picture_from_int(columns.integer()?.unwrap_or(0)),
+                embedded_lyrics: match columns.integer()? {
+                    Some(1) => EmbeddedLyrics::Plain,
+                    Some(2) => EmbeddedLyrics::Synced,
+                    _ => EmbeddedLyrics::None,
+                },
                 title: columns.string()?,
                 artist: columns.string()?,
                 artists: split(columns.text()?),
@@ -380,6 +390,11 @@ fn insert_record(statement: &mut rusqlite::Statement<'_>, root_id: i64, record: 
         tags.map(|tags| tags.audio.channels),
         tags.map(|tags| tags.duration_ms),
         tags.map(|tags| picture_to_int(tags.picture)),
+        tags.map(|tags| match tags.embedded_lyrics {
+            EmbeddedLyrics::None => 0,
+            EmbeddedLyrics::Plain => 1,
+            EmbeddedLyrics::Synced => 2,
+        }),
         tags.and_then(|tags| tags.title.as_deref()),
         tags.and_then(|tags| tags.artist.as_deref()),
         tags.and_then(|tags| join(&tags.artists)),
@@ -447,11 +462,13 @@ impl Db {
         let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
         if version == 0 && tables == 0 {
             conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {DATABASE_VERSION}; COMMIT;"))?;
-        } else if ((SCHEMA_VERSION << 16) + 1..DATABASE_VERSION).contains(&version) {
+        } else if ((SCHEMA_VERSION << 16) + 1..DATABASE_VERSION).contains(&version) || version >> 16 == 2 {
+            let upgrade = if version >> 16 == 2 { "ALTER TABLE files ADD COLUMN embedded_lyrics INTEGER;" } else { "" };
             // Keep the playable rows, including files the next scan cannot reach.
             // Unreadable rows have no tags or track key to preserve and must be tried again.
             conn.execute_batch(&format!(
                 "BEGIN IMMEDIATE;
+                 {upgrade}
                  DELETE FROM files WHERE error IS NOT NULL;
                  UPDATE files SET unsettled = 1;
                  PRAGMA user_version = {DATABASE_VERSION};
@@ -729,6 +746,7 @@ mod tests {
                 },
                 duration_ms: 215_000,
                 picture: EmbeddedPicture::Present,
+                embedded_lyrics: EmbeddedLyrics::Synced,
             }),
         }
     }

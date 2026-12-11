@@ -23,5 +23,6 @@ symphonia = { version = "0.6", default-features = false, features = ["aac", "aif
 # Opus through libopus, compiled from bundled sources (needs CMake and a C compiler).
 symphonia-adapter-libopus = "0.3"
 ape-decoder = "0.3.2"
+oxideav-musepack = "0.0.4"
 oxideav-wavpack = "0.0.5"
 thiserror = "2"

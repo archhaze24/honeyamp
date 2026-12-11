@@ -23,9 +23,9 @@ player: try the honeyamp music player in a terminal
 USAGE:
     player [OPTIONS] <MUSIC FOLDER>...
 
-Opens the music in the given folders (FLAC, Opus and MP3, with their .lrc lyrics and
-covers), prints what it found, starts playing an album and then reads commands, one per
-line, from standard input. Nothing is ever written into the music folders.
+Opens the music in the given folders, including covers and lyrics from .lrc files
+and tags. Prints what it found, starts playing an album and reads one command per
+line from standard input. Nothing is ever written into the music folders.
 
 OPTIONS:
     --null           Play into nothing at real-time pace instead of the sound card
@@ -46,15 +46,14 @@ COMMANDS (type them and press Enter):
     volume 50 | volume +5 | mute        volume in percent
     shuffle [off|tracks|albums]
     queue-random-album, queue-clear
-    lyrics-offset +0.5                  show the lyrics later (or -0.5 earlier), seconds
+    lyrics-offset +0.5                  show synced lyrics 0.5 seconds later (-0.5 earlier)
     view <name>, next-view              change the album order used by 'albums'; the
                                         views are Albums, Artists, Years, Genres,
                                         Recently added and Recently played
     search <text>                       search albums, artists, tracks and lyrics; the
                                         results are numbered from 1
-    play-result <N>                     play search result N (an album plays; a track
-                                        plays its album from it; a lyric line plays
-                                        from that line)
+    play-result <N>                     play search result N. For a track or lyric line,
+                                        start the album at that track
     queue-result <N>                    add search result N to the end of the queue
     play-next-result <N>                play search result N after the current track
     jump <N>                            play entry N of the list printed by 'queue'
@@ -409,11 +408,15 @@ impl App {
 
     fn show_lyrics(&self) {
         let Some(lyrics) = &self.lyrics else {
-            println!("  no synced lyrics for this track");
+            println!("  no lyrics for this track");
             return;
         };
         let current = lyrics.line_at(self.position);
         for (index, line) in lyrics.lines.iter().enumerate() {
+            if !lyrics.is_synced() {
+                println!("  {}", line.text);
+                continue;
+            }
             let mark = if Some(index) == current { ">" } else { " " };
             println!("  {mark}[{}] {}", clock(line.time), line.text);
         }

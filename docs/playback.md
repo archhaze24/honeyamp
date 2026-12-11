@@ -223,9 +223,19 @@ To see the reported value, start honeyamp from a terminal (on macOS
 
 ## Lyrics
 
-When the playing track has a `.lrc` file (see [The library](library.md#lyrics)), the left panel shows its lyrics: the
-line sung now stands out and the lines glide as the song goes on. Click a line, or move to it and press Enter, to
+The left panel shows [local lyrics](library.md#lyrics) from a neighbouring file or the track’s tags.
+With plain text you can scroll or press `gl` and move with ↑ and ↓.
+To copy a line, right-click it and click the text at the top of the menu. If synced lyrics arrive while
+you’re reading, honeyamp keeps your place until you stop scrolling or moving between lines, then glides to the current line.
+
+With synced lyrics, the line being sung stands out. Click a line, or move to it and press Enter, to
 play from it. `gl` takes the keyboard to the lyrics at the current line.
+
+If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
+`:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
+Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synced lyrics from LRCLIB again.
+In local mode, playback skips online lookups for this track. A manual fetch or cache build can
+still update the cache. Turning the network off alone leaves cached lyrics available.
 
 Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earlier, and Backspace resets.
 `:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
@@ -266,24 +276,22 @@ first. `f` also returns to the grid.
 
 ### Lyrics from LRCLIB
 
-For a track without a `.lrc` file, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
+For tracks without local synced lyrics, honeyamp asks [LRCLIB](https://lrclib.net), a free and open database of synced
 lyrics, while the [network](configuration.md#network) is on (the default). The playing track is asked for when it
 starts and the next one just before, in the background, so an album played in order has its lyrics ready track after
 track. They show like those of a `.lrc` file, offset and the output delay included, with a faint "Lyrics from
 LRCLIB" in the corner of the left panel's lyrics. A track whose answer is still on its way waits a few seconds
 before it says it has no lyrics.
 
-- A `.lrc` file always wins; LRCLIB is not asked for a track that has one.
+- Local synced lyrics always win. Honeyamp uses only synced lyrics from LRCLIB and shows local plain text until a synced version is available.
 - A track matches when its title and artist agree with LRCLIB's, ignoring case, punctuation and different Unicode
   spellings of the same letter, and its length is within two seconds. For "A feat. B" (or "A & B") the first artist
   is enough, and is searched for alone when the whole credit finds nothing. Of several matches the closest length
   wins; the album only breaks a tie, so a single that appears on a compilation still finds its lyrics.
-- Only synced lyrics show, as with files: a track for which LRCLIB has only plain lyrics counts as having none, and
-  so does one it marks as instrumental.
 - The answers are kept in honeyamp's cache ([The cache](library.md#the-cache)), never in the music folders. Lyrics
   found are kept for good; "nothing found" and plain-only answers are asked again after a week, instrumental tracks
   after three months, and a request that got no answer (no connection) after a quarter of an hour.
 - LRCLIB is asked at most once a second.
 - `:lyrics-fetch` asks again for the playing track, even when it found nothing before; `:lyrics-fetch album` asks
-  for every track of the selected album that has no `.lrc` file, and a note says how many were found.
-- Fetched lyrics are not searched by the search popup and the filter; those cover the `.lrc` files of the library.
+  for every track of the selected album without local synced lyrics, and a note says how many were found.
+- The search popup and filter use local lyrics only.

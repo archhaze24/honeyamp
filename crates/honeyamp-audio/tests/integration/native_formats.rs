@@ -186,3 +186,51 @@ fn native_formats_are_gapless_in_the_engine() {
         exact(&output.floats, &expected);
     }
 }
+
+#[test]
+fn musepack_matches_reference_and_seeks_to_uninterrupted_samples() {
+    require_tools!("mpcenc", "mpcdec");
+    let dir = test_dir("musepack");
+    for frames in [1152, 1152 * 64, 1152 * 64 + 13, 291_017] {
+        let wav = dir.join(format!("{frames}.wav"));
+        let mpc = dir.join(format!("{frames}.MPC"));
+        let decoded = dir.join(format!("decoded-{frames}.wav"));
+        let samples: Vec<_> = (0..frames)
+            .flat_map(|i| {
+                let (l, r) = common::signal(i as f64 / f64::from(RATE));
+                [(l * 24000.0) as i32, (r * 24000.0) as i32]
+            })
+            .collect();
+        write_wav_pcm(&wav, RATE, 2, 16, &samples).unwrap();
+        run(Command::new("mpcenc").arg("--silent").arg(&wav).arg(&mpc));
+        run(Command::new("mpcdec").arg(&mpc).arg(&decoded));
+        let reference = common::read_wav(&decoded);
+        let (mut decoder, pcm) = decode_all(&mpc);
+        assert_eq!(decoder.info().codec, Codec::Musepack);
+        assert_eq!(decoder.info().sample_rate, RATE);
+        assert_eq!(decoder.info().frames, Some(frames as u64));
+        assert_eq!(pcm.len(), frames * 2);
+        assert_eq!(reference.floats.len(), pcm.len());
+        let rms = (pcm.iter().zip(&reference.floats).map(|(&a, &b)| f64::from(a - b).powi(2)).sum::<f64>()
+            / pcm.len() as f64)
+            .sqrt();
+        assert!(rms < 0.0001, "{frames} frames: RMS error {rms}");
+        let mut block = Vec::new();
+        for frame in [frames - 1, 0, frames / 2 + 19, frames / 3, frames - 25] {
+            assert_eq!(decoder.seek(frame as u64).unwrap(), frame as u64);
+            assert!(decoder.next_block(&mut block).unwrap());
+            exact(&block, &pcm[frame * 2..][..block.len()]);
+        }
+        let tagged = dir.join("tagged.mpc");
+        let mut data = b"ID3\x03\0\0\0\0\0\x04\0\0\0\0".to_vec();
+        data.extend(fs::read(&mpc).unwrap());
+        fs::write(&tagged, &data).unwrap();
+        exact(&decode_all(&tagged).1, &pcm);
+        fs::write(&tagged, &data[..data.len() / 2]).unwrap();
+        if let Ok(mut short) = TrackDecoder::open(&tagged) {
+            while let Ok(more) = short.next_block(&mut block) {
+                assert!(more, "truncated audio succeeded");
+            }
+        }
+    }
+}

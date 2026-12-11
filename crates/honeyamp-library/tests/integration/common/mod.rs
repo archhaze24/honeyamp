@@ -22,7 +22,10 @@ fn tool_works(name: &str) -> bool {
 pub fn have_tools(tools: &[&'static str]) -> bool {
     static FOUND: OnceLock<Vec<&'static str>> = OnceLock::new();
     let found = FOUND.get_or_init(|| {
-        ["flac", "opusenc", "lame", "ffmpeg", "wavpack", "mac"].into_iter().filter(|tool| tool_works(tool)).collect()
+        ["flac", "opusenc", "lame", "ffmpeg", "wavpack", "mac", "mpcenc"]
+            .into_iter()
+            .filter(|tool| tool_works(tool))
+            .collect()
     });
     let missing: Vec<&str> = tools.iter().filter(|tool| !found.contains(tool)).copied().collect();
     if !missing.is_empty() {
@@ -142,6 +145,10 @@ impl Fixture {
         match tool {
             "wavpack" => command.args(["-q", "-o"]).arg(&path).arg(&self.wav_44k),
             "mac" => command.arg(&self.wav_44k).arg(&path).arg("-c2000"),
+            "mpcenc" => command.arg("--silent").arg(&self.wav_44k).arg(&path),
+            "ffmpeg" => {
+                command.args(["-v", "error", "-i"]).arg(&self.wav_44k).args(["-ac", "6", "-c:a", "wavpack"]).arg(&path)
+            }
             _ => unreachable!("fixture encoder"),
         };
         run(&mut command);

@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use super::args::{self, Choices};
 use super::{
-    Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, LyricsFetchScope, PowerSetting,
-    Switch,
+    Animation, CacheBuildAction, Command, DebugAction, Facet, FilterOrder, FrameRate, LyricsChoice, LyricsFetchScope,
+    PowerSetting, Switch,
 };
 use crate::queue::Shuffle;
 
@@ -264,6 +264,7 @@ const CACHE_BUILD_ACTIONS: Choices<CacheBuildAction> = &[
 ];
 const LYRICS_FETCH_ARG: &[ArgSpec] = &[ArgSpec { name: "scope", forms: "album", optional: true }];
 const LYRICS_FETCH_SCOPES: Choices<LyricsFetchScope> = &[("album", LyricsFetchScope::Album)];
+const LYRICS_SOURCE_ARG: &[ArgSpec] = &[ArgSpec { name: "source", forms: "local|auto", optional: false }];
 const DEBUG_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "action", forms: "on|off|toggle|trace", optional: true },
     ArgSpec { name: "seconds", forms: "1-120", optional: true },
@@ -545,6 +546,14 @@ static COMMANDS: &[CommandSpec] = &[
         DELAY_ARG,
         "Correct audio output delay in milliseconds (+20 shows lyrics and spectrum later)",
         |a| a.required(args::delay).map(Command::OutputDelay),
+    ),
+    spec(
+        "lyrics-source",
+        &[],
+        SearchAndLyrics,
+        LYRICS_SOURCE_ARG,
+        "Use local lyrics for this track (local) or prefer synced lyrics, including LRCLIB (auto)",
+        |a| a.required(LyricsChoice::from_name).map(Command::LyricsSource),
     ),
     spec(
         "lyrics-fetch",
@@ -929,6 +938,10 @@ mod tests {
         assert!(matches!(parse("artist-pictures maybe"), Err(ParseError::InvalidArgument { argument: "switch", .. })));
         assert_eq!(ok("lyrics-fetch"), Command::LyricsFetch(LyricsFetchScope::Current));
         assert_eq!(ok("lyrics-fetch album"), Command::LyricsFetch(LyricsFetchScope::Album));
+        assert_eq!(ok("lyrics-source local"), Command::LyricsSource(LyricsChoice::Local));
+        assert_eq!(ok("lyrics-source AUTO"), Command::LyricsSource(LyricsChoice::Auto));
+        assert!(parse("lyrics-source").is_err());
+        assert!(matches!(parse("lyrics-source web"), Err(ParseError::InvalidArgument { argument: "source", .. })));
         assert!(matches!(parse("lyrics-fetch artist"), Err(ParseError::InvalidArgument { argument: "scope", .. })));
         assert_eq!(ok("power-mode"), Command::Power(None));
         assert_eq!(ok("power-mode next"), Command::Power(None));
@@ -1042,6 +1055,8 @@ mod tests {
             Command::OutputDelay(Change::To(140)),
             Command::LyricsFetch(LyricsFetchScope::Current),
             Command::LyricsFetch(LyricsFetchScope::Album),
+            Command::LyricsSource(LyricsChoice::Auto),
+            Command::LyricsSource(LyricsChoice::Local),
             Command::Network(Switch::Off),
             Command::Network(Switch::Toggle),
             Command::MusicbrainzWarnings(Switch::On),
@@ -1055,8 +1070,10 @@ mod tests {
 
     #[test]
     fn every_command_parses_and_names_itself() {
-        let examples =
-            ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next", "album"];
+        let examples = [
+            "+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next", "album",
+            "local",
+        ];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {
             for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {

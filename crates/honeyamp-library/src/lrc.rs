@@ -97,6 +97,10 @@ pub enum LrcEncodingError {
 /// Parses the bytes of an LRC file: UTF-8 with or without a byte order mark, or UTF-16
 /// with one.
 pub fn parse_bytes(bytes: &[u8]) -> Result<Lrc, LrcEncodingError> {
+    decode_bytes(bytes).map(|text| parse(&text))
+}
+
+pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, LrcEncodingError> {
     let utf16 = |bytes: &[u8], decode: fn([u8; 2]) -> u16| {
         let (pairs, remainder) = bytes.as_chunks::<2>();
         if !remainder.is_empty() {
@@ -106,12 +110,12 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Lrc, LrcEncodingError> {
         String::from_utf16(&units).map_err(|_| LrcEncodingError::NotUtf16)
     };
     if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
-        return Ok(parse(&utf16(rest, u16::from_le_bytes)?));
+        return utf16(rest, u16::from_le_bytes).map(std::borrow::Cow::Owned);
     }
     if let Some(rest) = bytes.strip_prefix(&[0xfe, 0xff]) {
-        return Ok(parse(&utf16(rest, u16::from_be_bytes)?));
+        return utf16(rest, u16::from_be_bytes).map(std::borrow::Cow::Owned);
     }
-    std::str::from_utf8(bytes).map(parse).map_err(|_| LrcEncodingError::NotUtf8)
+    std::str::from_utf8(bytes).map(std::borrow::Cow::Borrowed).map_err(|_| LrcEncodingError::NotUtf8)
 }
 
 /// Parses the inside of a `[...]` or `<...>` tag as a timestamp, in milliseconds.
@@ -195,9 +199,47 @@ fn collapse_spaces(text: &str) -> String {
     out
 }
 
+/// Local files and tags can also contain ordinary text. Keep verse breaks, but
+/// never treat a header-only file as lyrics or invent timestamps for seeking.
+#[derive(Default)]
+pub(crate) struct LocalLyrics {
+    pub timed: bool,
+    pub lyrics: Lrc,
+}
+
+impl LocalLyrics {
+    pub fn parse(text: &str) -> Self {
+        let text = text.trim_start_matches('\u{feff}').trim_matches(['\0', '\n', '\r', ' ']);
+        let mut lyrics = parse(text);
+        if lyrics.is_synced() {
+            return Self { timed: true, lyrics };
+        }
+        let mut gap = false;
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() {
+                gap = !lyrics.lines.is_empty();
+                continue;
+            }
+            if line.strip_prefix('[').and_then(|s| s.strip_suffix(']')).and_then(parse_metadata).is_some() {
+                continue;
+            }
+            if gap {
+                lyrics.lines.push(LrcLine { time_ms: 0, text: String::new() });
+                gap = false;
+            }
+            lyrics.lines.push(LrcLine { time_ms: 0, text: line.to_string() });
+        }
+        lyrics.offset_ms = None;
+        Self { timed: false, lyrics }
+    }
+}
+
 /// Parses LRC text. Never fails: what makes no sense is skipped.
 pub fn parse(input: &str) -> Lrc {
     let mut lrc = Lrc::default();
+    // One long line with many time marks can otherwise expand a small tag to
+    // gigabytes. Bound the extra copies without truncating ordinary text.
+    let mut repeat_budget = 8 * 1024 * 1024_usize;
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut times: Vec<u32> = Vec::new();
     let mut scratch = String::new();
@@ -237,7 +279,10 @@ pub fn parse(input: &str) -> Lrc {
         if is_gap_marker(&text) {
             text.clear();
         }
-        for &time_ms in &times {
+        let cost = std::mem::size_of::<LrcLine>() + text.len();
+        let copies = (times.len() - 1).min(repeat_budget / cost);
+        repeat_budget -= copies * cost;
+        for &time_ms in &times[..=copies] {
             lrc.lines.push(LrcLine { time_ms, text: text.clone() });
         }
     }
@@ -250,6 +295,14 @@ pub fn parse(input: &str) -> Lrc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_timestamps_cannot_multiply_a_large_tag_without_limit() {
+        let text = "a".repeat(64 * 1024);
+        let parsed = parse(&format!("{}{text}\n[00:02]end", "[00:01]".repeat(4096)));
+        assert!(parsed.lines.len() <= 130);
+        assert_eq!(parsed.lines.last().unwrap().text, "end");
+    }
 
     fn line(time_ms: u32, text: &str) -> LrcLine {
         LrcLine { time_ms, text: text.to_string() }

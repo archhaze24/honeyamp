@@ -1,5 +1,4 @@
-//! Synced lyrics: the current line emphasized, its neighbours dimmed, the list
-//! gliding as the song advances.
+//! Plain lyrics for reading and synced lyrics that follow the song.
 //!
 //! The view is told the playback position and works out the line itself
 //! ([`line_at`]). Lines differ in height (they wrap, and the current one is set
@@ -26,12 +25,12 @@ use crate::{
     tint::mix,
 };
 
-/// One line of synced lyrics.
+/// One line of lyrics.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LyricLine {
-    /// When the line starts, in seconds from the start of the track.
+    /// When the line starts, in seconds from the start of the track. Ignored for plain lyrics.
     pub time: f32,
-    /// The text. An empty text marks an instrumental stretch.
+    /// The text. Empty lines mark verse breaks in plain lyrics and instrumental stretches in synced lyrics.
     pub text: SharedString,
 }
 
@@ -360,11 +359,63 @@ impl Geometry {
         let end = self.prefix.partition_point(|top| *top < scroll + viewport);
         first.min(self.len())..end.min(self.len())
     }
+
+    /// The line at the reading position.
+    fn reading_line(&self, scroll: f32, viewport: f32, anchor: f32) -> Option<usize> {
+        let last = self.len().checked_sub(1)?;
+        Some(self.prefix[1..].partition_point(|bottom| *bottom <= scroll + viewport * anchor).min(last))
+    }
+
+    fn reading_scroll(&self, index: usize, viewport: f32, anchor: f32) -> f32 {
+        let focus = self.prefix[index] + self.normal[index].height / 2.0;
+        self.device((focus - viewport * anchor).clamp(0.0, self.max_scroll(None, viewport)))
+    }
 }
 
-/// The synced lyrics view.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    Plain,
+    /// Timing arrived during manual reading. Hold until input goes quiet.
+    Holding,
+    Synced,
+}
+
+impl Timing {
+    fn current(self, lines: &[LyricLine], position: f32) -> Option<usize> {
+        match self {
+            Self::Plain | Self::Holding => None,
+            Self::Synced => line_at(lines, position),
+        }
+    }
+}
+
+/// Blank verse separators occupy space but never hide the reading cursor.
+fn word_near(lines: &[LyricLine], target: usize, delta: isize) -> Option<usize> {
+    let up = || (0..=target).rev().find(|&index| !is_gap(&lines[index]));
+    let down = || (target..lines.len()).find(|&index| !is_gap(&lines[index]));
+    if delta < 0 { up().or_else(down) } else { down().or_else(up) }
+}
+
+/// Keep the same verse through inserted intros, omitted blank lines and repeated choruses.
+fn matching_line(index: usize, old: &[LyricLine], new: &[LyricLine]) -> Option<usize> {
+    let last = new.len().checked_sub(1)?;
+    let text = old.get(index)?.text.trim();
+    Some(
+        new.iter()
+            .enumerate()
+            .filter(|(_, line)| line.text.trim() == text)
+            .map(|(i, _)| i)
+            .min_by_key(|i| i.abs_diff(index))
+            .unwrap_or(index.min(last)),
+    )
+}
+
+/// The lyrics view.
 pub struct LyricsView {
     lines: Vec<LyricLine>,
+    timing: Timing,
+    /// Line and offset to restore after measuring the synced text.
+    reading_line: Option<(usize, f32)>,
     style: LyricsStyle,
     current: Option<usize>,
     /// Lines that are gaining or losing the emphasis: `(index, emphasis)`.
@@ -397,6 +448,7 @@ pub struct LyricsView {
 /// The lines of the track before, frozen where they were when the track changed.
 struct Outgoing {
     lines: Vec<LyricLine>,
+    plain: bool,
     geometry: Geometry,
     shapes: Vec<Option<Rc<LyricShape>>>,
     current: Option<usize>,
@@ -436,6 +488,8 @@ impl LyricsView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             lines: Vec::new(),
+            timing: Timing::Synced,
+            reading_line: None,
             style,
             current: None,
             emphasis: Vec::new(),
@@ -469,6 +523,11 @@ impl LyricsView {
     }
 
     fn manual_rest(&self) -> f32 {
+        if self.timing != Timing::Synced
+            && let Some(index) = self.cursor.filter(|&i| i < self.geometry.len())
+        {
+            return self.geometry.reading_scroll(index, self.viewport, self.style.anchor);
+        }
         self.geometry.manual_rest(self.cursor, self.viewport, self.style.anchor, self.scroll.target())
     }
 
@@ -476,16 +535,23 @@ impl LyricsView {
     /// the last line. The first move starts from the current line.
     pub fn move_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
         let Some(last) = self.lines.len().checked_sub(1) else { return };
-        let target = match self.cursor.or(self.current) {
+        let clock = Clock::global(cx);
+        let mut start = self.cursor.or(self.current);
+        if start.is_none() && self.timing != Timing::Synced && self.manual.target() > 0.0 {
+            start = self.geometry.reading_line(self.manual.value(clock.now()), self.viewport, self.style.anchor);
+        }
+        let target = match start {
             Some(from) => (from as isize).saturating_add(delta).clamp(0, last as isize) as usize,
             None => 0,
         };
-        self.cursor = Some(target);
+        self.cursor = if self.is_plain() { word_near(&self.lines, target, delta) } else { Some(target) };
         // The cursor line goes where the current line would be.
-        let clock = Clock::global(cx);
         let offset = self.manual_rest();
         self.manual_generation += 1;
         clock.spring_to(&mut self.manual, offset, Spring::SCROLL * 0.6);
+        if self.timing == Timing::Holding {
+            self.return_after_idle(cx);
+        }
         cx.notify();
     }
 
@@ -500,7 +566,8 @@ impl LyricsView {
 
     /// Plays from the line under the cursor ([`LyricsEvent::LineActivated`]).
     pub fn activate_cursor(&mut self, cx: &mut Context<Self>) {
-        if let Some(index) = self.cursor
+        if !self.is_plain()
+            && let Some(index) = self.cursor
             && let Some(line) = self.lines.get(index)
         {
             cx.emit(LyricsEvent::LineActivated { index, time: line.time });
@@ -509,7 +576,12 @@ impl LyricsView {
 
     /// Plays from a line picked with the pointer and resumes following it.
     pub fn activate_line(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.is_plain() {
+            return;
+        }
         let Some(time) = self.lines.get(index).map(|line| line.time) else { return };
+        self.timing = Timing::Synced;
+        self.reading_line = None;
         let clock = Clock::global(cx);
         let now = clock.now();
         let held = self.cursor.take().is_some();
@@ -527,21 +599,39 @@ impl LyricsView {
         cx.emit(LyricsEvent::LineActivated { index, time });
     }
 
-    /// Shows the lyrics of another track, positioned at `position` seconds. Lines
+    /// Shows untimed lyrics. The reader controls the scroll position.
+    pub fn set_plain_lines(&mut self, lines: Vec<LyricLine>, cx: &mut Context<Self>) {
+        self.replace_lines(lines, None, cx);
+    }
+
+    /// Whether these lyrics have no timings.
+    pub fn is_plain(&self) -> bool {
+        self.timing == Timing::Plain
+    }
+
+    /// Shows synced lyrics, positioned at `position` seconds. Lines
     /// must be ordered by time. The lines shown before fade out, then the new ones fade
     /// in; the same lines again change nothing, and the same lines at other times (a
     /// new lyrics offset) only move the current line on.
     pub fn set_lines(&mut self, lines: Vec<LyricLine>, position: f32, cx: &mut Context<Self>) {
-        let lines = with_intro(lines);
-        if lines == self.lines {
-            self.set_position(position, cx);
+        self.replace_lines(with_intro(lines), Some(position), cx);
+    }
+
+    fn replace_lines(&mut self, lines: Vec<LyricLine>, position: Option<f32>, cx: &mut Context<Self>) {
+        if self.is_plain() == position.is_none() && lines == self.lines {
+            if let Some(position) = position {
+                self.set_position(position, cx);
+            }
             return;
         }
         // The same lines at other times (the lyrics offset changed): they keep their
         // places, and the current line moves on as it does when the song moves on.
         let same_text =
             lines.len() == self.lines.len() && lines.iter().zip(&self.lines).all(|(new, old)| new.text == old.text);
-        if same_text && !self.lines.is_empty() {
+        if same_text
+            && !self.is_plain()
+            && let Some(position) = position
+        {
             self.lines = lines;
             self.set_position(position, cx);
             return;
@@ -549,17 +639,38 @@ impl LyricsView {
         let clock = Clock::global(cx);
         let now = clock.now();
         let gap_progress = self.gap_progress(now);
+        let scroll = self.scroll.value(now) + self.manual.value(now);
+        let holding = self.is_plain()
+            && position.is_some()
+            && !lines.is_empty()
+            && (self.cursor.is_some() || scroll > 0.0 || self.manual.target() > 0.0);
+        self.reading_line = None;
+        if holding {
+            self.cursor = self.cursor.and_then(|index| matching_line(index, &self.lines, &lines));
+            self.reading_line = self
+                .geometry
+                .reading_line(scroll, self.viewport, self.style.anchor)
+                // A verse separator may be missing from the synced version.
+                .and_then(|index| word_near(&self.lines, index, 0))
+                .and_then(|index| {
+                    let line = matching_line(index, &self.lines, &lines)?;
+                    Some((line, self.geometry.prefix[index] - scroll))
+                });
+        } else {
+            self.cursor = None;
+        }
         let old = std::mem::take(&mut self.lines);
         let still_going = self.outgoing.is_some() && !self.change.done(now);
         match &self.measured_for {
             Some((text_width, _, _, _)) if !old.is_empty() => {
                 self.outgoing = Some(Outgoing {
                     lines: old,
+                    plain: self.is_plain(),
                     geometry: std::mem::take(&mut self.geometry),
                     shapes: std::mem::take(&mut self.shapes),
                     current: self.current,
                     gap_progress,
-                    scroll: self.scroll.value(now) + self.manual.value(now),
+                    scroll,
                     style: self.style.for_width(*text_width + 2.0 * self.style.pad_x),
                     text_width: *text_width,
                 });
@@ -574,12 +685,22 @@ impl LyricsView {
             }
         }
         self.lines = lines;
-        self.current = line_at(&self.lines, position);
+        self.timing = match position {
+            None => Timing::Plain,
+            Some(_) if holding => Timing::Holding,
+            Some(_) => Timing::Synced,
+        };
+        self.position = (position.unwrap_or_default(), now);
+        self.current = self.timing.current(&self.lines, self.position.0);
         self.emphasis.clear();
+        self.scroll = ListScroll::rest(0.0);
         self.manual = Spring::rest(0.0);
+        self.manual_generation += 1;
         self.measured_for = None;
         self.hovered = None;
-        self.cursor = None;
+        if holding {
+            self.return_after_idle(cx);
+        }
         cx.notify();
     }
 
@@ -616,17 +737,23 @@ impl LyricsView {
     /// gap or the intro before the first line. In the order of the lines, as
     /// [`LyricsView::current`] counts them.
     pub fn line_starts(&self) -> Vec<(f32, bool)> {
+        if self.is_plain() {
+            return Vec::new();
+        }
         self.lines.iter().map(|line| (line.time, !is_gap(line))).collect()
     }
 
     /// Follows the playback position. Costs nothing unless the line changes.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
+        if self.is_plain() {
+            return;
+        }
         let clock = Clock::global(cx);
         let now = clock.now();
         if position.is_finite() {
             self.position = (position, now);
         }
-        let current = line_at(&self.lines, position);
+        let current = self.timing.current(&self.lines, position);
         if current == self.current {
             return;
         }
@@ -660,21 +787,41 @@ impl LyricsView {
             }
         }
         self.manual_generation += 1;
+        if !self.is_plain() {
+            self.return_after_idle(cx);
+        }
+        cx.notify();
+    }
+
+    fn return_after_idle(&self, cx: &mut Context<Self>) {
         let generation = self.manual_generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MANUAL_SCROLL_HOLD).await;
             this.update(cx, |this, cx| {
                 let _work = crate::debug::ui_work(cx, "timer: lyrics scroll");
-                if this.manual_generation == generation {
+                if this.manual_generation != generation {
+                    return;
+                }
+                if this.timing == Timing::Holding {
+                    this.timing = Timing::Synced;
+                    this.reading_line = None;
+                    this.cursor = None;
+                    let clock = Clock::global(cx);
+                    let now = clock.now();
+                    this.scroll.absorb_manual(&mut this.manual, now);
+                    this.set_position(this.position.0, cx);
+                    if this.current.is_none() {
+                        this.scroll.glide_to(Clock::global(cx), now, 0.0);
+                    }
+                } else {
                     let offset = this.manual_rest();
                     Clock::global(cx).spring_to(&mut this.manual, offset, Spring::SCROLL * 0.5);
-                    cx.notify();
                 }
+                cx.notify();
             })
             .ok();
         })
         .detach();
-        cx.notify();
     }
 
     /// The line at this index, if still available.
@@ -746,14 +893,18 @@ impl LyricsView {
         }
         if resized || remeasure {
             self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
-            if self.cursor.is_some() {
+            if let Some((index, offset)) = self.reading_line.take() {
+                let scroll = self.geometry.prefix[index] - offset;
+                self.manual = Spring::rest(scroll.clamp(0.0, self.geometry.max_scroll(None, height)));
+            } else if self.cursor.is_some() {
                 self.manual = Spring::rest(self.manual_rest());
+            } else if self.timing != Timing::Synced {
+                self.manual = Spring::rest(self.manual.target().clamp(0.0, self.geometry.max_scroll(None, height)));
             }
         }
         // The cursor goes with the keyboard focus, and the list returns to the song.
         let focused = self.focus.is_focused(window);
-        if self.cursor.is_some() && !focused {
-            self.cursor = None;
+        if !focused && self.cursor.take().is_some() && self.timing == Timing::Synced {
             let clock = Clock::global(cx);
             let goal = self.geometry.scroll_for(self.current, height, style.anchor);
             self.scroll.spring_to(clock, now, goal, Spring::SCROLL * 0.45);
@@ -791,10 +942,19 @@ impl LyricsView {
             let lines = Placed::all(&old.geometry, &emphasized, old.scroll + drift * gone, height, old.style);
             for placed in lines {
                 let index = placed.index;
+                if old.plain && is_gap(&old.lines[index]) {
+                    continue;
+                }
                 let past = old.current.is_some_and(|current| index < current);
                 let looks = LineLooks {
                     text: shown_text(&old.lines[index]),
-                    dim: if past { palette.text_4 } else { palette.text_3 },
+                    dim: if old.plain {
+                        palette.text_2
+                    } else if past {
+                        palette.text_4
+                    } else {
+                        palette.text_3
+                    },
                     bright: palette.text,
                     opacity: placed.edge * (1.0 - gone),
                     gap: is_gap(&old.lines[index]).then_some(gap_fill(index, old.current, old.gap_progress)),
@@ -816,8 +976,11 @@ impl LyricsView {
         let gap_progress = self.gap_progress(now);
         for placed in placed {
             let index = placed.index;
+            if self.is_plain() && is_gap(&self.lines[index]) {
+                continue;
+            }
             let past = self.current.is_some_and(|current| index < current);
-            let dim = if self.hovered == Some(index) {
+            let dim = if self.is_plain() || self.hovered == Some(index) {
                 palette.text_2
             } else if past {
                 palette.text_4
@@ -835,15 +998,24 @@ impl LyricsView {
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
-                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09)))
-                .cursor_pointer()
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    let target = hovered.then_some(index);
-                    if *hovered || this.hovered == Some(index) {
-                        this.hovered = target;
-                        cx.notify();
-                    }
-                }))
+                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09 * come)))
+                .when(visible && !self.is_plain(), |line| {
+                    line.cursor_pointer()
+                        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                            let target = hovered.then_some(index);
+                            if *hovered || this.hovered == Some(index) {
+                                this.hovered = target;
+                                cx.notify();
+                            }
+                        }))
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
+                                window.prevent_default();
+                                cx.stop_propagation();
+                                this.activate_line(index, cx);
+                            }
+                        }))
+                })
                 .when(visible, |line| {
                     line.on_mouse_up(
                         MouseButton::Right,
@@ -851,14 +1023,7 @@ impl LyricsView {
                             this.open_menu(Some(index), event.position, window, cx);
                         }),
                     )
-                })
-                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                        this.activate_line(index, cx);
-                    }
-                }));
+                });
             content.push(line.into_any_element());
         }
 
@@ -1259,6 +1424,38 @@ mod tests {
 
     fn lines(times: &[f32]) -> Vec<LyricLine> {
         times.iter().map(|time| LyricLine { time: *time, text: "la".into() }).collect()
+    }
+
+    #[test]
+    fn plain_lyrics_do_not_follow_playback_even_with_zero_timestamps() {
+        let words = lines(&[0.0, 0.0, 0.0]);
+        assert_eq!(Timing::Plain.current(&words, 12.0), None);
+        let timed = lines(&[0.0, 5.0, 10.0]);
+        assert_eq!(Timing::Holding.current(&timed, 12.0), None);
+        assert_eq!(Timing::Synced.current(&timed, 12.0), Some(2));
+    }
+
+    #[test]
+    fn reading_cursor_skips_verse_breaks_and_tracks_a_new_intro() {
+        let mut words = lines(&[0.0; 3]);
+        words[1].text = "".into();
+        words[2].text = "next".into();
+        assert_eq!(word_near(&words, 1, 1), Some(2));
+        assert_eq!(word_near(&words, 1, -1), Some(0));
+        let mut timed = words.clone();
+        timed[0].time = 10.0;
+        let timed = with_intro(timed);
+        assert_eq!(matching_line(2, &words, &timed), Some(3));
+        assert_eq!(matching_line(2, &words, &timed[..2]), Some(1));
+        assert_eq!(matching_line(2, &words, &[]), None);
+    }
+
+    #[test]
+    fn reading_scroll_uses_unemphasized_heights() {
+        let geometry = geometry();
+        assert_eq!(geometry.reading_scroll(2, 60.0, 0.5), 45.0);
+        assert_eq!(geometry.reading_scroll(4, 60.0, 0.5), 90.0);
+        assert_eq!(geometry.reading_line(50.0, 60.0, 0.5), Some(2));
     }
 
     #[test]

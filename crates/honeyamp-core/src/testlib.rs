@@ -161,6 +161,7 @@ pub(crate) fn library(specs: &[AlbumSpec]) -> Arc<Catalog> {
                 file_name: format!("{number:02}.flac"),
                 stamp: FileStamp::default(),
                 lyrics: None,
+                embedded_lyrics: honeyamp_library::EmbeddedLyrics::None,
                 picture: EmbeddedPicture::Absent,
                 unsettled: false,
             });

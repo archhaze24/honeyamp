@@ -15,7 +15,8 @@ use honeyamp_audio::output::{FileSink, NullSink};
 use honeyamp_audio::{WavFormat, waveform_peaks};
 use honeyamp_core::browse::{GroupKey, UnitKey};
 use honeyamp_core::command::{
-    CacheBuildAction, Change, Command, FilterOrder, LyricsVisual, PowerSetting, Switch, Zoom,
+    CacheBuildAction, Change, Command, FilterOrder, LyricsChoice, LyricsFetchScope, LyricsVisual, PowerSetting, Switch,
+    Zoom,
 };
 use honeyamp_core::config::{Config, OutputDelaySetting};
 use honeyamp_core::gain::{GainMode, GainSetting};
@@ -671,6 +672,168 @@ impl Http for FakeLrclib {
         };
         Ok(HttpResponse { status: 200, body: body.as_bytes().to_vec() })
     }
+}
+
+#[test]
+fn plain_lyrics_are_searchable_without_a_seek_and_give_way_to_synced_lyrics() {
+    require_encoders!();
+    let fixture =
+        Fixture::with_copper_lyrics(1_500, [Some("Cloudless morning\nOver the hills"), Some("[00:00.00] Dawn")]);
+    let lrclib = Arc::new(FakeLrclib::default());
+    let mut config = fixture.config();
+    config.network.enabled = false;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    options.http = Some(lrclib.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.wait_search("plain lyrics", "cloudless", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
+    let result = h.search.as_ref().expect("search").sections.last().expect("lyrics").hits[0].clone();
+    assert_eq!(result.target, Target::Track(h.track("Charlie 1")));
+    h.player.filter("cloudless");
+    h.wait("matching lyrics", |h| h.filter.as_ref().is_some_and(|f| f.text == "cloudless" && f.complete));
+    let matched = &h.filter.as_ref().expect("filter").units[0].albums[0].tracks[0];
+    assert!(matched.lyrics);
+    assert_eq!(matched.line, None);
+
+    h.player.send(Request::PlayFromLine(result.target));
+    audio.advance(&mut h, 1);
+    h.wait("plain lyrics", |h| h.lyrics.is_some());
+    let lyrics = h.lyrics.as_ref().expect("lyrics");
+    assert_eq!(lyrics.source, LyricsSource::Embedded);
+    assert!(!lyrics.is_synced());
+    assert_eq!(lyrics.lines[1].text, "Over the hills");
+    assert_eq!(lyrics.line_at(Duration::from_secs(1)), None);
+    h.player.command(Command::LyricsOffset(Change::By(250))).expect("a player command");
+    h.player.command(Command::Network(Switch::On)).expect("a player command");
+    h.wait("synced lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+    let lyrics = h.lyrics.as_ref().expect("lyrics");
+    assert!(lyrics.is_synced());
+    assert_eq!(lyrics.offset_ms, 0, "plain lyrics cannot be shifted");
+
+    h.player.command(Command::Next).expect("a player command");
+    audio.advance(&mut h, 1);
+    h.wait("timed tag", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Embedded && l.is_synced()));
+    assert_eq!(h.lyrics.as_ref().expect("lyrics").line_at(Duration::ZERO), Some(0));
+    h.player.send(Request::FetchAlbumLyrics(h.album("Copper Lake")));
+    h.wait("album already synced", |h| {
+        h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("every track of Copper Lake")))
+    });
+    assert!(!lrclib.asked.lock().expect("lock").iter().any(|url| url.contains("Charlie%202")));
+    h.player.command(Command::Network(Switch::Off)).expect("a player command");
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.wait("cached synced lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+}
+
+#[test]
+fn lyrics_source_survives_restart_and_can_restore_the_cached_version() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(1_500, [Some("Local words"), Some("[00:00] Evening")]);
+    let http = Arc::new(FakeLrclib::default());
+    let start = || {
+        let (mut options, audio) = fixture.manual_options(fixture.config());
+        options.http = Some(http.clone());
+        let mut h = Harness::start(options);
+        h.wait_ready();
+        (h, audio)
+    };
+    let (mut h, mut audio) = start();
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.wait("synced lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib && l.has_local));
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).expect("local");
+    let local = |h: &Harness| {
+        h.state.lyrics_local_only
+            && h.lyrics.as_ref().is_some_and(|l| {
+                l.local_only && l.has_local && l.source == LyricsSource::Embedded && l.lines[0].text == "Local words"
+            })
+    };
+    h.wait("local lyrics", local);
+    h.player.shutdown();
+
+    let (mut h, _) = start();
+    h.wait("restored local lyrics", local);
+    h.player.command(Command::LyricsSource(LyricsChoice::Auto)).expect("auto");
+    h.wait("back to synced lyrics", |h| {
+        !h.state.lyrics_local_only
+            && h.lyrics.as_ref().is_some_and(|l| !l.local_only && l.source == LyricsSource::Lrclib)
+    });
+    h.player.shutdown();
+    let (mut h, _) = start();
+    h.wait("restored auto", |h| h.lyrics.as_ref().is_some_and(|l| !l.local_only && l.source == LyricsSource::Lrclib));
+    assert_eq!(http.asked.lock().expect("lock").len(), 1);
+}
+
+#[test]
+fn local_lyrics_source_blocks_playback_and_preview_lookups_even_if_the_file_empties() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(1_500, [Some("[00:00] Evening"), None]);
+    let path = fixture.flac_root.join("Tin Foxes/2010 - Copper Lake/1-02. Charlie 2.lrc");
+    fs::write(&path, "Local words").expect("sidecar");
+    let http = Arc::new(FakeLrclib::default());
+    let mut config = fixture.config();
+    config.network.enabled = false;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
+    audio.advance(&mut h, 1);
+    h.wait("sidecar", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File));
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).expect("local");
+    h.wait("local", |h| h.state.lyrics_local_only);
+    h.player.command(Command::Network(Switch::On)).expect("network");
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.wait("local choice applies only to Charlie 2", |h| h.now() == Some("Charlie 1") && !h.state.lyrics_local_only);
+    h.player.command(Command::Next).expect("next");
+    audio.advance(&mut h, 1);
+    h.wait("back to local", |h| h.now() == Some("Charlie 2") && h.state.lyrics_local_only);
+    fs::write(&path, "").expect("empty sidecar");
+    h.player.command(Command::Rescan).expect("rescan");
+    h.wait("words gone", |h| h.lyrics.is_none() && h.state.lyrics_local_only);
+    assert!(!h.state.lyrics_fetching);
+    assert!(http.asked.lock().expect("lock").is_empty());
+    h.player.command(Command::LyricsSource(LyricsChoice::Auto)).expect("auto");
+    h.wait("lookup enabled", |h| !h.state.lyrics_local_only && h.state.lyrics_fetching);
+    h.player.command(Command::LyricsSource(LyricsChoice::Local)).expect("local");
+    h.wait("missing local lyrics", |h| {
+        h.events.iter().any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("no local lyrics")))
+    });
+    assert!(!h.state.lyrics_local_only);
+}
+
+#[test]
+fn plain_sidecars_allow_cache_builds_and_manual_fetches() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(1_500, [None, Some("[00:01] Evening")]);
+    fs::write(fixture.flac_root.join("Tin Foxes/2010 - Copper Lake/1-01. Charlie 1.lrc"), "Pale moonlight")
+        .expect("sidecar");
+    let lrclib = Arc::new(FakeLrclib::default());
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
+    options.http = Some(lrclib.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.wait_search("plain sidecar", "moonlight", |r| r.sections.iter().any(|s| s.kind == SectionKind::Lyrics));
+    h.player.send(Request::EstimateCaches);
+    h.wait("cache estimate", |h| h.estimate.is_some());
+    // Seven tracks. Bravo 1 has a synced sidecar, Charlie 2 has a synced tag.
+    assert_eq!(h.estimate.as_ref().expect("estimate").lyrics_missing, 5);
+    h.player.send(Request::FetchAlbumLyrics(h.album("Copper Lake")));
+    h.wait("album fetch", |h| {
+        h.events
+            .iter()
+            .any(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("Lyrics from LRCLIB for 1 of 1")))
+    });
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.wait("cached lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+    h.player.command(Command::LyricsFetch(LyricsFetchScope::Current)).expect("a player command");
+    h.wait("refetch", |h| {
+        h.events.iter().any(
+            |e| matches!(e, PlayerEvent::Notice(text) if text.contains("asking LRCLIB for the lyrics of this track")),
+        )
+    });
 }
 
 #[test]

@@ -13,8 +13,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::command::LyricsChoice;
 use crate::history::Play;
-use crate::store::{MergeReport, SearchPick, Session, StoreError, UserStore};
+use crate::store::{MergeReport, SearchPick, Session, StoreError, UserStore, lyrics_source_setting};
 
 use super::{Input, PlayerEvent, Publish, Update};
 
@@ -146,6 +147,10 @@ impl UserData {
         self.reader().and_then(|store| store.lyric_offset(track).ok()).unwrap_or(0)
     }
 
+    pub(crate) fn local_lyrics_only(&mut self, track: &str) -> bool {
+        self.setting(&lyrics_source_setting(track)).as_deref() == Some(LyricsChoice::Local.name())
+    }
+
     /// The output delay correction of a device, in milliseconds; 0 when none was set or the
     /// store cannot be read.
     pub(crate) fn output_delay_correction(&mut self, device: &str) -> i32 {
@@ -203,6 +208,9 @@ impl UserData {
             }
             Write::MoveKeys(moves) => {
                 for (old, new) in &moves.tracks {
+                    if let Some(source) = self.settings.remove(&lyrics_source_setting(&old.to_string())) {
+                        self.settings.entry(lyrics_source_setting(&new.to_string())).or_insert(source);
+                    }
                     if let Some(offset) = self.offsets.remove(&old.to_string()) {
                         self.offsets.entry(new.to_string()).or_insert(offset);
                     }

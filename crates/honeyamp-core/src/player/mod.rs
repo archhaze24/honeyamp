@@ -138,13 +138,13 @@ pub use self::waveform::{LEVEL_RANGE_DB, Waveform};
 pub use honeyamp_search::{Place, Relevance, Tier};
 
 /// What to play or queue.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     /// An album, from its first track (or a random one when tracks are shuffled).
     Album(AlbumKey),
     /// A track. Played, it plays its album from this track; queued, it is queued alone.
     Track(TrackKey),
-    /// A line of a track's lyrics, at the time written in the `.lrc` file with its own
+    /// A line of a track's synced lyrics, at its original time with the lyrics'
     /// offset applied. Played ([`Request::Play`]), it plays the track's album from the
     /// start of this track, as a track does; [`Request::PlayFromLine`] also seeks to the
     /// line (moved by the user's lyric offset for the track). Queued, the track is queued
@@ -238,7 +238,7 @@ pub enum Request {
     /// (positive: the sound comes later than the system reports), and keep it for that
     /// device. See [`Player::set_output_delay_correction`].
     OutputDelayCorrection(Change),
-    /// Ask LRCLIB for the lyrics of the album's tracks that have no `.lrc` file, also
+    /// Ask LRCLIB for the album's tracks without local synced lyrics, including
     /// those it found nothing for before: `lyrics-fetch album`. A notice says how it went.
     FetchAlbumLyrics(AlbumKey),
     /// Whether the machine runs at full power: on mains power, and not in a saver mode
@@ -466,6 +466,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::QueueRandomAlbum
             | Command::QueueClear
             | Command::LyricsOffset(_)
+            | Command::LyricsSource(_)
             | Command::OutputDelay(_)
             | Command::View(_)
             | Command::NextView

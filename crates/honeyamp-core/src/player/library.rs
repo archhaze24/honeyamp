@@ -369,7 +369,9 @@ impl Worker {
     ) -> Option<LyricsStore> {
         let outcome = self.scan(dirs);
         self.report(&outcome, send);
-        if outcome.changes.is_empty() || self.stopping() {
+        // A rescan can replace the snapshot without reporting album changes. The
+        // lyrics still have to belong to the generation the player now holds.
+        if lyrics.is_for(&outcome.library) || self.stopping() {
             return None;
         }
         let (fresh, report) = lyrics.refresh(&outcome.library, &self.setup.cache_dir);

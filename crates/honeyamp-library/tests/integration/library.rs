@@ -201,7 +201,7 @@ fn additional_formats_scan_and_preserve_tags_and_covers() {
 }
 
 #[test]
-fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
+fn wavpack_monkeys_audio_and_musepack_scan_apev2_tags_and_cover() {
     use lofty::ape::ApeTag;
     use lofty::config::WriteOptions;
     use lofty::picture::{MimeType, Picture, PictureType};
@@ -218,6 +218,7 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
     for (tool, title, relative, codec) in [
         ("wavpack", "WavPack tone", "WavPack/01.WV", Codec::WavPack),
         ("mac", "Monkey's Audio tone", "APE/01.APE", Codec::Ape),
+        ("mpcenc", "Musepack tone", "MPC/01.MPC", Codec::Musepack),
     ] {
         if !common::have_tools(&[tool]) {
             continue;
@@ -250,7 +251,7 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
         let (_, track) = track(&outcome.library, title);
         assert_eq!(track.audio.codec, codec);
         assert_eq!(track.audio.sample_rate, 44_100);
-        assert_eq!(track.audio.bit_depth, Some(16));
+        assert_eq!(track.audio.bit_depth, (codec != Codec::Musepack).then_some(16));
         assert_eq!(track.audio.channels, 2);
         assert_eq!(track.duration_ms, TRACK_MS);
         assert_eq!(track.artist, "Tone Artist");
@@ -266,6 +267,25 @@ fn wavpack_and_monkeys_audio_scan_apev2_tags_and_cover() {
         cache.prepare(&cover, true).expect("prepare embedded cover");
     }
     assert!(rescan(&mut store).stats.unchanged);
+    drop(store);
+    fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
+    let (reopened, report) = LibraryStore::open(&fixture.cache).unwrap();
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(reopened.library().as_ref(), outcome.library.as_ref());
+}
+
+#[test]
+fn wavpack_surround_channels_survive_a_cache_reload() {
+    require_tools!("ffmpeg");
+    let fixture = Fixture::new();
+    fixture.ape_tagged_format("Surround/01.wv", "ffmpeg");
+    let mut store = fixture.store();
+    let outcome = rescan(&mut store);
+    assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);
+    let track = &outcome.library.tracks[0];
+    assert_eq!(track.audio.channels, 6);
+    assert_eq!(track.audio.sample_rate, 44_100);
+    assert_eq!(track.duration_ms, TRACK_MS);
     drop(store);
     fs::remove_file(fixture.cache.join("library.snapshot")).unwrap();
     let (reopened, report) = LibraryStore::open(&fixture.cache).unwrap();
@@ -628,6 +648,7 @@ fn upgrading_the_reader_keeps_offline_tracks_until_they_can_be_reread() {
 
     // Both cache files advertise the reader version shipped with 0.1.3.
     let database = rusqlite::Connection::open(fixture.cache.join("library.sqlite")).expect("open database");
+    database.execute_batch("ALTER TABLE files DROP COLUMN embedded_lyrics").expect("old schema");
     database.pragma_update(None, "user_version", (2 << 16) | 1).expect("set old database version");
     drop(database);
     let snapshot_path = fixture.cache.join("library.snapshot");
@@ -1195,7 +1216,7 @@ fn lyrics_load_apart_from_the_library() {
     let library = rescan(&mut store).library;
 
     let (lyrics, report) = LyricsStore::load(&library, &fixture.cache);
-    assert_eq!((report.parsed, report.reused, report.tracks, report.unsynced), (4, 0, 2, 1));
+    assert_eq!((report.parsed, report.reused, report.tracks, report.unsynced), (4, 0, 3, 1));
     assert!(report.snapshot_written && report.notes.is_empty(), "{:?}", report.notes);
     assert_eq!(report.problems.len(), 1);
     assert!(report.problems[0].path.ends_with("1-03. Track 3.lrc"));
@@ -1209,15 +1230,18 @@ fn lyrics_load_apart_from_the_library() {
     let fourth = lyrics_of(&lyrics, &library, "Track 4").expect("synced lyrics");
     let lines: Vec<(u32, &str)> = fourth.lines().map(|line| (line.time_ms, line.text)).collect();
     assert_eq!(lines, [(500, "chorus"), (2_000, "word marks"), (4_000, "chorus")]);
-    assert!(lyrics_of(&lyrics, &library, "Track 2").is_none(), "unsynced text is not lyrics");
+    let plain = lyrics_of(&lyrics, &library, "Track 2").expect("plain words");
+    assert!(!plain.is_synced());
+    assert_eq!(plain.line_index_at(30_000), None);
+    assert_eq!(plain.line(1).unwrap().text, "without any time");
     assert!(lyrics_of(&lyrics, &library, "Track 3").is_none());
     assert!(lyrics_of(&lyrics, &library, "Track 5").is_none());
-    assert_eq!(lyrics.iter(&library).expect("current").len(), 2);
-    assert_eq!((lyrics.track_count(), lyrics.line_count()), (2, 6));
+    assert_eq!(lyrics.iter(&library).expect("current").len(), 3);
+    assert_eq!((lyrics.track_count(), lyrics.line_count()), (3, 8));
 
     // The next start takes everything from the snapshot and writes nothing.
     let (reloaded, report) = LyricsStore::load(&library, &fixture.cache);
-    assert_eq!((report.parsed, report.reused, report.tracks), (0, 4, 2));
+    assert_eq!((report.parsed, report.reused, report.tracks), (0, 4, 3));
     assert!(!report.snapshot_written);
     assert_eq!(report.problems.len(), 1, "what could not be read is still reported");
     let lines: Vec<(u32, &str)> = lyrics_of(&reloaded, &library, "Track 4")
@@ -1482,4 +1506,45 @@ fn keys_that_gain_musicbrainz_ids_are_reported_as_moved() {
 
     // Nothing moves the other way, or again.
     assert!(rescan(&mut store).changes.key_moves(&outcome.library, &outcome.library).is_empty());
+}
+
+#[test]
+fn timed_lyrics_win_then_sidecars_break_ties() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    let dir = "The Tin Foxes/1997 - Quiet Water";
+    for (number, embedded, sidecar) in [
+        (1, "[00:02]embedded", "[00:01]sidecar"),
+        (2, "[00:02]embedded", "sidecar"),
+        (3, "embedded", "sidecar"),
+        (4, "embedded", "[ar:artist]\n\n"),
+        (5, "embedded\n\nnext", ""),
+    ] {
+        let title = format!("Track {number}");
+        let tags = picard("The Tin Foxes", ARTIST_A, "Quiet Water", RELEASE_1, 1, number, &title);
+        let stem = format!("{dir}/1-{number:02}. {title}");
+        fixture.opus(&format!("{stem}.opus"), &with(tags, &[("LYRICS", embedded)]));
+        if !sidecar.is_empty() {
+            fixture.text(&format!("{stem}.lrc"), sidecar);
+        }
+    }
+    let mut store = fixture.store();
+    let library = rescan(&mut store).library;
+    let (lyrics, report) = LyricsStore::load(&library, &fixture.cache);
+    assert_eq!(report.tracks, 5);
+    for (i, timed, embedded) in
+        [(1, true, false), (2, true, true), (3, false, false), (4, false, true), (5, false, true)]
+    {
+        let lines = lyrics_of(&lyrics, &library, &format!("Track {i}")).unwrap();
+        assert_eq!((lines.is_synced(), lines.is_embedded()), (timed, embedded));
+        assert_eq!(lines.line(0).unwrap().text, if embedded { "embedded" } else { "sidecar" });
+    }
+    assert_eq!(lyrics_of(&lyrics, &library, "Track 5").unwrap().len(), 3);
+    let (_, report) = LyricsStore::load(&library, &fixture.cache);
+    assert_eq!(report.parsed, 0);
+    fixture.text(&format!("{dir}/1-02. Track 2.lrc"), "[00:03]updated");
+    let library = rescan(&mut store).library;
+    let (lyrics, report) = lyrics.refresh(&library, &fixture.cache);
+    assert_eq!(report.parsed, 1);
+    assert_eq!(lyrics_of(&lyrics, &library, "Track 2").unwrap().line(0).unwrap().text, "updated");
 }

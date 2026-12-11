@@ -81,6 +81,8 @@ pub enum Codec {
     Ape,
     /// Linear PCM in Core Audio Format (`.caf`).
     Caf,
+    /// Musepack SV7 or SV8 (`.mpc`).
+    Musepack,
 }
 
 impl Codec {
@@ -95,6 +97,7 @@ impl Codec {
             FileFormat::Aiff => Some(Self::Aiff),
             FileFormat::WavPack => Some(Self::WavPack),
             FileFormat::Ape => Some(Self::Ape),
+            FileFormat::Musepack => Some(Self::Musepack),
             FileFormat::Mp4 | FileFormat::Ogg | FileFormat::Caf => None,
         }
     }
@@ -113,6 +116,7 @@ impl Codec {
             Codec::WavPack => "WavPack",
             Codec::Ape => "Monkey's Audio",
             Codec::Caf => "CAF",
+            Codec::Musepack => "Musepack",
         }
     }
 }
@@ -130,6 +134,7 @@ pub(crate) enum FileFormat {
     WavPack,
     Ape,
     Caf,
+    Musepack,
 }
 
 impl FileFormat {
@@ -149,6 +154,7 @@ impl FileFormat {
             ("wv", FileFormat::WavPack),
             ("ape", FileFormat::Ape),
             ("caf", FileFormat::Caf),
+            ("mpc", FileFormat::Musepack),
         ];
         FORMATS.iter().find(|(ext, _)| extension.eq_ignore_ascii_case(ext)).map(|&(_, format)| format)
     }
@@ -165,6 +171,7 @@ impl FileFormat {
             Self::WavPack => Codec::WavPack.name(),
             Self::Ape => Codec::Ape.name(),
             Self::Caf => Codec::Caf.name(),
+            Self::Musepack => Codec::Musepack.name(),
         }
     }
 }
@@ -524,6 +531,18 @@ impl Album {
     }
 }
 
+/// Whether a track has lyrics in its tags. The text lives in the lyrics store.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EmbeddedLyrics {
+    /// No usable lyrics.
+    #[default]
+    None,
+    /// Words without timestamps.
+    Plain,
+    /// Timed lines.
+    Synced,
+}
+
 /// A track: one audio file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Track {
@@ -561,6 +580,8 @@ pub struct Track {
     pub stamp: FileStamp,
     /// The `.lrc` file next to the track, if there is one.
     pub lyrics: Option<Sidecar>,
+    /// Lyrics in the audio file, independent of any sidecar.
+    pub embedded_lyrics: EmbeddedLyrics,
     /// Whether the file has an embedded picture.
     pub picture: EmbeddedPicture,
     /// The file was modified so shortly before it was read that a later change could go

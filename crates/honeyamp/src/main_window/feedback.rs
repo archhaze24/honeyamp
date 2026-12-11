@@ -326,8 +326,10 @@ pub(crate) struct Watched {
     pub paused_at_zero_volume: bool,
     pub ui: UiSettings,
     /// The user's lyric offset of the playing track in milliseconds; `None` while it
-    /// has no lyrics.
+    /// has no synced lyrics.
     pub lyrics_offset: Option<i64>,
+    /// Whether this track is pinned to its local lyrics, if available.
+    pub lyrics_local: Option<bool>,
     /// How many tracks the queue holds.
     pub queue_tracks: usize,
     /// The last album of the queue: the id of its block, and its name (`Album —
@@ -356,6 +358,10 @@ pub(crate) struct Feedback {
 }
 
 impl Feedback {
+    pub(super) fn lyrics_local(&self) -> Option<bool> {
+        self.state.as_ref()?.lyrics_local
+    }
+
     /// A key asked for `topic` at `now`. Returns the toast of a topic that shows at
     /// once; the others wait for the player's answer.
     pub(crate) fn arm(&mut self, topic: Topic, now: Instant) -> Option<ToastText> {
@@ -572,6 +578,7 @@ mod tests {
                 ..UiSettings::default()
             },
             lyrics_offset: Some(-1250),
+            lyrics_local: Some(false),
             queue_tracks: 0,
             last_queued: Some((7, "Loveless — My Bloody Valentine".into())),
             output: OutputDelayInfo {

@@ -1,16 +1,16 @@
-//! Lyrics from LRCLIB for the tracks without an `.lrc` file: the cache that keeps the
+//! Lyrics from LRCLIB for tracks without local synced lyrics: the cache that keeps the
 //! answers and the thread that asks.
 //!
-//! The playing track is asked for as soon as it is shown without lyrics, the track that
+//! The playing track is asked for as soon as it is shown without synced lyrics, the track that
 //! plays next right after, and the tracks of an album when `lyrics-fetch album` asks;
 //! a newer wish for the playing track goes before older ones. Every answer is kept in
 //! `lyrics-lrclib/` in the cache folder, one small JSON file per track, named by its
 //! stable key:
 //!
-//! - synced lyrics are kept for good and shown like those of an `.lrc` file (a local
-//!   `.lrc` always wins); `lyrics-fetch` asks again;
+//! - synced lyrics are kept for good. They take precedence over plain local lyrics,
+//!   while synced local lyrics always win. `lyrics-fetch` asks again;
 //! - an answer without them is asked again after [`RETRY_AFTER`]: "not found" and plain
-//!   lyrics alone (the player shows only synced lyrics) after a week, a track marked
+//!   lyrics alone after a week, a track marked
 //!   instrumental (no lyrics to show) after three months;
 //! - no answer at all (no connection, a server error) is kept in memory only, and asked
 //!   again after [`RETRY_FAILED`].
@@ -367,7 +367,7 @@ impl OnlineLyrics {
         true
     }
 
-    /// Asks for the lyrics of an album's tracks (those without an `.lrc` file), whatever
+    /// Asks for the lyrics of an album's tracks without local synced lyrics, whatever
     /// the cache says of those without synced lyrics: `lyrics-fetch album`. Returns how
     /// many tracks are asked for, or `None` while the network is off.
     pub(crate) fn fetch_album(&mut self, album: String, tracks: Vec<(TrackKey, Query)>) -> Option<usize> {

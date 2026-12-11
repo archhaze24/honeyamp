@@ -28,8 +28,8 @@ crossfade) to get the rest right:
   albums, artists, tracks and lyrics, with `year:` and `genre:` filters. Open it from any application.
 - **Sound done properly.** Gapless playback, album or track gain from ReplayGain and Opus R128 tags, FLAC, Opus and
   MP3.
-- **Synced lyrics** from `.lrc` files, or from [LRCLIB](https://lrclib.net) for tracks without one, in a side
-  panel or over the whole window.
+- **Lyrics** from audio tags or neighbouring `.lrc` files. Read along in a side panel or full screen.
+  When local lyrics lack timestamps or are missing, honeyamp can find synced lyrics on [LRCLIB](https://lrclib.net).
 - **A window that takes its colours from the cover** of the playing album, with a waveform seek bar.
 - **At home on the desktop.** Menu bar panel, media keys and Now Playing on macOS; tray icon, MPRIS media controls,
   Wayland and X11 on Linux.
@@ -45,6 +45,9 @@ both build, but neither has been tried in depth yet, so expect bugs there, and p
 lists the problems known now.
 
 ## Install
+
+Musepack, lyrics from audio tags and untimed `.lrc` files require an [unreleased build](CHANGELOG.md#unreleased).
+To try them before the next release, build from the current source as described below.
 
 **Upgrading from 0.2.0?** Quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
 before running a newer build. Version 0.2.0 cannot open the upgraded database.
@@ -97,8 +100,8 @@ package, Nix without flakes, the development packages Linux needs to build, and 
 
 honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)
 (a free tagger that fills in tags from the MusicBrainz music database). Untagged files still show up, named after
-their folders and files. FLAC, Opus, MP3, AAC, Apple Lossless, WAV, AIFF, Ogg Vorbis, WavPack and Monkey's Audio
-files are read; see [The library](docs/library.md).
+their folders and files. FLAC, Opus, MP3, AAC, Apple Lossless, WAV, AIFF, Ogg Vorbis, WavPack, Monkey's Audio
+and Musepack are supported. See [The library](docs/library.md).
 
 ## Documentation
 

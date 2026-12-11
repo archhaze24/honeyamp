@@ -1,4 +1,4 @@
-//! The synced lyrics of the whole library, held in memory.
+//! The local lyrics of the whole library, held in memory.
 //!
 //! Lyrics are loaded apart from the model, typically in the background once the user
 //! interface is up: [`LyricsStore::load`] reads its own snapshot (`lyrics.snapshot` in the
@@ -25,7 +25,7 @@ use crate::snapshot::{self, Format, SnapshotError};
 const SNAPSHOT_FILE: &str = "lyrics.snapshot";
 
 /// Layout of the lyrics snapshot: raised with every change to [`Data`].
-const SNAPSHOT_LAYOUT: u32 = 2;
+const SNAPSHOT_LAYOUT: u32 = 3;
 
 /// The lyrics snapshot's format: the layout combined with the version of the parser
 /// (below 65536), so that lyrics parsed by other rules are parsed again.
@@ -39,7 +39,7 @@ const NONE: u32 = u32::MAX;
 enum State {
     /// It has timed lines.
     Synced,
-    /// It parses but has no timed line: not lyrics for a player that only shows synced ones.
+    /// Plain words or an empty file.
     Unsynced,
     /// It was read but is not text in a known encoding. Tried again when it changes.
     Failed(String),
@@ -66,6 +66,7 @@ struct Entry {
     /// File name.
     name: String,
     stamp: FileStamp,
+    embedded: bool,
     state: State,
     offset_ms: Option<i32>,
     /// Position of the file's first line in the line tables.
@@ -121,7 +122,7 @@ pub struct LyricLine<'a> {
     pub text: &'a str,
 }
 
-/// The synced lyrics of one track.
+/// The local lyrics of one track.
 #[derive(Clone, Copy)]
 pub struct TrackLyrics<'a> {
     data: &'a Data,
@@ -129,6 +130,16 @@ pub struct TrackLyrics<'a> {
 }
 
 impl<'a> TrackLyrics<'a> {
+    /// Whether lines carry real playback times.
+    pub fn is_synced(&self) -> bool {
+        matches!(self.entry.state, State::Synced)
+    }
+
+    /// Whether these words came from the audio file's tags.
+    pub fn is_embedded(&self) -> bool {
+        self.entry.embedded
+    }
+
     /// The file's `[offset:]` tag in milliseconds, if it has one. It is not applied to the
     /// line times this store returns, so that the caller decides: a positive value means
     /// the lyrics should appear that much earlier (see [`lrc::shift_time_ms`]). Offsets
@@ -169,6 +180,9 @@ impl<'a> TrackLyrics<'a> {
     /// The line that is current at `time_ms`: the last one starting at or before it.
     /// `None` before the first line.
     pub fn line_index_at(&self, time_ms: u32) -> Option<usize> {
+        if !self.is_synced() {
+            return None;
+        }
         let first = self.entry.first_line as usize;
         let times = self.data.line_times.get(first..first + self.len())?;
         times.partition_point(|&start| start <= time_ms).checked_sub(1)
@@ -178,7 +192,7 @@ impl<'a> TrackLyrics<'a> {
 /// How loading or refreshing the lyrics went.
 #[derive(Clone, Debug, Default)]
 pub struct LyricsReport {
-    /// Tracks with synced lyrics.
+    /// Tracks with local lyrics.
     pub tracks: usize,
     /// Lines in total.
     pub lines: usize,
@@ -206,7 +220,7 @@ pub struct LyricsReport {
 #[error("the lyrics were loaded for another version of the library")]
 pub struct StaleLyrics;
 
-/// The synced lyrics of a library.
+/// The local lyrics of a library.
 ///
 /// A store answers only for the library it was made for: every lookup takes that
 /// library and fails with [`StaleLyrics`] for any other one, and for one whose tracks
@@ -225,7 +239,7 @@ enum Origin {
     /// The entry at this position of the previous data, unchanged.
     Previous(usize),
     /// Parsed just now.
-    Parsed(Result<lrc::Lrc, ReadFailure>),
+    Parsed(Result<lrc::LocalLyrics, ReadFailure>),
 }
 
 impl LyricsStore {
@@ -259,7 +273,7 @@ impl LyricsStore {
         library.generation() == self.generation
     }
 
-    /// The synced lyrics of a track of `library`, if it has any.
+    /// The local lyrics of a track of `library`, if it has any.
     ///
     /// # Errors
     ///
@@ -274,22 +288,23 @@ impl LyricsStore {
             Some(NONE) | None => None,
             Some(position) => self.data.entries.get(position as usize),
         };
-        let expected = model_track.lyrics.as_ref().zip(library.album(model_track.album));
-        match (entry, expected) {
-            (None, None) => Ok(None),
-            (Some(entry), Some((lyrics, album)))
-                if entry.root == album.root
-                    && entry.dir == album.dir
-                    && entry.name == lyrics.file_name
-                    && entry.stamp == lyrics.stamp =>
-            {
-                Ok((entry.line_count > 0).then_some(TrackLyrics { data: &self.data, entry }))
-            }
-            _ => Err(StaleLyrics),
+        let embedded = model_track.embedded_lyrics != crate::EmbeddedLyrics::None;
+        let Some(entry) = entry else {
+            return if model_track.lyrics.is_none() && !embedded { Ok(None) } else { Err(StaleLyrics) };
+        };
+        let album = library.album(model_track.album).ok_or(StaleLyrics)?;
+        let matches = if entry.embedded {
+            embedded && entry.name == model_track.file_name && entry.stamp == model_track.stamp
+        } else {
+            model_track.lyrics.as_ref().is_some_and(|file| entry.name == file.file_name && entry.stamp == file.stamp)
+        };
+        if !matches || entry.root != album.root || entry.dir != album.dir {
+            return Err(StaleLyrics);
         }
+        Ok((entry.line_count > 0).then_some(TrackLyrics { data: &self.data, entry }))
     }
 
-    /// Every track of `library` that has synced lyrics, with them, in order of track
+    /// Every track of `library` that has local lyrics, with them, in order of track
     /// position.
     ///
     /// # Errors
@@ -306,7 +321,7 @@ impl LyricsStore {
         Ok(all)
     }
 
-    /// Number of tracks with synced lyrics.
+    /// Number of tracks with local lyrics.
     pub fn track_count(&self) -> usize {
         self.by_track
             .iter()
@@ -343,39 +358,52 @@ fn build(
         known.insert((entry.root, entry.dir.as_str(), entry.name.as_str()), position);
     }
 
-    // Every distinct `.lrc` file the library refers to, in order of first use.
+    // Cache the two sources independently so retagging never invalidates a sidecar.
     struct Wanted<'a> {
         root: u32,
         dir: &'a str,
         name: &'a str,
         stamp: FileStamp,
+        embedded: bool,
         previous: Option<usize>,
     }
     let mut wanted: Vec<Wanted<'_>> = Vec::new();
     let mut wanted_at: HashMap<(u32, &str, &str), u32> = HashMap::new();
     let mut by_track = vec![NONE; library.tracks.len()];
+    let mut alternatives = Vec::new();
     for (position, track) in library.tracks.iter().enumerate() {
-        let (Some(lyrics), Some(album)) = (track.lyrics.as_ref(), library.album(track.album)) else { continue };
-        let location = (album.root, album.dir.as_str(), lyrics.file_name.as_str());
-        let at = *wanted_at.entry(location).or_insert_with(|| {
-            let previous = previous_root
-                .get(album.root as usize)
-                .copied()
-                .flatten()
-                .and_then(|root| known.get(&(root, location.1, location.2)).copied())
-                // A file that could not be read is tried again: the reason may be gone
-                // (a drive that was not connected) while the stamp stays the same.
-                .filter(|&at| {
-                    previous
-                        .entries
-                        .get(at)
-                        .is_some_and(|entry| entry.stamp == lyrics.stamp && !matches!(entry.state, State::Unread(_)))
-                });
-            wanted.push(Wanted { root: album.root, dir: location.1, name: location.2, stamp: lyrics.stamp, previous });
-            index_u32(wanted.len() - 1)
-        });
-        if let Some(slot) = by_track.get_mut(position) {
-            *slot = at;
+        let Some(album) = library.album(track.album) else { continue };
+        let sidecar = track.lyrics.as_ref().map(|file| (file.file_name.as_str(), file.stamp, false));
+        let tags = (track.embedded_lyrics != crate::EmbeddedLyrics::None).then_some((
+            track.file_name.as_str(),
+            track.stamp,
+            true,
+        ));
+        for (name, stamp, embedded) in sidecar.into_iter().chain(tags) {
+            let location = (album.root, album.dir.as_str(), name);
+            let at = *wanted_at.entry(location).or_insert_with(|| {
+                let previous = previous_root
+                    .get(album.root as usize)
+                    .copied()
+                    .flatten()
+                    .and_then(|root| known.get(&(root, location.1, location.2)).copied())
+                    // A file that could not be read is tried again: the reason may be gone
+                    // (a drive that was not connected) while the stamp stays the same.
+                    .filter(|&at| {
+                        previous.entries.get(at).is_some_and(|entry| {
+                            entry.stamp == stamp
+                                && entry.embedded == embedded
+                                && !matches!(entry.state, State::Unread(_))
+                        })
+                    });
+                wanted.push(Wanted { root: album.root, dir: location.1, name: location.2, stamp, embedded, previous });
+                index_u32(wanted.len() - 1)
+            });
+            if by_track[position] == NONE {
+                by_track[position] = at;
+            } else {
+                alternatives.push((position, at));
+            }
         }
     }
 
@@ -394,7 +422,7 @@ fn build(
             .par_iter()
             .map(|file| match file.previous {
                 Some(at) => Origin::Previous(at),
-                None => Origin::Parsed(read_lrc(library, file.root, file.dir, file.name)),
+                None => Origin::Parsed(read_source(library, file.root, file.dir, file.name, file.embedded)),
             })
             .collect();
 
@@ -406,6 +434,7 @@ fn build(
                 dir: file.dir.to_string(),
                 name: file.name.to_string(),
                 stamp: file.stamp,
+                embedded: file.embedded,
                 state: State::Unsynced,
                 offset_ms: None,
                 first_line: 0,
@@ -428,7 +457,8 @@ fn build(
                     report.parsed += 1;
                     match parsed {
                         Ok(parsed) => {
-                            entry.state = if parsed.is_synced() { State::Synced } else { State::Unsynced };
+                            entry.state = if parsed.timed { State::Synced } else { State::Unsynced };
+                            let parsed = parsed.lyrics;
                             entry.offset_ms = parsed.offset_ms;
                             data.push_lines(parsed.lines.iter().map(|line| (line.time_ms, line.text.as_str())))
                         }
@@ -472,6 +502,16 @@ fn build(
             }
         }
     }
+    for (position, alternative) in alternatives {
+        let sidecar = &data.entries[by_track[position] as usize];
+        let tags = &data.entries[alternative as usize];
+        if tags.line_count > 0
+            && (sidecar.line_count == 0
+                || (matches!(tags.state, State::Synced) && !matches!(sidecar.state, State::Synced)))
+        {
+            by_track[position] = alternative;
+        }
+    }
     let store = LyricsStore { data, by_track, generation: library.generation() };
     report.tracks = store.track_count();
     report.lines = store.line_count();
@@ -480,11 +520,23 @@ fn build(
 }
 
 /// Reads and parses one `.lrc` file.
-fn read_lrc(library: &Library, root: u32, dir: &str, name: &str) -> Result<lrc::Lrc, ReadFailure> {
+fn read_source(
+    library: &Library,
+    root: u32,
+    dir: &str,
+    name: &str,
+    embedded: bool,
+) -> Result<lrc::LocalLyrics, ReadFailure> {
     let folder =
         library.dir_path(root, dir).ok_or_else(|| ReadFailure::Unread("the library folder is unknown".to_string()))?;
+    if embedded {
+        return crate::tags::read_embedded_lyrics(&folder.join(name))
+            .map_err(|error| ReadFailure::Unread(error.to_string()));
+    }
     let bytes = std::fs::read(folder.join(name)).map_err(|error| ReadFailure::Unread(error.to_string()))?;
-    lrc::parse_bytes(&bytes).map_err(|error| ReadFailure::Undecodable(error.to_string()))
+    lrc::decode_bytes(&bytes)
+        .map(|text| lrc::LocalLyrics::parse(&text))
+        .map_err(|error| ReadFailure::Undecodable(error.to_string()))
 }
 
 #[cfg(test)]
@@ -515,6 +567,7 @@ mod tests {
             dir: String::new(),
             name: "x.lrc".to_string(),
             stamp: FileStamp::default(),
+            embedded: false,
             state: State::Synced,
             offset_ms: Some(-250),
             first_line,

@@ -29,13 +29,16 @@ use lofty::tag::Accessor;
 use lofty::wavpack::WavPackFile;
 
 use crate::ids::Mbid;
-use crate::model::{AudioInfo, Codec, EmbeddedPicture, FileFormat, Loudness, PartialDate};
+use crate::model::{AudioInfo, Codec, EmbeddedLyrics, EmbeddedPicture, FileFormat, Loudness, PartialDate};
 use crate::tag_reader::TagReader;
+
+mod musepack;
+mod wavpack;
 
 /// Version of what is read from a file. Raise it whenever reading gives other results for
 /// the same file (a tag that is read now and was not before, a value parsed differently):
 /// the next scan rereads reachable files and keeps offline tracks until they return.
-pub(crate) const READER_VERSION: u32 = 4;
+pub(crate) const READER_VERSION: u32 = 5;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
 const OPUS_SAMPLE_RATE: u32 = 48_000;
@@ -84,6 +87,7 @@ pub(crate) struct FileTags {
     pub audio: AudioInfo,
     pub duration_ms: u32,
     pub picture: EmbeddedPicture,
+    pub embedded_lyrics: EmbeddedLyrics,
 }
 
 impl FileTags {
@@ -113,6 +117,7 @@ impl FileTags {
             audio,
             duration_ms: 0,
             picture: EmbeddedPicture::Unknown,
+            embedded_lyrics: EmbeddedLyrics::None,
         }
     }
 }
@@ -120,6 +125,7 @@ impl FileTags {
 /// A tag the library uses, whatever it is called in a particular format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Field {
+    Lyrics,
     Title,
     Artist,
     Artists,
@@ -150,6 +156,11 @@ enum Field {
 
 /// Vorbis comment keys, which APE tags share. Compared without regard to ASCII case.
 const VORBIS_FIELDS: &[(&str, Field)] = &[
+    ("LYRICS", Field::Lyrics),
+    ("UNSYNCEDLYRICS", Field::Lyrics),
+    ("SYNCEDLYRICS", Field::Lyrics),
+    ("UNSYNCED LYRICS", Field::Lyrics),
+    ("SYNCED LYRICS", Field::Lyrics),
     ("TITLE", Field::Title),
     ("ARTIST", Field::Artist),
     ("ARTISTS", Field::Artists),
@@ -204,6 +215,11 @@ const ID3_TEXT_FIELDS: &[(&str, Field)] = &[
 /// Descriptions of ID3v2 `TXXX` frames, as Picard writes them. Compared without regard to
 /// ASCII case.
 const ID3_USER_FIELDS: &[(&str, Field)] = &[
+    ("LYRICS", Field::Lyrics),
+    ("UNSYNCEDLYRICS", Field::Lyrics),
+    ("SYNCEDLYRICS", Field::Lyrics),
+    ("UNSYNCED LYRICS", Field::Lyrics),
+    ("SYNCED LYRICS", Field::Lyrics),
     ("ARTISTS", Field::Artists),
     ("ALBUMARTISTSORT", Field::AlbumArtistSort),
     ("originalyear", Field::OriginalYear),
@@ -219,6 +235,7 @@ const ID3_USER_FIELDS: &[(&str, Field)] = &[
 ];
 
 const MP4_TEXT_FIELDS: &[(&[u8; 4], Field)] = &[
+    (b"\xa9lyr", Field::Lyrics),
     (b"\xa9nam", Field::Title),
     (b"\xa9ART", Field::Artist),
     (b"aART", Field::AlbumArtist),
@@ -304,11 +321,26 @@ struct TagSet {
     tags: FileTags,
     original_year: Option<PartialDate>,
     has_picture: bool,
+    lyrics: crate::lrc::LocalLyrics,
 }
 
 impl TagSet {
     fn new(audio: AudioInfo) -> TagSet {
-        TagSet { tags: FileTags::empty(audio), original_year: None, has_picture: false }
+        TagSet { tags: FileTags::empty(audio), original_year: None, has_picture: false, lyrics: Default::default() }
+    }
+
+    fn consider_lyrics(&mut self, value: crate::lrc::LocalLyrics) {
+        let kind = if value.timed {
+            EmbeddedLyrics::Synced
+        } else if !value.lyrics.lines.is_empty() {
+            EmbeddedLyrics::Plain
+        } else {
+            EmbeddedLyrics::None
+        };
+        if kind > self.tags.embedded_lyrics {
+            self.tags.embedded_lyrics = kind;
+            self.lyrics = value;
+        }
     }
 
     /// Adds one value. Single-valued fields keep the first usable value; multi-valued ones
@@ -320,6 +352,7 @@ impl TagSet {
         }
         let tags = &mut self.tags;
         match field {
+            Field::Lyrics => self.consider_lyrics(crate::lrc::LocalLyrics::parse(value)),
             Field::Title => set_first(&mut tags.title, value),
             Field::Artist => set_first(&mut tags.artist, value),
             Field::Artists => tags.artists.push(value.to_string()),
@@ -377,6 +410,26 @@ impl TagSet {
     fn push_id3v2(&mut self, tag: &Id3v2Tag) {
         for frame in tag {
             match frame {
+                Frame::UnsynchronizedText(text) => self.push(Field::Lyrics, &text.content),
+                Frame::Binary(binary) if frame.id_str() == "SYLT" => {
+                    use lofty::id3::v2::{SyncTextContentType, SynchronizedTextFrame, TimestampFormat};
+                    if let Ok(sync) = SynchronizedTextFrame::parse(&binary.data, frame.flags())
+                        && sync.content_type == SyncTextContentType::Lyrics
+                        && sync.timestamp_format == TimestampFormat::MS
+                        && !sync.content.is_empty()
+                    {
+                        let mut lines: Vec<_> = sync
+                            .content
+                            .into_iter()
+                            .map(|(time_ms, text)| crate::lrc::LrcLine { time_ms, text: text.trim().to_owned() })
+                            .collect();
+                        lines.sort_by_key(|line| line.time_ms);
+                        self.consider_lyrics(crate::lrc::LocalLyrics {
+                            timed: true,
+                            lyrics: crate::lrc::Lrc { lines, ..Default::default() },
+                        });
+                    }
+                }
                 Frame::Text(text) => {
                     let Some(field) = lookup(ID3_TEXT_FIELDS, frame.id_str()) else { continue };
                     for value in text.value.split('\0') {
@@ -497,6 +550,7 @@ impl TagSet {
                 *list = other;
             }
         }
+        self.consider_lyrics(other.lyrics);
         let (tags, from) = (&mut self.tags, other.tags);
         fill(&mut tags.title, from.title);
         fill(&mut tags.artist, from.artist);
@@ -550,7 +604,13 @@ struct Parsed {
     pictures: Vec<Picture>,
 }
 
-fn parse_ape_tags(audio: AudioInfo, duration: Duration, ape: Option<&ApeTag>, id3v1: Option<&Id3v1Tag>) -> Parsed {
+fn parse_ape_tags(
+    audio: AudioInfo,
+    duration: Duration,
+    ape: Option<&ApeTag>,
+    id3v2: Option<&Id3v2Tag>,
+    id3v1: Option<&Id3v1Tag>,
+) -> Parsed {
     let mut set = TagSet::new(audio);
     let mut pictures = Vec::new();
     if let Some(tag) = ape {
@@ -561,6 +621,11 @@ fn parse_ape_tags(audio: AudioInfo, duration: Duration, ape: Option<&ApeTag>, id
             Picture::from_ape_bytes(key, item.value().binary()?).ok()
         }));
         set.has_picture = !pictures.is_empty();
+    }
+    if let Some(tag) = id3v2 {
+        let mut fallback = TagSet::new(audio);
+        pictures.extend(fallback.read_id3v2(Some(tag), true));
+        set.fill_missing_from(fallback);
     }
     if let Some(tag) = id3v1 {
         let mut fallback = TagSet::new(audio);
@@ -657,6 +722,7 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
             }
             Ok(Parsed { set, duration, pictures: Vec::new() })
         }
+        FileFormat::Musepack => musepack::parse(&mut reader, options),
         FileFormat::WavPack => {
             let file = WavPackFile::read_from(&mut reader, options).map_err(parse_file_error)?;
             let properties = file.properties();
@@ -665,9 +731,12 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
                 sample_rate: properties.sample_rate(),
                 bit_depth: Some(properties.bit_depth()).filter(|&bits| bits > 0),
                 bitrate_kbps: properties.audio_bitrate(),
-                channels: u8::try_from(properties.channels()).unwrap_or_default(),
+                channels: match properties.channels() {
+                    0 => wavpack::channels(&mut reader).unwrap_or_default(),
+                    count => u8::try_from(count).unwrap_or_default(),
+                },
             };
-            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), file.id3v1()))
+            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), None, file.id3v1()))
         }
         FileFormat::Ape => {
             let file = ApeFile::read_from(&mut reader, options).map_err(parse_file_error)?;
@@ -679,7 +748,7 @@ fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed,
                 bitrate_kbps: properties.bitrate(),
                 channels: properties.channels(),
             };
-            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), file.id3v1()))
+            Ok(parse_ape_tags(audio, properties.duration(), file.ape(), None, file.id3v1()))
         }
         FileFormat::Flac => {
             let file = FlacFile::read_from(&mut reader, options).map_err(parse_file_error)?;
@@ -833,6 +902,15 @@ pub(crate) fn read_file(path: &Path, format: FileFormat, look_for_pictures: bool
     })
 }
 
+pub(crate) fn read_embedded_lyrics(path: &Path) -> Result<crate::lrc::LocalLyrics, ReadError> {
+    let format = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .and_then(FileFormat::from_extension)
+        .ok_or_else(|| ReadError::Parse { codec: "audio", message: "unknown extension".into() })?;
+    guarded(|| Ok(parse(path, format, false)?.set.lyrics))
+}
+
 /// Reads the bytes of a file's embedded cover: the picture marked as front cover, or the
 /// first one. `Ok(None)` when the file has no picture.
 pub(crate) fn read_embedded_picture(path: &Path, format: FileFormat) -> Result<Option<Vec<u8>>, ReadError> {
@@ -856,6 +934,28 @@ mod tests {
 
     fn audio() -> AudioInfo {
         AudioInfo { codec: Codec::Opus, sample_rate: 48_000, bit_depth: None, bitrate_kbps: 128, channels: 2 }
+    }
+
+    #[test]
+    fn only_millisecond_sylt_lyrics_supersede_plain_words() {
+        use lofty::id3::v2::{BinaryFrame, FrameId};
+        let mut set = TagSet::new(audio());
+        set.push(Field::Lyrics, "plain");
+        for (format, kind) in [(1, 1), (2, 2), (2, 1)] {
+            let mut data = vec![3, b'e', b'n', b'g', format, kind, 0];
+            data.extend_from_slice(b"Later\0\0\0\x07\xd0First\0\0\0\x03\xe8");
+            let mut tag = Id3v2Tag::new();
+            tag.insert(Frame::Binary(BinaryFrame::new(FrameId::new("SYLT").unwrap(), data)));
+            set.push_id3v2(&tag);
+            if (format, kind) != (2, 1) {
+                assert_eq!(set.tags.embedded_lyrics, EmbeddedLyrics::Plain);
+            }
+        }
+        set.push(Field::Lyrics, "plain again");
+        assert_eq!(set.tags.embedded_lyrics, EmbeddedLyrics::Synced);
+        let lines = &set.lyrics.lyrics.lines;
+        assert_eq!((lines[0].time_ms, lines[0].text.as_str()), (1000, "First"));
+        assert_eq!((lines[1].time_ms, lines[1].text.as_str()), (2000, "Later"));
     }
 
     fn vorbis(items: &[(&str, &str)]) -> FileTags {

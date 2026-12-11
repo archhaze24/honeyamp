@@ -223,6 +223,7 @@ impl BuildReport {
 #[derive(Clone)]
 pub(crate) struct CacheSetup {
     pub(crate) catalog: Arc<Catalog>,
+    pub(crate) local_lyrics: Option<honeyamp_library::LyricsStore>,
     pub(crate) cache_dir: PathBuf,
     pub(crate) waveform_dir: PathBuf,
     pub(crate) buckets: usize,

@@ -491,6 +491,9 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         let current = match command::parse(&suggestion.line).ok()? {
             Command::LaunchAtLogin(Switch::On) => login.is_set(),
             Command::LaunchAtLogin(Switch::Off) => !login.is_set(),
+            Command::LyricsSource(choice) => {
+                live?.lyrics_local? == (choice == honeyamp_core::command::LyricsChoice::Local)
+            }
             Command::Shuffle(Some(mode)) => live?.shuffle == mode,
             Command::LyricsVisual(Some(visual)) => live?.ui.lyrics_visual == visual,
             Command::FilterOrder(Some(order)) => live?.ui.filter_order == order,
@@ -517,9 +520,14 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "volume" => format!("{}%", live.volume),
         "mute" => on_off(live.muted),
         "shuffle" => live.shuffle.name().to_string(),
+        "lyrics-source" => match live.lyrics_local {
+            Some(true) => "local".to_string(),
+            Some(false) => "auto".to_string(),
+            None => "no local lyrics".to_string(),
+        },
         "lyrics-offset" => match live.lyrics_offset {
             Some(offset) => format!("{} this track", seconds(offset)),
-            None => "no lyrics".to_string(),
+            None => "no synced lyrics".to_string(),
         },
         "output-delay" => output_delay(&live.output, false),
         "zoom" => format!("{}%", live.ui.zoom),
@@ -892,6 +900,18 @@ mod tests {
         let found = suggestions(text, &[]);
         let suggestion = found.iter().find(|suggestion| suggestion.label == label).expect("suggested");
         state_of(suggestion, Some(live), LoginState::Off)
+    }
+
+    #[test]
+    fn lyrics_source_marks_only_the_remembered_choice() {
+        let mut live = Watched::default();
+        assert_eq!(state_shown("lyrics-source", "lyrics-source", &live).as_deref(), Some("no local lyrics"));
+        for (local, current, other) in [(true, "local", "auto"), (false, "auto", "local")] {
+            live.lyrics_local = Some(local);
+            assert_eq!(state_shown("lyrics-source", "lyrics-source", &live).as_deref(), Some(current));
+            assert_eq!(state_shown("lyrics-source ", current, &live).as_deref(), Some("current"));
+            assert_eq!(state_shown("lyrics-source ", other, &live), None);
+        }
     }
 
     #[test]

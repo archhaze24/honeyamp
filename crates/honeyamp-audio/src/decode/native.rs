@@ -6,12 +6,14 @@ use std::path::Path;
 
 use ape_decoder::{ApeDecoder, ApeError};
 
+use super::musepack::Musepack;
 use super::wavpack::WavPack;
 use super::{Codec, DecodeError, StereoMapper, TrackInfo};
 
 pub(super) enum Decoder {
     WavPack(WavPack),
     Ape(Box<Ape>),
+    Musepack(Box<Musepack>),
 }
 
 impl Decoder {
@@ -21,6 +23,9 @@ impl Decoder {
         if extension.eq_ignore_ascii_case("wv") {
             let (decoder, info) = WavPack::open(path, file()?)?;
             Ok(Some((Self::WavPack(decoder), info)))
+        } else if extension.eq_ignore_ascii_case("mpc") {
+            let (decoder, info) = Musepack::open(path, file()?)?;
+            Ok(Some((Self::Musepack(Box::new(decoder)), info)))
         } else if extension.eq_ignore_ascii_case("ape") {
             let (decoder, info) = Ape::open(path, file()?)?;
             Ok(Some((Self::Ape(Box::new(decoder)), info)))
@@ -33,6 +38,7 @@ impl Decoder {
         match self {
             Self::WavPack(decoder) => decoder.seek(frame),
             Self::Ape(decoder) => decoder.seek(frame),
+            Self::Musepack(decoder) => decoder.seek(frame),
         }
     }
 
@@ -40,13 +46,14 @@ impl Decoder {
         match self {
             Self::WavPack(decoder) => decoder.read(out),
             Self::Ape(decoder) => decoder.read(out),
+            Self::Musepack(decoder) => decoder.read(out),
         }
     }
 
     pub(super) fn stereo_mapper(&self, channels: usize) -> Result<StereoMapper, DecodeError> {
         match self {
             Self::WavPack(decoder) => decoder.stereo_mapper(channels),
-            Self::Ape(_) => StereoMapper::new(channels),
+            Self::Ape(_) | Self::Musepack(_) => StereoMapper::new(channels),
         }
     }
 }

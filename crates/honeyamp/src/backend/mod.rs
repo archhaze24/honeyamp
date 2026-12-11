@@ -336,8 +336,8 @@ impl Shared {
     /// the playing track's lyric offset and the end of the queue.
     fn watched(&self) -> Option<Watched> {
         let state = self.state.as_ref()?;
-        let lyrics_offset =
-            self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry).map(|lyrics| lyrics.offset_ms);
+        let lyrics = self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry);
+        let lyrics_offset = lyrics.filter(|lyrics| lyrics.is_synced()).map(|lyrics| lyrics.offset_ms);
         Some(Watched {
             history_sync: state.history_sync.clone(),
             shuffle: state.shuffle,
@@ -346,6 +346,8 @@ impl Shared {
             paused_at_zero_volume: state.paused_at_zero_volume,
             ui: state.ui,
             lyrics_offset,
+            lyrics_local: (state.lyrics_local_only || lyrics.is_some_and(|lyrics| lyrics.has_local))
+                .then_some(state.lyrics_local_only),
             queue_tracks: state.queue.track_count,
             last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist, " — "))),
             output: state.output.clone(),
@@ -878,7 +880,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             .filter(|waveform| changed && Some(waveform.entry) == entry)
             .map(|w| convert::peaks(w));
         let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| changed && Some(lyrics.entry) == entry);
-        let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l))));
+        let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l)), !l.is_synced()));
         let albums = if shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
             None
         } else {
@@ -929,9 +931,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             if let Some(peaks) = peaks {
                 window.set_peaks(peaks, cx);
             }
-            let (lines, credit) = lyrics.unwrap_or_default();
+            let (lines, credit, plain) = lyrics.unwrap_or_default();
             window.set_lyrics_credit(credit, cx);
-            window.set_lyrics(lines, position, cx);
+            window.set_lyrics(lines, position, plain, cx);
         }
         window.set_playing(state.playback == Playback::Playing, cx);
         window.set_ui_settings(state.ui, cx);
@@ -995,12 +997,17 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
 }
 
 fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>, cx: &mut App) {
-    let (lines, credit, position) = {
+    let (lines, credit, position, plain) = {
         let mut shared = shared.borrow_mut();
         shared.lyrics = lyrics.clone();
         let shown = lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == shared.shown_entry);
         let lines = shown.map(|l| convert::lyrics(l));
-        (lines.unwrap_or_default(), lyrics_credit(shown.map(Arc::as_ref)), convert::seconds(shared.position))
+        (
+            lines.unwrap_or_default(),
+            lyrics_credit(shown.map(Arc::as_ref)),
+            convert::seconds(shared.position),
+            shown.is_some_and(|l| !l.is_synced()),
+        )
     };
     // A changed lyric offset comes with the lyrics.
     let watched = shared.borrow().watched();
@@ -1009,7 +1016,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
     }
     with_window(shared, cx, |window, cx| {
         window.set_lyrics_credit(credit, cx);
-        window.set_lyrics(lines, position, cx);
+        window.set_lyrics(lines, position, plain, cx);
         if let Some(watched) = watched {
             window.set_watched(watched, cx);
         }
@@ -1020,7 +1027,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 /// `.lrc` file.
 fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
     match lyrics?.source {
-        LyricsSource::File => None,
+        LyricsSource::File | LyricsSource::Embedded => None,
         LyricsSource::Lrclib => Some("Lyrics from LRCLIB".into()),
     }
 }

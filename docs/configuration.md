@@ -54,8 +54,9 @@ lyrics and pictures still show while it is off.
 
 What is sent where, and only while the network is on:
 
-- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without an `.lrc` file, when it
-  plays or is about to, or when `lyrics-fetch` or [`build-caches`](commands.md#building-the-caches) asks.
+- **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without local synced lyrics, when it
+  plays or is about to, unless you chose [local lyrics](playback.md#lyrics) for that track.
+  Manual `lyrics-fetch` and [`build-caches`](commands.md#building-the-caches) requests can still send those details.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
   result needs a picture, or when `build-caches` looks for missing pictures.
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**

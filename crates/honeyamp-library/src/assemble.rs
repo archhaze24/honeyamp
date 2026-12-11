@@ -751,6 +751,7 @@ impl Builder<'_> {
                 file_name: name,
                 stamp,
                 lyrics,
+                embedded_lyrics: tags.embedded_lyrics,
                 picture: if has_cover_file { EmbeddedPicture::Unknown } else { tags.picture },
                 unsettled,
             });

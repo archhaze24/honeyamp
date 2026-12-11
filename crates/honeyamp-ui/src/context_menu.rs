@@ -217,6 +217,11 @@ impl ContextMenu {
         self
     }
 
+    /// The kind of target this menu acts on, when the host supplied one.
+    pub fn target_kind(&self) -> Option<&'static str> {
+        self.title.as_ref().map(|(_, kind)| *kind)
+    }
+
     /// Only live menus own input. A fading menu is purely visual.
     pub fn is_open(&self) -> bool {
         self.closing.is_none()

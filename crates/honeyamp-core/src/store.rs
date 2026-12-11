@@ -94,6 +94,11 @@ CREATE TABLE key_moves(
 /// with it the builds that can open the store, stays the same.
 const OUTPUT_DELAY_CORRECTION_PREFIX: &str = "output_delay_correction:";
 
+/// Per-track source preferences are sparse and specific to the local library.
+pub(crate) fn lyrics_source_setting(track: &str) -> String {
+    format!("lyrics_source:{track}")
+}
+
 /// How long [`UserStore::open`] keeps trying while another connection holds the database.
 const OPEN_PATIENCE: Duration = Duration::from_secs(10);
 
@@ -692,7 +697,7 @@ impl UserStore {
     }
 
     /// Moves everything kept under the old keys to the new ones, in one transaction: the
-    /// plays, the lyric offsets, the saved session and the search picks. For a track that
+    /// plays, lyric offsets and sources, the saved session and the search picks. For a track that
     /// has a lyric offset under both keys, the one under the new key stays. What the
     /// library reports when tags gain MusicBrainz IDs ([`KeyMoves`]).
     pub fn move_keys(&mut self, moves: &KeyMoves) -> Result<(), StoreError> {
@@ -715,6 +720,12 @@ impl UserStore {
                 [&old, &new],
             )?;
             transaction.execute("DELETE FROM lyric_offsets WHERE track_key = ?1", [&old])?;
+            let old_source = lyrics_source_setting(&old);
+            transaction.execute(
+                "UPDATE OR IGNORE settings SET key = ?2 WHERE key = ?1",
+                [&old_source, &lyrics_source_setting(&new)],
+            )?;
+            transaction.execute("DELETE FROM settings WHERE key = ?1", [&old_source])?;
             transaction.execute("UPDATE session_entries SET track_key = ?2 WHERE track_key = ?1", [&old, &new])?;
             move_pick_target(&transaction, &format!("track:{old}"), &format!("track:{new}"))?;
         }
@@ -1139,6 +1150,7 @@ mod tests {
         store.record_play(&play(&ot, &oa, 2_000)).expect("play");
         store.record_play(&play(&xt, &oa, 3_000)).expect("play");
         store.set_lyric_offset(&ot, 250).expect("offset");
+        store.set_setting(&lyrics_source_setting(&ot), "local").expect("source");
         let pick = |target: String| SearchPick { query: "lan".into(), target, weight: 1.0, picked_at: at(5_000) };
         store.save_search_pick(&pick(format!("track:{ot}"))).expect("pick");
         store.save_search_pick(&pick(format!("album:{oa}"))).expect("pick");
@@ -1152,6 +1164,8 @@ mod tests {
         assert_eq!(store.album_play_count(&oa).expect("count"), 0);
         assert_eq!(store.lyric_offset(&nt).expect("offset"), 250);
         assert_eq!(store.lyric_offset(&ot).expect("offset"), 0);
+        assert_eq!(store.setting(&lyrics_source_setting(&ot)).expect("source"), None);
+        assert_eq!(store.setting(&lyrics_source_setting(&nt)).expect("source").as_deref(), Some("local"));
         let mut targets: Vec<String> = store.search_picks().expect("picks").into_iter().map(|p| p.target).collect();
         targets.sort();
         assert_eq!(targets, [format!("album:{na}"), format!("track:{nt}")]);

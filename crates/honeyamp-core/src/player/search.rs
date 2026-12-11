@@ -2,7 +2,7 @@
 //! thread of their own.
 //!
 //! The index holds the catalog's albums (one copy each, see [`crate::catalog`]), every
-//! artist, the tracks of those albums and their synced lyrics, with popularity from play
+//! artist, the tracks of those albums and their local lyrics, with popularity from play
 //! counts on a logarithmic scale (the most played item is 1). Popularity is taken when the
 //! index is built: at start, after each rescan and when the lyrics arrive.
 //!
@@ -10,7 +10,7 @@
 //! the older query of that field only. An empty query of the popup is answered with the
 //! recent listening ([`SectionKind::Recent`]), which the player thread keeps up to date.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -107,12 +107,20 @@ pub struct SearchHit {
 /// The most results per section, and the most albums of the recent listening.
 pub(crate) const LIMIT: usize = 20;
 
+/// The search engine stores millisecond times, including zero for untimed lines.
+/// Remember which tracks have no timestamps alongside their generation's track IDs.
+#[derive(Clone)]
+struct IndexedCatalog {
+    catalog: Arc<Catalog>,
+    untimed: Arc<HashSet<u64>>,
+}
+
 /// The engine with the catalogs its snapshots were built from, and what the player thread
 /// shares with the search thread.
 pub(crate) struct SearchShared {
     engine: SearchEngine,
     /// The catalogs of the last snapshots, by generation, newest last.
-    catalogs: Mutex<Vec<(u64, Arc<Catalog>)>>,
+    catalogs: Mutex<Vec<(u64, IndexedCatalog)>>,
     /// The view the filter applies to.
     view: Mutex<Option<Arc<ArrangedView>>>,
     /// The answer to an empty query.
@@ -142,7 +150,8 @@ impl SearchShared {
     /// The query with the listener's picks for it, by the items of the newest index.
     fn with_picks(&self, query: Query, text: &str) -> Query {
         let picks = self.picks.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let newest = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner).last().map(|(_, c)| c.clone());
+        let newest =
+            self.catalogs.lock().unwrap_or_else(PoisonError::into_inner).last().map(|(_, c)| c.catalog.clone());
         match newest {
             Some(catalog) => query.with_boosts(picks.boosts(text, &catalog, SystemTime::now())),
             None => query,
@@ -157,7 +166,7 @@ impl SearchShared {
         self.recent.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    fn catalog(&self, generation: u64) -> Option<Arc<Catalog>> {
+    fn catalog(&self, generation: u64) -> Option<IndexedCatalog> {
         let catalogs = self.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
         catalogs.iter().find(|(g, _)| *g == generation).map(|(_, catalog)| catalog.clone())
     }
@@ -261,12 +270,13 @@ pub(crate) fn index(shared: &SearchShared, job: IndexJob) -> Result<u64, honeyam
         }
     }
     let lyrics = shared.engine.build_lyrics(&sources)?;
+    let untimed = sources.iter().filter(|source| !source.lyrics.is_synced()).map(LyricSource::track).collect();
 
     // The catalog is registered before the snapshot is set, so a search of the new
     // generation always finds it.
     let mut catalogs = shared.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
     let generation = shared.engine.generation() + 1;
-    catalogs.push((generation, job.catalog.clone()));
+    catalogs.push((generation, IndexedCatalog { catalog: job.catalog.clone(), untimed: Arc::new(untimed) }));
     let excess = catalogs.len().saturating_sub(2);
     catalogs.drain(..excess);
     Ok(shared.engine.set_snapshot(names, lyrics))
@@ -490,8 +500,10 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     let query = shared.with_picks(query, text);
     let Ok(names) = shared.engine.match_names(&query, cancel) else { return };
     // Before the first index there is nothing to match against but the view's names.
-    let index = shared.catalog(names.generation).unwrap_or_else(|| view.catalog.clone());
-    let mut matched = Matched::new(&view, text, &query, &index, &names, order);
+    let index = shared
+        .catalog(names.generation)
+        .unwrap_or_else(|| IndexedCatalog { catalog: view.catalog.clone(), untimed: Arc::default() });
+    let mut matched = Matched::new(&view, text, &query, &index.catalog, &names, order);
     let lyrics_to_search = query.has_text() && !shared.engine.lyrics().is_empty();
     deliver(matched.filter(!lyrics_to_search));
     if !lyrics_to_search {
@@ -500,7 +512,7 @@ fn run_filter(shared: &SearchShared, text: &str, cancel: &Cancel, deliver: &mut 
     let Ok(lyrics) = shared.engine.match_lyric_tracks(&query, cancel) else { return };
     // A new index between the two steps: its ids would not be the ones of `index`.
     if lyrics.generation == names.generation {
-        matched.add_lyrics(&index, &lyrics);
+        matched.add_lyrics(&index.catalog, &lyrics, &index.untimed);
     }
     deliver(matched.filter(true));
 }
@@ -527,9 +539,9 @@ fn respond(shared: &SearchShared, text: &str, cancel: &Cancel) -> Option<SearchR
     // Without the catalog the ids mean nothing; that is only the case before the first
     // index, when there are no results either.
     let Some(catalog) = shared.catalog(response.generation) else { return Some(response) };
-    let library = catalog.library();
+    let library = catalog.catalog.library();
     response.sections = name_sections(&results.names, library, &query);
-    let lyric_hits: Vec<SearchHit> = results.lyrics.hits.iter().filter_map(|hit| lyric_hit(hit, library)).collect();
+    let lyric_hits: Vec<SearchHit> = results.lyrics.hits.iter().filter_map(|hit| lyric_hit(hit, &catalog)).collect();
     if !lyric_hits.is_empty() {
         response.sections.push(SearchSection {
             kind: SectionKind::Lyrics,
@@ -631,11 +643,16 @@ pub(crate) fn track_hit(track: &Track, album: &Album) -> SearchHit {
     }
 }
 
-fn lyric_hit(hit: &LyricHit, library: &Library) -> Option<SearchHit> {
+fn lyric_hit(hit: &LyricHit, index: &IndexedCatalog) -> Option<SearchHit> {
+    let library = index.catalog.library();
     let track = library.track(TrackId(u32::try_from(hit.track).ok()?))?;
     let album = library.album(track.album)?;
     Some(SearchHit {
-        target: Target::LyricLine { track: track.key, time: Duration::from_millis(u64::from(hit.time_ms)) },
+        target: if index.untimed.contains(&hit.track) {
+            Target::Track(track.key)
+        } else {
+            Target::LyricLine { track: track.key, time: Duration::from_millis(u64::from(hit.time_ms)) }
+        },
         title: hit.text.clone(),
         title_ranges: vec![hit.range.clone()],
         subtitle: join(&track.title, &track.artist),
@@ -676,7 +693,7 @@ pub(super) fn index_with_lyrics(
         .collect();
     let built = shared.engine.build_lyrics(&sources).expect("lyrics fit");
     let mut catalogs = shared.catalogs.lock().unwrap_or_else(PoisonError::into_inner);
-    catalogs.push((shared.engine.generation() + 1, catalog));
+    catalogs.push((shared.engine.generation() + 1, IndexedCatalog { catalog, untimed: Arc::default() }));
     shared.engine.set_snapshot(shared.engine.names(), built);
 }
 

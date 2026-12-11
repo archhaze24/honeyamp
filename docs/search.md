@@ -29,7 +29,7 @@ covers instead.
 | Enter | Enter | Play the selected result (see below) |
 | Shift+Enter | Shift+Enter | Add it to the end of the queue |
 | Ctrl+Enter | Ctrl+Enter | Play it next |
-| Command+Enter or Option+Enter | Alt+Enter | Play a track from the selected lyric line |
+| Command+Enter or Option+Enter | Alt+Enter | Play from the selected lyric line if it has a timestamp |
 | Command+O | Alt+O | Show the result in the main window |
 | Command+Shift+O | Ctrl+Shift+O | Open the folder for an album, track or lyric line in your file manager |
 | Command+1 to 4 | Alt+1 to 4 | Show its album, artist, year or genre in the main window |
@@ -104,8 +104,9 @@ QWERTY and Russian ЙЦУКЕН: `rbyj` finds "Кино".
 short word, two in a long one; two swapped letters count as one) and the search runs again. The search popup and the
 live filter's field say what the query was corrected to.
 
-**Lyrics** match text anywhere in a line of a local `.lrc` file, after the same folding of case, diacritics and
-punctuation. Lyrics fetched during playback are not included.
+**Lyrics** search the [preferred local text](library.md#lyrics) for each track, ignoring case, diacritics
+and punctuation. If the track has both an `.lrc` file and lyrics in its tags, only the winning source is searched.
+A result without a timestamp plays the track from the beginning. Online lyrics aren’t searched.
 
 ### Field filters
 

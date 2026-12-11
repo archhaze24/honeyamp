@@ -84,9 +84,9 @@ pub use error::{Error, Result};
 pub use ids::{AlbumKey, ArtistKey, Mbid, StableKey, TrackKey};
 pub use lyrics::{LyricLine, LyricsReport, LyricsStore, StaleLyrics, TrackLyrics};
 pub use model::{
-    Album, AlbumId, AlbumKind, AlbumLoudness, Artist, ArtistId, AudioInfo, Codec, Cover, CoverKey, EmbeddedPicture,
-    FileStamp, GenreId, Library, LibraryGeneration, Loudness, PartialDate, Rgb, Sidecar, Track, TrackId,
-    UnreadableFile,
+    Album, AlbumId, AlbumKind, AlbumLoudness, Artist, ArtistId, AudioInfo, Codec, Cover, CoverKey, EmbeddedLyrics,
+    EmbeddedPicture, FileStamp, GenreId, Library, LibraryGeneration, Loudness, PartialDate, Rgb, Sidecar, Track,
+    TrackId, UnreadableFile,
 };
 pub use notes::{AlbumNotes, TagNote, TrackPosition};
 pub use problem::{Problem, ProblemKind};

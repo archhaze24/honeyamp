@@ -114,11 +114,13 @@ fn a_real_library_scans_reopens_and_stays_unchanged() {
     assert_eq!(report.source, OpenSource::Database);
     assert_eq!(store.library().as_ref(), settled.as_ref());
 
-    // Lyrics: every `.lrc` file is synced lyrics, or counted as unsynced, or a problem.
-    let with_lrc = settled.tracks.iter().filter(|track| track.lyrics.is_some()).count();
+    let has_source = |track: &honeyamp_library::Track| {
+        track.lyrics.is_some() || track.embedded_lyrics != honeyamp_library::EmbeddedLyrics::None
+    };
+    let with_lrc = settled.tracks.iter().filter(|track| has_source(track)).count();
     let (lyrics, report) = LyricsStore::load(&settled, cache.path());
     eprintln!(
-        "lyrics: {:?}; {} of {} tracks with an .lrc are synced, {} lines, {} unsynced files, {} problems",
+        "lyrics: {:?}; {} of {} tracks with a local source have words, {} lines, {} unsynced files, {} problems",
         report.elapsed,
         report.tracks,
         with_lrc,
@@ -129,7 +131,7 @@ fn a_real_library_scans_reopens_and_stays_unchanged() {
     assert!(report.tracks <= with_lrc);
     assert!(report.tracks + report.unsynced + report.problems.len() >= report.parsed.min(with_lrc));
     for (track, track_lyrics) in lyrics.iter(&settled).expect("the store is current") {
-        assert!(settled.track(track).is_some_and(|track| track.lyrics.is_some()));
+        assert!(settled.track(track).is_some_and(has_source));
         assert!(!track_lyrics.is_empty());
         let times: Vec<u32> = track_lyrics.lines().map(|line| line.time_ms).collect();
         assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "lines are sorted by time");

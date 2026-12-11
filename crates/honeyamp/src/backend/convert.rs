@@ -540,11 +540,12 @@ pub(crate) fn split_format(format: &str) -> (SharedString, SharedString) {
     }
 }
 
-/// A result's id: the same for the same target in every response, so that the
+/// A result's id: the same for the same target within its section, so that the
 /// selection stays on it while the results change.
-fn result_id(target: &Target) -> u64 {
+fn result_id(section: SectionKind, target: &Target) -> u64 {
     let mut hasher = DefaultHasher::new();
-    format!("{target:?}").hash(&mut hasher);
+    std::mem::discriminant(&section).hash(&mut hasher);
+    target.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -582,7 +583,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                 .iter()
                 .enumerate()
                 .map(|(place, hit)| {
-                    let id = result_id(&hit.target);
+                    let id = result_id(section.kind, &hit.target);
                     targets.insert(id, hit.target.clone());
                     if let Some(album) = hit.album {
                         albums.insert(id, album);
@@ -750,9 +751,11 @@ mod tests {
     #[test]
     fn result_ids_follow_the_target() {
         let key: TrackKey = "h:0102030405060708090a0b0c0d0e0f10".parse().expect("key");
+        let track = Target::Track(key);
+        assert_ne!(result_id(SectionKind::Tracks, &track), result_id(SectionKind::Lyrics, &track));
         let line = |time| Target::LyricLine { track: key, time: Duration::from_secs(time) };
-        assert_eq!(result_id(&line(5)), result_id(&line(5)));
-        assert_ne!(result_id(&line(5)), result_id(&line(6)));
+        assert_eq!(result_id(SectionKind::Lyrics, &line(5)), result_id(SectionKind::Lyrics, &line(5)));
+        assert_ne!(result_id(SectionKind::Lyrics, &line(5)), result_id(SectionKind::Lyrics, &line(6)));
     }
 
     #[test]

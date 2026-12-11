@@ -8,7 +8,9 @@ Open the app menu (⋯), choose **Add music folder…**, and select a folder to 
 
 - **Audio:** FLAC up to 24 bits (`.flac`), Opus (`.opus`), MP3 (`.mp3`), AAC and Apple Lossless as iTunes and
   Music write them (`.m4a`, `.mp4`), WAV (`.wav`), AIFF (`.aif`, `.aiff`, `.aifc`), Ogg Vorbis or Opus (`.ogg`,
-  `.oga`: honeyamp looks inside the file to tell which), WavPack (`.wv`), and Monkey's Audio up to 24 bits (`.ape`).
+  `.oga`: honeyamp looks inside the file to tell which), WavPack (`.wv`), Monkey's Audio up to 24 bits
+  (`.ape`) and Musepack (`.mpc`, stream version 7 in stereo or version 8 in mono or stereo). Seeking far ahead in a Musepack
+  file can take longer the first time.
   Core Audio Format (`.caf`) can contain mono or stereo AAC-LC, Apple Lossless, or linear PCM. CAF PCM supports
   16-, 24- and 32-bit integers, and 32- and 64-bit floats.
   A hybrid WavPack file plays from its `.wv` alone, as the lossy version; the `.wvc` correction file is not used.
@@ -17,7 +19,7 @@ Open the app menu (⋯), choose **Add music folder…**, and select a folder to 
 - **Covers:** `cover.jpg` in the album folder. `cover.jpeg`, `cover.png`, `folder.*` and `front.*` (jpg, jpeg or
   png, any letter case) are accepted too, in that order. Without a cover file, the picture embedded in one of the
   album's tracks is used.
-- **Lyrics:** a synced `.lrc` file next to the track, with the same name: `1-04. Title.lrc` for `1-04. Title.flac`.
+- **Lyrics:** audio tags or a matching `.lrc` file next to the track, such as `1-04. Title.lrc` for `1-04. Title.flac`.
   See [Lyrics](#lyrics).
 
 Files and folders that synchronisation tools and operating systems leave behind are skipped silently: Syncthing's
@@ -67,7 +69,7 @@ playing goes on from the same place in it.
 
 ## Tags
 
-Vorbis comments (FLAC and Opus) and ID3v2 (MP3) are read, and APEv2 tags (WavPack and Monkey's Audio) by the same
+Vorbis comments (FLAC and Opus) and ID3v2 (MP3) are read, and APEv2 tags (WavPack, Monkey's Audio and Musepack) by the same
 names as Vorbis comments. Names in ID3v2 follow what Picard writes.
 
 For CAF, honeyamp reads text tags such as title, artist, album and track number. Put the cover next to the files
@@ -116,9 +118,14 @@ of its own, keyed by its name. Either way honeyamp notes it among the album's [t
 
 ## Lyrics
 
-honeyamp shows synced lyrics only: a `.lrc` file with timed lines. A file without any timed line counts as no
-lyrics, and so does one whose lines have no words: only empty lines, notes such as `♪`, or a mark such as
-`[Instrumental]`. Understood:
+honeyamp reads lyrics from a matching `.lrc` file and from audio tags. Timed lyrics take precedence
+over plain text. If both have timestamps or both are plain, the `.lrc` file wins. Empty files are skipped.
+
+Supported tags include `LYRICS`, `SYNCEDLYRICS` and `UNSYNCEDLYRICS` in Vorbis comments and APEv2,
+ID3v2 lyrics (plain `USLT` or millisecond-timed `SYLT`), and the iTunes lyrics field (`©lyr`).
+Text fields can contain plain words or LRC timestamps.
+
+For timed lyrics, honeyamp understands
 
 - timestamps such as `[01:23.45]`, `[01:23.456]`, `[01:23]`, also with `:` or `,` before the fraction;
 - several timestamps in front of one line;
@@ -162,7 +169,7 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
   window), made when the cover first shows; the colour of each cover goes into the index;
 - `waveforms/`: the waveform of each track for the seek bar, about 12 KB per track, made when the track first plays.
   It also tells the track's peak, which the [loudness](playback.md#loudness) of Opus files needs;
-- `lyrics-lrclib/`: what [LRCLIB](playback.md#lyrics-from-lrclib) answered for tracks without an `.lrc` file, one
+- `lyrics-lrclib/`: what [LRCLIB](playback.md#lyrics-from-lrclib) answered for tracks without local synced lyrics, one
   small file per track, also when it had nothing;
 - `artist-pictures/`: the [artist pictures](browsing.md#artist-pictures), about 50 KB each, and a note for the
   artists without one.
