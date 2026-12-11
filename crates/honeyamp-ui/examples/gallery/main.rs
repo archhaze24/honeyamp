@@ -726,6 +726,7 @@ impl Gallery {
             }
             // The gallery shows albums only: it has no groups and nowhere to link to.
             GridEvent::Selected(_)
+            | GridEvent::TileClicked
             | GridEvent::Closed(_)
             | GridEvent::ContextMenu { .. }
             | GridEvent::GroupAlbumOpenRequested { .. }

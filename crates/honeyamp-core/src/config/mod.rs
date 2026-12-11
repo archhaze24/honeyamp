@@ -31,7 +31,7 @@ use crate::queue::QueueEndPolicy;
 pub use hotkeys::{HOTKEY_EXAMPLES, HotkeyError, Hotkeys, default_popup_hotkey};
 pub use links::{LinkTemplate, Tag, TemplateError, UrlTemplate};
 pub use locate::Location;
-pub use roots::{RootChange, RootsChanged, change_library_roots};
+pub use roots::{RootChange, RootsChanged, change_library_roots, save_first_run};
 pub use template::default_config_text;
 pub use views::{GroupBy, SortKey, SortOrder, View, default_views, find_view, resolve_view};
 

@@ -1027,6 +1027,7 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
         PlayerEvent::Notice(text) => (text, false),
         PlayerEvent::Error(text) => (text, true),
         PlayerEvent::LibraryScanned(summary) => {
+            app::first_run_scan_finished(&summary.roots, cx);
             honeyamp_ui::debug::measure(cx, "library scan", summary.elapsed);
             log::info(format_args!(
                 "library scanned in {} ms: {} albums added, {} changed, {} removed, {} problems",

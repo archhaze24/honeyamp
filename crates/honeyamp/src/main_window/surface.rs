@@ -213,6 +213,9 @@ impl MainWindow {
         self.title.update(cx, |title, cx| title.set_filter_info(count, correction, cx));
         self.refresh_open(cx);
         self.arrive(cx);
+        if crate::app::tour_offer_pending(cx) {
+            cx.notify();
+        }
     }
 
     /// Gives the open album (or the album open in a group) its details anew: the tracks

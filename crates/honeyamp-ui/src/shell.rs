@@ -106,6 +106,26 @@ pub fn draws_window_buttons(window: &Window) -> bool {
     (cfg!(target_os = "windows") || client_decorations(window).is_some()) && !window.is_fullscreen()
 }
 
+/// Keeps dragging and window controls available over a full-window setup screen.
+pub fn setup_window_chrome(window: &Window, shell: gpui::Entity<Shell>, cx: &App) -> Div {
+    let borderless = cfg!(target_os = "macos") && window.is_simple_fullscreen();
+    let top = shell.read(cx).controls_top(borderless);
+    let palette = Palette::neutral();
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(px(top))
+        .h(px(sizes::TITLE_BAR))
+        .flex()
+        .items_center()
+        .when(borderless, |strip| {
+            strip.pl(px(TRAFFIC_LIGHTS_AT.x - 4.0)).child(borderless_window_buttons(window, shell.clone()))
+        })
+        .child(drag_area().h_full().flex_1())
+        .when(draws_window_buttons(window), |strip| strip.child(window_buttons(window, palette, shell)))
+}
+
 /// The minimize, maximize (or restore) and close buttons. Windows handles these
 /// areas natively, including snap layouts. On Linux the buttons handle clicks.
 fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>) -> Div {

@@ -414,7 +414,7 @@ struct AboutIcon(Option<Arc<RenderImage>>);
 
 impl Global for AboutIcon {}
 
-fn about_icon(cx: &mut App) -> Option<Arc<RenderImage>> {
+pub(super) fn about_icon(cx: &mut App) -> Option<Arc<RenderImage>> {
     if let Some(icon) = cx.try_global::<AboutIcon>() {
         return icon.0.clone();
     }

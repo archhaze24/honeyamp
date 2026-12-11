@@ -100,6 +100,8 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 
 ### The window
 
+Choose **Command palette** from the app menu (⋯), type `tour` and press Enter to practice with your music and current shortcuts.
+
 | Key | Command | What it does |
 |---|---|---|
 | `:`, `<D-S-p>` | `command-palette` | The [command palette](commands.md) |

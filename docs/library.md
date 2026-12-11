@@ -1,9 +1,12 @@
 # The library
 
-honeyamp plays the music in the folders you give it (`:library-add` in the
-[command palette](commands.md), or `roots` in the [config file](configuration.md#library), which `:open-config`
-opens). It reads them and never writes to them: no tags, no ratings, no covers,
-no files of its own. Everything it learns is kept in its cache folder and can be deleted at any time.
+On first launch, choose your music folders and whether honeyamp can look up missing lyrics and artist pictures online.
+After the scan finds music, honeyamp offers a keyboard tour in your library. To start it again, choose
+**Command palette** from the app menu (⋯), type `tour` and press Enter.
+
+Add more folders with `:library-add` in the [command palette](commands.md) or by editing `roots` in the
+[config file](configuration.md#library), which `:open-config` opens. honeyamp reads your music folders without changing
+their files. Its library cache can be deleted at any time.
 
 ## Files
 

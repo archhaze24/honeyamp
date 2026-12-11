@@ -120,6 +120,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 |---|---|---|
 | `command-palette` | `command-line` | Open the command palette |
 | `about` | | Show the app version, project links and credits |
+| `tour` | | Practice browsing and searching your library with your current shortcuts |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
 | `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. The choice is kept and wins over `network.enabled` in the config. See [The network](configuration.md#network) |
 | `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. The choice is kept and wins over `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |

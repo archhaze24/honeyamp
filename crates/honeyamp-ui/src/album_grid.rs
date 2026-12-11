@@ -195,6 +195,8 @@ pub enum GridMenuTarget {
 pub enum GridEvent {
     /// The selection moved to this tile.
     Selected(AlbumKey),
+    /// A pointer click selected a different tile.
+    TileClicked,
     /// The user asked to open this tile. Answer with [`AlbumGrid::open`] for an
     /// album or [`AlbumGrid::open_group`] for a group.
     OpenRequested(AlbumKey),
@@ -1433,6 +1435,9 @@ impl AlbumGrid {
                 if event.click_count() >= 2 {
                     cx.emit(GridEvent::Play(key));
                 } else {
+                    if index != this.model.selected {
+                        cx.emit(GridEvent::TileClicked);
+                    }
                     this.apply(cx, |model, clock| model.activate(index, clock, clock.now()));
                 }
             }))

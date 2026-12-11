@@ -71,6 +71,8 @@ pub(crate) enum LibraryMessage {
 /// What a rescan found, in numbers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScanSummary {
+    /// The configured library folders this scan ran against.
+    pub roots: Vec<PathBuf>,
     /// Albums that appeared.
     pub albums_added: usize,
     /// Albums that changed.
@@ -89,7 +91,7 @@ pub struct ScanSummary {
 pub const PROBLEMS_NAMED: usize = 20;
 
 impl ScanSummary {
-    fn of(outcome: &ScanOutcome) -> ScanSummary {
+    fn of(outcome: &ScanOutcome, roots: &[PathBuf]) -> ScanSummary {
         let mut audio_paths = HashSet::new();
         let mut other_problems = 0;
         let mut named_problems = Vec::new();
@@ -114,6 +116,7 @@ impl ScanSummary {
             }
         }
         ScanSummary {
+            roots: roots.to_vec(),
             albums_added: outcome.changes.albums_added.len(),
             albums_changed: outcome.changes.albums_changed.len(),
             albums_removed: outcome.changes.albums_removed.len(),
@@ -441,7 +444,7 @@ impl Worker {
         // but still learns that the rescan is done.
         send(LibraryMessage::Rescanned {
             catalog: self.catalog(outcome.library.clone()),
-            summary: ScanSummary::of(outcome),
+            summary: ScanSummary::of(outcome, self.store.roots()),
             moves: outcome.changes.key_moves(&outcome.previous, &outcome.library),
         });
     }
@@ -599,7 +602,7 @@ mod tests {
                 kind: ProblemKind::UnreadableEntry("metadata error".into()),
             },
         );
-        let summary = ScanSummary::of(&outcome);
+        let summary = ScanSummary::of(&outcome, &[]);
         assert_eq!(summary.problems, count);
         let lines = summary.problem_lines();
         assert_eq!(lines.len(), count);

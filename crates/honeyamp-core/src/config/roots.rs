@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, DocumentMut, Item, Value};
 
-use super::{ConfigError, ConfigProblem, LoadedConfig, parse};
+use super::{ConfigError, ConfigProblem, LoadedConfig, default_config_text, parse};
 use crate::paths::expand_home;
 
 /// A change to `[library] roots`.
@@ -99,6 +99,50 @@ fn write_replacing(path: &Path, text: &str) -> std::io::Result<()> {
     })
 }
 
+/// Saves the first-run choices together, preserving other settings if the file
+/// was created while setup was open.
+///
+/// # Errors
+///
+/// If the file cannot be read, parsed or written, or a folder name is not Unicode.
+pub fn save_first_run(path: &Path, folders: &[PathBuf], network: bool) -> Result<LoadedConfig, ConfigError> {
+    let file_error = |source| ConfigError::Read { path: path.to_path_buf(), source };
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => default_config_text(),
+        Err(error) => return Err(file_error(error)),
+    };
+    let previous = parse(&text, Some(path))?;
+    let invalid =
+        |message: &str| ConfigError::Invalid { location: None, problem: ConfigProblem::Value(message.to_string()) };
+    let mut document: DocumentMut = text.parse().map_err(|error: toml_edit::TomlError| invalid(error.message()))?;
+    let library = document
+        .entry("library")
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(|| invalid("`library` is not a table"))?;
+    let roots = library.entry("roots").or_insert(Item::Value(Value::Array(Array::new())));
+    let roots = roots.as_array_mut().ok_or_else(|| invalid("`library.roots` is not a list"))?;
+    let mut resolved = previous.config.library.resolved_roots();
+    for folder in folders {
+        if !resolved.contains(folder) {
+            let text = folder.to_str().ok_or_else(|| invalid("the folder name is not valid Unicode"))?;
+            roots.push(text);
+            resolved.push(folder.clone());
+        }
+    }
+    let network_table = document
+        .entry("network")
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(|| invalid("`network` is not a table"))?;
+    network_table.insert("enabled", toml_edit::value(network));
+    let text = document.to_string();
+    let loaded = parse(&text, Some(path))?;
+    write_replacing(path, &text).map_err(file_error)?;
+    Ok(loaded)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,6 +170,18 @@ mod tests {
         let again = change_library_roots(&path, &RootChange::Add("/srv/opus/".into())).expect("read");
         assert!(!again.changed);
         assert_eq!(std::fs::read_to_string(&path).expect("read"), text);
+    }
+
+    #[test]
+    fn setup_saves_folders_and_network_together() {
+        let (_dir, path) = file(FILE);
+        let folders = [PathBuf::from("/srv/opus"), PathBuf::from("/srv/opus"), PathBuf::from("/srv/flac")];
+        let setup = save_first_run(&path, &folders, false).expect("setup saved");
+        assert_eq!(setup.config.library.roots, [PathBuf::from("/srv/flac"), PathBuf::from("/srv/opus")]);
+        assert!(!setup.config.network.enabled);
+        let saved = std::fs::read_to_string(&path).expect("read");
+        assert!(saved.contains("gain = \"track\" # always"));
+        assert_eq!(parse(&saved, Some(&path)).expect("config loaded").config, setup.config);
     }
 
     #[test]
