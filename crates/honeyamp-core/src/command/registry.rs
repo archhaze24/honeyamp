@@ -555,7 +555,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("copy-selection", &[], App, NO_ARGS, "Copy the item under the keyboard cursor", |_| {
         Ok(Command::CopySelection)
     }),
-    spec("copy-file", &[], App, NO_ARGS, "Copy the selected track file or album ZIP", |_| Ok(Command::CopyFile)),
+    spec("copy-file", &[], App, NO_ARGS, "Copy a track file, album ZIP, or artist ZIP to the clipboard", |_| {
+        Ok(Command::CopyFile)
+    }),
     spec(
         "open-in-window",
         &["show-in-window"],

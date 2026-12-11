@@ -128,7 +128,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `show-window` | | Bring the main window to the front |
 | `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
 | `copy-selection` | | Copy the item under the keyboard cursor or the highlighted search result. In search, selected query text takes priority |
-| `copy-file` | | Copy the selected track’s original audio file or prepare an [album ZIP](keyboard.md#copying-music-files) |
+| `copy-file` | | Copy the selected track’s original audio file to the clipboard or prepare a [ZIP of the selected album or artist](keyboard.md#copying-music-files) |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a search result by its row number in the popup. Count from 1 across all sections |
 | `close-window` | | Close the main window and keep the music playing |

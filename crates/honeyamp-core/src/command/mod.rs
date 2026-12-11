@@ -586,7 +586,7 @@ pub enum Command {
     ShowPlayingDetails,
     /// Copies the object named by the keyboard cursor.
     CopySelection,
-    /// Copy the selected track file or album ZIP.
+    /// Copy a track file or an album or artist ZIP.
     CopyFile,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
