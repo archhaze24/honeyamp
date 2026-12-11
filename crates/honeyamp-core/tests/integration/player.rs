@@ -6,7 +6,7 @@ use crate::common;
 use std::fs;
 use std::process::Command as Process;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use common::{Fixture, Harness, LYRIC, LYRIC_MS};
@@ -576,11 +576,13 @@ fn next_and_previous_album_skip_by_albums() {
 #[derive(Default)]
 struct FakeLrclib {
     asked: Mutex<Vec<String>>,
+    queried: Condvar,
 }
 
 impl Http for FakeLrclib {
     fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
         self.asked.lock().expect("lock").push(url.to_string());
+        self.queried.notify_all();
         let body = if url.contains("track_name=Charlie%201") {
             r#"{"trackName":"Charlie 1","artistName":"Tin Foxes","syncedLyrics":"[00:00.10] From the web\n[00:00.20] Second"}"#
         } else if url.contains("/api/search") {
@@ -597,11 +599,13 @@ fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
     require_encoders!();
     let fixture = Fixture::new(1_500);
     let lrclib = Arc::new(FakeLrclib::default());
-    let mut options = fixture.options(fixture.config());
+    // Keep the track current while the network worker replies.
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
     options.http = Some(lrclib.clone());
     let mut h = Harness::start(options);
     h.wait_ready();
     h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
     h.wait("lyrics from LRCLIB", |h| {
         h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib && l.lines.len() == 2)
     });
@@ -609,13 +613,19 @@ fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
     let cached = fs::read_dir(fixture.cache.join("lyrics-lrclib")).expect("the cache folder").count();
     // Charlie 1, and Charlie 2 asked ahead because it plays next.
     // LRCLIB is asked once a second at most.
-    h.settle(Duration::from_millis(2_500));
-    let asked = lrclib.asked.lock().expect("lock").clone();
-    assert!(asked.iter().any(|u| u.contains("Charlie%202")), "{asked:?}");
+    {
+        let asked = lrclib.asked.lock().expect("lock");
+        let (asked, _) = lrclib
+            .queried
+            .wait_timeout_while(asked, common::patience(), |asked| !asked.iter().any(|u| u.contains("Charlie%202")))
+            .expect("the network worker records its requests");
+        assert!(asked.iter().any(|u| u.contains("Charlie%202")), "{asked:?}");
+    }
     assert!(cached >= 1);
 
     // A track with an .lrc file keeps its own, and LRCLIB is not asked for it.
     h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    audio.advance(&mut h, 1);
     h.wait("the file's lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::File));
     assert!(!lrclib.asked.lock().expect("lock").iter().any(|u| u.contains("Bravo%201")));
 
@@ -625,6 +635,7 @@ fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
     let asked = lrclib.asked.lock().expect("lock").len();
     h.player.send(Request::FetchAlbumLyrics(h.album("Amber Fields")));
     h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 1);
     h.wait("Alpha 1", |h| h.now() == Some("Alpha 1"));
     h.settle(Duration::from_millis(300));
     assert_eq!(lrclib.asked.lock().expect("lock").len(), asked);
