@@ -292,11 +292,11 @@ impl MainWindow {
         if self.screen_shown {
             items.push(action("Next visual", Command::LyricsVisual(None)));
         }
-        let menu =
-            ContextMenu::new(position, items).with_title(title.clone().unwrap_or_else(|| "Lyrics".into()), "Lyrics");
+        let menu = ContextMenu::new(position, items);
         self.context_menu = Some(match title {
-            Some(title) => Self::copyable_menu(menu, title.to_string(), cx),
-            None => menu,
+            Some(title) if title.trim().is_empty() => menu,
+            Some(title) => Self::copyable_menu(menu.with_title(title.clone(), "Lyrics"), title.to_string(), cx),
+            None => menu.with_title("Lyrics", "Lyrics"),
         });
         cx.notify();
     }
