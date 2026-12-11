@@ -438,7 +438,7 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
-            swipe: SwipeFeedback::default(),
+            swipe: SwipeFeedback::content(56.0),
             initial_covers: None,
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
@@ -1244,14 +1244,19 @@ impl AlbumGrid {
         }
         self.bars.finish(window, cx);
 
-        div()
-            .w(px(width))
-            .h(px(height))
+        let content = div()
+            .size_full()
             .relative()
             .left(swipe)
             .font_family(frame.font.clone())
             .text_color(palette.text)
-            .children(content)
+            .children(content);
+        // Keep the moving tiles out of the side panels and letter index.
+        div()
+            .w(px(width))
+            .h(px(height))
+            .when(swipe != px(0.0), |grid| grid.overflow_hidden())
+            .child(content)
             .into_any_element()
     }
 

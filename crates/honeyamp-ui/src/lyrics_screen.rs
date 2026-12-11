@@ -363,7 +363,7 @@ impl LyricsScreen {
         Self {
             focus: cx.focus_handle(),
             track: None,
-            swipe: SwipeFeedback::default(),
+            swipe: SwipeFeedback::content(44.0),
             cover,
             title: Swap::new(SharedString::new_static(NOTHING)),
             artist: Swap::new(SharedString::default()),
@@ -952,6 +952,7 @@ impl Render for LyricsScreen {
         let mut cover_now = layout.cover(now, width, height, up_next_wanted);
         cover_now.origin.y += self.safe_top;
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
+        let swipe = if shape == Shape::Stacked { swipe * 0.75 } else { swipe };
         cover_now.origin.x += swipe;
         if settling {
             crate::debug::animate(window, cx, "full-screen lyrics swipe");

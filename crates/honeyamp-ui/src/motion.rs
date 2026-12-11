@@ -283,16 +283,30 @@ impl Tween {
 pub(crate) struct SwipeFeedback {
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     offset: Tween,
+    max_offset: f32,
+    settle: Motion,
 }
 
 impl Default for SwipeFeedback {
     fn default() -> Self {
-        Self { bounds: Rc::default(), offset: Tween::fixed(0.0) }
+        Self {
+            bounds: Rc::default(),
+            offset: Tween::fixed(0.0),
+            max_offset: 16.0,
+            settle: Motion { seconds: 0.17, easing: Easing::OutCubic, moves: true },
+        }
     }
 }
 
 impl SwipeFeedback {
-    const RETURN: Motion = Motion { seconds: 0.17, easing: Easing::OutCubic, moves: true };
+    /// Full views have room for more travel and ease into the return after release.
+    pub(crate) fn content(max_offset: f32) -> Self {
+        Self {
+            max_offset,
+            settle: Motion { seconds: 0.22, easing: Easing::ToRest { initial_slope: 0.6 }, moves: true },
+            ..Self::default()
+        }
+    }
 
     pub(crate) fn bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
         self.bounds.clone()
@@ -327,9 +341,9 @@ impl SwipeFeedback {
             self.offset = Tween::fixed(0.0);
         } else if let Some(progress) = progress {
             let progress = if progress.is_finite() { progress.clamp(-1.0, 1.0) } else { 0.0 };
-            self.offset = Tween::fixed(progress * 16.0);
+            self.offset = Tween::fixed(progress * self.max_offset);
         } else if self.offset.target() != 0.0 {
-            self.offset = clock.tween(self.offset.target(), 0.0, Self::RETURN);
+            self.offset = clock.tween(self.offset.target(), 0.0, self.settle);
         }
         self.offset != previous
     }
@@ -499,6 +513,23 @@ mod tests {
         clock.set_reduce_motion(false);
         assert_eq!(swipe.sample(clock.now(), &clock), (px(0.0), false));
         assert!(Rc::ptr_eq(&bounds, &swipe.bounds()));
+    }
+
+    #[test]
+    fn content_swipe_returns_smoothly_from_the_last_drag_position() {
+        let clock = Clock::new();
+        let mut swipe = SwipeFeedback::content(56.0);
+        swipe.bounds.set(Some(Bounds::new(point(px(0.0), px(0.0)), size(px(500.0), px(500.0)))));
+
+        assert!(swipe.set_progress(Some(-0.75), &clock));
+        assert_eq!(swipe.sample(clock.now(), &clock), (px(-42.0), false));
+        assert!(swipe.set_progress(Some(-0.5), &clock));
+        assert!(swipe.set_progress(None, &clock));
+        let start = swipe.offset.start;
+        assert_eq!(swipe.sample(start, &clock), (px(-28.0), true));
+        let (early, moving) = swipe.sample(start.after(0.02), &clock);
+        assert!(moving && early > px(-28.0) && early < px(-25.0));
+        assert_eq!(swipe.sample(swipe.offset.end().after(0.001), &clock), (px(0.0), false));
     }
 
     #[test]

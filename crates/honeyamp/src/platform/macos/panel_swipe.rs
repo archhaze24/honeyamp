@@ -284,7 +284,7 @@ const VERTICAL_TO_HORIZONTAL_RATIO: f64 = 1.15;
 const RELEASE_TRAVEL: f64 = 52.0;
 const FULL_TRAVEL: f64 = 100.0;
 const NAVIGATION_RELEASE_TRAVEL: f64 = 48.0;
-// Match the preview's 0.22 point of feedback per point of travel, up to 16.
+// The bar's original 0.22 point of feedback per point of travel, up to 16.
 const NAVIGATION_FULL_TRAVEL: f64 = 16.0 / 0.22;
 // Momentum starts as the physical scroll ends. Limit matching to the next
 // stream near release so an abandoned tail cannot claim an unrelated scroll.
@@ -509,10 +509,15 @@ impl Gesture {
             Target::Panel(panel) => {
                 panel.progress(((travel - LOCK_TRAVEL) / (FULL_TRAVEL - LOCK_TRAVEL)).clamp(0.0, 1.0) as f32)
             }
-            Target::Navigation { surface, .. } => PanelSwipeAction::NavigationProgress {
-                surface,
-                progress: (direction * (travel / NAVIGATION_FULL_TRAVEL).clamp(0.0, 1.0)) as f32,
-            },
+            Target::Navigation { surface, .. } => {
+                // Start the wider motion from zero once the horizontal intent is clear.
+                let start = if surface == SwipeSurface::PlayerTrack { 0.0 } else { LOCK_TRAVEL };
+                let progress = (travel - start) / (NAVIGATION_FULL_TRAVEL - start);
+                PanelSwipeAction::NavigationProgress {
+                    surface,
+                    progress: (direction * progress.clamp(0.0, 1.0)) as f32,
+                }
+            }
         })
     }
 
@@ -1073,15 +1078,19 @@ mod tests {
             let locked = send(&mut recognizer, 0.2, Phase::Changed, 8.0 * physical, 0.0);
             assert_eq!(
                 locked.progress,
-                Some(PanelSwipeAction::NavigationProgress {
-                    surface: SwipeSurface::Views,
-                    progress: (8.0 * physical / NAVIGATION_FULL_TRAVEL) as f32,
-                })
+                Some(PanelSwipeAction::NavigationProgress { surface: SwipeSurface::Views, progress: 0.0 })
             );
             assert!(locked.blocks_content);
             assert_eq!(locked.finish, None);
             let released = send(&mut recognizer, 0.3, Phase::Ended, 40.0 * physical, 0.0);
             assert!(released.blocks_content);
+            assert_eq!(
+                released.progress,
+                Some(PanelSwipeAction::NavigationProgress {
+                    surface: SwipeSurface::Views,
+                    progress: (physical * 40.0 / (NAVIGATION_FULL_TRAVEL - LOCK_TRAVEL)) as f32,
+                })
+            );
             assert_eq!(released.finish, navigation_finish(Some(direction)));
             assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 100.0 * physical, 0.0).finish, None);
         }
@@ -1089,7 +1098,7 @@ mod tests {
 
     #[test]
     fn navigation_reverses_toward_zero_and_keeps_its_initial_direction() {
-        for (reverse, progress) in [(12.1, -47.9 / NAVIGATION_FULL_TRAVEL), (130.0, 0.0)] {
+        for (reverse, progress) in [(12.1, -39.9 / (NAVIGATION_FULL_TRAVEL - LOCK_TRAVEL)), (130.0, 0.0)] {
             let mut recognizer = start_navigation();
             send(&mut recognizer, 0.2, Phase::Changed, -60.0, 0.0);
             let reversed = send(&mut recognizer, 0.3, Phase::Changed, reverse, 0.0);
