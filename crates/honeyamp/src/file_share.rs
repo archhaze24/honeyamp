@@ -1,6 +1,6 @@
 //! File clipboard actions and background ZIP creation.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -109,7 +109,12 @@ impl Global for FileShare {}
 
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(FileShare::default());
-    cx.background_spawn(async { expire_archives() }).detach();
+    cx.background_spawn(async {
+        if let Some(directory) = archive_dir() {
+            expire_archives(&directory, SystemTime::now());
+        }
+    })
+    .detach();
 }
 
 pub(crate) fn claim_copy_key(key: &str, window: &Window, cx: &mut App) -> bool {
@@ -324,8 +329,7 @@ fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToS
     Ok(FileToShare { path, kind, temporary: Some(directory) })
 }
 
-fn expire_archives() {
-    let Some(directory) = archive_dir() else { return };
+fn expire_archives(directory: &Path, now: SystemTime) {
     let Ok(entries) = fs::read_dir(directory) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -345,7 +349,7 @@ fn expire_archives() {
             .filter_map(|file| file.metadata().and_then(|metadata| metadata.modified()).ok())
             .chain(initial)
             .max();
-        if latest.is_some_and(|time| time.elapsed().is_ok_and(|age| age >= ARCHIVE_GRACE)) {
+        if latest.is_some_and(|time| now.duration_since(time).is_ok_and(|age| age >= ARCHIVE_GRACE)) {
             let _ = fs::remove_dir_all(path);
         }
     }
@@ -463,4 +467,33 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
             .child(actions)
             .into_any_element(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archive_expiry_keeps_recently_copied_files_and_unrelated_entries() {
+        let cache = tempfile::tempdir().unwrap();
+        let album = cache.path().join("album-expired");
+        let artist = cache.path().join("artist-expired");
+        let refreshed = cache.path().join("album-refreshed");
+        let unrelated = cache.path().join("unrelated");
+        for directory in [&album, &artist, &refreshed, &unrelated] {
+            fs::create_dir(directory).unwrap();
+            fs::write(directory.join("music.zip"), b"fixture").unwrap();
+        }
+        let now = SystemTime::now();
+        expire_archives(cache.path(), now);
+        assert!(album.is_dir() && artist.is_dir() && refreshed.is_dir() && unrelated.is_dir());
+
+        let later = now + ARCHIVE_GRACE * 2;
+        fs::File::options().write(true).open(refreshed.join("music.zip")).unwrap().set_modified(later).unwrap();
+        expire_archives(cache.path(), later);
+        assert!(!album.exists());
+        assert!(!artist.exists());
+        assert!(refreshed.join("music.zip").is_file());
+        assert!(unrelated.join("music.zip").is_file());
+    }
 }
