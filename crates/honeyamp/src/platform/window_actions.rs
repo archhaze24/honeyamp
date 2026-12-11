@@ -24,60 +24,50 @@ pub(crate) fn close_window(cx: &mut App) -> Outcome {
             return Ok(None);
         }
     }
-    let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
-    // It opens again where it is now.
-    app::remember_main_window(cx);
-    main.update(cx, |_, window, _| window.remove_window()).map_err(|_| DispatchError::NoWindow)?;
-    Ok(None)
+    after_leaving_borderless(cx, |window, cx| {
+        super::window_state::remember(window, cx);
+        window.remove_window();
+    })
 }
 
 /// Sends the main window to the Dock.
 pub(crate) fn minimize_window(cx: &mut App) -> Outcome {
-    with_main_window(cx, |window| window.minimize_window())
+    after_leaving_borderless(cx, |window, _| window.minimize_window())
 }
 
 /// Zooms the main window to fill the screen, or back.
 pub(crate) fn zoom_window(cx: &mut App) -> Outcome {
-    with_main_window(cx, |window| window.zoom_window())
+    with_main_window(cx, |window, _| window.zoom_window())
 }
 
 /// Puts the main window in full screen, or takes it out.
 pub(crate) fn toggle_full_screen(cx: &mut App) -> Outcome {
     #[cfg(target_os = "macos")]
     {
-        let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
-        main.update(cx, |_, window, cx| {
-            if window.is_simple_fullscreen() {
-                window.toggle_simple_fullscreen();
-            } else if window.is_fullscreen() {
+        with_main_window(cx, |window, cx| {
+            if window.is_fullscreen() {
                 window.toggle_fullscreen();
             } else {
                 enter_full_screen(window, cx);
             }
         })
-        .map_err(|_| DispatchError::NoWindow)?;
-        Ok(None)
     }
     #[cfg(not(target_os = "macos"))]
-    with_main_window(cx, |window| window.toggle_fullscreen())
+    with_main_window(cx, |window, _| window.toggle_fullscreen())
 }
 
 /// Enters the configured mode on the display where the window actually opened.
 #[cfg(target_os = "macos")]
 pub(crate) fn enter_full_screen(window: &gpui::Window, cx: &App) {
-    use honeyamp_core::config::FullscreenMode;
-
-    let borderless = match app::state(cx).config.appearance.fullscreen {
-        FullscreenMode::Auto => super::macos::chrome::has_notch(window),
-        FullscreenMode::Borderless => true,
-        FullscreenMode::Native => false,
-    };
-    if borderless {
-        window.toggle_simple_fullscreen();
+    if super::macos::fullscreen::uses_borderless(window, cx) {
+        super::macos::fullscreen::toggle_borderless(window, cx);
     } else {
         window.toggle_fullscreen();
     }
 }
+
+#[cfg(target_os = "macos")]
+pub(crate) use super::macos::fullscreen::install as install_native_full_screen;
 
 /// Hides the app's windows (macOS).
 pub(crate) fn hide_app(cx: &mut App) -> Outcome {
@@ -116,10 +106,20 @@ fn is_active(window: AnyWindowHandle, cx: &mut App) -> bool {
 }
 
 /// Runs `f` on the main window, which must be open.
-fn with_main_window(cx: &mut App, f: impl FnOnce(&mut gpui::Window)) -> Outcome {
+fn with_main_window(cx: &mut App, action: impl FnOnce(&mut gpui::Window, &mut App)) -> Outcome {
     let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
-    main.update(cx, |_, window, _| f(window)).map_err(|_| DispatchError::NoWindow)?;
+    main.update(cx, |_, window, cx| action(window, cx)).map_err(|_| DispatchError::NoWindow)?;
     Ok(None)
+}
+
+fn after_leaving_borderless(cx: &mut App, action: fn(&mut gpui::Window, &mut App)) -> Outcome {
+    with_main_window(cx, |window, cx| {
+        #[cfg(target_os = "macos")]
+        if super::macos::fullscreen::after_borderless_exit(window, cx, action) {
+            return;
+        }
+        action(window, cx);
+    })
 }
 
 /// Writes the commented default config, creating its folder.

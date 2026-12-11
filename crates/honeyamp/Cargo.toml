@@ -79,7 +79,7 @@ tray-icon = { version = "0.28", default-features = false }
 # AppKit and the MediaPlayer framework: App Nap, frameless panels, where the menu
 # bar icon is, the media keys and Now Playing. The same versions as GPUI's own.
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSObject", "NSProcessInfo", "NSString", "NSURL", "NSDictionary", "NSValue", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSNotification", "NSObject", "NSProcessInfo", "NSString", "NSURL", "NSDictionary", "NSValue", "NSGeometry"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-graphics", "NSApplication", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSEvent", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }

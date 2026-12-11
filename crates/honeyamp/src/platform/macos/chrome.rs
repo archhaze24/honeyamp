@@ -13,7 +13,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSScreen, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowStyleMask};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-fn appkit_window(window: &impl HasWindowHandle) -> Option<Retained<NSWindow>> {
+pub(super) fn appkit_window(window: &impl HasWindowHandle) -> Option<Retained<NSWindow>> {
     let handle = window.window_handle().ok()?;
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return None };
     // SAFETY: the live AppKit window owns this content view; this runs on its main thread.

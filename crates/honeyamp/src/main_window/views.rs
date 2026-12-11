@@ -118,6 +118,8 @@ impl Render for TitleView {
             let split = notch
                 .filter(|notch| f32::from(bounds.origin.y) < notch.top)
                 .and_then(|notch| notch.title_widths(f32::from(content_size(window).width)));
+            let top =
+                notch.filter(|_| split.is_some() && window.is_simple_fullscreen()).map_or(0.0, Notch::controls_top);
             let mark = build_info::Mark::current().filter(|_| split.is_some() || width >= 300.0);
             let actions_width = title_actions_width(mark.is_some());
             let (field, show_correction, tabs_room) = if let Some((left, right)) = split {
@@ -200,7 +202,7 @@ impl Render for TitleView {
                 actions = actions.child(dev_badge(mark, window, cx));
             }
             let actions = actions.child(div().w(px(0.0)));
-            let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
+            let row = div().w(bounds.size.width).h(bounds.size.height).pt(px(top)).flex().items_center();
             if let Some((left, right)) = split {
                 row.child(
                     div()

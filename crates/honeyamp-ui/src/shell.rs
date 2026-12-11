@@ -26,7 +26,9 @@ use crate::{
 
 /// Where the macOS window buttons sit inside the title strip.
 const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
-const TITLE_LIGHTS_WIDTH: f32 = sizes::TRAFFIC_LIGHTS - 12.0;
+const TITLE_LIGHTS_WIDTH: f32 = sizes::TRAFFIC_LIGHTS - 4.0;
+/// Keeps the controls out of the system menu bar's reveal area in borderless mode.
+pub(crate) const BORDERLESS_TOP_CLEARANCE: f32 = 30.0;
 /// Where the title slot starts when the left panel is open: above the content.
 const TITLE_LEFT_OPEN: f32 = 360.0;
 const TITLE_EDGE: f32 = sizes::GAP + 6.0;
@@ -48,6 +50,11 @@ pub struct Notch {
 }
 
 impl Notch {
+    /// Where controls can start without overlapping the menu bar or camera area.
+    pub fn controls_top(self) -> f32 {
+        self.top.max(BORDERLESS_TOP_CLEARANCE)
+    }
+
     /// Widths available to the title view on either side of the camera, after
     /// reserving the panel buttons, window edges and clearance from the cutout.
     pub fn title_widths(self, window_width: f32) -> Option<(f32, f32)> {
@@ -153,7 +160,8 @@ fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>)
 /// AppKit removes the native buttons when entering simple fullscreen.
 fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div {
     let active = window.is_window_active();
-    let button = |label: &'static str, color, glyph: Div| {
+    let button = |label: &'static str, color, glyph: Div, event: ShellEvent| {
+        let shell = shell.clone();
         div()
             .id(label)
             .w(px(20.0))
@@ -163,6 +171,7 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div
             .justify_center()
             .cursor_pointer()
             .tooltip(move |_, cx| Tooltip::view(label, cx))
+            .on_click(move |_, _, cx| shell.update(cx, |_, cx| cx.emit(event)))
             .child(
                 div()
                     .size(px(12.0))
@@ -186,15 +195,9 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div
         .group("traffic-lights")
         .block_mouse_except_scroll()
         .flex()
-        .child(
-            button("Close window", 0xff5f57, div().child(icon(Icon::Close, 9.0, ink)))
-                .on_click(move |_, _, cx| shell.update(cx, |_, cx| cx.emit(ShellEvent::CloseRequested))),
-        )
-        .child(
-            button("Minimize window", 0xfebc2e, div().w(px(7.0)).h(px(1.0)).bg(ink))
-                .on_click(|_, window, _| window.minimize_window()),
-        )
-        .child(button("Exit full screen", 0x28c840, restore).on_click(|_, window, _| window.toggle_simple_fullscreen()))
+        .child(button("Close window", 0xff5f57, div().child(icon(Icon::Close, 9.0, ink)), ShellEvent::CloseRequested))
+        .child(button("Minimize window", 0xfebc2e, div().w(px(7.0)).h(px(1.0)).bg(ink), ShellEvent::MinimizeRequested))
+        .child(button("Exit full screen", 0x28c840, restore, ShellEvent::FullscreenRequested))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
@@ -327,6 +330,10 @@ pub struct ShellSlots {
 pub enum ShellEvent {
     /// The window's close button was clicked.
     CloseRequested,
+    /// The borderless window's minimize button was clicked.
+    MinimizeRequested,
+    /// The borderless window's exit-full-screen button was clicked.
+    FullscreenRequested,
     /// The left panel is now open (`true`) or hidden.
     LeftToggled(bool),
     /// The right panel is now open (`true`) or hidden.
@@ -761,8 +768,12 @@ impl Render for Shell {
         let toolbar_end = TITLE_EDGE + lights + PANEL_BUTTON;
         let title_gap = TITLE_AFTER_LEFT_BUTTON
             + if split { 0.0 } else { (TITLE_LEFT_OPEN - toolbar_end - TITLE_AFTER_LEFT_BUTTON).max(0.0) * left };
-        let (strip_top, strip_height) =
-            if split { (0.0, sizes::TITLE_BAR.max(safe_top)) } else { (safe_top, sizes::TITLE_BAR) };
+        let controls_top =
+            if borderless { self.notch.map_or(BORDERLESS_TOP_CLEARANCE, Notch::controls_top) } else { safe_top };
+        // Keep the split title's bounds at the top so it can lay out around the cutout.
+        // Lower its controls as a row, together with the panel toggles and window buttons.
+        let strip_top = if split { 0.0 } else { controls_top };
+        let strip_padding = if split && borderless { controls_top } else { 0.0 };
 
         // The window buttons take the top-right corner.
         let buttons = draws_window_buttons(window);
@@ -771,7 +782,7 @@ impl Render for Shell {
         let toggle_right = entity.clone();
         let strip = div()
             .mt(px(strip_top))
-            .h(px(strip_height))
+            .h(px(sizes::TITLE_BAR + strip_padding))
             .flex_none()
             .flex()
             .items_center()
@@ -779,18 +790,26 @@ impl Render for Shell {
             .when(buttons, |strip| strip.pr(px(WINDOW_BUTTONS + 6.0)))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
-                IconButton::new("toggle-left", Icon::PanelLeft)
-                    .active(self.left_visible() || takeover == Some(ShellSide::Left))
-                    .tooltip("Left panel")
-                    .on_click(move |_, _, cx| toggle_left.update(cx, |shell, cx| shell.toggle(ShellSide::Left, cx))),
+                div().flex().flex_none().pt(px(strip_padding)).child(
+                    IconButton::new("toggle-left", Icon::PanelLeft)
+                        .active(self.left_visible() || takeover == Some(ShellSide::Left))
+                        .tooltip("Left panel")
+                        .on_click(move |_, _, cx| {
+                            toggle_left.update(cx, |shell, cx| shell.toggle(ShellSide::Left, cx))
+                        }),
+                ),
             )
             .child(drag_area().w(px(title_gap)).flex_none())
             .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
             .child(
-                IconButton::new("toggle-right", Icon::PanelRight)
-                    .active(self.right_visible() || takeover == Some(ShellSide::Right))
-                    .tooltip("Right panel")
-                    .on_click(move |_, _, cx| toggle_right.update(cx, |shell, cx| shell.toggle(ShellSide::Right, cx))),
+                div().flex().flex_none().pt(px(strip_padding)).child(
+                    IconButton::new("toggle-right", Icon::PanelRight)
+                        .active(self.right_visible() || takeover == Some(ShellSide::Right))
+                        .tooltip("Right panel")
+                        .on_click(move |_, _, cx| {
+                            toggle_right.update(cx, |shell, cx| shell.toggle(ShellSide::Right, cx))
+                        }),
+                ),
             );
 
         // Widths and offsets land on device pixels, so that what lies beside a sliding
@@ -927,7 +946,7 @@ impl Render for Shell {
                 root.child(
                     div()
                         .absolute()
-                        .top(px(strip_top + (strip_height - 28.0) / 2.0))
+                        .top(px(controls_top + (sizes::TITLE_BAR - 28.0) / 2.0))
                         .left(px(TRAFFIC_LIGHTS_AT.x - 4.0))
                         .child(borderless_window_buttons(window, entity)),
                 )
@@ -942,7 +961,7 @@ mod tests {
     #[test]
     fn title_uses_the_actual_width_on_each_side_of_the_camera() {
         let notch = Notch { top: 38.0, left: 570.0, right: 750.0 };
-        assert_eq!(notch.title_widths(1440.0), Some((434.0, 632.0)));
+        assert_eq!(notch.title_widths(1440.0), Some((426.0, 632.0)));
         assert_eq!(notch.title_widths(806.0), None);
         assert_eq!(Notch { left: 72.0, ..notch }.title_widths(1440.0), None);
     }

@@ -14,6 +14,7 @@
 pub(crate) mod application;
 pub(crate) mod chrome;
 pub(crate) mod file_clipboard;
+pub(crate) mod fullscreen;
 pub(crate) mod login_items;
 pub(crate) mod now_playing;
 pub(crate) mod panel_swipe;

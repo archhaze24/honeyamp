@@ -909,6 +909,11 @@ impl Render for LyricsScreen {
         let now = frame.now;
         // Whether the window draws its buttons in the top-right corner.
         let buttons = shell::draws_window_buttons(window);
+        let back_top = if cfg!(target_os = "macos") && window.is_simple_fullscreen() {
+            self.safe_top.max(px(shell::BORDERLESS_TOP_CLEARANCE)) + px((size::TITLE_BAR - 28.0) / 2.0)
+        } else {
+            self.safe_top + px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 })
+        };
         // The layout follows the window and the lyrics: when it changes (across the
         // width that stacks it, or the next track has lyrics where the last had none),
         // the cover glides to its new place while the rest fades out and in.
@@ -1127,7 +1132,7 @@ impl Render for LyricsScreen {
                     .absolute()
                     // Under the window buttons, where the window draws them.
                     .right(px(if buttons { 20.0 } else { 40.0 }))
-                    .top(self.safe_top + px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
+                    .top(back_top)
                     .flex()
                     .items_center()
                     .gap(px(18.0))

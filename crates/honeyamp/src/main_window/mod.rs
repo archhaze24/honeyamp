@@ -263,10 +263,15 @@ impl MainWindow {
             ..shell::window_options("honeyamp")
         };
         crate::platform::power::limit_frames(&mut options, cx);
+        #[cfg(target_os = "macos")]
+        let traffic_lights = options.titlebar.as_ref().and_then(|titlebar| titlebar.traffic_light_position);
         cx.open_window(options, |window, cx| {
             #[cfg(target_os = "macos")]
-            if restore_fullscreen {
-                window.defer(cx, |window, cx| crate::platform::window_actions::enter_full_screen(window, cx));
+            {
+                crate::platform::window_actions::install_native_full_screen(window, cx, traffic_lights);
+                if restore_fullscreen {
+                    window.defer(cx, |window, cx| crate::platform::window_actions::enter_full_screen(window, cx));
+                }
             }
             cx.new(|cx| MainWindow::new(window, cx))
         })
@@ -540,8 +545,14 @@ impl MainWindow {
     /// A side panel was shown or hidden, by its key or with the mouse: one shown in
     /// place of the grid takes the keyboard, one that went gives it back to the grid.
     fn on_shell_event(&mut self, event: ShellEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event == ShellEvent::CloseRequested {
-            dispatch::post(Action::Command(Command::CloseWindow), Origin::Window, cx);
+        let command = match event {
+            ShellEvent::CloseRequested => Some(Command::CloseWindow),
+            ShellEvent::MinimizeRequested => Some(Command::Minimize),
+            ShellEvent::FullscreenRequested => Some(Command::ToggleFullscreen),
+            ShellEvent::LeftToggled(_) | ShellEvent::RightToggled(_) => None,
+        };
+        if let Some(command) = command {
+            dispatch::post(Action::Command(command), Origin::Window, cx);
             return;
         }
         // The left panel in place of the grid is the full-screen lyrics, which take the

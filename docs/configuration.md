@@ -97,11 +97,12 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `artist_pictures` | boolean | `true` | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup. With `false` they show covers, and honeyamp skips picture lookups, including during `build-caches`. Pictures already cached stay on disk. |
 | `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
 
-On macOS, choose **Enter full screen** from the ⋯ menu at the top of the player. To leave, choose
-**Exit full screen** from the same menu. You can also use `⌃⌘F` or `:fullscreen` in either direction.
-After reloading the config, exit and re-enter full screen to use the new setting. The green window button and
-the macOS View menu use native full screen. In borderless mode, the view tabs and toolbar buttons sit beside
-the camera notch when they fit and move below it when space is tight.
+On macOS, click the green window button, choose **Enter full screen** from the player's ⋯ menu, or use `⌃⌘F`
+or `:fullscreen`. Use the same controls to return to the window. After reloading the config, exit and re-enter
+full screen to use the new setting. The macOS View menu uses native full screen.
+
+In borderless mode, the window controls sit below the area where macOS reveals its menu bar. On a display
+with a notch, tabs and toolbar actions stay on either side when there is room for both groups.
 
 With `trackpad_sidebar_swipes = true`, put the pointer just inside the left edge of the player to control Now Playing or
 the right edge to control Queue. Swipe inward with two fingers to open the panel. Swipe toward the same edge to close it.

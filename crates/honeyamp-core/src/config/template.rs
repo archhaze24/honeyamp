@@ -80,8 +80,8 @@ cover_tint = {tint}
 reduce_motion = {motion}
 # On macOS, "auto" uses borderless full screen on a display with a notch and native full
 # screen elsewhere. "borderless" fills the display without switching desktops. "native"
-# opens the player on its own full-screen desktop. Enter through ⋯, ⌃⌘F or :fullscreen.
-# The green window button and macOS View menu use native full screen.
+# opens the player on its own full-screen desktop. Enter with the green window button,
+# ⋯, ⌃⌘F or :fullscreen. The macOS View menu uses native full screen.
 fullscreen = {fullscreen}
 # On macOS, enable two-finger swipes at the window edges to open and close the side panels.
 trackpad_sidebar_swipes = {trackpad_sidebar_swipes}
