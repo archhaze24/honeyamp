@@ -27,10 +27,19 @@ const OPEN_AT_START: Duration = Duration::from_secs(2);
 /// The longest pause between two tries of a busy database.
 const MAX_RETRY_PAUSE: Duration = Duration::from_millis(500);
 
+pub(super) const HISTORY_ROOT: &str = "history_sync.root";
+
 /// A change to the user data.
 #[derive(Debug)]
 pub(crate) enum Write {
     Play(Play),
+    /// The store was still locked when playback began. Resolve the saved
+    /// opt-in in write order, before any subsequent change to that setting.
+    PendingPlay {
+        play: Play,
+        folders: Vec<PathBuf>,
+        input: Sender<Input>,
+    },
     SyncedPlay {
         play: Play,
         root: String,
@@ -160,6 +169,27 @@ impl UserData {
         self.reader().and_then(|store| store.output_delay_correction(device).ok()).unwrap_or(0)
     }
 
+    /// Retry a database that was busy when the player started. An unusable
+    /// database stays in memory for this run and cannot be recovered here.
+    pub(super) fn waiting_for_store(&mut self) -> bool {
+        self.reader().is_none()
+    }
+
+    /// Missing settings may use defaults. An unavailable database must not
+    /// silently permit network requests or unmute playback.
+    pub(super) fn protected_flag(&mut self, key: &str, default: bool, unavailable: bool) -> bool {
+        if let Some((value, _)) = self.settings.get(key) {
+            return value == "true";
+        }
+        if matches!(self.backend, Backend::Memory(_)) {
+            return unavailable;
+        }
+        match self.reader().and_then(|store| store.setting(key).ok()) {
+            Some(value) => value.map_or(default, |value| value == "true"),
+            None => unavailable,
+        }
+    }
+
     pub(crate) fn setting(&mut self, key: &str) -> Option<String> {
         if let Some((value, _)) = self.settings.get(key) {
             return Some(value.clone());
@@ -217,6 +247,7 @@ impl UserData {
                 }
             }
             Write::Play(_)
+            | Write::PendingPlay { .. }
             | Write::SyncedPlay { .. }
             | Write::Session(_)
             | Write::SearchPick(_)
@@ -269,6 +300,17 @@ impl Drop for UserData {
 fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, StoreError> {
     match write {
         Write::Play(play) => store.record_play(play),
+        Write::PendingPlay { play, folders, input } => {
+            if let Some(folder) = store.setting(HISTORY_ROOT)?
+                && folders.iter().any(|path| path.as_os_str() == Path::new(&folder).as_os_str())
+            {
+                store.record_synced_play(play, &folder)?;
+                let _ = input.send(Input::PendingPlaySaved(folder));
+                Ok(())
+            } else {
+                store.record_play(play)
+            }
+        }
         Write::SyncedPlay { play, root, wake } => {
             store.record_synced_play(play, root)?;
             // A wake already queued covers every play committed before the next scan.
@@ -324,7 +366,7 @@ impl Backlog {
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
-            Write::Play(_) | Write::SyncedPlay { .. } | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
+            Write::Play(_) | Write::PendingPlay { .. } | Write::SyncedPlay { .. } | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
         }
         self.0.push_back(write);
     }
@@ -422,7 +464,7 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
 
 fn describe(write: &Write) -> &'static str {
     match write {
-        Write::Play(_) | Write::SyncedPlay { .. } => "a play",
+        Write::Play(_) | Write::PendingPlay { .. } | Write::SyncedPlay { .. } => "a play",
         Write::LyricOffset { .. } => "the lyric offset",
         Write::Session(_) => "the session",
         Write::Setting { .. } => "a setting",
@@ -499,10 +541,33 @@ mod tests {
         std::fs::write(&path, b"not a database, and it must stay so".repeat(50)).expect("written");
         let (publish, errors) = errors();
         let mut data = UserData::open(&path, &publish).expect("in memory");
+        assert!(!data.protected_flag("network", true, false));
+        assert!(data.protected_flag("muted", false, true));
+        data.write(Write::Setting { key: "network".into(), value: "true".into() }).unwrap();
+        assert!(data.protected_flag("network", false, false));
         data.write(Write::Play(play("t1"))).expect("written");
         assert_eq!(data.track_play_counts().get("t1"), Some(&1));
         assert_eq!(errors.lock().expect("lock").len(), 1);
         assert!(std::fs::read(&path).expect("read").starts_with(b"not a database"));
+    }
+
+    #[test]
+    fn pending_plays_do_not_inherit_a_later_opt_in_or_follow_a_removed_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = UserStore::open(":memory:").unwrap();
+        let root = temp.path().to_str().unwrap();
+        let (input, saved) = mpsc::channel();
+        let pending = |folders| Write::PendingPlay { play: play("local"), folders, input: input.clone() };
+        let mut backlog = Backlog::default();
+        backlog.push(pending(vec![temp.path().to_path_buf()]));
+        backlog.push(Write::Setting { key: HISTORY_ROOT.into(), value: root.into() });
+        backlog.push(pending(vec![]));
+        for write in backlog.0 {
+            apply(&mut store, &write).unwrap();
+        }
+        assert_eq!(store.track_play_count("local").unwrap(), 2);
+        assert!(store.pending_plays(root, 1).unwrap().is_empty());
+        assert!(saved.try_recv().is_err());
     }
 
     #[test]

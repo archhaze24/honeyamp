@@ -555,6 +555,13 @@ impl AlbumGrid {
         self.model.forget_remembered_covers();
     }
 
+    /// Return the visible artist tiles to their collages as the covers arrive.
+    pub fn hide_artist_pictures(&mut self, cx: &mut Context<Self>) {
+        self.initial_covers = None;
+        self.model.hide_artist_pictures(Clock::global(cx).now());
+        cx.notify();
+    }
+
     /// Selects the first tile and shows the top of the grid at once, for tiles that
     /// replace a different list (a new filter, another view).
     pub fn jump_to_first(&mut self, cx: &mut Context<Self>) {
@@ -1030,7 +1037,7 @@ impl AlbumGrid {
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let target_width = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(0.0);
-        let prepared = self.model.prepare(now, width, height, target_width, Clock::global(cx));
+        let prepared = self.model.prepare_layout(now, width, height, target_width, Clock::global(cx));
         if width > 0.0
             && height > 0.0
             && let Some(load) = self.initial_covers.take()
@@ -1043,6 +1050,7 @@ impl AlbumGrid {
                 self.model.set_cover(key, image, None);
             }
         }
+        self.model.report_range(&prepared, now);
         for event in self.model.take_events() {
             cx.emit(event);
         }
@@ -1305,12 +1313,11 @@ impl AlbumGrid {
         let radius = px(radius::COVER);
         let shadow = || theme::drop_shadow(10.0, 26.0, -12.0, 0.75);
         let own = self.model.covers.get(&album.key);
-        // A group's own picture takes the place of its collage once it has faded in.
-        let own_settled = own.is_some_and(|cover| cover.opacity(now) >= 1.0);
-        let collage = if own_settled { &[] } else { album.collage.as_slice() };
+        let collage = self.model.visible_collage(album, now);
+        let outgoing = self.model.outgoing.get(&album.key);
         let single = match collage {
             [] => Some(album.key),
-            [key] if own.is_none() => Some(*key),
+            [key] if own.is_none() && outgoing.is_none() => Some(*key),
             _ => None,
         };
         if let Some(key) = single {
@@ -1388,17 +1395,17 @@ impl AlbumGrid {
                 piece(*d, half, half, half, half, [false, false, true, false]),
             ],
         };
-        let over_collage = own.filter(|_| !collage.is_empty()).map(|cover| {
-            let opacity = cover.opacity(now);
-            fading = true;
-            div().absolute().left_0().top_0().size(px(side)).child(
-                img(cover.image.clone())
-                    .size(px(side))
-                    .rounded(radius)
-                    .object_fit(ObjectFit::Cover)
-                    .opacity(Motion::COVER.easing.apply(opacity)),
-            )
-        });
+        let picture = own
+            .filter(|_| !collage.is_empty())
+            .map(|cover| (&cover.image, Motion::COVER.easing.apply(cover.opacity(now))))
+            .or_else(|| outgoing.map(|picture| (&picture.image, picture.opacity(now))));
+        let over_collage =
+            picture.map(|(image, opacity)| {
+                fading = true;
+                div().absolute().left_0().top_0().size(px(side)).child(
+                    img(image.clone()).size(px(side)).rounded(radius).object_fit(ObjectFit::Cover).opacity(opacity),
+                )
+            });
         let art = div()
             .size(px(side))
             .relative()

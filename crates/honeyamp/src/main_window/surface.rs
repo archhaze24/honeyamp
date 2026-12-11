@@ -281,7 +281,7 @@ impl MainWindow {
     }
 
     /// Follows the `artist-pictures` setting in a view of groups: off, the tiles go back to
-    /// their covers at once; on, the cached pictures of the tiles on screen show with the
+    /// their covers as they load; on, the cached pictures of the tiles on screen show with the
     /// next frame, and the others are asked for as they would be on scrolling.
     pub(crate) fn set_artist_pictures(&mut self, on: bool, cx: &mut Context<Self>) {
         // Views not shown would bring the pictures back with them.
@@ -295,11 +295,7 @@ impl MainWindow {
             if on {
                 grid.set_initial_covers(initial_artist_pictures);
             } else {
-                // In a view of groups the covers held for tiles are artist pictures.
-                let pictures: Vec<AlbumKey> = grid.covers().filter(|key| grid.index_of(*key).is_some()).collect();
-                for tile in pictures {
-                    grid.release_cover(tile, cx);
-                }
+                grid.hide_artist_pictures(cx);
             }
             grid.report_range_again(cx);
         });

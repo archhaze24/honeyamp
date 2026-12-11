@@ -45,7 +45,7 @@ use super::peaks::PeakBook;
 use super::picks::Picks;
 use super::search::{self, IndexJob, SearchHandle, SearchHit};
 use super::state::{GainInfo, NowPlaying, OutputDelayInfo, Playback, PlayerState, QueueView, UiSettings};
-use super::userdata::{UserData, Write};
+use super::userdata::{HISTORY_ROOT, UserData, Write};
 use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
 use honeyamp_library::covers::{CoverCache, CoverOptions};
@@ -88,8 +88,6 @@ const MUSICBRAINZ_WARNINGS_SETTING: &str = "ui.musicbrainz_warnings";
 const ARTIST_PICTURES_SETTING: &str = "ui.artist_pictures";
 /// Followed by `.` and the animation's name: `ui.fps.spectrum`.
 const FPS_SETTING: &str = "ui.fps";
-
-const HISTORY_ROOT: &str = "history_sync.root";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -298,6 +296,7 @@ struct Core {
     position_slot: PositionSlot,
     position_updates: bool,
 
+    next_settings_try: Option<Instant>,
     restore_pending: bool,
     /// The library is there to restore the session against.
     restore_ready: bool,
@@ -337,9 +336,8 @@ impl Core {
         let browse = data.setting(BROWSE_STATE_SETTING).and_then(|text| BrowseState::from_setting(&text)).map(Arc::new);
         let view_index = browse.as_ref().and_then(|state| resolve_view(&config.views, &state.view)).unwrap_or(0);
         let view = Arc::new(arrange(catalog.clone(), &config.views[view_index], &HashMap::new()));
-        let volume =
-            data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
-        let muted = data.setting(MUTED_SETTING).is_some_and(|value| value == "true");
+        let waiting = data.waiting_for_store();
+        let (volume, muted) = load_volume(&mut data);
         let ui = load_ui(&mut data, &config);
         let command_usage = Arc::new(
             data.setting(COMMAND_USAGE_SETTING).map(|text| CommandUsage::from_setting(&text)).unwrap_or_default(),
@@ -418,6 +416,7 @@ impl Core {
             publish,
             position_slot: setup.position,
             position_updates: setup.position_updates,
+            next_settings_try: waiting.then_some(now + Duration::from_secs(1)),
             restore_pending: setup.restore_session,
             restore_ready: false,
             next_restore_try: now,
@@ -438,17 +437,55 @@ impl Core {
             start_deadline: None,
         };
         core.last_played = core.load_last_played();
-        if let Some(root) = core.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty()) {
-            let root = PathBuf::from(root);
-            if core.can_sync_to(&root) {
-                core.set_history_sync(Some(root), false);
-            } else {
-                core.set_history_sync(None, true);
-            }
-        }
+        core.restore_history_sync();
         core.apply_volume();
         core.apply_output_delay();
         core
+    }
+
+    fn restore_history_sync(&mut self) {
+        if self.history_revision == 0
+            && let Some(root) = self.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty())
+        {
+            let root = PathBuf::from(root);
+            if self.can_sync_to(&root) {
+                self.set_history_sync(Some(root), false);
+            } else {
+                self.set_history_sync(None, true);
+            }
+        }
+    }
+
+    fn retry_settings(&mut self, now: Instant) {
+        if self.data.waiting_for_store() {
+            self.next_settings_try = Some(now + Duration::from_secs(1));
+            return;
+        }
+        self.next_settings_try = None;
+        self.restore_history_sync();
+        let (volume, muted) = load_volume(&mut self.data);
+        self.volume = volume;
+        // Never start producing sound in the middle of silent playback.
+        self.muted = muted || (self.muted && self.playback() == Playback::Playing);
+        self.apply_volume();
+        if let Some(device) = &self.output_device {
+            self.delay_correction_ms = self.data.output_delay_correction(device);
+            self.apply_output_delay();
+        }
+        self.ui = load_ui(&mut self.data, &self.config);
+        self.search.set_filter_order(self.ui.filter_order);
+        self.picks = Picks::new(self.data.search_picks());
+        self.search.set_picks(Arc::new(self.picks.clone()));
+        if let Some(text) = self.data.setting(COMMAND_USAGE_SETTING) {
+            self.command_usage = Arc::new(CommandUsage::from_setting(&text));
+        }
+        self.artist_pictures.set(self.ui.artist_pictures);
+        self.apply_network();
+        self.refresh_history();
+        self.publish_view(false);
+        self.publish_lyrics();
+        self.request_index();
+        self.state_dirty = true;
     }
 
     fn run(&mut self, inputs: &Receiver<Input>) {
@@ -471,6 +508,11 @@ impl Core {
                     Input::Shutdown => quit = true,
                     Input::Request(request) => self.request(request),
                     Input::Engine(event) => self.engine_event(event),
+                    Input::PendingPlaySaved(root) => {
+                        if let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == root) {
+                            let _ = worker.wake.try_send(());
+                        }
+                    }
                     Input::HistorySynced(revision, report) => self.history_synced(revision, report),
                     Input::MergeData(path, reply) => {
                         self.data.merge_from(expand_home(&path).to_path_buf(), self.input.clone(), Some(reply));
@@ -977,6 +1019,9 @@ impl Core {
         if let Some(deadline) = self.start_deadline {
             at(deadline);
         }
+        if let Some(deadline) = self.next_settings_try {
+            at(deadline);
+        }
         if self.restore_pending && self.restore_ready {
             at(self.next_restore_try);
         }
@@ -1006,6 +1051,9 @@ impl Core {
                 self.stop_engine();
                 self.queue_changed();
             }
+        }
+        if self.next_settings_try.is_some_and(|deadline| now >= deadline) {
+            self.retry_settings(now);
         }
         if self.restore_pending && self.restore_ready && now >= self.next_restore_try {
             self.restore_session();
@@ -1377,6 +1425,17 @@ impl Core {
         let started_at = play.started_at;
         let write = match &self.history_worker {
             Some(worker) => Write::SyncedPlay { play, root: worker.root.clone(), wake: worker.wake.clone() },
+            None if self.next_settings_try.is_some() && self.history_revision == 0 => Write::PendingPlay {
+                play,
+                folders: self
+                    .config
+                    .library
+                    .resolved_roots()
+                    .into_iter()
+                    .filter(|root| self.can_sync_to(root))
+                    .collect(),
+                input: self.input.clone(),
+            },
             None => Write::Play(play),
         };
         if let Err(error) = self.data.write(write) {
@@ -2564,6 +2623,11 @@ fn log_output_latency(
     );
 }
 
+fn load_volume(data: &mut UserData) -> (u8, bool) {
+    let volume = data.setting(VOLUME_SETTING).and_then(|value| value.parse::<u8>().ok()).map_or(100, |v| v.min(100));
+    (volume, data.protected_flag(MUTED_SETTING, false, true))
+}
+
 /// The interface settings: as stored, or the defaults with the config's waveform and
 /// spectrum.
 fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
@@ -2571,7 +2635,7 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
     let format_info = flag(FORMAT_INFO_SETTING, false);
     let waveform = flag(WAVEFORM_SETTING, config.appearance.waveform);
     let spectrum = flag(SPECTRUM_SETTING, config.appearance.spectrum);
-    let artist_pictures = flag(ARTIST_PICTURES_SETTING, config.appearance.artist_pictures);
+    let artist_pictures = data.protected_flag(ARTIST_PICTURES_SETTING, config.appearance.artist_pictures, false);
     let zoom = data
         .setting(ZOOM_SETTING)
         .and_then(|value| value.parse::<u16>().ok())
@@ -2584,7 +2648,7 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .unwrap_or(config.appearance.filter_order);
     let power =
         data.setting(POWER_SETTING).and_then(|name| PowerSetting::from_name(&name)).unwrap_or(config.appearance.power);
-    let network = data.setting(NETWORK_SETTING).map_or(config.network.enabled, |value| value == "true");
+    let network = data.protected_flag(NETWORK_SETTING, config.network.enabled, false);
     let musicbrainz_warnings =
         data.setting(MUSICBRAINZ_WARNINGS_SETTING).map_or(config.library.musicbrainz_warnings, |value| value == "true");
     let mut fps = FrameRates::default();

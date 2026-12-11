@@ -214,8 +214,6 @@ struct Shared {
     /// The latest search results, and what their ids stand for.
     search: SearchResults,
     targets: HashMap<u64, Target>,
-    /// Grid covers asked for, by cover, and where they go.
-    covers_pending: HashMap<CoverKey, Vec<AlbumKey>>,
     /// Covers whose colour is being measured in the background, with their album.
     colours_pending: HashMap<CoverKey, AlbumKey>,
     sink: Option<CoverSink>,
@@ -225,15 +223,11 @@ struct Shared {
     first_cover_logged: bool,
     /// Whether a batch of colours is about to be sent.
     colour_flush_pending: bool,
-    /// The small covers of the queue and the search results: those shown, and the ones
-    /// shown last that are not any more ([`thumbs::SPARE`]).
+    /// The small covers shared by the grid, queue and search results.
     thumbs: thumbs::Thumbs,
     /// The query of the latest search results.
     search_query: String,
     search_pictures: search_pictures::SearchPictures,
-    /// The grid's latest wishes to the cover pool; the thumbnails are asked for after
-    /// them.
-    grid_requests: Vec<CoverRequest>,
     /// The spectrum of the player bar.
     analyser: Analyser,
     /// Whether the main window has a feeder, which it has while music plays.
@@ -285,7 +279,6 @@ impl Shared {
             art_loading: None,
             search: SearchResults::default(),
             targets: HashMap::new(),
-            covers_pending: HashMap::new(),
             colours_pending: HashMap::new(),
             sink: None,
             colours: Vec::new(),
@@ -295,7 +288,6 @@ impl Shared {
             thumbs: thumbs::Thumbs::default(),
             search_query: String::new(),
             search_pictures: search_pictures::SearchPictures::new(cache_dir),
-            grid_requests: Vec::new(),
             fed: false,
             rescan_asked: false,
             search_sent: None,
@@ -378,7 +370,7 @@ impl Shared {
         self.thumbs.queue.clear();
         for (album, block) in albums.iter_mut().zip(&queue.albums) {
             let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
-            album.cover = self.thumbs.get(&source.key).map(|thumb| thumb.image.clone());
+            album.cover = self.thumbs.for_row(source.key).map(|thumb| thumb.image.clone());
             self.thumbs.queue.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
         }
         (albums, playing)
@@ -400,27 +392,7 @@ impl Shared {
     /// pool for those missing, after the grid's covers.
     fn request_thumbs(&mut self) {
         self.thumbs.settle(thumbs::SPARE);
-        let (queue, search) = (&self.thumbs.queue, &self.thumbs.search);
-        let mut asked = HashSet::new();
-        let missing = queue
-            .iter()
-            .map(|(key, (source, _))| (key, source))
-            .chain(search.iter())
-            .filter(|(key, _)| !self.thumbs.contains_key(key) && asked.insert(**key))
-            .map(|(_, source)| CoverRequest::Image { source: source.clone(), variant: Variant::Small })
-            .collect::<Vec<_>>();
-        if missing.is_empty() {
-            return;
-        }
-        // The grid's covers that have not arrived yet keep their place in front.
-        let pending = &self.covers_pending;
-        let grid = self.grid_requests.iter().filter(|request| match request {
-            CoverRequest::Image { source, .. } | CoverRequest::Prepare { source, .. } => {
-                pending.contains_key(&source.key)
-            }
-        });
-        let requests: Vec<CoverRequest> = grid.cloned().chain(missing).collect();
-        self.pool.prioritize(requests);
+        self.pool.prioritize(self.thumbs.requests());
     }
 
     fn send(&self, request: Request) {
@@ -703,7 +675,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Thumbnail(thumbnail) => deliver_cover(shared, thumbnail, cx),
         Event::CoverFailed(key) => {
             let mut state = shared.borrow_mut();
-            state.covers_pending.remove(&key);
+            state.thumbs.failed(key);
             state.colours_pending.remove(&key);
         }
         Event::Colour(key, colour) => colour_prepared(shared, key, colour, cx),
@@ -1140,13 +1112,17 @@ fn flush_search_covers(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     app::update_search_results(&query, results, cx);
 }
 
-/// Hands a grid cover to the albums that asked for it, and notes a colour the library
-/// does not have yet.
 fn deliver_cover(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App) {
+    let thumbnail = shared.borrow().thumbs.reuse(thumbnail);
     deliver_thumbnail(shared, &thumbnail, cx);
+    deliver_grid(shared, thumbnail, cx);
+}
+
+/// Hands a grid cover to the albums that still need it and notes a missing library colour.
+fn deliver_grid(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App) {
     let (albums, sink) = {
         let mut state = shared.borrow_mut();
-        let Some(albums) = state.covers_pending.remove(&thumbnail.key) else { return };
+        let Some(albums) = state.thumbs.take_grid(&thumbnail) else { return };
         // A colour the library lacks came with the thumbnail: the background job for it
         // has nothing left to do.
         if let Some(colour) = thumbnail.colour
@@ -1796,7 +1772,6 @@ impl CoverProvider for LiveCovers {
         shared.sink = Some(sink);
         let Some(view) = shared.view.clone() else { return };
         let library = view.catalog.library();
-        let mut requests = Vec::new();
         // The tiles of artists ask for the artists' pictures: those known are loaded,
         // the others wished for, nearest first.
         let mut wishes = Vec::new();
@@ -1816,22 +1791,22 @@ impl CoverProvider for LiveCovers {
         if let Some(core) = &shared.core {
             core.artist_pictures(wishes);
         }
-        for album in albums {
-            let Some(id) = shared.keys.album(album) else { continue };
-            let Some(source) = CoverSource::of_album(library, id) else { continue };
-            let waiting = shared.covers_pending.entry(source.key).or_default();
-            if !waiting.contains(&album) {
-                waiting.push(album);
-            }
-            requests.push(CoverRequest::Image { source, variant: Variant::Small });
-        }
-        // The albums near the viewport now replace those of the last call; covers of
-        // albums scrolled past are not made before these. Missing thumbnails of the
-        // queue and the search results come after them.
-        shared.pool.prioritize(requests.clone());
-        shared.grid_requests = requests;
+        let Shared { keys, thumbs, .. } = &mut *shared;
+        let ready = thumbs.replace_grid(albums.into_iter().filter_map(|album| {
+            let source = CoverSource::of_album(library, keys.album(album)?)?;
+            Some((album, source))
+        }));
         shared.request_thumbs();
         drop(shared);
+        if !ready.is_empty() {
+            let shared = self.shared.clone();
+            cx.defer(move |cx| {
+                for thumbnail in ready {
+                    deliver_grid(&shared, thumbnail, cx);
+                }
+                flush_colours(&shared, cx);
+            });
+        }
         for (tile, path) in known {
             load_picture(&self.shared, tile, path, true, cx);
         }

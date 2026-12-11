@@ -238,6 +238,7 @@ fn install(
     let results = {
         let mut state = shared.borrow_mut();
         for thumbnail in covers {
+            let thumbnail = state.thumbs.reuse(thumbnail);
             state.thumbs.insert(thumbnail);
         }
         if let Some((_, sent)) = state.search_sent.take_if(|(asked, _)| *asked == query) {
@@ -261,6 +262,7 @@ fn install(
         state.thumbs.clear_search_rows();
         for (row, album) in converted.albums {
             let Some(source) = state.cover_source(&album) else { continue };
+            state.thumbs.for_row(source.key);
             state.thumbs.search_rows.insert(row, source.key);
             state.thumbs.search.insert(source.key, source);
         }

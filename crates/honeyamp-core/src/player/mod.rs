@@ -502,6 +502,7 @@ pub fn is_player_command(command: &Command) -> bool {
 pub(crate) enum Input {
     Request(Request),
     Engine(honeyamp_audio::Event),
+    PendingPlaySaved(String),
     HistorySynced(u64, crate::history_sync::Report),
     MergeData(PathBuf, userdata::MergeReply),
     DataMerged {

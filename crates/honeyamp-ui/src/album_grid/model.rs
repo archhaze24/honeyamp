@@ -49,6 +49,20 @@ impl Cover {
     }
 }
 
+/// Keep the outgoing picture over its collage while the thumbnails load. Some
+/// albums have no artwork, so the fade must start eventually even without them.
+pub(super) struct OutgoingPicture {
+    pub image: Arc<RenderImage>,
+    opacity: f32,
+    fade_at: Time,
+}
+
+impl OutgoingPicture {
+    pub fn opacity(&self, now: Time) -> f32 {
+        self.opacity * (1.0 - Motion::COVER.easing.apply((now.since(self.fade_at) / Motion::COVER.seconds).min(1.0)))
+    }
+}
+
 /// How many bytes of cover pixels the views that are not shown hold between them, for
 /// when they come back. A cover is 320 px square by default (0.4 MiB), an artist's
 /// picture up to 512 px (1 MiB), a collage four covers, and the tiles on screen and
@@ -380,6 +394,7 @@ enum Pulse {
 const PULSE: f32 = 0.5;
 
 pub(super) struct Prepared {
+    ranges: Ranges,
     pub layout: GridLayout,
     pub scroll: f32,
     pub visible: Range<usize>,
@@ -402,6 +417,7 @@ pub(super) struct Model {
     /// Colours of titles still highlighted or on their way back to plain.
     playing_titles: HashMap<AlbumKey, ColorFade>,
     pub covers: HashMap<AlbumKey, Cover>,
+    pub outgoing: HashMap<AlbumKey, OutgoingPicture>,
     pub large_cover: Option<(AlbumKey, Arc<RenderImage>)>,
     /// The view whose tiles these are (lower case; empty when it is not told) and what
     /// the views left since have behind, the one left longest ago first.
@@ -459,6 +475,8 @@ pub(super) struct Model {
     /// The tiles on screen, near it, of an open group near the screen, and of the row
     /// at the top, as last reported.
     ranges: Option<Ranges>,
+    /// Tiles whose collages were hidden in the last range report.
+    reported_pictures: Vec<AlbumKey>,
     events: Vec<GridEvent>,
     /// The tile whose tag notes are open. They belong to the selected tile: they close
     /// when the selection moves on.
@@ -490,6 +508,7 @@ impl Model {
             playing_group: None,
             playing_titles: HashMap::new(),
             covers: HashMap::new(),
+            outgoing: HashMap::new(),
             large_cover: None,
             view: String::new(),
             remembered: Vec::new(),
@@ -515,6 +534,7 @@ impl Model {
             pending_scroll: None,
             focus: GridFocus::Tiles,
             ranges: None,
+            reported_pictures: Vec::new(),
             events: Vec::new(),
             notes_open: None,
         }
@@ -651,6 +671,7 @@ impl Model {
     /// selection (or, when it is not on screen, of the first visible album). An open
     /// album that is gone is closed.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, now: Time) {
+        self.outgoing.clear();
         // The same albums in the same order with new titles or colours: nothing moves,
         // not even a scroll that is under way.
         let same_order =
@@ -862,7 +883,13 @@ impl Model {
     pub fn cover_usage(&self) -> GridCoverUsage {
         let mut usage = GridCoverUsage::default();
         let mut active = HashSet::with_capacity(self.covers.len());
-        for image in self.covers.values().map(|cover| &cover.image).chain(self.large_cover.iter().map(|(_, i)| i)) {
+        for image in self
+            .covers
+            .values()
+            .map(|cover| &cover.image)
+            .chain(self.outgoing.values().map(|picture| &picture.image))
+            .chain(self.large_cover.iter().map(|(_, i)| i))
+        {
             if active.insert(Arc::as_ptr(image)) {
                 usage.active_bytes += image_bytes(image);
             }
@@ -1072,12 +1099,32 @@ impl Model {
             Some(cover) => cover.since,
             None => since,
         };
+        self.outgoing.remove(&key);
         self.covers.insert(key, Cover { image, since });
         true
     }
 
     pub fn release_cover(&mut self, key: AlbumKey) -> bool {
         self.covers.remove(&key).is_some()
+    }
+
+    pub fn hide_artist_pictures(&mut self, now: Time) {
+        self.covers.retain(|key, cover| {
+            let Some(&index) = self.index.get(key) else { return true };
+            if self.ranges.as_ref().is_some_and(|ranges| ranges.0.contains(&index))
+                && !self.albums[index].collage.is_empty()
+            {
+                self.outgoing.insert(
+                    *key,
+                    OutgoingPicture {
+                        image: cover.image.clone(),
+                        opacity: Motion::COVER.easing.apply(cover.opacity(now)),
+                        fade_at: now.after(1.0),
+                    },
+                );
+            }
+            false
+        });
     }
 
     /// Makes the next frame report the tiles on screen and nearby again, though they
@@ -2218,13 +2265,55 @@ impl Model {
     /// The covers worth loading for the tiles in `tiles`: their own (a group's own is
     /// a picture that replaces its collage, such as an artist's), then those of their
     /// collages.
-    fn cover_keys(&self, tiles: Range<usize>) -> impl Iterator<Item = AlbumKey> + '_ {
-        self.albums[tiles].iter().flat_map(|album| std::iter::once(album.key).chain(album.collage.iter().copied()))
+    fn cover_keys(&self, tiles: Range<usize>, now: Time) -> impl Iterator<Item = AlbumKey> + '_ {
+        self.albums[tiles]
+            .iter()
+            .flat_map(move |album| std::iter::once(album.key).chain(self.visible_collage(album, now).iter().copied()))
+    }
+
+    pub fn visible_collage<'a>(&self, album: &'a GridAlbum, now: Time) -> &'a [AlbumKey] {
+        if self.covers.get(&album.key).is_some_and(|cover| cover.opacity(now) >= 1.0) { &[] } else { &album.collage }
+    }
+
+    /// Report after installing the first viewport's cached pictures. A fade can
+    /// also finish without any change to the viewport.
+    pub fn report_range(&mut self, frame: &Prepared, now: Time) {
+        let ranges = &frame.ranges;
+        let pictures = self.albums[ranges.1.clone()]
+            .iter()
+            .filter(|album| !album.collage.is_empty() && self.visible_collage(album, now).is_empty())
+            .map(|album| album.key);
+        if self.ranges.as_ref() != Some(ranges) || !pictures.clone().eq(self.reported_pictures.iter().copied()) {
+            self.reported_pictures = pictures.collect();
+            let (on_screen, around, strip_range, top) = ranges;
+            let mut seen = HashSet::new();
+            let strip_keys: Vec<AlbumKey> = self
+                .open_panel()
+                .and_then(Panel::group)
+                .map(|group| group.details.albums[strip_range.clone()].iter().map(|album| album.key).collect())
+                .unwrap_or_default();
+            let keys = self
+                .cover_keys(on_screen.clone(), now)
+                .chain(strip_keys)
+                .chain(self.cover_keys(around.start..on_screen.start, now))
+                .chain(self.cover_keys(on_screen.end.max(around.start)..around.end, now))
+                .filter(|key| seen.insert(*key))
+                .collect();
+            self.events.push(GridEvent::RangeChanged { visible: on_screen.clone(), top: top.clone(), nearby: keys });
+            self.ranges = Some(ranges.clone());
+        }
+    }
+
+    #[cfg(test)]
+    fn prepare(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
+        let frame = self.prepare_layout(now, width, height, target_width, clock);
+        self.report_range(&frame, now);
+        frame
     }
 
     /// Brings the state up to date for a frame of the given size and returns its
     /// geometry. `target_width` is the container's final width while it animates, or zero at rest.
-    pub fn prepare(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
+    pub fn prepare_layout(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
         self.follow_notes();
         // While the container's width animates, the grid keeps one arrangement: the
         // one for the narrower end, so that nothing is hidden under what slides in and
@@ -2362,24 +2451,21 @@ impl Model {
             strip_nearby,
             layout.albums_in(top_row..top_row + 1),
         );
-        if self.ranges.as_ref() != Some(&ranges) {
-            let (on_screen, around, strip_range, top) = &ranges;
-            let mut seen = HashSet::new();
-            let strip_keys: Vec<AlbumKey> = self
-                .open_panel()
-                .and_then(Panel::group)
-                .map(|group| group.details.albums[strip_range.clone()].iter().map(|album| album.key).collect())
-                .unwrap_or_default();
-            let keys = self
-                .cover_keys(on_screen.clone())
-                .chain(strip_keys)
-                .chain(self.cover_keys(around.start..on_screen.start))
-                .chain(self.cover_keys(on_screen.end.max(around.start)..around.end))
-                .filter(|key| seen.insert(*key))
-                .collect();
-            self.events.push(GridEvent::RangeChanged { visible: on_screen.clone(), top: top.clone(), nearby: keys });
-            self.ranges = Some(ranges);
-        }
+        self.outgoing.retain(|key, picture| {
+            let index = self.index[key];
+            if !ranges.0.contains(&index) {
+                return false;
+            }
+            if picture.fade_at > now
+                && self.albums[index]
+                    .collage
+                    .iter()
+                    .all(|piece| self.covers.get(piece).is_some_and(|cover| cover.opacity(now) >= 1.0))
+            {
+                picture.fade_at = now;
+            }
+            picture.opacity(now) > 0.0
+        });
         self.selection_on_screen = self.cursor_band(&layout).map_or_else(
             || !self.albums.is_empty() && visible.contains(&layout.row_of(self.selected)),
             |(top, height)| top + height > self.scroll.target() && top < self.scroll.target() + layout.clear_height(),
@@ -2394,7 +2480,7 @@ impl Model {
             || ring_fading
             || tint_moving
             || self.panels.iter().any(|panel| !panel.progress.done(now));
-        Prepared { layout, scroll, visible, moving }
+        Prepared { ranges, layout, scroll, visible, moving }
     }
 
     /// Visibility when changing focus. The view moves the cursor between the laid-out
@@ -3300,20 +3386,77 @@ mod tests {
     }
 
     #[test]
-    fn collages_ask_for_the_covers_they_show() {
+    fn collages_follow_cached_and_fading_pictures_and_keep_shared_covers() {
         let clock = Clock::new();
         let mut tiles = albums(0..10);
-        tiles[0].collage = vec![AlbumKey(100), AlbumKey(101)];
+        tiles[0].collage = vec![AlbumKey(100), AlbumKey(101), AlbumKey(1000)];
+        tiles[1].collage = vec![AlbumKey(101)];
         let mut model = Model::new(tiles);
-        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
-        let nearby = model
+        model.open_group(AlbumKey(0), group(1000..1010), &clock, Time(0.0));
+        let frame = model.prepare_layout(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.set_cover(AlbumKey(0), image(), None);
+        model.set_cover(AlbumKey(1), image(), Some(Time(1.0)));
+        model.report_range(&frame, Time(1.0));
+        let keys = requested_covers(&mut model);
+        assert!(!keys.contains(&AlbumKey(100)));
+        assert!(keys.contains(&AlbumKey(101)), "the other tile is still fading");
+        assert!(keys.contains(&AlbumKey(1000)), "the open strip uses this cover");
+
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let keys = requested_covers(&mut model);
+        assert!(!keys.contains(&AlbumKey(101)));
+        assert!(keys.contains(&AlbumKey(1000)));
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.take_events().is_empty());
+    }
+
+    fn requested_covers(model: &mut Model) -> Vec<AlbumKey> {
+        model
             .take_events()
             .into_iter()
             .find_map(|event| match event {
                 GridEvent::RangeChanged { nearby, .. } => Some(nearby),
                 _ => None,
             })
-            .expect("a range is reported");
+            .expect("a range is reported")
+    }
+
+    #[test]
+    fn collages_return_under_outgoing_pictures_even_when_artwork_is_missing() {
+        let clock = Clock::new();
+        let mut model = Model::new(groups());
+        let artist = AlbumKey(1000);
+        let other = AlbumKey(1001);
+        model.set_cover(artist, image(), None);
+        model.set_cover(other, image(), None);
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(!requested_covers(&mut model).contains(&AlbumKey(100)));
+
+        model.hide_artist_pictures(Time(0.1));
+        model.report_range_again();
+        model.prepare(Time(0.2), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(requested_covers(&mut model).contains(&AlbumKey(100)));
+        assert!(!model.covers.contains_key(&artist));
+        model.set_cover(AlbumKey(100), image(), Some(Time(0.2)));
+        model.prepare(Time(0.3), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.outgoing[&artist].opacity(Time(0.3)), 1.0);
+        model.prepare(Time(0.5), WIDTH, HEIGHT, 0.0, &clock);
+        assert!((0.0..1.0).contains(&model.outgoing[&artist].opacity(Time(0.6))));
+        model.prepare(Time(0.8), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(!model.outgoing.contains_key(&artist));
+        assert_eq!(model.outgoing[&other].opacity(Time(0.8)), 1.0);
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.outgoing.is_empty());
+    }
+
+    #[test]
+    fn collages_ask_for_the_covers_they_show() {
+        let clock = Clock::new();
+        let mut tiles = albums(0..10);
+        tiles[0].collage = vec![AlbumKey(100), AlbumKey(101)];
+        let mut model = Model::new(tiles);
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        let nearby = requested_covers(&mut model);
         // The group's own picture first, then its collage.
         assert_eq!(&nearby[..4], &[AlbumKey(0), AlbumKey(100), AlbumKey(101), AlbumKey(1)]);
         assert!(model.set_cover(AlbumKey(101), image(), Some(Time(1.0))));

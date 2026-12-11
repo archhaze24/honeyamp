@@ -191,6 +191,7 @@ impl MainWindow {
     }
 
     pub(super) fn open_queue_menu(&mut self, target: QueueMenuTarget, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.keys.cancel(honeyamp_ui::motion::Clock::global(cx));
         let queue = self.queue.read(cx);
         if queue.visual_contains(target) {
             let Some(entries) = queue.visual_entries() else { return };
@@ -340,6 +341,7 @@ impl MainWindow {
     }
 
     pub(super) fn open_grid_menu(&mut self, target: GridMenuTarget, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.keys.cancel(honeyamp_ui::motion::Clock::global(cx));
         let grid = self.grid.read(cx);
         if grid.visual_contains(target) {
             let Some(selection) = grid.visual_selection() else { return };
@@ -448,6 +450,7 @@ impl MainWindow {
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
+        self.keys.cancel(honeyamp_ui::motion::Clock::global(cx));
         let context = if self.screen_shown { KeyContext::LyricsFullscreen } else { KeyContext::Lyrics };
         let action = |label, command: Command| {
             menu_action(label, context, Some(command.clone()), Action::Command(command), Origin::Window, cx)

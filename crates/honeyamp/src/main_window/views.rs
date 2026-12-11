@@ -67,7 +67,10 @@ impl More {
     }
 }
 
-pub(crate) struct TitleMenu(pub Point<Pixels>);
+pub(crate) enum TitleMenu {
+    Application(Point<Pixels>),
+    More,
+}
 
 impl EventEmitter<TitleMenu> for TitleView {}
 
@@ -196,6 +199,7 @@ impl Render for TitleView {
                         let hidden = Tabs::hidden(&this.views, this.current, tabs_room, window, cx);
                         if !hidden.is_empty() {
                             this.more = Some(More { room: tabs_room, hidden, cursor: None });
+                            cx.emit(TitleMenu::More);
                         }
                         cx.notify();
                     })
@@ -235,7 +239,7 @@ impl Render for TitleView {
                     .tooltip(|_, cx| Tooltip::view("Application menu", cx))
                     .on_click(move |event, _, cx| {
                         let position = event.position();
-                        entity.update(cx, |_, cx| cx.emit(TitleMenu(position)));
+                        entity.update(cx, |_, cx| cx.emit(TitleMenu::Application(position)));
                     })
                     .child("⋯"),
                 );

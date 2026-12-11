@@ -56,7 +56,7 @@ use gpui::{
     ScrollEvent, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, canvas, div, prelude::*, px,
     size,
 };
-use honeyamp_core::command::{Area, Change, Command, Direction, LineStep, Panel, Vertical, Zoom};
+use honeyamp_core::command::{Area, Change, Command, Direction, Facet, LineStep, Panel, Vertical, Zoom};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
@@ -114,6 +114,21 @@ struct Place {
 }
 
 impl Place {
+    /// A filtered-out tile can only be selected after the full view arrives.
+    /// Stay in this view and leave the album or group closed.
+    fn reveal(view: &str, tile: AlbumKey) -> Self {
+        Self {
+            view: view.into(),
+            filter: String::new(),
+            selected: Some(tile),
+            open: None,
+            inner: None,
+            track: None,
+            scroll: None,
+            focus: None,
+        }
+    }
+
     /// Whether the grid can be brought back here: it names a view. A window that has
     /// just opened has shown none yet, and asking the player for the view named ""
     /// only earns an error.
@@ -129,6 +144,33 @@ struct WhichKeyPanel {
     shown: Tween,
     /// Whether it is fading out, the sequence over.
     closing: bool,
+}
+
+/// A menu takes over the keyboard. Discard both the pending shortcut and its
+/// hint together, including any delayed command or hint still waiting to run.
+#[derive(Default)]
+struct PendingKeys {
+    sequence: KeySequencer,
+    timeout: Option<Task<()>>,
+    panel: Option<WhichKeyPanel>,
+    delay: Option<Task<()>>,
+}
+
+impl PendingKeys {
+    fn cancel(&mut self, clock: &Clock) {
+        self.sequence.reset();
+        self.timeout = None;
+        self.fade_hint(clock);
+    }
+
+    fn fade_hint(&mut self, clock: &Clock) {
+        self.delay = None;
+        if let Some(panel) = self.panel.as_mut().filter(|panel| !panel.closing) {
+            let now = clock.now();
+            panel.closing = true;
+            panel.shown = clock.tween_at(now, panel.shown.value(now), 0.0, Motion::FADE);
+        }
+    }
 }
 
 /// The root view of the main window.
@@ -166,12 +208,7 @@ pub struct MainWindow {
     command: Entity<TextInput>,
     context_menu: Option<ContextMenu>,
     details: details::Details,
-    keys: KeySequencer,
-    /// Ends a pending key sequence that is bound itself; replaced by every key.
-    key_timer: Option<Task<()>>,
-    which_key: Option<WhichKeyPanel>,
-    /// Shows the which-key panel after its delay; replaced by every key.
-    which_key_timer: Option<Task<()>>,
+    keys: PendingKeys,
     /// The album that plays, whose cover the grid keeps.
     playing_album: Option<AlbumKey>,
     /// The tile of the playing album's group, in a view of groups.
@@ -343,8 +380,12 @@ impl MainWindow {
         player_bar.update(cx, |bar, _| bar.set_obscured(obscured));
 
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
-        cx.subscribe_in(&title, window, |this, _, TitleMenu(position), window, cx| {
-            this.open_application_menu(*position, window, cx);
+        cx.subscribe_in(&title, window, |this, _, event: &TitleMenu, window, cx| {
+            this.keys.cancel(Clock::global(cx));
+            if let TitleMenu::Application(position) = event {
+                this.open_application_menu(*position, window, cx);
+            }
+            cx.notify();
         })
         .detach();
         cx.subscribe(&queue, |_, _, movement: &honeyamp_ui::queue::QueueMove, cx| {
@@ -439,10 +480,7 @@ impl MainWindow {
             command,
             context_menu: None,
             details: Default::default(),
-            keys: KeySequencer::new(),
-            key_timer: None,
-            which_key: None,
-            which_key_timer: None,
+            keys: PendingKeys::default(),
             playing_album: None,
             playing_group: None,
             filter_shown: String::new(),
@@ -518,6 +556,17 @@ impl MainWindow {
             cx.on_focus_in(&handle, window, Self::sync_focus).detach();
             cx.on_focus_out(&handle, window, |this, _, window, cx| this.sync_focus(window, cx)).detach();
         }
+        // A click in the filter bypasses the filter command. Reveal its results
+        // without moving focus out of the field and into the grid.
+        cx.on_focus_in(&this.filter.read(cx).focus_handle(cx), window, |this, window, cx| {
+            this.keys.cancel(Clock::global(cx));
+            if this.panel_in_place(cx) == Some(Panel::Right) {
+                this.shell.update(cx, |shell, cx| shell.end_takeover(cx));
+            }
+            this.sync_focus(window, cx);
+            cx.notify();
+        })
+        .detach();
         // The keys reach the window only through what has the focus: when that is no
         // longer drawn (a panel that went with a narrower window, the grid under a panel
         // shown in its place), the focus goes where the keys belong now.
@@ -1058,13 +1107,27 @@ impl MainWindow {
                 self.show_cursor(next, cx);
             }
             Command::GotoPlaying => {
-                let tile = self.playing_group.or(self.playing_album).ok_or(DispatchError::NothingSelected)?;
+                let tile = if self.view_groups { self.playing_group } else { self.playing_album };
+                let tile = tile.ok_or(DispatchError::NothingSelected)?;
                 self.end_takeover(window, cx);
-                self.focus_grid(window, cx);
-                self.grid.update(cx, |grid, cx| {
-                    grid.select_key(tile, cx);
-                    grid.land(false, cx);
-                });
+                if let Some(index) = self.grid.read(cx).index_of(tile) {
+                    self.focus_grid(window, cx);
+                    self.grid.update(cx, |grid, cx| {
+                        grid.select(index, cx);
+                        grid.land(false, cx);
+                    });
+                } else if self.filtered
+                    && self.tiles_view.eq_ignore_ascii_case(&self.view_name)
+                    && (self.view_groups
+                        || matches!(
+                            player::with(cx, |player, cx| player.playing_target(Facet::Album, cx)),
+                            Some(LinkTarget::Album { album, .. }) if album == tile
+                        ))
+                {
+                    self.go_to(Place::reveal(&self.view_name, tile), window, cx);
+                } else {
+                    return Err(DispatchError::NothingSelected);
+                }
             }
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
@@ -1682,7 +1745,6 @@ impl MainWindow {
         }
         let Some((stroke, alternate)) = stroke else { return self.about || self.confirming() };
         if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
-            self.keys.reset();
             return true;
         }
         if self.command_open {
@@ -1733,9 +1795,7 @@ impl MainWindow {
     fn prepare_modal(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);
-        self.keys.reset();
-        self.key_timer = None;
-        self.which_key = None;
+        self.keys.cancel(Clock::global(cx));
         self.set_details(false, cx);
         self.interrupt_panel_swipe(cx);
         self.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
@@ -1784,7 +1844,7 @@ impl MainWindow {
             && !self.cache_card.is_open()
             && !self.history_card_open()
             && !self.details.open()
-            && self.which_key.is_none()
+            && self.keys.panel.is_none()
             && crate::file_share::dismiss_pending(window, cx)
         {
             cx.stop_propagation();
@@ -1802,7 +1862,7 @@ impl MainWindow {
             && self.header_key(stroke, cx)
         {
             cx.stop_propagation();
-            self.keys.reset();
+            self.keys.cancel(Clock::global(cx));
             return;
         }
         // Shift-Return in the palette runs the command and keeps the palette open.
@@ -1819,12 +1879,12 @@ impl MainWindow {
             && self.keys_palette_key((stroke, alternate), window, cx)
         {
             cx.stop_propagation();
-            self.keys.reset();
+            self.keys.cancel(Clock::global(cx));
             return;
         }
         // A key may move the cursor without the grid saying so (within a track list).
         self.schedule_save(cx);
-        let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
+        let step = self.keys.sequence.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         match step {
             Step::Unhandled => {}
             Step::Pending => cx.stop_propagation(),
@@ -1855,12 +1915,12 @@ impl MainWindow {
         }
         // A sequence that is bound itself runs if no key follows soon; one that only
         // starts longer bindings waits, with the which-key panel, for the next key.
-        self.key_timer = self.keys.wants_timeout().then(|| {
+        self.keys.timeout = self.keys.sequence.wants_timeout().then(|| {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(SEQUENCE_TIMEOUT).await;
                 this.update_in(cx, |this, window, cx| {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
-                    for resolved in this.keys.timeout() {
+                    for resolved in this.keys.sequence.timeout() {
                         dispatch::post_counted(
                             resolved.command,
                             resolved.count,
@@ -1880,10 +1940,10 @@ impl MainWindow {
     /// Follows the keys typed: shows the which-key panel for a pending sequence once
     /// its delay has passed (at once when it is shown already), or hides it.
     fn update_which_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let pending = self.keys.pending().map(|(context, typed)| (context, typed.to_vec()));
+        let pending = self.keys.sequence.pending().map(|(context, typed)| (context, typed.to_vec()));
         let clock = Clock::global(cx);
         let now = clock.now();
-        match (pending, self.which_key.as_mut()) {
+        match (pending, self.keys.panel.as_mut()) {
             (Some((context, typed)), Some(panel)) => {
                 panel.context = context;
                 panel.typed = typed;
@@ -1895,13 +1955,13 @@ impl MainWindow {
                 cx.notify();
             }
             (Some(_), None) => {
-                self.which_key_timer = Some(cx.spawn_in(window, async move |this, cx| {
+                self.keys.delay = Some(cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(WHICH_KEY_DELAY).await;
                     this.update(cx, |this, cx| {
                         let _work = honeyamp_ui::debug::ui_work(cx, "timer: which-key delay");
-                        if let Some((context, typed)) = this.keys.pending() {
+                        if let Some((context, typed)) = this.keys.sequence.pending() {
                             let shown = Clock::global(cx).tween(0.0, 1.0, Motion::FADE);
-                            this.which_key =
+                            this.keys.panel =
                                 Some(WhichKeyPanel { context, typed: typed.to_vec(), shown, closing: false });
                             cx.notify();
                         }
@@ -1909,12 +1969,9 @@ impl MainWindow {
                     .ok();
                 }));
             }
-            (None, panel) => {
-                self.which_key_timer = None;
-                // The panel fades out with the keys it showed.
-                if let Some(panel) = panel.filter(|panel| !panel.closing) {
-                    panel.closing = true;
-                    panel.shown = clock.tween_at(now, panel.shown.value(now), 0.0, Motion::FADE);
+            (None, _) => {
+                self.keys.fade_hint(clock);
+                if self.keys.panel.is_some() {
                     cx.notify();
                 }
             }
@@ -2285,6 +2342,7 @@ impl MainWindow {
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.keys.cancel(Clock::global(cx));
         self.set_details(false, cx);
         self.cache_card = Default::default();
         self.title.update(cx, TitleView::close_more);
@@ -2691,7 +2749,7 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
-        let which_key_up = self.which_key.as_ref().is_some_and(|panel| !panel.closing);
+        let which_key_up = self.keys.panel.as_ref().is_some_and(|panel| !panel.closing);
         let busy = which_key_up || self.command_open || self.cache_card.is_open() || self.history_card_open();
         let room = if busy { 0.0 } else { 1.0 };
         if self.toast_room.target() != room {
@@ -2733,10 +2791,10 @@ impl Render for MainWindow {
         self.update_panel_swipe_zones(window, cx);
         let now = Clock::global(cx).now();
         // A which-key panel that has faded out goes.
-        if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
-            self.which_key = None;
+        if self.keys.panel.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
+            self.keys.panel = None;
         }
-        let which_key = self.which_key.as_ref().map(|panel| {
+        let which_key = self.keys.panel.as_ref().map(|panel| {
             if !panel.shown.done(now) {
                 honeyamp_ui::debug::animate(window, cx, "which-key");
             }
@@ -2753,7 +2811,7 @@ impl Render for MainWindow {
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
         let confirming = self.confirming();
-        let share = if self.command_open || self.about || confirming || self.which_key.is_some() {
+        let share = if self.command_open || self.about || confirming || self.keys.panel.is_some() {
             None
         } else {
             crate::file_share::feedback(window, cx)
@@ -2928,6 +2986,30 @@ fn focus_home(last: Area, shown: PanelsShown) -> Area {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_menu_interrupts_queue_removal_and_clears_the_shortcut_hint() {
+        let mut keys = PendingKeys::default();
+        let map = honeyamp_core::keymap::Keymap::default();
+        let d = KeyStroke::plain(Key::Char('d'));
+        assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
+        keys.panel = Some(WhichKeyPanel {
+            context: KeyContext::Queue,
+            typed: vec![d],
+            shown: Tween::fixed(1.0),
+            closing: false,
+        });
+        keys.cancel(&Clock::new());
+        assert!(keys.panel.as_ref().is_some_and(|p| p.closing && p.shown.target() == 0.0));
+        assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
+    }
+
+    #[test]
+    fn revealing_a_hidden_playing_group_keeps_the_view_and_only_selects_the_tile() {
+        let tile = AlbumKey(42);
+        let destination = Place::reveal("Artists", tile);
+        assert_eq!(destination, Place { selected: Some(tile), ..place("Artists") });
+    }
 
     #[test]
     fn visual_marks_leave_with_the_grid_even_when_lyrics_use_its_area() {

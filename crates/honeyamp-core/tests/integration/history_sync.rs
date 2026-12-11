@@ -36,6 +36,35 @@ fn wait_for_files(root: &Path, expected: usize) {
 }
 
 #[test]
+fn a_locked_store_never_enables_network_or_loses_the_first_synced_play() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let root = &fixture.flac_root;
+    let store = UserStore::open(&fixture.user_store).unwrap();
+    store.set_setting("network", "false").unwrap();
+    store.set_setting("volume", "27").unwrap();
+    store.set_setting("muted", "true").unwrap();
+    store.set_setting("history_sync.root", root.to_str().unwrap()).unwrap();
+    drop(store);
+    let lock = rusqlite::Connection::open(&fixture.user_store).unwrap();
+    lock.execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;").unwrap();
+    let mut config = fixture.config();
+    config.network.enabled = true;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    options.restore_session = false;
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    assert!(!h.state.ui.network, "the preference is still unreadable");
+    assert!(h.state.muted);
+    last_track(&mut h, &mut audio, "Alpha 3");
+    drop(lock);
+    h.wait("saved preferences", |h| h.state.volume == 27 && h.state.history_sync.status == "On");
+    assert!(h.state.muted);
+    assert!(!h.state.ui.network);
+    wait_for_files(root, 1);
+}
+
+#[test]
 fn two_players_exchange_new_plays_without_copying_preferences_or_old_history() {
     require_encoders!();
     let fixture = Fixture::new(TRACK_MS);
