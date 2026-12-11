@@ -39,14 +39,11 @@
 
 mod about;
 pub(crate) mod feedback;
-mod first_run;
 mod gesture;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
-mod onboarding;
 mod surface;
 pub(crate) mod tasks;
-mod tour;
 mod views;
 
 use std::collections::HashSet;
@@ -207,9 +204,6 @@ pub struct MainWindow {
     about: bool,
     about_shown: Tween,
     about_state: about::AboutState,
-    onboarding_focus: gpui::FocusHandle,
-    first_run: Option<first_run::FirstRun>,
-    tour: Option<tour::Tour>,
     /// The toast at the bottom, while there is one.
     toast: Option<ToastSlot>,
     /// The card that asks before the cache build.
@@ -417,10 +411,7 @@ impl MainWindow {
         })
         .detach();
 
-        let onboarding_focus = cx.focus_handle();
-        let first_run = app::first_run_needed(cx).then(first_run::FirstRun::default);
-        let focus = if first_run.is_some() { onboarding_focus.clone() } else { grid.read(cx).focus_handle(cx) };
-        window.focus(&focus, cx);
+        window.focus(&grid.read(cx).focus_handle(cx), cx);
         let mut this = Self {
             shell,
             grid,
@@ -465,9 +456,6 @@ impl MainWindow {
             about: false,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
-            onboarding_focus,
-            first_run,
-            tour: None,
             toast: None,
             cache_card: tasks::CacheCard::default(),
             toast_room: Tween::fixed(1.0),
@@ -546,10 +534,6 @@ impl MainWindow {
     /// drawn: the area that had it if it is still on screen, else the panel shown in
     /// place of the grid, else the grid.
     fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.first_run.is_some() {
-            window.focus(&self.onboarding_focus, cx);
-            return;
-        }
         if self.command_open {
             window.focus(&self.command.read(cx).focus_handle(cx), cx);
             return;
@@ -816,27 +800,6 @@ impl MainWindow {
 
     /// Carries out a command whose route is [`dispatch::Route::Window`].
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
-        if self.first_run.is_some() {
-            return Err(DispatchError::NotHere("finish setting up your library first"));
-        }
-        if command == Command::Tour {
-            return self.start_tour(window, cx);
-        }
-        if matches!(self.tour, Some(tour::Tour::Step(tour::TourStep::Move)))
-            && self.key_context(window, cx) == KeyContext::Grid
-            && tour::TourStep::Move.matches(&command)
-        {
-            let before = self.grid.read(cx).selected_key();
-            let outcome = self.run_window_command(command, window, cx);
-            if outcome.is_ok() && before != self.grid.read(cx).selected_key() {
-                self.tour_action_performed(&Command::Move(Direction::Right), cx);
-            }
-            return outcome;
-        }
-        self.run_window_command(command, window, cx)
-    }
-
-    fn run_window_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
         // The text fields take the commands of their own contexts.
         match self.key_context(window, cx) {
             KeyContext::CommandLine => return self.run_in_command_line(command, window, cx),
@@ -1342,8 +1305,6 @@ impl MainWindow {
     #[cfg(target_os = "macos")]
     fn trackpad_swipe_allowed(&self, window: &Window, cx: &App) -> bool {
         window.is_window_active()
-            && self.first_run.is_none()
-            && !self.tour_offer_visible(cx)
             && !self.command_open
             && self.context_menu.is_none()
             && !self.title.read(cx).more_open()
@@ -1775,9 +1736,6 @@ impl MainWindow {
     /// Opens the palette looking up the keys, or closes it; the `:` palette open turns
     /// into it.
     pub(crate) fn toggle_key_help(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.first_run.is_some() {
-            return;
-        }
         if self.command_open && self.palette.mode() == PaletteMode::Keys {
             self.close_command_line(window, cx);
         } else {
@@ -1806,10 +1764,6 @@ impl MainWindow {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
-        if self.onboarding_key(event, window, cx) {
-            cx.stop_propagation();
-            return;
-        }
         let context = self.key_context(window, cx);
         let layout = keyseq::layout(cx);
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
@@ -2010,13 +1964,7 @@ impl MainWindow {
             &GridEvent::TrackEnqueue { album, track } => {
                 post(Action::Enqueue(Pick::AlbumTrack { album, track }, Placement::End), cx);
             }
-            &GridEvent::OpenRequested(tile) => {
-                let opened = grid.read(cx).open_album();
-                self.open_tile(&grid, tile, cx);
-                if grid.read(cx).open_album().is_some_and(|tile| Some(tile) != opened) {
-                    self.tour_action_performed(&Command::Open, cx);
-                }
-            }
+            &GridEvent::OpenRequested(tile) => self.open_tile(&grid, tile, cx),
             &GridEvent::GroupAlbumOpenRequested { group, album } => {
                 if let Some(details) = player::with(cx, |player, cx| player.album_details(album, cx)) {
                     grid.update(cx, |grid, cx| grid.open_group_album(group, album, details, cx));
@@ -2028,7 +1976,6 @@ impl MainWindow {
                 self.center.update(cx, |center, cx| center.set_top_row(top, cx));
                 self.load_covers(nearby, cx);
             }
-            GridEvent::TileClicked => self.tour_action_performed(&Command::Move(Direction::Right), cx),
             GridEvent::ContextMenu { .. } | GridEvent::Closed(_) | GridEvent::Selected(_) => {}
         }
     }
@@ -2311,9 +2258,6 @@ impl MainWindow {
     /// Enter in the filter field: keeps the filter and gives the grid the keyboard, on
     /// the first match; nothing opens.
     fn submit_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.filter.read(cx).text().trim().is_empty() {
-            self.tour_action_performed(&Command::Filter(None), cx);
-        }
         self.focus_grid(window, cx);
         // The keyboard lands on the grid: where its cursor is shows as after a jump.
         self.grid.update(cx, |grid, cx| grid.land(false, cx));
@@ -2321,10 +2265,6 @@ impl MainWindow {
 
     /// Empties the filter field, shows the whole view and gives the grid the keyboard.
     fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let filter = self.filter.read(cx);
-        if filter.focus_handle(cx).is_focused(window) && !filter.text().trim().is_empty() {
-            self.tour_action_performed(&Command::Filter(None), cx);
-        }
         self.filter.update(cx, |input, cx| input.set_text("", window, cx));
         player::with(cx, |player, cx| player.filter("", cx));
         self.focus_grid(window, cx);
@@ -2381,10 +2321,6 @@ impl MainWindow {
         window.focus(&self.command.read(cx).focus_handle(cx), cx);
         // The toast gives way.
         self.show_palette(cx);
-        match mode {
-            PaletteMode::Commands => self.tour_action_performed(&Command::CommandLine, cx),
-            PaletteMode::Keys => self.tour_action_performed(&Command::Help(None), cx),
-        }
     }
 
     fn close_command_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2855,15 +2791,14 @@ impl Render for MainWindow {
                 this.dismiss_menu(cx);
             }))
         });
-        let (onboarding_overlay, tour_footer) = self.onboarding_elements(window, cx);
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
-        let body = div()
+        let content = div()
             .size_full()
             .relative()
-            .flex_1()
-            .min_h_0()
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
             .child(Self::phase_marks())
             .child(self.zoom_gestures(cx))
             .child(self.shell.clone())
@@ -2875,20 +2810,7 @@ impl Render for MainWindow {
             .children(playing_details)
             .children(debug)
             .child(painted)
-            .children(context_menu)
-            .children(onboarding_overlay)
-            .when(self.first_run.is_some(), |body| {
-                body.child(shell::setup_window_chrome(window, self.shell.clone(), cx))
-            });
-        let content = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .track_focus(&self.onboarding_focus)
-            .on_key_down(cx.listener(Self::on_key_down))
-            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
-            .child(body)
-            .children(tour_footer);
+            .children(context_menu);
         shell::decorate(window, content)
     }
 }

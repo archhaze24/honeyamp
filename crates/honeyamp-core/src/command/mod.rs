@@ -705,8 +705,6 @@ pub enum Command {
     LaunchAtLogin(Switch),
     /// Show the About card: the version, the thanks, the links.
     About,
-    /// Start the guided keyboard tour.
-    Tour,
     /// The overlay of frame times and resource use, or a trace to a file.
     Debug(DebugAction),
     /// Quit the player.
@@ -802,7 +800,6 @@ impl Command {
             Command::MergeData(_) => "merge-data",
             Command::LaunchAtLogin(_) => "launch-at-login",
             Command::About => "about",
-            Command::Tour => "tour",
             Command::Debug(_) => "debug",
             Command::Quit => "quit",
         }

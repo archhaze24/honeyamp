@@ -23,7 +23,7 @@ use gpui::{
     WindowHandle, WindowId,
 };
 use honeyamp_core::command::{self, CacheBuildAction, Command};
-use honeyamp_core::config::{Config, ConfigWarning, LoadedConfig, save_first_run};
+use honeyamp_core::config::{Config, ConfigWarning};
 use honeyamp_core::paths;
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::motion::Clock;
@@ -102,7 +102,6 @@ pub(crate) struct AppState {
     /// What was wrong with the config file at startup, until the main window has said
     /// so.
     config_notice: Option<ConfigNotice>,
-    first_run: FirstRunStatus,
     main: Option<WindowHandle<MainWindow>>,
     /// Notes where the main window is, while it is open.
     main_frame: Option<Subscription>,
@@ -116,15 +115,6 @@ pub(crate) struct AppState {
 }
 
 impl Global for AppState {}
-
-#[derive(Default)]
-enum FirstRunStatus {
-    Setup,
-    Scanning(Vec<PathBuf>),
-    OfferTour,
-    #[default]
-    Complete,
-}
 
 /// The state of the running app.
 pub(crate) fn state(cx: &App) -> &AppState {
@@ -183,13 +173,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
     };
     #[cfg(target_os = "linux")]
     crate::platform::scope::enter();
-    let (mut config, config_path, config_notice) = load_config();
-    let first_run = if config_path.as_ref().is_some_and(|path| matches!(path.try_exists(), Ok(false))) {
-        config.network.enabled = false;
-        FirstRunStatus::Setup
-    } else {
-        FirstRunStatus::Complete
-    };
+    let (config, config_path, config_notice) = load_config();
 
     let application = honeyamp_ui::application().with_quit_mode(QuitMode::Explicit);
     let reopen = events.clone();
@@ -224,7 +208,6 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             config,
             config_path,
             config_notice,
-            first_run,
             main: None,
             main_frame: None,
             popup: None,
@@ -492,19 +475,12 @@ pub(crate) fn reload_config(shown_by_dispatcher: bool, cx: &mut App) -> Outcome 
 fn load_and_apply_config(cx: &mut App) -> Outcome {
     let path = state(cx).config_path.clone().ok_or_else(|| DispatchError::Config("no home folder is known".into()))?;
     let loaded = Config::load(&path).map_err(|error| DispatchError::Config(error.to_string()))?;
-    Ok(Some(apply_config(loaded, cx)))
-}
-
-fn apply_config(loaded: LoadedConfig, cx: &mut App) -> String {
     for warning in &loaded.warnings {
         log::warn(warning);
     }
     // The problems of the old file are past.
     cx.global_mut::<AppState>().config_notice = None;
-    let mut config = loaded.config;
-    if first_run_needed(cx) {
-        config.network.enabled = false;
-    }
+    let config = loaded.config;
     player::with(cx, |player, cx| player.config_changed(&config, cx));
     cx.global_mut::<AppState>().config = config;
     apply_appearance(cx);
@@ -516,50 +492,10 @@ fn apply_config(loaded: LoadedConfig, cx: &mut App) -> String {
     if let Some(popup) = state(cx).popup {
         popup.update(cx, |view, _, cx| view.refresh_shortcuts(cx)).ok();
     }
-    match ignored_keys(&loaded.warnings) {
+    Ok(Some(match ignored_keys(&loaded.warnings) {
         None => "config reloaded".to_string(),
         Some(ignored) => format!("config reloaded; {ignored}"),
-    }
-}
-
-pub(crate) fn first_run_needed(cx: &App) -> bool {
-    matches!(state(cx).first_run, FirstRunStatus::Setup)
-}
-
-pub(crate) fn finish_first_run(folders: &[PathBuf], network: bool, cx: &mut App) -> Result<(), DispatchError> {
-    let path = config_path(cx).ok_or_else(|| DispatchError::Config("no home folder is known".into()))?;
-    let loaded = save_first_run(&path, folders, network).map_err(|error| DispatchError::Config(error.to_string()))?;
-    let mut roots = Vec::new();
-    for folder in loaded.config.library.resolved_roots() {
-        if let Ok(folder) = std::path::absolute(folder)
-            && !roots.contains(&folder)
-        {
-            roots.push(folder);
-        }
-    }
-    cx.global_mut::<AppState>().first_run =
-        if roots.is_empty() { FirstRunStatus::Complete } else { FirstRunStatus::Scanning(roots) };
-    apply_config(loaded, cx);
-    Ok(())
-}
-
-pub(crate) fn first_run_scan_finished(roots: &[PathBuf], cx: &mut App) {
-    if matches!(&state(cx).first_run, FirstRunStatus::Scanning(expected) if expected == roots) {
-        cx.global_mut::<AppState>().first_run = FirstRunStatus::OfferTour;
-        if let Some(main) = main_window(cx) {
-            main.update(cx, |_, _, cx| cx.notify()).ok();
-        }
-    }
-}
-
-pub(crate) fn tour_offer_pending(cx: &App) -> bool {
-    matches!(state(cx).first_run, FirstRunStatus::OfferTour)
-}
-
-pub(crate) fn dismiss_tour_offer(cx: &mut App) {
-    if tour_offer_pending(cx) {
-        cx.global_mut::<AppState>().first_run = FirstRunStatus::Complete;
-    }
+    }))
 }
 
 /// Applies the appearance settings to the theme and the animation clock.
@@ -657,20 +593,8 @@ pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mu
 
 /// Runs a command in the main window, opening it for commands that show a card or palette.
 pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
-    if matches!(command, Command::CommandLine | Command::About | Command::Tour) && !main_window_open(cx) {
+    if matches!(command, Command::CommandLine | Command::About) && !main_window_open(cx) {
         show_main_window(cx)?;
-        if command == Command::Tour {
-            // Opening schedules the player's initial update. Let it fill the grid before the tour checks it.
-            cx.defer(|cx| {
-                if let Some(main) = main_window(cx) {
-                    let outcome = main.update(cx, |view, window, cx| view.run(Command::Tour, window, cx));
-                    if let Ok(outcome) = outcome {
-                        dispatch::report(outcome, Origin::Window, cx);
-                    }
-                }
-            });
-            return Ok(None);
-        }
     }
     let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
     main.update(cx, |view, window, cx| view.run(command, window, cx)).unwrap_or(Err(DispatchError::NoWindow))
@@ -809,7 +733,6 @@ pub(crate) fn show_popup(
             true
         });
         if matches!(reused, Ok(true)) {
-            tour_search_opened(from_player, cx);
             return shown();
         }
         // The retiring window's close notification must not end the new search.
@@ -819,14 +742,7 @@ pub(crate) fn show_popup(
     let autohide = state(cx).options.autohide;
     let popup = popup::open(query, autohide, anchor, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
-    tour_search_opened(from_player, cx);
     shown()
-}
-
-fn tour_search_opened(from_player: bool, cx: &mut App) {
-    if from_player && let Some(main) = main_window(cx) {
-        main.update(cx, |view, _, cx| view.tour_action_performed(&Command::Search(None), cx)).ok();
-    }
 }
 
 /// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.

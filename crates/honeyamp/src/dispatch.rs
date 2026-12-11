@@ -158,7 +158,6 @@ pub fn route(command: &Command) -> Route {
         | Command::TagNotes
         // A card over the window.
         | Command::About
-        | Command::Tour
         // The window knows the lyric lines and the position it shows them at.
         | Command::SeekLine(_)
         // These act on what is selected in the window, which the window resolves.
@@ -295,7 +294,6 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         Command::CommandLine
         | Command::Help(_)
         | Command::About
-        | Command::Tour
         | Command::Close
         | Command::ToggleLyricsFullscreen
         | Command::ShowPlayingDetails => OverLyrics::Keep,

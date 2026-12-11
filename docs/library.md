@@ -1,12 +1,8 @@
 # The library
 
-On first launch, choose your music folders and whether honeyamp can look up missing lyrics and artist pictures online.
-After the scan finds music, honeyamp offers a keyboard tour in your library. To start it again, choose
-**Command palette** from the app menu (⋯), type `tour` and press Enter.
-
-Add more folders with `:library-add` in the [command palette](commands.md) or by editing `roots` in the
-[config file](configuration.md#library), which `:open-config` opens. honeyamp reads your music folders without changing
-their files. Its library cache can be deleted at any time.
+Open the app menu (⋯), choose **Add music folder…**, and select a folder to scan. You can also use
+`library-add <PATH>` in the [command palette](commands.md) or set `roots` in the
+[config file](configuration.md#library). honeyamp reads your music folders without changing their files.
 
 ## Files
 

@@ -638,7 +638,6 @@ static COMMANDS: &[CommandSpec] = &[
         |a| Ok(Command::ArtistPictures(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
     spec("about", &[], App, NO_ARGS, "Show the app version, project links and credits", |_| Ok(Command::About)),
-    spec("tour", &[], App, NO_ARGS, "Start the interactive keyboard tour", |_| Ok(Command::Tour)),
     spec("debug", &[], App, DEBUG_ARGS, "Show performance statistics or record a performance trace", |a| {
         let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
             "trace" => Some(None),
