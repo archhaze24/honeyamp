@@ -19,13 +19,13 @@
 
 use std::time::SystemTime;
 
-use gpui::{App, Global, SharedString};
+use gpui::{App, AppContext, Entity, Global, SharedString};
 use honeyamp_core::command::{
     self, Animation, Command, CommandUsage, EXACT_MATCH, FrameRate, FrameRates, Suggestion, SuggestionKind, Switch,
 };
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeySequence};
-use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, Suggestion as Item};
+use honeyamp_ui::command_palette::{PaletteContent, PaletteHint, PaletteMode, PaletteScroll, Suggestion as Item};
 
 use crate::app;
 use crate::main_window::Watched;
@@ -117,6 +117,7 @@ pub(crate) enum Taken {
 /// The palette's suggestions, the one selected and its line of help.
 #[derive(Clone, Debug)]
 pub(crate) struct Palette {
+    scroll: Option<Entity<PaletteScroll>>,
     suggestions: Vec<Suggestion>,
     /// How many of the suggestions at the top are commands run before.
     recent: usize,
@@ -139,18 +140,19 @@ pub(crate) struct Palette {
 
 impl Palette {
     /// A palette opened from `context`, listing every command.
-    pub(crate) fn new(context: Context, cx: &App) -> Self {
+    pub(crate) fn new(context: Context, cx: &mut App) -> Self {
         Self::with_mode(PaletteMode::Commands, context, cx)
     }
 
     /// The palette looking up the keys, opened from `context`: the commands run most
     /// and those of `context` until something is typed.
-    pub(crate) fn keys(context: Context, cx: &App) -> Self {
+    pub(crate) fn keys(context: Context, cx: &mut App) -> Self {
         Self::with_mode(PaletteMode::Keys, context, cx)
     }
 
-    fn with_mode(mode: PaletteMode, context: Context, cx: &App) -> Self {
+    fn with_mode(mode: PaletteMode, context: Context, cx: &mut App) -> Self {
         let mut palette = Self {
+            scroll: Some(cx.new(|_| PaletteScroll::default())),
             suggestions: Vec::new(),
             recent: 0,
             selected: None,
@@ -177,13 +179,13 @@ impl Palette {
 
     /// In the keys mode: a key that types nothing was pressed; it is looked for in place
     /// of the text, which the owner clears.
-    pub(crate) fn press(&mut self, key: ReadKey, cx: &App) {
+    pub(crate) fn press(&mut self, key: ReadKey, cx: &mut App) {
         self.chord = Some(key);
         self.refresh("", cx);
     }
 
     /// Takes back the key pressed, if one was. Returns whether there was one.
-    pub(crate) fn clear_chord(&mut self, cx: &App) -> bool {
+    pub(crate) fn clear_chord(&mut self, cx: &mut App) -> bool {
         let had = self.chord.take().is_some();
         if had {
             self.refresh("", cx);
@@ -199,7 +201,10 @@ impl Palette {
     /// Lists what fits `text`, the whole content of the field, and clears the message.
     /// Unless the text is empty or a whole command already, the best suggestion is
     /// selected: Return runs it. In the keys mode, text typed replaces a key pressed.
-    pub(crate) fn refresh(&mut self, text: &str, cx: &App) {
+    pub(crate) fn refresh(&mut self, text: &str, cx: &mut App) {
+        if let Some(scroll) = &self.scroll {
+            scroll.update(cx, |state, _| *state = PaletteScroll::default());
+        }
         self.message = None;
         let now = SystemTime::now();
         if self.mode == PaletteMode::Keys {
@@ -366,6 +371,7 @@ impl Palette {
             }
         };
         PaletteContent {
+            scroll: self.scroll.clone(),
             items,
             selected: self.selected,
             hint,
@@ -410,6 +416,7 @@ impl Palette {
             (true, found) => format!("{found} found").into(),
         };
         PaletteContent {
+            scroll: self.scroll.clone(),
             items,
             selected: self.selected,
             hint: None,
@@ -776,6 +783,7 @@ mod tests {
         let suggestions = rank(found, usage, SystemTime::now());
         let selected = first_selected(text, &suggestions);
         Palette {
+            scroll: None,
             suggestions,
             recent: 0,
             selected,

@@ -890,7 +890,9 @@ impl Gallery {
                     tracks: album
                         .tracks
                         .iter()
-                        .map(|track| QueueTrack {
+                        .enumerate()
+                        .map(|(row, track)| QueueTrack {
+                            upcoming: (place > 0 || row > self.playing_track).then_some(row),
                             id: (place as u64) << 32 | u64::from(track.number),
                             number: track.number.to_string().into(),
                             title: track.title.clone().into(),

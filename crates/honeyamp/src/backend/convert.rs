@@ -14,6 +14,7 @@ use honeyamp_core::library::{
     TrackKey,
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
+use honeyamp_core::queue::{EntryId, Shuffle};
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, GroupAlbum, GroupDetails, MetaPart, TrackMark, fallback_colors,
 };
@@ -433,7 +434,9 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
 }
 
 /// The queue for the queue panel, with the playing track as `(block id, track)`.
-pub(crate) fn queue(view: &QueueView) -> (Vec<QueueAlbum>, Option<(u64, usize)>) {
+pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Option<(u64, usize)>, QueueTime) {
+    let order: HashMap<_, _> = next.iter().enumerate().map(|(rank, &entry)| (entry, rank)).collect();
+    let mut time = QueueTime { empty: view.albums.is_empty(), ..QueueTime::default() };
     let mut playing = None;
     let albums = view
         .albums
@@ -459,41 +462,54 @@ pub(crate) fn queue(view: &QueueView) -> (Vec<QueueAlbum>, Option<(u64, usize)>)
                 tracks: block
                     .tracks
                     .iter()
-                    .map(|track| QueueTrack {
-                        id: track.entry.0,
-                        number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
-                        title: track.title.clone().into(),
-                        duration: format::duration(seconds(track.duration)).into(),
+                    .map(|track| {
+                        let upcoming = order.get(&track.entry).copied();
+                        if track.current {
+                            time.current = track.duration;
+                        } else if upcoming.is_some() {
+                            time.future += track.duration;
+                        }
+                        QueueTrack {
+                            id: track.entry.0,
+                            upcoming,
+                            number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
+                            title: track.title.clone().into(),
+                            duration: format::duration(seconds(track.duration)).into(),
+                        }
                     })
                     .collect(),
                 whole: block.whole,
             }
         })
         .collect();
-    (albums, playing)
+    if view.current.is_none() {
+        time.future = view.duration;
+    }
+    (albums, playing, time)
 }
 
-/// The time left in the queue at `position` in the current track, as the heading of
-/// the queue shows it; empty for an empty queue.
-pub(crate) fn remaining(view: &QueueView, position: Duration) -> SharedString {
-    let tracks = view.albums.iter().flat_map(|block| block.tracks.iter());
-    let mut current_seen = false;
-    let mut left = Duration::ZERO;
-    for track in tracks {
-        if track.current {
-            current_seen = true;
-            left += track.duration.saturating_sub(position);
-        } else if current_seen {
-            left += track.duration;
+/// Sum once per queue snapshot, not once per position update.
+#[derive(Default)]
+pub(crate) struct QueueTime {
+    empty: bool,
+    current: Duration,
+    future: Duration,
+}
+
+impl QueueTime {
+    pub(crate) fn remaining(&self, position: Duration, shuffle: Shuffle) -> SharedString {
+        let mode = match shuffle {
+            Shuffle::Off => "",
+            Shuffle::Tracks => "Shuffle tracks",
+            Shuffle::Albums => "Shuffle albums",
+        };
+        if self.empty {
+            return mode.into();
         }
+        let left = self.current.saturating_sub(position) + self.future;
+        let separator = if mode.is_empty() { "" } else { " · " };
+        format!("{mode}{separator}{} left", format::duration(seconds(left))).into()
     }
-    if view.albums.is_empty() {
-        return SharedString::default();
-    }
-    if !current_seen {
-        left = view.duration;
-    }
-    format!("{} left", format::duration(seconds(left))).into()
 }
 
 /// The lines of the lyrics view.
@@ -641,7 +657,6 @@ fn summary(query: &str, total: usize, correction: Option<String>) -> String {
 mod tests {
     use super::*;
     use honeyamp_core::player::{QueueAlbum as CoreBlock, QueueTrack as CoreTrack};
-    use honeyamp_core::queue::EntryId;
 
     #[test]
     fn tag_notes_read_as_lines_and_loudness_only_counts_with_gain() {
@@ -707,13 +722,22 @@ mod tests {
             track_count: 3,
             duration: Duration::from_secs(360),
         };
-        let (albums, playing) = queue(&view);
+        let (albums, playing, time) = queue(&view, &[EntryId(3)]);
         assert_eq!(albums.len(), 2);
         assert_eq!(albums[0].detail.as_ref(), "1999 · 5:00");
         assert_eq!(playing, Some((1, 1)));
         // 150 s of the current track and the 60 s after it.
-        assert_eq!(remaining(&view, Duration::from_secs(50)).as_ref(), "3:30 left");
-        assert_eq!(remaining(&QueueView::default(), Duration::ZERO).as_ref(), "");
+        assert_eq!(time.remaining(Duration::from_secs(50), Shuffle::Off).as_ref(), "3:30 left");
+        let empty = queue(&QueueView::default(), &[]).2;
+        assert_eq!(empty.remaining(Duration::ZERO, Shuffle::Off).as_ref(), "");
+        let (albums, _, shuffled) = queue(&view, &[EntryId(1)]);
+        assert_eq!(albums[0].tracks[0].upcoming, Some(0));
+        assert_eq!(albums[1].tracks[0].upcoming, None);
+        assert_eq!(shuffled.remaining(Duration::from_secs(50), Shuffle::Tracks).as_ref(), "Shuffle tracks · 4:10 left");
+        assert_eq!(
+            shuffled.remaining(Duration::from_secs(220), Shuffle::Albums).as_ref(),
+            "Shuffle albums · 1:40 left"
+        );
     }
 
     #[test]

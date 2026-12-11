@@ -5,6 +5,7 @@ use std::rc::Rc;
 use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
 use honeyamp_core::command::{Area, Change, Command, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
+use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{GridEvent, GridFocus, GridMenuTarget, TrackMark};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
@@ -15,6 +16,20 @@ use super::{MainWindow, feedback, key_sheet};
 use crate::app;
 use crate::dispatch::{self, Action, Origin};
 use crate::player::{self, Pick, ShareArchive, ShareItem};
+
+/// The main window and search keep their focus while the menu takes keys.
+pub(crate) fn menu_key(menu: &mut ContextMenu, stroke: KeyStroke, window: &mut Window, cx: &mut App) {
+    if stroke != KeyStroke::plain(stroke.key) {
+        return;
+    }
+    match stroke.key {
+        Key::Down | Key::Char('j') => menu.navigate(true),
+        Key::Up | Key::Char('k') => menu.navigate(false),
+        Key::Escape => menu.close(cx),
+        Key::Enter if menu.activate(window, cx) => menu.close(cx),
+        _ => {}
+    }
+}
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
     let keymap = &app::state(cx).config.keymap;
@@ -92,7 +107,7 @@ impl MainWindow {
         !self.about
             && !self.playing_details
             && !self.cache_card.is_open()
-            && self.context_menu.is_none()
+            && !self.context_menu.as_ref().is_some_and(ContextMenu::is_open)
             && !self.key_context(window, cx).is_text_input()
     }
 
@@ -131,9 +146,8 @@ impl MainWindow {
     }
 
     pub(super) fn dismiss_menu(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.context_menu.take().is_none() {
-            return false;
-        }
+        let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) else { return false };
+        menu.close(cx);
         cx.notify();
         true
     }

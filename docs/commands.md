@@ -23,6 +23,9 @@ again. When the chosen command still needs an argument, Enter puts it in the fie
 keeps the palette open for another command. Esc or a click outside closes the palette. A command that
 cannot run says why under the field.
 
+If you scroll the selected suggestion out of sight, Enter or Shift+Enter brings it back first.
+Press the shortcut again to use it.
+
 In the tables, `<…>` marks a required argument and `[…]` marks an optional one. `a|b` means either value.
 Command names and their alternate spellings (aliases) are lower case. `?` or `:help` opens keyboard help, where you
 can find commands by typing what they do or by pressing a key. `:help seek` shows how to use `seek`.

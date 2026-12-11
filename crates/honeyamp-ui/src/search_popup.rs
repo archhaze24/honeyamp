@@ -314,6 +314,12 @@ impl ListLayout {
             .take(QUICK_PICKS)
     }
 
+    fn hidden_selection(&self, flat: usize, scroll: f32, viewport: f32) -> Option<f32> {
+        let (top, bottom) = self.row_span(flat)?;
+        (viewport >= bottom - top && (top < scroll || bottom > scroll + viewport))
+            .then(|| self.scroll_to_reveal(flat, scroll, viewport).clamp(bottom - viewport, top))
+    }
+
     fn scroll_after_refresh(&self, previous: (usize, bool), current: (usize, bool), scroll: f32, viewport: f32) -> f32 {
         // A wheel scroll does not change the selection. A late picture should
         // never pull that list back to the default first row.
@@ -380,6 +386,7 @@ pub struct SearchPopup {
     summary: SharedString,
     scroll: f32,
     viewport: f32,
+    wheeled: bool,
     /// The colours glowing behind the field, following the selected result.
     glow: Option<CoverGlide>,
     /// The keys that show what the selected result belongs to.
@@ -440,6 +447,7 @@ impl SearchPopup {
             summary: SharedString::default(),
             scroll: 0.0,
             viewport: 0.0,
+            wheeled: false,
             glow: None,
             related: Vec::new(),
             shortcuts: SearchShortcutHints {
@@ -566,6 +574,7 @@ impl SearchPopup {
         self.update_results(sections, summary, cx);
         self.selected = 0;
         self.scroll = 0.0;
+        self.wheeled = false;
     }
 
     /// Shows the results of the same query again: covers that arrived, sections that
@@ -660,6 +669,7 @@ impl SearchPopup {
         let flat = flat.min(self.layout.rows - 1);
         // The user chose this row: it stays chosen while the results of the query change.
         self.moved = true;
+        self.wheeled = false;
         if flat != self.selected {
             self.selected = flat;
             self.scroll = self.layout.scroll_to_reveal(flat, self.scroll, self.viewport);
@@ -668,6 +678,25 @@ impl SearchPopup {
             }
             cx.notify();
         }
+    }
+
+    /// An Enter press after scrolling past the selection reveals the row
+    /// first. Pointer actions and numbered shortcuts have their own targets.
+    pub fn reveal_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if let Some(command) = &self.command {
+            return command.reveal_selection(cx);
+        }
+        if self.results_pending || !self.wheeled {
+            return false;
+        }
+        let Some(scroll) = self.layout.hidden_selection(self.selected, self.scroll, self.viewport) else {
+            return false;
+        };
+        self.scroll = scroll;
+        self.wheeled = false;
+        self.moved = true;
+        cx.notify();
+        true
     }
 
     /// Chooses the result in row `flat`, counted across the sections from the top
@@ -750,6 +779,7 @@ impl SearchPopup {
         let scroll = (self.scroll - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
         if scroll != self.scroll {
             self.scroll = scroll;
+            self.wheeled = true;
             cx.notify();
         }
     }
@@ -2002,6 +2032,19 @@ mod tests {
     fn empty_search_does_not_offer_selection_or_playback() {
         let hints = search_hints(&selected_shortcuts(), &[], Modifiers::default(), 0, None, false);
         assert_eq!(hints.hints.iter().map(|hint| hint.label.as_ref()).collect::<Vec<_>>(), ["Open in window", "Close"]);
+    }
+
+    #[test]
+    fn enter_reveals_any_clipped_row_if_the_viewport_can_show_it() {
+        let layout = layout();
+        let top = layout.row_span(0).unwrap().0;
+        let bottom = layout.row_span(4).unwrap().1;
+        assert_eq!(layout.hidden_selection(0, top, ROW), None);
+        assert_eq!(layout.hidden_selection(0, top + 1.0, ROW), Some(top));
+        assert_eq!(layout.hidden_selection(4, 0.0, ROW_STACKED), Some(bottom - ROW_STACKED));
+        assert_eq!(layout.hidden_selection(4, 0.0, ROW_STACKED - 1.0), None);
+        assert_eq!(layout.hidden_selection(0, top + ROW, 0.0), None);
+        assert_eq!(layout.hidden_selection(5, 0.0, 100.0), None);
     }
 
     #[test]

@@ -62,6 +62,7 @@ pub struct PopupWindow {
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
     context_menu: Option<ContextMenu>,
+    enter: keyseq::EnterPress,
     toast: Option<ToastSlot>,
     _subscriptions: [Subscription; 3],
 }
@@ -91,6 +92,8 @@ impl PopupWindow {
                 if window.is_window_active() {
                     this.was_active = true;
                 } else {
+                    this.enter = Default::default();
+                    this.dismiss_context_menu(cx);
                     crate::file_share::release_copy_key(None, window, cx);
                     if this.was_active && this.autohide {
                         this.hide(window, cx);
@@ -116,6 +119,7 @@ impl PopupWindow {
             hide_task: None,
             palette: None,
             context_menu: None,
+            enter: Default::default(),
             toast: None,
             _subscriptions: subscriptions,
         };
@@ -522,7 +526,8 @@ impl PopupWindow {
     }
 
     fn dismiss_context_menu(&mut self, cx: &mut Context<Self>) {
-        if self.context_menu.take().is_some() {
+        if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
+            menu.close(cx);
             cx.notify();
         }
     }
@@ -572,12 +577,18 @@ impl PopupWindow {
             return true;
         }
         let layout = keyseq::layout(cx);
+        if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
+            if let Some((stroke, _)) = keyseq::read(keystroke, layout, false) {
+                mouse::menu_key(menu, stroke, window, cx);
+                cx.notify();
+            }
+            return true;
+        }
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
-        if self.context_menu.is_some() {
-            if stroke == KeyStroke::plain(Key::Escape) {
-                self.dismiss_context_menu(cx);
-            }
+        if stroke.key == Key::Enter
+            && (self.enter.repeated() || self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)))
+        {
             return true;
         }
         let command_mode = self.palette.is_some();
@@ -702,7 +713,7 @@ impl Render for PopupWindow {
             Some(crate::file_share::FeedbackElement::Controls(controls)) => (None, Some(controls)),
             None => (toast, None),
         };
-        let menu = self.context_menu.clone().map(|menu| {
+        let menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_context_menu(cx);
             }))
@@ -710,7 +721,12 @@ impl Render for PopupWindow {
         div()
             .size_full()
             .relative()
-            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
+            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
+                if event.keystroke.key == "enter" {
+                    this.enter.release();
+                }
+                crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx);
+            }))
             .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx))
             .children(menu)
     }

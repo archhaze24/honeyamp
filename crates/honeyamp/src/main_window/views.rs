@@ -9,6 +9,7 @@ use gpui::{
     SharedString, StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
+use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::SearchField;
 use honeyamp_ui::controls::{Button, IconButton, Tabs, Tooltip};
@@ -35,12 +36,34 @@ pub(crate) struct TitleView {
     filter: Entity<TextInput>,
     views: Vec<SharedString>,
     current: usize,
-    /// Whether the menu of the tabs that do not fit is open.
-    more_open: bool,
+    more: Option<More>,
     /// How many tiles the filter matches, and the spelling it corrected the text to.
     count: Option<usize>,
     correction: Option<SharedString>,
     notch: Option<Notch>,
+}
+
+/// Tabs hidden at the width at which the menu was opened.
+struct More {
+    room: f32,
+    hidden: Vec<usize>,
+    cursor: Option<usize>,
+}
+
+impl More {
+    fn selected(&self) -> Option<usize> {
+        self.cursor.map(|at| self.hidden[at])
+    }
+
+    fn step(&mut self, forward: bool) {
+        let count = self.hidden.len();
+        self.cursor = Some(match (self.cursor, forward) {
+            (None, true) => 0,
+            (None, false) => count - 1,
+            (Some(at), true) => (at + 1) % count,
+            (Some(at), false) => (at + count - 1) % count,
+        });
+    }
 }
 
 pub(crate) struct TitleMenu(pub Point<Pixels>);
@@ -52,7 +75,7 @@ impl TitleView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        Self { filter, views, current: 0, more_open: false, count: None, correction: None, notch: None }
+        Self { filter, views, current: 0, more: None, count: None, correction: None, notch: None }
     }
 
     #[cfg(target_os = "macos")]
@@ -78,6 +101,7 @@ impl TitleView {
 
     /// Replaces the names of the views; the current one keeps its place if it can.
     pub(crate) fn set_views(&mut self, views: Vec<SharedString>, cx: &mut Context<Self>) {
+        self.more = None;
         self.current = self.current.min(views.len().saturating_sub(1));
         self.views = views;
         cx.notify();
@@ -85,14 +109,40 @@ impl TitleView {
 
     pub(crate) fn set_current(&mut self, current: usize, cx: &mut Context<Self>) {
         if self.current != current {
+            self.more = None;
             self.current = current;
             cx.notify();
         }
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn more_open(&self) -> bool {
-        self.more_open
+        self.more.is_some()
+    }
+
+    pub(crate) fn close_more(&mut self, cx: &mut Context<Self>) {
+        if self.more.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn more_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
+        let Some(more) = &mut self.more else { return false };
+        let plain = |key| stroke == KeyStroke::plain(key);
+        let next = plain(Key::Down) || plain(Key::Char('j'));
+        if next || plain(Key::Up) || plain(Key::Char('k')) {
+            more.step(next);
+            cx.notify();
+            return true;
+        }
+        let selected = more.selected();
+        self.close_more(cx);
+        if plain(Key::Enter) {
+            if let Some(name) = selected.and_then(|index| self.views.get(index)) {
+                dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
+            }
+            return true;
+        }
+        plain(Key::Escape)
     }
 
     /// Shows how many tiles the filter matches (`None` without a filter) and the
@@ -112,7 +162,8 @@ impl Render for TitleView {
         let filter = self.filter.clone();
         let views = self.views.clone();
         let current = self.current;
-        let more_open = self.more_open;
+        let menu_room = self.more.as_ref().map(|more| more.room);
+        let cursor = self.more.as_ref().and_then(More::selected);
         let count = self.count.map(|count| SharedString::from(count.to_string()));
         let correction = self.correction.clone();
         let notch = self.notch;
@@ -141,27 +192,36 @@ impl Render for TitleView {
                 } else {
                     None
                 };
-                let tabs_room =
-                    width - (DRAG_MIN + 2.0 * TITLE_GAP + actions_width) - field.map_or(0.0, |field| field + TITLE_GAP);
-                (field, width >= 900.0, tabs_room)
+                let show_correction = width >= 900.0 && correction.is_some();
+                let tabs_room = title_tabs_room(width, actions_width, field, show_correction);
+                (field, show_correction, tabs_room)
             };
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
+            let more_open = menu_room == Some(tabs_room) && show_tabs;
+            if menu_room.is_some() && !more_open {
+                entity.update(cx, TitleView::close_more);
+            }
             let names = views.clone();
             let picked = entity.clone();
             let toggled = entity.clone();
             let tabs = Tabs::new(views, current)
+                .menu_cursor(cursor.filter(|_| more_open))
                 .on_select(move |index, _, cx| {
-                    picked.update(cx, |this, cx| {
-                        this.more_open = false;
-                        cx.notify();
-                    });
+                    picked.update(cx, TitleView::close_more);
                     if let Some(name) = names.get(index) {
                         dispatch::post(Action::Command(Command::View(name.to_string())), Origin::Window, cx);
                     }
                 })
-                .fit(tabs_room, more_open, move |_, cx| {
+                .fit(tabs_room, more_open, move |window, cx| {
                     toggled.update(cx, |this, cx| {
-                        this.more_open = !this.more_open;
+                        if more_open {
+                            this.close_more(cx);
+                            return;
+                        }
+                        let hidden = Tabs::hidden(&this.views, this.current, tabs_room, window, cx);
+                        if !hidden.is_empty() {
+                            this.more = Some(More { room: tabs_room, hidden, cursor: None });
+                        }
                         cx.notify();
                     })
                 });
@@ -240,6 +300,13 @@ const DRAG_MIN: f32 = 8.0;
 const HEADER_BUTTON: f32 = 28.0;
 /// The widest the filter correction and the gap beside it get in SearchField.
 const FILTER_CORRECTION: f32 = 230.0;
+
+fn title_tabs_room(width: f32, actions: f32, field: Option<f32>, correction: bool) -> f32 {
+    width
+        - (DRAG_MIN + 2.0 * TITLE_GAP + actions)
+        - field.map_or(0.0, |field| field + TITLE_GAP)
+        - if correction { FILTER_CORRECTION } else { 0.0 }
+}
 
 fn build_badge_width(mark: build_info::Mark) -> f32 {
     match mark {
@@ -809,6 +876,32 @@ impl Render for NowPlayingView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_filter_correction_takes_room_from_the_tabs() {
+        let actions = title_actions_width(Some(build_info::Mark::Source(None)));
+        let normal = title_tabs_room(944.0, actions, Some(200.0), false);
+        let corrected = title_tabs_room(944.0, actions, Some(200.0), true);
+        assert_eq!(normal, 560.0);
+        assert_eq!(corrected, 330.0);
+        assert_eq!(title_tabs_room(334.0, actions, None, false), 162.0);
+    }
+
+    #[test]
+    fn the_more_cursor_only_walks_hidden_tabs_and_wraps() {
+        let mut more = More { room: 280.0, hidden: vec![1, 3, 4], cursor: None };
+        assert_eq!(more.selected(), None);
+        more.step(false);
+        assert_eq!(more.selected(), Some(4));
+        more.step(true);
+        assert_eq!(more.selected(), Some(1));
+        more.step(true);
+        assert_eq!(more.selected(), Some(3));
+        more.step(false);
+        assert_eq!(more.selected(), Some(1));
+        more.step(false);
+        assert_eq!(more.selected(), Some(4));
+    }
 
     #[test]
     fn the_filter_gives_way_before_fixed_controls_beside_the_camera() {

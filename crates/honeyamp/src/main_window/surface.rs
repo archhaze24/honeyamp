@@ -653,25 +653,24 @@ fn bar_line(now: &NowPlaying) -> Vec<MetaPart> {
     line
 }
 
-/// The tracks that play after the playing one, in order: the rest of its album, then
-/// the albums after it.
+/// The queue stays grouped by album even when playback is shuffled.
 fn up_next(albums: &[QueueAlbum], playing: Option<(u64, usize)>) -> Vec<UpNextTrack> {
-    let start =
-        playing.and_then(|(entry, track)| Some((albums.iter().position(|album| album.id == entry)?, track + 1)));
-    let Some((first_album, first_track)) = start else { return Vec::new() };
-    albums[first_album..]
-        .iter()
-        .enumerate()
-        .flat_map(|(index, album)| {
-            let skip = if index == 0 { first_track } else { 0 };
-            album.tracks.iter().skip(skip).map(move |track| UpNextTrack {
-                title: track.title.clone(),
-                detail: album.artist.clone(),
-                duration: track.duration.clone(),
-            })
-        })
-        .take(UP_NEXT)
-        .collect()
+    if playing.is_none() {
+        return Vec::new();
+    }
+    let mut rows = [const { None }; UP_NEXT];
+    for album in albums {
+        for track in &album.tracks {
+            if let Some(rank) = track.upcoming.filter(|&rank| rank < UP_NEXT) {
+                rows[rank] = Some(UpNextTrack {
+                    title: track.title.clone(),
+                    detail: album.artist.clone(),
+                    duration: track.duration.clone(),
+                });
+            }
+        }
+    }
+    rows.into_iter().flatten().collect()
 }
 
 /// How many of the next tracks the full-screen lyrics are given.
@@ -693,6 +692,7 @@ mod tests {
             tracks: (0..count)
                 .map(|n| honeyamp_ui::queue::QueueTrack {
                     id: (id << 32) | n as u64,
+                    upcoming: (if id == 1 { n } else { n + 3 }).checked_sub(2),
                     number: n.to_string().into(),
                     title: format!("{id}-{n}").into(),
                     duration: "3:00".into(),
@@ -704,7 +704,12 @@ mod tests {
         let next: Vec<String> = up_next(&albums, Some((1, 1))).iter().map(|t| t.title.to_string()).collect();
         assert_eq!(next, ["1-2", "2-0", "2-1"]);
         assert!(up_next(&albums, None).is_empty());
-        assert!(up_next(&albums, Some((2, 1))).is_empty(), "the last track has nothing after it");
+        let mut shuffled = albums;
+        shuffled[0].tracks[2].upcoming = Some(1);
+        shuffled[1].tracks[0].upcoming = Some(0);
+        let next = up_next(&shuffled, Some((1, 1)));
+        assert_eq!(next[0].title.as_ref(), "2-0");
+        assert_eq!(next[1].title.as_ref(), "1-2");
     }
 
     #[test]

@@ -327,6 +327,7 @@ struct Fit {
 pub struct Tabs {
     labels: Vec<SharedString>,
     current: usize,
+    menu_cursor: Option<usize>,
     on_select: Option<std::rc::Rc<SelectHandler>>,
     fit: Option<Fit>,
 }
@@ -341,7 +342,13 @@ const MORE_CHIP: f32 = 76.0;
 impl Tabs {
     /// Tabs with the given labels; `current` is the index of the selected one.
     pub fn new(labels: impl IntoIterator<Item = impl Into<SharedString>>, current: usize) -> Self {
-        Self { labels: labels.into_iter().map(Into::into).collect(), current, on_select: None, fit: None }
+        Self {
+            labels: labels.into_iter().map(Into::into).collect(),
+            current,
+            menu_cursor: None,
+            on_select: None,
+            fit: None,
+        }
     }
 
     /// Calls `handler` with the index of a tab when it is clicked.
@@ -357,6 +364,17 @@ impl Tabs {
     pub fn fit(mut self, width: f32, menu_open: bool, on_toggle: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.fit = Some(Fit { width, menu_open, on_toggle: std::rc::Rc::new(on_toggle) });
         self
+    }
+
+    /// Marks the tab under the keyboard cursor in the overflow menu.
+    pub fn menu_cursor(mut self, cursor: Option<usize>) -> Self {
+        self.menu_cursor = cursor;
+        self
+    }
+
+    /// The indices the keyboard can visit in the overflow menu, in display order.
+    pub fn hidden(labels: &[SharedString], current: usize, width: f32, window: &mut Window, cx: &App) -> Vec<usize> {
+        split_tabs(labels, current, width, window, cx).1
     }
 
     /// Whether the row fits, including the current tab and the overflow chip.
@@ -393,6 +411,18 @@ fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window
 fn tab_widths(labels: &[SharedString], window: &mut Window, cx: &App) -> Vec<f32> {
     // Measure tabs in the semibold of the current tab, the widest they get.
     labels.iter().map(|label| tab_label_width(label, FontWeight::SEMIBOLD, window, cx)).collect()
+}
+
+fn split_tabs(
+    labels: &[SharedString],
+    current: usize,
+    width: f32,
+    window: &mut Window,
+    cx: &App,
+) -> (Vec<usize>, Vec<usize>) {
+    let kept = tabs_that_fit(&tab_widths(labels, window, cx), current, width);
+    let hidden = (0..labels.len()).filter(|index| !kept.contains(index)).collect();
+    (kept, hidden)
 }
 
 /// Which of tabs `widths` wide stay in a row `width` wide: the current one always,
@@ -435,7 +465,7 @@ impl RenderOnce for Tabs {
         let palette = palette(window, cx);
         let current = self.current;
         let on_select = self.on_select;
-        let tab = move |index: usize, label: SharedString| {
+        let tab = move |index: usize, label: SharedString, limit: Option<f32>| {
             let hover = palette.text_2;
             let tab = div()
                 .id(("tab", index))
@@ -443,10 +473,16 @@ impl RenderOnce for Tabs {
                 .py(px(5.0))
                 .rounded_full()
                 .whitespace_nowrap()
+                .when_some(limit, |tab, width| {
+                    let full = label.clone();
+                    tab.max_w(px(width)).truncate().tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
+                })
                 .cursor_pointer()
                 .child(label);
             let tab = if index == current {
                 tab.text_color(palette.text).bg(palette.white(0.12)).font_weight(FontWeight::SEMIBOLD)
+            } else if self.menu_cursor == Some(index) {
+                tab.text_color(palette.text).bg(palette.white(0.12))
             } else {
                 tab.text_color(palette.text_3).hover(move |style| style.text_color(hover))
             };
@@ -463,22 +499,35 @@ impl RenderOnce for Tabs {
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line));
         let Some(fit) = self.fit else {
-            return row.children(self.labels.into_iter().enumerate().map(|(index, label)| tab(index, label)));
+            return row.children(self.labels.into_iter().enumerate().map(|(index, label)| tab(index, label, None)));
         };
-        let widths = tab_widths(&self.labels, window, cx);
-        let kept = tabs_that_fit(&widths, current, fit.width);
-        let hidden: Vec<usize> = (0..self.labels.len()).filter(|index| !kept.contains(index)).collect();
-        let row = row.children(kept.iter().map(|index| tab(*index, self.labels[*index].clone())));
+        let (kept, hidden) = split_tabs(&self.labels, current, fit.width, window, cx);
+        // The current tab stays even when its full label and More cannot both fit.
+        let limit = if kept.len() == 1 {
+            let reserved = if hidden.is_empty() {
+                0.0
+            } else {
+                let chip = SharedString::from(format!("More · {}", hidden.len()));
+                tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP
+            };
+            let room = (fit.width - reserved).max(0.0);
+            (tab_label_width(&self.labels[kept[0]], FontWeight::SEMIBOLD, window, cx) > room).then_some(room)
+        } else {
+            None
+        };
+        let row = row.children(kept.iter().map(|index| tab(*index, self.labels[*index].clone(), limit)));
         if hidden.is_empty() {
             return row;
         }
         let toggle = fit.on_toggle.clone();
         let menu = fit.menu_open.then(|| {
+            let close = fit.on_toggle;
             gpui::deferred(
                 gpui::anchored().offset(gpui::point(px(0.0), px(32.0))).snap_to_window_with_margin(px(8.0)).child(
                     div()
                         .id("tabs-more-menu")
                         .occlude()
+                        .on_mouse_down_out(move |_, window, cx| close(window, cx))
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
@@ -488,7 +537,7 @@ impl RenderOnce for Tabs {
                         .border_1()
                         .border_color(palette.white(0.14))
                         .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
-                        .children(hidden.iter().map(|index| tab(*index, self.labels[*index].clone()))),
+                        .children(hidden.iter().map(|index| tab(*index, self.labels[*index].clone(), None))),
                 ),
             )
             .with_priority(1)
@@ -503,8 +552,12 @@ impl RenderOnce for Tabs {
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .text_color(palette.text_3)
+                .hover(move |style| style.text_color(palette.text_2))
                 .when(fit.menu_open, |chip| chip.bg(palette.white(0.08)))
-                .on_click(move |_, window, cx| toggle(window, cx))
+                // While open, a press on More is already a press outside the menu.
+                .when(!fit.menu_open, |chip| {
+                    chip.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| toggle(window, cx))
+                })
                 .child(SharedString::from(format!("More · {}", hidden.len())))
                 .children(menu),
         )

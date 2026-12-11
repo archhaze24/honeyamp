@@ -42,6 +42,9 @@ Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. On Win
 a lyric line. The footer shows the shortcuts for the selected result. Right-click a result for its available
 actions, with the current shortcuts shown on the right.
 
+If you scroll the highlighted result out of sight, any shortcut using Enter brings it back first.
+Press the shortcut again to act on it. Clicking a result or using its number still works immediately.
+
 Click the title at the top of a result's menu to copy it. Use ⌘C on macOS or Ctrl+C on Windows and Linux to copy
 selected text in the search field. With no text selected, this copies the highlighted result. Use ↑ and ↓ to choose
 which result is highlighted.

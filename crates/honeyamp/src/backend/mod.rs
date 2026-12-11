@@ -207,6 +207,7 @@ struct Shared {
     /// The core reuses a snapshot until a queue or catalog edit. A new window
     /// still needs its own first copy, even when playback hasn't changed.
     shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
+    queue_time: convert::QueueTime,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<(LibraryKey, Art)>,
     art_loading: Option<LibraryKey>,
@@ -288,6 +289,7 @@ impl Shared {
             position: Duration::ZERO,
             shown_path: None,
             shown_queue: None,
+            queue_time: Default::default(),
             art: None,
             art_loading: None,
             search: SearchResults::default(),
@@ -380,8 +382,10 @@ impl Shared {
     fn queue_albums(
         &mut self,
         queue: &honeyamp_core::player::QueueView,
+        next: &[EntryId],
     ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>) {
-        let (mut albums, playing) = convert::queue(queue);
+        let (mut albums, playing, time) = convert::queue(queue, next);
+        self.queue_time = time;
         self.queue_covers.clear();
         for (album, block) in albums.iter_mut().zip(&queue.albums) {
             let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
@@ -879,7 +883,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             None
         } else {
             shared.shown_queue = Some(state.queue.clone());
-            let albums = shared.queue_albums(&state.queue);
+            let albums = shared.queue_albums(&state.queue, &state.up_next);
             shared.request_thumbs();
             Some(albums)
         };
@@ -908,7 +912,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         honeyamp_ui::spectrum::wake(cx);
     }
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
-    let remaining = convert::remaining(&state.queue, state.position);
+    let remaining = shared.borrow().queue_time.remaining(state.position, state.shuffle);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
         if let Some(feeder) = feeder {
@@ -978,7 +982,9 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
         let new_second = shared.position.as_secs() != position.as_secs();
         shared.position = position;
         // The time left changes once a second; nothing else needs the queue.
-        new_second.then(|| shared.state.as_ref().map(|state| convert::remaining(&state.queue, position))).flatten()
+        new_second
+            .then(|| shared.state.as_ref().map(|state| shared.queue_time.remaining(position, state.shuffle)))
+            .flatten()
     };
     with_window(shared, cx, |window, cx| {
         window.set_position(convert::seconds(position), cx);

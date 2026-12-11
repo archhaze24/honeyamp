@@ -601,6 +601,7 @@ impl MainWindow {
         let closer = cx.entity();
         Some(
             div()
+                .occlude()
                 .absolute()
                 .inset_0()
                 .flex()

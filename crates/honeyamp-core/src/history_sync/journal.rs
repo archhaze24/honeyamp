@@ -282,8 +282,8 @@ mod windows {
 
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_TRAVERSE,
-        SYNCHRONIZE,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_TRAVERSE, SYNCHRONIZE,
     };
 
     use super::*;
@@ -298,6 +298,10 @@ mod windows {
         let mut options = File::options();
         options.read(true).share_mode(FILE_SHARE_READ);
         if directory {
+            // A rename into a directory can open it with FILE_ADD_FILE. Permit
+            // writes through concurrent directory handles, but keep denying
+            // FILE_SHARE_DELETE so the pinned path cannot be renamed away.
+            options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
             flags |= FILE_FLAG_BACKUP_SEMANTICS;
             let extra = if write { FILE_ADD_SUBDIRECTORY | FILE_ADD_FILE } else { 0 };
             options.access_mode(FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE | extra);
@@ -341,10 +345,13 @@ mod windows {
         }
 
         pub(super) fn publish(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-            let mut temp = tempfile::NamedTempFile::new_in(&self.path)?;
+            let mut temp = tempfile::NamedTempFile::new_in(&self.path)
+                .map_err(|error| io::Error::new(error.kind(), format!("creating history file: {error}")))?;
             temp.write_all(bytes)?;
             temp.as_file().sync_all()?;
-            temp.persist_noclobber(self.path.join(name)).map_err(|error| error.error)?;
+            temp.into_temp_path().persist_noclobber(self.path.join(name)).map_err(|error| {
+                io::Error::new(error.error.kind(), format!("publishing history file: {}", error.error))
+            })?;
             Ok(())
         }
     }

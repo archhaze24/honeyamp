@@ -77,6 +77,8 @@ pub enum PaletteHint {
 /// What the palette shows besides the text field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaletteContent {
+    /// The scroll position shared with the window handling Enter.
+    pub scroll: Option<Entity<PaletteScroll>>,
     /// The suggestions, best first.
     pub items: Vec<Suggestion>,
     /// The one selected, if any.
@@ -95,6 +97,21 @@ pub struct PaletteContent {
     pub chord: Option<SharedString>,
     /// What the list says while nothing fits; a default line when empty.
     pub empty: SharedString,
+}
+
+impl PaletteContent {
+    /// Return true if Enter brought a suggestion hidden by wheel scrolling
+    /// back into view. A subsequent press can take the suggestion.
+    pub fn reveal_selection(&self, cx: &mut App) -> bool {
+        let (Some(scroll), Some(index)) = (&self.scroll, self.selected) else { return false };
+        scroll.update(cx, |state, cx| {
+            let revealed = state.reveal_selection(index);
+            if revealed {
+                cx.notify();
+            }
+            revealed
+        })
+    }
 }
 
 /// The height of the text field, the same as the search popup's.
@@ -161,7 +178,7 @@ pub fn fitted_height(rows: usize, hint: bool, room: f32) -> f32 {
 /// assert_eq!(shown_window(20, Some(19)), 12..20);
 /// ```
 pub fn shown_window(count: usize, selected: Option<usize>) -> Range<usize> {
-    ListScroll::default().layout(count, selected, ROWS_SHOWN as f32 * STRIDE - ROW_GAP).0
+    PaletteScroll::default().layout(count, selected, ROWS_SHOWN as f32 * STRIDE - ROW_GAP).0
 }
 
 type PickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -169,31 +186,44 @@ type PickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// Wheel motion moves the list independently of the keyboard cursor. Reveal
 /// the cursor again on a key step, or if shrinking the card would clip it.
 #[derive(Default)]
-struct ListScroll {
+pub struct PaletteScroll {
     offset: f32,
     viewport: f32,
     selected: Option<usize>,
-    query: String,
-    mode: PaletteMode,
-    chord: Option<SharedString>,
+    wheeled: bool,
 }
 
 const STRIDE: f32 = ROW + ROW_GAP;
 
-impl ListScroll {
+impl PaletteScroll {
     fn maximum(&self, count: usize) -> f32 {
         (count as f32 * STRIDE - ROW_GAP - self.viewport).max(0.0)
     }
 
+    fn reveal_selection(&mut self, index: usize) -> bool {
+        if !self.wheeled || self.selected != Some(index) || self.viewport < ROW {
+            return false;
+        }
+        let previous = self.offset;
+        self.reveal(index);
+        self.offset != previous
+    }
+
+    fn reveal(&mut self, index: usize) {
+        let top = index as f32 * STRIDE;
+        self.offset = self.offset.clamp((top + ROW - self.viewport).min(top), top);
+        self.wheeled = false;
+    }
+
     fn layout(&mut self, count: usize, selected: Option<usize>, viewport: f32) -> (Range<usize>, f32) {
-        if (selected != self.selected || viewport < self.viewport)
+        let shrank = viewport < self.viewport;
+        self.viewport = viewport;
+        if (selected != self.selected || shrank)
             && let Some(index) = selected
         {
-            let top = index as f32 * STRIDE;
-            self.offset = self.offset.clamp((top + ROW - viewport).min(top), top);
+            self.reveal(index);
         }
         self.selected = selected;
-        self.viewport = viewport;
         self.offset = self.offset.min(self.maximum(count));
         let first = (self.offset / STRIDE).floor() as usize;
         let end = ((self.offset + viewport) / STRIDE).ceil() as usize;
@@ -280,15 +310,9 @@ impl RenderOnce for CommandPalette {
         let description_shift = theme::baseline_shift(window, &frame.font, ROW_NAME, ROW_DESCRIPTION);
         let content = self.content;
         let on_pick = self.on_pick;
-        let scroll = window.use_keyed_state("palette-scroll", cx, |_, _| ListScroll::default());
-        let query = self.input.read(cx).text();
-        let previous = scroll.read(cx);
-        if previous.query != query || previous.mode != content.mode || previous.chord != content.chord {
-            let query = query.to_string();
-            scroll.update(cx, |state, _| {
-                *state = ListScroll { query, mode: content.mode, chord: content.chord.clone(), ..Default::default() };
-            });
-        }
+        let scroll = content
+            .scroll
+            .unwrap_or_else(|| window.use_keyed_state("palette-scroll", cx, |_, _| PaletteScroll::default()));
 
         let field = div()
             .h(px(FIELD))
@@ -489,6 +513,7 @@ impl RenderOnce for CommandPalette {
                                 let next = (state.offset - dy).clamp(0.0, state.maximum(count));
                                 if next != state.offset {
                                     state.offset = next;
+                                    state.wheeled = true;
                                     cx.notify();
                                 }
                             });
@@ -613,9 +638,37 @@ mod tests {
     }
 
     #[test]
+    fn enter_reveals_a_wheel_clipped_suggestion_only_once() {
+        let viewport = 2.0 * STRIDE - ROW_GAP;
+        let mut list = PaletteScroll { offset: 1.0, viewport, selected: Some(0), wheeled: true };
+        assert!(list.reveal_selection(0));
+        assert_eq!(list.offset, 0.0);
+        assert!(!list.reveal_selection(0));
+        list.wheeled = true;
+        assert!(!list.reveal_selection(0), "already visible");
+        list.selected = Some(8);
+        list.wheeled = true;
+        assert!(list.reveal_selection(8));
+        assert_eq!(list.offset, 7.0 * STRIDE);
+        assert!(!list.reveal_selection(8));
+    }
+
+    #[test]
+    fn enter_does_not_wait_for_layout_or_an_impossibly_small_viewport() {
+        let mut list = PaletteScroll { selected: Some(8), wheeled: true, ..Default::default() };
+        assert!(!list.reveal_selection(8));
+        list.viewport = ROW - 1.0;
+        assert!(!list.reveal_selection(8));
+        list.viewport = 2.0 * ROW;
+        assert!(!list.reveal_selection(7), "new cursor before next layout");
+        list.wheeled = false;
+        assert!(!list.reveal_selection(8));
+    }
+
+    #[test]
     fn wheel_scroll_survives_redraws_and_keyboard_steps_reveal_the_cursor() {
         let viewport = 6.0 * STRIDE - ROW_GAP;
-        let mut list = ListScroll { offset: 10.5 * STRIDE, ..Default::default() };
+        let mut list = PaletteScroll { offset: 10.5 * STRIDE, ..Default::default() };
         assert_eq!(list.layout(90, None, viewport), (10..17, -0.5 * STRIDE));
         assert_eq!(list.layout(90, None, viewport), (10..17, -0.5 * STRIDE));
         assert_eq!(list.layout(90, Some(0), viewport), (0..6, 0.0));

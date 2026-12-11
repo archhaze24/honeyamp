@@ -567,11 +567,16 @@ impl LyricsScreen {
         }
     }
 
+    /// A release in another window must not leave the seek bar dragging.
+    pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
+        self.waveform.update(cx, Waveform::cancel_pointer);
+    }
+
     /// Call as the screen comes to be shown: it takes the layout of the window at once,
     /// instead of changing to it from the one it was last shown in, and no link is under
     /// the keyboard cursor.
     pub fn reset_layout(&mut self, cx: &mut Context<Self>) {
-        self.waveform.update(cx, Waveform::cancel_pointer);
+        self.cancel_pointer(cx);
         self.layout = None;
         self.layout_frozen = false;
         self.link_cursor = None;
@@ -581,7 +586,7 @@ impl LyricsScreen {
     /// Call as the screen starts to fade out: it keeps its layout meanwhile, even if
     /// the window that dismissed it by widening now has room for another.
     pub fn freeze_layout(&mut self, cx: &mut Context<Self>) {
-        self.waveform.update(cx, Waveform::cancel_pointer);
+        self.cancel_pointer(cx);
         self.layout_frozen = true;
         self.link_cursor = None;
         cx.notify();

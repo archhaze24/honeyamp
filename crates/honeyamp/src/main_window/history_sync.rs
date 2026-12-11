@@ -103,17 +103,13 @@ impl MainWindow {
         cx.notify();
     }
 
-    pub(super) fn history_card_key(&mut self, stroke: KeyStroke, held: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn history_card_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
         let Some(card) = self.history_card.as_mut().filter(|card| card.shown.target() > 0.0) else { return false };
         if stroke != KeyStroke::plain(stroke.key) {
             return false;
         }
         match stroke.key {
-            Key::Enter => {
-                if !held && !self.palette_enter_down {
-                    self.finish_history_card(true, cx);
-                }
-            }
+            Key::Enter => self.finish_history_card(true, cx),
             Key::Escape => self.finish_history_card(false, cx),
             Key::Up | Key::Down if card.scroll.max_offset().y > px(0.0) => {
                 let dy = if stroke.key == Key::Up { 36.0 } else { -36.0 };

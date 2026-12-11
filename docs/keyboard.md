@@ -1,9 +1,12 @@
 # Keyboard
 
-Everything in honeyamp can be done from the keyboard, with vim-style keys. `?` lists them: it opens the
+Use vim-style keys to navigate honeyamp. `?` lists them: it opens the
 [command palette](commands.md) in its keys mode, marked `?` instead of `:`, which shows the commands with their keys
 (made from the bindings in use) and finds a command by what it does or by its keys. After the first key of a
 sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
+
+After you right-click an item or click **More** beside the tabs, use ↑ and ↓ or `k` and `j` to move,
+Enter to choose and Esc to dismiss. Right-click menus skip unavailable actions.
 
 With nothing typed, the keys mode lists every key: first the commands you run most from the palette (a few
 essentials until you have run enough), then the keys of the place you are in (the grid, an open album, the queue,

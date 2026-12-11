@@ -210,7 +210,7 @@ pub struct MainWindow {
     /// The card that asks before the cache build.
     cache_card: tasks::CacheCard,
     history_card: Option<history_sync::HistoryCard>,
-    palette_enter_down: bool,
+    enter: keyseq::EnterPress,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
     toast_room: Tween,
@@ -292,12 +292,17 @@ impl MainWindow {
     fn new(window: &mut Window, restore_browse: bool, cx: &mut Context<Self>) -> Self {
         honeyamp_ui::debug::name_window(window, cx, "main");
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
-        cx.observe_window_activation(window, |_this, window, cx| {
+        cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
+                this.enter = Default::default();
+                this.dismiss_menu(cx);
+                this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
+                this.player_bar.update(cx, PlayerBar::cancel_pointer);
+                this.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
                 crate::file_share::release_copy_key(None, window, cx);
             }
             #[cfg(target_os = "macos")]
-            _this.update_panel_swipe_zones(window, cx);
+            this.update_panel_swipe_zones(window, cx);
         })
         .detach();
         let config = &app::state(cx).config;
@@ -465,7 +470,7 @@ impl MainWindow {
             toast: None,
             cache_card: tasks::CacheCard::default(),
             history_card: None,
-            palette_enter_down: false,
+            enter: Default::default(),
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
             feedback_timer: None,
@@ -663,6 +668,7 @@ impl MainWindow {
             return;
         }
         self.screen_shown = wanted;
+        self.title.update(cx, TitleView::close_more);
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
         // A command line still open (the screen came or went from elsewhere: the menu,
         // a remote command) would lose the keyboard and be drawn in the wrong layer.
@@ -781,6 +787,7 @@ impl MainWindow {
     /// Lights the side panel that has the keyboard.
     fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.area(window, cx);
+        self.queue.update(cx, |queue, cx| queue.set_keyboard_focus(area == Area::Queue, cx));
         if area != self.focused_area {
             self.focused_area = area;
             self.schedule_save(cx);
@@ -1331,7 +1338,7 @@ impl MainWindow {
     fn trackpad_swipe_allowed(&self, window: &Window, cx: &App) -> bool {
         window.is_window_active()
             && !self.command_open
-            && self.context_menu.is_none()
+            && !self.context_menu.as_ref().is_some_and(ContextMenu::is_open)
             && !self.title.read(cx).more_open()
             && !self.about
             && !self.cache_card.is_open()
@@ -1788,6 +1795,73 @@ impl MainWindow {
         }
     }
 
+    /// Overlays get first refusal before a focused text field can handle
+    /// Enter, Escape, clipboard actions or text editing shortcuts.
+    pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
+        let Some(Some(root)) = window.root::<Self>() else { return };
+        let this = root.read(cx);
+        if !(this.about
+            || this.context_menu.as_ref().is_some_and(ContextMenu::is_open)
+            || this.title.read(cx).more_open()
+            || this.command_open
+            || this.history_card_open()
+            || this.cache_card.is_open())
+        {
+            return;
+        }
+        if root.update(cx, |this, cx| this.overlay_key(&event.keystroke, window, cx)) {
+            cx.stop_propagation();
+        }
+    }
+
+    fn overlay_key(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let stroke = keyseq::read(key, keyseq::layout(cx), false);
+        if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
+            if let Some((stroke, _)) = stroke {
+                mouse::menu_key(menu, stroke, window, cx);
+                cx.notify();
+            }
+            return true;
+        }
+        let Some((stroke, alternate)) = stroke else { return self.about };
+        if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
+            self.keys.reset();
+            return true;
+        }
+        if self.about {
+            if !self.about_key(stroke, window, cx) {
+                let keymap = &app::state(cx).config.keymap;
+                let command = std::iter::once(stroke).chain(alternate).find_map(|key| {
+                    use honeyamp_core::keymap::KeyMatch;
+                    match keymap.lookup(KeyContext::Grid, &[key]) {
+                        KeyMatch::Command(command) | KeyMatch::CommandOrPending(command) => Some(command.clone()),
+                        _ => None,
+                    }
+                });
+                if let Some(
+                    command @ (Command::PlayPause
+                    | Command::Play
+                    | Command::Pause
+                    | Command::Next
+                    | Command::Previous
+                    | Command::Volume(_)
+                    | Command::ToggleMute),
+                ) = command
+                {
+                    dispatch::post(Action::Command(command), Origin::Keymap, cx);
+                }
+            }
+            return true;
+        }
+        if stroke.key == Key::Enter
+            && (self.command_open || self.history_card_open() || self.cache_card.is_open())
+            && (self.enter.repeated() || (self.command_open && self.palette_content.reveal_selection(cx)))
+        {
+            return true;
+        }
+        !self.command_open && (self.cache_card_key(stroke, cx) || self.history_card_key(stroke, cx))
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
         let context = self.key_context(window, cx);
@@ -1795,11 +1869,6 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
-        // X11 can send repeated key-downs without marking them as held. Opening the
-        // history card and enabling writes must take two separate presses.
-        if context == KeyContext::CommandLine && stroke.key == Key::Enter {
-            self.palette_enter_down = true;
-        }
         if stroke == KeyStroke::plain(Key::Escape) && self.queue.update(cx, |queue, cx| queue.cancel_drag(cx)) {
             cx.stop_propagation();
             return;
@@ -1810,13 +1879,6 @@ impl MainWindow {
             && self.trackpad_swipe_allowed(window, cx)
         {
             self.cancel_trackpad_swipe_preview(cx);
-            cx.stop_propagation();
-            return;
-        }
-        if self.context_menu.is_some() {
-            if stroke == KeyStroke::plain(Key::Escape) {
-                self.dismiss_menu(cx);
-            }
             cx.stop_propagation();
             return;
         }
@@ -1836,19 +1898,6 @@ impl MainWindow {
             self.playing_details = false;
             cx.notify();
             cx.stop_propagation();
-            return;
-        }
-        // The About card takes the keys that choose and open its links, and Escape.
-        if self.about && context != KeyContext::CommandLine && self.about_key(stroke, window, cx) {
-            cx.stop_propagation();
-            self.keys.reset();
-            return;
-        }
-        if context != KeyContext::CommandLine
-            && (self.cache_card_key(stroke, cx) || self.history_card_key(stroke, event.is_held, cx))
-        {
-            cx.stop_propagation();
-            self.keys.reset();
             return;
         }
         // The links of the header of the full-screen lyrics take the keys that walk them.
@@ -2339,6 +2388,7 @@ impl MainWindow {
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.title.update(cx, TitleView::close_more);
         self.history_card = None;
         let context = if self.command_open {
             self.palette.context()
@@ -2576,6 +2626,10 @@ impl MainWindow {
         self.about = shown;
         // Each time it opens, it opens on the About card.
         if shown {
+            self.title.update(cx, TitleView::close_more);
+            self.keys.reset();
+            self.key_timer = None;
+            self.which_key = None;
             self.history_card = None;
             self.about_state.reset();
         }
@@ -2839,7 +2893,7 @@ impl Render for MainWindow {
         let about = self.about_element(now, window, cx);
         let playing_details = self.playing_details_element(window, cx);
         let (debug, painted) = self.debug_elements(now, window, cx);
-        let context_menu = self.context_menu.clone().map(|menu| {
+        let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_menu(cx);
             }))
@@ -2853,7 +2907,7 @@ impl Render for MainWindow {
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
                 if event.keystroke.key == "enter" {
-                    this.palette_enter_down = false;
+                    this.enter.release();
                 }
                 crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx);
             }))

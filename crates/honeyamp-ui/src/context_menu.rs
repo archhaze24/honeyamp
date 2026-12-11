@@ -7,12 +7,12 @@ use std::{
 
 use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
-    SharedString, Window, deferred, div, prelude::*, px,
+    ScrollHandle, SharedString, Window, deferred, div, prelude::*, px,
 };
 
 use crate::{
     controls::palette,
-    motion::{Clock, Easing, Motion, Time},
+    motion::{Clock, Easing, Motion, Time, Tween},
     theme::{self, radius, text},
     tint::Palette,
 };
@@ -70,9 +70,19 @@ impl MenuItem {
         Self(Entry::Separator)
     }
 
-    fn row(self, index: usize, palette: Palette, max_hint_width: Pixels, dismiss: Option<Dismiss>) -> AnyElement {
+    fn row(
+        self,
+        index: usize,
+        palette: Palette,
+        max_hint_width: Pixels,
+        dismiss: Option<Dismiss>,
+        navigation: &Navigation,
+        closing: bool,
+    ) -> AnyElement {
+        // The fading list has no scroll listener. Keep the last painted offset.
+        let row = div().when(closing, |row| row.relative().top(navigation.scroll.offset().y));
         let Entry::Action { label, hint, enabled, destructive, select } = self.0 else {
-            return div()
+            return row
                 .py(SECTION_GAP)
                 .px(px(4.0))
                 .flex_none()
@@ -84,8 +94,9 @@ impl MenuItem {
             (true, false) => palette.text,
             (true, true) => DESTRUCTIVE_TEXT,
         };
-        div()
-            .id(index)
+        let selected = navigation.index.get() == Some(index);
+        let cursor = navigation.index.clone();
+        row.id(index)
             .flex()
             .flex_none()
             .items_center()
@@ -106,9 +117,16 @@ impl MenuItem {
                     .text_color(if enabled { palette.text_3 } else { palette.text_4 })
                     .child(hint)
             }))
-            .when(enabled, |row| {
-                row.cursor_pointer().hover(move |style| style.bg(palette.white(0.09))).on_click(
-                    move |event, window, cx| {
+            .when(selected, |row| row.bg(palette.white(0.1)))
+            .when(enabled && !closing, |row| {
+                row.cursor_pointer()
+                    .on_mouse_move(move |_, window, cx| {
+                        cx.stop_propagation();
+                        if cursor.replace(Some(index)) != Some(index) {
+                            window.refresh();
+                        }
+                    })
+                    .on_click(move |event, window, cx| {
                         if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
                             window.prevent_default();
                             cx.stop_propagation();
@@ -117,11 +135,24 @@ impl MenuItem {
                             }
                             select(window, cx);
                         }
-                    },
-                )
+                    })
             })
             .into_any_element()
     }
+}
+
+#[derive(Clone, Default)]
+struct Navigation {
+    index: Rc<Cell<Option<usize>>>,
+    scroll: ScrollHandle,
+}
+
+fn step(items: &[MenuItem], selected: Option<usize>, forward: bool) -> Option<usize> {
+    let count = items.len();
+    let start = selected.unwrap_or(if forward { count.saturating_sub(1) } else { 0 });
+    (1..=count)
+        .map(|step| (start + if forward { step } else { count - step }) % count)
+        .find(|&index| matches!(items[index].0, Entry::Action { enabled: true, .. }))
 }
 
 /// A focus-free menu rendered over the window content.
@@ -137,6 +168,8 @@ pub struct ContextMenu {
     dismiss: Option<Dismiss>,
     outside_press: Rc<Cell<Option<MouseButton>>>,
     first_frame: Rc<OnceCell<Time>>,
+    navigation: Navigation,
+    closing: Option<Tween>,
 }
 
 impl ContextMenu {
@@ -150,6 +183,8 @@ impl ContextMenu {
             dismiss: None,
             outside_press: Rc::default(),
             first_frame: Rc::default(),
+            navigation: Navigation::default(),
+            closing: None,
         }
     }
 
@@ -172,6 +207,49 @@ impl ContextMenu {
         self.dismiss = Some(Rc::new(dismiss));
         self
     }
+
+    /// Only live menus own input. A fading menu is purely visual.
+    pub fn is_open(&self) -> bool {
+        self.closing.is_none()
+    }
+
+    /// Skip dividers and unavailable actions, wrapping at either end.
+    pub fn navigate(&self, forward: bool) {
+        let index = step(&self.items, self.navigation.index.get(), forward);
+        self.navigation.index.set(index);
+        if let Some(index) = index {
+            self.navigation.scroll.scroll_to_item(index);
+        }
+    }
+
+    /// Defer the action until the host has released its own mutable borrow.
+    pub fn activate(&self, window: &mut Window, cx: &mut App) -> bool {
+        let Some(item) = self.navigation.index.get().and_then(|i| self.items.get(i)) else { return false };
+        let Entry::Action { select, enabled: true, .. } = &item.0 else { return false };
+        let select = select.clone();
+        window.defer(cx, move |window, cx| select(window, cx));
+        true
+    }
+
+    /// Begin dismissing from the current opacity, even during the first frame.
+    pub fn close(&mut self, cx: &App) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let from = self.first_frame.get().map_or(0.0, |&start| clock.tween_at(start, 0.4, 1.0, SHOW).value(now));
+        self.closing = Some(if clock.reduce_motion() {
+            Tween::fixed(0.0)
+        } else {
+            clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE)
+        });
+    }
+
+    /// Drop the callbacks once the last visible frame has passed.
+    pub fn frame(slot: &mut Option<Self>, now: Time) -> Option<Self> {
+        if slot.as_ref().and_then(|menu| menu.closing).is_some_and(|fade| fade.done(now)) {
+            *slot = None;
+        }
+        slot.clone()
+    }
 }
 
 impl RenderOnce for ContextMenu {
@@ -181,7 +259,14 @@ impl RenderOnce for ContextMenu {
         let now = clock.now();
         // The interaction that opened the menu may have waited for a draw.
         let start = *self.first_frame.get_or_init(|| now);
-        let opacity = if clock.reduce_motion() { 1.0 } else { clock.tween_at(start, 0.4, 1.0, SHOW).value(now) };
+        let closing = self.closing.is_some();
+        let opacity = if let Some(fade) = self.closing {
+            fade.value(now)
+        } else if clock.reduce_motion() {
+            1.0
+        } else {
+            clock.tween_at(start, 0.4, 1.0, SHOW).value(now)
+        };
         if opacity < 1.0 {
             crate::debug::animate(window, cx, "context menu");
         }
@@ -221,7 +306,7 @@ impl RenderOnce for ContextMenu {
             .when(down, |menu| menu.top(y + GAP))
             .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
             .opacity(opacity)
-            .occlude()
+            .when(!closing, |menu| menu.occlude())
             .w(width)
             .max_h(height)
             .flex()
@@ -235,10 +320,10 @@ impl RenderOnce for ContextMenu {
             .shadow(theme::drop_shadow(6.0, 14.0, -3.0, 0.6))
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
-            .on_any_mouse_down(|_, window, cx| {
+            .when(!closing, |menu| menu.on_any_mouse_down(|_, window, cx| {
                 window.prevent_default();
                 cx.stop_propagation();
-            })
+            }))
             .when_some(self.title, |menu, (title, kind)| {
                 menu.child(
                     div()
@@ -255,7 +340,7 @@ impl RenderOnce for ContextMenu {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(palette.text)
                                 .child(title)
-                                .when_some(self.title_copy, |title, (text, copied)| {
+                                .when_some(self.title_copy.filter(|_| !closing), |title, (text, copied)| {
                                     let dismiss = dismiss.clone();
                                     title
                                         .cursor_pointer()
@@ -287,30 +372,62 @@ impl RenderOnce for ContextMenu {
                 div()
                     .id("context-menu-actions")
                     .max_h((height - title_height - px(10.0)).max(px(0.0)))
-                    .overflow_y_scroll()
+                    .when(!closing, |list| list.overflow_y_scroll().track_scroll(&self.navigation.scroll))
+                    .when(closing, |list| list.overflow_hidden())
                     .flex()
                     .flex_col()
                     .children(
                         self.items
                             .into_iter()
                             .enumerate()
-                            .map(|(index, item)| item.row(index, palette, width * 0.45, dismiss.clone())),
+                            .map(|(index, item)| item.row(index, palette, width * 0.45, dismiss.clone(), &self.navigation, closing)),
                     ),
             );
 
+        if closing {
+            return deferred(div().absolute().inset_0().child(menu)).with_priority(2);
+        }
         menu.interactivity().on_any_mouse_up(end_press(outside_press.clone(), dismiss.clone()));
 
-        let mut shield = div().absolute().inset_0().occlude().on_any_mouse_down({
-            let outside_press = outside_press.clone();
-            move |event, window, cx| {
-                outside_press.set(Some(event.button));
-                window.prevent_default();
-                cx.stop_propagation();
-            }
-        });
+        let cursor = self.navigation.index.clone();
+        let mut shield = div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_mouse_move(move |_, window, _| {
+                if cursor.take().is_some() {
+                    window.refresh();
+                }
+            })
+            .on_any_mouse_down({
+                let outside_press = outside_press.clone();
+                move |event, window, cx| {
+                    outside_press.set(Some(event.button));
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            });
         // Consume both halves of a dismissal click. The release of the
         // button that opened the menu has no matching press here.
         shield.interactivity().on_any_mouse_up(end_press(outside_press, dismiss));
         deferred(shield.child(menu)).with_priority(2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_navigation_wraps_past_dividers_and_disabled_actions() {
+        let action = || MenuItem::new("Test", None, |_, _| {});
+        let items = [action().disabled(true), action(), MenuItem::separator(), action(), action().disabled(true)];
+        assert_eq!(step(&items, None, true), Some(1));
+        assert_eq!(step(&items, None, false), Some(3));
+        assert_eq!(step(&items, Some(1), true), Some(3));
+        assert_eq!(step(&items, Some(3), true), Some(1));
+        assert_eq!(step(&items, Some(1), false), Some(3));
+        assert_eq!(step(&items[..1], None, true), None);
+        assert_eq!(step(&[], None, false), None);
     }
 }

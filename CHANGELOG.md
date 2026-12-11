@@ -21,9 +21,15 @@ cannot open the upgraded file.
 ### Changed
 
 - Queue entries slide into place when you move or remove music, expand an album or fold it away.
+- Use ↑ and ↓ or `k` and `j` in right-click menus and **More**, then Enter to choose or Esc to close.
+- If you scroll the selection out of sight in search or the command palette, Enter brings it back
+  before a second press runs the action.
 
 ### Fixed
 
+- When the next album starts, the queue keeps your selected track visible so removing it still removes just that track.
+- With shuffle on, **Up next**, the time left and dimmed tracks follow playback order.
+- Clicks and scrolling outside the About card no longer reach the player behind it.
 - Search keeps your scroll position when covers load. [Play and queue shortcuts](docs/search.md) count from the first fully visible result.
 - Returning from an expanded album or clearing a filter with no matches restores your place in the library.
 - Scroll through commands with the mouse wheel. The input stays in place as you type in a short window.

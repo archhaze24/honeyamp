@@ -23,6 +23,30 @@ use honeyamp_core::command::Command;
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
 
+/// Enter can reveal a hidden row or open a confirmation. It must not also
+/// accept it on auto-repeat. X11 can split a synthetic release/press pair
+/// across event batches, in which case both arrive as ordinary events.
+#[derive(Default)]
+pub(crate) struct EnterPress {
+    down: bool,
+    released: Option<std::time::Instant>,
+}
+
+impl EnterPress {
+    pub(crate) fn release(&mut self) {
+        if self.down {
+            self.released = Some(std::time::Instant::now());
+            self.down = false;
+        }
+    }
+
+    pub(crate) fn repeated(&mut self) -> bool {
+        let held = std::mem::replace(&mut self.down, true);
+        held || (cfg!(target_os = "linux")
+            && self.released.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(20)))
+    }
+}
+
 /// How long a sequence that is both bound and the start of a longer one waits for
 /// its next key, as vim's `timeoutlen`.
 pub const SEQUENCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);

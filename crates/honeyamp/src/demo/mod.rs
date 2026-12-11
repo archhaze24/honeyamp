@@ -322,10 +322,12 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
 fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
     let state = state.borrow();
     let Some(window) = state.window.clone() else { return };
+    let mut rank = 0;
     let albums: Vec<QueueAlbum> = state
         .queue
         .iter()
-        .map(|entry| {
+        .enumerate()
+        .map(|(index, entry)| {
             let album = &state.albums[entry.album];
             QueueAlbum {
                 id: entry.id,
@@ -337,9 +339,16 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
                 tracks: entry
                     .tracks
                     .iter()
-                    .map(|track| {
+                    .enumerate()
+                    .map(|(row, track)| {
                         let (title, seconds) = &album.tracks[*track];
+                        let upcoming = state.current.is_none_or(|current| (index, row) > current).then(|| {
+                            let next = rank;
+                            rank += 1;
+                            next
+                        });
                         QueueTrack {
+                            upcoming,
                             id: (entry.id << 32) | *track as u64,
                             number: (track + 1).to_string().into(),
                             title: title.clone().into(),
