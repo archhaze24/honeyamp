@@ -286,7 +286,7 @@ impl MainWindow {
         ];
         let screen = cx.new(|cx| {
             let mut screen = LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx);
-            set_lyrics_shortcuts(&mut screen, cx);
+            set_lyrics_back_shortcut(&mut screen, cx);
             screen
         });
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
@@ -1192,7 +1192,7 @@ impl MainWindow {
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
-        self.screen.update(cx, set_lyrics_shortcuts);
+        self.screen.update(cx, set_lyrics_back_shortcut);
         self.refresh_web_links(cx);
     }
 
@@ -2447,12 +2447,9 @@ impl Render for MainWindow {
     }
 }
 
-fn set_lyrics_shortcuts(screen: &mut LyricsScreen, cx: &mut Context<LyricsScreen>) {
-    let hint = |command| mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &command);
-    let back = hint(Command::Close);
-    let lines = [hint(Command::SeekLine(LineStep::Next)), hint(Command::SeekLine(LineStep::Previous))];
+fn set_lyrics_back_shortcut(screen: &mut LyricsScreen, cx: &mut Context<LyricsScreen>) {
+    let back = mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close);
     screen.set_back_shortcut(back, cx);
-    screen.set_line_shortcuts(lines, cx);
 }
 
 /// How far into a lyric line `seek-line previous` restarts it rather than going to the

@@ -32,10 +32,9 @@ use gpui::{
 
 use crate::{
     album_grid::MetaPart,
-    controls::{Button, Kbd},
+    controls::Button,
     fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
-    icon::{Icon, icon},
     images::ImageStore,
     lyrics::{LyricsStyle, LyricsView},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
@@ -311,7 +310,6 @@ pub struct LyricsScreen {
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
     back_shortcut: Option<SharedString>,
-    line_shortcuts: [Option<SharedString>; 2],
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
@@ -382,7 +380,6 @@ impl LyricsScreen {
             lyrics_note: None,
             note: SharedString::default(),
             back_shortcut: None,
-            line_shortcuts: [None, None],
         }
     }
 
@@ -528,44 +525,6 @@ impl LyricsScreen {
             self.back_shortcut = shortcut;
             cx.notify();
         }
-    }
-
-    /// Shows the effective shortcuts for seeking to the next and previous line.
-    pub fn set_line_shortcuts(&mut self, shortcuts: [Option<SharedString>; 2], cx: &mut Context<Self>) {
-        if self.line_shortcuts != shortcuts {
-            self.line_shortcuts = shortcuts;
-            cx.notify();
-        }
-    }
-
-    fn line_hints(&self, palette: crate::tint::Palette, top: f32, bottom: f32, cx: &App) -> Option<gpui::Div> {
-        if self.lyrics.read(cx).is_empty() || self.line_shortcuts.iter().all(Option::is_none) {
-            return None;
-        }
-        let hint = |key: &Option<SharedString>, arrow| {
-            key.as_ref().map(|key| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(icon(arrow, 18.0, palette.text_2))
-                    .child(Kbd::new(key.clone()))
-            })
-        };
-        Some(
-            div()
-                .h_full()
-                .flex_none()
-                .pt(px(top))
-                .pb(px(bottom))
-                .flex()
-                .flex_col()
-                .items_end()
-                .justify_between()
-                .when(self.links_active(), |hints| hints.opacity(0.0))
-                .child(div().children(hint(&self.line_shortcuts[1], Icon::ArrowUp)))
-                .child(div().children(hint(&self.line_shortcuts[0], Icon::ArrowDown))),
-        )
     }
 
     /// Call as the screen comes to be shown: it takes the layout of the window at once,
@@ -1067,22 +1026,7 @@ impl Render for LyricsScreen {
                 // The cover's place and the track beside it at the top, the lyrics below,
                 // their lines lined up with the cover's edge.
                 let side = header_cover(width, height);
-                let style = LyricsStyle::stacked();
-                let inset = (pad - style.pad_x).max(0.0);
-                let lyrics_column = div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .mt(px(HEADER_BELOW))
-                    .mx(px(inset))
-                    .children(self.line_hints(palette, style.pad_top + 6.0, style.pad_bottom + 6.0, cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full())),
-                    );
+                let inset = (pad - LyricsStyle::stacked().pad_x).max(0.0);
                 div()
                     .flex_1()
                     .min_h_0()
@@ -1100,32 +1044,33 @@ impl Render for LyricsScreen {
                             .child(div().size(px(side)).flex_none())
                             .child(self.track_text(false, side, 0.0, &frame, cx)),
                     )
-                    .child(lyrics_column)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .mt(px(HEADER_BELOW))
+                            .mx(px(inset))
+                            .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full())),
+                    )
             }
             Shape::Wide => {
-                let style = LyricsStyle::full_screen();
-                let hints = self
-                    .line_hints(palette, style.pad_top + 42.0, style.pad_bottom + 56.0, cx)
-                    .unwrap_or_else(div)
-                    .flex_none()
-                    .min_w(px(64.0));
                 let side =
-                    div().w(px(COVER + 20.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
+                    div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
                 let right = if with_up_next { 20.0 } else { 110.0 };
-                let lyrics_column = div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .pr(px(right))
-                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()));
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
                     .opacity(shown)
                     .child(side)
-                    .child(hints)
-                    .child(lyrics_column)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .pr(px(right))
+                            .child(self.lyrics.clone().cached(StyleRefinement::default().size_full())),
+                    )
                     .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
             }
         };

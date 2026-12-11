@@ -67,7 +67,7 @@ fn all_rows(keymap: &Keymap) -> Vec<KeyRow> {
                 Some(row) => row.keys.push(keys.strokes().to_vec()),
                 None => found.push(KeyRow {
                     command: bound.clone(),
-                    label: bound.label(),
+                    label: capitalized(&bound.label()),
                     context,
                     keys: vec![keys.strokes().to_vec()],
                     hits: Vec::new(),
@@ -292,13 +292,15 @@ fn cap_for(stroke: &KeyStroke, mac: bool) -> String {
         Key::PageUp => "PgUp".to_string(),
         Key::PageDown => "PgDn".to_string(),
         // `space`, `enter`, `home`, `f5`: capitalized.
-        _ => {
-            let mut chars = name.chars();
-            chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
-        }
+        _ => capitalized(&name),
     };
     text.push_str(&key);
     text
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 /// The keys that may follow `typed` in `context`, for the which-key panel: the command
@@ -532,6 +534,8 @@ mod tests {
         let keymap = Keymap::default();
         let g = KeyStroke::plain(Key::Char('g'));
         let next = continuations(&keymap, Context::Grid, &[g]);
+        assert_eq!(rows(Context::Grid, "gp")[0].label, "Find playing album");
+        assert!(next.iter().any(|key| key.key.as_ref() == "p" && key.label.as_ref() == "find playing album"));
         let top = Command::Top.label();
         assert!(next.iter().any(|key| key.key.as_ref() == "g" && *key.label == *top), "{next:?}");
         assert!(next.iter().all(|key| !key.label.is_empty()));
