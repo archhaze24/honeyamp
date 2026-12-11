@@ -161,7 +161,7 @@ pub struct SearchResults {
     pub sections: Vec<SearchSection>,
     /// The note at the right of the search field, such as `597 matches`.
     pub summary: SharedString,
-    /// The rows belong to an earlier query and remain visible while the new search runs.
+    /// The current query has not returned yet. Any rows shown belong to an earlier query.
     pub pending: bool,
 }
 

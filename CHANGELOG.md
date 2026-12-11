@@ -6,32 +6,38 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+**honeyamp 0.2.0 — Better mouse controls, music sharing, and more audio formats**
+
+Browse and play your library, manage the queue, and seek in lyrics with the mouse. Right-click for actions in the library, queue, lyrics, and search.
+
 ### Added
 
-- A trace from `debug trace` shows the work between frames and reports CPU power on supported systems. It measures
-  honeyamp on macOS and the whole CPU on Linux.
+- When reporting a stutter, record a trace with `debug trace`. It shows the work between frames and reports power
+  consumption on supported systems, for honeyamp on macOS and the whole CPU on Linux.
   [Reading a trace](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)
-- Opus files named `.ogg` or `.oga` play; before, they were taken for Ogg Vorbis and skipped. After the update
-  honeyamp scans the library once more to find them, as on the first start (your files are only read).
+- Opus files named `.ogg` or `.oga` play. After the update, honeyamp rescans your library to find newly
+  supported files. Tracks on disconnected drives stay in the library and are scanned when the drive returns.
 - WavPack (`.wv`) and Monkey's Audio (`.ape`, up to 24 bits) play, gapless like the others, with their tags,
   loudness tags and embedded covers; a hybrid WavPack file plays its lossy part, without the `.wvc` correction
-  file. Such files in your library folders appear after the same one-time scan
-  ([supported files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)).
-- Core Audio Format (`.caf`) files with mono or stereo PCM, AAC-LC or Apple Lossless play, including seeking and
-  gapless transitions. The library reads their text tags and finds existing CAF files on the same one-time scan.
+  file. [Supported files](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#files)
+- Core Audio Format (`.caf`) files with mono or stereo PCM, AAC-LC or Apple Lossless play with seeking and
+  gapless transitions. The library reads their text tags.
 - Artist results in the search popup show the artist's picture, as the Artists view does.
-- `:build-caches` also fetches the missing artist pictures and synced lyrics when the network is on;
+- `:build-caches` also fetches missing artist pictures and synced lyrics when online lookups are enabled;
   `:build-caches pictures` and `:build-caches lyrics` fetch only those
   ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)).
 - `:artist-pictures off` turns artist pictures off: the Artists view and the search popup show album covers
   instead, and no picture is looked up. honeyamp remembers the choice; `appearance.artist_pictures = false` in the
   config sets it before you first switch.
-- The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
+- macOS, Windows and Linux packages include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
   built into honeyamp.
 - Copy music details or a line of lyrics with Command+C on macOS and Ctrl+C on Windows or Linux. Add Shift
   to copy the original track file or prepare a ZIP of the selected album or artist. Album and artist ZIPs include
-  music, local covers and local lyrics. Choose **Copy ZIP** if it appears, then paste into a file manager or
-  an app that accepts files. The same file actions are available from context menus.
+  music, local covers and local lyrics. If **Copy ZIP** appears at the bottom of the window, click it before
+  pasting. If copying is unavailable on your Linux desktop, **Show file** and **Show ZIP** open the containing
+  folder. The same file actions are available from context menus.
   [Copying music files](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files)
 - On Mac, swipe with two fingers at the sides of the library to open or close panels, over the grid to switch
   views, and over the playing track's cover and title or full-screen lyrics to switch tracks. Pinch to zoom.
@@ -48,14 +54,15 @@ All notable changes to honeyamp are documented here. The format follows
   an old `"<A-Space>"` entry under `[hotkeys]` in the config (open it with `:open-config`) to use the new default.
   `honeyamp search-popup` toggles the popup from a terminal. `honeyamp toggle-search-popup` and
   `honeyamp toggle-popup` still work.
-- App shortcuts that use Command on macOS use Alt by default on Windows and Linux. Alt+1 through Alt+6 switch views. `3gt`
-  selects the third view, `p` plays the selected album, and `gc` followed by `a`, `r`, `y` or `n` goes to the
-  selection's album, artist, year or genre. See the [keyboard reference](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md).
-- `search` opens library search from anywhere and `filter` filters the current view. To keep an existing key
-  binding filtering the current view, change `search` to `filter` in its command. `command-line` remains an alias
-  for `command-palette`.
-- The title bar has buttons for library search and the application menu. Albums, tracks, queue entries, lyrics and
-  search results have context menus. Menus show their actions' current keyboard shortcuts.
+- Alt+1 through Alt+6 switch views on Windows and Linux by default. Press `3`, `g`, `t` in sequence to select
+  the third view. `p` plays the selected album. `gc` followed by `a`, `r`, `y` or `n` goes to the selection's
+  album, artist, year or genre. [Keyboard reference](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md)
+- `search` opens library search from anywhere and `filter` filters the current view. If you have a custom
+  `search` shortcut for filtering, use `:open-config` and change its command to `filter` in `[keymap]`.
+  `command-line` remains an alias for `command-palette`.
+- The title bar has buttons for library search and the application menu. Right-click menus show the current
+  keyboard shortcuts for their actions.
+- Official releases before 1.0 display an `early` badge in the title bar. Builds from source show `dev`.
 
 ### Fixed
 

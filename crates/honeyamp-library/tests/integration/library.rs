@@ -612,6 +612,52 @@ fn the_cache_brings_the_library_back() {
 }
 
 #[test]
+fn upgrading_the_reader_keeps_offline_tracks_until_they_can_be_reread() {
+    let fixture = Fixture::new();
+    common::write_wav(&fixture.root.join("Local.wav"), 44_100);
+    common::write_wav(&fixture.other_root.join("Removable.wav"), 48_000);
+    fs::write(fixture.root.join("Retry.ogg"), b"not an Ogg file").expect("write broken file");
+    let roots = [fixture.root.clone(), fixture.other_root.clone()];
+    let mut store = fixture.store();
+    store.set_roots(roots.clone()).expect("set roots");
+    let before = rescan(&mut store).library;
+    let keys = |library: &Library| library.tracks.iter().map(|track| track.key).collect::<HashSet<_>>();
+    assert_eq!(keys(&before).len(), 2);
+    assert_eq!(before.unreadable.len(), 1);
+    drop(store);
+
+    // Both cache files advertise the reader version shipped with 0.1.3.
+    let database = rusqlite::Connection::open(fixture.cache.join("library.sqlite")).expect("open database");
+    database.pragma_update(None, "user_version", (2 << 16) | 1).expect("set old database version");
+    drop(database);
+    let snapshot_path = fixture.cache.join("library.snapshot");
+    let mut snapshot = fs::read(&snapshot_path).expect("read snapshot");
+    snapshot[8] = 1;
+    fs::write(&snapshot_path, snapshot).expect("set old snapshot reader version");
+    let offline = fixture.other_root.with_file_name("detached");
+    fs::rename(&fixture.other_root, &offline).expect("disconnect root");
+
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("upgrade cache");
+    assert_eq!(report.source, OpenSource::Database);
+    assert_eq!(store.roots(), roots);
+    assert_eq!(keys(store.library()), keys(&before));
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 2, "retry the local track and the unreadable file");
+    assert_eq!(keys(&outcome.library), keys(&before));
+    assert_eq!(outcome.library.unreadable.len(), 1);
+    drop(store);
+
+    let (mut store, report) = LibraryStore::open(&fixture.cache).expect("reopen cache");
+    assert_eq!(report.source, OpenSource::Snapshot);
+    assert_eq!(keys(store.library()), keys(&before));
+    assert_eq!(rescan(&mut store).stats.files_read, 0);
+    fs::rename(offline, &fixture.other_root).expect("reconnect root");
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.stats.files_read, 1, "reread the returning track");
+    assert_eq!(keys(&outcome.library), keys(&before));
+}
+
+#[test]
 fn damaged_cache_files_are_rebuilt() {
     require_tools!("opusenc");
     let fixture = Fixture::new();

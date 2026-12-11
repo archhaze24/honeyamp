@@ -191,18 +191,18 @@ The filter and command fields use the shortcut for text only.
 ## Copying music files
 
 Press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux to copy the original audio file for the selected track.
-Select an album and use the same shortcut to prepare a ZIP with its music, local cover and local lyrics.
+Select an album and use the same shortcut to prepare a ZIP with its music, cover and lyrics from the library folder.
 You can also right-click a track and choose **Copy audio file**, or right-click an album and choose **Copy album as ZIP**.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
-The ZIP includes full albums where the artist has an album credit, including collaborations. Releases that are
-unavailable are skipped and reported when the ZIP is ready.
+The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances
+credited only on a track are excluded. Releases with missing files or on disconnected drives are skipped and reported.
 You can keep browsing while the ZIP is made. Choose **Cancel** or press Esc to stop.
-If an album’s files or its release folder are symbolic links inside the library, use the folder with the originals.
+ZIPs can fail when an album folder or track is a symbolic link. If yours are links, open the **⋯** menu and
+choose **Add music folder…**. Select the folder containing the originals and copy the album from there.
 
-Once the player says the file was copied, paste it into a file manager or an app that accepts file attachments.
-On Linux, or if you copied something else while the ZIP was being made, choose **Copy ZIP** when it’s ready.
-You can also repeat the shortcut with the same album selected. **Show ZIP** opens the containing folder for
-dragging the archive or finding it in an attachment picker.
+When **Copy ZIP** appears at the bottom of the window, choose it or repeat the shortcut on the same album or
+artist. Once the file is copied, paste into a file manager or an app that accepts file attachments. If the file
+clipboard is unavailable, choose **Show file** or **Show ZIP** in the same message to open the containing folder.
 
 ## The filter field
 

@@ -317,7 +317,15 @@ jobs:
           flags=()
           case "$REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           # The notes come from CHANGELOG.md; the file stays out of dist/ so it is not an asset.
-          bash .github/scripts/release-notes.sh "$REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+          notes="$RUNNER_TEMP/release-notes.md"
+          bash .github/scripts/release-notes.sh "$REF_NAME" > "$notes"
+          headline="$REF_NAME"
+          first_line="$(awk 'NF { print NR; exit }' "$notes")"
+          heading="$(sed -n "${first_line}p" "$notes")"
+          if [[ "$heading" == '**honeyamp '*\*\* ]]; then
+            headline="${heading:2:-2}"
+            sed -i "${first_line}d" "$notes"
+          fi
           gh release create "$REF_NAME" dist/* --verify-tag \
             --repo "$REPO" \
-            --title "$REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md" "${flags[@]}"
+            --title "$headline" --notes-file "$notes" "${flags[@]}"

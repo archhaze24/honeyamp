@@ -1596,7 +1596,7 @@ impl Player for LivePlayer {
         }
         shared.search_sent = Some((query.to_string(), Instant::now()));
         if !retain {
-            return SearchResults::default();
+            return SearchResults { pending: shared.core.is_some() && !query.trim().is_empty(), ..Default::default() };
         }
         // Keep the rows on screen, but let the popup act on them only for their own query.
         let mut results = shared.search_results();

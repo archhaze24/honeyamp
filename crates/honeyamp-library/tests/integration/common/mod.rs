@@ -63,7 +63,7 @@ pub struct Fixture {
 }
 
 /// Writes a short stereo 16-bit WAV file with a quiet tone.
-fn write_wav(path: &Path, sample_rate: u32) {
+pub fn write_wav(path: &Path, sample_rate: u32) {
     let frames = sample_rate * TRACK_MS / 1000;
     let data_len = frames * 4;
     let mut bytes = Vec::with_capacity(44 + data_len as usize);

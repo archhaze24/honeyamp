@@ -223,7 +223,13 @@ impl MainWindow {
                     items.insert(
                         0,
                         MenuItem::new(label, hint, move |_, cx| {
-                            queue.update(cx, |queue, cx| queue.toggle_fold(entry, cx)).ok();
+                            queue
+                                .update(cx, |queue, cx| {
+                                    if queue.menu_album(entry).is_some_and(|(_, open)| open == Some(expanded)) {
+                                        queue.toggle_fold(entry, cx);
+                                    }
+                                })
+                                .ok();
                         }),
                     );
                 }

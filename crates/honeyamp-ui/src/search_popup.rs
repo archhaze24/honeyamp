@@ -520,9 +520,9 @@ impl SearchPopup {
         }
     }
 
-    /// Whether the visible rows belong to an earlier query.
+    /// Whether the current query is still waiting for its own results.
     pub fn has_pending_results(&self) -> bool {
-        self.results_pending && self.layout.rows != 0
+        self.results_pending
     }
 
     /// Shows new results and selects the first. `summary` is the note at the right

@@ -7,9 +7,9 @@
 //!
 //! The database is versioned through `PRAGMA user_version`, which combines the version of
 //! the schema with the version of the tag reader ([`tags::READER_VERSION`]): rows read by
-//! another reader may lack what this one reads. The content is a cache, so there are no
-//! migrations: a database of another version, or a damaged one, is deleted and started
-//! afresh. A database that is merely busy, full or read-only is left alone.
+//! an older reader are marked for rereading so the library stays available while a root
+//! is offline. An incompatible or damaged database is rebuilt. A database that is merely
+//! busy, full or read-only is left alone.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -413,8 +413,9 @@ fn insert_record(statement: &mut rusqlite::Statement<'_>, root_id: i64, record: 
 impl Db {
     /// Opens the database at `path`, creating it if it does not exist.
     ///
-    /// A file that is not a database, is damaged, or has another version is deleted and
-    /// replaced by an empty database; the returned note says why. Any other failure (the
+    /// An incompatible or damaged database is replaced by an empty database; the
+    /// returned note says why. An older reader with the same schema can keep its tracks
+    /// until each file is scanned again. Any other failure (the
     /// database is locked by another connection beyond the busy timeout, the disk is full
     /// or read-only) is returned as it is, and the file is left alone.
     pub(crate) fn open(path: &Path) -> rusqlite::Result<(Db, Option<String>)> {
@@ -446,6 +447,16 @@ impl Db {
         let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
         if version == 0 && tables == 0 {
             conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {DATABASE_VERSION}; COMMIT;"))?;
+        } else if ((SCHEMA_VERSION << 16) + 1..DATABASE_VERSION).contains(&version) {
+            // Keep the playable rows, including files the next scan cannot reach.
+            // Unreadable rows have no tags or track key to preserve and must be tried again.
+            conn.execute_batch(&format!(
+                "BEGIN IMMEDIATE;
+                 DELETE FROM files WHERE error IS NOT NULL;
+                 UPDATE files SET unsettled = 1;
+                 PRAGMA user_version = {DATABASE_VERSION};
+                 COMMIT;"
+            ))?;
         } else if version != DATABASE_VERSION {
             return Err(OpenFailure::Version(version));
         }

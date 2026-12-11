@@ -34,8 +34,7 @@ use crate::tag_reader::TagReader;
 
 /// Version of what is read from a file. Raise it whenever reading gives other results for
 /// the same file (a tag that is read now and was not before, a value parsed differently):
-/// the database is then rebuilt and every file read again, since the stored rows were
-/// read by the old rules.
+/// the next scan rereads reachable files and keeps offline tracks until they return.
 pub(crate) const READER_VERSION: u32 = 4;
 
 /// Sample rate every Opus stream decodes to, whatever the rate of the encoder's input.
