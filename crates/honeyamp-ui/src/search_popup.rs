@@ -352,7 +352,6 @@ pub struct SearchPopup {
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
     selected: usize,
-    menu_target: Option<u64>,
     summary: SharedString,
     scroll: f32,
     viewport: f32,
@@ -411,7 +410,6 @@ impl SearchPopup {
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
-            menu_target: None,
             summary: SharedString::default(),
             scroll: 0.0,
             viewport: 0.0,
@@ -665,14 +663,6 @@ impl SearchPopup {
         self.row(self.flat_of(id)?)
     }
 
-    /// Highlights the menu target without changing the keyboard selection or tint.
-    pub fn set_menu_target(&mut self, target: Option<u64>, cx: &mut Context<Self>) {
-        if self.menu_target != target {
-            self.menu_target = target;
-            cx.notify();
-        }
-    }
-
     fn on_select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
         self.select_next(cx);
     }
@@ -883,7 +873,6 @@ impl SearchPopup {
                             .rounded(px(11.0))
                             .cursor_pointer()
                             .when(selected, |row| row.bg(palette.white(0.12)))
-                            .when(self.menu_target == Some(id), |row| row.bg(palette.white(0.16)))
                             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 // The results may have changed since this frame.

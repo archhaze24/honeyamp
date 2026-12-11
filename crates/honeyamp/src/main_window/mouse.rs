@@ -39,11 +39,6 @@ impl MainWindow {
         if self.context_menu.take().is_none() {
             return false;
         }
-        self.grid.update(cx, |grid, cx| grid.set_menu_target(None, cx));
-        self.queue.update(cx, |queue, cx| queue.set_menu_target(None, cx));
-        for view in [&self.lyrics, &self.screen_lyrics[0], &self.screen_lyrics[1]] {
-            view.update(cx, |view, cx| view.set_menu_line(None, cx));
-        }
         cx.notify();
         true
     }
@@ -133,7 +128,6 @@ impl MainWindow {
             }
         };
         let Some((title, kind)) = title else { return };
-        self.queue.update(cx, |queue, cx| queue.set_menu_target(Some(target), cx));
         self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
@@ -204,7 +198,6 @@ impl MainWindow {
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
         }
-        self.grid.update(cx, |grid, cx| grid.set_menu_target(Some(target), cx));
         self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }

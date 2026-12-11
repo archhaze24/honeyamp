@@ -335,7 +335,6 @@ impl MainWindow {
                 }
                 LyricsEvent::ContextMenu { time, line, position } => {
                     let title = line.and_then(|index| view.read(cx).menu_line(index)).map(|line| line.text.clone());
-                    view.update(cx, |view, cx| view.set_menu_line(line, cx));
                     this.open_lyrics_menu(time, title, position, cx);
                 }
             })

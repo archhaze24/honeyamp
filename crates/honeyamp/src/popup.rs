@@ -467,14 +467,12 @@ impl PopupWindow {
         }));
         self.keys.reset();
         self.key_timer = None;
-        self.popup.update(cx, |popup, cx| popup.set_menu_target(Some(id), cx));
         self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
 
     fn dismiss_context_menu(&mut self, cx: &mut Context<Self>) {
         if self.context_menu.take().is_some() {
-            self.popup.update(cx, |popup, cx| popup.set_menu_target(None, cx));
             cx.notify();
         }
     }

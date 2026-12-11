@@ -534,22 +534,18 @@ pub(crate) fn dispatch_with_activation(
             player::with(cx, |player, cx| player.play_from_line(pick, cx)).map(|()| None).map_err(Into::into)
         }
         Action::ShowInWindow(pick, facet) => {
-            app::show_main_window(cx)?;
             let target = player::with(cx, |player, cx| match facet {
                 None => player.locate(pick, cx),
                 Some(facet) => player.locate_related(pick, facet, cx),
             });
-            show_target(target, cx);
-            Ok(None)
+            open_target(target, cx)
         }
         Action::FollowLink(link) => {
-            app::show_main_window(cx)?;
             let target = player::with(cx, |player, cx| player.follow_link(link, cx));
             if target.is_none() {
                 return Err(DispatchError::NotHere("that link leads nowhere now"));
             }
-            show_target(target, cx);
-            Ok(None)
+            open_target(target, cx)
         }
         Action::Enqueue(pick, placement) => {
             player::with(cx, |player, cx| player.enqueue(pick, placement, cx))?;
@@ -570,10 +566,10 @@ pub(crate) fn dispatch_with_activation(
             Ok(None)
         }
         Action::Command(command) => {
-            // Direct controls show their own state, but the lyrics timing menu closes
-            // after a click and the new offset needs the same feedback as a shortcut.
-            if let Some(topic) =
-                Topic::of(&command).filter(|topic| origin != Origin::Window || *topic == Topic::LyricsOffset)
+            // The lyrics menu closes after a click. Report timing and visual changes
+            // the same way as for the keyboard.
+            if let Some(topic) = Topic::of(&command)
+                .filter(|topic| origin != Origin::Window || matches!(topic, Topic::LyricsOffset | Topic::LyricsVisual))
             {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
@@ -590,11 +586,28 @@ pub(crate) fn dispatch_with_activation(
     }
 }
 
-/// Shows a place found for the main window there, if it is open, with Esc back.
-fn show_target(target: Option<LinkTarget>, cx: &mut App) {
-    if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
-        window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
+/// Brings the window forward and shows the destination, with Esc back.
+fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
+    let already_open = app::main_window_open(cx);
+    if !already_open && target.is_some() {
+        // The text field belongs to the closed window, but its filter can still
+        // hide the destination in the player. A new search destination starts clear.
+        player::with(cx, |player, cx| player.filter("", cx));
     }
+    app::show_main_window(cx)?;
+    if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
+        let navigate = move |cx: &mut App| {
+            window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
+        };
+        if already_open {
+            navigate(cx);
+        } else {
+            // Opening schedules the player's initial update, including the saved
+            // browse position. Let it fill this window before the search takes over.
+            cx.defer(navigate);
+        }
+    }
+    Ok(None)
 }
 
 /// Runs `f` on the main window, if it is open.

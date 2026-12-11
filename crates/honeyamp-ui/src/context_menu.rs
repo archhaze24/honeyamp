@@ -18,6 +18,7 @@ const GAP: Pixels = px(4.0);
 const WIDTH: Pixels = px(264.0);
 const ROOM_BELOW: Pixels = px(260.0);
 const TITLE_HEIGHT: Pixels = px(44.0);
+const SECTION_GAP: Pixels = px(4.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
 
 type Select = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -67,7 +68,7 @@ impl MenuItem {
     fn row(self, index: usize, palette: Palette, max_hint_width: Pixels, dismiss: Option<Dismiss>) -> AnyElement {
         let Entry::Action { label, hint, enabled, destructive, select } = self.0 else {
             return div()
-                .py(px(4.0))
+                .py(SECTION_GAP)
                 .px(px(4.0))
                 .flex_none()
                 .child(div().h(px(1.0)).bg(palette.white(0.12)))
@@ -167,7 +168,7 @@ impl RenderOnce for ContextMenu {
         // only changes how far the menu extends from the same edge.
         let down = below >= ROOM_BELOW || below >= above;
         let height = (if down { below } else { above }).max(px(0.0));
-        let title_height = if self.title.is_some() { TITLE_HEIGHT } else { px(0.0) };
+        let title_height = if self.title.is_some() { TITLE_HEIGHT + SECTION_GAP } else { px(0.0) };
         let outside_press = self.outside_press;
         let dismiss = self.dismiss;
         let end_press = |outside_press: Rc<Cell<Option<MouseButton>>>, dismiss: Option<Dismiss>| {
@@ -193,6 +194,7 @@ impl RenderOnce for ContextMenu {
             .max_h(height)
             .flex()
             .flex_col()
+            .gap(SECTION_GAP)
             .p(px(4.0))
             .bg(Rgba { a: 1.0, ..palette.overlay })
             .rounded(px(radius::ROW))

@@ -361,7 +361,6 @@ impl Geometry {
 /// The synced lyrics view.
 pub struct LyricsView {
     lines: Vec<LyricLine>,
-    menu_line: Option<usize>,
     style: LyricsStyle,
     current: Option<usize>,
     /// Lines that are gaining or losing the emphasis: `(index, emphasis)`.
@@ -433,7 +432,6 @@ impl LyricsView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             lines: Vec::new(),
-            menu_line: None,
             style,
             current: None,
             emphasis: Vec::new(),
@@ -649,14 +647,6 @@ impl LyricsView {
         self.lines.get(index)
     }
 
-    /// Highlights a lyric target independently of the keyboard cursor.
-    pub fn set_menu_line(&mut self, line: Option<usize>, cx: &mut Context<Self>) {
-        if self.menu_line != line {
-            self.menu_line = line;
-            cx.notify();
-        }
-    }
-
     fn open_menu(&self, line: Option<usize>, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.prevent_default();
         cx.stop_propagation();
@@ -807,7 +797,7 @@ impl LyricsView {
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
-                .when(self.cursor == Some(index) || self.menu_line == Some(index), |line| line.bg(palette.white(0.09)))
+                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09)))
                 .cursor_pointer()
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let target = hovered.then_some(index);

@@ -35,6 +35,7 @@ use crate::{
     controls::{Button, Kbd},
     fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
+    icon::{Icon, icon},
     images::ImageStore,
     lyrics::{LyricsStyle, LyricsView},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
@@ -537,22 +538,32 @@ impl LyricsScreen {
         }
     }
 
-    fn line_hints(&self, palette: crate::tint::Palette, cx: &App) -> Option<gpui::Div> {
+    fn line_hints(&self, palette: crate::tint::Palette, style: LyricsStyle, right: f32, cx: &App) -> Option<gpui::Div> {
         if self.links_active() || self.lyrics.read(cx).is_empty() || self.line_shortcuts.iter().all(Option::is_none) {
             return None;
         }
-        let hints = self.line_shortcuts.iter().zip(["Seek to next line", "Seek to previous line"]).filter_map(
-            |(key, label)| Some(div().flex().items_center().gap(px(5.0)).child(Kbd::new(key.clone()?)).child(label)),
-        );
+        let hint = |key: &Option<SharedString>, arrow| {
+            key.as_ref().map(|key| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(icon(arrow, 12.0, palette.text_3))
+                    .child(Kbd::new(key.clone()).bare())
+            })
+        };
         Some(
             div()
+                .absolute()
+                .right(px(right))
+                .top(px(style.pad_top))
+                .bottom(px(style.pad_bottom))
                 .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(12.0))
-                .text_size(px(text::SMALL.size))
-                .text_color(palette.text_3)
-                .children(hints),
+                .flex_col()
+                .items_end()
+                .justify_between()
+                .child(div().children(hint(&self.line_shortcuts[1], Icon::ArrowUp)))
+                .child(div().children(hint(&self.line_shortcuts[0], Icon::ArrowDown))),
         )
     }
 
@@ -1055,14 +1066,16 @@ impl Render for LyricsScreen {
                 // The cover's place and the track beside it at the top, the lyrics below,
                 // their lines lined up with the cover's edge.
                 let side = header_cover(width, height);
-                let inset = (pad - LyricsStyle::stacked().pad_x).max(0.0);
+                let style = LyricsStyle::stacked();
+                let inset = (pad - style.pad_x).max(0.0);
                 let lyrics_column = div()
                     .flex_1()
                     .min_h_0()
                     .relative()
                     .mt(px(HEADER_BELOW))
                     .mx(px(inset))
-                    .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full()));
+                    .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full()))
+                    .children(self.line_hints(palette, style, 2.0, cx));
                 div()
                     .flex_1()
                     .min_h_0()
@@ -1080,19 +1093,20 @@ impl Render for LyricsScreen {
                             .child(div().size(px(side)).flex_none())
                             .child(self.track_text(false, side, 0.0, &frame, cx)),
                     )
-                    .children(self.line_hints(palette, cx).map(|hints| hints.px(px(pad)).mt(px(6.0))))
                     .child(lyrics_column)
             }
             Shape::Wide => {
                 let side =
                     div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
+                let right = if with_up_next { 20.0 } else { 110.0 };
                 let lyrics_column = div()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .relative()
-                    .pr(px(if with_up_next { 20.0 } else { 110.0 }))
-                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()));
+                    .pr(px(right))
+                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()))
+                    .children(self.line_hints(palette, LyricsStyle::full_screen(), right - 10.0, cx));
                 div()
                     .flex_1()
                     .min_h_0()
@@ -1126,9 +1140,6 @@ impl Render for LyricsScreen {
             .child(content)
             .child(row)
             .child(self.cover_element(cover_now, now))
-            .children((shape == Shape::Wide).then(|| self.line_hints(palette, cx)).flatten().map(|hints| {
-                hints.absolute().left(px(40.0)).top(px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
-            }))
             // The screen covers the window's title strip: its top edge moves the window
             // as the strip does, up to the window buttons where the window draws them
             // (over them it would take their clicks). The header's links start below it.

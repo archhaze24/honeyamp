@@ -394,7 +394,6 @@ type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
-    menu_target: Option<GridMenuTarget>,
     initial_covers: Option<InitialCovers>,
     focus: FocusHandle,
     width_hint: WidthHint,
@@ -436,7 +435,6 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
-            menu_target: None,
             initial_covers: None,
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
@@ -590,14 +588,6 @@ impl AlbumGrid {
     /// The track named by a pointer action.
     pub fn menu_track(&self, album: AlbumKey, track: usize) -> Option<&AlbumTrack> {
         self.model.panels.iter().filter_map(Panel::album_body).find(|body| body.key == album)?.details.tracks.get(track)
-    }
-
-    /// Highlights the target of an open pointer menu without moving the cursor.
-    pub fn set_menu_target(&mut self, target: Option<GridMenuTarget>, cx: &mut Context<Self>) {
-        if self.menu_target != target {
-            self.menu_target = target;
-            cx.notify();
-        }
     }
 
     /// Marks the playing album, and the tile of the group it belongs to in a view of
@@ -1397,7 +1387,6 @@ impl AlbumGrid {
             .h(px(side + layout.metrics.caption))
             .opacity(opacity)
             .cursor_pointer()
-            .when(self.menu_target == Some(menu), |tile| tile.bg(palette.white(0.10)).rounded(px(radius::ROW)))
             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let _work = crate::debug::ui_work(cx, "input: album grid click");
@@ -1867,7 +1856,6 @@ impl AlbumGrid {
                                 line.child(cursor::marker(&self.cursor_mark, shape))
                             })
                             .id(("track", id_base + track_index))
-                            .when(self.menu_target == Some(menu), |line| line.bg(palette.white(0.10)))
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
@@ -2051,9 +2039,6 @@ impl AlbumGrid {
                     .h(px(geometry.cell))
                     .opacity(strip_opacity * if marking && album.reasons.is_empty() { UNMARKED } else { 1.0 })
                     .cursor_pointer()
-                    .when(self.menu_target == Some(menu), |album| {
-                        album.bg(frame.palette.white(0.10)).rounded(px(radius::ROW))
-                    })
                     .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);

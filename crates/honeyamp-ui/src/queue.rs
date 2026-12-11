@@ -311,7 +311,6 @@ impl Geometry {
 /// The queue view: a heading with the time left, and the albums below it.
 pub struct QueueView {
     albums: Vec<QueueAlbum>,
-    menu_target: Option<QueueMenuTarget>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
@@ -362,7 +361,6 @@ impl QueueView {
         crate::spectrum::observe(cx);
         Self {
             albums: Vec::new(),
-            menu_target: None,
             playing: None,
             remaining: SharedString::default(),
             unfolded: HashMap::new(),
@@ -671,14 +669,6 @@ impl QueueView {
         Some((&self.albums[index], self.is_foldable(index).then(|| !self.is_folded(index))))
     }
 
-    /// Highlights the clicked queue target without taking the keyboard.
-    pub fn set_menu_target(&mut self, target: Option<QueueMenuTarget>, cx: &mut Context<Self>) {
-        if self.menu_target != target {
-            self.menu_target = target;
-            cx.notify();
-        }
-    }
-
     /// Asks for what is under the cursor to leave the queue
     /// ([`QueueEvent::RemoveRequested`]): the track, or the whole album on its head.
     pub fn remove_at_cursor(&mut self, cx: &mut Context<Self>) {
@@ -929,7 +919,6 @@ impl QueueView {
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx)))
                 .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                 .when(current, |element| element.bg(palette.white(0.055)))
-                .when(self.menu_target == Some(target), |element| element.bg(palette.white(0.10)))
                 .when(folded, |element| {
                     element
                         // Every folded block has the border, so that the cursor moves nothing.
@@ -1007,7 +996,6 @@ impl QueueView {
                         .border_1()
                         .border_color(palette.white(if cursor == Some((block, first_track + row)) { 0.6 } else { 0.0 }))
                         .cursor_pointer()
-                        .when(self.menu_target == Some(target), |row| row.bg(palette.white(0.10)))
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(
