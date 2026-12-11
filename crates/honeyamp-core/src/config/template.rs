@@ -83,11 +83,12 @@ reduce_motion = {motion}
 # opens the player on its own full-screen desktop. Enter with the green window button,
 # ⋯, ⌃⌘F or :fullscreen. The macOS View menu uses native full screen.
 fullscreen = {fullscreen}
-# On macOS, two-finger swipes at the window edges open and close the side panels.
+# Two-finger swipes on macOS, Windows precision touchpads and Wayland (opt in).
+# Swipe from a window edge to open a side panel, or toward it to close.
 trackpad_sidebar_swipes = {trackpad_sidebar_swipes}
-# On macOS, swipe with two fingers over the library grid to switch views.
+# Swipe over the library grid to switch views.
 trackpad_view_swipes = {trackpad_view_swipes}
-# On macOS, swipe with two fingers over playing details or full-screen lyrics to switch tracks.
+# Swipe over playing details or full-screen lyrics to switch tracks.
 trackpad_track_swipes = {trackpad_track_swipes}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}

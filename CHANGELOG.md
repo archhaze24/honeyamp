@@ -12,7 +12,8 @@ cannot open the upgraded file.
 
 ### Added
 
-- Mark albums or tracks with `v` and add ranges with `V`. Play and Play next keep the order you chose, even with shuffle on.
+- [Two-finger swipes](docs/configuration.md#appearance) for side panels, library views and tracks on Windows precision touchpads and, when enabled, Wayland.
+- Mark albums or tracks with `v` and add ranges with `V`. Numbers on covers show your order. Play and Play next keep it, even with shuffle on.
   In the queue, remove any selection or move a continuous block of upcoming tracks.
 - Click the speaker to mute or unmute. Hover over the waveform to see how far you’d skip forward or back.
 - Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
@@ -35,7 +36,7 @@ cannot open the upgraded file.
 - Enter now runs suggested commands with optional arguments, including `history-sync` and `shuffle`.
 - Tabs stay in place when you open a side panel. In borderless full screen on a Mac with a notch,
   tabs use the space below the camera. Only tabs that don’t fit move into the **More** menu.
-- When the next album starts, the queue keeps your selected track visible so removing it still removes just that track.
+- When the next album starts, the queue keeps the track under the keyboard cursor visible.
 - With shuffle on, **Up next**, the time left and dimmed tracks follow playback order.
 - Clicks and scrolling outside the About card no longer reach the player behind it.
 - Search keeps your scroll position when covers load. [Play and queue shortcuts](docs/search.md) count from the first fully visible result.
@@ -48,8 +49,7 @@ cannot open the upgraded file.
   more spellings in Greek, Japanese, Russian and Latin scripts.
 - Playback continues after a failed seek near the end of a track. Seek and Next work while the player waits
   for an audio device. A last-second queue edit no longer makes the next track play twice.
-- Idle windows no longer keep newly loaded covers in memory. Debug traces show how much memory the current
-  grid and saved views use for covers.
+- Idle windows no longer keep newly loaded covers in memory.
 
 ## [0.2.0] - 2026-12-11
 

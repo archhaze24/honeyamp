@@ -1,8 +1,7 @@
 //! Changes of what a place shows, without double images.
 //!
 //! Two pictures of the same kind on top of each other, both half there, read as a
-//! glitch: two covers bleeding into each other, two titles overlapping. So a change
-//! is one of two kinds:
+//! glitch: two covers bleeding into each other, two titles overlapping.
 //!
 //! - [`Layers`]: a new picture (a cover) fades in over the old one, which stays fully
 //!   opaque under it until the new one is fully there, and is then dropped. The same
@@ -10,13 +9,17 @@
 //! - [`Swap`]: a new text replaces the old one in two steps: the old one fades out,
 //!   then the new one fades in. The two are never on screen together. The same text
 //!   again changes nothing.
+//! - [`ChangingLabel`]: live counters update immediately. Only the changed
+//!   characters fade up to full opacity.
 //!
-//! Both are plain state that a view keeps and samples once per frame.
+//! Each is plain state that a view keeps and samples once per frame.
 
 use std::sync::Arc;
 
 mod digits;
+mod label;
 pub use digits::changing_digits;
+pub use label::ChangingLabel;
 
 use gpui::{Div, ObjectFit, Pixels, RenderImage, div, img, prelude::*, px};
 

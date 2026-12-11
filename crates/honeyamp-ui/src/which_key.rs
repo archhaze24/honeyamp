@@ -9,6 +9,7 @@ use gpui::{App, FontWeight, IntoElement, Rgba, SharedString, Window, div, prelud
 
 use crate::{
     controls::{Kbd, palette},
+    motion::Clock,
     theme::{self, radius, text},
 };
 
@@ -79,7 +80,8 @@ impl RenderOnce for WhichKey {
             }
         }
         let headings = columns.iter().any(|(heading, _)| heading.is_some());
-        div().pt(px((1.0 - opacity) * 10.0)).opacity(opacity).child(
+        let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - opacity) * 10.0 };
+        div().pt(px(lift)).opacity(opacity).child(
             div()
                 .flex()
                 .flex_col()

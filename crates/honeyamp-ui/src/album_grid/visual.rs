@@ -30,7 +30,8 @@ impl Span {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Marks {
     order: Vec<usize>,
-    sorted: Vec<usize>,
+    // (display index, one-based playback position)
+    sorted: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,19 +48,43 @@ impl Selection {
 
     fn includes(&self, scope: Scope, at: usize) -> bool {
         self.scope == scope
-            && (self.range.is_some_and(|span| span.includes(scope, at)) || self.marks.sorted.binary_search(&at).is_ok())
+            && (self.range.is_some_and(|span| span.includes(scope, at))
+                || self.marks.sorted.binary_search_by_key(&at, |&(i, _)| i).is_ok())
+    }
+
+    fn rank(&self, scope: Scope, at: usize) -> Option<usize> {
+        if scope != self.scope {
+            return None;
+        }
+        let sorted = &self.marks.sorted;
+        match sorted.binary_search_by_key(&at, |&(i, _)| i) {
+            Ok(pos) => Some(sorted[pos].1),
+            Err(pos) => {
+                let range = self.range?.indices();
+                if !range.contains(&at) {
+                    return None;
+                }
+                let earlier = pos - sorted.partition_point(|&(i, _)| i < range.start);
+                Some(sorted.len() + (at - range.start) - earlier + 1)
+            }
+        }
     }
 
     fn count(&self) -> usize {
         let sorted = &self.marks.sorted;
         let Some(range) = self.range.map(Span::indices) else { return sorted.len() };
-        let overlap = sorted.partition_point(|i| *i < range.end) - sorted.partition_point(|i| *i < range.start);
+        let overlap =
+            sorted.partition_point(|&(i, _)| i < range.end) - sorted.partition_point(|&(i, _)| i < range.start);
         sorted.len() + range.len() - overlap
     }
 
     fn indices(&self) -> impl Iterator<Item = usize> + '_ {
         let extra = self.range.map(Span::indices).unwrap_or_default();
-        self.marks.order.iter().copied().chain(extra.filter(|i| self.marks.sorted.binary_search(i).is_err()))
+        self.marks
+            .order
+            .iter()
+            .copied()
+            .chain(extra.filter(|i| self.marks.sorted.binary_search_by_key(i, |&(i, _)| i).is_err()))
     }
 
     fn commit(&mut self) {
@@ -67,7 +92,7 @@ impl Selection {
             return;
         }
         let order: Vec<_> = self.indices().collect();
-        let mut sorted = order.clone();
+        let mut sorted: Vec<_> = order.iter().enumerate().map(|(rank, &i)| (i, rank + 1)).collect();
         sorted.sort_unstable();
         self.marks = Arc::new(Marks { order, sorted });
         self.range = None;
@@ -76,13 +101,18 @@ impl Selection {
     fn toggle(&mut self, at: usize) {
         self.commit();
         let marks = Arc::make_mut(&mut self.marks);
-        match marks.sorted.binary_search(&at) {
+        match marks.sorted.binary_search_by_key(&at, |&(i, _)| i) {
             Ok(i) => {
-                marks.sorted.remove(i);
+                let (_, removed) = marks.sorted.remove(i);
+                for (_, rank) in &mut marks.sorted {
+                    if *rank > removed {
+                        *rank -= 1;
+                    }
+                }
                 marks.order.retain(|&item| item != at);
             }
             Err(i) => {
-                marks.sorted.insert(i, at);
+                marks.sorted.insert(i, (at, marks.order.len() + 1));
                 marks.order.push(at);
             }
         }
@@ -183,6 +213,14 @@ impl Visual {
             return None;
         }
         let palette = &frame.palette;
+        let rank = self.selection.as_ref().and_then(|s| s.rank(scope, index));
+        let old = self.previous.iter().rev().find_map(|(s, _)| s.rank(scope, index));
+        let number = rank.or(old)?;
+        let changed = rank.is_some() && old.is_some() && rank != old;
+        let digits = number.ilog10() as f32 + 1.0;
+        let diameter = (side * 0.21).clamp(22.0, 29.0);
+        let inset = (side * 0.055).clamp(4.0, 9.0);
+        let opacity = if changed { self.fade.map_or(1.0, |f| 0.65 + 0.35 * f.value(frame.now)) } else { 1.0 };
         Some(
             div()
                 .absolute()
@@ -191,9 +229,30 @@ impl Visual {
                 .size(px(side))
                 .rounded(px(radius::COVER))
                 .opacity(alpha)
-                .bg(Rgba { a: 0.26, ..palette.accent_soft })
-                .border_1()
-                .border_color(palette.white(0.82)),
+                .bg(palette.black(0.28))
+                .border_2()
+                .border_color(palette.white(0.95))
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(inset))
+                        .bottom(px(inset))
+                        .h(px(diameter))
+                        .min_w(px(diameter))
+                        .px(px(6.0))
+                        .flex()
+                        .justify_center()
+                        .items_center()
+                        .rounded_full()
+                        .bg(palette.white(1.0))
+                        .shadow(theme::drop_shadow(2.0, 7.0, 0.0, 0.5))
+                        .font_features(tabular())
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px((diameter * 0.51).min((side - 2.0 * inset - 16.0) / digits)))
+                        .line_height(px(diameter))
+                        .text_color(palette.black(0.95 * opacity))
+                        .child(number.to_string()),
+                ),
         )
     }
 }
@@ -327,12 +386,16 @@ impl AlbumGrid {
         } else {
             next.toggle(index);
         }
+        // Keep the clicked row under the pointer. The keyboard scroll margin
+        // would otherwise shift the next target after a click near an edge.
+        let scroll = self.model.scroll;
         self.clear_visual(cx);
         self.apply(cx, |model, clock| match scope {
             Scope::Tiles => model.focus_tile(index, clock, clock.now()),
             Scope::Strip(_) => model.select_in_group(index, clock, clock.now()),
             Scope::Tracks(_) => model.put_track_cursor(index, clock, clock.now()),
         });
+        self.model.scroll = scroll;
         self.visual.change((next.count() > 0).then_some(next), cx);
         true
     }
@@ -400,8 +463,17 @@ mod tests {
         selection.range = Some(Span { scope, anchor: 6, end: 2 });
         assert_eq!(selection.count(), 6);
         assert_eq!(selection.indices().collect::<Vec<_>>(), [8, 5, 4, 2, 3, 6]);
+        let check = |selection: &Selection| {
+            for (i, at) in selection.indices().enumerate() {
+                assert_eq!(selection.rank(scope, at), Some(i + 1));
+            }
+            assert_eq!(selection.rank(scope, 7), None);
+        };
+        check(&selection);
         selection.commit();
+        check(&selection);
         selection.toggle(5);
+        check(&selection);
         assert_eq!(selection.indices().collect::<Vec<_>>(), [8, 4, 2, 3, 6]);
     }
 

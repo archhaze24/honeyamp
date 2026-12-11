@@ -15,8 +15,8 @@ use gpui::{
 
 use crate::{
     controls::Tooltip,
-    fades::Reveal,
-    motion::{Clock, Time},
+    fades::{ChangingLabel, Reveal},
+    motion::{Clock, Motion, Time, Tween},
     theme::{tabular, text},
     tint::Palette,
 };
@@ -25,6 +25,7 @@ use crate::{
 pub const CHIP_WIDTH: f32 = 156.0;
 /// The space between the chip and what follows it.
 const CHIP_GAP: f32 = 14.0;
+const PROGRESS: Motion = Motion { moves: true, ..Motion::FADE };
 
 /// What to do when the chip is clicked.
 pub type ChipAction = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -64,11 +65,20 @@ pub struct ChipSlot {
     chip: Option<TaskChip>,
     /// How far it has appeared: the width it takes in the bar, and its opacity.
     reveal: Reveal,
+    progress: Tween,
+    label: ChangingLabel,
+    detail: ChangingLabel,
 }
 
 impl Default for ChipSlot {
     fn default() -> Self {
-        Self { chip: None, reveal: Reveal::new(false) }
+        Self {
+            chip: None,
+            reveal: Reveal::new(false),
+            progress: Tween::fixed(0.0),
+            label: ChangingLabel::default(),
+            detail: ChangingLabel::default(),
+        }
     }
 }
 
@@ -76,22 +86,40 @@ impl ChipSlot {
     /// Shows `chip`, or takes the chip away. A chip that comes opens its room and then
     /// fades in; one that goes fades out and then closes its room.
     pub fn set(&mut self, chip: Option<TaskChip>, clock: &Clock) {
+        let now = clock.now();
+        let continuing = self.reveal.wanted();
         self.reveal.set(chip.is_some(), clock);
-        if chip.is_some() {
-            self.chip = chip;
+        let Some(chip) = chip else {
+            if let Some(old) = &mut self.chip {
+                old.on_click = None;
+            }
+            return;
+        };
+        let fraction = chip.fraction.filter(|v| v.is_finite()).unwrap_or_default().clamp(0.0, 1.0);
+        // A new task has its own scale. Never rewind through the previous task's progress.
+        if !continuing || self.chip.as_ref().is_none_or(|old| old.key != chip.key) || clock.reduce_motion() {
+            self.progress = Tween::fixed(fraction);
+        } else if fraction != self.progress.target() {
+            self.progress = clock.tween_at(now, self.progress.value(now), fraction, PROGRESS);
         }
+        self.label.set(chip.label.clone(), clock);
+        self.detail.set(chip.detail.clone(), clock);
+        self.chip = Some(chip);
     }
 
-    /// Whether the chip is appearing or going at `now`.
+    /// Whether the chip or its contents are changing at `now`.
     pub fn is_animating(&self, now: Time) -> bool {
         self.reveal.is_animating(now)
+            || !self.progress.done(now)
+            || self.label.is_animating(now)
+            || self.detail.is_animating(now)
     }
 
     /// The chip at `now`, or `None` once it has gone; it takes `CHIP_WIDTH` and the gap
     /// after it, scaled by its room.
     pub fn element(&mut self, now: Time, palette: &Palette) -> Option<AnyElement> {
-        if self.reveal.is_closed(now) {
-            self.chip = None;
+        if self.chip.is_some() && self.reveal.is_closed(now) {
+            *self = Self::default();
         }
         let chip = self.chip.as_ref()?;
         let (room, opacity) = (self.reveal.room(now), self.reveal.opacity(now));
@@ -100,21 +128,21 @@ impl ChipSlot {
                 .flex_none()
                 .overflow_hidden()
                 .w(px((CHIP_WIDTH + CHIP_GAP) * room))
-                .child(chip_element(chip, opacity, palette))
+                .child(chip_element(self, chip, now, opacity, palette))
                 .into_any_element(),
         )
     }
 }
 
 /// The chip itself at `opacity`.
-fn chip_element(chip: &TaskChip, opacity: f32, palette: &Palette) -> AnyElement {
-    let fraction = chip.fraction.filter(|fraction| fraction.is_finite()).map(|fraction| fraction.clamp(0.0, 1.0));
+fn chip_element(slot: &ChipSlot, chip: &TaskChip, now: Time, opacity: f32, palette: &Palette) -> AnyElement {
+    let fraction = slot.progress.value(now);
     let (track, filled) = (palette.white(0.12), palette.accent_soft);
     let line = canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window: &mut Window, _| {
             window.paint_quad(fill(bounds, track).corner_radii(px(1.0)));
-            if let Some(fraction) = fraction {
+            if fraction > 0.0 {
                 let mut done = bounds;
                 done.size.width = bounds.size.width * fraction;
                 window.paint_quad(fill(done, filled).corner_radii(px(1.0)));
@@ -127,7 +155,6 @@ fn chip_element(chip: &TaskChip, opacity: f32, palette: &Palette) -> AnyElement 
     .bottom(px(4.0))
     .h(px(2.0));
     let hover: Rgba = palette.black(0.46);
-    let tooltip = chip.tooltip.clone();
     let mut element = div()
         .id(("task-chip", chip.key))
         .relative()
@@ -145,9 +172,10 @@ fn chip_element(chip: &TaskChip, opacity: f32, palette: &Palette) -> AnyElement 
                 .truncate()
                 .text_size(px(11.0))
                 .line_height(px(text::SMALL.line - 2.0))
+                .font_features(tabular())
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(palette.text_2)
-                .child(chip.label.clone()),
+                .child(slot.label.element(now)),
         )
         .child(
             div()
@@ -156,10 +184,14 @@ fn chip_element(chip: &TaskChip, opacity: f32, palette: &Palette) -> AnyElement 
                 .line_height(px(14.0))
                 .font_features(tabular())
                 .text_color(palette.text_3)
-                .child(chip.detail.clone()),
+                .child(slot.detail.element(now)),
         )
-        .child(line)
-        .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx));
+        .child(line);
+    if !slot.reveal.wanted() || opacity <= 0.0 {
+        return element.into_any_element();
+    }
+    let tooltip = chip.tooltip.clone();
+    element = element.tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx));
     if let Some(action) = chip.on_click.clone() {
         element = element
             .cursor_pointer()
@@ -167,4 +199,59 @@ fn chip_element(chip: &TaskChip, opacity: f32, palette: &Palette) -> AnyElement 
             .on_click(move |_, window, cx| action(window, cx));
     }
     element.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(key: u64, fraction: f32) -> TaskChip {
+        TaskChip {
+            key,
+            label: "Scanning".into(),
+            detail: format!("{fraction}").into(),
+            fraction: Some(fraction),
+            tooltip: SharedString::default(),
+            on_click: Some(Rc::new(|_, _| {})),
+        }
+    }
+
+    #[test]
+    fn progress_retargets_from_the_visible_value_and_repeated_updates_settle() {
+        let clock = Clock::new();
+        let mut slot = ChipSlot::default();
+        slot.set(Some(task(1, 0.25)), &clock);
+        slot.reveal = Reveal::new(true);
+        slot.progress = clock.tween_at(Time(-0.09), 0.25, 0.5, PROGRESS);
+        let before = slot.progress.value(clock.now());
+        slot.set(Some(task(1, 0.75)), &clock);
+        let now = clock.now();
+        assert!(slot.progress.value(now) >= before && slot.progress.value(now) < 0.75);
+        assert!(slot.is_animating(now));
+        assert!(!slot.label.is_animating(now));
+        assert!(slot.detail.is_animating(now));
+        let progress = slot.progress;
+        slot.set(Some(task(1, 0.75)), &clock);
+        assert_eq!(slot.progress, progress);
+        assert!(!slot.is_animating(now.after(1.0)));
+    }
+
+    #[test]
+    fn replacement_starts_at_its_own_progress_and_dismissal_drops_the_action() {
+        let mut clock = Clock::new();
+        let mut slot = ChipSlot::default();
+        slot.set(Some(task(1, 0.9)), &clock);
+        slot.set(Some(task(2, 0.1)), &clock);
+        assert_eq!(slot.progress, Tween::fixed(0.1));
+        slot.set(None, &clock);
+        assert!(slot.chip.as_ref().unwrap().on_click.is_none());
+        slot.set(Some(task(2, 0.7)), &clock);
+        assert_eq!(slot.progress, Tween::fixed(0.7));
+        clock.set_reduce_motion(true);
+        slot.set(Some(task(2, 1.5)), &clock);
+        assert_eq!(slot.progress, Tween::fixed(1.0));
+        assert!(!slot.detail.is_animating(clock.now()));
+        slot.set(Some(task(2, f32::NAN)), &clock);
+        assert_eq!(slot.progress, Tween::fixed(0.0));
+    }
 }

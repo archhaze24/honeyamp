@@ -81,6 +81,7 @@ fn image_bytes(image: &RenderImage) -> usize {
 
 /// The scroll offset is driven by a spring while the user moves around, and by a
 /// tween while a panel opens or closes, so that it runs in step with the panel.
+#[derive(Clone, Copy)]
 pub(super) enum ScrollMotion {
     Spring(Spring),
     Tween(Tween),

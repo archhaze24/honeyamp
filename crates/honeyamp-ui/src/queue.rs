@@ -21,7 +21,7 @@ use gpui::{
 };
 
 use crate::{
-    fades::changing_digits,
+    fades::ChangingLabel,
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
@@ -355,6 +355,8 @@ pub struct QueueView {
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
+    heading: ChangingLabel,
+    showing_marks: bool,
     /// Albums queued whole that the user unfolded, with when they last had the user's
     /// attention (the pointer over them, a click, the cursor in them): each folds
     /// again by itself [`AUTO_FOLD`] after that.
@@ -410,6 +412,8 @@ impl QueueView {
             albums: Vec::new(),
             playing: None,
             remaining: SharedString::default(),
+            heading: ChangingLabel::default(),
+            showing_marks: false,
             unfolded: HashMap::new(),
             hovered: None,
             hover_timer: None,
@@ -464,12 +468,8 @@ impl QueueView {
         });
     }
 
-    /// Replaces the albums of the queue. The cursor stays on its stop while its entry is
-    /// there (a track removed from the entry leaves it on the one that took the
-    /// removed one's place, or on the one before at the end). When the entry is gone
-    /// (removed whole, or regrouped after one of its tracks was removed), the cursor
-    /// lands where the removed stop was: on what took its place, or on the stop before
-    /// when it was the last. It goes only with the last track of the queue.
+    /// Follow the same occurrence through moves and regrouping. When it
+    /// disappears, prefer the next surviving occurrence in the old queue.
     pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
         let changed = self.albums.len() != albums.len()
             || !self.albums.iter().zip(&albums).all(|(a, b)| {
@@ -486,18 +486,16 @@ impl QueueView {
         for album in &albums {
             ImageStore::track_option(cx, album.cover.as_ref());
         }
-        let place = self.cursor_stop().map(|(album, stop)| self.geometry.flat(album, stop));
-        let selected =
-            self.cursor().and_then(|(entry, track)| Some(self.albums[self.position_of(entry)?].tracks.get(track?)?.id));
-        self.albums = albums;
-        if let Some(id) = selected
-            && let Some(cursor) = self
-                .albums
-                .iter()
-                .find_map(|album| album.tracks.iter().position(|track| track.id == id).map(|row| (album.id, Some(row))))
-        {
-            self.cursor = Some(cursor);
+        let mut place = None;
+        if changed && let Some((block, stop)) = self.cursor_stop() {
+            let row = self.geometry.track_of(block, stop);
+            self.cursor = visual::cursor_after_change(&self.albums, &albums, block, row);
+            if self.cursor.is_none() {
+                // A wholesale replacement has no common occurrence to follow.
+                place = Some(self.geometry.flat(block, stop));
+            }
         }
+        self.albums = albums;
         self.relayout(cx);
         if self.cursor.is_none()
             && let Some((album, stop)) = place.and_then(|place| self.geometry.landing(place))
@@ -1318,6 +1316,18 @@ impl Render for QueueView {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let entity: Entity<Self> = cx.entity();
+        let clock = Clock::global(cx);
+        if let Some(label) = &self.visual.label {
+            self.heading.set(label.clone(), clock);
+        } else if self.showing_marks {
+            self.heading.set(self.remaining.clone(), clock);
+        } else if !self.heading.is_animating(frame.now) {
+            self.heading.snap(self.remaining.clone());
+        }
+        self.showing_marks = self.visual_active();
+        if self.heading.is_animating(frame.now) {
+            crate::debug::animate(window, cx, "queue heading");
+        }
         let panel = div()
             // The focus handle lives on the parent. Suppress its automatic pointer focus.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
@@ -1354,12 +1364,7 @@ impl Render for QueueView {
                             .line_height(px(18.0))
                             .text_color(palette.text_3)
                             .font_features(tabular())
-                            .map(|label| match &self.visual.label {
-                                Some(count) => {
-                                    label.child(changing_digits("queue-selection", count.clone(), false, window, cx))
-                                }
-                                None => label.child(self.remaining.clone()),
-                            }),
+                            .child(self.heading.element(frame.now)),
                     ),
             )
             .child(

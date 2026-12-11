@@ -99,7 +99,7 @@ With the mouse, ⌘-click on macOS or Ctrl-click on Windows and Linux toggles on
 item. Shift-click adds a range from the cursor. If the cursor is still on the
 cover, Shift-click the first track, then Shift-click the last.
 
-The queue lists items in the order you marked them. A range adds new items in display
+Numbers on marked covers show the order in which you picked them. The queue lists items in that order. A range adds new items in display
 order, even if you selected it backwards. For example, mark track 8, then select
 tracks 5 through 3 to play 8, 3, 4, 5.
 
@@ -108,7 +108,7 @@ tracks 5 through 3 to play 8, 3, 4, 5.
 - Press Enter, Shift+Enter or `p` to replace the queue and play just the selection.
 - Right-click a marked item for the same actions. Right-clicking elsewhere in the grid clears the marks. Space still pauses or resumes playback.
 
-Even with just one item in the selection bar, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc to clear all marks.
+Marked tracks have a filled background. The bar below the grid counts all marks. Even with one mark, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc to clear all marks.
 Leaving the grid, group or track list where you started, changing views or editing the filter also clears the selection.
 
 ## Links
@@ -210,6 +210,8 @@ if it forms one continuous block of upcoming tracks and shuffle is off.
 Dragging is disabled while items are marked. Right-click a marked item for the
 same actions, or outside the selection to act on a single item. Playing or removing clears the marks.
 Moving keeps them, so you can move the same block again. Esc clears the marks.
+If you remove the track under the cursor, the cursor moves to the next surviving track, or the previous one at the end.
+Removing whole albums works the same way with album headers.
 
 Queue reordering is available in builds after 0.2.0. Turn shuffle off (`:shuffle off`), then drag an upcoming
 track or the header of an entirely upcoming album to the line where you want it to play. Unfold an

@@ -89,9 +89,9 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
 | `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
-| `trackpad_sidebar_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, open and close the side panels with two fingers on the trackpad. |
-| `trackpad_view_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, swipe with two fingers over the library grid to switch views. |
-| `trackpad_track_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
+| `trackpad_sidebar_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Open and close the side panels with two fingers on the trackpad. |
+| `trackpad_view_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Swipe with two fingers over the library grid to switch views. |
+| `trackpad_track_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
@@ -106,19 +106,23 @@ full screen to use the new setting. The macOS View menu uses native full screen.
 In borderless mode, the window controls sit below the area where macOS reveals its menu bar. On a display
 with a notch, the toolbar sits below it so the tabs can use the full space up to the filter.
 
-On macOS, the three swipe settings above are on by default. An explicit `false` turns off that gesture.
-For `trackpad_sidebar_swipes`, start near the left edge of the library for Now Playing or the right edge for
+Two-finger swipes are on by default on macOS and Windows with a precision touchpad.
+If an older Windows config sets a gesture to `false`, set it to `true` to enable it.
+On Linux with Wayland, enable each gesture you want under `[appearance]`. For example,
+set `trackpad_view_swipes = true` to switch views. X11 does not support these swipes.
+On Windows and Wayland, left and right refer to the direction the content moves. On macOS they refer to your fingers.
+For `trackpad_sidebar_swipes`, start near the left edge of the window for Now Playing or the right edge for
 Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward
 the same edge. If the panel fills the window, start near the left window edge for Now Playing or the right window edge
-for Queue. The panel follows your fingers. Lift after a long enough swipe to finish, or reverse before lifting to cancel.
-With Reduce Motion, only a completed swipe changes the panel, and it changes as soon as you lift your fingers.
+for Queue. The panel follows the gesture unless Reduce Motion is on.
 
 With `trackpad_view_swipes = true`, swipe left over the grid to go to the next view or right to go to the previous one.
-This follows the configured order, including views under **More**, and restores each view’s selection and scroll position.
+This follows the configured order, including views under **More**, and restores each view’s cursor and scroll position. Switching views clears marks.
 With `trackpad_track_swipes = true`, the same directions run **Next** and **Previous** over the playing cover and title
 in the player bar, or across the cover and lyrics in full-screen lyrics. The waveform and transport buttons stay
 available for seeking and playback. Where a side panel swipe is enabled, it takes priority at the edges.
-The view or track changes once when you lift your fingers after a long enough swipe. Reverse before lifting to cancel.
+Swipe far enough and the action runs once when scrolling ends. Reverse the motion before releasing to cancel.
+On Wayland, a pause of 140 ms ends a gesture. Windows may keep scrolling briefly after you lift your fingers.
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
 command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice

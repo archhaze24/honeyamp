@@ -23,6 +23,7 @@ pub(crate) mod menu;
 #[cfg(target_os = "linux")]
 mod mpris;
 pub(crate) mod panel;
+pub(crate) mod panel_swipe;
 pub(crate) mod power;
 pub(crate) mod remote;
 #[cfg(target_os = "linux")]

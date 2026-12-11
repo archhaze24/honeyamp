@@ -23,8 +23,7 @@ use honeyamp_ui::tint::CoverColors;
 use super::MainWindow;
 use super::views::Shown;
 use crate::covers::{self, Cover};
-#[cfg(target_os = "macos")]
-use crate::platform::macos::panel_swipe::SwipeSurface;
+use crate::platform::panel_swipe::SwipeSurface;
 
 /// The cover size the grid aims for at 100 % zoom, and the smallest and largest it
 /// takes at any zoom.
@@ -378,7 +377,6 @@ impl MainWindow {
         // views take it without the change of a new track.
         let shown = now.as_ref().map(|now| (now.album, now.track, now.title.clone()));
         let same = shown.is_some() && shown == self.shown_track;
-        #[cfg(target_os = "macos")]
         if shown != self.shown_track
             && matches!(self.navigation_swipe_preview, Some(SwipeSurface::PlayerTrack | SwipeSurface::FullscreenTrack))
         {
@@ -471,7 +469,6 @@ impl MainWindow {
     /// view of the config has changes nothing.
     pub fn show_view(&mut self, name: &str, cx: &mut Context<Self>) {
         if !name.eq_ignore_ascii_case(&self.view_name) {
-            #[cfg(target_os = "macos")]
             if self.navigation_swipe_preview == Some(SwipeSurface::Views) {
                 self.interrupt_panel_swipe(cx);
             }
@@ -507,11 +504,8 @@ impl MainWindow {
         self.position = position;
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-        #[cfg(target_os = "macos")]
         let screen_preview =
             self.panel_swipe_preview == Some((super::ShellSide::Left, true)) && !self.shell.read(cx).left_fits();
-        #[cfg(not(target_os = "macos"))]
-        let screen_preview = false;
         if self.screen_shown || screen_preview {
             self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
             for lyrics in &self.screen_lyrics {

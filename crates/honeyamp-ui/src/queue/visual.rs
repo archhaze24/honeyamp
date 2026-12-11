@@ -54,6 +54,47 @@ impl Stop {
             Some(Self { block: new.iter().position(|a| a.id == album.id)?, row: None })
         }
     }
+
+    /// A removed occurrence leaves the cursor on its successor, or the
+    /// nearest predecessor at the end. Count occurrences, not visible rows:
+    /// folded headers can conceal an arbitrary number of deleted tracks.
+    fn landing(self, old: &[QueueAlbum], new: &[QueueAlbum]) -> Option<Self> {
+        if let Some(same) = self.relocate(old, new) {
+            return Some(same);
+        }
+        let survivors: HashMap<_, _> = new
+            .iter()
+            .enumerate()
+            .flat_map(|(block, album)| {
+                album
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .map(move |(row, track)| (track.id, Self { block, row: self.row.map(|_| row) }))
+            })
+            .collect();
+        let mut previous = None;
+        for (block, album) in old.iter().enumerate() {
+            for (row, track) in album.tracks.iter().enumerate() {
+                let Some(&next) = survivors.get(&track.id) else { continue };
+                if (block, row) >= (self.block, self.row.unwrap_or(0)) {
+                    return Some(next);
+                }
+                previous = Some(next);
+            }
+        }
+        previous
+    }
+}
+
+pub(super) fn cursor_after_change(
+    old: &[QueueAlbum],
+    new: &[QueueAlbum],
+    block: usize,
+    row: Option<usize>,
+) -> Option<(u64, Option<usize>)> {
+    let at = Stop { block, row }.landing(old, new)?;
+    Some((new[at.block].id, at.row))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -570,12 +611,17 @@ impl QueueView {
             .visual_cursor()
             .filter(|_| self.focus.is_focused(window) && self.visual.painted_cursor == self.cursor)
             .unwrap_or(hit);
+        let scroll = self.scroll;
+        let height = self.geometry.total();
         window.focus(&self.focus, cx);
         if modifiers.shift {
             self.commit_range(cx);
             self.select_span(Span::extend(anchor, hit, &self.albums), true, cx);
         } else {
             self.toggle_mark(hit, cx);
+        }
+        if self.geometry.total() == height {
+            self.scroll = scroll;
         }
         true
     }
@@ -614,6 +660,20 @@ mod tests {
 
     fn header(block: usize) -> Stop {
         Stop { block, row: None }
+    }
+
+    #[test]
+    fn deleting_across_albums_lands_on_the_first_survivor_in_either_direction() {
+        let old = [album(&[1, 2, 3, 4, 5, 6]), album(&[7, 8, 9, 10]), album(&[11]), album(&[12]), album(&[13])];
+        let new = [album(&[1, 2]), album(&[9, 10]), album(&[11]), album(&[12]), album(&[13])];
+        for cursor in [track(0, 2), track(1, 1)] {
+            assert_eq!(cursor.landing(&old, &new), Some(track(1, 0)));
+        }
+        assert_eq!(track(1, 3).landing(&old, &new), Some(track(1, 1)));
+        assert_eq!(track(1, 1).landing(&old, &new[..1]), Some(track(0, 1)));
+        assert_eq!(header(1).landing(&old, &new[2..]), Some(header(0)));
+        assert_eq!(header(4).landing(&old, &new[..2]), Some(header(1)));
+        assert_eq!(track(0, 0).landing(&old, &[]), None);
     }
 
     #[test]

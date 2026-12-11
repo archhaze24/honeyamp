@@ -43,6 +43,7 @@ mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
 mod surface;
+mod swipe;
 pub(crate) mod tasks;
 mod views;
 
@@ -238,12 +239,9 @@ pub struct MainWindow {
     focused_area: Area,
     /// A pinch or a modified scroll zooming the grid.
     zoom_gesture: gesture::ZoomGesture,
-    #[cfg(target_os = "macos")]
-    panel_swipe: Option<crate::platform::macos::panel_swipe::PanelSwipe>,
-    #[cfg(target_os = "macos")]
+    panel_swipe: Option<crate::platform::panel_swipe::PanelSwipe>,
     panel_swipe_preview: Option<(ShellSide, bool)>,
-    #[cfg(target_os = "macos")]
-    navigation_swipe_preview: Option<crate::platform::macos::panel_swipe::SwipeSurface>,
+    navigation_swipe_preview: Option<crate::platform::panel_swipe::SwipeSurface>,
     #[cfg(target_os = "macos")]
     panel_swipe_epoch: std::rc::Rc<std::cell::Cell<u64>>,
     /// The fade of the debug overlay (`debug`).
@@ -300,7 +298,6 @@ impl MainWindow {
                 this.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
                 crate::file_share::release_file_key(None, window, cx);
             }
-            #[cfg(target_os = "macos")]
             this.update_panel_swipe_zones(window, cx);
         })
         .detach();
@@ -481,11 +478,8 @@ impl MainWindow {
             _quit_flush: None,
             focused_area: Area::Grid,
             zoom_gesture: gesture::ZoomGesture::default(),
-            #[cfg(target_os = "macos")]
             panel_swipe: None,
-            #[cfg(target_os = "macos")]
             panel_swipe_preview: None,
-            #[cfg(target_os = "macos")]
             navigation_swipe_preview: None,
             #[cfg(target_os = "macos")]
             panel_swipe_epoch: Default::default(),
@@ -596,7 +590,6 @@ impl MainWindow {
             _ => {}
         }
         self.sync_focus(window, cx);
-        #[cfg(target_os = "macos")]
         self.update_panel_swipe_zones(window, cx);
     }
 
@@ -635,7 +628,6 @@ impl MainWindow {
     /// panel was beside the grid, the panel turns into the full-screen lyrics (unless
     /// they are shown already); widened again, they turn back into the panel.
     fn on_resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(target_os = "macos")]
         self.interrupt_panel_swipe(cx);
         self.width = f32::from(shell::content_size(window).width);
         let width = self.width;
@@ -649,7 +641,6 @@ impl MainWindow {
             self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
         }
         self.sync_screen(window, cx);
-        #[cfg(target_os = "macos")]
         self.update_panel_swipe_zones(window, cx);
     }
 
@@ -675,10 +666,7 @@ impl MainWindow {
         self.shell.update(cx, |shell, cx| shell.set_overlay(view, cx));
         let screen_focus = self.screen.read(cx).focus_handle(cx);
         if wanted {
-            #[cfg(target_os = "macos")]
             let prepared_by_swipe = self.panel_swipe_preview == Some((ShellSide::Left, true)) && self.left_in_place(cx);
-            #[cfg(not(target_os = "macos"))]
-            let prepared_by_swipe = false;
             self.prepare_lyrics_screen(!prepared_by_swipe, cx);
             window.focus(&screen_focus, cx);
         } else {
@@ -1373,9 +1361,6 @@ impl MainWindow {
 
     /// Takes up a changed config: the views and the library folders.
     pub(crate) fn config_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
-        #[cfg(not(target_os = "macos"))]
-        let _ = window;
-        #[cfg(target_os = "macos")]
         self.configure_panel_swipe(window, cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
@@ -1384,245 +1369,6 @@ impl MainWindow {
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
         self.screen.update(cx, set_lyrics_back_shortcut);
         self.refresh_web_links(cx);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn configure_panel_swipe(&mut self, window: &Window, cx: &mut Context<Self>) {
-        use crate::platform::macos::panel_swipe::{PanelSwipe, SwipeRect, SwipeSurfaces};
-
-        let appearance = &app::state(cx).config.appearance;
-        let enabled =
-            appearance.trackpad_sidebar_swipes || appearance.trackpad_view_swipes || appearance.trackpad_track_swipes;
-        self.interrupt_panel_swipe(cx);
-        if !enabled {
-            self.panel_swipe = None;
-        } else if self.panel_swipe.is_none() {
-            let entity = cx.entity().downgrade();
-            let context = window.to_async(cx);
-            let epoch = self.panel_swipe_epoch.clone();
-            let grid = self.grid.read(cx).swipe_bounds();
-            let player = self.player_bar.read(cx).swipe_bounds();
-            let lyrics = self.screen.read(cx).swipe_bounds();
-            let surfaces = move || {
-                let rect = |bounds: Bounds<gpui::Pixels>| SwipeRect {
-                    left: f64::from(f32::from(bounds.origin.x)),
-                    top: f64::from(f32::from(bounds.origin.y)),
-                    right: f64::from(f32::from(bounds.right())),
-                    bottom: f64::from(f32::from(bounds.bottom())),
-                };
-                SwipeSurfaces {
-                    views: grid.get().map(rect),
-                    player_track: player.get().map(rect),
-                    fullscreen_track: lyrics.get().map(rect),
-                }
-            };
-            self.panel_swipe = PanelSwipe::install(window, surfaces, move |action| {
-                let entity = entity.clone();
-                let expected = epoch.get();
-                context
-                    .spawn(async move |cx| {
-                        cx.update(|window, cx| {
-                            entity
-                                .update(cx, |this, cx| {
-                                    // The layout can change before the native event's deferred update runs.
-                                    if this.panel_swipe_epoch.get() == expected {
-                                        this.on_trackpad_swipe(action, window, cx);
-                                    }
-                                })
-                                .ok();
-                        })
-                        .ok();
-                    })
-                    .detach();
-            });
-        }
-        self.update_panel_swipe_zones(window, cx);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn trackpad_swipe_allowed(&self, window: &Window, cx: &App) -> bool {
-        window.is_window_active()
-            && !self.command_open
-            && !self.context_menu.as_ref().is_some_and(ContextMenu::is_open)
-            && !self.title.read(cx).more_open()
-            && !self.about
-            && !self.cache_card.is_open()
-            && !self.history_card_open()
-            && !self.playing_details
-            && !self.filter.read(cx).focus_handle(cx).is_focused(window)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn navigation_swipe_allowed(&self, surface: crate::platform::macos::panel_swipe::SwipeSurface, cx: &App) -> bool {
-        use crate::platform::macos::panel_swipe::SwipeSurface;
-
-        let config = &app::state(cx).config;
-        let appearance = &config.appearance;
-        match surface {
-            SwipeSurface::Views => {
-                appearance.trackpad_view_swipes
-                    && config.views.len() > 1
-                    && !self.screen_shown
-                    && self.shell.read(cx).takeover().is_none()
-            }
-            SwipeSurface::PlayerTrack => {
-                appearance.trackpad_track_swipes && self.playing_album.is_some() && !self.screen_shown
-            }
-            SwipeSurface::FullscreenTrack => {
-                appearance.trackpad_track_swipes && self.playing_album.is_some() && self.screen_shown
-            }
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn update_panel_swipe_zones(&mut self, window: &Window, cx: &mut Context<Self>) {
-        use crate::platform::macos::panel_swipe::{PanelSwipeZone, PanelSwipeZones, SwipeSurface};
-
-        let Some(monitor) = &self.panel_swipe else { return };
-        if !self.trackpad_swipe_allowed(window, cx) {
-            self.interrupt_panel_swipe(cx);
-            return;
-        }
-        let shell = self.shell.read(cx);
-        let sidebars = app::state(cx).config.appearance.trackpad_sidebar_swipes && !self.lyrics_fullscreen;
-        let width = f64::from(f32::from(shell::content_size(window).width));
-        let zone = |side, visible, panel_width| match shell.takeover() {
-            Some(active) if active == side => {
-                Some(PanelSwipeZone { width: (width * 0.24).clamp(112.0, 160.0), open: true })
-            }
-            Some(_) => None,
-            None if visible => Some(PanelSwipeZone { width: f64::from(panel_width + sizes::GAP), open: true }),
-            None => Some(PanelSwipeZone { width: (width * 0.08).clamp(56.0, 88.0), open: false }),
-        };
-        if monitor.set_zones(PanelSwipeZones {
-            left: sidebars.then(|| zone(ShellSide::Left, shell.left_visible(), sizes::LEFT_PANEL)).flatten(),
-            right: sidebars.then(|| zone(ShellSide::Right, shell.right_visible(), sizes::RIGHT_PANEL)).flatten(),
-            skip_top: f64::from(shell.panel_swipe_top_inset(window)),
-            skip_bottom: f64::from(sizes::PLAYER_BAR + sizes::GAP),
-            views: self.navigation_swipe_allowed(SwipeSurface::Views, cx),
-            player_track: self.navigation_swipe_allowed(SwipeSurface::PlayerTrack, cx),
-            fullscreen_track: self.navigation_swipe_allowed(SwipeSurface::FullscreenTrack, cx),
-        }) {
-            self.cancel_trackpad_swipe_preview(cx);
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn interrupt_panel_swipe(&mut self, cx: &mut Context<Self>) {
-        if let Some(monitor) = &self.panel_swipe {
-            monitor.set_zones(Default::default());
-        }
-        self.cancel_trackpad_swipe_preview(cx);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn cancel_trackpad_swipe_preview(&mut self, cx: &mut Context<Self>) {
-        self.panel_swipe_epoch.set(self.panel_swipe_epoch.get().wrapping_add(1));
-        if self.panel_swipe_preview.take().is_some() {
-            self.shell.update(cx, |shell, cx| shell.cancel_panel_swipe(cx));
-        }
-        if let Some(surface) = self.navigation_swipe_preview.take() {
-            self.set_navigation_swipe_progress(surface, None, cx);
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn set_navigation_swipe_progress(
-        &mut self,
-        surface: crate::platform::macos::panel_swipe::SwipeSurface,
-        progress: Option<f32>,
-        cx: &mut Context<Self>,
-    ) {
-        use crate::platform::macos::panel_swipe::SwipeSurface;
-
-        match surface {
-            SwipeSurface::Views => self.grid.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
-            SwipeSurface::PlayerTrack => self.player_bar.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
-            SwipeSurface::FullscreenTrack => self.screen.update(cx, |view, cx| view.set_swipe_progress(progress, cx)),
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn on_trackpad_swipe(
-        &mut self,
-        action: crate::platform::macos::panel_swipe::PanelSwipeAction,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use crate::platform::macos::panel_swipe::{PanelSwipeAction, PanelSwipeSide, SwipeDirection, SwipeSurface};
-
-        if !self.trackpad_swipe_allowed(window, cx) {
-            self.interrupt_panel_swipe(cx);
-            return;
-        }
-        let (side, open) = match action {
-            PanelSwipeAction::Progress { side, open, .. } | PanelSwipeAction::Finish { side, open, .. } => (side, open),
-            PanelSwipeAction::NavigationProgress { surface, progress } => {
-                if self.navigation_swipe_allowed(surface, cx) {
-                    if let Some(previous) = self.navigation_swipe_preview.replace(surface)
-                        && previous != surface
-                    {
-                        self.set_navigation_swipe_progress(previous, None, cx);
-                    }
-                    self.set_navigation_swipe_progress(surface, Some(progress), cx);
-                }
-                return;
-            }
-            PanelSwipeAction::NavigationFinish { surface, direction } => {
-                if self.navigation_swipe_preview == Some(surface) {
-                    self.navigation_swipe_preview = None;
-                    self.set_navigation_swipe_progress(surface, None, cx);
-                    if let Some(direction) = direction
-                        && self.navigation_swipe_allowed(surface, cx)
-                    {
-                        let command = match (surface, direction) {
-                            (SwipeSurface::Views, SwipeDirection::Next) => Command::NextView,
-                            (SwipeSurface::Views, SwipeDirection::Previous) => Command::PreviousView,
-                            (_, SwipeDirection::Next) => Command::Next,
-                            (_, SwipeDirection::Previous) => Command::Previous,
-                        };
-                        dispatch::post(Action::Command(command), Origin::Window, cx);
-                    }
-                }
-                return;
-            }
-        };
-        let (side, panel) = match side {
-            PanelSwipeSide::Left => (ShellSide::Left, Panel::Left),
-            PanelSwipeSide::Right => (ShellSide::Right, Panel::Right),
-        };
-        if self.lyrics_fullscreen || !app::state(cx).config.appearance.trackpad_sidebar_swipes {
-            self.interrupt_panel_swipe(cx);
-            return;
-        }
-        let shell = self.shell.read(cx);
-        let takeover = shell.takeover();
-        let allowed_side = takeover.is_none_or(|visible| visible == side);
-        let shown = takeover == Some(side)
-            || match side {
-                ShellSide::Left => shell.left_visible(),
-                ShellSide::Right => shell.right_visible(),
-            };
-        match action {
-            PanelSwipeAction::Progress { progress, .. } if allowed_side && shown != open => {
-                let first = self.panel_swipe_preview.replace((side, open)) != Some((side, open));
-                let narrow_left = side == ShellSide::Left && !shell.left_fits();
-                if first && narrow_left && open {
-                    self.prepare_lyrics_screen(true, cx);
-                }
-                let view = narrow_left.then(|| gpui::AnyView::from(self.screen.clone()));
-                self.shell.update(cx, |shell, cx| shell.preview_panel_swipe(side, open, progress, view, cx));
-            }
-            PanelSwipeAction::Finish { commit, .. } if self.panel_swipe_preview == Some((side, open)) => {
-                let commit = commit && allowed_side && shown != open;
-                self.shell.update(cx, |shell, cx| shell.finish_panel_swipe(side, open, commit, cx));
-                if commit {
-                    self.run(Command::TogglePanel(panel), window, cx).ok();
-                }
-                self.panel_swipe_preview = None;
-            }
-            _ => {}
-        }
     }
 
     /// The group tile of the current view that holds the playing album (an artist, a
@@ -1986,15 +1732,16 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
-        #[cfg(target_os = "macos")]
         if stroke == KeyStroke::plain(Key::Escape)
             && (self.panel_swipe_preview.is_some() || self.navigation_swipe_preview.is_some())
             && self.trackpad_swipe_allowed(window, cx)
         {
-            self.cancel_trackpad_swipe_preview(cx);
+            self.interrupt_panel_swipe(cx);
             cx.stop_propagation();
             return;
         }
+        #[cfg(not(target_os = "macos"))]
+        self.cancel_pointer_swipe(cx);
         if stroke == KeyStroke::plain(Key::Escape)
             && !context.is_text_input()
             && !self.about
@@ -2764,22 +2511,37 @@ const KEYS_PLACEHOLDER: &str = "What it does, or its keys";
 
 impl MainWindow {
     /// Takes trackpad pinches, and Control-scroll on Windows and Linux, as zoom steps
-    /// anywhere in the window. Claimed macOS swipes leave the scrolled view alone.
+    /// anywhere in the window. Claimed swipes leave the scrolled view alone.
     fn zoom_gestures(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity().downgrade();
         canvas(
             |_, _, _| (),
-            move |_, _, window, _| {
+            move |_area, _, window, _| {
                 let pinch = entity.clone();
                 window.on_mouse_event(move |event: &PinchEvent, phase, _, cx| {
                     if phase != DispatchPhase::Capture {
                         return;
                     }
                     let _work = honeyamp_ui::debug::ui_work(cx, "input: pinch zoom");
-                    let steps = pinch.update(cx, |this, _| this.zoom_gesture.pinch(event.delta, event.phase));
+                    let steps = pinch.update(cx, |this, _cx| {
+                        #[cfg(not(target_os = "macos"))]
+                        this.cancel_pointer_swipe(_cx);
+                        this.zoom_gesture.pinch(event.delta, event.phase)
+                    });
                     zoom_by(steps.unwrap_or(0), cx);
                     cx.stop_propagation();
                 });
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let click = entity.clone();
+                    window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture
+                            && click.upgrade().is_some_and(|e| e.read(cx).panel_swipe.is_some())
+                        {
+                            click.update(cx, |this, cx| this.cancel_pointer_swipe(cx)).ok();
+                        }
+                    });
+                }
                 let scroll = entity.clone();
                 window.on_mouse_event(move |_event: &ScrollEvent, phase, _window, cx| {
                     if phase != DispatchPhase::Capture {
@@ -2794,7 +2556,11 @@ impl MainWindow {
                         cx.stop_propagation();
                     }
                     #[cfg(not(target_os = "macos"))]
-                    if _event.modifiers.secondary(cx) {
+                    if scroll.upgrade().is_some_and(|e| e.read(cx).panel_swipe.is_some())
+                        && scroll.update(cx, |this, cx| this.pointer_swipe(_event, _area, _window, cx)).unwrap_or(false)
+                    {
+                        cx.stop_propagation();
+                    } else if _event.modifiers.secondary(cx) {
                         let _work = honeyamp_ui::debug::ui_work(cx, "input: scroll zoom");
                         let steps =
                             scroll.update(cx, |this, _| this.zoom_gesture.scroll(_event.delta, _event.touch_phase));
@@ -2957,8 +2723,8 @@ impl Render for MainWindow {
             let buttons = crate::platform::macos::fullscreen::layout_buttons(window, cx, notch);
             self.shell.update(cx, |shell, cx| shell.set_window_chrome(notch, buttons, cx));
             self.screen.update(cx, |screen, cx| screen.set_safe_top(notch.map_or(0.0, |notch| notch.top), cx));
-            self.update_panel_swipe_zones(window, cx);
         }
+        self.update_panel_swipe_zones(window, cx);
         let now = Clock::global(cx).now();
         // A which-key panel that has faded out goes.
         if self.which_key.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {

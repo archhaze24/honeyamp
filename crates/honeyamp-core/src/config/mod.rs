@@ -231,11 +231,11 @@ pub struct AppearanceConfig {
     pub reduce_motion: bool,
     /// Full-screen mode for honeyamp's window controls on macOS.
     pub fullscreen: FullscreenMode,
-    /// Two-finger swipes at the window edges show and hide the side panels on macOS.
+    /// Two-finger swipes at the window edges show and hide the side panels.
     pub trackpad_sidebar_swipes: bool,
-    /// Two-finger swipes over the library grid switch views on macOS.
+    /// Two-finger swipes over the library grid switch views.
     pub trackpad_view_swipes: bool,
-    /// Two-finger swipes over playing details or full-screen lyrics switch tracks on macOS.
+    /// Two-finger swipes over playing details or full-screen lyrics switch tracks.
     pub trackpad_track_swipes: bool,
     /// Show the waveform in the seek bar.
     pub waveform: bool,
@@ -258,9 +258,9 @@ impl Default for AppearanceConfig {
             cover_tint: true,
             reduce_motion: false,
             fullscreen: FullscreenMode::default(),
-            trackpad_sidebar_swipes: cfg!(target_os = "macos"),
-            trackpad_view_swipes: cfg!(target_os = "macos"),
-            trackpad_track_swipes: cfg!(target_os = "macos"),
+            trackpad_sidebar_swipes: cfg!(any(target_os = "macos", windows)),
+            trackpad_view_swipes: cfg!(any(target_os = "macos", windows)),
+            trackpad_track_swipes: cfg!(any(target_os = "macos", windows)),
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,
@@ -704,11 +704,11 @@ mod tests {
     }
 
     #[test]
-    fn trackpad_swipes_default_on_for_macos_and_can_be_turned_off() {
+    fn trackpad_swipes_default_on_for_macos_and_windows_and_can_be_turned_off() {
         let enabled = |appearance: AppearanceConfig| {
             [appearance.trackpad_sidebar_swipes, appearance.trackpad_view_swipes, appearance.trackpad_track_swipes]
         };
-        assert_eq!(enabled(load("").config.appearance), [cfg!(target_os = "macos"); 3]);
+        assert_eq!(enabled(load("").config.appearance), [cfg!(any(target_os = "macos", windows)); 3]);
         let explicit = "[appearance]\ntrackpad_sidebar_swipes = false\ntrackpad_view_swipes = false\ntrackpad_track_swipes = false";
         assert_eq!(enabled(load(explicit).config.appearance), [false; 3]);
     }
