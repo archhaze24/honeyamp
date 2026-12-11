@@ -32,7 +32,7 @@ use gpui::{
 
 use crate::{
     album_grid::MetaPart,
-    controls::Button,
+    controls::{Button, Kbd},
     fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
     images::ImageStore,
@@ -310,6 +310,7 @@ pub struct LyricsScreen {
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
     back_shortcut: Option<SharedString>,
+    line_shortcuts: [Option<SharedString>; 2],
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
@@ -380,6 +381,7 @@ impl LyricsScreen {
             lyrics_note: None,
             note: SharedString::default(),
             back_shortcut: None,
+            line_shortcuts: [None, None],
         }
     }
 
@@ -525,6 +527,33 @@ impl LyricsScreen {
             self.back_shortcut = shortcut;
             cx.notify();
         }
+    }
+
+    /// Shows the effective shortcuts for seeking to the next and previous line.
+    pub fn set_line_shortcuts(&mut self, shortcuts: [Option<SharedString>; 2], cx: &mut Context<Self>) {
+        if self.line_shortcuts != shortcuts {
+            self.line_shortcuts = shortcuts;
+            cx.notify();
+        }
+    }
+
+    fn line_hints(&self, palette: crate::tint::Palette, cx: &App) -> Option<gpui::Div> {
+        if self.links_active() || self.lyrics.read(cx).is_empty() || self.line_shortcuts.iter().all(Option::is_none) {
+            return None;
+        }
+        let hints = self.line_shortcuts.iter().zip(["Seek to next line", "Seek to previous line"]).filter_map(
+            |(key, label)| Some(div().flex().items_center().gap(px(5.0)).child(Kbd::new(key.clone()?)).child(label)),
+        );
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .text_size(px(text::SMALL.size))
+                .text_color(palette.text_3)
+                .children(hints),
+        )
     }
 
     /// Call as the screen comes to be shown: it takes the layout of the window at once,
@@ -1051,6 +1080,7 @@ impl Render for LyricsScreen {
                             .child(div().size(px(side)).flex_none())
                             .child(self.track_text(false, side, 0.0, &frame, cx)),
                     )
+                    .children(self.line_hints(palette, cx).map(|hints| hints.px(px(pad)).mt(px(6.0))))
                     .child(lyrics_column)
             }
             Shape::Wide => {
@@ -1096,6 +1126,9 @@ impl Render for LyricsScreen {
             .child(content)
             .child(row)
             .child(self.cover_element(cover_now, now))
+            .children((shape == Shape::Wide).then(|| self.line_hints(palette, cx)).flatten().map(|hints| {
+                hints.absolute().left(px(40.0)).top(px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
+            }))
             // The screen covers the window's title strip: its top edge moves the window
             // as the strip does, up to the window buttons where the window draws them
             // (over them it would take their clicks). The header's links start below it.

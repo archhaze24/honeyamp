@@ -236,7 +236,7 @@ const VISUAL_ARG: &[ArgSpec] =
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
 const FPS_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "animation", forms: "spectrum|visual|marquee|markers|gap", optional: true },
-    ArgSpec { name: "frame rate", forms: "default|vsync|1-240", optional: true },
+    ArgSpec { name: "frame rate", forms: "default|vsync|vsync/N|1-240", optional: true },
 ];
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
@@ -467,7 +467,12 @@ static COMMANDS: &[CommandSpec] = &[
     spec("fps", &[], Layout, FPS_ARGS, "Set the frame rate of an animation or list all frame rates", |a| {
         match a.optional(Animation::from_name)? {
             None => Ok(Command::Fps(None)),
-            Some(animation) => a.required(FrameRate::from_name).map(|rate| Command::Fps(Some((animation, rate)))),
+            Some(animation) => {
+                let spec = a.current_spec();
+                let rate = a.required_text()?;
+                let rate = FrameRate::from_name(&rate).ok_or(ArgProblem::Invalid(spec, rate))?;
+                Ok(Command::Fps(Some((animation, rate))))
+            }
         }
     }),
     spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
@@ -544,6 +549,9 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::Help(a.text()))
     }),
     spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
+    spec("show-playing-details", &[], App, NO_ARGS, "Show the full track title, artist and album", |_| {
+        Ok(Command::ShowPlayingDetails)
+    }),
     spec(
         "open-in-window",
         &["show-in-window"],
@@ -853,6 +861,10 @@ mod tests {
         assert_eq!(ok("fps"), Command::Fps(None));
         assert_eq!(ok("fps spectrum 60"), Command::Fps(Some((Animation::Spectrum, FrameRate::Fps(60)))));
         assert_eq!(ok("fps Marquee VSYNC"), Command::Fps(Some((Animation::Marquee, FrameRate::Vsync))));
+        assert_eq!(ok("fps marquee Vsync / 2"), Command::Fps(Some((Animation::Marquee, FrameRate::VsyncDivided(2)))));
+        assert_eq!(ok("fps marquee vsync/2").to_string(), "fps marquee vsync/2");
+        assert!(parse("fps marquee vsync/0").is_err());
+        assert!(parse("fps marquee 144/2").is_err());
         assert_eq!(ok("fps gap default").to_string(), "fps gap default");
         assert!(matches!(parse("fps markers"), Err(ParseError::MissingArgument { argument: "frame rate", .. })));
         assert!(matches!(parse("fps markers 0"), Err(ParseError::InvalidArgument { .. })));

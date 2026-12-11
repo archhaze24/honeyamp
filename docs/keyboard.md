@@ -105,11 +105,12 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | `:`, `<D-S-p>` | `command-palette` | The [command palette](commands.md) |
 | `?` | `help` | The palette in its keys mode |
 | `I` | `toggle-format-info` | Format of the playing track in the player bar |
+| `<leader>m` | `show-playing-details` | Show the full playing track title, artist and album above the player bar |
 | `<leader>h`, `<leader>l` | `toggle-panel left`, `right` | Hide or show the left panel, the queue |
 | `<leader>w` | `toggle-waveform` | Waveform in the seek bar |
 | `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
 | `<D-S-f>` | `search` | Open library search |
-| `<leader>f` | `search-popup` | Open or close library search |
+| `<leader>f` | `search-popup` | Open or close library search over the player |
 | `<leader>o`, `<D-,>` | `open-config` | Open the config file |
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan-library` | Scan the library again |

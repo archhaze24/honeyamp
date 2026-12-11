@@ -684,11 +684,12 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
 }
 
 /// Shows the search popup, or hides it if it is shown.
-pub(crate) fn toggle_popup(activation_token: Option<&str>, cx: &mut App) -> Outcome {
+pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
+    let anchor = search_anchor(from_player, cx);
     // A popup that is fading out counts as hidden: the key brings it back.
     let shown = state(cx).popup.and_then(|open| {
         open.update(cx, |popup, window, cx| {
-            let shown = !popup.is_hiding();
+            let shown = !popup.is_hiding() && popup.anchor == anchor;
             if shown {
                 popup.hide(window, cx);
             }
@@ -697,9 +698,14 @@ pub(crate) fn toggle_popup(activation_token: Option<&str>, cx: &mut App) -> Outc
         .ok()
     });
     if shown == Some(true) {
-        return Ok(Some("popup hidden".into()));
+        return Ok((!from_player).then(|| "popup hidden".into()));
     }
-    show_popup(None, false, activation_token, cx)
+    show_popup(None, from_player, activation_token, cx)
+}
+
+fn search_anchor(from_player: bool, cx: &mut App) -> Option<honeyamp_ui::search_popup::PopupAnchor> {
+    let main = state(cx).main.filter(|_| from_player)?;
+    main.update(cx, |_, window, cx| honeyamp_ui::search_popup::PopupAnchor::from_window(window, cx)).ok().flatten()
 }
 
 /// Shows the search popup, with `query` typed in it if one is given.
@@ -709,9 +715,8 @@ pub(crate) fn show_popup(
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Outcome {
-    let anchor = state(cx).main.filter(|_| from_player).and_then(|main| {
-        main.update(cx, |_, window, cx| honeyamp_ui::search_popup::PopupAnchor::from_window(window, cx)).ok().flatten()
-    });
+    let shown = || Ok((!from_player).then(|| "popup shown".into()));
+    let anchor = search_anchor(from_player, cx);
     if let Some(open) = state(cx).popup {
         let reused = open.update(cx, |popup, window, cx| {
             if popup.anchor != anchor {
@@ -724,7 +729,7 @@ pub(crate) fn show_popup(
             true
         });
         if matches!(reused, Ok(true)) {
-            return Ok(Some("popup shown".into()));
+            return shown();
         }
         // The retiring window's close notification must not end the new search.
         cx.global_mut::<AppState>().popup = None;
@@ -733,7 +738,7 @@ pub(crate) fn show_popup(
     let autohide = state(cx).options.autohide;
     let popup = popup::open(query, autohide, anchor, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
-    Ok(Some("popup shown".into()))
+    shown()
 }
 
 /// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.

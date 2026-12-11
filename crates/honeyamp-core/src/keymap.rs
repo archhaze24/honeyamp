@@ -170,6 +170,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g t", "next-view"),
     (Context::Global, "g T", "previous-view"),
     (Context::Global, "g p", "goto-playing"),
+    (Context::Global, "<leader> m", "show-playing-details"),
     // The capital of a view's letter: that view at the playing album.
     (Context::Global, "g A", "goto-playing album"),
     (Context::Global, "g R", "goto-playing artist"),
@@ -973,7 +974,9 @@ mod tests {
         );
         assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
-        assert_eq!(leader.len(), 11);
+        assert_eq!(leader.len(), 12);
+        let details = leader.iter().find(|next| next.key.to_string() == "m").expect("m");
+        assert_eq!(details.command, Some(&Command::ShowPlayingDetails));
         let rescan = leader.iter().find(|next| next.key.to_string() == "R").expect("R");
         assert_eq!(rescan.command, Some(&Command::Rescan));
         let waveform = leader.iter().find(|next| next.key.to_string() == "w").expect("w");

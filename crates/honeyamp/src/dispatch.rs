@@ -145,6 +145,7 @@ pub fn route(command: &Command) -> Route {
         | Command::FocusNext
         | Command::FocusPrevious
         | Command::GotoPlaying
+        | Command::ShowPlayingDetails
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
@@ -286,9 +287,12 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Activate
         | Command::PlayFromLine => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
-        Command::CommandLine | Command::Help(_) | Command::About | Command::Close | Command::ToggleLyricsFullscreen => {
-            OverLyrics::Keep
-        }
+        Command::CommandLine
+        | Command::Help(_)
+        | Command::About
+        | Command::Close
+        | Command::ToggleLyricsFullscreen
+        | Command::ShowPlayingDetails => OverLyrics::Keep,
         // The layout under them, shown when they go.
         Command::TogglePanel(_) => OverLyrics::Keep,
         // Playback, the queue, settings, the library, the app and its windows.
@@ -625,8 +629,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
             Ok(Some(format!("{}: {}", spec.usage(), spec.description)))
         }
         // The popup speaks for itself in the window; the message is for the terminal.
-        Command::ToggleSearchPopup if origin.in_main_window() => app::toggle_popup(activation_token, cx).map(|_| None),
-        Command::ToggleSearchPopup => app::toggle_popup(activation_token, cx),
+        Command::ToggleSearchPopup => app::toggle_popup(origin.in_main_window(), activation_token, cx),
         Command::CloseWindow => window_actions::close_window(cx),
         Command::Minimize => window_actions::minimize_window(cx),
         Command::Hide => window_actions::hide_app(cx),

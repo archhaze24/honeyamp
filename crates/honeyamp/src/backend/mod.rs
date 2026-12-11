@@ -467,7 +467,10 @@ impl Shared {
                 Some(Target::Track(library.album_tracks(id).get(track)?.key))
             }
             Pick::SearchResult { id } => self.targets.get(&id).cloned(),
-            Pick::QueueAlbum { .. } | Pick::QueueTrack { .. } => None,
+            Pick::QueueAlbum { entry } => self.queue_block(entry)?.album.map(Target::Album),
+            Pick::QueueTrack { entry, track } => {
+                Some(Target::Track(self.queue_block(entry)?.tracks.get(track)?.key.parse().ok()?))
+            }
         }
     }
 
@@ -478,9 +481,12 @@ impl Shared {
 
     /// The queue entries of the tracks of a queue block.
     fn block_entries(&self, block: u64) -> Option<Vec<EntryId>> {
+        Some(self.queue_block(block)?.tracks.iter().map(|track| track.entry).collect())
+    }
+
+    fn queue_block(&self, block: u64) -> Option<&honeyamp_core::player::QueueAlbum> {
         let queue = &self.state.as_ref()?.queue;
-        let block = queue.albums.iter().find(|candidate| candidate.id.0 == block)?;
-        Some(block.tracks.iter().map(|track| track.entry).collect())
+        queue.albums.iter().find(|candidate| candidate.id.0 == block)
     }
 
     /// Tells the player what was chosen from a search result or from the tiles the live

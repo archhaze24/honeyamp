@@ -31,8 +31,8 @@ tag as the notes of its GitHub release.
 
 ### Changed
 
-- Long titles scroll when you hover over them or keep their album or queue entry highlighted with the keyboard. They move at
-  the display's refresh rate by default and glide back when you move away.
+- Long titles scroll when you hover over them or keep their album or queue entry highlighted with the keyboard. They
+  glide back when you move away. Press `,m` to read the full playing track title, artist and album in one place.
 - The search popup uses Ctrl+Alt+Space by default on Windows and Linux and Option+Space on macOS. On Linux, remove
   a legacy Alt+Space entry under `[hotkeys]` to use the new default. `honeyamp search-popup` toggles the popup from
   a terminal. `honeyamp toggle-search-popup` and `honeyamp toggle-popup` still work.

@@ -289,6 +289,8 @@ pub enum FrameRate {
     Default,
     /// Every refresh of the display.
     Vsync,
+    /// One frame per this many display refreshes.
+    VsyncDivided(u16),
     /// At most this many frames a second, from 1 to [`FrameRate::MAX`].
     Fps(u16),
 }
@@ -303,6 +305,7 @@ impl FrameRate {
         match self {
             FrameRate::Default => "default".to_string(),
             FrameRate::Vsync => "vsync".to_string(),
+            FrameRate::VsyncDivided(divisor) => format!("vsync/{divisor}"),
             FrameRate::Fps(fps) => fps.to_string(),
         }
     }
@@ -314,6 +317,15 @@ impl FrameRate {
             Some(FrameRate::Default)
         } else if name.eq_ignore_ascii_case("vsync") {
             Some(FrameRate::Vsync)
+        } else if let Some((base, divisor)) = name.split_once('/') {
+            if !base.trim().eq_ignore_ascii_case("vsync") {
+                return None;
+            }
+            match divisor.trim().parse::<u16>().ok()? {
+                1 => Some(FrameRate::Vsync),
+                divisor @ 2..=FrameRate::MAX => Some(FrameRate::VsyncDivided(divisor)),
+                _ => None,
+            }
         } else {
             name.parse().ok().filter(|fps| (1..=FrameRate::MAX).contains(fps)).map(FrameRate::Fps)
         }
@@ -570,6 +582,8 @@ pub enum Command {
     FocusPrevious,
     /// Select the playing album in the view (or the group that holds it).
     GotoPlaying,
+    /// Show the full track title, artist and album of the current track.
+    ShowPlayingDetails,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
@@ -736,6 +750,7 @@ impl Command {
             Command::FocusNext => "focus-next",
             Command::FocusPrevious => "focus-previous",
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
+            Command::ShowPlayingDetails => "show-playing-details",
             Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",
@@ -808,6 +823,7 @@ impl Command {
             Command::GotoQueueCurrent => "playing track in queue",
             Command::GotoLyricsCurrent => "sung line in lyrics",
             Command::GotoPlaying => "find playing album",
+            Command::ShowPlayingDetails => "show full playing title",
             Command::GotoPlayingIn(Facet::Album) => "open playing album",
             Command::GotoPlayingIn(facet) => return format!("playing album's {}", facet.name()),
             Command::GotoCursor(facet) => return format!("selected item's {}", facet.name()),

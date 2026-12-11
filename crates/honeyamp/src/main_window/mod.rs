@@ -171,6 +171,7 @@ pub struct MainWindow {
     filter: Entity<TextInput>,
     command: Entity<TextInput>,
     context_menu: Option<ContextMenu>,
+    playing_details: bool,
     keys: KeySequencer,
     /// Ends a pending key sequence that is bound itself; replaced by every key.
     key_timer: Option<Task<()>>,
@@ -285,7 +286,7 @@ impl MainWindow {
         ];
         let screen = cx.new(|cx| {
             let mut screen = LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx);
-            screen.set_back_shortcut(mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close), cx);
+            set_lyrics_shortcuts(&mut screen, cx);
             screen
         });
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
@@ -327,12 +328,16 @@ impl MainWindow {
         })
         .detach();
         for view in [&lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
-            cx.subscribe(view, |this, _, event: &LyricsEvent, cx| match *event {
+            cx.subscribe(view, |this, view, event: &LyricsEvent, cx| match *event {
                 LyricsEvent::LineActivated { time, .. } => {
                     let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
                     dispatch::post(Action::Command(position), Origin::Window, cx);
                 }
-                LyricsEvent::ContextMenu { time, position } => this.open_lyrics_menu(time, position, cx),
+                LyricsEvent::ContextMenu { time, line, position } => {
+                    let title = line.and_then(|index| view.read(cx).menu_line(index)).map(|line| line.text.clone());
+                    view.update(cx, |view, cx| view.set_menu_line(line, cx));
+                    this.open_lyrics_menu(time, title, position, cx);
+                }
             })
             .detach();
         }
@@ -396,6 +401,7 @@ impl MainWindow {
             filter,
             command,
             context_menu: None,
+            playing_details: false,
             keys: KeySequencer::new(),
             key_timer: None,
             which_key: None,
@@ -839,6 +845,13 @@ impl MainWindow {
                 self.show_cursor(area, cx);
             }
             Command::Close => self.close(area, window, cx),
+            Command::ShowPlayingDetails => {
+                if self.player_bar.read(cx).track().is_none() {
+                    return Err(DispatchError::NotHere("nothing is playing"));
+                }
+                self.playing_details = !self.playing_details;
+                cx.notify();
+            }
             Command::PlayAlbum | Command::PlaySelection => {
                 if area != Area::Grid {
                     return Err(DispatchError::NotHere("playing an album works in the grid"));
@@ -1024,7 +1037,10 @@ impl MainWindow {
     /// place of the grid, the keyboard in a side panel (back to the grid), the view a
     /// link led to, the innermost open panel of the grid, and last the filter.
     fn close(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
-        if self.screen_shown {
+        if self.playing_details {
+            self.playing_details = false;
+            cx.notify();
+        } else if self.screen_shown {
             self.close_screen(window, cx);
         } else if self.end_takeover(window, cx) {
         } else if area != Area::Grid {
@@ -1178,9 +1194,7 @@ impl MainWindow {
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
-        self.screen.update(cx, |screen, cx| {
-            screen.set_back_shortcut(mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close), cx);
-        });
+        self.screen.update(cx, set_lyrics_shortcuts);
         self.refresh_web_links(cx);
     }
 
@@ -1466,7 +1480,16 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
-        if stroke == KeyStroke::plain(Key::Escape) && self.dismiss_menu(cx) {
+        if self.context_menu.is_some() {
+            if stroke == KeyStroke::plain(Key::Escape) {
+                self.dismiss_menu(cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.playing_details && stroke == KeyStroke::plain(Key::Escape) {
+            self.playing_details = false;
+            cx.notify();
             cx.stop_propagation();
             return;
         }
@@ -2297,6 +2320,43 @@ impl MainWindow {
     /// The toast where the which-key panel and the command line float, while there
     /// is one. It gives way to them: it fades while either is up, and comes back
     /// when they go if its time is not over yet.
+    fn playing_details_element(&self, window: &mut Window, cx: &App) -> Option<gpui::Stateful<gpui::Div>> {
+        use honeyamp_ui::theme::{self, Frame, text};
+
+        let track = self.playing_details.then(|| self.player_bar.read(cx).track()).flatten()?;
+        let frame = Frame::begin(window, cx);
+        let palette = frame.palette;
+        let size = window.viewport_size();
+        Some(
+            div()
+                .id("full-playing-title")
+                .absolute()
+                .left(px(18.0))
+                .bottom(px(sizes::PLAYER_BAR + 14.0))
+                .w((size.width - px(36.0)).min(px(480.0)).max(px(0.0)))
+                .max_h((size.height - px(sizes::PLAYER_BAR + 62.0)).max(px(0.0)))
+                .overflow_y_scroll()
+                .occlude()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .p(px(14.0))
+                .rounded(px(theme::radius::ROW))
+                .bg(gpui::Rgba { a: 1.0, ..palette.overlay })
+                .border_1()
+                .border_color(palette.white(0.14))
+                .shadow(theme::drop_shadow(6.0, 14.0, -3.0, 0.6))
+                .font_family(frame.font)
+                .text_size(px(text::BODY.size))
+                .line_height(px(text::BODY.line))
+                .child(
+                    div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(palette.text).child(track.title.clone()),
+                )
+                .child(div().text_color(palette.text_2).child(track.artist.clone()))
+                .child(div().text_color(palette.text_3).child(track.album.clone())),
+        )
+    }
+
     fn toast_element(
         &mut self,
         now: honeyamp_ui::motion::Time,
@@ -2359,6 +2419,7 @@ impl Render for MainWindow {
         let cache_card = self.cache_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
+        let playing_details = self.playing_details_element(window, cx);
         let (debug, painted) = self.debug_elements(now, window, cx);
         let context_menu = self.context_menu.clone().map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
@@ -2380,11 +2441,20 @@ impl Render for MainWindow {
             .children(which_key)
             .children(palette)
             .children(about)
+            .children(playing_details)
             .children(debug)
             .child(painted)
             .children(context_menu);
         shell::decorate(window, content)
     }
+}
+
+fn set_lyrics_shortcuts(screen: &mut LyricsScreen, cx: &mut Context<LyricsScreen>) {
+    let hint = |command| mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &command);
+    let back = hint(Command::Close);
+    let lines = [hint(Command::SeekLine(LineStep::Next)), hint(Command::SeekLine(LineStep::Previous))];
+    screen.set_back_shortcut(back, cx);
+    screen.set_line_shortcuts(lines, cx);
 }
 
 /// How far into a lyric line `seek-line previous` restarts it rather than going to the

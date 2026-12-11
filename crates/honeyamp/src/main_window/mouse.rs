@@ -4,7 +4,7 @@ use gpui::{App, Context, Pixels, Point, SharedString};
 use honeyamp_core::command::{Change, Command, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::album_grid::GridMenuTarget;
+use honeyamp_ui::album_grid::{GridEvent, GridMenuTarget, TrackMark};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::queue::QueueMenuTarget;
 
@@ -39,6 +39,11 @@ impl MainWindow {
         if self.context_menu.take().is_none() {
             return false;
         }
+        self.grid.update(cx, |grid, cx| grid.set_menu_target(None, cx));
+        self.queue.update(cx, |queue, cx| queue.set_menu_target(None, cx));
+        for view in [&self.lyrics, &self.screen_lyrics[0], &self.screen_lyrics[1]] {
+            view.update(cx, |view, cx| view.set_menu_line(None, cx));
+        }
         cx.notify();
         true
     }
@@ -67,6 +72,15 @@ impl MainWindow {
     pub(super) fn open_queue_menu(&mut self, target: QueueMenuTarget, position: Point<Pixels>, cx: &mut Context<Self>) {
         let action =
             |label, command, action| menu_action(label, KeyContext::Queue, command, action, Origin::Window, cx);
+        let queue = self.queue.read(cx);
+        let title = match target {
+            QueueMenuTarget::Panel => Some(("Queue".into(), "Queue actions")),
+            QueueMenuTarget::Album(entry) => queue.menu_album(entry).map(|(album, _)| (album.title.clone(), "Album")),
+            QueueMenuTarget::Track { entry, track } => queue
+                .menu_album(entry)
+                .and_then(|(album, _)| album.tracks.get(track))
+                .map(|track| (track.title.clone(), "Track")),
+        };
         let items = match target {
             QueueMenuTarget::Panel => vec![
                 action(
@@ -90,8 +104,22 @@ impl MainWindow {
                     }
                     QueueMenuTarget::Panel => unreachable!(),
                 };
-                vec![
-                    action(label, play, Action::Play(pick)),
+                let mut items = vec![action(label, play, Action::Play(pick))];
+                if let QueueMenuTarget::Album(entry) = target
+                    && let Some((_, Some(expanded))) = queue.menu_album(entry)
+                {
+                    let queue = self.queue.downgrade();
+                    let label = if expanded { "Hide tracks" } else { "Show tracks" };
+                    let hint = shortcut_hint(cx, KeyContext::Queue, &Command::Activate);
+                    items.insert(
+                        0,
+                        MenuItem::new(label, hint, move |_, cx| {
+                            queue.update(cx, |queue, cx| queue.toggle_fold(entry, cx)).ok();
+                        }),
+                    );
+                }
+                items.extend([
+                    MenuItem::separator(),
                     action(
                         "Show album",
                         Some(Command::GotoCursor(Facet::Album)),
@@ -100,10 +128,13 @@ impl MainWindow {
                     action("Open folder", None, Action::OpenFolder(pick)),
                     MenuItem::separator(),
                     action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick)).destructive(),
-                ]
+                ]);
+                items
             }
         };
-        self.context_menu = Some(ContextMenu::new(position, items));
+        let Some((title, kind)) = title else { return };
+        self.queue.update(cx, |queue, cx| queue.set_menu_target(Some(target), cx));
+        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
 
@@ -121,11 +152,47 @@ impl MainWindow {
             }
         };
         let action = |label, command, action| menu_action(label, context, command, action, Origin::Window, cx);
+        let grid = self.grid.read(cx);
+        let group = matches!(pick, Pick::Group { .. });
+        let (title, kind, open) = match target {
+            GridMenuTarget::Tile(album) => (
+                grid.menu_title(album),
+                if group { "Group" } else { "Album" },
+                (grid.open_album() != Some(album)).then_some(GridEvent::OpenRequested(album)),
+            ),
+            GridMenuTarget::Album(album) => (
+                grid.menu_title(album),
+                "Album",
+                grid.open_album()
+                    .filter(|open| self.view_groups && *open != album && grid.group_album() != Some(album))
+                    .map(|group| GridEvent::GroupAlbumOpenRequested { group, album }),
+            ),
+            GridMenuTarget::Track { album, track } => {
+                (grid.menu_track(album, track).map(|track| track.title.clone()), "Track", None)
+            }
+        };
+        let Some(title) = title else { return };
         let mut items = vec![action(label, Some(play), Action::Play(pick))];
-        if matches!(pick, Pick::Group { .. }) {
-            items.push(action("Open group", Some(Command::Open), Action::ShowInWindow(pick, None)));
-        } else {
+        if let Some(event) = open {
+            let main = cx.entity().downgrade();
+            let hint = shortcut_hint(cx, KeyContext::Grid, &Command::Open);
+            let label = if group { "Open group" } else { "Open album" };
+            items.insert(
+                0,
+                MenuItem::new(label, hint, move |window, cx| {
+                    main.update(cx, |main, cx| main.on_grid_event(&main.grid.clone(), &event, window, cx)).ok();
+                }),
+            );
+        }
+        if let GridMenuTarget::Track { album, track } = target {
+            if grid.menu_track(album, track).is_some_and(|track| track.mark == TrackMark::Lyrics) {
+                items.push(action("Play from matched line", Some(Command::PlayFromLine), Action::PlayFromLine(pick)));
+            }
+            items.push(action("Play album", Some(Command::PlayAlbum), Action::Play(Pick::Album { album })));
+        }
+        if !group {
             items.extend([
+                MenuItem::separator(),
                 action("Play next", Some(Command::PlayNext), Action::Enqueue(pick, Placement::Next)),
                 action("Add to queue", Some(Command::QueueAdd), Action::Enqueue(pick, Placement::End)),
                 MenuItem::separator(),
@@ -137,11 +204,18 @@ impl MainWindow {
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
         }
-        self.context_menu = Some(ContextMenu::new(position, items));
+        self.grid.update(cx, |grid, cx| grid.set_menu_target(Some(target), cx));
+        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
 
-    pub(super) fn open_lyrics_menu(&mut self, time: Option<f32>, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn open_lyrics_menu(
+        &mut self,
+        time: Option<f32>,
+        title: Option<SharedString>,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         let context = if self.screen_shown { KeyContext::LyricsFullscreen } else { KeyContext::Lyrics };
         let action = |label, command: Command| {
             menu_action(label, context, Some(command.clone()), Action::Command(command), Origin::Window, cx)
@@ -163,7 +237,11 @@ impl MainWindow {
                 Command::ToggleLyricsFullscreen,
             ),
         ]);
-        self.context_menu = Some(ContextMenu::new(position, items));
+        if self.screen_shown {
+            items.push(action("Next visual", Command::LyricsVisual(None)));
+        }
+        let menu = ContextMenu::new(position, items).with_title(title.unwrap_or_else(|| "Lyrics".into()), "Lyrics");
+        self.context_menu = Some(menu);
         cx.notify();
     }
 }

@@ -545,14 +545,15 @@ mod tests {
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
         assert_eq!(
             says(Topic::Fps).as_deref(),
-            Some("Frame rates spectrum 60 · visual 60 · marquee vsync · markers 30 · gap 15")
+            Some("Frame rates spectrum 60 · visual 60 · marquee default · markers 30 · gap 15")
         );
         let mut set = state.clone();
         set.ui.fps.set(honeyamp_core::command::Animation::Spectrum, honeyamp_core::command::FrameRate::Vsync);
+        set.ui.fps.set(honeyamp_core::command::Animation::Marquee, honeyamp_core::command::FrameRate::VsyncDivided(2));
         set.ui.fps.set(honeyamp_core::command::Animation::Gap, honeyamp_core::command::FrameRate::Fps(5));
         assert_eq!(
             text(Topic::Fps.message(&set)).as_deref(),
-            Some("Frame rates spectrum vsync · visual 60 · marquee vsync · markers 30 · gap 5")
+            Some("Frame rates spectrum vsync · visual 60 · marquee vsync/2 · markers 30 · gap 5")
         );
         assert_eq!(says(Topic::Network).as_deref(), Some("Network on · lyrics and artist pictures"));
         assert_eq!(says(Topic::MusicbrainzWarnings).as_deref(), Some("MusicBrainz ID notes shown"));

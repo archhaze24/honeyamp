@@ -145,6 +145,11 @@ impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
 impl PlayerBar {
+    /// Full text of the track shown by the bar.
+    pub fn track(&self) -> Option<&PlayerTrack> {
+        self.track.as_ref()
+    }
+
     /// An empty player bar.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();

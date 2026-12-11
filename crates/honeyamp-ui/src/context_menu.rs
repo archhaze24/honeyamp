@@ -3,8 +3,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, ClickEvent, MouseButton, MouseUpEvent, Pixels, Point, Rgba, SharedString, Window,
-    anchored, deferred, div, point, prelude::*, px, size,
+    AnyElement, App, ClickEvent, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba, SharedString, Window,
+    deferred, div, prelude::*, px,
 };
 
 use crate::{
@@ -14,6 +14,10 @@ use crate::{
 };
 
 const EDGE: Pixels = px(8.0);
+const GAP: Pixels = px(4.0);
+const WIDTH: Pixels = px(264.0);
+const ROOM_BELOW: Pixels = px(260.0);
+const TITLE_HEIGHT: Pixels = px(44.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
 
 type Select = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -121,6 +125,7 @@ impl MenuItem {
 #[derive(Clone, IntoElement)]
 pub struct ContextMenu {
     position: Point<Pixels>,
+    title: Option<(SharedString, &'static str)>,
     items: Vec<MenuItem>,
     dismiss: Option<Dismiss>,
     outside_press: Rc<Cell<Option<MouseButton>>>,
@@ -129,7 +134,13 @@ pub struct ContextMenu {
 impl ContextMenu {
     /// Places the menu at a pointer position in window coordinates.
     pub fn new(position: Point<Pixels>, items: Vec<MenuItem>) -> Self {
-        Self { position, items, dismiss: None, outside_press: Rc::default() }
+        Self { position, title: None, items, dismiss: None, outside_press: Rc::default() }
+    }
+
+    /// Names the clicked target above the scrolling list of actions.
+    pub fn with_title(mut self, title: impl Into<SharedString>, kind: &'static str) -> Self {
+        self.title = Some((title.into(), kind));
+        self
     }
 
     /// Clears the host's open menu when the user clicks outside or chooses an action.
@@ -144,8 +155,19 @@ impl RenderOnce for ContextMenu {
         let palette = palette(window, cx);
         let edge = EDGE + window.client_inset().unwrap_or_default();
         let viewport = window.viewport_size();
-        let max_width = (viewport.width - edge * 2.0).clamp(px(0.0), px(350.0));
-        let max_height = (viewport.height - edge * 2.0).max(px(0.0));
+        let right = (viewport.width - edge).max(edge);
+        let bottom = (viewport.height - edge).max(edge);
+        let width = (right - edge).min(WIDTH);
+        let x = self.position.x.clamp(edge, right);
+        let y = self.position.y.clamp(edge, bottom);
+        let left = if x + GAP + width <= right { x + GAP } else { (x - GAP - width).max(edge) };
+        let below = bottom - y - GAP;
+        let above = y - GAP - edge;
+        // The pointer chooses the side. Adding a title or changing the menu items
+        // only changes how far the menu extends from the same edge.
+        let down = below >= ROOM_BELOW || below >= above;
+        let height = (if down { below } else { above }).max(px(0.0));
+        let title_height = if self.title.is_some() { TITLE_HEIGHT } else { px(0.0) };
         let outside_press = self.outside_press;
         let dismiss = self.dismiss;
         let end_press = |outside_press: Rc<Cell<Option<MouseButton>>>, dismiss: Option<Dismiss>| {
@@ -162,11 +184,13 @@ impl RenderOnce for ContextMenu {
         };
         let mut menu = div()
             .id("context-menu")
+            .absolute()
+            .left(left)
+            .when(down, |menu| menu.top(y + GAP))
+            .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
             .occlude()
-            .min_w(max_width.min(px(230.0)))
-            .max_w(max_width)
-            .max_h(max_height)
-            .overflow_y_scroll()
+            .w(width)
+            .max_h(height)
             .flex()
             .flex_col()
             .p(px(4.0))
@@ -181,11 +205,39 @@ impl RenderOnce for ContextMenu {
                 window.prevent_default();
                 cx.stop_propagation();
             })
-            .children(
-                self.items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| item.row(index, palette, max_width * 0.45, dismiss.clone())),
+            .when_some(self.title, |menu, (title, kind)| {
+                menu.child(
+                    div()
+                        .h(TITLE_HEIGHT)
+                        .flex_none()
+                        .px(px(8.0))
+                        .pt(px(3.0))
+                        .border_b_1()
+                        .border_color(palette.white(0.12))
+                        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(palette.text).child(title))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(text::TINY.size))
+                                .line_height(px(text::TINY.line))
+                                .text_color(palette.text_3)
+                                .child(kind),
+                        ),
+                )
+            })
+            .child(
+                div()
+                    .id("context-menu-actions")
+                    .max_h((height - title_height - px(10.0)).max(px(0.0)))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .children(
+                        self.items
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, item)| item.row(index, palette, width * 0.45, dismiss.clone())),
+                    ),
             );
 
         menu.interactivity().on_any_mouse_up(end_press(outside_press.clone(), dismiss.clone()));
@@ -201,16 +253,6 @@ impl RenderOnce for ContextMenu {
         // Consume both halves of a dismissal click. The release of the
         // button that opened the menu has no matching press here.
         shield.interactivity().on_any_mouse_up(end_press(outside_press, dismiss));
-        deferred(
-            shield.child(
-                anchored()
-                    .attach(Bounds::new(self.position, size(px(0.0), px(0.0))), Anchor::BottomRight)
-                    .anchor(Anchor::TopLeft)
-                    .offset(point(px(3.0), px(4.0)))
-                    .snap_to_window_with_margin(EDGE)
-                    .child(menu),
-            ),
-        )
-        .with_priority(2)
+        deferred(shield.child(menu)).with_priority(2)
     }
 }

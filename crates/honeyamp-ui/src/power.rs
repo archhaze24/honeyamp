@@ -16,6 +16,7 @@
 use std::{
     cell::RefCell,
     collections::HashSet,
+    rc::Rc,
     sync::OnceLock,
     time::{Duration, Instant},
 };
@@ -129,6 +130,8 @@ pub enum Rate {
     Default,
     /// Every refresh of the display.
     Vsync,
+    /// One frame per this many display refreshes.
+    VsyncDivided(u32),
     /// At most this many frames a second.
     Fps(u32),
 }
@@ -197,12 +200,12 @@ pub const SAVER_FPS: u32 = 30;
 /// frame then lands on the display's next refresh at about the interval.
 const EARLY: Duration = Duration::from_millis(4);
 
-/// honeyamp's own rate of `pace`; `None` is every refresh. Only titles under the pointer
-/// or keyboard cursor scroll. They draw on every refresh so their steps stay even on a
-/// display that refreshes faster than 60 times a second.
+/// honeyamp's own rate of `pace`; `None` is every refresh. The marquee rate can also
+/// follow every other refresh on a high-refresh display.
 pub fn default_fps(pace: Pace) -> Option<u32> {
     match pace {
-        Pace::Motion | Pace::Marquee => None,
+        Pace::Motion => None,
+        Pace::Marquee => Some(60),
         Pace::Spectrum | Pace::Visual => Some(AMBIENT_FPS),
         Pace::Marker => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
@@ -213,7 +216,7 @@ pub fn default_fps(pace: Pace) -> Option<u32> {
 pub fn chosen_fps(pace: Pace, rates: &Rates) -> Option<u32> {
     match rates.of(pace) {
         Rate::Default => default_fps(pace),
-        Rate::Vsync => None,
+        Rate::Vsync | Rate::VsyncDivided(_) => None,
         Rate::Fps(fps) => Some(fps.max(1)),
     }
 }
@@ -221,16 +224,19 @@ pub fn chosen_fps(pace: Pace, rates: &Rates) -> Option<u32> {
 /// The most frames a second `pace` draws in a tier with these rates set: the rate set,
 /// or less where the tier holds it back. `None` is every refresh.
 pub fn max_fps(tier: Tier, pace: Pace, rates: &Rates) -> Option<u32> {
-    let held = match (tier, pace) {
+    match (chosen_fps(pace, rates), tier_limit(tier, pace)) {
+        (Some(chosen), Some(held)) => Some(chosen.min(held)),
+        (chosen, held) => chosen.or(held),
+    }
+}
+
+fn tier_limit(tier: Tier, pace: Pace) -> Option<u32> {
+    match (tier, pace) {
         (_, Pace::Motion | Pace::Gap) | (Tier::Full, _) => None,
         (Tier::Battery, Pace::Marker) => Some(BATTERY_MARKER_FPS),
         (Tier::Battery, _) => None,
         (Tier::Saver, Pace::Marker) => Some(SAVER_MARKER_FPS),
         (Tier::Saver, _) => Some(SAVER_FPS),
-    };
-    match (chosen_fps(pace, rates), held) {
-        (Some(chosen), Some(held)) => Some(chosen.min(held)),
-        (chosen, held) => chosen.or(held),
     }
 }
 
@@ -291,7 +297,7 @@ pub struct Power {
     inactive: InactiveRate,
     rates: Rates,
     /// The views told to draw again later, which need no second reminder.
-    pending: RefCell<HashSet<EntityId>>,
+    pending: Rc<RefCell<HashSet<EntityId>>>,
 }
 
 impl Global for Power {}
@@ -379,26 +385,82 @@ pub fn background_rate(cx: &App) -> Option<u32> {
     background_fps(rate, tier(cx))
 }
 
-/// The most frames a second `pace` may draw in `window` now; `None` is every refresh.
-pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
+fn frame_pacing(window: &Window, cx: &App, pace: Pace, rates: &Rates) -> (Option<Duration>, Option<u32>) {
     let tier = tier(cx);
-    let rates = cx.try_global::<Power>().map_or_default(|power| power.rates);
-    let own = max_fps(tier, pace, &rates);
-    let background = if window.is_window_active() { None } else { background_rate(cx) };
-    match (own, background) {
+    let active = window.is_window_active();
+    let refresh = window.refresh_interval(cx).filter(|refresh| !refresh.is_zero());
+    let divisor = match rates.of(pace) {
+        Rate::VsyncDivided(n) => Some(n.max(1)),
+        Rate::Default
+            if pace == Pace::Marquee
+                && active
+                && tier != Tier::Saver
+                && refresh.is_some_and(|refresh| refresh <= Duration::from_secs_f64(1.0 / 143.5)) =>
+        {
+            Some(2)
+        }
+        _ => None,
+    };
+    let own = if divisor.is_some() { tier_limit(tier, pace) } else { max_fps(tier, pace, rates) };
+    let background = (!active).then(|| background_rate(cx)).flatten();
+    let cap = match (own, background) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
+    }
+    .map(interval);
+    if let Some(n) = divisor {
+        let period = refresh.unwrap_or_else(|| interval(60)) * n;
+        if cap.is_none_or(|cap| period >= cap) {
+            return (Some(period), refresh.map(|_| n));
+        }
+    }
+    (cap, None)
+}
+
+/// The most frames a second `pace` may draw in `window` now; `None` is every refresh.
+pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
+    let rates = cx.try_global::<Power>().map_or_default(|power| power.rates);
+    frame_pacing(window, cx, pace, &rates).0.map(|interval| (1.0 / interval.as_secs_f64()).round().max(1.0) as u32)
+}
+
+struct FrameReminder {
+    view: EntityId,
+    pending: Rc<RefCell<HashSet<EntityId>>>,
+}
+
+impl Drop for FrameReminder {
+    fn drop(&mut self) {
+        self.pending.borrow_mut().remove(&self.view);
+    }
+}
+
+impl FrameReminder {
+    fn notify(self, cx: &mut App) {
+        let view = self.view;
+        drop(self);
+        cx.notify(view);
+    }
+
+    fn after_refreshes(self, window: &Window, count: u32) {
+        window.on_next_frame(move |window, cx| {
+            if count > 1 {
+                self.after_refreshes(window, count - 1);
+            } else {
+                self.notify(cx);
+            }
+        });
     }
 }
 
 /// Asks for the next frame of the view that draws, for something of `pace`: on the
 /// display's next refresh, or later where the tier holds `pace` back.
 pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
-    let Some(fps) = rate(window, cx, pace) else {
+    let Some(power) = cx.try_global::<Power>() else {
         window.request_animation_frame();
         return;
     };
-    let Some(power) = cx.try_global::<Power>() else {
+    let (interval, refreshes) = frame_pacing(window, cx, pace, &power.rates);
+    let Some(interval) = interval else {
         window.request_animation_frame();
         return;
     };
@@ -406,7 +468,12 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
     if !power.pending.borrow_mut().insert(view) {
         return;
     }
-    let delay = until_tick(fps);
+    let reminder = FrameReminder { view, pending: power.pending.clone() };
+    if let Some(count) = refreshes {
+        reminder.after_refreshes(window, count);
+        return;
+    }
+    let delay = until_tick_at(Instant::now().saturating_duration_since(epoch()), interval);
     let timer = cx.background_executor().timer(delay);
     let async_cx = cx.to_async();
     cx.foreground_executor()
@@ -422,10 +489,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                     Pace::Gap => "Pace: lyrics gap",
                 };
                 let _work = crate::debug::ui_work(cx, source);
-                if let Some(power) = cx.try_global::<Power>() {
-                    power.pending.borrow_mut().remove(&view);
-                }
-                cx.notify(view);
+                reminder.notify(cx);
             });
         })
         .detach();
@@ -447,16 +511,20 @@ pub fn describe(cx: &App) -> String {
         None => "full".to_string(),
         Some(fps) => format!("{fps}"),
     };
+    let label = |pace| match rates.of(pace) {
+        Rate::VsyncDivided(divisor) if tier.draws_continuously() => format!("vsync/{divisor}"),
+        _ => rate(max_fps(tier, pace, &rates)),
+    };
     format!(
         "{setting} · {}{} → {}\nfps: spectrum {} · visual {} · marquee {}\nmarkers {} · gap {} · background {}",
         source.name(),
         if low_power(cx) { " · Low Power Mode" } else { "" },
         tier.name(),
-        rate(max_fps(tier, Pace::Spectrum, &rates)),
-        rate(max_fps(tier, Pace::Visual, &rates)),
-        rate(max_fps(tier, Pace::Marquee, &rates)),
-        rate(max_fps(tier, Pace::Marker, &rates)),
-        rate(max_fps(tier, Pace::Gap, &rates)),
+        label(Pace::Spectrum),
+        label(Pace::Visual),
+        label(Pace::Marquee),
+        label(Pace::Marker),
+        label(Pace::Gap),
         rate(background_rate(cx)),
     )
 }
@@ -483,8 +551,8 @@ mod tests {
             assert_eq!(fps(Tier::Full, pace), Some(60));
         }
         assert_eq!(fps(Tier::Full, Pace::Motion), None);
-        assert_eq!(fps(Tier::Full, Pace::Marquee), None, "a title that is looked at moves on every refresh");
-        assert_eq!(fps(Tier::Battery, Pace::Marquee), None);
+        assert_eq!(fps(Tier::Full, Pace::Marquee), Some(60));
+        assert_eq!(fps(Tier::Battery, Pace::Marquee), Some(60));
         assert_eq!(fps(Tier::Saver, Pace::Marquee), Some(30), "held back, though titles stand still there");
         assert_eq!(fps(Tier::Full, Pace::Marker), Some(30), "the markers are too small for more");
         assert_eq!(fps(Tier::Full, Pace::Gap), Some(15));

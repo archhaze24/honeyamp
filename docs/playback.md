@@ -112,7 +112,7 @@ each animation's frame rate by name.
 |---|---|---|
 | `spectrum` | The spectrum in the player bar | 60 |
 | `visual` | The visual behind the full-screen lyrics | 60 |
-| `marquee` | A long title scrolling while hovered or under the keyboard cursor | Every refresh |
+| `marquee` | A long title scrolling while hovered or under the keyboard cursor | 60 fps, or every other refresh on a display at 144 Hz or higher |
 | `markers` | The playing track's bars in the grid and the queue, the search popup's equalizer, the menu bar or tray panel's spectrum | 30 |
 | `gap` | The dots of an instrumental gap in the lyrics | 15 |
 
@@ -121,6 +121,11 @@ frames a second, `:fps marquee default` goes back to honeyamp's rate. `:fps` alo
 choices are kept. On battery the markers draw at most 30 frames a second, whatever is set; the others keep their
 rates. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are not on the list:
 they always draw on every refresh while the window is in front.
+
+Use `:fps marquee vsync/2` or `:fps marquee vsync / 2` to draw every other refresh. Moving the window from a 120 Hz
+display to a 165 Hz display changes the rate from 60 to 82.5 frames a second.
+
+Press `,m` to read the full title, artist and album of the current track above the player bar. Press Esc to close it.
 
 A long title starts scrolling after you hover for a second or highlight its album or queue entry with the keyboard
 for three seconds. It glides back to the start when you move away. With

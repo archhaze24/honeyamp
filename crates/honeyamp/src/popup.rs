@@ -324,7 +324,7 @@ impl PopupWindow {
     }
 
     fn search(&mut self, query: &str, window: &Window, cx: &mut Context<Self>) {
-        self.context_menu = None;
+        self.dismiss_context_menu(cx);
         self.query = query.to_string();
         let side = (search_popup::RESULT_IMAGE_SIDE * window.scale_factor()).round().max(1.0) as u32;
         let results = player::with(cx, |player, cx| player.search(query, side, cx));
@@ -420,7 +420,19 @@ impl PopupWindow {
     }
 
     fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some((play, from_line)) = self.popup.read(cx).result_action(id) else { return };
+        let Some(row) = self.popup.read(cx).result(id) else { return };
+        let title = row.title.clone();
+        let from_line = matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
+        let kind = if from_line {
+            "Lyrics"
+        } else if row.round {
+            "Artist"
+        } else if row.action == "Play album" {
+            "Album"
+        } else {
+            "Track"
+        };
+        let play = if from_line { "Play from track start".into() } else { row.action.clone() };
         let pick = Pick::SearchResult { id };
         let related = player::with(cx, |player, cx| {
             let target = player.locate(pick, cx);
@@ -453,8 +465,18 @@ impl PopupWindow {
             let label = format!("Show {}", label.to_lowercase());
             action(label.into(), Command::ShowInWindow(Some(facet)), show_action(id, Some(facet)))
         }));
-        self.context_menu = Some(ContextMenu::new(position, items));
+        self.keys.reset();
+        self.key_timer = None;
+        self.popup.update(cx, |popup, cx| popup.set_menu_target(Some(id), cx));
+        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
+    }
+
+    fn dismiss_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.context_menu.take().is_some() {
+            self.popup.update(cx, |popup, cx| popup.set_menu_target(None, cx));
+            cx.notify();
+        }
     }
 
     /// Tells the popup what the keys that show the selected result's album, artist,
@@ -504,8 +526,10 @@ impl PopupWindow {
         let layout = keyseq::layout(cx);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
-        if stroke == KeyStroke::plain(Key::Escape) && self.context_menu.take().is_some() {
-            cx.notify();
+        if self.context_menu.is_some() {
+            if stroke == KeyStroke::plain(Key::Escape) {
+                self.dismiss_context_menu(cx);
+            }
             return true;
         }
         let command_mode = self.palette.is_some();
@@ -595,8 +619,7 @@ impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let menu = self.context_menu.clone().map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
-                this.context_menu = None;
-                cx.notify();
+                this.dismiss_context_menu(cx);
             }))
         });
         div()

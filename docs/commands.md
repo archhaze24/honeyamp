@@ -94,8 +94,8 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the animation behind full-screen lyrics, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
-| `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` runs animations at the display's refresh rate, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |
-| `fps [ANIMATION default\|vsync\|1-240]` | | Set the frame rate of `spectrum`, `visual`, `marquee`, `markers` or `gap`. `default` uses honeyamp's rate and `vsync` uses the display's refresh rate. Without arguments, show all rates. [Frame rates and battery](playback.md#frame-rates-and-battery) |
+| `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` uses the chosen animation rates without power-saving limits, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |
+| `fps [ANIMATION default\|vsync\|vsync/N\|1-240]` | | Set the frame rate of `spectrum`, `visual`, `marquee`, `markers` or `gap`. `vsync/2` draws every other refresh. Without arguments, show all rates. [Frame rates and battery](playback.md#frame-rates-and-battery) |
 | `zoom <in\|out\|reset>` | | Make the interface larger or smaller by 10 %, or reset it to 100 % (50 % to 200 %) |
 | `view <NAME\|N>` | | Switch to a library view by name or number, starting at 1. Try `view Recently added` or `view 2` |
 | `next-view` | | Switch to the next library view |
@@ -126,6 +126,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. The choice is kept and wins over `appearance.artist_pictures` in the config |
 | `help [COMMAND]` | | Find shortcuts in the window, list commands in a terminal, or see how to run a specific command |
 | `show-window` | | Bring the main window to the front |
+| `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a search result by its row number in the popup. Count from 1 across all sections |
 | `close-window` | | Close the main window and keep the music playing |

@@ -171,6 +171,8 @@ pub enum LyricsEvent {
     ContextMenu {
         /// The clicked line's time, or `None` for the whole lyrics view.
         time: Option<f32>,
+        /// The clicked line's index, if any.
+        line: Option<usize>,
         /// The position of the pointer in the window.
         position: Point<Pixels>,
     },
@@ -359,6 +361,7 @@ impl Geometry {
 /// The synced lyrics view.
 pub struct LyricsView {
     lines: Vec<LyricLine>,
+    menu_line: Option<usize>,
     style: LyricsStyle,
     current: Option<usize>,
     /// Lines that are gaining or losing the emphasis: `(index, emphasis)`.
@@ -430,6 +433,7 @@ impl LyricsView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             lines: Vec::new(),
+            menu_line: None,
             style,
             current: None,
             emphasis: Vec::new(),
@@ -640,10 +644,24 @@ impl LyricsView {
         cx.notify();
     }
 
-    fn open_menu(time: Option<f32>, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The line at this index, if still available.
+    pub fn menu_line(&self, index: usize) -> Option<&LyricLine> {
+        self.lines.get(index)
+    }
+
+    /// Highlights a lyric target independently of the keyboard cursor.
+    pub fn set_menu_line(&mut self, line: Option<usize>, cx: &mut Context<Self>) {
+        if self.menu_line != line {
+            self.menu_line = line;
+            cx.notify();
+        }
+    }
+
+    fn open_menu(&self, line: Option<usize>, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.prevent_default();
         cx.stop_propagation();
-        cx.emit(LyricsEvent::ContextMenu { time, position });
+        let time = line.and_then(|index| self.lines.get(index)).map(|line| line.time);
+        cx.emit(LyricsEvent::ContextMenu { time, line, position });
     }
 
     /// Measures and shapes every line for a text width.
@@ -789,7 +807,7 @@ impl LyricsView {
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
-                .when(self.cursor == Some(index), |line| line.bg(palette.white(0.09)))
+                .when(self.cursor == Some(index) || self.menu_line == Some(index), |line| line.bg(palette.white(0.09)))
                 .cursor_pointer()
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let target = hovered.then_some(index);
@@ -802,9 +820,7 @@ impl LyricsView {
                     line.on_mouse_up(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseUpEvent, window, cx| {
-                            if let Some(line) = this.lines.get(index) {
-                                Self::open_menu(Some(line.time), event.position, window, cx);
-                            }
+                            this.open_menu(Some(index), event.position, window, cx);
                         }),
                     )
                 })
@@ -843,8 +859,8 @@ impl Render for LyricsView {
             .on_any_mouse_down(|_, window, _| window.prevent_default())
             .on_mouse_up(
                 MouseButton::Right,
-                cx.listener(|_, event: &MouseUpEvent, window, cx| {
-                    Self::open_menu(None, event.position, window, cx);
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    this.open_menu(None, event.position, window, cx);
                 }),
             )
             .on_scroll(cx.listener(Self::on_scroll))

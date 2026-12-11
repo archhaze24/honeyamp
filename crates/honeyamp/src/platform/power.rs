@@ -45,6 +45,7 @@ pub(crate) fn apply_rates(fps: FrameRates, cx: &mut App) {
     let rate = |animation| match fps.get(animation) {
         FrameRate::Default => Rate::Default,
         FrameRate::Vsync => Rate::Vsync,
+        FrameRate::VsyncDivided(divisor) => Rate::VsyncDivided(u32::from(divisor)),
         FrameRate::Fps(fps) => Rate::Fps(u32::from(fps)),
     };
     let rates = Rates {
@@ -70,12 +71,13 @@ pub(crate) fn rates_text(fps: FrameRates) -> String {
             Animation::Markers => power::Pace::Marker,
             Animation::Gap => power::Pace::Gap,
         };
-        let rate = match fps.get(animation) {
-            FrameRate::Default => power::default_fps(pace),
-            FrameRate::Vsync => None,
-            FrameRate::Fps(fps) => Some(u32::from(fps)),
+        let rate = fps.get(animation);
+        let name = match rate {
+            FrameRate::Default if animation == Animation::Marquee => rate.name(),
+            FrameRate::Default => power::default_fps(pace).map_or_else(|| "vsync".to_string(), |fps| fps.to_string()),
+            rate => rate.name(),
         };
-        format!("{} {}", animation.name(), rate.map_or_else(|| "vsync".to_string(), |fps| fps.to_string()))
+        format!("{} {name}", animation.name())
     };
     Animation::ALL.into_iter().map(text).collect::<Vec<_>>().join(" · ")
 }

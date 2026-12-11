@@ -352,6 +352,7 @@ pub struct SearchPopup {
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
     selected: usize,
+    menu_target: Option<u64>,
     summary: SharedString,
     scroll: f32,
     viewport: f32,
@@ -410,6 +411,7 @@ impl SearchPopup {
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
+            menu_target: None,
             summary: SharedString::default(),
             scroll: 0.0,
             viewport: 0.0,
@@ -658,10 +660,17 @@ impl SearchPopup {
         self.row(self.selected).map(|row| row.id)
     }
 
-    /// What playing this result does, and whether it names a lyric line.
-    pub fn result_action(&self, id: u64) -> Option<(SharedString, bool)> {
-        let row = self.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == id)?;
-        Some((row.action.clone(), matches!(row.meta, SearchMeta::Timestamp(_))))
+    /// The search result under the pointer.
+    pub fn result(&self, id: u64) -> Option<&SearchRow> {
+        self.row(self.flat_of(id)?)
+    }
+
+    /// Highlights the menu target without changing the keyboard selection or tint.
+    pub fn set_menu_target(&mut self, target: Option<u64>, cx: &mut Context<Self>) {
+        if self.menu_target != target {
+            self.menu_target = target;
+            cx.notify();
+        }
     }
 
     fn on_select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
@@ -874,6 +883,7 @@ impl SearchPopup {
                             .rounded(px(11.0))
                             .cursor_pointer()
                             .when(selected, |row| row.bg(palette.white(0.12)))
+                            .when(self.menu_target == Some(id), |row| row.bg(palette.white(0.16)))
                             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 // The results may have changed since this frame.
@@ -1568,10 +1578,9 @@ pub fn window_content(popup: &Entity<SearchPopup>, gnome_overlay: bool, window: 
     let view = popup.read(cx);
     let wanted = view.content_height().min(room.max(FIELD + FOOTER));
     let mut height = view.height.get().unwrap_or_else(|| Spring::rest(wanted));
-    if !view.presence.done(now) && !view.hiding {
-        // While it appears it takes the height it needs at once: the window's first
-        // frames may still be sized by the compositor, and the popup must not be seen
-        // growing into its place.
+    if view.presence.value(now) < 0.1 && !view.hiding {
+        // The compositor can size the window and recent results can arrive before
+        // the card is visible. Once it shows, use the same height transition as typing.
         height.snap(wanted);
     } else if height.target() != wanted {
         clock.spring_to_at(now, &mut height, wanted, Spring::RING);

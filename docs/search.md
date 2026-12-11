@@ -5,16 +5,16 @@ Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or cl
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
 In the main window, click the magnifying glass in the title bar or press Command+Shift+F on macOS or Alt+Shift+F
-by default on Windows and Linux. The shortcut also works while typing. The command `search [query]` opens library
-search and optionally fills in the query, as in `honeyamp cmd search slowdive`. Use `,f`, the `search-popup` command
-or `honeyamp search-popup` in a terminal to toggle it.
+by default on Windows and Linux. Press comma then `f`, or run `:search-popup`, to open or close search over the
+player on its current display. The global shortcut and `honeyamp search-popup` open it on the primary display.
+The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
 Use the [live filter](browsing.md#the-live-filter) (`/` or `filter`) to narrow the current view by the same matching
 rules.
 
 ## The popup
 
-The popup opens in the upper part of the screen over whatever you are doing, and goes away on Esc, after a choice,
+The popup goes away on Esc, after a choice,
 when it loses the keyboard focus, or on a click around it. Results come as you type, in sections: albums, artists,
 tracks and lyrics, up to 20 in each, with the matched parts marked. With nothing typed it shows what you listened to
 lately: the playing track first, then the albums played last.
@@ -37,8 +37,8 @@ covers instead.
 | Down, Up, Ctrl+N, Ctrl+P, Ctrl+J, Ctrl+K | Same | Select the next or previous result |
 | Esc | Esc | Close the popup |
 
-Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. If you set the
-[app modifier](configuration.md#keymap) to Ctrl, Alt+1 to 4 still open related views and Alt+Enter still plays from
+Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. On Windows and Linux, if you set the
+[app modifier](configuration.md#keymap) to Ctrl, keep using Alt+1 to 4 for related views and Alt+Enter to play from
 a lyric line. The footer shows the shortcuts for the selected result. Right-click a result for its available
 actions, with the current shortcuts shown on the right.
 
