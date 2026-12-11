@@ -15,6 +15,9 @@
 
 use std::sync::Arc;
 
+mod digits;
+pub use digits::changing_digits;
+
 use gpui::{Div, ObjectFit, Pixels, RenderImage, div, img, prelude::*, px};
 
 use crate::{

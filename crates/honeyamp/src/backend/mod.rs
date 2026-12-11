@@ -1399,6 +1399,22 @@ impl Player for LivePlayer {
         Ok(())
     }
 
+    fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, _: &mut App) -> Result<(), PlayerError> {
+        Pick::validate_selection(&picks)?;
+        let shared = self.shared.borrow();
+        let targets = picks
+            .iter()
+            .map(|&pick| shared.target(pick))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(PlayerError::Gone { what: "that selection" })?;
+        // A range does not express a preference for any one filter result.
+        if let [target] = targets.as_slice() {
+            shared.note_pick(picks[0], target);
+        }
+        shared.send(Request::Selection(targets, placement));
+        Ok(())
+    }
+
     fn remove(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
         let shared = self.shared.borrow();
         match pick {

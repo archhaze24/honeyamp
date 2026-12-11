@@ -784,6 +784,11 @@ impl MainWindow {
     /// Lights the side panel that has the keyboard.
     fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.area(window, cx);
+        if area != Area::Grid || self.filter.read(cx).focus_handle(cx).is_focused(window) {
+            self.grid.update(cx, |grid, cx| {
+                grid.clear_visual(cx);
+            });
+        }
         self.queue.update(cx, |queue, cx| queue.set_keyboard_focus(area == Area::Queue, cx));
         if area != self.focused_area {
             self.focused_area = area;
@@ -827,7 +832,34 @@ impl MainWindow {
         let focus = self.grid.read(cx).focus();
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = focus == GridFocus::Tracks;
+        if area == Area::Grid && self.grid.read(cx).visual_count().is_some() {
+            match command {
+                Command::Close | Command::Visual => {
+                    self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+                    return Ok(None);
+                }
+                Command::PlayAlbum | Command::PlaySelection | Command::Open | Command::Activate => {
+                    return self.apply_visual(None, cx);
+                }
+                Command::PlayNext => return self.apply_visual(Some(Placement::Next), cx),
+                Command::QueueAdd => return self.apply_visual(Some(Placement::End), cx),
+                Command::OpenFolder | Command::CopyFile | Command::CopySelection | Command::PlayFromLine => {
+                    return Err(DispatchError::NotHere("press Esc to act on a single item"));
+                }
+                Command::Top | Command::Bottom => {
+                    let delta = if command == Command::Top { isize::MIN } else { isize::MAX };
+                    self.grid.update(cx, |grid, cx| grid.visual_jump(delta, cx));
+                    return Ok(None);
+                }
+                _ => {}
+            }
+        }
         match command {
+            Command::Visual => {
+                if area != Area::Grid || !self.grid.update(cx, |grid, cx| grid.toggle_visual(cx)) {
+                    return Err(DispatchError::NotHere("select an album or track first"));
+                }
+            }
             Command::CommandLine => self.open_command_line(window, cx),
             Command::About => self.set_about(true, cx),
             Command::Filter(query) => {
@@ -1127,6 +1159,23 @@ impl MainWindow {
         let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
         dispatch::post(Action::Command(position), Origin::Window, cx);
         None
+    }
+
+    fn apply_visual(&mut self, placement: Option<Placement>, cx: &mut Context<Self>) -> Outcome {
+        let grid = self.grid.read(cx);
+        let count = grid.visual_count().ok_or(DispatchError::NothingSelected)?;
+        let picks = match grid.visual_selection().ok_or(DispatchError::NothingSelected)? {
+            album_grid::VisualSelection::Albums(keys) => keys.into_iter().map(|album| Pick::Album { album }).collect(),
+            album_grid::VisualSelection::Tracks(album, range) => {
+                range.map(|track| Pick::AlbumTrack { album, track }).collect()
+            }
+        };
+        player::with(cx, |player, cx| player.selection(picks, placement, cx))?;
+        self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+        if let Some(placement) = placement {
+            self.show_feedback(queued(placement, Some(count.label())), cx);
+        }
+        Ok(None)
     }
 
     /// Esc: closes what lies on top, in this order: the full-screen lyrics, a panel in
@@ -1940,7 +1989,7 @@ impl MainWindow {
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder)
+                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder | Command::Visual)
                         && (event.is_held
                             || cfg!(target_os = "linux")
                                 && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))

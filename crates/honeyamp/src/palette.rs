@@ -855,6 +855,18 @@ mod tests {
     }
 
     #[test]
+    fn return_runs_optional_arguments_by_default_and_respects_explicit_choices() {
+        for input in ["hist", "history-sync", "history-sync "] {
+            assert_eq!(palette_for(input).take(input), Taken::Run(Command::HistorySync));
+        }
+        let mut options = palette_for("history-sync ");
+        options.step(true);
+        assert_eq!(options.take("history-sync "), Taken::Run(Command::HistorySyncOff));
+        assert_eq!(palette_for("hist off").take("hist off"), Taken::Run(Command::HistorySyncOff));
+        assert_eq!(palette_for("shuf").take("shuf"), Taken::Run(command::parse("shuffle").unwrap()));
+    }
+
+    #[test]
     fn return_takes_what_the_field_shows() {
         // The rest of `toggle-waveform` is shown dimmed: Return runs it.
         assert_eq!(palette_for("toggle-wave").take("toggle-wave"), Taken::Run(Command::ToggleWaveform));

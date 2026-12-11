@@ -11,7 +11,7 @@
 //! - [`Player::command`] runs a [`Command`] of the registry that belongs to the player
 //!   (see [`is_player_command`]) and hands any other command back;
 //! - [`Player::send`] takes the requests that name albums, tracks and queue entries:
-//!   [`Request::Play`], [`Request::PlayFromLine`], [`Request::Enqueue`],
+//!   [`Request::Play`], [`Request::PlayFromLine`], [`Request::Enqueue`], [`Request::Selection`],
 //!   [`Request::JumpTo`], [`Request::Remove`]; and [`Request::SaveWindowFrame`] keeps the
 //!   frame of the main window for the next start;
 //! - [`Player::search`] runs a query on every keystroke and answers with
@@ -199,6 +199,10 @@ pub enum Request {
     },
     /// Queue the target after the current track or at the end.
     Enqueue(Target, Placement),
+    /// Queue a nonempty selection of albums or tracks in display order. With no
+    /// placement, replace the queue and play just the selection, even for one track.
+    /// A mixed selection or one with an unavailable target leaves the queue unchanged.
+    Selection(Vec<Target>, Option<Placement>),
     /// Make this queue entry the current one and play it.
     JumpTo(EntryId),
     /// Remove these queue entries. When the current one is among them, playback moves on

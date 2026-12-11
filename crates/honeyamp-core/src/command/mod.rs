@@ -594,6 +594,8 @@ pub enum Command {
     CopyFile,
     /// Open the selected album or track's folder in the system file manager.
     OpenFolder,
+    /// Start or end a range of albums or tracks.
+    Visual,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
@@ -769,6 +771,7 @@ impl Command {
             Command::ShowPlayingDetails => "show-playing-details",
             Command::CopySelection => "copy-selection",
             Command::CopyFile => "copy-file",
+            Command::Visual => "visual",
             Command::OpenFolder => "open-folder",
             Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",

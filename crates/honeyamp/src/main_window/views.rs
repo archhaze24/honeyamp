@@ -10,7 +10,7 @@ use gpui::{
 };
 use honeyamp_core::command::Command;
 use honeyamp_core::keys::{Key, KeyStroke};
-use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
+use honeyamp_ui::album_grid::{AlbumGrid, MetaPart, VisualChanged};
 use honeyamp_ui::command_line::SearchField;
 use honeyamp_ui::controls::{Button, IconButton, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
@@ -28,6 +28,8 @@ use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 use super::surface::LinkTags;
 use crate::dispatch::{self, Action, Origin};
 use crate::{app, build_info};
+
+mod selection;
 
 // ---- title strip ------------------------------------------------------------------
 
@@ -389,6 +391,7 @@ impl LetterMark {
 /// the full-screen lyrics too.)
 pub(crate) struct CenterView {
     grid: Entity<AlbumGrid>,
+    selection: selection::SelectionBar,
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
@@ -409,8 +412,10 @@ impl EventEmitter<CenterEvent> for CenterView {}
 impl CenterView {
     pub(crate) fn new(grid: Entity<AlbumGrid>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        cx.subscribe(&grid, |_, _, _: &VisualChanged, cx| cx.notify()).detach();
         Self {
             grid,
+            selection: selection::SelectionBar::new(),
             index_visible: false,
             index_shown: Tween::fixed(0.0),
             view_shown: Tween::fixed(1.0),
@@ -507,6 +512,7 @@ impl Render for CenterView {
             )
         });
 
+        let selection = self.selection.render(&self.grid, &frame, window, cx);
         div()
             .size_full()
             .relative()
@@ -517,8 +523,17 @@ impl Render for CenterView {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .opacity(self.view_shown.value(frame.now))
-                    .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .opacity(self.view_shown.value(frame.now))
+                            .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
+                    )
+                    .children(selection),
             )
             .children(index)
             .when(empty, |center| {

@@ -1312,13 +1312,13 @@ impl Model {
     }
 
     /// The open group's layout and the album selected among its albums.
-    fn group_cursor(&self) -> Option<(GroupGeometry, usize)> {
+    pub(super) fn group_cursor(&self) -> Option<(GroupGeometry, usize)> {
         let group = self.open_panel()?.group()?;
         Some((group.geometry(self.panel_width()), group.selected))
     }
 
     /// Puts the cursor on album `index` of the open group and brings it into view.
-    fn select_in_group(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
+    pub(super) fn select_in_group(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
         let animate = self.focus() == GridFocus::Strip && !clock.reduce_motion();
         let width = self.panel_width();
         let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
@@ -1822,11 +1822,17 @@ impl Model {
 
     // ---- panels ---------------------------------------------------------------------
 
+    /// Focus a tile without opening it when extending a selection.
+    pub(super) fn focus_tile(&mut self, album: usize, clock: &Clock, now: Time) -> bool {
+        let changed = self.focus != GridFocus::Tiles;
+        self.focus = GridFocus::Tiles;
+        self.select(album, clock, now) || changed
+    }
+
     /// A click or Enter on a tile: opens it, or closes it if it is the open one.
     pub fn activate(&mut self, album: usize, clock: &Clock, now: Time) -> bool {
         let Some(key) = self.key_at(album) else { return false };
-        self.select(album, clock, now);
-        self.focus = GridFocus::Tiles;
+        self.focus_tile(album, clock, now);
         if self.open_index() == Some(album) {
             self.close(clock, now);
         } else {
@@ -2276,6 +2282,12 @@ impl Model {
             let layout = self.layout_for(now, width, height, cols);
             let goal = layout.row_top(layout.row_of(album), false) - offset;
             self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
+        } else if resized && self.focus() != GridFocus::Tiles {
+            // Keep the focused track or group album in view as the action bar
+            // opens. Revealing the parent tile would undo the cursor's scroll.
+            if self.selection_on_screen {
+                self.reveal_cursor(clock, now);
+            }
         } else if resized && self.selection_on_screen && !self.albums.is_empty() {
             // A selection that was on screen stays there when the window changes size.
             let layout = self.layout_for(now, width, height, cols);
@@ -2367,7 +2379,10 @@ impl Model {
             self.events.push(GridEvent::RangeChanged { visible: on_screen.clone(), top: top.clone(), nearby: keys });
             self.ranges = Some(ranges);
         }
-        self.selection_on_screen = !self.albums.is_empty() && visible.contains(&layout.row_of(self.selected));
+        self.selection_on_screen = self.cursor_band(&layout).map_or_else(
+            || !self.albums.is_empty() && visible.contains(&layout.row_of(self.selected)),
+            |(top, height)| top + height > self.scroll.target() && top < self.scroll.target() + layout.clear_height(),
+        );
 
         let pulsing = self.follow_pulse(now);
         let moving = self.scroll.moving(now)
@@ -3090,6 +3105,21 @@ mod tests {
         assert!(!model.group_album_open());
         assert_eq!(model.open_album(), Some(AlbumKey(7)));
         assert_eq!(model.focus(), GridFocus::Strip);
+    }
+
+    #[test]
+    fn shrinking_the_view_keeps_the_group_cursor_instead_of_its_parent_tile() {
+        let (mut model, clock) = grid();
+        model.open_group(AlbumKey(0), group(1000..1030), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.select_in_group(14, &clock, Time(2.1)));
+        for step in 1..=5 {
+            let at = Time(2.1 + step as f64 * 0.02);
+            model.prepare(at, WIDTH, HEIGHT - step as f32 * 8.0, 0.0, &clock);
+            let layout = model.layout(at).unwrap();
+            let (top, height) = model.cursor_band(&layout).unwrap();
+            assert!(top + height <= model.scroll.target() + layout.clear_height() + 0.1);
+        }
     }
 
     #[test]

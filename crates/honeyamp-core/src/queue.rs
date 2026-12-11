@@ -71,6 +71,12 @@ pub struct Track {
     pub path: PathBuf,
 }
 
+/// A library selection, keeping whole albums distinct from individually chosen tracks.
+pub(crate) enum Selection {
+    Albums(Vec<Vec<Track>>),
+    Tracks(Vec<Track>),
+}
+
 /// Where queued tracks go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement {
@@ -374,6 +380,32 @@ impl Queue {
             self.cursor = Cursor::At(start.unwrap_or(0));
         }
         Ok(self.order[self.split() - 1])
+    }
+
+    /// Insert the resolved selection in one block so Next keeps its order and
+    /// the queue's existing play order needs adjusting only once.
+    pub(crate) fn apply_selection(&mut self, selection: Selection, placement: Option<Placement>) {
+        let entries = match selection {
+            Selection::Albums(albums) => {
+                let mut entries = Vec::new();
+                for album in albums {
+                    let group = Some(self.new_group(album.len()));
+                    entries.extend(album.into_iter().map(|track| self.new_entry(track, group)));
+                }
+                entries
+            }
+            Selection::Tracks(tracks) => tracks.into_iter().map(|track| self.new_entry(track, None)).collect(),
+        };
+        if entries.is_empty() {
+            return;
+        }
+        if let Some(placement) = placement {
+            self.insert(entries, placement);
+        } else {
+            self.clear();
+            self.insert(entries, Placement::End);
+            self.cursor = Cursor::At(0);
+        }
     }
 
     /// Queues an album, next or at the end. The queue's current track does not change.
@@ -1023,6 +1055,45 @@ mod tests {
         assert_eq!(q.play_album(album("c", 2), Some(2)), Err(QueueError::OutOfRange { index: 2, len: 2 }));
         // A failed call leaves the queue alone.
         assert_eq!(q.len(), 4);
+    }
+
+    #[test]
+    fn selection_inserts_whole_albums_next_with_separate_gain_groups() {
+        let mut q = queue();
+        q.play_album(album("a", 2), None).expect("plays");
+        q.apply_selection(Selection::Albums(vec![album("b", 2), album("c", 2)]), Some(Placement::Next));
+        assert_eq!(keys(&q), ["a-1", "b-1", "b-2", "c-1", "c-2", "a-2"]);
+        assert_eq!(q.group(1), q.group(2));
+        assert_ne!(q.group(2), q.group(3));
+        q.remove(1..2).expect("remove one track");
+        assert!(!q.is_from_whole_album(1));
+        assert!(q.is_from_whole_album(2));
+        assert_eq!(play_out(&mut q), ["a-1", "b-2", "c-1", "c-2", "a-2"]);
+    }
+
+    #[test]
+    fn selection_keeps_list_order_and_shuffle_when_replacing_or_inserting() {
+        for mode in [Shuffle::Off, Shuffle::Tracks, Shuffle::Albums] {
+            let mut q = queue();
+            q.play_album(album("old", 2), None).expect("plays");
+            q.set_shuffle(mode);
+            q.apply_selection(Selection::Tracks(album("a", 3)), None);
+            assert_eq!(q.shuffle(), mode);
+            assert_eq!(keys(&q), ["a-1", "a-2", "a-3"]);
+            assert!((0..3).all(|i| q.group(i).is_none()));
+            let current = q.current_index().expect("playing");
+            let rest: Vec<_> = q.upcoming().collect();
+            q.apply_selection(Selection::Tracks(album("b", 2)), Some(Placement::Next));
+            assert_eq!(q.current_index(), Some(current));
+            assert_eq!(&keys(&q)[current + 1..current + 3], ["b-1", "b-2"]);
+            let mut upcoming = q.upcoming();
+            let mut next = upcoming.by_ref().take(2).collect::<Vec<_>>();
+            if mode == Shuffle::Tracks {
+                next.sort_unstable();
+            }
+            assert_eq!(next, [current + 1, current + 2]);
+            assert!(upcoming.eq(rest.into_iter().map(|i| if i > current { i + 2 } else { i })));
+        }
     }
 
     #[test]

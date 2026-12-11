@@ -26,7 +26,7 @@ use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, link_row};
-use honeyamp_ui::player_bar::{PlayerBarEvent, transport_row};
+use honeyamp_ui::player_bar::{PlayerBarEvent, elapsed_width, transport_row};
 use honeyamp_ui::spectrum;
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
 use honeyamp_ui::tint::{PanelColors, Rgb, mix};
@@ -101,12 +101,29 @@ pub(crate) struct TrayPanel {
     tick: Option<Task<()>>,
     /// The seek bar.
     seek_bar: Entity<Waveform>,
-    /// Where the seek bar is dragged to, as a share of the track, while the button is
-    /// held down on it: the times show it.
-    seeking: Option<f32>,
+    seek: PanelSeek,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
     _subscriptions: [gpui::Subscription; 3],
+}
+
+/// The waveform and time labels follow the same queue entry throughout a drag.
+#[derive(Default)]
+struct PanelSeek {
+    entry: Option<u64>,
+    preview: Option<f32>,
+}
+
+impl PanelSeek {
+    /// Whether the waveform must discard its pointer state too.
+    fn change_entry(&mut self, entry: Option<u64>) -> bool {
+        if self.entry == entry {
+            return false;
+        }
+        self.entry = entry;
+        self.preview = None;
+        true
+    }
 }
 
 impl TrayPanel {
@@ -115,14 +132,15 @@ impl TrayPanel {
         super::make_frameless(window, cx);
         honeyamp_ui::debug::name_window(window, cx, "panel");
         let seek_bar = cx.new(Waveform::new);
-        sync_seek_bar(&seek_bar, cx);
+        let mut seek = PanelSeek::default();
+        sync_seek_bar(&seek_bar, &mut seek, cx);
         // The spectrum beside the transport starts or settles with the music.
         spectrum::observe(cx);
         let subscriptions = [
             cx.observe_global::<Media>(|this, cx| {
                 // A new state: the seek bar is timed anew.
                 this.tick = None;
-                sync_seek_bar(&this.seek_bar, cx);
+                sync_seek_bar(&this.seek_bar, &mut this.seek, cx);
                 cx.notify();
             }),
             cx.observe_window_activation(window, |this, window, _| {
@@ -140,7 +158,7 @@ impl TrayPanel {
             was_active: window.is_window_active(),
             tick: None,
             seek_bar,
-            seeking: None,
+            seek,
             cover: Layers::new(),
             _subscriptions: subscriptions,
         }
@@ -173,7 +191,7 @@ impl TrayPanel {
             cx.background_executor().timer(per_pixel).await;
             this.update(cx, |this, cx| {
                 this.tick = None;
-                sync_seek_bar(&this.seek_bar, cx);
+                sync_seek_bar(&this.seek_bar, &mut this.seek, cx);
                 cx.notify();
             })
             .ok();
@@ -184,10 +202,13 @@ impl TrayPanel {
     /// and a click or the end of a drag seeks there.
     fn on_seek_bar(&mut self, event: WaveformEvent, cx: &mut Context<Self>) {
         match event {
-            WaveformEvent::Scrub(at) => self.seeking = Some(at),
+            WaveformEvent::Scrub(at) => self.seek.preview = Some(at),
             WaveformEvent::Seek(at) => {
-                self.seeking = None;
-                let duration = media::now_showing(cx).and_then(|now| now.track?.duration);
+                self.seek.preview = None;
+                let duration = media::now_showing(cx)
+                    .and_then(|now| now.track)
+                    .filter(|track| Some(track.id) == self.seek.entry)
+                    .and_then(|track| track.duration);
                 if let Some(duration) = duration.filter(|duration| !duration.is_zero()) {
                     let millis = (duration.as_secs_f64() * f64::from(at) * 1000.0).round() as i64;
                     post(Command::Seek(Change::To(millis)), cx);
@@ -206,12 +227,16 @@ fn seek_bar_width() -> f32 {
 
 /// Shows what plays now on the seek bar: the waveform (or a row of dots until it is
 /// known, or while waveforms are turned off) and the played part.
-fn sync_seek_bar(seek_bar: &Entity<Waveform>, cx: &mut App) {
+fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App) {
     let now = media::now_showing(cx);
+    let entry = now.as_ref().and_then(|now| now.track.as_ref()).map(|track| track.id);
     let peaks = now.as_ref().and_then(|now| now.peaks.clone()).unwrap_or_else(|| Arc::from(Vec::new()));
     let shape = now.as_ref().is_none_or(|now| now.waveform_shown);
     let progress = now.as_ref().map_or(0.0, played_share);
     seek_bar.update(cx, |seek_bar, cx| {
+        if seek.change_entry(entry) {
+            seek_bar.cancel_pointer(cx);
+        }
         seek_bar.set_peaks(peaks, cx);
         seek_bar.set_shape_enabled(shape, cx);
         seek_bar.set_progress(progress, cx);
@@ -401,14 +426,22 @@ impl Render for TrayPanel {
         };
         let seekable = duration.filter(|duration| !duration.is_zero());
         if seekable.is_none() {
-            self.seeking = None;
+            self.seek.preview = None;
         }
         // While the seek bar is dragged, the times show where the seek goes.
-        if let (Some(at), Some(duration)) = (self.seeking, seekable) {
+        if let (Some(at), Some(duration)) = (self.seek.preview, seekable) {
             position = duration.mul_f32(at);
         }
         let seek_bar = div().w(px(seek_bar_width())).h(px(SEEK_BAR)).child(self.seek_bar.clone());
-        let remaining = duration.map(|duration| duration.saturating_sub(position));
+        let elapsed = if track.is_some() { format::position(position.as_secs_f32()) } else { String::new() };
+        let remaining = duration
+            .map(|duration| format!("-{}", format::duration(duration.saturating_sub(position).as_secs_f32())))
+            .unwrap_or_default();
+        let total = format::duration(duration.unwrap_or_default().as_secs_f32()).into();
+        let width = elapsed_width(&total, &frame.font, text::TINY.size, FontWeight::NORMAL, window);
+        let preview = self.seek.preview.is_some();
+        let elapsed = fades::changing_digits("panel-elapsed", elapsed, preview, window, cx);
+        let remaining = fades::changing_digits("panel-remaining", remaining, preview, window, cx);
         let times = div()
             .flex()
             .justify_between()
@@ -416,8 +449,8 @@ impl Render for TrayPanel {
             .line_height(px(text::TINY.line))
             .font_features(tabular())
             .text_color(palette.text_3)
-            .child(if track.is_some() { format::position(position.as_secs_f32()) } else { String::new() })
-            .child(remaining.map(|left| format!("-{}", format::duration(left.as_secs_f32()))).unwrap_or_default());
+            .child(div().min_w(width).text_right().child(elapsed))
+            .child(remaining);
 
         // The player bar's spectrum, small, at the right of the transport: it moves
         // with the music while the panel is open, and stands as a row of dots paused.
@@ -728,6 +761,18 @@ mod tests {
         let size = window_size();
         assert!(f32::from(size.width) >= PANEL_WIDTH + 2.0 * SHADOW_REACH);
         assert!(f32::from(size.height) >= PANEL_HEIGHT + MARGIN_TOP + SHADOW_REACH + SHADOW_Y);
+    }
+
+    #[test]
+    fn a_seek_survives_updates_but_cannot_cross_queue_entries() {
+        let mut seek = PanelSeek { entry: Some(1), preview: Some(0.75) };
+        assert!(!seek.change_entry(Some(1)));
+        assert_eq!(seek.preview, Some(0.75));
+        assert!(seek.change_entry(Some(2)));
+        assert_eq!(seek.preview, None);
+        seek.preview = Some(0.5);
+        assert!(seek.change_entry(None));
+        assert_eq!(seek.preview, None);
     }
 
     #[test]

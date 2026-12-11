@@ -12,6 +12,7 @@ cannot open the upgraded file.
 
 ### Added
 
+- Select several albums or tracks with `v` and the arrow keys or Shift-click. Play them together or add them to the queue.
 - Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
 - With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
@@ -28,6 +29,7 @@ cannot open the upgraded file.
 
 ### Fixed
 
+- Enter now runs suggested commands with optional arguments, including `history-sync` and `shuffle`.
 - Tabs stay in place when you open a side panel. In borderless full screen on a Mac with a notch,
   tabs use the space below the camera. Only tabs that don’t fit move into the **More** menu.
 - When the next album starts, the queue keeps your selected track visible so removing it still removes just that track.

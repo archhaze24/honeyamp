@@ -112,6 +112,46 @@ impl State {
         self.entry(album, tracks)
     }
 
+    fn selection_entries(&mut self, picks: &[Pick]) -> Option<Vec<Entry>> {
+        if let Pick::AlbumTrack { album, .. } = picks.first()? {
+            let album = data::index(*album)?;
+            let mut tracks = Vec::with_capacity(picks.len());
+            for &pick in picks {
+                let Pick::AlbumTrack { track, .. } = pick else { return None };
+                self.albums[album].tracks.get(track)?;
+                tracks.push(track);
+            }
+            return Some(vec![self.entry(album, tracks)]);
+        }
+        picks
+            .iter()
+            .map(|&pick| {
+                let Pick::Album { album } = pick else { return None };
+                Some(self.whole(data::index(album)?))
+            })
+            .collect()
+    }
+
+    fn insert_selection(&mut self, mut entries: Vec<Entry>, placement: Placement) {
+        if placement == Placement::End {
+            self.queue.extend(entries);
+            return;
+        }
+        // Play next interrupts the current album after the playing track.
+        let at = if let Some((current, place)) = self.current {
+            let playing = &mut self.queue[current];
+            let album = playing.album;
+            if place + 1 < playing.tracks.len() {
+                let rest = playing.tracks.split_off(place + 1);
+                entries.push(self.entry(album, rest));
+            }
+            current + 1
+        } else {
+            0
+        };
+        self.queue.splice(at..at, entries);
+    }
+
     /// The playing album and track.
     fn playing_track(&self) -> Option<(usize, usize)> {
         let (entry, place) = self.current?;
@@ -386,9 +426,10 @@ impl Player for DemoPlayer {
                 };
                 let has_track = self.state.borrow().current.is_some();
                 if wanted && !has_track {
-                    // Nothing queued: start with the first album.
-                    let entry = self.state.borrow_mut().whole(0);
-                    self.state.borrow_mut().queue = vec![entry];
+                    if self.state.borrow().queue.is_empty() {
+                        let entry = self.state.borrow_mut().whole(0);
+                        self.state.borrow_mut().queue.push(entry);
+                    }
                     self.start(0, 0, cx);
                     return Ok(());
                 }
@@ -540,6 +581,24 @@ impl Player for DemoPlayer {
             state.queue.insert(at, entry);
         }
         show_queue(&self.state, cx);
+        Ok(())
+    }
+
+    fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError> {
+        Pick::validate_selection(&picks)?;
+        let state = self.state.clone();
+        let entries =
+            state.borrow_mut().selection_entries(&picks).ok_or(PlayerError::Gone { what: "that selection" })?;
+        // Starting playback and publishing the queue both update the calling window.
+        cx.defer(move |cx| {
+            if let Some(placement) = placement {
+                state.borrow_mut().insert_selection(entries, placement);
+                show_queue(&state, cx);
+            } else {
+                state.borrow_mut().queue = entries;
+                DemoPlayer { state }.start(0, 0, cx);
+            }
+        });
         Ok(())
     }
 
@@ -732,5 +791,34 @@ impl CoverProvider for DemoCovers {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_plays_next_before_the_rest_of_the_current_album() {
+        let mut state = State::new();
+        let playing = state.whole(0);
+        let rest = playing.tracks[2..].to_vec();
+        state.queue.push(playing);
+        state.current = Some((0, 1));
+        let picks = [1, 2].map(|track| Pick::AlbumTrack { album: data::key(1), track });
+        Pick::validate_selection(&picks).expect("one album");
+        let entries = state.selection_entries(&picks).expect("available tracks");
+        state.insert_selection(entries, Placement::Next);
+        assert_eq!(state.playing_track(), Some((0, 1)));
+        assert_eq!(state.queue[0].tracks, [0, 1]);
+        assert_eq!(state.queue[1].album, 1);
+        assert_eq!(state.queue[1].tracks, [1, 2]);
+        assert_eq!(state.queue[2].tracks, rest);
+        let albums = [3, 2].map(|index| Pick::Album { album: data::key(index) });
+        let entries = state.selection_entries(&albums).expect("available albums");
+        state.insert_selection(entries, Placement::End);
+        assert_eq!(state.queue.iter().map(|entry| entry.album).collect::<Vec<_>>(), [0, 1, 0, 3, 2]);
+        assert!(Pick::validate_selection(&[picks[0], albums[0]]).is_err());
+        assert!(Pick::validate_selection(&[picks[0], Pick::AlbumTrack { album: data::key(2), track: 0 }]).is_err());
     }
 }

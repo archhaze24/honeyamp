@@ -199,6 +199,10 @@ impl MainWindow {
         self.view_groups = filtered.groups;
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
+            if switching || new_text {
+                grid.clear_visual(cx);
+            }
+            grid.set_group_tiles(filtered.groups);
             grid.set_view_albums(&filtered.view, filtered.tiles, filtered.generation, self.filtered, cx);
             if filtered.groups {
                 grid.set_initial_covers(initial_artist_pictures);

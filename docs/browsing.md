@@ -42,7 +42,7 @@ Move with `h` `j` `k` `l` or the arrows, `gg` and `G` for the first and last til
 page. A count repeats a move: `5j`. In views sorted by a name (albums by title or artist, artists, genres) a strip of
 letters beside the grid jumps to a letter when clicked.
 
-Click an album, or press Enter with it selected, to open a panel under its row with the cover, the track list, and a line under the
+Click an album, or press Enter on it outside range selection, to open a panel under its row with the cover, the track list, and a line under the
 title with the artist, the year, the genres, the number of tracks and the length. Genres that do not fit fold into a
 `+N` chip. The cursor steps down from the tile into the panel: onto the links under the title, then the tracks. In
 the panel:
@@ -83,6 +83,20 @@ again after a month. MusicBrainz is asked at most once a second.
 On macOS, pinch on the trackpad to zoom. On Windows and Linux, pinch on a supported trackpad or use Ctrl+scroll.
 The [app modifier](keyboard.md) with `=` or `-` changes zoom in 10% steps, from 50% to 200%, and with `0` resets
 it to 100%. Ctrl with those keys also works on Windows and Linux. Zoom scales the whole interface.
+
+## Selecting several albums or tracks
+
+Move to the first album and press `v`. Use the arrows or `h`, `j`, `k`, `l` to extend
+the selection in either direction, including every item between the two ends. You can also Shift-click the last album from your
+current position. In a grouped view, open a group first and move down to its albums.
+To select tracks, move down into one open album’s track list before pressing `v`.
+
+- Press `a` to add the selection to the end of the queue or `i` to play it next.
+- Press Enter, Shift+Enter or `p` to replace the queue and play just the selection.
+- Right-click a selected item for the same actions. Space still pauses or resumes playback.
+
+Even with just one item in the selection bar, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc or `v` to cancel.
+Changing the view or filter also clears the selection.
 
 ## Links
 
@@ -137,8 +151,7 @@ at once.
 
 ## Moving between areas
 
-The keyboard is in one area at a time: the grid, the queue or the left panel. Moving never leaves an area by itself,
-except at the edges: `l` at the right edge of the grid goes into the queue, `h` at the left edge into the left panel.
+The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears a range selection.
 
 | Key | Goes to |
 |---|---|

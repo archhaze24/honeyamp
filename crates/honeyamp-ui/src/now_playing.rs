@@ -530,7 +530,7 @@ pub fn link_row(
                     .rounded(px(5.0))
                     .cursor_pointer()
                     .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
-                    .hover(move |style| style.bg(hover))
+                    .when(!under_cursor, |link| link.hover(move |style| style.bg(hover)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, window, cx| handler(link, window, cx))
                     .child(part.text.clone())

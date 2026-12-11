@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use crate::{
-    command_palette::{self, CommandPalette, PaletteContent},
+    command_palette::{self, CommandPalette, PaletteContent, RowHighlight},
     controls::{Kbd, Tooltip},
     highlight::highlighted,
     icon::{Icon, icon},
@@ -381,6 +381,7 @@ pub struct SearchPopup {
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
     selected: usize,
+    highlight: Option<RowHighlight>,
     /// The same IDs drive the badges and the key actions until the next draw.
     quick_picks: [Option<u64>; QUICK_PICKS],
     summary: SharedString,
@@ -443,6 +444,7 @@ impl SearchPopup {
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
+            highlight: None,
             quick_picks: [None; QUICK_PICKS],
             summary: SharedString::default(),
             scroll: 0.0,
@@ -476,6 +478,7 @@ impl SearchPopup {
     /// when: a `:` typed first turns the popup into the palette.
     pub fn set_command(&mut self, content: Option<PaletteContent>, cx: &mut Context<Self>) {
         if self.command.is_some() != content.is_some() {
+            self.highlight = None;
             self.quick_picks.fill(None);
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -549,6 +552,7 @@ impl SearchPopup {
     /// Blocks interaction with the rows retained while a new query is running.
     pub fn set_results_pending(&mut self, pending: bool, cx: &mut Context<Self>) {
         if self.results_pending != pending {
+            self.highlight = None;
             self.results_pending = pending;
             self.quick_picks.fill(None);
             cx.notify();
@@ -569,6 +573,7 @@ impl SearchPopup {
         cx: &mut Context<Self>,
     ) {
         // A new query: whatever was chosen for the old one means nothing now.
+        self.highlight = None;
         self.moved = false;
         self.quick_picks.fill(None);
         self.update_results(sections, summary, cx);
@@ -615,11 +620,18 @@ impl SearchPopup {
         let stacked: Vec<Vec<bool>> =
             sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
         let selected_id = self.row(self.selected).map(|row| row.id);
-        self.layout = ListLayout::new(&stacked);
+        let layout = ListLayout::new(&stacked);
+        if self.layout != layout {
+            self.highlight = None;
+        }
+        self.layout = layout;
         self.sections = sections;
         self.summary = summary.into();
         let ids: Vec<u64> = self.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id)).collect();
         let (selected, moved) = selection_after_refresh(selected_id.filter(|_| self.moved), &ids);
+        if self.selected != selected || selected_id != ids.get(selected).copied() {
+            self.highlight = None;
+        }
         self.scroll = self.layout.scroll_after_refresh(
             (self.selected, self.moved),
             (selected, moved),
@@ -703,6 +715,7 @@ impl SearchPopup {
     /// ([`SearchPopupEvent::Activated`]); nothing when there is no such row.
     pub fn choose_at(&mut self, flat: usize, choice: SearchChoice, cx: &mut Context<Self>) {
         if flat < self.layout.rows {
+            self.highlight = None;
             self.select(flat, cx);
             self.choose(choice, cx);
         }
@@ -778,6 +791,7 @@ impl SearchPopup {
         };
         let scroll = (self.scroll - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
         if scroll != self.scroll {
+            self.highlight = None;
             self.scroll = scroll;
             self.wheeled = true;
             cx.notify();
@@ -802,6 +816,7 @@ impl SearchPopup {
             std::array::from_fn(|_| self.row(rows.next()?).map(|row| row.id))
         };
 
+        let mut highlight = None;
         let mut content: Vec<AnyElement> = Vec::new();
         for (entry, top, entry_height) in &self.layout.entries {
             let top = *top - scroll;
@@ -840,7 +855,17 @@ impl SearchPopup {
                 Entry::Row { section, row, flat } => {
                     let data = &self.sections[section].rows[row];
                     let id = data.id;
-                    let selected = flat == self.selected;
+                    let selected = !self.results_pending && flat == self.selected;
+                    if selected {
+                        highlight = Some(RowHighlight::follow(
+                            self.highlight,
+                            flat,
+                            top,
+                            *entry_height,
+                            Clock::global(cx),
+                            frame.now,
+                        ));
+                    }
                     let corner = if data.round { RESULT_IMAGE_SIDE / 2.0 } else { radius::COVER_TINY };
                     let side = px(RESULT_IMAGE_SIDE);
                     let mut cover = div()
@@ -975,13 +1000,11 @@ impl SearchPopup {
                             .px(px(12.0))
                             .rounded(px(11.0))
                             .cursor_pointer()
-                            .when(selected, |row| row.bg(palette.white(0.12)))
                             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 // The results may have changed since this frame.
                                 if let Some(flat) = this.flat_of(id) {
-                                    this.select(flat, cx);
-                                    this.choose(SearchChoice::Play, cx);
+                                    this.choose_at(flat, SearchChoice::Play, cx);
                                 }
                             }))
                             .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
@@ -1000,7 +1023,18 @@ impl SearchPopup {
             }
         }
 
-        div().w(px(width)).h(px(height)).relative().children(content).into_any_element()
+        self.highlight = highlight;
+        div()
+            .w(px(width))
+            .h(px(height))
+            .relative()
+            .children(
+                highlight.map(|row| {
+                    row.paint(frame.now, palette.white(0.12), window, cx).left(px(LIST_PAD_X)).w(px(row_width))
+                }),
+            )
+            .children(content)
+            .into_any_element()
     }
 }
 

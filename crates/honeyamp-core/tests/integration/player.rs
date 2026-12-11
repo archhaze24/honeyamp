@@ -19,7 +19,7 @@ use honeyamp_core::command::{
 };
 use honeyamp_core::config::{Config, OutputDelaySetting};
 use honeyamp_core::gain::{GainMode, GainSetting};
-use honeyamp_core::library::ArtistKey;
+use honeyamp_core::library::{AlbumKey, ArtistKey, TrackKey};
 use honeyamp_core::net::{ArtistWish, Http, HttpError, HttpResponse};
 use honeyamp_core::player::{
     LyricsSource, OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, SectionKind, Target, UiSettings,
@@ -103,6 +103,69 @@ fn the_queue_continues_with_the_next_album_of_the_view() {
     h.player.command(Command::Stop).expect("a player command");
     h.player.command(Command::QueueClear).expect("a player command");
     h.wait("an empty queue", |h| h.state.queue.track_count == 0 && h.state.playback == Playback::Stopped);
+}
+
+#[test]
+fn selection_plays_only_the_chosen_tracks_and_counts_them() {
+    require_encoders!();
+    let fixture = Fixture::new(400);
+    let mut h = Harness::start(fixture.options(fixture.config()));
+    h.wait_ready();
+    let chosen = h.track("Alpha 2");
+    h.player.send(Request::Selection(vec![Target::Track(chosen)], None));
+    h.wait("selected track to finish", |h| h.plays_counted() == 1 && h.state.playback == Playback::Stopped);
+    assert_eq!(h.queue_titles(), ["Alpha 2"]);
+    let first = h.track("Alpha 1");
+    h.player.send(Request::Selection(vec![Target::Track(first), Target::Track(chosen)], None));
+    h.wait("selected pair to finish", |h| h.plays_counted() == 3 && h.state.playback == Playback::Stopped);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Alpha 2"]);
+    h.player.shutdown();
+    let store = UserStore::open(&fixture.user_store).expect("the store");
+    let counts = store.track_play_counts().expect("counts");
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts.get(&first.to_string()), Some(&1));
+    assert_eq!(counts.get(&chosen.to_string()), Some(&2));
+}
+
+#[test]
+fn selection_preserves_album_and_track_order_and_rejects_stale_items() {
+    require_encoders!();
+    let fixture = Fixture::new(5_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    let amber = Target::Album(h.album("Amber Fields"));
+    let blue = Target::Album(h.album("Blue Harbor"));
+    let copper = Target::Album(h.album("Copper Lake"));
+    h.player.send(Request::Selection(vec![blue.clone(), copper], None));
+    h.wait("selected albums", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Playing);
+    assert_eq!(h.queue_titles(), ["Bravo 1", "Bravo 2", "Charlie 1", "Charlie 2"]);
+    assert_eq!(h.state.gain.expect("gain").mode, GainMode::Album);
+    let playing = h.entry("Bravo 1");
+    let second = Target::Track(h.track("Alpha 2"));
+    let third = Target::Track(h.track("Alpha 3"));
+    let missing_album = Target::Album(AlbumKey::from_names("missing", "missing"));
+    let missing_track = Target::Track(TrackKey::from_names("missing", "missing", 1, None, "missing"));
+    h.player.send(Request::Selection(vec![], None));
+    h.player.send(Request::Selection(vec![amber.clone(), missing_album], None));
+    h.player.send(Request::Selection(vec![second.clone(), missing_track], Some(Placement::Next)));
+    h.player.send(Request::Selection(vec![blue, third.clone()], Some(Placement::End)));
+    h.player.send(Request::Selection(vec![Target::Year(2020)], None));
+    h.wait("rejected selections", |h| {
+        h.events.iter().filter(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("selection"))).count() == 5
+    });
+    assert_eq!(h.queue_titles(), ["Bravo 1", "Bravo 2", "Charlie 1", "Charlie 2"]);
+    h.player.send(Request::Selection(vec![second, third], Some(Placement::Next)));
+    h.player.send(Request::Selection(vec![amber], Some(Placement::End)));
+    h.wait("queued selections", |h| h.state.queue.track_count == 9);
+    assert_eq!(
+        h.queue_titles(),
+        ["Bravo 1", "Alpha 2", "Alpha 3", "Bravo 2", "Charlie 1", "Charlie 2", "Alpha 1", "Alpha 2", "Alpha 3"]
+    );
+    assert_eq!(h.entry("Bravo 1"), playing);
+    assert_eq!(h.now(), Some("Bravo 1"));
+    h.player.command(Command::Next).expect("next");
+    h.wait("first selected track", |h| h.now() == Some("Alpha 2"));
+    assert_eq!(h.state.gain.expect("gain").mode, GainMode::Track);
 }
 
 #[test]

@@ -127,8 +127,12 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 
 ## The grid
 
+With a range selected in the grid or track list, Enter, Shift+Enter and `p` play only the selection.
+`i` and `a` queue the whole selection.
+
 | Key | Command | What it does |
 |---|---|---|
+| `v` | `visual` | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) |
 | `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
 | `p` | `play-album` | Play the whole selected album |
@@ -139,8 +143,12 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 
 ## An open album's tracks
 
+With the selection bar visible, Enter, Shift+Enter and `p` play only the selected tracks, in album order.
+`i` and `a` queue the selected tracks. You can also run `:queue-add` on the same range.
+
 | Key | Command | What it does |
 |---|---|---|
+| `v` | `visual` | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) |
 | `<Enter>` | `activate` | Play the album from this track |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the track’s folder |
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
@@ -232,6 +240,10 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 | `<S-Tab>`, `<Up>`, `<C-k>` | `move up` | Previous suggestion |
 | `<Esc>` | `close` | Close the palette (and the popup) |
 | `<BS>` | | In the popup, on an empty line: back to searching (not rebindable) |
+
+If you scroll the selected suggestion out of view, press Enter to reveal it and again to run it.
+Enter runs a suggested command with its defaults when the argument is optional.
+For example, type `hist` and press Enter to set up history sync. To stop syncing, use `history-sync off`.
 
 On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies and Control+C also closes the palette.
 

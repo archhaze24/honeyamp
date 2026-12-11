@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use crate::{
+    fades::changing_digits,
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
@@ -1304,7 +1305,7 @@ impl Render for QueueView {
                             .line_height(px(18.0))
                             .text_color(palette.text_3)
                             .font_features(tabular())
-                            .child(self.remaining.clone()),
+                            .child(changing_digits("queue-remaining", self.remaining.clone(), false, window, cx)),
                     ),
             )
             .child(

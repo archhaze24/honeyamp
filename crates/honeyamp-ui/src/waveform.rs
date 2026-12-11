@@ -267,7 +267,8 @@ impl Waveform {
         self.drag.or(self.hover)
     }
 
-    pub(crate) fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
+    /// Drop any preview or drag so releasing the button cannot seek a new track.
+    pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
         if self.pointer_position().is_some() {
             self.hover = None;
             self.drag = None;

@@ -142,6 +142,23 @@ pub fn seek_position(fraction: f32, duration: f32) -> Option<f32> {
     Some(fraction * duration)
 }
 
+/// Reserve space for the longest elapsed time so crossing 10:00 or 1:00:00
+/// cannot shift the waveform under the pointer. The labels use tabular digits.
+pub fn elapsed_width(
+    total: &SharedString,
+    family: &SharedString,
+    size: f32,
+    weight: FontWeight,
+    window: &Window,
+) -> Pixels {
+    if total.len() <= "0:00".len() {
+        return px(0.0);
+    }
+    let mut run = window.text_style().to_run(total.len());
+    run.font = gpui::Font { weight, features: tabular(), ..gpui::font(family.clone()) };
+    window.text_system().shape_line(total.clone(), px(size), &[run], None).width.ceil()
+}
+
 impl EventEmitter<PlayerBarEvent> for PlayerBar {}
 impl EventEmitter<PlayerBarLink> for PlayerBar {}
 
@@ -433,16 +450,22 @@ impl PlayerBar {
             Some(at) => (format::position(at * duration), palette.accent_soft),
             None => (format::position(self.position), palette.text),
         };
-        let time_chip = |label: String, color: Rgba| {
+        let total = SharedString::from(format::duration(duration));
+        let time_size = 11.5;
+        let time_pad = px(9.0);
+        let elapsed_width = elapsed_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window);
+        let elapsed = fades::changing_digits("bar-elapsed", elapsed, pointer_at.is_some(), window, cx);
+        let total = fades::changing_digits("bar-total", total, false, window, cx);
+        let time_chip = |label: gpui::StyledText, color: Rgba| {
             div()
                 .h(px(22.0))
-                .px(px(9.0))
+                .px(time_pad)
                 .flex()
                 .flex_none()
                 .items_center()
                 .rounded_full()
                 .bg(palette.black(0.36))
-                .text_size(px(11.5))
+                .text_size(px(time_size))
                 .line_height(px(text::SMALL.line))
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_features(tabular())
@@ -555,7 +578,7 @@ impl PlayerBar {
             .pl(px(18.0))
             .pr(px(8.0))
             .child(transport)
-            .child(time_chip(elapsed, elapsed_color))
+            .child(time_chip(elapsed, elapsed_color).min_w(elapsed_width + time_pad * 2.0).justify_end())
             .child(
                 div()
                     .flex_1()
@@ -563,7 +586,7 @@ impl PlayerBar {
                     .h(px(56.0))
                     .child(self.waveform.clone().cached(StyleRefinement::default().size_full())),
             )
-            .child(time_chip(format::duration(duration), palette.text_2));
+            .child(time_chip(total, palette.text_2));
 
         // ---- work in the background, spectrum, format, volume --------------------
         let mut aux = div().flex().flex_none().items_center().gap(px(AUX_GAP)).pl(px(14.0)).pr(px(18.0));

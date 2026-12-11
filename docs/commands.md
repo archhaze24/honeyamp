@@ -51,8 +51,12 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 
 ## Queue
 
+With a range selected, `open`, `activate`, `play-album` and `play-selection` replace the queue and play only that range.
+`play-next` and `queue-add` queue the entire range.
+
 | Command | Aliases | What it does |
 |---|---|---|
+| `visual` | | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) in the library |
 | `play-album` | | Replace the queue and play the selected album from the start |
 | `play-selection` | | Replace the queue and play the selected album or all the albums in the selected group |
 | `play-next` | | Queue the selected album or track to play next |

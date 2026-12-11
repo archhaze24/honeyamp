@@ -22,6 +22,7 @@ use crate::{
     controls::palette,
     highlight::highlighted,
     icon::Icon,
+    motion::{Clock, Motion, Time, Tween},
     search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, HintKey},
     sized::sized,
     text_input::TextInput,
@@ -191,9 +192,57 @@ pub struct PaletteScroll {
     viewport: f32,
     selected: Option<usize>,
     wheeled: bool,
+    highlight: Option<RowHighlight>,
 }
 
 const STRIDE: f32 = ROW + ROW_GAP;
+
+/// A background shared by the palette and search. Only the paint moves. The
+/// viewport, hit targets and selected action always use the current layout.
+#[derive(Clone, Copy)]
+pub(crate) struct RowHighlight {
+    index: usize,
+    top: Tween,
+    height: Tween,
+}
+
+impl RowHighlight {
+    /// Viewport coordinates keep the highlight at the edge when the list scrolls
+    /// underneath it. A wrap or a layout change should not sweep across the list.
+    pub(crate) fn follow(
+        previous: Option<Self>,
+        index: usize,
+        top: f32,
+        height: f32,
+        clock: &Clock,
+        now: Time,
+    ) -> Self {
+        let snap = Self { index, top: Tween::fixed(top), height: Tween::fixed(height) };
+        let Some(old) = previous else { return snap };
+        if clock.reduce_motion() {
+            return snap;
+        }
+        if index == old.index && top == old.top.target() && height == old.height.target() {
+            return old;
+        }
+        if index.abs_diff(old.index) != 1 || (top == old.top.value(now) && height == old.height.value(now)) {
+            return snap;
+        }
+        let motion = Motion { seconds: 0.105, moves: true, ..Motion::POPUP_SHOW };
+        Self {
+            index,
+            top: clock.tween_at(now, old.top.value(now), top, motion),
+            height: clock.tween_at(now, old.height.value(now), height, motion),
+        }
+    }
+
+    pub(crate) fn paint(self, now: Time, color: Rgba, window: &Window, cx: &App) -> gpui::Div {
+        if !self.top.done(now) {
+            crate::debug::animate(window, cx, "row highlight");
+        }
+        div().absolute().top(px(self.top.value(now))).h(px(self.height.value(now))).rounded(px(11.0)).bg(color)
+    }
+}
 
 impl PaletteScroll {
     fn maximum(&self, count: usize) -> f32 {
@@ -404,7 +453,6 @@ impl RenderOnce for CommandPalette {
                 .px(px(12.0))
                 .rounded(px(11.0))
                 .cursor_pointer()
-                .when(selected, |row| row.bg(palette.white(0.12)))
                 .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                 .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
                 .child(
@@ -496,9 +544,15 @@ impl RenderOnce for CommandPalette {
                 .mb(px(LIST_PAD_BOTTOM))
                 .mx(px(LIST_PAD_X))
                 .overflow_hidden()
-                .child(sized(move |bounds, _, cx| {
-                    let (range, top) =
-                        scroll.update(cx, |state, _| state.layout(count, cursor, f32::from(bounds.size.height)));
+                .child(sized(move |bounds, window, cx| {
+                    let (range, top, highlight) = scroll.update(cx, |state, cx| {
+                        let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
+                        state.highlight = cursor.filter(|index| range.contains(index)).map(|index| {
+                            let y = index as f32 * STRIDE - state.offset;
+                            RowHighlight::follow(state.highlight, index, y, ROW, Clock::global(cx), frame.now)
+                        });
+                        (range, top, state.highlight)
+                    });
                     div()
                         .id("palette-list")
                         .w(bounds.size.width)
@@ -512,12 +566,17 @@ impl RenderOnce for CommandPalette {
                             scroll.update(cx, |state, cx| {
                                 let next = (state.offset - dy).clamp(0.0, state.maximum(count));
                                 if next != state.offset {
+                                    state.highlight = None;
                                     state.offset = next;
                                     state.wheeled = true;
                                     cx.notify();
                                 }
                             });
                         })
+                        .children(
+                            highlight
+                                .map(|row| row.paint(frame.now, palette.white(0.12), window, cx).left_0().w_full()),
+                        )
                         .child(
                             div()
                                 .absolute()
@@ -629,6 +688,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn row_highlight_reverses_at_its_visible_bounds_and_stops() {
+        let clock = Clock::new();
+        let start = Time(1.0);
+        let first = RowHighlight::follow(None, 0, 0.0, ROW, &clock, start);
+        let down = RowHighlight::follow(Some(first), 1, STRIDE, ROW + 10.0, &clock, start);
+        let turn = Time(1.035);
+        assert!(down.top.value(turn) > 0.0 && down.top.value(turn) < STRIDE);
+        assert!(down.height.value(turn) > ROW && down.height.value(turn) < ROW + 10.0);
+        let back = RowHighlight::follow(Some(down), 0, 0.0, ROW, &clock, turn);
+        assert_eq!(back.top.value(turn), down.top.value(turn));
+        assert_eq!(back.height.value(turn), down.height.value(turn));
+        let redraw = RowHighlight::follow(Some(back), 0, 0.0, ROW, &clock, Time(1.1));
+        assert!(redraw.top.done(Time(1.15)));
+        assert_eq!(redraw.top.value(Time(1.15)), 0.0);
+        assert_eq!(redraw.height.value(Time(1.15)), ROW);
+    }
+
+    #[test]
+    fn row_highlight_snaps_on_wrap_scroll_and_reduced_motion() {
+        let mut clock = Clock::new();
+        let now = Time(1.0);
+        let last = RowHighlight::follow(None, 7, 7.0 * STRIDE, ROW, &clock, now);
+        let first = RowHighlight::follow(Some(last), 0, 0.0, ROW, &clock, now);
+        assert!(first.top.done(now));
+        let wheel = RowHighlight::follow(Some(first), 0, -4.0, ROW, &clock, now);
+        assert_eq!(wheel.top.value(now), -4.0);
+        let next = RowHighlight::follow(Some(last), 8, 7.0 * STRIDE, ROW, &clock, now);
+        assert!(next.top.done(now), "stationary viewport edge");
+        let moving = RowHighlight::follow(Some(first), 1, STRIDE, ROW, &clock, now);
+        clock.set_reduce_motion(true);
+        let reduced = RowHighlight::follow(Some(moving), 1, STRIDE, ROW, &clock, now);
+        assert!(reduced.top.done(now));
+        assert_eq!(reduced.top.value(now), STRIDE);
+    }
+
+    #[test]
     fn short_cards_fit_whole_rows_and_an_error_replaces_the_empty_line() {
         let room = 420.0 - 32.0;
         assert_eq!(fitted_height(90, false, room), height(6, false));
@@ -640,7 +735,7 @@ mod tests {
     #[test]
     fn enter_reveals_a_wheel_clipped_suggestion_only_once() {
         let viewport = 2.0 * STRIDE - ROW_GAP;
-        let mut list = PaletteScroll { offset: 1.0, viewport, selected: Some(0), wheeled: true };
+        let mut list = PaletteScroll { offset: 1.0, viewport, selected: Some(0), wheeled: true, ..Default::default() };
         assert!(list.reveal_selection(0));
         assert_eq!(list.offset, 0.0);
         assert!(!list.reveal_selection(0));

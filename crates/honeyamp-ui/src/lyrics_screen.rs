@@ -41,7 +41,7 @@ use crate::{
     marquee::marquee,
     motion::{Clock, Easing, Motion, SwipeFeedback, Time, Tween},
     now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
-    player_bar::{PlayerBarEvent, PlayerBarLink, same_text, seek_position, transport_row},
+    player_bar::{PlayerBarEvent, PlayerBarLink, elapsed_width, same_text, seek_position, transport_row},
     shell::{self, drag_area},
     theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Rgb},
@@ -1016,7 +1016,11 @@ impl Render for LyricsScreen {
             Some(at) => format::position(at * duration),
             None => format::position(self.position),
         };
-        let time = |label: String, color: gpui::Rgba| {
+        let total = SharedString::from(format::duration(duration));
+        let elapsed_width = elapsed_width(&total, &frame.font, text::SMALL.size, FontWeight::SEMIBOLD, window);
+        let elapsed = fades::changing_digits("lyrics-elapsed", elapsed, pointer.is_some(), window, cx);
+        let total = fades::changing_digits("lyrics-total", total, false, window, cx);
+        let time = |label: gpui::StyledText, color: gpui::Rgba| {
             div()
                 .flex_none()
                 .text_size(px(text::SMALL.size))
@@ -1029,6 +1033,7 @@ impl Render for LyricsScreen {
             .as_ref()
             .map(|track| track.format.clone())
             .filter(|format| self.format_shown && width >= 900.0 && !format.is_empty());
+        let elapsed_color = if pointer.is_some() { palette.accent_soft } else { palette.text };
         let row = div()
             .h(px(ROW_HEIGHT))
             .flex_none()
@@ -1044,7 +1049,7 @@ impl Render for LyricsScreen {
                 window,
                 cx,
             ))
-            .child(time(elapsed, if pointer.is_some() { palette.accent_soft } else { palette.text }))
+            .child(time(elapsed, elapsed_color).min_w(elapsed_width).text_right())
             .child(
                 div()
                     .flex_1()
@@ -1052,7 +1057,7 @@ impl Render for LyricsScreen {
                     .h(px(40.0))
                     .child(self.waveform.clone().cached(StyleRefinement::default().size_full())),
             )
-            .child(time(format::duration(duration), palette.text_3))
+            .child(time(total, palette.text_3))
             .when_some(format_line, |row, format| {
                 row.child(
                     div()

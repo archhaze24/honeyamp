@@ -24,6 +24,9 @@ mod cursor;
 pub mod layout;
 mod model;
 mod panel;
+mod visual;
+use visual::Scope;
+pub use visual::{VisualChanged, VisualCount, VisualSelection};
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
@@ -407,6 +410,7 @@ type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    visual: visual::Visual,
     swipe: SwipeFeedback,
     initial_covers: Option<InitialCovers>,
     focus: FocusHandle,
@@ -449,6 +453,7 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            visual: visual::Visual::default(),
             swipe: SwipeFeedback::content(56.0),
             initial_covers: None,
             focus: cx.focus_handle(),
@@ -485,6 +490,9 @@ impl AlbumGrid {
     /// Runs a change of the model, then reports its events and redraws if needed.
     fn apply(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Model, &Clock) -> bool) {
         let changed = change(&mut self.model, Clock::global(cx));
+        if changed {
+            self.sync_visual(cx);
+        }
         for event in self.model.take_events() {
             cx.emit(event);
         }
@@ -499,6 +507,7 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        self.clear_visual(cx);
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -524,6 +533,9 @@ impl AlbumGrid {
         filtered: bool,
         cx: &mut Context<Self>,
     ) {
+        if self.visual.generation.replace(generation) != Some(generation) {
+            self.clear_visual(cx);
+        }
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -863,6 +875,10 @@ impl AlbumGrid {
     /// grid's edge in that direction, where the owner may take the cursor elsewhere
     /// (a side panel).
     pub fn step(&mut self, step: GridStep, cx: &mut Context<Self>) -> bool {
+        if self.visual_count().is_some() && matches!(step, GridStep::Up | GridStep::Down) {
+            self.visual_rows(if matches!(step, GridStep::Up) { -1 } else { 1 }, cx);
+            return true;
+        }
         let mut moved = false;
         self.apply(cx, |model, clock| {
             moved = model.step(step, clock, clock.now());
@@ -947,6 +963,10 @@ impl AlbumGrid {
     }
 
     fn move_by_rows(&mut self, rows: isize, cx: &mut Context<Self>) {
+        if self.visual_count().is_some() {
+            self.visual_rows(rows, cx);
+            return;
+        }
         self.apply(cx, |model, clock| model.move_by_rows(rows, clock, clock.now()));
     }
 
@@ -1046,7 +1066,7 @@ impl AlbumGrid {
         let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
-        let mut animating = prepared.moving || settling;
+        let mut animating = self.visual.tick(now) || prepared.moving || settling;
         animating |= self.model.update_playing_titles(
             palette.text,
             Theme::global(cx).target_palette().accent_soft,
@@ -1445,6 +1465,9 @@ impl AlbumGrid {
                 window.focus(&this.focus, cx);
                 // The tiles may have changed since this frame: go by the key.
                 let Some(index) = this.model.index_of(key) else { return };
+                if this.visual_click(event, Scope::Tiles, index, cx) {
+                    return;
+                }
                 if event.click_count() >= 2 {
                     cx.emit(GridEvent::Play(key));
                 } else {
@@ -1452,6 +1475,7 @@ impl AlbumGrid {
                 }
             }))
             .child(art)
+            .children(self.visual.cover(Scope::Tiles, index, side, frame))
             .children(notes)
             .child(
                 div()
@@ -1921,15 +1945,19 @@ impl AlbumGrid {
                         }
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
-                        track_line(line, body, track_index, drawn, self.bars_frame, dim_shift, palette)
+                        let marked = self.visual.alpha(Scope::Tracks(key), track_index, frame.now);
+                        track_line(line, body, track_index, (drawn, marked), self.bars_frame, dim_shift, palette)
                             .id(("track", id_base + track_index))
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                                 let current = this.model.open_panel().and_then(Panel::album_body);
                                 if current
                                     .is_some_and(|body| body.key == key && track_index < body.details.tracks.len())
                                 {
                                     window.focus(&this.focus, cx);
+                                    if this.visual_click(event, Scope::Tracks(key), track_index, cx) {
+                                        return;
+                                    }
                                     this.put_track_cursor(track_index, cx);
                                     cx.emit(GridEvent::TrackActivated { album: key, track: track_index });
                                 }
@@ -2074,6 +2102,7 @@ impl AlbumGrid {
             // The hairline that keeps dark covers apart from the panel, as in the grid.
             let cover =
                 cover.child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(white(0.08)));
+            let scope = Scope::Strip(panel.key);
             let selected = in_strip && group.selected == index;
             let title_color = self.model.title_color(key, palette.text, now);
             let reasons = (!album.reasons.is_empty()).then(|| {
@@ -2098,6 +2127,9 @@ impl AlbumGrid {
                     .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
+                        if this.visual_click(event, scope, index, cx) {
+                            return;
+                        }
                         if event.click_count() >= 2 {
                             cx.emit(GridEvent::Play(key));
                         } else {
@@ -2105,6 +2137,7 @@ impl AlbumGrid {
                         }
                     }))
                     .child(cover)
+                    .children(self.visual.cover(scope, index, side, frame))
                     .child(
                         div()
                             .mt(px(8.0))
@@ -2265,7 +2298,7 @@ fn track_line(
     line: Div,
     body: &AlbumBody,
     track_index: usize,
-    cursor: bool,
+    (cursor, marked): (bool, f32),
     bars: [f32; playing_bars::BARS],
     dim_shift: f32,
     palette: &Palette,
@@ -2311,9 +2344,10 @@ fn track_line(
         // Every line has the border, so that the cursor moves nothing.
         .border_1()
         .border_color(white(if cursor { 0.72 } else { 0.0 }))
-        .when(playing, |line| line.bg(white(0.17)))
+        .when(playing, |line| line.bg(white(0.17 + marked * 0.13)))
         .when(!playing && track.mark != TrackMark::None, |line| line.bg(white(0.07)))
-        .when(!playing, |line| line.hover(|style| style.bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 })))
+        .when(!playing && marked > 0.0, |line| line.bg(white(0.18 * marked)))
+        .when(!playing && marked == 0.0, |line| line.hover(|style| style.bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 })))
         .child(number)
         .children(mark)
         .child(title)

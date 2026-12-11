@@ -226,6 +226,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-6>", "view 6"),
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
+    (Context::Grid, "v", "visual"),
+    (Context::Album, "v", "visual"),
     (Context::Grid, "o", "open-folder"),
     (Context::Album, "o", "open-folder"),
     (Context::Queue, "o", "open-folder"),
@@ -980,7 +982,8 @@ mod tests {
             assert_eq!(command(context, "<D-Enter>"), Command::PlayFromLine, "{context:?}");
         }
         assert_eq!(command(Context::LyricsFullscreen, "v"), Command::LyricsVisual(None));
-        assert_eq!(keymap.lookup(Context::Grid, &keys("v")), KeyMatch::None, "only over the lyrics");
+        assert_eq!(command(Context::Grid, "v"), Command::Visual);
+        assert_eq!(command(Context::Album, "v"), Command::Visual);
         // The search popup is text input: its own Control keys win there.
         assert_eq!(command(Context::Search, "<C-j>"), Command::Move(Direction::Down));
     }

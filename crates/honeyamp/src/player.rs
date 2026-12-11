@@ -89,6 +89,20 @@ pub enum Pick {
     },
 }
 
+impl Pick {
+    /// A range contains whole albums or tracks of one open album.
+    pub(crate) fn validate_selection(picks: &[Pick]) -> Result<(), PlayerError> {
+        let valid = match picks.first() {
+            Some(Pick::Album { .. }) => picks.iter().all(|pick| matches!(pick, Pick::Album { .. })),
+            Some(Pick::AlbumTrack { album, .. }) => {
+                picks.iter().all(|pick| matches!(pick, Pick::AlbumTrack { album: key, .. } if key == album))
+            }
+            _ => false,
+        };
+        valid.then_some(()).ok_or(PlayerError::Gone { what: "that selection" })
+    }
+}
+
 /// Where a followed link leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {
@@ -187,7 +201,7 @@ pub enum PlayerError {
 /// Every method runs on the main thread with the whole app at hand. The dispatcher
 /// calls [`Player::run`], [`Player::play`], [`Player::enqueue`] and
 /// [`Player::remove`] outside of any window update, so they may update the main
-/// window at once. [`Player::album_details`], [`Player::group_details`],
+/// window at once. [`Player::selection`], [`Player::album_details`], [`Player::group_details`],
 /// [`Player::follow_link`], [`Player::search`] and [`Player::filter`] are called while
 /// the main window or the popup is being updated: they only answer or start work, and
 /// must not update those windows synchronously.
@@ -213,6 +227,10 @@ pub trait Player: 'static {
 
     /// Adds what was picked to the queue, after the current track or at the end.
     fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// Queue the selected albums or tracks in display order. Without a placement,
+    /// replace the queue and play only those items.
+    fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError>;
 
     /// Removes a track from the queue ([`Pick::QueueTrack`]); an entry left without
     /// tracks goes with it.
@@ -384,6 +402,10 @@ impl Player for StubPlayer {
     }
 
     fn enqueue(&mut self, _: Pick, _: Placement, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "the queue".into() })
+    }
+
+    fn selection(&mut self, _: Vec<Pick>, _: Option<Placement>, _: &mut App) -> Result<(), PlayerError> {
         Err(PlayerError::NotWired { what: "the queue".into() })
     }
 

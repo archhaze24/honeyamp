@@ -1,5 +1,7 @@
 //! The main window's AppKit chrome across GPUI's same-Space fullscreen transition.
 
+mod hover;
+
 use std::cell::RefCell;
 
 use gpui::{AnyWindowHandle, App, AsyncApp, Global, Pixels, Point, Subscription, Window};
@@ -188,7 +190,10 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
 
 /// Standard AppKit controls above the Metal view. Never move the original
 /// title-bar buttons: AppKit may recreate them on either style change.
-struct WindowButtons([Retained<NSButton>; 3]);
+struct WindowButtons {
+    controls: [Retained<NSButton>; 3],
+    hover: Option<hover::Symbols>,
+}
 
 impl WindowButtons {
     fn install(native: &NSWindow, target: &GreenButton) -> Option<Self> {
@@ -198,12 +203,15 @@ impl WindowButtons {
             | NSWindowStyleMask::Miniaturizable
             | NSWindowStyleMask::Resizable;
         let make = |kind| NSWindow::standardWindowButton_forStyleMask(kind, style, native.mtm());
-        let buttons = Self([
-            make(NSWindowButton::CloseButton)?,
-            make(NSWindowButton::MiniaturizeButton)?,
-            make(NSWindowButton::ZoomButton)?,
-        ]);
-        for button in &buttons.0 {
+        let mut buttons = Self {
+            controls: [
+                make(NSWindowButton::CloseButton)?,
+                make(NSWindowButton::MiniaturizeButton)?,
+                make(NSWindowButton::ZoomButton)?,
+            ],
+            hover: None,
+        };
+        for button in &buttons.controls {
             let size = button.frame().size;
             if size.width <= 0.0 || size.height <= 0.0 {
                 return None;
@@ -219,13 +227,15 @@ impl WindowButtons {
                 return None;
             }
         }
+        buttons.hover = hover::Symbols::install(&content);
         Some(buttons)
     }
 }
 
 impl Drop for WindowButtons {
     fn drop(&mut self) {
-        for button in &self.0 {
+        self.hover.take();
+        for button in &self.controls {
             button.removeFromSuperview();
         }
     }
@@ -244,27 +254,55 @@ pub(crate) fn layout_buttons(window: &Window, cx: &App, notch: Option<Notch>) ->
     let top = notch.map_or(BORDERLESS_TOP_CLEARANCE, Notch::controls_top);
     let centre = f64::from(top + honeyamp_ui::theme::size::TITLE_BAR / 2.0);
     let y = if content.isFlipped() { centre } else { content.bounds().size.height - centre };
-    let Some(position) = chrome.green.ivars().traffic_lights else { return false };
-    for (index, button) in buttons.0.iter().enumerate() {
+    let centres = match state.saved.as_ref().and_then(|saved| saved.button_centres) {
+        Some(centres) => centres,
+        None => {
+            // A window opened straight into fullscreen may have no laid-out title bar yet.
+            let Some(position) = chrome.green.ivars().traffic_lights else { return false };
+            let first = f64::from(f32::from(position.x)) + buttons.controls[0].frame().size.width / 2.0;
+            [first, first + 20.0, first + 40.0]
+        }
+    };
+    for (button, x) in buttons.controls.iter().zip(centres) {
         let frame = button.frame();
-        let x = f64::from(f32::from(position.x)) + 6.0 + index as f64 * 20.0;
         let origin = NSPoint::new(x - frame.size.width / 2.0, y - frame.size.height / 2.0);
         if frame.origin != origin {
             button.setFrameOrigin(origin);
         }
     }
+    if let Some(hover) = &buttons.hover {
+        hover.layout(centres, y);
+    }
     true
 }
 
 struct WindowedChrome {
+    button_centres: Option<[f64; 3]>,
     title_visibility: NSWindowTitleVisibility,
     transparent_titlebar: bool,
     responder: Option<Weak<NSResponder>>,
 }
 
 impl WindowedChrome {
+    /// Measure before AppKit removes the title bar. The sidebar toggle keeps
+    /// the same inset from the content view in both modes.
+    fn button_centres(window: &NSWindow) -> Option<[f64; 3]> {
+        let content = window.contentView()?;
+        let centre = |kind| {
+            let button = window.standardWindowButton(kind)?;
+            let rect = button.convertRect_toView(button.bounds(), Some(&content));
+            let x = rect.origin.x + rect.size.width / 2.0;
+            (rect.size.width > 0.0 && x.is_finite() && x > 0.0).then_some(x)
+        };
+        let close = centre(NSWindowButton::CloseButton)?;
+        let minimize = centre(NSWindowButton::MiniaturizeButton)?;
+        let zoom = centre(NSWindowButton::ZoomButton)?;
+        (close < minimize && minimize < zoom).then_some([close, minimize, zoom])
+    }
+
     fn capture(window: &NSWindow) -> Self {
         Self {
+            button_centres: Self::button_centres(window),
             title_visibility: window.titleVisibility(),
             transparent_titlebar: window.titlebarAppearsTransparent(),
             responder: window.firstResponder().as_deref().map(Weak::new),
@@ -313,7 +351,7 @@ define_class!(
                 let Some(chrome) = main_chrome(window, cx) else { return };
                 let transition = chrome.borderless.borrow();
                 let Some(buttons) = &transition.buttons else { return };
-                let Some(index) = buttons.0.iter().position(|button| std::ptr::eq(&**button, sender)) else { return };
+                let Some(index) = buttons.controls.iter().position(|button| std::ptr::eq(&**button, sender)) else { return };
                 let command = [Command::CloseWindow, Command::Minimize, Command::ToggleFullscreen][index].clone();
                 drop(transition);
                 dispatch::post(Action::Command(command), Origin::Window, cx);

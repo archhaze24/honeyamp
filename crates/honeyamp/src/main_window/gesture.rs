@@ -36,9 +36,17 @@ impl ZoomGesture {
             self.taken = 0;
         }
         let Some(scale) = self.scale.as_mut() else { return 0 };
-        // A delta is the change since the last event; a step of -100 % or more is noise.
-        *scale *= 1.0 + delta.max(-0.9);
-        let wanted = (scale.ln() / PINCH_STEP.ln()).round() as i32;
+        // GPUI's Wayland and X11 backends subtract consecutive absolute scales.
+        // Windows and macOS report magnification relative to the previous event.
+        let magnification = if cfg!(target_os = "linux") {
+            *scale += delta;
+            // Bound the logarithm without losing travel when the fingers reverse.
+            scale.max(0.1)
+        } else {
+            *scale *= 1.0 + delta.max(-0.9);
+            *scale
+        };
+        let wanted = (magnification.ln() / PINCH_STEP.ln()).round() as i32;
         let steps = wanted - self.taken;
         self.taken = wanted;
         if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
@@ -74,6 +82,17 @@ mod tests {
     use gpui::{point, px};
 
     use super::*;
+
+    #[test]
+    fn reversing_a_spread_returns_to_the_initial_zoom() {
+        // Scale goes 1 -> 1.5 -> 2.25 -> 1.5 -> 1 in each backend's units.
+        let deltas =
+            if cfg!(target_os = "linux") { [0.5, 0.75, -0.75, -0.5] } else { [0.5, 0.5, -1.0 / 3.0, -1.0 / 3.0] };
+        let mut gesture = ZoomGesture::default();
+        assert_eq!(gesture.pinch(0.0, TouchPhase::Started), 0);
+        assert_eq!(deltas.map(|delta| gesture.pinch(delta, TouchPhase::Moved)), [4, 5, -5, -4]);
+        assert_eq!(gesture.pinch(0.0, TouchPhase::Ended), 0);
+    }
 
     #[test]
     fn a_pinch_steps_as_the_fingers_move_and_turns_back_at_once() {

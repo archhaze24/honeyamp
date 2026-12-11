@@ -24,7 +24,7 @@ pub struct Suggestion {
     /// The byte ranges of `label` that match what was typed, for highlighting.
     pub ranges: Vec<Range<usize>>,
     /// The command line once the suggestion is taken: the name and a space for a command
-    /// that takes arguments (`seek `), the whole command otherwise (`next`,
+    /// that requires arguments (`seek `), the whole command otherwise (`next`,
     /// `toggle-panel left`).
     pub line: String,
     /// The usage line of the command: `seek <+SECS|-SECS|[H:]M:SS>`.
@@ -179,7 +179,7 @@ fn command_suggestions(typed: &str) -> Vec<(u32, Suggestion)> {
 }
 
 fn command_suggestion(spec: &CommandSpec, ranges: Vec<Range<usize>>) -> Suggestion {
-    let line = if spec.args.is_empty() { spec.name.to_string() } else { format!("{} ", spec.name) };
+    let line = if spec.args.iter().all(|arg| arg.optional) { spec.name.to_string() } else { format!("{} ", spec.name) };
     Suggestion {
         kind: SuggestionKind::Command,
         label: spec.name.to_string(),

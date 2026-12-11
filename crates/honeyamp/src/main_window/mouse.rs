@@ -301,6 +301,34 @@ impl MainWindow {
     }
 
     pub(super) fn open_grid_menu(&mut self, target: GridMenuTarget, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        if grid.visual_contains(target) {
+            let Some(selection) = grid.visual_selection() else { return };
+            let Some(count) = grid.visual_count() else { return };
+            let context = if count.tracks { KeyContext::Album } else { KeyContext::Grid };
+            let item = |label, command, placement| {
+                let main = cx.entity().downgrade();
+                let selection = selection.clone();
+                let hint = shortcut_hint(cx, context, &command);
+                MenuItem::new(label, hint, move |_, cx| {
+                    let _ = main.update(cx, |main, cx| {
+                        if main.grid.read(cx).visual_selection().as_ref() == Some(&selection) {
+                            let outcome = main.apply_visual(placement, cx);
+                            dispatch::report(outcome, Origin::Window, cx);
+                        }
+                    });
+                })
+            };
+            let items = vec![
+                item("Play selection", Command::PlayAlbum, None),
+                item("Play next", Command::PlayNext, Some(Placement::Next)),
+                item("Add to queue", Command::QueueAdd, Some(Placement::End)),
+            ];
+            self.context_menu = Some(ContextMenu::new(position, items).with_title(count.label(), "Selected"));
+            cx.notify();
+            return;
+        }
+        self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
         let (pick, context, label, play) = match target {
             GridMenuTarget::Tile(album) => match self.tile_pick(album, cx) {
                 pick @ Pick::Group { .. } => (pick, KeyContext::Grid, "Play group", Command::PlaySelection),

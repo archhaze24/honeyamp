@@ -33,7 +33,7 @@ use crate::net::lrclib::Query as LyricsQuery;
 use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
-use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Track};
+use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Selection, Track};
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING};
 
 use super::cache_build::{self, CacheBuild, CacheSetup};
@@ -1510,6 +1510,7 @@ impl Core {
             | Request::SaveCommandUsage(_)
             | Request::SearchPicked { .. } => {}
             Request::Enqueue(target, placement) => self.enqueue(target, placement),
+            Request::Selection(targets, placement) => self.selection(&targets, placement),
             Request::JumpTo(entry) => {
                 if let Some(index) = self.queue.index_of(entry)
                     && self.queue.jump_to(index).is_ok()
@@ -2098,6 +2099,50 @@ impl Core {
         let album_id = library.track(id)?.album;
         let album = library.album(album_id)?;
         Some((album_id, id.index().checked_sub(album.first_track as usize)?))
+    }
+
+    /// Resolve every item against the same catalog before changing the queue.
+    fn resolve_selection(&self, targets: &[Target]) -> Option<Selection> {
+        match targets.first()? {
+            Target::Album(_) => {
+                let mut albums = Vec::with_capacity(targets.len());
+                for target in targets {
+                    let Target::Album(key) = target else { return None };
+                    let album = self.catalog.library().album(self.catalog.album(*key)?)?;
+                    let tracks =
+                        album.track_ids().map(|id| self.catalog.queue_track(id)).collect::<Option<Vec<_>>>()?;
+                    if tracks.is_empty() {
+                        return None;
+                    }
+                    albums.push(tracks);
+                }
+                Some(Selection::Albums(albums))
+            }
+            Target::Track(_) => {
+                let mut tracks = Vec::with_capacity(targets.len());
+                for target in targets {
+                    let Target::Track(key) = target else { return None };
+                    tracks.push(self.catalog.queue_track(self.catalog.track(*key)?)?);
+                }
+                Some(Selection::Tracks(tracks))
+            }
+            _ => None,
+        }
+    }
+
+    fn selection(&mut self, targets: &[Target], placement: Option<Placement>) {
+        let Some(selection) = self.resolve_selection(targets) else {
+            self.notice("the selection is no longer available".to_string());
+            return;
+        };
+        self.queue.apply_selection(selection, placement);
+        if placement.is_some() {
+            self.sync_engine();
+        } else {
+            self.paused_at_zero_volume = false;
+            self.carried = None;
+            self.start_current(Duration::ZERO, false);
+        }
     }
 
     fn enqueue(&mut self, target: Target, placement: Placement) {
