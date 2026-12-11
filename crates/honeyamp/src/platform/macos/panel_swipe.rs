@@ -131,16 +131,17 @@ fn trace_scroll(event: &NSEvent, main_thread: MainThreadMarker, outcome: Result<
     let momentum = event.momentumPhase();
     let window = event.window(main_thread).is_some();
     let precise = event.hasPreciseScrollingDeltas();
-    let moving = event.scrollingDeltaX() != 0.0 || event.scrollingDeltaY() != 0.0;
+    let (dx, dy) = (event.scrollingDeltaX(), event.scrollingDeltaY());
+    let natural = event.isDirectionInvertedFromDevice();
     crate::log::info(format_args!(
         "panel swipe trace: phase={phase:?} momentum={momentum:?} window={window} precise={precise} \
-         moving={moving} outcome={outcome:?}"
+         dx={dx:.2} dy={dy:.2} natural={natural} outcome={outcome:?}"
     ));
 }
 
-const EDGE_WIDTH: f64 = 20.0;
+const EDGE_WIDTH: f64 = 64.0;
 const MIN_HORIZONTAL_TRAVEL: f64 = 48.0;
-const MAX_VERTICAL_TRAVEL: f64 = 18.0;
+const HORIZONTAL_TO_VERTICAL_RATIO: f64 = 1.5;
 const MAX_REVERSE_TRAVEL: f64 = 8.0;
 const MAX_SWIPE_DURATION: f64 = 1.5;
 
@@ -258,13 +259,15 @@ impl Motion {
     }
 
     fn action(&self, side: Side) -> Result<PanelSwipeAction, Rejection> {
-        if self.travel_y > MAX_VERTICAL_TRAVEL {
+        // Longer horizontal gestures can drift further without becoming a scroll.
+        let horizontal = self.x.abs();
+        if horizontal < self.travel_y * HORIZONTAL_TO_VERTICAL_RATIO {
             return Err(Rejection::VerticalTravel);
         }
-        if self.travel_x - self.x.abs() > 2.0 * MAX_REVERSE_TRAVEL {
+        if self.travel_x - horizontal > 2.0 * MAX_REVERSE_TRAVEL {
             return Err(Rejection::ReverseTravel);
         }
-        if self.x.abs() < MIN_HORIZONTAL_TRAVEL {
+        if horizontal < MIN_HORIZONTAL_TRAVEL {
             return Err(Rejection::ShortTravel);
         }
         Ok(match side {
@@ -329,12 +332,13 @@ mod tests {
     #[test]
     fn edge_strips_are_inside_and_do_not_overlap() {
         assert_eq!(side_at(0.0, 500.0), Some(Side::Left));
-        assert_eq!(side_at(19.0, 500.0), Some(Side::Left));
-        assert_eq!(side_at(20.0, 500.0), None);
-        assert_eq!(side_at(480.0, 500.0), Some(Side::Right));
+        assert_eq!(side_at(63.0, 500.0), Some(Side::Left));
+        assert_eq!(side_at(64.0, 500.0), None);
+        assert_eq!(side_at(435.0, 500.0), None);
+        assert_eq!(side_at(436.0, 500.0), Some(Side::Right));
         assert_eq!(side_at(500.0, 500.0), None);
         assert_eq!(side_at(-1.0, 500.0), None);
-        assert_eq!(side_at(19.0, 39.0), None);
+        assert_eq!(side_at(63.0, 127.0), None);
     }
 
     #[test]
@@ -414,8 +418,8 @@ mod tests {
     fn rejects_vertical_diagonal_short_and_reversed_motion() {
         for (x1, y1, x2, y2, rejection) in [
             (0.0, 64.0, 0.0, 0.0, Rejection::VerticalTravel),
-            (64.0, 24.0, 0.0, 0.0, Rejection::VerticalTravel),
-            (32.0, 12.0, 32.0, -12.0, Rejection::VerticalTravel),
+            (64.0, 44.0, 0.0, 0.0, Rejection::VerticalTravel),
+            (32.0, 32.0, 32.0, -32.0, Rejection::VerticalTravel),
             (32.0, 0.0, 0.0, 0.0, Rejection::ShortTravel),
             (72.0, 0.0, -12.0, 0.0, Rejection::ReverseTravel),
         ] {
@@ -424,6 +428,15 @@ mod tests {
             assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, x1, y1), Ok(None));
             assert_eq!(send(&mut recognizer, 0.3, Phase::Ended, x2, y2), Err(rejection));
         }
+    }
+
+    #[test]
+    fn horizontal_swipe_can_drift_vertically() {
+        let mut recognizer = Recognizer::default();
+        start(&mut recognizer, Side::Left);
+        assert_eq!(send(&mut recognizer, 0.2, Phase::Changed, 32.0, 17.0), Ok(None));
+        assert_eq!(send(&mut recognizer, 0.3, Phase::Changed, 32.0, -17.0), Ok(None));
+        assert_eq!(send(&mut recognizer, 0.4, Phase::Ended, 0.0, 0.0), Ok(Some(PanelSwipeAction::Left { open: true })));
     }
 
     #[test]
