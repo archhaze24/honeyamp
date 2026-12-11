@@ -32,7 +32,7 @@ use gpui::{
 
 use crate::{
     album_grid::MetaPart,
-    controls::Kbd,
+    controls::Button,
     fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
     images::ImageStore,
@@ -313,6 +313,11 @@ pub struct LyricsScreen {
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
 impl EventEmitter<PlayerBarLink> for LyricsScreen {}
+
+/// The Back button was clicked in full-screen lyrics.
+pub struct LyricsScreenBack;
+
+impl EventEmitter<LyricsScreenBack> for LyricsScreen {}
 
 impl Focusable for LyricsScreen {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -1105,7 +1110,12 @@ impl Render for LyricsScreen {
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
                     .when(!self.note.is_empty(), |notes| notes.child(self.note.clone()))
-                    .child(div().flex().items_center().gap(px(6.0)).child(Kbd::new("esc")).child("back")),
+                    .child(
+                        div().block_mouse_except_scroll().child(
+                            Button::new("lyrics-back", "Back")
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
+                        ),
+                    ),
             )
     }
 }

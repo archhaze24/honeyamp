@@ -62,7 +62,7 @@ use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridEvent, GridFocus, G
 use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode};
 use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
-use honeyamp_ui::lyrics_screen::LyricsScreen;
+use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
 use honeyamp_ui::queue::{QueueEvent, QueueView};
@@ -334,6 +334,8 @@ impl MainWindow {
         }
         cx.subscribe(&player_bar, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        cx.subscribe_in(&screen, window, |this, _, _: &LyricsScreenBack, window, cx| this.close_screen(window, cx))
+            .detach();
         cx.subscribe_in(&screen, window, |this, _, PlayerBarLink(link): &PlayerBarLink, window, cx| {
             this.follow_link(*link, window, cx)
         })

@@ -51,6 +51,7 @@ impl MainWindow {
             command("Search library", Command::Search(None)),
             command("Filter this view", Command::Filter(None)),
             command("Clear filter", Command::FilterClear).disabled(!self.filtered),
+            command("Full-screen lyrics", Command::ToggleLyricsFullscreen).disabled(self.playing_album.is_none()),
             MenuItem::separator(),
             MenuItem::new("Add music folder…", None, |_, cx| crate::platform::menu::add_music_folder(cx)),
             command("Open config", Command::OpenConfig),

@@ -191,13 +191,14 @@ timed line with no words, or one that only marks the music, such as `♪` or `(i
 half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
 walks back to the very beginning and stops there.
 
-`f` shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
-what plays next on the right when there is room, and a slim transport row with the waveform. In a window narrower than
-980 points the cover and the track stand at the top instead, with the artists, the album and its year as links and
-your [`[[links]]`](configuration.md#links) as buttons under them; the left panel of a window too narrow for it beside
-the grid is this same view. A track without lyrics shows its cover large in the middle, with the track, its links and
+Press `f`, open the title-bar ellipsis and choose **Full-screen lyrics**, or right-click the lyrics for the same action. This shows the cover
+and the track on the left, the song in large lines, what plays next on the right when there is room, and a slim
+transport row with the waveform. In a window narrower than 980 points the cover and the track stand at the top,
+with the artists, the album and its year as links and your [`[[links]]`](configuration.md#links) as buttons below.
+If the window cannot fit the left panel beside the album grid, opening that panel also shows this view. A track
+without lyrics shows its cover large in the middle, with the track, its links and
 buttons under it. When the window is resized across that width, or the next track has lyrics where this one has none,
-the cover glides to its new place.
+the cover glides to its new place. Click **Back** in the top-right corner or press Esc to return to the grid.
 
 Behind the lyrics moves a visual in the cover's colours that follows the music; `v` there goes from one to the next,
 a short note names it:
@@ -213,8 +214,8 @@ The visuals stay above the transport row and faint enough to read the lyrics ove
 drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
 `>`, `<` and Backspace shift the lyrics there too. Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
-that goes somewhere in the library (`gp`, `/`, a view, a link, "show in window" from the search popup) closes them
-first. Esc or `f` goes back, also where they stand for the left panel.
+that goes somewhere in the library (`gp`, `/`, a view, a link, "Open in window" from the search popup) closes them
+first. `f` also returns to the grid.
 
 ### Lyrics from LRCLIB
 

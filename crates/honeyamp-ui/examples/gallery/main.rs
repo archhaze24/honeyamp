@@ -30,7 +30,7 @@ use honeyamp_ui::{
     format,
     images::{self, ImageStore},
     lyrics::{LyricLine, LyricsEvent, LyricsStyle, LyricsView},
-    lyrics_screen::{LyricsScreen, ScreenTrack},
+    lyrics_screen::{LyricsScreen, LyricsScreenBack, ScreenTrack},
     motion::Clock,
     player_bar::{PlayerBar, PlayerBarEvent, PlayerTrack},
     queue::{QueueAlbum, QueueEvent, QueueTrack, QueueView},
@@ -454,6 +454,10 @@ impl Gallery {
         .detach();
         cx.subscribe(&player, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        cx.subscribe_in(&screen, window, |this, _, _: &LyricsScreenBack, window, cx| {
+            this.set_lyrics_screen(false, window, cx);
+        })
+        .detach();
         for lyrics in [&panel_lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
             cx.subscribe(lyrics, |this, _, event: &LyricsEvent, cx| {
                 let LyricsEvent::LineActivated { time, .. } = *event else { return };
