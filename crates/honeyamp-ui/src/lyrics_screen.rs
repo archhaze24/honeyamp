@@ -309,6 +309,7 @@ pub struct LyricsScreen {
     lyrics_note: Option<SharedString>,
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
+    back_shortcut: Option<SharedString>,
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
@@ -378,6 +379,7 @@ impl LyricsScreen {
             up_next: Vec::new(),
             lyrics_note: None,
             note: SharedString::default(),
+            back_shortcut: None,
         }
     }
 
@@ -513,6 +515,14 @@ impl LyricsScreen {
         let note = note.into();
         if self.note != note {
             self.note = note;
+            cx.notify();
+        }
+    }
+
+    /// Shows the configured shortcut for the Back button.
+    pub fn set_back_shortcut(&mut self, shortcut: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.back_shortcut != shortcut {
+            self.back_shortcut = shortcut;
             cx.notify();
         }
     }
@@ -1113,6 +1123,7 @@ impl Render for LyricsScreen {
                     .child(
                         div().block_mouse_except_scroll().child(
                             Button::new("lyrics-back", "Back")
+                                .shortcut(self.back_shortcut.clone())
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
                         ),
                     ),

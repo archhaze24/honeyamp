@@ -51,10 +51,15 @@ impl SearchPictures {
     }
 
     pub(super) fn search(&mut self, query: Option<String>, side: u32) -> bool {
+        // A new popup starts without the rows from a previous window. Within one
+        // popup, clearing the field keeps the old rows until recent listening arrives.
+        if query.is_none() {
+            self.shown_side = 0;
+        }
         self.query = query;
         self.side = side;
         self.advance();
-        side == self.shown_side
+        self.query.is_some() && side == self.shown_side
     }
 
     fn advance(&mut self) -> u64 {
@@ -387,6 +392,17 @@ fn needs_picture(state: &Shared, artist: ArtistKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_search_keeps_the_rows_until_recent_listening_arrives() {
+        let mut pictures = SearchPictures::new(PathBuf::new());
+        assert!(!pictures.search(Some("album".into()), 64));
+        pictures.shown_side = 64;
+        assert!(pictures.search(Some(String::new()), 64));
+        assert!(!pictures.search(Some(String::new()), 128));
+        assert!(!pictures.search(None, 0));
+        assert!(!pictures.search(Some(String::new()), 64));
+    }
 
     #[test]
     fn only_the_first_rows_covers_that_are_not_at_hand_are_made_ready() {

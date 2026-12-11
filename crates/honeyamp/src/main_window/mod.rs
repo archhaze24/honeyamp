@@ -283,7 +283,11 @@ impl MainWindow {
             cx.new(|cx| LyricsView::new(LyricsStyle::full_screen(), cx)),
             cx.new(|cx| LyricsView::new(LyricsStyle::stacked(), cx)),
         ];
-        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx));
+        let screen = cx.new(|cx| {
+            let mut screen = LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx);
+            screen.set_back_shortcut(mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close), cx);
+            screen
+        });
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
         let center = cx.new(|cx| CenterView::new(grid.clone(), config_path, cx));
@@ -1174,6 +1178,9 @@ impl MainWindow {
         let folders = config.library.roots.len();
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
+        self.screen.update(cx, |screen, cx| {
+            screen.set_back_shortcut(mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close), cx);
+        });
         self.refresh_web_links(cx);
     }
 

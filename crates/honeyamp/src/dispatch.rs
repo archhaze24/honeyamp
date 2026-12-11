@@ -566,10 +566,11 @@ pub(crate) fn dispatch_with_activation(
             Ok(None)
         }
         Action::Command(command) => {
-            // A click shows its own effect where it was made (the volume slider moves);
-            // a key, the command line or a menu gets a toast for what the window does not
-            // plainly show.
-            if let Some(topic) = Topic::of(&command).filter(|_| origin != Origin::Window) {
+            // Direct controls show their own state, but the lyrics timing menu closes
+            // after a click and the new offset needs the same feedback as a shortcut.
+            if let Some(topic) =
+                Topic::of(&command).filter(|topic| origin != Origin::Window || *topic == Topic::LyricsOffset)
+            {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
             match PlayerCommand::new(command) {

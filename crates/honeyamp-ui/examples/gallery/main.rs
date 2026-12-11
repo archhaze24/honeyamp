@@ -408,7 +408,11 @@ impl Gallery {
             cx.new(|cx| LyricsView::new(LyricsStyle::stacked(), cx)),
         ];
         let colors = albums[playing].colors;
-        let screen = cx.new(|cx| LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx));
+        let screen = cx.new(|cx| {
+            let mut screen = LyricsScreen::new(screen_lyrics[0].clone(), screen_lyrics[1].clone(), cx);
+            screen.set_back_shortcut(Some("esc".into()), cx);
+            screen
+        });
         let queue = cx.new(QueueView::new);
         let player = cx.new(PlayerBar::new);
         let title = cx.new(|cx| TitleView::new(search.clone(), cx));

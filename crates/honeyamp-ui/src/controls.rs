@@ -34,12 +34,13 @@ pub enum ButtonStyle {
     Secondary,
 }
 
-/// A pill-shaped button with a label and an optional icon.
+/// A pill-shaped button with a label, an optional icon and a shortcut hint.
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
     label: SharedString,
     icon: Option<Icon>,
+    shortcut: Option<SharedString>,
     style: ButtonStyle,
     on_click: Option<ClickHandler>,
 }
@@ -47,12 +48,25 @@ pub struct Button {
 impl Button {
     /// A secondary button.
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: label.into(), icon: None, style: ButtonStyle::default(), on_click: None }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+            shortcut: None,
+            style: ButtonStyle::default(),
+            on_click: None,
+        }
     }
 
     /// Puts an icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Shows the key next to the button label when it is bound.
+    pub fn shortcut(mut self, label: Option<SharedString>) -> Self {
+        self.shortcut = label;
         self
     }
 
@@ -95,6 +109,7 @@ impl RenderOnce for Button {
             .active(|style| style.opacity(0.8))
             .when_some(self.icon, |button, glyph| button.child(icon(glyph, 11.0, foreground)))
             .child(self.label)
+            .when_some(self.shortcut, |button, label| button.child(Kbd::new(label)))
             .when_some(self.on_click, |button, handler| button.on_click(handler))
     }
 }

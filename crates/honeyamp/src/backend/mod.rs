@@ -1538,7 +1538,7 @@ impl Player for LivePlayer {
         }
         shared.search_sent = Some((query.to_string(), Instant::now()));
         // The results arrive later; until then the last ones stay, without a flicker.
-        if retain && !query.trim().is_empty() { shared.search_results() } else { SearchResults::default() }
+        if retain { shared.search_results() } else { SearchResults::default() }
     }
 
     fn end_search(&mut self) {
