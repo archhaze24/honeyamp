@@ -214,6 +214,8 @@ pub(super) struct GroupBody {
     pub details: GroupDetails,
     /// The album under the cursor among the group's albums.
     pub selected: usize,
+    /// The cursor's offset from the selected cover, in panel coordinates.
+    ring: (Spring, Spring),
     /// Whether the cursor has been among the albums: from then on the panel takes the
     /// colours of the selected album instead of the group's own.
     pub entered: bool,
@@ -227,7 +229,15 @@ pub(super) struct GroupBody {
 
 impl GroupBody {
     fn new(details: GroupDetails, aim: f32, colors: CoverColors) -> Self {
-        Self { details, selected: 0, entered: false, aim, open: None, tint: CoverGlide::new(colors) }
+        Self {
+            details,
+            selected: 0,
+            ring: (Spring::rest(0.0), Spring::rest(0.0)),
+            entered: false,
+            aim,
+            open: None,
+            tint: CoverGlide::new(colors),
+        }
     }
 
     /// How the panel is laid out `width` wide.
@@ -236,6 +246,14 @@ impl GroupBody {
         let open =
             self.open.as_ref().map(|(index, body)| (*index, body.geometry(GroupGeometry::card_width(width), false)));
         GroupGeometry::new(width, self.aim, self.details.albums.len(), reasons, open)
+    }
+
+    /// Where the cover under the moving ring would sit within the panel.
+    pub fn cursor_cover_origin(&self, geometry: &GroupGeometry, now: Time) -> (f32, f32) {
+        (
+            geometry.cell_left(self.selected) + self.ring.0.value(now),
+            geometry.row_top(geometry.row_of(self.selected)) + self.ring.1.value(now),
+        )
     }
 }
 
@@ -404,8 +422,7 @@ pub(super) struct Model {
     inner_shown: Tween,
     /// Whether the cursor was on the tiles in the last frame.
     ring_on_tiles: bool,
-    /// The centre of the album under the cursor of an open group's row in the last
-    /// frame, in content coordinates, while the cursor is there.
+    /// The centre of the group's ring in the last frame, in content coordinates.
     strip_center: Option<(f32, f32)>,
     /// At most one panel per row: the open one, and the ones closing elsewhere.
     pub panels: Vec<Panel>,
@@ -1249,14 +1266,28 @@ impl Model {
 
     /// Puts the cursor on album `index` of the open group and brings it into view.
     fn select_in_group(&mut self, index: usize, clock: &Clock, now: Time) -> bool {
+        let animate = self.focus() == GridFocus::Strip && !clock.reduce_motion();
+        let width = self.panel_width();
         let Some(group) = self.open_panel_mut().and_then(Panel::group_mut) else { return false };
         if index >= group.details.albums.len() {
             return false;
         }
+        let geometry = group.geometry(width);
+        let top = geometry.row_top(geometry.row_of(index));
+        if !animate {
+            group.ring.0.snap(0.0);
+            group.ring.1.snap(0.0);
+        } else if index != group.selected {
+            // Cancel the change in anchor while keeping the ring's current speed.
+            let dx = geometry.cell_left(group.selected) - geometry.cell_left(index);
+            let dy = geometry.row_top(geometry.row_of(group.selected)) - top;
+            group.ring.0.displace(now, dx, Spring::RING);
+            group.ring.1.displace(now, dy, Spring::RING);
+        }
         group.selected = index;
         group.entered = true;
         self.focus = GridFocus::Strip;
-        self.reveal_strip(clock, now);
+        self.reveal_in_panel(top, geometry.cell, panel::PAD, clock, now);
         true
     }
 
@@ -1842,7 +1873,11 @@ impl Model {
             }
             open => *open = Some((index, AlbumBody::new(album, details, now))),
         }
-        body.selected = index;
+        if body.selected != index {
+            body.selected = index;
+            body.ring.0.snap(0.0);
+            body.ring.1.snap(0.0);
+        }
         body.entered = true;
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
@@ -2197,18 +2232,24 @@ impl Model {
         if let Some(rest) = rest {
             self.scroll = ScrollMotion::Spring(Spring::rest(rest));
         }
-        self.hand_ring_over(&layout, width, clock, now);
-        let ring_moving = self.ring.0.settle(now) | self.ring.1.settle(now);
-        let ring_fading = !self.ring_shown.done(now) || !self.inner_shown.done(now);
         if self.reflow.done(now) && !self.reflow_from.is_empty() {
             self.reflow_from.clear();
         }
         // The panel of a group takes the colours of the album the cursor is on.
+        let animate_strip = self.focus() == GridFocus::Strip && !clock.reduce_motion();
+        let mut strip_moving = false;
         let mut tint_moving = false;
         let tiles = &self.albums;
         for panel in &mut self.panels {
             let tile = tiles.get(panel.album).map(|tile| tile.colors);
+            let animate_ring = animate_strip && !panel.closing;
             if let (Some(group), Some(tile)) = (panel.group_mut(), tile) {
+                if animate_ring {
+                    strip_moving |= group.ring.0.settle(now) | group.ring.1.settle(now);
+                } else {
+                    group.ring.0.snap(0.0);
+                    group.ring.1.snap(0.0);
+                }
                 let wanted = match group.details.albums.get(group.selected) {
                     Some(album) if group.entered => album.colors,
                     _ => tile,
@@ -2217,6 +2258,9 @@ impl Model {
                 tint_moving |= group.tint.moving(now);
             }
         }
+        self.hand_ring_over(&layout, width, clock, now);
+        let ring_moving = self.ring.0.settle(now) | self.ring.1.settle(now);
+        let ring_fading = !self.ring_shown.done(now) || !self.inner_shown.done(now);
 
         let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
         let visible = layout.visible_rows(scroll);
@@ -2266,6 +2310,7 @@ impl Model {
             || pulsing
             || !self.reflow.done(now)
             || ring_moving
+            || strip_moving
             || ring_fading
             || tint_moving
             || self.panels.iter().any(|panel| !panel.progress.done(now));
@@ -2311,10 +2356,10 @@ impl Model {
                 let group = panel.group()?;
                 let slot = layout.panels.iter().find(|slot| self.panels.get(slot.panel).is_some_and(|p| !p.closing))?;
                 let geometry = group.geometry(width - 2.0 * self.metrics.pad_x);
-                let index = group.selected;
+                let (left, top) = group.cursor_cover_origin(&geometry, now);
                 Some((
-                    self.metrics.pad_x + geometry.cell_left(index) + geometry.cover / 2.0,
-                    layout.panel_top(slot.row, false) + geometry.row_top(geometry.row_of(index)) + geometry.cover / 2.0,
+                    self.metrics.pad_x + left + geometry.cover / 2.0,
+                    layout.panel_top(slot.row, false) + top + geometry.cover / 2.0,
                 ))
             })
             .flatten();
@@ -3031,6 +3076,57 @@ mod tests {
     }
 
     #[test]
+    fn the_group_ring_follows_columns_and_rows_without_jumping_on_retarget() {
+        let (mut model, mut clock) = grid();
+        model.open_group(AlbumKey(0), group(1000..1030), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.step(GridStep::Down, &clock, Time(2.0)));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+
+        let at = Time(3.0);
+        assert!(!model.prepare(at, WIDTH, HEIGHT, 0.0, &clock).moving);
+        let (geometry, _) = model.group_cursor().expect("an open group");
+        let origin = |model: &Model, now| {
+            let group = model.open_panel().and_then(Panel::group).expect("an open group");
+            group.cursor_cover_origin(&geometry, now)
+        };
+        let assert_continuous = |before: (f32, f32), after: (f32, f32)| {
+            assert!((before.0 - after.0).abs() < 0.01 && (before.1 - after.1).abs() < 0.01, "{before:?} -> {after:?}");
+        };
+        let first = origin(&model, at);
+        assert!(model.step(GridStep::Right, &clock, at));
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1001)));
+        assert_eq!(origin(&model, at), first);
+
+        let midway = at.after(0.04);
+        assert!(model.prepare(midway, WIDTH, HEIGHT, 0.0, &clock).moving);
+        let across = origin(&model, midway);
+        assert!(across.0 > first.0 && across.0 < geometry.cell_left(1));
+        assert_eq!(across.1, first.1);
+
+        assert!(model.step(GridStep::Down, &clock, midway));
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1001 + geometry.cols as u64)));
+        assert_continuous(across, origin(&model, midway));
+        let down = midway.after(0.04);
+        let between_rows = origin(&model, down);
+        assert!(between_rows.1 > first.1 && between_rows.1 < geometry.row_top(1));
+        assert!(model.step(GridStep::Left, &clock, down));
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1000 + geometry.cols as u64)));
+        assert_continuous(between_rows, origin(&model, down));
+
+        let landed = Time(4.0);
+        assert!(!model.prepare(landed, WIDTH, HEIGHT, 0.0, &clock).moving);
+        assert_eq!(origin(&model, landed), (first.0, geometry.row_top(1)));
+        assert!(model.step(GridStep::Up, &clock, landed));
+        assert_eq!(origin(&model, landed), (first.0, geometry.row_top(1)));
+        clock.set_reduce_motion(true);
+        model.prepare(landed, WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(origin(&model, landed), first);
+        assert!(model.step(GridStep::Right, &clock, landed));
+        assert_eq!(origin(&model, landed), (geometry.cell_left(1), first.1));
+    }
+
+    #[test]
     fn one_cursor_shows_and_the_ring_comes_back_from_the_panel() {
         let (mut model, clock) = grid();
         model.select(0, &clock, Time(0.5));
@@ -3046,15 +3142,20 @@ mod tests {
         assert!(model.inner_shown(Time(3.0)) < 0.5);
         assert_eq!(model.inner_shown(Time(4.0)), 1.0);
         model.prepare(Time(4.0), WIDTH, HEIGHT, 0.0, &clock);
-        // Back up to the tiles: the row's cursor goes, and the ring sets off from the
-        // album it was on, below and to the right of the tile, fully drawn.
-        model.step(GridStep::Up, &clock, Time(5.0));
+        assert!(model.step(GridStep::Right, &clock, Time(4.96)));
         model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
+        let center = model.strip_center.expect("the moving group's ring");
+        // Back up to the tiles: the row's cursor goes, and the ring sets off from the
+        // moving ring, below and to the right of the tile, fully drawn.
+        model.step(GridStep::Up, &clock, Time(5.0));
+        let layout = model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock).layout;
         assert_eq!(model.focus(), GridFocus::Tiles);
         assert_eq!(model.inner_shown(Time(5.0)), 0.0);
         assert_eq!(model.ring_shown(Time(5.0)), 1.0);
         assert!(model.ring.1.value(Time(5.0)) > 50.0, "from the row below: {}", model.ring.1.value(Time(5.0)));
-        assert!(model.ring.0.value(Time(5.0)) > 0.0, "from the second album");
+        assert!(model.ring.0.value(Time(5.0)) > 0.0, "from the group's albums");
+        let tile_x = layout.column_left(0) + layout.cover / 2.0;
+        assert!((tile_x + model.ring.0.value(Time(5.0)) - center.0).abs() < 0.01);
         model.prepare(Time(6.0), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(model.ring.1.value(Time(6.0)), 0.0, "and lands on the tile");
     }

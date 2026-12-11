@@ -1048,18 +1048,21 @@ impl AlbumGrid {
         // The cursor moved to another kind of element: a stand-in glides from where it
         // was drawn in the last frame to where it is drawn now (see `cursor`).
         let last_shape = self.cursor_mark.take();
+        let last_morph = self.morph.filter(|morph| morph.moving(now));
         // A stand-in still on its way sets off again from where it is.
-        let last_shape = match (self.morph, last_shape) {
-            (Some(morph), Some(shape)) if morph.moving(now) => Some(morph.at(&shape, now)),
+        let last_shape = match (last_morph, last_shape) {
+            (Some(morph), Some(shape)) => Some(morph.at(&shape, now)),
             (_, shape) => shape,
         };
         let kind = grid_focused.then(|| self.model.focus());
+        let clock = Clock::global(cx);
         if kind != self.cursor_kind {
             let glides = |from: GridFocus, to: GridFocus| {
                 use GridFocus::{Meta, Strip, Tiles, Tracks};
-                from != to && matches!((from, to), (Tiles | Tracks | Meta, Tiles | Tracks | Meta) | (Tiles, Strip))
+                from != to
+                    && (matches!((from, to), (Tiles | Tracks | Meta, Tiles | Tracks | Meta) | (Tiles, Strip))
+                        || (last_morph.is_some() && (from, to) == (Strip, Tiles)))
             };
-            let clock = Clock::global(cx);
             self.morph = match (self.cursor_kind, kind, last_shape) {
                 (Some(from), Some(to), Some(shape)) if glides(from, to) && !clock.reduce_motion() => {
                     Some(cursor::Morph { from: shape, progress: clock.tween_at(now, 0.0, 1.0, cursor::MORPH) })
@@ -1068,7 +1071,7 @@ impl AlbumGrid {
             };
             self.cursor_kind = kind;
         }
-        if self.morph.is_some_and(|morph| !morph.moving(now)) {
+        if clock.reduce_motion() || self.morph.is_some_and(|morph| !morph.moving(now)) {
             self.morph = None;
         }
         let morphing = self.morph.is_some();
@@ -2013,6 +2016,8 @@ impl AlbumGrid {
         let rows = geometry.visible_rows(place.top, place.shown, self.model.viewport.1, 0);
         // While the filter marks some albums, the others step back.
         let marking = group.details.albums.iter().any(|album| !album.reasons.is_empty());
+        let album_opacity =
+            |album: &GroupAlbum| strip_opacity * if marking && album.reasons.is_empty() { UNMARKED } else { 1.0 };
         let albums = (rows.start * geometry.cols).min(geometry.count)..(rows.end * geometry.cols).min(geometry.count);
         for index in albums {
             let album = &group.details.albums[index];
@@ -2040,27 +2045,7 @@ impl AlbumGrid {
             // The hairline that keeps dark covers apart from the panel, as in the grid.
             let cover =
                 cover.child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(white(0.08)));
-            // The cursor's ring, the only one on screen: an album opened here shows
-            // that it is open by the notch of its panel, not by a second ring.
             let selected = in_strip && group.selected == index;
-            // While the cursor glides in from a tile, its stand-in is the ring.
-            let shown = if self.morph.is_some() { 0.0 } else { self.model.inner_shown(now) };
-            let ring = selected.then(|| white(0.95 * shown));
-            let cover = cover.when_some(ring, |cover, color| {
-                let ring_radius = radius::COVER + RING_GAP + RING_WIDTH;
-                let shape = cursor::Shape::ring(Bounds::default(), ring_radius, RING_WIDTH, 0.95, 0.0);
-                cover.child(
-                    div()
-                        .absolute()
-                        .top(px(-RING_GAP - RING_WIDTH))
-                        .left(px(-RING_GAP - RING_WIDTH))
-                        .size(px(side + 2.0 * (RING_GAP + RING_WIDTH)))
-                        .rounded(px(ring_radius))
-                        .border(px(RING_WIDTH))
-                        .border_color(color)
-                        .child(cursor::marker(&self.cursor_mark, shape)),
-                )
-            });
             let title_color = self.model.title_color(key, palette.text, now);
             let reasons = (!album.reasons.is_empty()).then(|| {
                 div()
@@ -2079,7 +2064,7 @@ impl AlbumGrid {
                     .top(px(top))
                     .w(px(side))
                     .h(px(geometry.cell))
-                    .opacity(strip_opacity * if marking && album.reasons.is_empty() { UNMARKED } else { 1.0 })
+                    .opacity(album_opacity(album))
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -2166,6 +2151,30 @@ impl AlbumGrid {
                 viewport: self.model.viewport.1,
             };
             settling |= self.album_content(body, &album_geometry, at, place, reduce, frame, &mut children, window, cx);
+        }
+
+        // The ring follows the selection above the covers, even while the selected
+        // row is still outside the viewport. The panel and grid clip it as they scroll.
+        if in_strip && let Some(album) = group.details.albums.get(group.selected) {
+            let (left, top) = group.cursor_cover_origin(&geometry, now);
+            let outset = RING_GAP + RING_WIDTH;
+            let ring_radius = radius::COVER + outset;
+            let alpha = 0.95 * album_opacity(album);
+            // While the cursor changes kinds, the stand-in paints this shape.
+            let shown = if self.morph.is_some() { 0.0 } else { self.model.inner_shown(now) };
+            let shape = cursor::Shape::ring(Bounds::default(), ring_radius, RING_WIDTH, alpha, 0.0);
+            children.push(
+                div()
+                    .absolute()
+                    .left(px(left - outset))
+                    .top(px(top - outset))
+                    .size(px(side + 2.0 * outset))
+                    .rounded(px(ring_radius))
+                    .border(px(RING_WIDTH))
+                    .border_color(white(alpha * shown))
+                    .child(cursor::marker(&self.cursor_mark, shape))
+                    .into_any_element(),
+            );
         }
         (children, settling)
     }

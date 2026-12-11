@@ -951,6 +951,7 @@ impl QueueView {
             for row in self.geometry.visible_rows(block, scroll, height) {
                 let track = &album.tracks[row];
                 let target = QueueMenuTarget::Track { entry, track: row };
+                let track_cursor = cursor == Some((block, first_track + row));
                 let state = playing.filter(|(playing, _)| *playing == block).map(|(_, playing)| row.cmp(&playing));
                 let is_playing = state == Some(std::cmp::Ordering::Equal);
                 let past = state == Some(std::cmp::Ordering::Less);
@@ -994,7 +995,7 @@ impl QueueView {
                         .font_features(tabular())
                         // Every row has the border, so that the cursor moves nothing.
                         .border_1()
-                        .border_color(palette.white(if cursor == Some((block, first_track + row)) { 0.6 } else { 0.0 }))
+                        .border_color(palette.white(if track_cursor { 0.6 } else { 0.0 }))
                         .cursor_pointer()
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
@@ -1006,10 +1007,10 @@ impl QueueView {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .truncate()
+                                .h(px(TRACK_TITLE.line))
                                 .text_color(title_color)
                                 .when(is_playing, |title| title.font_weight(FontWeight::SEMIBOLD))
-                                .child(track.title.clone()),
+                                .child(marquee_when("queue-track-title", track.title.clone(), track_cursor)),
                         )
                         .child(
                             div()

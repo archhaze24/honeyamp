@@ -15,7 +15,7 @@
 
 use std::{
     cell::RefCell,
-    collections::HashSet,
+    collections::HashMap,
     rc::Rc,
     sync::OnceLock,
     time::{Duration, Instant},
@@ -296,8 +296,8 @@ pub struct Power {
     source: Source,
     inactive: InactiveRate,
     rates: Rates,
-    /// The views told to draw again later, which need no second reminder.
-    pending: Rc<RefCell<HashSet<EntityId>>>,
+    /// The earliest requested frame for each view.
+    pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
 }
 
 impl Global for Power {}
@@ -425,24 +425,46 @@ pub fn rate(window: &Window, cx: &App, pace: Pace) -> Option<u32> {
 
 struct FrameReminder {
     view: EntityId,
-    pending: Rc<RefCell<HashSet<EntityId>>>,
+    deadline: Instant,
+    pending: Rc<RefCell<HashMap<EntityId, Instant>>>,
 }
 
 impl Drop for FrameReminder {
     fn drop(&mut self) {
-        self.pending.borrow_mut().remove(&self.view);
+        let mut pending = self.pending.borrow_mut();
+        if pending.get(&self.view) == Some(&self.deadline) {
+            pending.remove(&self.view);
+        }
     }
 }
 
 impl FrameReminder {
+    fn reserve(view: EntityId, deadline: Instant, pending: &Rc<RefCell<HashMap<EntityId, Instant>>>) -> Option<Self> {
+        let mut requests = pending.borrow_mut();
+        if requests.get(&view).is_some_and(|earlier| *earlier <= deadline) {
+            return None;
+        }
+        requests.insert(view, deadline);
+        Some(Self { view, deadline, pending: pending.clone() })
+    }
+
+    fn is_current(&self) -> bool {
+        self.pending.borrow().get(&self.view) == Some(&self.deadline)
+    }
+
     fn notify(self, cx: &mut App) {
-        let view = self.view;
-        drop(self);
-        cx.notify(view);
+        if self.is_current() {
+            let view = self.view;
+            drop(self);
+            cx.notify(view);
+        }
     }
 
     fn after_refreshes(self, window: &Window, count: u32) {
         window.on_next_frame(move |window, cx| {
+            if !self.is_current() {
+                return;
+            }
             if count > 1 {
                 self.after_refreshes(window, count - 1);
             } else {
@@ -464,22 +486,23 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
         window.request_animation_frame();
         return;
     };
-    let view = window.current_view();
-    if !power.pending.borrow_mut().insert(view) {
-        return;
-    }
-    let reminder = FrameReminder { view, pending: power.pending.clone() };
+    let now = Instant::now();
+    let delay =
+        if refreshes.is_some() { interval } else { until_tick_at(now.saturating_duration_since(epoch()), interval) };
+    let Some(reminder) = FrameReminder::reserve(window.current_view(), now + delay, &power.pending) else { return };
     if let Some(count) = refreshes {
         reminder.after_refreshes(window, count);
         return;
     }
-    let delay = until_tick_at(Instant::now().saturating_duration_since(epoch()), interval);
     let timer = cx.background_executor().timer(delay);
     let async_cx = cx.to_async();
     cx.foreground_executor()
         .spawn(async move {
             timer.await;
             async_cx.update(|cx| {
+                if !reminder.is_current() {
+                    return;
+                }
                 let source = match pace {
                     Pace::Motion => "Pace: motion",
                     Pace::Spectrum => "Pace: spectrum",
@@ -532,6 +555,23 @@ pub fn describe(cx: &App) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_earlier_frame_request_replaces_a_later_one_for_the_same_view() {
+        let pending = Rc::new(RefCell::new(HashMap::new()));
+        let view = EntityId::from(1);
+        let now = Instant::now();
+        let slower = now + interval(30);
+        let faster = now + interval(60);
+        let first = FrameReminder::reserve(view, slower, &pending).expect("first reminder");
+        let second = FrameReminder::reserve(view, faster, &pending).expect("earlier reminder");
+        assert!(!first.is_current());
+        assert!(FrameReminder::reserve(view, slower, &pending).is_none());
+        drop(first);
+        assert!(second.is_current());
+        drop(second);
+        assert!(pending.borrow().is_empty());
+    }
 
     #[test]
     fn auto_follows_the_power() {
