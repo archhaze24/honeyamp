@@ -17,9 +17,10 @@ random album to the end.
 | `s` | Shuffle: off, tracks, albums, in turn |
 | `,x` | Stop |
 
-"Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that
-(`previous_restarts_after_seconds` in the [config file](configuration.md#playback), which `:open-config` opens; type
-`:` in the main window to open the [command palette](commands.md)).
+"Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that.
+To change the threshold, press `:` in the main window to open the [command palette](commands.md), type `open-config`,
+and press Enter. In the [config file](configuration.md#playback), look for `previous_restarts_after_seconds` under
+`[playback]`.
 
 Shuffle by **tracks** plays the tracks of the queue in random order. Shuffle by **albums** plays the albums in random
 order, each album's tracks in order. Tracks already played keep their places.
@@ -118,9 +119,13 @@ each animation's frame rate by name.
 
 `:fps spectrum vsync` draws the spectrum on every refresh of the display, `:fps marquee 30` scrolls titles at 30
 frames a second, `:fps marquee default` goes back to honeyamp's rate. `:fps` alone shows the rates of all. Your
-choices are kept. On battery the markers draw at most 30 frames a second, whatever is set; the others keep their
-rates. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are not on the list:
+choices are kept. Transitions (a panel opening, a cover fading in, the lyrics gliding to the next line) are not on the list:
 they always draw on every refresh while the window is in front.
+
+The default `power = "auto"` under [`[appearance]`](configuration.md#appearance) follows the system's power settings.
+On mains power, honeyamp uses the chosen animation rates. On battery, it caps the playing markers at 30 frames a
+second and keeps the other animation rates. It switches to saver mode when macOS Low Power Mode or the Linux
+power-saver profile is active.
 
 Use `:fps marquee vsync/2` or `:fps marquee vsync / 2` to draw every other refresh. Moving the window from a 120 Hz
 display to a 165 Hz display changes the rate from 60 to 82.5 frames a second.
@@ -137,8 +142,7 @@ less. On a MacBook Air (M4) with a 180 Hz external display, the processor and gr
 defaults while music played, and about 4.5 W with every animation on every refresh (`sudo powermetrics --samplers
 cpu_power`), at the same % CPU. The "Energy Impact" column of Activity Monitor shows the difference.
 
-For the longest battery life use `:power-mode saver`, or the system's Low Power Mode (macOS) or
-power-saver profile (Linux) with `power = "auto"`, which is the default. Everything that would draw for as long as the music plays then
+Use `:power-mode saver` to turn on saver mode yourself. Everything that would draw for as long as the music plays then
 stands still or goes away: the spectrum in the player bar and in the menu bar (or tray) panel goes away, and
 the seek bar widens into its place; it comes back when the saver mode ends. The playing markers settle into their
 resting shapes, the visual behind the full-screen lyrics fades out (your choice of visual is kept and comes back when
@@ -150,7 +154,7 @@ A window in the background keeps these rates on mains power and draws at most 30
 the saver mode; `inactive_fps` in the [config file](configuration.md#appearance) (`:open-config` opens it) sets a
 fixed limit for it instead.
 
-`:power-mode` switches between `auto` (the default; all of the above), `full` (the rates of mains power whatever the power) and
+`:power-mode` switches between `auto`, `full` (the rates of mains power whatever the power) and
 `saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
 system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
 debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.

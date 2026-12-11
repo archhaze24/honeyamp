@@ -1,7 +1,6 @@
 # Linux
 
-How honeyamp fits into a Linux desktop, on Wayland and X11. Installing is in
-[Getting started](getting-started.md#linux).
+For installation, see [Getting started](getting-started.md#linux).
 
 Linux support is experimental and has not been tried in depth yet: expect bugs, and please
 [open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
@@ -29,9 +28,9 @@ Without a tray, a closed window leaves honeyamp running unseen: run `honeyamp` t
 
 ## Launch at login
 
-Launch at Login in the tray menu, or `:launch-at-login on` (type `:` in the main window to open the
-[command palette](commands.md)), makes honeyamp start when you log in, in the tray only,
-without opening its window. honeyamp writes an autostart entry,
+To start honeyamp in the tray when you log in, choose **Launch at Login** in the tray menu. You can also press `:`
+in the main window to open the [command palette](commands.md), type `launch-at-login on`, and press Enter.
+honeyamp writes an autostart entry,
 `~/.config/autostart/io.github.archhaze24.honeyamp.desktop` (under `$XDG_CONFIG_HOME` when that is set), that runs
 this `honeyamp` binary with `--background`; `:launch-at-login off` removes it. The entry is the setting: deleting it,
 or turning it off in the desktop's startup settings, turns launch at login off too. If the binary moves, honeyamp
@@ -50,8 +49,8 @@ playerctl --player=honeyamp play-pause
 
 ## Global hotkeys
 
-Ctrl+Alt+Space opens or closes the [search popup](search.md) from any application. Change the key under
-[`[hotkeys]`](configuration.md#hotkeys) in `~/.config/honeyamp/config.toml` (`:open-config` opens it).
+Ctrl+Alt+Space opens or closes the [search popup](search.md) from any application. In the main window, press Ctrl+,
+to open the [config file](configuration.md) and change the key under [`[hotkeys]`](configuration.md#hotkeys).
 If your config has a legacy `"<A-Space>"` entry, even an empty one, remove it to adopt the new default or add
 `"<C-A-Space>" = "search-popup"` explicitly.
 

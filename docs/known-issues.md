@@ -1,6 +1,6 @@
 # Known issues
 
-Problems known in honeyamp 0.1.3. If you run into something that is not here, please
+If you run into a problem with honeyamp 0.1.3 that is not listed here, please
 [open an issue](https://github.com/archhaze24/honeyamp/issues).
 
 ## On every system
@@ -11,13 +11,7 @@ Problems known in honeyamp 0.1.3. If you run into something that is not here, pl
 - The first scan of a large library can take minutes, longer on a hard drive. Later starts open from the cache at
   once.
 
-## macOS
-
-honeyamp is developed and tested mostly on macOS; nothing is known there beyond the list above.
-
 ## Linux
-
-Linux support is experimental and has not been tried in depth, so expect more than what is listed here.
 
 - On GNOME the tray icon needs an extension (such as AppIndicator support), and the search popup and the tray panel
   may open in the wrong place, since Wayland does not let an application place its own windows.
