@@ -21,7 +21,7 @@ use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
 use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::queue::Placement;
-use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan};
+use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan, TrackPlan};
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 use honeyamp_ui::search_popup::SearchSection;
@@ -137,11 +137,16 @@ pub enum ShareArchive {
     Artist(Arc<ArtistArchivePlan>),
 }
 
-/// Original audio or a plan for a ZIP.
+/// One audio file or a plan for a ZIP.
 #[derive(Clone, PartialEq, Eq)]
 pub enum ShareItem {
     /// One track, at the same path playback uses.
-    Track(PathBuf),
+    Track {
+        /// Playback path, also used to copy the original.
+        path: PathBuf,
+        /// Local sources to check for missing tags on the worker.
+        additions: Option<Arc<TrackPlan>>,
+    },
     /// A snapshot of the archive inputs.
     Archive(ShareArchive),
 }

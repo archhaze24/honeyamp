@@ -12,6 +12,7 @@ cannot open the upgraded file.
 
 ### Added
 
+- [Copy a track](docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.
 - Play Musepack files (`.mpc`). The first scan after updating rereads tags once and corrects channel counts for multichannel WavPack.
 - Read and search [lyrics](docs/library.md#lyrics) in audio tags and plain-text `.lrc` files. By default,
   honeyamp asks LRCLIB for synced lyrics even if you have local words without timestamps.

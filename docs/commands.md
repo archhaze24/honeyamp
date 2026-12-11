@@ -140,7 +140,7 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 | `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
 | `copy-selection` | | Copy the item under the keyboard cursor or the highlighted search result. In search, selected query text takes priority |
 | `open-folder` | | Open the folder containing the album or track selected in the main window |
-| `copy-file` | | Copy the selected track’s original audio file to the clipboard or prepare a [ZIP of the selected album or artist](keyboard.md#copying-music-files) |
+| `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album or artist |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a result in the search popup. Count from 1 at the first fully visible result, skipping section headings |
 | `close-window` | | Close the main window and keep the music playing |

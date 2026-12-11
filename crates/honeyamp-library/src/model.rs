@@ -376,6 +376,13 @@ pub enum EmbeddedPicture {
     Present,
 }
 
+impl FileStamp {
+    /// Compare an opened source with its indexed version before sharing it.
+    pub fn from_metadata(metadata: &std::fs::Metadata) -> Self {
+        crate::walk::stamp_of(metadata)
+    }
+}
+
 /// An sRGB colour.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rgb {

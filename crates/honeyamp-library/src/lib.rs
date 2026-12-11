@@ -62,6 +62,7 @@ pub mod covers;
 mod db;
 mod diff;
 mod error;
+pub mod export;
 pub mod ids;
 pub mod lrc;
 pub mod lyrics;

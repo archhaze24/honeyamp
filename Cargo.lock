@@ -2714,6 +2714,7 @@ dependencies = [
 name = "honeyamp-library"
 version = "0.2.0"
 dependencies = [
+ "base64",
  "fast_image_resize",
  "image",
  "libc",

@@ -682,6 +682,10 @@ fn ogg_codec(reader: &mut TagReader<File>) -> Result<Codec, ReadError> {
 
 fn parse(path: &Path, format: FileFormat, read_pictures: bool) -> Result<Parsed, ReadError> {
     let file = File::open(path).map_err(ReadError::Open)?;
+    parse_open(file, format, read_pictures)
+}
+
+fn parse_open(file: File, format: FileFormat, read_pictures: bool) -> Result<Parsed, ReadError> {
     let mut reader = TagReader::new(file);
     let options = ParseOptions::new().read_properties(true).read_cover_art(read_pictures);
     let parse_file_error =
@@ -914,8 +918,12 @@ pub(crate) fn read_embedded_lyrics(path: &Path) -> Result<crate::lrc::LocalLyric
 /// Reads the bytes of a file's embedded cover: the picture marked as front cover, or the
 /// first one. `Ok(None)` when the file has no picture.
 pub(crate) fn read_embedded_picture(path: &Path, format: FileFormat) -> Result<Option<Vec<u8>>, ReadError> {
+    picture_from_file(File::open(path).map_err(ReadError::Open)?, format)
+}
+
+pub(crate) fn picture_from_file(file: File, format: FileFormat) -> Result<Option<Vec<u8>>, ReadError> {
     guarded(|| {
-        let mut pictures = parse(path, format, true)?.pictures;
+        let mut pictures = parse_open(file, format, true)?.pictures;
         let front = pictures.iter().position(|picture| picture.pic_type() == PictureType::CoverFront).unwrap_or(0);
         Ok((front < pictures.len()).then(|| pictures.swap_remove(front).into_data()))
     })

@@ -489,7 +489,7 @@ impl PopupWindow {
         if has_folder {
             items.push(action("Open folder".into(), Command::OpenFolder, Action::OpenFolder(pick)));
         }
-        items.extend(mouse::copy_file_menu_item(pick, KeyContext::Search, cx));
+        items.extend(mouse::copy_file_menu_items(pick, KeyContext::Search, cx));
         self.keys.reset();
         self.key_timer = None;
         let mut menu = ContextMenu::new(position, items).with_title(title, kind);

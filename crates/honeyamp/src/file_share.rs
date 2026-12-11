@@ -1,4 +1,4 @@
-//! File clipboard actions and background ZIP creation.
+//! File clipboard actions and background preparation of audio copies and ZIPs.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +9,10 @@ use std::{fs, io};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Global, Rgba, SharedString, Window, div, prelude::*, px,
 };
-use honeyamp_core::{paths, share_archive::ArchiveError};
+use honeyamp_core::{
+    paths,
+    share_archive::{ArchiveError, TrackPlan},
+};
 use honeyamp_ui::controls::{Button, IconButton, palette};
 use honeyamp_ui::icon::Icon;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
@@ -27,6 +30,7 @@ use crate::platform::macos::file_clipboard as clipboard;
 #[cfg(windows)]
 use crate::platform::windows::file_clipboard as clipboard;
 
+const TRACK_PREFIX: &str = "track-";
 const ALBUM_ARCHIVE_PREFIX: &str = "album-";
 const ARTIST_ARCHIVE_PREFIX: &str = "artist-";
 const ARCHIVE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -36,6 +40,7 @@ const NO_ARTIST_ALBUMS: &str = "No albums by this artist are available";
 #[derive(Clone, Copy)]
 enum SharedFile {
     Audio,
+    OriginalFallback,
     AlbumZip,
     ArtistZip { skipped_releases: usize },
 }
@@ -48,11 +53,11 @@ struct FileToShare {
 
 impl FileToShare {
     fn is_zip(&self) -> bool {
-        !matches!(self.kind, SharedFile::Audio)
+        matches!(self.kind, SharedFile::AlbumZip | SharedFile::ArtistZip { .. })
     }
 
     fn keep(&mut self) {
-        if self.is_zip()
+        if self.temporary.is_some()
             && let Ok(file) = fs::File::options().write(true).open(&self.path)
         {
             let _ = file.set_modified(SystemTime::now());
@@ -75,6 +80,7 @@ impl FileToShare {
     fn copied(&self) -> SharedString {
         self.with_skipped(match self.kind {
             SharedFile::Audio => "Audio file copied to clipboard",
+            SharedFile::OriginalFallback => "Couldn’t add tags · Original copied",
             SharedFile::AlbumZip => "Album ZIP copied to clipboard",
             SharedFile::ArtistZip { .. } => "Artist ZIP copied to clipboard",
         })
@@ -170,8 +176,19 @@ fn notice(owner: AnyWindowHandle, text: ToastText, cx: &mut App) {
 }
 
 pub(crate) fn copy_at(pick: Pick, window: &Window, cx: &mut App) {
-    let owner = window.window_handle();
     let Some(item) = player::with(cx, |player, _| player.file_to_share(pick)) else { return };
+    copy_item(item, false, window, cx);
+}
+
+pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, window: &Window, cx: &mut App) {
+    let owner = window.window_handle();
+    if original {
+        if let Ok(ShareItem::Track { path, .. }) = item {
+            cx.global_mut::<FileShare>().item = None;
+            publish(FileToShare { path, kind: SharedFile::Audio, temporary: None }, window, cx);
+        }
+        return;
+    }
     let share = cx.global::<FileShare>();
     if is_feedback_owner(window, cx) && share.item.as_ref() == item.as_ref().ok() {
         match share.feedback {
@@ -182,11 +199,12 @@ pub(crate) fn copy_at(pick: Pick, window: &Window, cx: &mut App) {
     }
     cx.global_mut::<FileShare>().item = item.as_ref().ok().cloned();
     match item {
-        Ok(ShareItem::Track(path)) if path.is_file() => {
+        Ok(ShareItem::Track { additions: Some(plan), .. }) => prepare(Preparation::Track(plan), owner, cx),
+        Ok(ShareItem::Track { path, .. }) if path.is_file() => {
             publish(FileToShare { path, kind: SharedFile::Audio, temporary: None }, window, cx);
         }
-        Ok(ShareItem::Track(_)) => notice(owner, ToastText::Error("Audio file is no longer available".into()), cx),
-        Ok(ShareItem::Archive(plan)) => prepare(plan, owner, cx),
+        Ok(ShareItem::Track { .. }) => notice(owner, ToastText::Error("Audio file is no longer available".into()), cx),
+        Ok(ShareItem::Archive(plan)) => prepare(Preparation::Archive(plan), owner, cx),
         Err(ArchiveError::LooseTracks) => {
             notice(owner, ToastText::Note("Select an album for a ZIP or a track for an audio file".into()), cx);
         }
@@ -221,7 +239,7 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     }
     let cancelled = Arc::new(AtomicBool::new(false));
     let label = match file.kind {
-        SharedFile::Audio => "Copying audio file…",
+        SharedFile::Audio | SharedFile::OriginalFallback => "Copying audio file…",
         SharedFile::AlbumZip => "Copying album ZIP…",
         SharedFile::ArtistZip { .. } => "Copying artist ZIP…",
     };
@@ -261,16 +279,48 @@ fn is_working(id: u64, cx: &App) -> bool {
     share.id == id && matches!(share.feedback, Some(Feedback::Working { .. }))
 }
 
-fn prepare(plan: ShareArchive, owner: AnyWindowHandle, cx: &mut App) {
+enum Preparation {
+    Track(Arc<TrackPlan>),
+    Archive(ShareArchive),
+}
+
+fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
     #[cfg(not(target_os = "linux"))]
     let generation = clipboard::generation();
     let cancelled = Arc::new(AtomicBool::new(false));
     let (label, error_message) = match &plan {
-        ShareArchive::Album(_) => ("Preparing album ZIP…", "Could not prepare the album ZIP"),
-        ShareArchive::Artist(_) => ("Preparing artist ZIP…", "Could not prepare the artist ZIP"),
+        Preparation::Track(_) => ("Preparing audio file…", "Audio file is no longer available"),
+        Preparation::Archive(ShareArchive::Album(_)) => ("Preparing album ZIP…", "Could not prepare the album ZIP"),
+        Preparation::Archive(ShareArchive::Artist(_)) => ("Preparing artist ZIP…", "Could not prepare the artist ZIP"),
     };
     let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
-    let build = cx.background_spawn(async move { create_archive(&plan, &cancelled) });
+    let build = cx.background_spawn(async move {
+        match plan {
+            Preparation::Archive(plan) => create_archive(&plan, &cancelled),
+            Preparation::Track(plan) => {
+                let result = create_track(&plan, &cancelled);
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(ArchiveError::Cancelled);
+                }
+                match result {
+                    Ok(Some(file)) => Ok(file),
+                    result => {
+                        let path = plan.path().to_owned();
+                        if !plan.original_unchanged() {
+                            return Err(ArchiveError::InvalidPath(path));
+                        }
+                        let kind = if let Err(error) = result {
+                            crate::log::warn(format_args!("audio copy: {error}"));
+                            SharedFile::OriginalFallback
+                        } else {
+                            SharedFile::Audio
+                        };
+                        Ok(FileToShare { path, kind, temporary: None })
+                    }
+                }
+            }
+        }
+    });
     cx.spawn(async move |cx| {
         let result = build.await;
         cx.update(|cx| {
@@ -294,7 +344,7 @@ fn prepare(plan: ShareArchive, owner: AnyWindowHandle, cx: &mut App) {
                 }
                 Err(ArchiveError::NoArtistReleases) => notice(owner, ToastText::Error(NO_ARTIST_ALBUMS.into()), cx),
                 Err(error) => {
-                    crate::log::warn(format_args!("ZIP archive: {error}"));
+                    crate::log::warn(format_args!("file sharing: {error}"));
                     notice(owner, ToastText::Error(error_message.into()), cx);
                 }
             }
@@ -305,6 +355,28 @@ fn prepare(plan: ShareArchive, owner: AnyWindowHandle, cx: &mut App) {
 
 fn archive_dir() -> Option<PathBuf> {
     Some(paths::cache_dir()?.join("share-zips"))
+}
+
+fn create_track(plan: &TrackPlan, cancelled: &AtomicBool) -> io::Result<Option<FileToShare>> {
+    let base = archive_dir().ok_or_else(|| io::Error::other("no cache directory"))?;
+    fs::create_dir_all(&base)?;
+    let directory = private_directory(&base, TRACK_PREFIX)?;
+    let name = plan.path().file_name().ok_or_else(|| io::Error::other("missing file name"))?;
+    let path = directory.path().join(name);
+    if !plan.write(&path, || cancelled.load(Ordering::Acquire))? {
+        return Ok(None);
+    }
+    Ok(Some(FileToShare { path, kind: SharedFile::Audio, temporary: Some(directory) }))
+}
+
+fn private_directory(base: &Path, prefix: &str) -> io::Result<TempDir> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    builder.prefix(prefix).tempdir_in(base)
 }
 
 fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToShare, ArchiveError> {
@@ -318,7 +390,7 @@ fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToS
         ShareArchive::Album(plan) => (ALBUM_ARCHIVE_PREFIX, plan.file_name()),
         ShareArchive::Artist(plan) => (ARTIST_ARCHIVE_PREFIX, plan.file_name()),
     };
-    let directory = tempfile::Builder::new().prefix(prefix).tempdir_in(&base).map_err(output_error)?;
+    let directory = private_directory(&base, prefix).map_err(output_error)?;
     let path = directory.path().join(name);
     let stopped = || cancelled.load(Ordering::Relaxed);
     let kind = match plan {
@@ -339,7 +411,9 @@ fn expire_archives(directory: &Path, now: SystemTime) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !(name.starts_with(ALBUM_ARCHIVE_PREFIX) || name.starts_with(ARTIST_ARCHIVE_PREFIX))
+        if !(name.starts_with(TRACK_PREFIX)
+            || name.starts_with(ALBUM_ARCHIVE_PREFIX)
+            || name.starts_with(ARTIST_ARCHIVE_PREFIX))
             || !entry.file_type().is_ok_and(|kind| kind.is_dir())
         {
             continue;
@@ -430,6 +504,8 @@ impl Feedback {
             Self::Working { label, .. } => Message::Working(label),
             Self::Ready { file, failed } => {
                 let label = match (file.kind, failed) {
+                    (SharedFile::Audio, false) => "Audio file ready",
+                    (SharedFile::OriginalFallback, false) => "Couldn’t add tags · Original ready",
                     (SharedFile::AlbumZip, false) => "Album ZIP ready",
                     (SharedFile::ArtistZip { .. }, false) => "Artist ZIP ready",
                     _ => "File clipboard unavailable",
@@ -594,9 +670,10 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         let album = cache.path().join("album-expired");
         let artist = cache.path().join("artist-expired");
+        let track = cache.path().join("track-expired");
         let refreshed = cache.path().join("album-refreshed");
         let unrelated = cache.path().join("unrelated");
-        for directory in [&album, &artist, &refreshed, &unrelated] {
+        for directory in [&album, &artist, &track, &refreshed, &unrelated] {
             fs::create_dir(directory).unwrap();
             fs::write(directory.join("music.zip"), b"fixture").unwrap();
         }
@@ -609,6 +686,7 @@ mod tests {
         expire_archives(cache.path(), later);
         assert!(!album.exists());
         assert!(!artist.exists());
+        assert!(!track.exists());
         assert!(refreshed.join("music.zip").is_file());
         assert!(unrelated.join("music.zip").is_file());
     }

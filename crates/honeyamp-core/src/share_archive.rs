@@ -1,4 +1,7 @@
-//! Share releases as a ZIP containing their indexed source files.
+//! Share a track or a ZIP containing indexed source files.
+
+mod track;
+pub use track::TrackPlan;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
@@ -328,7 +331,7 @@ impl SourceVersion {
         if *self == Self::read(file, metadata)? {
             Ok(())
         } else {
-            Err(io::Error::other("file changed while creating the archive"))
+            Err(io::Error::other("file changed while preparing the copy"))
         }
     }
 }

@@ -74,21 +74,28 @@ fn queue_menu_action(
     })
 }
 
-pub(crate) fn copy_file_menu_item(pick: Pick, context: KeyContext, cx: &mut App) -> Option<MenuItem> {
-    let item = player::with(cx, |player, _| player.file_to_share(pick))?.ok()?;
+pub(crate) fn copy_file_menu_items(pick: Pick, context: KeyContext, cx: &mut App) -> Vec<MenuItem> {
+    let Some(Ok(item)) = player::with(cx, |player, _| player.file_to_share(pick)) else { return Vec::new() };
     let label = match &item {
-        ShareItem::Track(_) => "Copy audio file",
+        ShareItem::Track { .. } => "Copy audio file",
         ShareItem::Archive(ShareArchive::Album(_)) => "Copy album as ZIP",
         ShareItem::Archive(ShareArchive::Artist(_)) => "Copy artist as ZIP",
     };
-    let hint = shortcut_hint(cx, context, &Command::CopyFile);
-    Some(MenuItem::new(label, hint, move |window, cx| {
-        // A queue or album track index can name a different file after an update.
-        let current = player::with(cx, |player, _| player.file_to_share(pick)).and_then(Result::ok);
-        if current.as_ref() == Some(&item) {
-            crate::file_share::copy_at(pick, window, cx);
-        }
-    }))
+    let action = |label: &'static str, hint, original| {
+        let expected = item.clone();
+        MenuItem::new(label, hint, move |window, cx| {
+            // A queue or album track index can name a different file after an update.
+            let current = player::with(cx, |player, _| player.file_to_share(pick)).and_then(Result::ok);
+            if current.as_ref() == Some(&expected) {
+                crate::file_share::copy_item(Ok(expected.clone()), original, window, cx);
+            }
+        })
+    };
+    let mut items = vec![action(label, shortcut_hint(cx, context, &Command::CopyFile), false)];
+    if matches!(item, ShareItem::Track { additions: Some(_), .. }) {
+        items.push(action("Copy original audio file", None, true));
+    }
+    items
 }
 
 impl MainWindow {
@@ -318,7 +325,7 @@ impl MainWindow {
                         );
                     }
                 }
-                items.extend(copy_file_menu_item(pick, KeyContext::Queue, cx));
+                items.extend(copy_file_menu_items(pick, KeyContext::Queue, cx));
                 items.extend([MenuItem::separator(), remove.destructive()]);
                 (items, Some(pick))
             }
@@ -427,7 +434,7 @@ impl MainWindow {
             ]);
         }
         let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };
-        items.extend(copy_file_menu_item(pick, copy_context, cx));
+        items.extend(copy_file_menu_items(pick, copy_context, cx));
         let copy = player::clipboard_text(pick, &title, cx);
         let menu = ContextMenu::new(position, items).with_title(title, kind);
         self.context_menu = Some(Self::copyable_menu(menu, copy, cx));
