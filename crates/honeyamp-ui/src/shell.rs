@@ -15,7 +15,7 @@ use gpui::{
 
 use crate::{
     backdrop::Backdrop,
-    controls::IconButton,
+    controls::{IconButton, Tooltip},
     icon::{Icon, icon},
     images::ImageStore,
     motion::{Clock, Motion, Time, Tween},
@@ -26,6 +26,7 @@ use crate::{
 
 /// Where the macOS window buttons sit inside the title strip.
 const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
+const TITLE_LIGHTS_WIDTH: f32 = sizes::TRAFFIC_LIGHTS - 12.0;
 /// Where the title slot starts when the left panel is open: above the content.
 const TITLE_LEFT_OPEN: f32 = 360.0;
 const TITLE_EDGE: f32 = sizes::GAP + 6.0;
@@ -50,7 +51,7 @@ impl Notch {
     /// Widths available to the title view on either side of the camera, after
     /// reserving the panel buttons, window edges and clearance from the cutout.
     pub fn title_widths(self, window_width: f32) -> Option<(f32, f32)> {
-        let left = self.left - CAMERA_PAD - TITLE_EDGE - PANEL_BUTTON - TITLE_AFTER_LEFT_BUTTON;
+        let left = self.left - CAMERA_PAD - TITLE_EDGE - TITLE_LIGHTS_WIDTH - PANEL_BUTTON - TITLE_AFTER_LEFT_BUTTON;
         let right = window_width - self.right - CAMERA_PAD - TITLE_EDGE - PANEL_BUTTON;
         (self.left <= self.right && left > 0.0 && right > 0.0).then_some((left, right))
     }
@@ -147,6 +148,53 @@ fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>)
                 })
                 .child(icon(Icon::Close, 16.0, glyph)),
         )
+}
+
+/// AppKit removes the native buttons when entering simple fullscreen.
+fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div {
+    let active = window.is_window_active();
+    let button = |label: &'static str, color, glyph: Div| {
+        div()
+            .id(label)
+            .w(px(20.0))
+            .h(px(28.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .tooltip(move |_, cx| Tooltip::view(label, cx))
+            .child(
+                div()
+                    .size(px(12.0))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::rgb(if active { color } else { 0x777777 }))
+                    .group_hover("traffic-lights", move |style| style.bg(gpui::rgb(color)))
+                    .child(glyph.opacity(0.0).group_hover("traffic-lights", |style| style.opacity(1.0))),
+            )
+    };
+    let ink = gpui::rgba(0x000000a6);
+    let corner = || div().absolute().size(px(3.0)).border_color(ink);
+    let restore = div()
+        .relative()
+        .size(px(8.0))
+        .child(corner().left_0().top_0().border_r_1().border_b_1())
+        .child(corner().right_0().bottom_0().border_l_1().border_t_1());
+    div()
+        .group("traffic-lights")
+        .block_mouse_except_scroll()
+        .flex()
+        .child(
+            button("Close window", 0xff5f57, div().child(icon(Icon::Close, 9.0, ink)))
+                .on_click(move |_, _, cx| shell.update(cx, |_, cx| cx.emit(ShellEvent::CloseRequested))),
+        )
+        .child(
+            button("Minimize window", 0xfebc2e, div().w(px(7.0)).h(px(1.0)).bg(ink))
+                .on_click(|_, window, _| window.minimize_window()),
+        )
+        .child(button("Exit full screen", 0x28c840, restore).on_click(|_, window, _| window.toggle_simple_fullscreen()))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
@@ -699,17 +747,14 @@ impl Render for Shell {
             crate::debug::animate(window, cx, "panels");
         }
 
-        // The window buttons of macOS live in the strip, except in full screen.
+        // AppKit draws the lights in a regular window. Borderless mode draws its own.
+        let borderless = cfg!(target_os = "macos") && window.is_simple_fullscreen();
         let safe_top = self.notch.map_or(0.0, |notch| notch.top);
         let split = self
             .notch
             .is_some_and(|notch| self.title_fits_notch.as_ref().is_some_and(|fits| fits(notch, width, window, cx)));
-        let lights = if cfg!(target_os = "macos")
-            && self.notch.is_none()
-            && !window.is_fullscreen()
-            && !window.is_simple_fullscreen()
-        {
-            sizes::TRAFFIC_LIGHTS - 12.0
+        let lights = if self.notch.is_some() || (cfg!(target_os = "macos") && (!window.is_fullscreen() || borderless)) {
+            TITLE_LIGHTS_WIDTH
         } else {
             0.0
         };
@@ -871,12 +916,21 @@ impl Render for Shell {
                         .occlude()
                         .opacity(overlay_shown)
                         .child(self.backdrop.ground(now, palette.ground))
-                        .child(div().absolute().inset_0().top(px(safe_top)).child(overlay)),
+                        .child(div().absolute().inset_0().child(overlay)),
                 )
             })
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
             .when(buttons, |root| {
-                root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette, entity)))
+                root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette, entity.clone())))
+            })
+            .when(borderless, |root| {
+                root.child(
+                    div()
+                        .absolute()
+                        .top(px(strip_top + (strip_height - 28.0) / 2.0))
+                        .left(px(TRAFFIC_LIGHTS_AT.x - 4.0))
+                        .child(borderless_window_buttons(window, entity)),
+                )
             })
     }
 }
@@ -888,7 +942,7 @@ mod tests {
     #[test]
     fn title_uses_the_actual_width_on_each_side_of_the_camera() {
         let notch = Notch { top: 38.0, left: 570.0, right: 750.0 };
-        assert_eq!(notch.title_widths(1440.0), Some((498.0, 632.0)));
+        assert_eq!(notch.title_widths(1440.0), Some((434.0, 632.0)));
         assert_eq!(notch.title_widths(806.0), None);
         assert_eq!(Notch { left: 72.0, ..notch }.title_widths(1440.0), None);
     }

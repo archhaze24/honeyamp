@@ -310,6 +310,7 @@ pub struct LyricsScreen {
     /// A note at the top right, such as the lyrics offset.
     note: SharedString,
     back_shortcut: Option<SharedString>,
+    safe_top: Pixels,
 }
 
 impl EventEmitter<PlayerBarEvent> for LyricsScreen {}
@@ -380,6 +381,7 @@ impl LyricsScreen {
             lyrics_note: None,
             note: SharedString::default(),
             back_shortcut: None,
+            safe_top: px(0.0),
         }
     }
 
@@ -523,6 +525,15 @@ impl LyricsScreen {
     pub fn set_back_shortcut(&mut self, shortcut: Option<SharedString>, cx: &mut Context<Self>) {
         if self.back_shortcut != shortcut {
             self.back_shortcut = shortcut;
+            cx.notify();
+        }
+    }
+
+    /// Keeps the contents below the camera housing while the backdrop fills the screen.
+    #[cfg(target_os = "macos")]
+    pub fn set_safe_top(&mut self, top: f32, cx: &mut Context<Self>) {
+        if self.safe_top != px(top) {
+            self.safe_top = px(top);
             cx.notify();
         }
     }
@@ -894,7 +905,7 @@ impl Render for LyricsScreen {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let viewport = shell::content_size(window);
-        let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
+        let (width, height) = (f32::from(viewport.width), f32::from(viewport.height - self.safe_top));
         let now = frame.now;
         // Whether the window draws its buttons in the top-right corner.
         let buttons = shell::draws_window_buttons(window);
@@ -913,7 +924,8 @@ impl Render for LyricsScreen {
         }
         let up_next_wanted = up_next_of(wanted);
         let (shape, shown) = layout.drawn(now);
-        let cover_now = layout.cover(now, width, height, up_next_wanted);
+        let mut cover_now = layout.cover(now, width, height, up_next_wanted);
+        cover_now.origin.y += self.safe_top;
         if layout.is_animating(now) {
             crate::debug::animate(window, cx, "full-screen lyrics layout");
         }
@@ -1082,6 +1094,7 @@ impl Render for LyricsScreen {
             .relative()
             .flex()
             .flex_col()
+            .pt(self.safe_top)
             .font_family(frame.font.clone())
             .text_color(palette.text)
             // A veil over the ground, darker to the right where the text is.
@@ -1114,7 +1127,7 @@ impl Render for LyricsScreen {
                     .absolute()
                     // Under the window buttons, where the window draws them.
                     .right(px(if buttons { 20.0 } else { 40.0 }))
-                    .top(px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
+                    .top(self.safe_top + px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 }))
                     .flex()
                     .items_center()
                     .gap(px(18.0))

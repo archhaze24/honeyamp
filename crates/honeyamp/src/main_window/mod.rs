@@ -2472,6 +2472,7 @@ impl Render for MainWindow {
             let notch = crate::platform::macos::chrome::notch(window);
             self.title.update(cx, |title, cx| title.set_notch(notch, cx));
             self.shell.update(cx, |shell, cx| shell.set_notch(notch, cx));
+            self.screen.update(cx, |screen, cx| screen.set_safe_top(notch.map_or(0.0, |notch| notch.top), cx));
         }
         let now = Clock::global(cx).now();
         // A which-key panel that has faded out goes.
