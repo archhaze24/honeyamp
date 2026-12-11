@@ -388,6 +388,11 @@ pub(super) struct Model {
     /// the views left since have behind, the one left longest ago first.
     view: String,
     remembered: Vec<(String, Remembered)>,
+    /// What was visible before the live filter hid it, under the same memory budget.
+    before_filter: Option<Remembered>,
+    /// The current arrangement while a filter is active. A changed arrangement
+    /// can have different covers under the same album keys.
+    filter_generation: Option<u64>,
     /// [`REMEMBERED_BYTES`]; smaller in tests.
     remembered_limit: usize,
 
@@ -469,6 +474,8 @@ impl Model {
             large_cover: None,
             view: String::new(),
             remembered: Vec::new(),
+            before_filter: None,
+            filter_generation: None,
             remembered_limit: REMEMBERED_BYTES,
             scroll: ScrollMotion::Spring(Spring::rest(0.0)),
             ring: (Spring::rest(0.0), Spring::rest(0.0)),
@@ -735,6 +742,31 @@ impl Model {
         self.enter_view(now);
     }
 
+    /// The same view with a live filter applied or cleared. Hold the covers it was
+    /// already displaying so they can be painted in the first frame after clearing.
+    pub fn set_filtered_view_albums(
+        &mut self,
+        view: &str,
+        albums: Vec<GridAlbum>,
+        generation: u64,
+        filtered: bool,
+        now: Time,
+    ) {
+        let same_view = view.eq_ignore_ascii_case(&self.view);
+        if !same_view || self.filter_generation.is_some_and(|previous| previous != generation) {
+            self.before_filter = None;
+        }
+        if same_view && filtered && self.filter_generation.is_none() {
+            self.before_filter = Some(self.remember(now));
+            self.trim_remembered();
+        }
+        self.filter_generation = filtered.then_some(generation);
+        self.set_view_albums(view, albums, now);
+        if !filtered && let Some(saved) = self.before_filter.take() {
+            self.restore_covers(saved.covers);
+        }
+    }
+
     /// What the view shown leaves behind. The covers come first for the tiles on screen,
     /// then for those nearby, up to [`REMEMBERED_BYTES`]; they are clones, so that they
     /// outlive the grid letting go of its own far from the viewport.
@@ -790,7 +822,7 @@ impl Model {
     fn trim_remembered(&mut self) {
         let mut holders: HashMap<*const RenderImage, usize> = HashMap::new();
         let mut total = 0;
-        for (_, remembered) in &self.remembered {
+        for remembered in self.remembered.iter().map(|(_, view)| view).chain(&self.before_filter) {
             for (_, image) in &remembered.covers {
                 let count = holders.entry(Arc::as_ptr(image)).or_default();
                 if *count == 0 {
@@ -800,7 +832,7 @@ impl Model {
             }
         }
         for nearby in [true, false] {
-            for (_, old) in &mut self.remembered {
+            for old in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
                 let keep = if nearby { old.on_screen } else { 0 };
                 while total > self.remembered_limit && old.covers.len() > keep {
                     let Some((_, image)) = old.covers.pop() else { break };
@@ -824,11 +856,7 @@ impl Model {
             self.jump_to_first(now);
             return;
         };
-        for (key, image) in saved.covers {
-            if self.wants_cover(key) && !self.covers.contains_key(&key) {
-                self.covers.insert(key, Cover { image, since: None });
-            }
-        }
+        self.restore_covers(saved.covers);
         let previous = self.selected_key();
         let found = saved.selected.and_then(|key| self.index_of(key));
         self.selected = found.unwrap_or(saved.index.min(last));
@@ -860,9 +888,18 @@ impl Model {
         }
     }
 
+    fn restore_covers(&mut self, covers: Vec<(AlbumKey, Arc<RenderImage>)>) {
+        for (key, image) in covers {
+            if self.wants_cover(key) {
+                self.covers.entry(key).or_insert(Cover { image, since: None });
+            }
+        }
+    }
+
     /// Lets go of the images the views that are not shown remember, for artist pictures
     /// that have been switched off: those views would bring them back.
     pub fn forget_remembered_covers(&mut self) {
+        self.before_filter = None;
         for (_, remembered) in &mut self.remembered {
             remembered.covers.clear();
         }
@@ -3230,6 +3267,35 @@ mod tests {
         assert!(!model.covers.contains_key(&AlbumKey(40)));
         assert!(model.set_cover(AlbumKey(40), image(), Some(Time(4.0))));
         assert_eq!(model.covers[&AlbumKey(40)].opacity(Time(4.0)), 0.0);
+    }
+
+    #[test]
+    fn clearing_a_filter_restores_nearby_covers_without_restarting_their_fade() {
+        let (mut model, _) = albums_view();
+        let nearby = AlbumKey(3);
+        let far = AlbumKey(40);
+        let cover = image();
+        model.set_cover(nearby, cover.clone(), Some(Time(1.0)));
+        model.set_cover(far, image(), Some(Time(1.0)));
+
+        model.set_filtered_view_albums("Albums", albums(10..13), 1, true, Time(2.0));
+        assert!(!model.covers.contains_key(&nearby));
+        model.set_filtered_view_albums("Albums", Vec::new(), 1, true, Time(3.0));
+        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(4.0));
+
+        assert!(Arc::ptr_eq(&model.covers[&nearby].image, &cover));
+        assert_eq!(model.covers[&nearby].opacity(Time(4.0)), 1.0);
+        assert!(!model.covers.contains_key(&far));
+    }
+
+    #[test]
+    fn an_arrangement_change_discards_the_filter_cover_snapshot() {
+        let (mut model, _) = albums_view();
+        let key = AlbumKey(3);
+        model.set_cover(key, image(), None);
+        model.set_filtered_view_albums("Albums", albums(10..13), 1, true, Time(1.0));
+        model.set_filtered_view_albums("Albums", albums(0..50), 2, false, Time(2.0));
+        assert!(!model.covers.contains_key(&key));
     }
 
     #[test]

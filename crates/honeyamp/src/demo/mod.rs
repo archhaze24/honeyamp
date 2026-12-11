@@ -643,6 +643,7 @@ impl Player for DemoPlayer {
             let count = (!text.trim().is_empty()).then_some(tiles.len());
             let filtered = Filtered {
                 view: String::new(),
+                generation: 0,
                 text,
                 tiles,
                 groups: false,

@@ -139,8 +139,9 @@ and files whose size or modification time changed are read again.
 
 While it runs, honeyamp watches the folders and rescans what changed once the changes have stopped for about two
 seconds. A folder that appears later or is mounted again (an external drive) is noticed within a few seconds. To
-scan everything again, run `:rescan` (`,R`). A scan that takes more than a moment shows its progress in the player
-bar ([Work in the background](commands.md#work-in-the-background)).
+scan everything again, press `,` then Shift+R, or choose **Command palette** from the title-bar menu and enter
+`rescan-library`. A scan that takes more than a moment shows its progress in the player bar.
+[Work in the background](commands.md#work-in-the-background)
 
 Files that cannot be read are skipped and listed in the log (standard error) after each scan: the first 20 with
 the reason, then how many more. A folder that cannot be listed keeps what was known about it.
@@ -167,11 +168,11 @@ What honeyamp learns from the music folders is kept in its cache folder (`~/Libr
 - `artist-pictures/`: the [artist pictures](browsing.md#artist-pictures), about 50 KB each, and a note for the
   artists without one.
 
-Each cover and waveform belongs to its file as it is: a file that changes gets a new one. `:cache-build` makes all
-of them for the whole library ahead of time, in the background; it says first how much room that takes and how long
-([Building the caches](commands.md#building-the-caches)). For 10,000 tracks the waveforms take about 120 MB.
-
-The cache can be deleted at any time: honeyamp makes it again as it needs it.
+After the scan finishes, enter `build-caches` in the command palette to prepare covers and waveforms for the whole
+library. The player estimates the disk space and time first. With the network on it also looks up missing artist
+pictures and synced lyrics. Run `network off` in the palette first if you only want covers and waveforms. For 10,000
+tracks the waveforms take about 120 MB.
+[Building the caches](commands.md#building-the-caches)
 
 ## Tag warnings
 

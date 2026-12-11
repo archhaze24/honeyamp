@@ -484,12 +484,19 @@ impl AlbumGrid {
     /// the tile at its place), its scroll, and the covers it showed around its viewport
     /// at full opacity. A view shown for the first time starts at its first tile. While
     /// a view is not shown, the covers it keeps for its return are bounded in memory.
-    /// For tiles of the view already shown, and for an empty `view`, this is
-    /// [`AlbumGrid::set_albums`].
-    pub fn set_view_albums(&mut self, view: &str, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+    /// A live filter of the current view keeps the already visible covers for when
+    /// it is cleared. A new arrangement `generation` invalidates that copy.
+    pub fn set_view_albums(
+        &mut self,
+        view: &str,
+        albums: Vec<GridAlbum>,
+        generation: u64,
+        filtered: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.initial_covers = None;
         self.apply(cx, |model, clock| {
-            model.set_view_albums(view, albums, clock.now());
+            model.set_filtered_view_albums(view, albums, generation, filtered, clock.now());
             true
         });
     }

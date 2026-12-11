@@ -736,6 +736,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
         let filtering = state.filter.as_ref().is_some_and(|filter| filter.active);
         let shown = (!filtering).then(|| Filtered {
             view: view.name.clone(),
+            generation: view.generation,
             text: String::new(),
             groups: view.group != GroupBy::None,
             letters: convert::letters(&view, 0..tiles.len()),
@@ -784,6 +785,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             let tiles = places.iter().map(|place| all[*place].clone()).collect::<Vec<_>>();
             Filtered {
                 view: view.name.clone(),
+                generation: view.generation,
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 count: Some(tiles.len()),
@@ -794,6 +796,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
         } else {
             Filtered {
                 view: view.name.clone(),
+                generation: view.generation,
                 text: filter.text.clone(),
                 groups: view.group != GroupBy::None,
                 letters: convert::letters(&view, 0..all.len()),

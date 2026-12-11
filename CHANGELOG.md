@@ -20,8 +20,8 @@ tag as the notes of its GitHub release.
 - Core Audio Format (`.caf`) files with mono or stereo PCM, AAC-LC or Apple Lossless play, including seeking and
   gapless transitions. The library reads their text tags and finds existing CAF files on the same one-time scan.
 - Artist results in the search popup show the artist's picture, as the Artists view does.
-- `:cache-build` also fetches the missing artist pictures and synced lyrics when the network is on;
-  `:cache-build pictures` and `:cache-build lyrics` fetch only those
+- `:build-caches` also fetches the missing artist pictures and synced lyrics when the network is on;
+  `:build-caches pictures` and `:build-caches lyrics` fetch only those
   ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#building-the-caches)).
 - `:artist-pictures off` turns artist pictures off: the Artists view and the search popup show album covers
   instead, and no picture is looked up. honeyamp remembers the choice; `appearance.artist_pictures = false` in the

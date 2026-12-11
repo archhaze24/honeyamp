@@ -161,6 +161,8 @@ pub struct Filtered {
     /// The name of the view the tiles are of; empty when they are of none. The grid
     /// keeps a cursor, a scroll and covers for each view.
     pub view: String,
+    /// The arrangement the tiles and their covers come from.
+    pub generation: u64,
     /// The filter text these tiles answer; empty for the whole view.
     pub text: String,
     /// The tiles in order: albums, or groups of albums.
@@ -191,7 +193,7 @@ impl MainWindow {
         self.view_groups = filtered.groups;
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
-            grid.set_view_albums(&filtered.view, filtered.tiles, cx);
+            grid.set_view_albums(&filtered.view, filtered.tiles, filtered.generation, self.filtered, cx);
             if filtered.groups {
                 grid.set_initial_covers(initial_artist_pictures);
             }
