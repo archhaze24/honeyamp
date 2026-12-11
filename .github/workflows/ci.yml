@@ -46,15 +46,17 @@ jobs:
         # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
         run: |
           core="$(brew --repository homebrew/core)"
-          if [ ! -d "$core" ]; then
-            mkdir -p "$core"
-            git -C "$core" init --quiet
-            git -C "$core" remote add origin https://github.com/Homebrew/homebrew-core.git
+          pinned_core="$RUNNER_TEMP/honeyamp-homebrew-core"
+          git init --quiet "$pinned_core"
+          git -C "$pinned_core" remote add origin https://github.com/Homebrew/homebrew-core.git
+          git -C "$pinned_core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
+          git -C "$pinned_core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
+          mkdir -p "$(dirname "$core")"
+          # Some images ship a preconfigured tap with local modifications.
+          if [ -e "$core" ]; then
+            mv "$core" "$RUNNER_TEMP/honeyamp-homebrew-core-original"
           fi
-          if ! git -C "$core" cat-file -e "$HOMEBREW_CORE_REVISION^{commit}" 2>/dev/null; then
-            git -C "$core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
-          fi
-          git -C "$core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
+          mv "$pinned_core" "$core"
           brew install flac opus-tools lame wavpack mac
       # On macOS the lints run in their own job, at the same time as the tests.
       - if: runner.os != 'macOS'
