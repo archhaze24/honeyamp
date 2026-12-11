@@ -284,12 +284,20 @@ impl Palette {
     /// a name that is no command go with the command taken (`vol 30` runs
     /// `volume 30`).
     pub(crate) fn take(&mut self, typed: &str) -> Taken {
+        self.resolve(typed).unwrap_or_else(|error| {
+            self.message = Some(PaletteHint::Error(error.into()));
+            Taken::Invalid
+        })
+    }
+
+    /// Keep the footer and the action in sync even for partial names and arguments.
+    fn resolve(&self, typed: &str) -> Result<Taken, String> {
         // The keys mode runs the row chosen, or the best one; nothing chosen closes it.
         if self.mode == PaletteMode::Keys {
-            return match self.selected.and_then(|index| self.rows.get(index)) {
+            return Ok(match self.selected.and_then(|index| self.rows.get(index)) {
                 Some(row) => Taken::Run(row.command.clone()),
                 None => Taken::Nothing,
-            };
+            });
         }
         let completed = self.suggestions.first().filter(|best| {
             let typed = typed.trim_start();
@@ -300,15 +308,15 @@ impl Palette {
                 let arguments = self.arguments.as_deref().unwrap_or_default();
                 format!("{} {arguments}", suggestion.line.trim_end())
             }
-            Some(suggestion) if suggestion.line.ends_with(' ') => return Taken::Fill(suggestion.line.clone()),
+            Some(suggestion) if suggestion.line.ends_with(' ') => return Ok(Taken::Fill(suggestion.line.clone())),
             Some(suggestion) => suggestion.line.clone(),
             None => typed.to_string(),
         };
         if line.trim().is_empty() {
-            return Taken::Nothing;
+            return Ok(Taken::Nothing);
         }
         match command::parse(&line) {
-            Ok(command) => Taken::Run(command),
+            Ok(command) => Ok(Taken::Run(command)),
             Err(error) => {
                 let name = line.split_whitespace().next().unwrap_or_default();
                 // Nothing fits the name: say so, without guesses of another matcher
@@ -317,9 +325,17 @@ impl Palette {
                     None if self.suggestions.is_empty() => format!("unknown command `{name}`"),
                     _ => error.to_string(),
                 };
-                self.message = Some(PaletteHint::Error(error.into()));
-                Taken::Invalid
+                Err(error)
             }
+        }
+    }
+
+    fn enter_hint(&self, text: &str) -> (&'static str, bool) {
+        match self.resolve(text) {
+            Ok(Taken::Run(command)) => ("Run", crate::dispatch::keeps_palette(&command)),
+            Ok(Taken::Fill(_)) => ("Complete", false),
+            Ok(Taken::Nothing) => ("Close", false),
+            Ok(Taken::Invalid) | Err(_) => ("Run", false),
         }
     }
 
@@ -353,13 +369,7 @@ impl Palette {
             .collect();
         let assist = assist(text, &self.suggestions, self.selected);
         let hint = self.message.clone().or_else(|| assist.hint.map(|hint| PaletteHint::Usage(hint.into())));
-        // A command that still needs its argument goes into the field, unless the
-        // arguments are typed already (`vol 30`).
-        let taking_a_command = self.arguments.is_none()
-            && self
-                .selected
-                .and_then(|index| self.suggestions.get(index))
-                .is_some_and(|suggestion| suggestion.line.ends_with(' '));
+        let (enter, stay_open) = self.enter_hint(text);
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
             format!("{} commands", command::commands().len()).into()
@@ -375,7 +385,8 @@ impl Palette {
             items,
             selected: self.selected,
             hint,
-            enter: if taking_a_command { "Complete" } else { "Run" }.into(),
+            enter: enter.into(),
+            stay_open,
             summary,
             ..PaletteContent::default()
         }
@@ -409,6 +420,7 @@ impl Palette {
             })
             .collect();
         let searched = !text.trim().is_empty() || self.chord.is_some();
+        let (enter, stay_open) = self.enter_hint(text);
         let summary: SharedString = match (searched, self.rows.len()) {
             (false, _) => "type, or press a key".into(),
             (true, 0) => SharedString::default(),
@@ -420,7 +432,8 @@ impl Palette {
             items,
             selected: self.selected,
             hint: None,
-            enter: "Run".into(),
+            enter: enter.into(),
+            stay_open,
             summary,
             mode: PaletteMode::Keys,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
@@ -679,6 +692,20 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn footer_describes_what_enter_does_and_when_shift_can_keep_it_open() {
+        for (text, expected) in [
+            ("", ("Close", false)),
+            ("hist", ("Run", false)),
+            ("shuf", ("Run", true)),
+            ("vol 30", ("Run", true)),
+            ("see", ("Complete", false)),
+            ("open-folder", ("Run", false)),
+        ] {
+            assert_eq!(palette_for(text).enter_hint(text), expected, "{text}");
+        }
+    }
 
     #[test]
     fn nothing_typed_lists_every_command_without_a_completion() {

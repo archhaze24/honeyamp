@@ -136,10 +136,15 @@ fn ensure_sampler(cx: &mut App) {
 fn take_readout(sample: Option<cpu::Sample>, cx: &mut App) {
     let frames = debug::snapshot(cx);
     let engine = player::with(cx, |player, cx| player.engine_stats(cx));
-    let images = honeyamp_ui::images::ImageStore::usage(cx);
+    let usage = honeyamp_ui::images::ImageStore::usage_details(cx);
+    let images = (usage.count, usage.bytes);
     let cpu = cx.default_global::<Profile>().meter.read(sample);
     if debug::trace_until(cx).is_some() {
-        let mut memory = vec![("decoded image buffers".to_string(), images.1 as f64 / 1e6)];
+        let mut memory = vec![
+            ("decoded image buffers".to_string(), usage.bytes as f64 / 1e6),
+            ("images awaiting first sweep".into(), usage.awaiting_sweep_bytes as f64 / 1e6),
+            ("images pending other windows".into(), usage.pending_bytes as f64 / 1e6),
+        ];
         if let Some(main) = app::main_window(cx).and_then(|window| window.read(cx).ok()) {
             let grid = main.grid_cover_usage(cx);
             memory.push(("active grid covers".into(), grid.active_bytes as f64 / 1e6));

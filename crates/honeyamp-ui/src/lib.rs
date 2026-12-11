@@ -85,6 +85,7 @@ pub fn init(cx: &mut App) {
     // A font that fails to load leaves the system's fallback in place.
     let _ = cx.text_system().add_fonts(fonts.into_iter().map(Cow::Borrowed).collect());
     cx.set_global(images::ImageStore::default());
+    cx.on_window_closed(images::ImageStore::window_closed).detach();
     cx.set_global(motion::Clock::new());
     cx.set_global(theme::Theme::default());
     text_input::bind_keys(cx);

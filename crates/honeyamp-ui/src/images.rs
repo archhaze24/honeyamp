@@ -91,7 +91,30 @@ pub struct ImageStore {
 
 impl Global for ImageStore {}
 
+/// Pixel buffers held by the store, including the two subsets awaiting cleanup.
+#[derive(Default)]
+pub struct ImageUsage {
+    /// Number of registered images.
+    pub count: usize,
+    /// Total bytes of decoded pixels.
+    pub bytes: usize,
+    /// Bytes held only by the store since the last sweep.
+    pub awaiting_sweep_bytes: usize,
+    /// Bytes kept for other windows after a sweep.
+    pub pending_bytes: usize,
+}
+
 impl ImageStore {
+    pub(crate) fn window_closed(cx: &mut App, window: WindowId) {
+        // GPUI still holds the closing view during the callback. Wait for its
+        // entities to drop, even if there will never be another draw.
+        cx.defer(move |cx| {
+            if let Some(store) = cx.try_global::<ImageStore>() {
+                store.sweeper.borrow_mut().close(window, |image| Arc::strong_count(image) == 1);
+            }
+        });
+    }
+
     /// Registers an image so that its texture is freed once it is no longer used.
     /// Registering an image twice is harmless.
     pub fn track(cx: &App, image: &Arc<RenderImage>) {
@@ -143,10 +166,30 @@ impl ImageStore {
     /// The images registered and how many bytes of pixels they hold, for the debug
     /// overlay. Walks every image: call it a few times a second at most.
     pub fn usage(cx: &App) -> (usize, usize) {
-        let Some(store) = cx.try_global::<ImageStore>() else { return (0, 0) };
-        let sweeper = store.sweeper.borrow();
-        let bytes = sweeper.images.values().map(|entry| entry.image.as_bytes(0).map_or(0, <[u8]>::len)).sum();
-        (sweeper.len(), bytes)
+        let usage = Self::usage_details(cx);
+        (usage.count, usage.bytes)
+    }
+
+    /// Samples the pixel buffers and the reasons for retaining unused images.
+    pub fn usage_details(cx: &App) -> ImageUsage {
+        let Some(store) = cx.try_global::<ImageStore>() else { return ImageUsage::default() };
+        store.sweeper.borrow().usage()
+    }
+}
+
+impl<K, W> Sweeper<K, Arc<RenderImage>, W> {
+    fn usage(&self) -> ImageUsage {
+        let mut usage = ImageUsage { count: self.images.len(), ..ImageUsage::default() };
+        for entry in self.images.values() {
+            let bytes = entry.image.as_bytes(0).map_or(0, <[u8]>::len);
+            usage.bytes += bytes;
+            if entry.pending.is_some() {
+                usage.pending_bytes += bytes;
+            } else if Arc::strong_count(&entry.image) == 1 {
+                usage.awaiting_sweep_bytes += bytes;
+            }
+        }
+        usage
     }
 }
 
@@ -173,7 +216,13 @@ impl<K, I, W> Default for Sweeper<K, I, W> {
 
 impl<K: Hash + Eq, I: Clone, W: Hash + Eq + Copy> Sweeper<K, I, W> {
     fn track(&mut self, key: K, image: I) {
-        self.images.entry(key).or_insert(Tracked { image, registered: self.completed, pending: None });
+        // Registering a pending image makes it live again. Keep the original
+        // registration time so older scenes still get their cleanup.
+        self.images.entry(key).and_modify(|entry| entry.pending = None).or_insert(Tracked {
+            image,
+            registered: self.completed,
+            pending: None,
+        });
     }
 
     fn len(&self) -> usize {
@@ -185,12 +234,25 @@ impl<K: Hash + Eq, I: Clone, W: Hash + Eq + Copy> Sweeper<K, I, W> {
     }
 
     fn finish(&mut self, window: W) {
-        self.completed += 1;
-        self.windows.insert(window, Some(self.completed));
+        if let Some(last) = self.windows.get_mut(&window) {
+            self.completed += 1;
+            *last = Some(self.completed);
+        }
+    }
+
+    fn close(&mut self, window: W, unused: impl Fn(&I) -> bool) {
+        self.windows.remove(&window);
+        self.images.retain(|_, entry| {
+            if let Some(pending) = &mut entry.pending {
+                pending.retain(|other| self.windows.contains_key(other));
+                return !pending.is_empty();
+            }
+            !unused(&entry.image) || self.windows.values().any(|last| last.is_none_or(|draw| draw > entry.registered))
+        });
     }
 
     /// The images `window` has to free now. `unused` tells whether an image is held
-    /// by nobody but the store; such an image can never be used again.
+    /// by nobody but the store.
     fn sweep(&mut self, window: W, live: &[W], unused: impl Fn(&I) -> bool) -> Vec<I> {
         self.windows.retain(|known, _| *known == window || live.contains(known));
         let mut free = Vec::new();
@@ -560,6 +622,68 @@ mod tests {
         assert!(render_image(u32::MAX, u32::MAX, vec![0; 16]).is_none());
         assert!(cover_colors(u32::MAX, u32::MAX, &[0; 16]).is_none());
         assert!(hero(u32::MAX, 2, &[0; 16]).is_none());
+    }
+
+    #[test]
+    fn last_close_releases_unswept_and_pending_pixels_without_another_draw() {
+        let mut sweeper: Sweeper<u8, Arc<RenderImage>, u8> = Sweeper::default();
+        let unused = |image: &Arc<RenderImage>| Arc::strong_count(image) == 1;
+        sweeper.begin(10);
+        sweeper.track(1, render_image(1, 1, vec![0; 4]).expect("one pixel"));
+        sweeper.finish(10);
+        sweeper.begin(20);
+        assert_eq!(sweeper.sweep(20, &[10, 20], unused).len(), 1);
+        sweeper.finish(20);
+        sweeper.close(20, unused);
+
+        sweeper.begin(10);
+        sweeper.track(2, render_image(2, 1, vec![0; 8]).expect("two pixels"));
+        let shared = render_image(3, 1, vec![0; 12]).expect("three pixels");
+        sweeper.track(3, shared.clone());
+        let usage = sweeper.usage();
+        assert_eq!((usage.count, usage.bytes), (3, 24));
+        assert_eq!((usage.awaiting_sweep_bytes, usage.pending_bytes), (8, 4));
+        sweeper.close(10, unused);
+        sweeper.finish(10);
+        assert!(sweeper.windows.is_empty());
+        assert_eq!(sweeper.usage().bytes, 12);
+        assert_eq!(Arc::strong_count(&shared), 2);
+    }
+
+    #[test]
+    fn close_keeps_only_images_the_idle_window_could_have_drawn() {
+        let mut sweeper: Sweeper<u8, u8, u8> = Sweeper::default();
+        sweeper.begin(10);
+        sweeper.track(1, 1);
+        sweeper.track(2, 2);
+        sweeper.finish(10);
+        sweeper.begin(20);
+        assert_eq!(sweeper.sweep(20, &[10, 20], |image| *image == 1), vec![1]);
+        sweeper.track(3, 3);
+        sweeper.finish(20);
+        sweeper.close(20, |_| true);
+        assert_eq!(sweeper.len(), 2);
+        sweeper.begin(10);
+        let mut freed = sweeper.sweep(10, &[10], |_| true);
+        freed.sort_unstable();
+        assert_eq!(freed, vec![1, 2]);
+        assert_eq!(sweeper.len(), 0);
+    }
+
+    #[test]
+    fn tracking_again_cancels_pending_cleanup_without_forgetting_idle_windows() {
+        let mut sweeper: Sweeper<u8, u8, u8> = Sweeper::default();
+        sweeper.begin(10);
+        sweeper.track(1, 1);
+        sweeper.finish(10);
+        sweeper.begin(20);
+        assert_eq!(sweeper.sweep(20, &[10, 20], |_| true), vec![1]);
+        sweeper.track(1, 1);
+        sweeper.finish(20);
+        sweeper.close(20, |_| true);
+        sweeper.begin(10);
+        assert!(sweeper.sweep(10, &[10], |_| false).is_empty());
+        assert_eq!(sweeper.sweep(10, &[10], |_| true), vec![1]);
     }
 
     #[test]

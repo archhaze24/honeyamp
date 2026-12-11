@@ -19,7 +19,8 @@ use std::{ops::Range, rc::Rc};
 use gpui::{App, Entity, FontWeight, IntoElement, Rgba, ScrollDelta, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    controls::palette,
+    controls::{button_surface, palette},
+    fades::LiveLabel,
     highlight::highlighted,
     icon::Icon,
     motion::{Clock, Motion, Time, Tween},
@@ -89,6 +90,8 @@ pub struct PaletteContent {
     /// What Return does, for the footer: `Run`, or `Complete` while the suggestion
     /// taken still needs an argument.
     pub enter: SharedString,
+    /// Whether Shift-Enter can run the selection without closing the palette.
+    pub stay_open: bool,
     /// The note at the right of the field, such as `62 commands`.
     pub summary: SharedString,
     /// What the palette is for: its prompt is `:` or `?`.
@@ -314,8 +317,8 @@ impl CommandPalette {
 /// The footer's hints: what Return does, Shift-Return to stay, completing (not in the
 /// keys mode, where Tab only selects), selecting (with the arrows, and with Control-J
 /// and Control-K while there is room for them) and closing.
-pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
-    let runs = enter.as_ref() == "Run";
+pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode, stay_open: bool) -> FooterHints {
+    let runs = stay_open && enter.as_ref() == "Run";
     let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter)];
     if runs {
         hints.push(FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"));
@@ -416,7 +419,7 @@ impl RenderOnce for CommandPalette {
                     .line_height(px(text::SMALL.line))
                     .font_features(tabular())
                     .text_color(palette.text_3)
-                    .child(content.summary.clone()),
+                    .child(LiveLabel::new("palette-summary", content.summary.clone())),
             );
 
         let count = content.items.len();
@@ -434,17 +437,16 @@ impl RenderOnce for CommandPalette {
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
                 .text_color(color)
-                .child(div().truncate().child(text))
+                .child(div().truncate().child(LiveLabel::new("palette-message", text)))
         });
 
         let cursor = content.selected;
-        let draw_row = move |index: usize| {
+        let draw_row = move |index: usize, window: &mut Window, cx: &mut App| {
             let item = &content.items[index];
             let selected = cursor == Some(index);
-            let hover = palette.white(0.06);
+            let hover = palette.white(if selected { 0.0 } else { 0.06 });
             let on_pick = on_pick.clone();
-            div()
-                .id(("palette-row", index))
+            button_surface(("palette-row", index), palette.white(0.0), hover, window, cx)
                 .h(px(ROW))
                 .flex_none()
                 .flex()
@@ -452,8 +454,6 @@ impl RenderOnce for CommandPalette {
                 .gap(px(10.0))
                 .px(px(12.0))
                 .rounded(px(11.0))
-                .cursor_pointer()
-                .when(!selected, |row| row.hover(move |style| style.bg(hover)))
                 .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
                 .child(
                     div()
@@ -504,7 +504,7 @@ impl RenderOnce for CommandPalette {
                             .line_height(px(text::TINY.line))
                             .font_features(tabular())
                             .text_color(palette.text_2)
-                            .child(state),
+                            .child(LiveLabel::new("palette-state", state)),
                     )
                 })
                 .when(!item.keys.is_empty(), |row| {
@@ -521,7 +521,7 @@ impl RenderOnce for CommandPalette {
         };
 
         let list = if count == 0 {
-            hint.take().unwrap_or_else(|| {
+            div().flex_1().min_h_0().overflow_hidden().child(hint.take().unwrap_or_else(|| {
                 div()
                     .h(px(EMPTY))
                     .flex_none()
@@ -530,12 +530,15 @@ impl RenderOnce for CommandPalette {
                     .px(px(LIST_PAD_X + 12.0))
                     .text_size(px(text::SMALL.size))
                     .text_color(palette.text_3)
-                    .child(if content.empty.is_empty() {
-                        SharedString::from("No command fits what is typed")
-                    } else {
-                        content.empty.clone()
-                    })
-            })
+                    .child(LiveLabel::new(
+                        "palette-empty",
+                        if content.empty.is_empty() {
+                            SharedString::from("No command fits what is typed")
+                        } else {
+                            content.empty.clone()
+                        },
+                    ))
+            }))
         } else {
             div()
                 .flex_1()
@@ -585,7 +588,7 @@ impl RenderOnce for CommandPalette {
                                 .flex()
                                 .flex_col()
                                 .gap(px(ROW_GAP))
-                                .children(range.map(draw_row)),
+                                .children(range.map(|index| draw_row(index, window, cx))),
                         )
                         .into_any_element()
                 }))
@@ -594,7 +597,11 @@ impl RenderOnce for CommandPalette {
         let hints = if count == 0 {
             FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
         } else {
-            footer_hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode)
+            footer_hints(
+                if content.enter.is_empty() { "Run".into() } else { content.enter.clone() },
+                content.mode,
+                content.stay_open,
+            )
         };
         let equalizer = self.equalizer;
         let (accent, dim) = (palette.accent, palette.text_4);

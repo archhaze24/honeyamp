@@ -1,9 +1,39 @@
 use std::ops::Range;
 
-use gpui::{HighlightStyle, SharedString, StyledText};
+use gpui::{App, ElementId, HighlightStyle, IntoElement, RenderOnce, SharedString, StyledText, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::motion::{Clock, Motion, Time, Tween};
+
+/// A label for transient controls that don't own a view. Only visible labels
+/// keep motion state, tied to the same position in the element tree.
+#[derive(IntoElement)]
+pub(crate) struct LiveLabel(ElementId, SharedString);
+
+impl LiveLabel {
+    pub(crate) fn new(id: impl Into<ElementId>, text: SharedString) -> Self {
+        Self(id.into(), text)
+    }
+}
+
+impl RenderOnce for LiveLabel {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.0, cx, |_, _| {
+            let mut label = ChangingLabel::default();
+            label.snap(SharedString::default());
+            label
+        });
+        state.update(cx, |label, cx| {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            label.set(self.1, clock);
+            if label.is_animating(now) {
+                crate::debug::animate(window, cx, "live label");
+            }
+            label.element(now)
+        })
+    }
+}
 
 /// A live label whose changing characters settle to full opacity. A burst of
 /// updates always shows the latest value and never blanks out the counter.

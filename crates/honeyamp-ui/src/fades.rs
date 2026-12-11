@@ -20,6 +20,7 @@ mod digits;
 mod label;
 pub use digits::changing_digits;
 pub use label::ChangingLabel;
+pub(crate) use label::LiveLabel;
 
 use gpui::{Div, ObjectFit, Pixels, RenderImage, div, img, prelude::*, px};
 

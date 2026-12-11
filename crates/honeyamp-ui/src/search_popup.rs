@@ -21,6 +21,7 @@ use gpui::{
 use crate::{
     command_palette::{self, CommandPalette, PaletteContent, RowHighlight},
     controls::{Kbd, Tooltip},
+    fades::ChangingLabel,
     highlight::highlighted,
     icon::{Icon, icon},
     images::ImageStore,
@@ -386,11 +387,44 @@ pub fn footer_equalizer(window: &Window, cx: &App) -> [f32; EQUALIZER_BARS] {
         .bars(EQUALIZER_REST, EQUALIZER_FLOOR)
 }
 
+const SEARCH_DELAY: Duration = Duration::from_millis(160);
+const WAITING_OPACITY: f32 = 0.6;
+
+fn fade_to(fade: &mut Tween, target: f32, clock: &Clock, now: Time) {
+    if clock.reduce_motion() {
+        *fade = Tween::fixed(target);
+    } else if fade.target() != target {
+        *fade = clock.tween_at(now, fade.value(now), target, Motion::FADE);
+    }
+}
+
+struct SearchGlow {
+    colors: Option<CoverGlide>,
+    shown: Tween,
+}
+
+impl SearchGlow {
+    fn follow(&mut self, wanted: Option<CoverColors>, clock: &Clock, now: Time) {
+        if let Some(colors) = wanted {
+            match &mut self.colors {
+                Some(glow) if !clock.reduce_motion() => glow.head_for(colors, clock, now),
+                _ => self.colors = Some(CoverGlide::new(colors)),
+            }
+        } else if self.shown.target() > 0.0 {
+            // Freeze an unfinished glide at the visible colours for the fade out.
+            self.colors = self.colors.map(|glow| CoverGlide::new(glow.at(now)));
+        }
+        fade_to(&mut self.shown, if wanted.is_some() { 1.0 } else { 0.0 }, clock, now);
+    }
+}
+
 /// The search popup view.
 pub struct SearchPopup {
     input: Entity<TextInput>,
     sections: Vec<SearchSection>,
-    results_pending: bool,
+    /// Dropping the task cancels a short wait before it changes the display.
+    pending: Option<gpui::Task<()>>,
+    row_opacity: Tween,
     /// The rows whose cover came late and is fading in, by row id, with when it came.
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
@@ -399,11 +433,12 @@ pub struct SearchPopup {
     /// The same IDs drive the badges and the key actions until the next draw.
     quick_picks: [Option<u64>; QUICK_PICKS],
     summary: SharedString,
+    summary_label: ChangingLabel,
     scroll: f32,
     viewport: f32,
     wheeled: bool,
     /// The colours glowing behind the field, following the selected result.
-    glow: Option<CoverGlide>,
+    glow: SearchGlow,
     /// The keys that show what the selected result belongs to.
     related: Vec<RelatedHint>,
     shortcuts: SearchShortcutHints,
@@ -423,9 +458,6 @@ pub struct SearchPopup {
     height: Cell<Option<Spring>>,
     /// The command palette shown in place of the results while a `:` command is typed.
     command: Option<PaletteContent>,
-    /// How far the glow of the selected cover shows: it fades out while a command is
-    /// typed, which has no cover, and back.
-    glow_shown: Tween,
 }
 
 impl EventEmitter<SearchPopupEvent> for SearchPopup {}
@@ -454,17 +486,19 @@ impl SearchPopup {
         Self {
             input,
             sections: Vec::new(),
-            results_pending: false,
+            pending: None,
+            row_opacity: Tween::fixed(1.0),
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
             highlight: None,
             quick_picks: [None; QUICK_PICKS],
             summary: SharedString::default(),
+            summary_label: ChangingLabel::default(),
             scroll: 0.0,
             viewport: 0.0,
             wheeled: false,
-            glow: None,
+            glow: SearchGlow { colors: None, shown: Tween::fixed(0.0) },
             related: Vec::new(),
             shortcuts: SearchShortcutHints {
                 play: Some(SearchShortcutHint { keys: vec!["enter".into()], modifiers: Modifiers::default() }),
@@ -483,7 +517,6 @@ impl SearchPopup {
             hiding: false,
             height: Cell::new(None),
             command: None,
-            glow_shown: Tween::fixed(1.0),
         }
     }
 
@@ -491,13 +524,13 @@ impl SearchPopup {
     /// text field as the palette's, or the results again (`None`). The owner decides
     /// when: a `:` typed first turns the popup into the palette.
     pub fn set_command(&mut self, content: Option<PaletteContent>, cx: &mut Context<Self>) {
+        if content.is_some() && self.command.is_none() {
+            self.set_results_pending(false, cx);
+            self.set_results(Vec::new(), "", cx);
+        }
         if self.command.is_some() != content.is_some() {
             self.highlight = None;
             self.quick_picks.fill(None);
-            let clock = Clock::global(cx);
-            let now = clock.now();
-            let target = if content.is_some() { 0.0 } else { 1.0 };
-            self.glow_shown = clock.tween_at(now, self.glow_shown.value(now), target, Motion::FADE);
         }
         if self.command != content {
             self.command = content;
@@ -565,17 +598,37 @@ impl SearchPopup {
 
     /// Blocks interaction with the rows retained while a new query is running.
     pub fn set_results_pending(&mut self, pending: bool, cx: &mut Context<Self>) {
-        if self.results_pending != pending {
-            self.highlight = None;
-            self.results_pending = pending;
-            self.quick_picks.fill(None);
-            cx.notify();
+        if self.has_pending_results() == pending {
+            return;
         }
+        self.highlight = None;
+        self.quick_picks.fill(None);
+        if pending {
+            self.pending = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SEARCH_DELAY).await;
+                this.update(cx, |this, cx| {
+                    let clock = Clock::global(cx);
+                    fade_to(&mut this.row_opacity, WAITING_OPACITY, clock, clock.now());
+                    cx.notify();
+                })
+                .ok();
+            }));
+        } else {
+            self.pending = None;
+            // Reset the viewport only once the new rows replace the old ones.
+            self.scroll = 0.0;
+            self.selected = 0;
+            self.moved = false;
+            self.wheeled = false;
+            let clock = Clock::global(cx);
+            fade_to(&mut self.row_opacity, 1.0, clock, clock.now());
+        }
+        cx.notify();
     }
 
     /// Whether the current query is still waiting for its own results.
     pub fn has_pending_results(&self) -> bool {
-        self.results_pending
+        self.pending.is_some()
     }
 
     /// Shows new results and selects the first. `summary` is the note at the right
@@ -586,6 +639,11 @@ impl SearchPopup {
         summary: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        // Retained rows belong to the previous query and must not jump to the
+        // top or lose their thumbnails while the replacement is on its way.
+        if self.has_pending_results() && !sections.is_empty() {
+            return;
+        }
         // A new query: whatever was chosen for the old one means nothing now.
         self.highlight = None;
         self.moved = false;
@@ -640,7 +698,9 @@ impl SearchPopup {
         }
         self.layout = layout;
         self.sections = sections;
-        self.summary = summary.into();
+        if !self.has_pending_results() || self.sections.is_empty() {
+            self.summary = summary.into();
+        }
         let ids: Vec<u64> = self.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id)).collect();
         let (selected, moved) = selection_after_refresh(selected_id.filter(|_| self.moved), &ids);
         if self.selected != selected || selected_id != ids.get(selected).copied() {
@@ -689,7 +749,7 @@ impl SearchPopup {
     }
 
     fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
-        if self.results_pending || self.layout.rows == 0 {
+        if self.has_pending_results() || self.layout.rows == 0 {
             return;
         }
         let flat = flat.min(self.layout.rows - 1);
@@ -712,7 +772,7 @@ impl SearchPopup {
         if let Some(command) = &self.command {
             return command.reveal_selection(cx);
         }
-        if self.results_pending || !self.wheeled {
+        if self.has_pending_results() || !self.wheeled {
             return false;
         }
         let Some(scroll) = self.layout.hidden_selection(self.selected, self.scroll, self.viewport) else {
@@ -771,7 +831,7 @@ impl SearchPopup {
 
     /// The id of the selected result for the current query, if there is one.
     pub fn selected_id(&self) -> Option<u64> {
-        if self.results_pending {
+        if self.has_pending_results() {
             return None;
         }
         self.row(self.selected).map(|row| row.id)
@@ -779,7 +839,7 @@ impl SearchPopup {
 
     /// The search result under the pointer.
     pub fn result(&self, id: u64) -> Option<&SearchRow> {
-        if self.results_pending {
+        if self.has_pending_results() {
             return None;
         }
         self.row(self.flat_of(id)?)
@@ -823,7 +883,8 @@ impl SearchPopup {
         self.viewport = height;
         let scroll = self.scroll;
         let row_width = width - 2.0 * LIST_PAD_X;
-        self.quick_picks = if self.results_pending {
+        let pending = self.has_pending_results();
+        self.quick_picks = if pending {
             [None; QUICK_PICKS]
         } else {
             let mut rows = self.layout.quick_picks(scroll, height);
@@ -869,7 +930,7 @@ impl SearchPopup {
                 Entry::Row { section, row, flat } => {
                     let data = &self.sections[section].rows[row];
                     let id = data.id;
-                    let selected = !self.results_pending && flat == self.selected;
+                    let selected = !pending && flat == self.selected;
                     if selected {
                         highlight = Some(RowHighlight::follow(
                             self.highlight,
@@ -1013,19 +1074,21 @@ impl SearchPopup {
                             .gap(px(12.0))
                             .px(px(12.0))
                             .rounded(px(11.0))
-                            .cursor_pointer()
-                            .when(!selected, |row| row.hover(move |style| style.bg(hover)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                // The results may have changed since this frame.
-                                if let Some(flat) = this.flat_of(id) {
-                                    this.choose_at(flat, SearchChoice::Play, cx);
-                                }
-                            }))
-                            .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                                if event.is_right_click() {
-                                    this.open_context_menu(id, event.position(), cx);
-                                }
-                            }))
+                            .when(!pending, |row| {
+                                row.cursor_pointer()
+                                    .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        // The results may have changed since this frame.
+                                        if let Some(flat) = this.flat_of(id) {
+                                            this.choose_at(flat, SearchChoice::Play, cx);
+                                        }
+                                    }))
+                                    .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                                        if event.is_right_click() {
+                                            this.open_context_menu(id, event.position(), cx);
+                                        }
+                                    }))
+                            })
                             .child(cover)
                             .child(main)
                             .children(meta)
@@ -1038,7 +1101,11 @@ impl SearchPopup {
         }
 
         self.highlight = highlight;
+        if !self.row_opacity.done(frame.now) {
+            crate::debug::animate(window, cx, "popup results");
+        }
         div()
+            .opacity(self.row_opacity.value(frame.now))
             .w(px(width))
             .h(px(height))
             .relative()
@@ -1068,26 +1135,16 @@ impl Render for SearchPopup {
         // moment late, so that running through the results does not flash them.
         let wanted =
             selected.map(|row| row.artist_picture.as_ref().and_then(|picture| picture.colors).unwrap_or(row.colors));
-        // While a command is typed the glow keeps its colours as it fades out.
-        let glow_shown = self.glow_shown.value(frame.now);
-        if !self.glow_shown.done(frame.now) {
+        self.glow.follow(wanted.filter(|_| self.command.is_none()), Clock::global(cx), frame.now);
+        let glow_shown = self.glow.shown.value(frame.now);
+        if !self.glow.shown.done(frame.now) {
             crate::debug::animate(window, cx, "popup glow fade");
         }
-        if let Some(colors) = wanted.filter(|_| self.command.is_none()) {
-            let clock = Clock::global(cx);
-            match &mut self.glow {
-                Some(glow) => glow.head_for(colors, clock, frame.now),
-                None => self.glow = Some(CoverGlide::new(colors)),
-            }
-        }
-        let glow_colors = self.glow.filter(|_| wanted.is_some()).map(|glow| {
+        let glow = self.glow.colors.filter(|_| glow_shown > 0.0).map(|glow| {
             if glow.moving(frame.now) {
                 crate::debug::animate(window, cx, "popup glow");
             }
-            glow.at(frame.now)
-        });
-        let glow = glow_colors.filter(|_| glow_shown > 0.0).map(|colors| {
-            let colors = PanelColors::of(colors);
+            let colors = PanelColors::of(glow.at(frame.now));
             div()
                 .opacity(glow_shown)
                 .absolute()
@@ -1113,8 +1170,19 @@ impl Render for SearchPopup {
         let dim = palette.text_4;
         let command = self.command.clone();
         let command_mode = command.is_some();
-        let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
-        let hints = search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line);
+        if !command_mode {
+            let summary = if self.row_opacity.target() < 1.0 { "Searching…".into() } else { self.summary.clone() };
+            self.summary_label.set(summary, Clock::global(cx));
+            if self.summary_label.is_animating(frame.now) {
+                crate::debug::animate(window, cx, "popup summary");
+            }
+        }
+        let hints = if self.has_pending_results() {
+            FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
+        } else {
+            let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
+            search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line)
+        };
 
         div()
             .id("search-popup")
@@ -1182,7 +1250,7 @@ impl Render for SearchPopup {
                                     .text_size(px(text::SMALL.size))
                                     .font_features(tabular())
                                     .text_color(palette.text_3)
-                                    .child(self.summary.clone()),
+                                    .child(self.summary_label.element(frame.now)),
                             ),
                     )
                     .child(
@@ -1493,7 +1561,7 @@ pub(crate) fn footer_row(
         )
         .when(with_name, |left| left.child(div().flex_none().child(NAME)));
     let shown = hints.hints.iter().zip(fitted.shown).zip(fitted.more).filter(|((_, shown), _)| *shown);
-    let hints = shown.map(|((hint, _), with_more)| {
+    let hints = shown.enumerate().map(|(index, ((hint, _), with_more))| {
         let more = hint.more.as_ref().filter(|_| with_more).map(|(_, keys)| keys.clone()).unwrap_or_default();
         div()
             .flex()
@@ -1511,7 +1579,7 @@ pub(crate) fn footer_row(
                         .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
                 )
             })
-            .child(hint.label.clone())
+            .child(crate::fades::LiveLabel::new(("footer-hint", index), hint.label.clone()))
     });
     div()
         .w(px(width))
@@ -1796,6 +1864,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_response_restores_rows_from_their_current_opacity() {
+        let mut clock = Clock::new();
+        let start = clock.now();
+        let mut opacity = Tween::fixed(1.0);
+        fade_to(&mut opacity, 1.0, &clock, start);
+        assert!(opacity.done(start));
+        fade_to(&mut opacity, WAITING_OPACITY, &clock, start);
+        let response = start.after(Motion::FADE.seconds / 2.0);
+        let dimmed = opacity.value(response);
+        assert!((WAITING_OPACITY..1.0).contains(&dimmed));
+        fade_to(&mut opacity, 1.0, &clock, response);
+        assert_eq!(opacity.value(response), dimmed);
+        assert_eq!(opacity.value(response.after(1.0)), 1.0);
+        clock.set_reduce_motion(true);
+        fade_to(&mut opacity, WAITING_OPACITY, &clock, response);
+        assert_eq!(opacity.value(response), WAITING_OPACITY);
+    }
+
+    #[test]
+    fn losing_the_selection_freezes_the_glow_and_reentry_reverses_the_fade() {
+        let clock = Clock::new();
+        let start = clock.now();
+        let red = CoverColors::single(crate::tint::Rgb::hex(0xff0000));
+        let blue = CoverColors::single(crate::tint::Rgb::hex(0x0000ff));
+        let mut glow = SearchGlow { colors: Some(CoverGlide::new(red)), shown: Tween::fixed(1.0) };
+        glow.follow(Some(blue), &clock, start);
+        let empty = start.after(crate::motion::FOLLOW_DELAY + Motion::PANEL_TINT.seconds / 2.0);
+        let frozen = glow.colors.unwrap().at(empty);
+        assert_ne!(frozen, red);
+        assert_ne!(frozen, blue);
+        glow.follow(None, &clock, empty);
+        let back = empty.after(Motion::FADE.seconds / 2.0);
+        let opacity = glow.shown.value(back);
+        assert!(opacity > 0.0 && opacity < 1.0);
+        assert_eq!(glow.shown.value(empty.after(1.0)), 0.0);
+        glow.follow(Some(red), &clock, back);
+        assert_eq!(glow.shown.value(back), opacity);
+        assert_eq!(glow.colors.unwrap().at(back), frozen);
+        assert_eq!(glow.colors.unwrap().at(back.after(1.0)), red);
+        assert_eq!(glow.shown.value(back.after(1.0)), 1.0);
+    }
+
+    #[test]
     fn the_window_sits_in_the_upper_part_of_the_screen() {
         let screen = Bounds { origin: gpui::point(px(0.0), px(25.0)), size: gpui::size(px(1440.0), px(875.0)) };
         let bounds = window_bounds_on(screen);
@@ -2021,7 +2132,8 @@ mod tests {
         let fitted = fit(&[(0, 100.0), (1, 400.0)], &[(1, 3, 10.0)], (2, 70.0), room(0.0));
         assert_eq!((fitted.shown, fitted.more), (vec![true, false], vec![false, false]));
         // The palette's arrows say that Control with J and K select too, when there is room.
-        let palette = crate::command_palette::footer_hints("Run".into(), crate::command_palette::PaletteMode::Keys);
+        let palette =
+            crate::command_palette::footer_hints("Run".into(), crate::command_palette::PaletteMode::Keys, true);
         let select = palette.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
         let (rank, keys) = select.more.clone().expect("Control keys");
         assert!(rank > select.rank);

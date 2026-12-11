@@ -2369,6 +2369,9 @@ impl MainWindow {
     /// `stay` (Shift-Return) the palette stays open for another command, says that the
     /// command ran or why it failed, and its values follow.
     fn run_command_line(&mut self, stay: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.command_open {
+            return;
+        }
         let typed = self.command.read(cx).text().to_string();
         match self.palette.take(&typed) {
             Taken::Fill(line) => {
@@ -2419,6 +2422,9 @@ impl MainWindow {
 
     /// A suggestion of the palette was clicked: it is taken as Return takes it.
     fn pick_suggestion(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.command_open || index >= self.palette_content.items.len() {
+            return;
+        }
         self.palette.select(index);
         self.run_command_line(false, window, cx);
         if self.command_open {
@@ -2433,6 +2439,9 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.command_open {
+            return;
+        }
         let text = input.read(cx).text().to_string();
         match event {
             TextInputEvent::Changed | TextInputEvent::CompletionAccepted => {
@@ -2474,8 +2483,8 @@ impl MainWindow {
         let wanted = command_palette::fitted_height(content.items.len(), content.hint.is_some(), maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
-        if !self.palette_shown.done(now) && self.command_open {
-            // Appearing, it takes its height at once: it must not be seen growing.
+        if shown < 0.1 && self.command_open {
+            // Once visible, even the first keystroke should retarget the spring.
             height.snap(wanted);
         } else if height.target() != wanted {
             clock.spring_to_at(now, &mut height, wanted, Spring::RING);
@@ -2499,6 +2508,7 @@ impl MainWindow {
             div().absolute().left_0().right_0().top(px(top)).flex().justify_center().child(
                 div()
                     .w(px(card_width))
+                    .relative()
                     // A click elsewhere closes it, as a click outside the popup does.
                     .on_mouse_down_out(move |_, window, cx| {
                         closer.update(cx, |this, cx| {
@@ -2510,7 +2520,8 @@ impl MainWindow {
                     .child(
                         PaletteCard::new(palette, height.value(now).min(maximum), shown)
                             .reduce_motion(clock.reduce_motion()),
-                    ),
+                    )
+                    .when(!self.command_open, |card| card.child(div().absolute().inset_0().occlude())),
             ),
         )
     }

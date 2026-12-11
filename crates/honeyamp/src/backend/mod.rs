@@ -228,15 +228,6 @@ struct Shared {
     /// The small covers of the queue and the search results: those shown, and the ones
     /// shown last that are not any more ([`thumbs::SPARE`]).
     thumbs: thumbs::Thumbs,
-    /// Whether covers arrived that the popup does not have yet: they go in one update at
-    /// the end of the turn ([`flush_search_covers`]).
-    search_covers_dirty: bool,
-    /// The covers the queue shows, with where they come from, and the queue entries
-    /// that show each.
-    queue_covers: HashMap<CoverKey, (CoverSource, Vec<u64>)>,
-    /// The covers the search results show, and which result shows which.
-    search_covers: HashMap<CoverKey, CoverSource>,
-    search_rows: HashMap<u64, CoverKey>,
     /// The query of the latest search results.
     search_query: String,
     search_pictures: search_pictures::SearchPictures,
@@ -302,10 +293,6 @@ impl Shared {
             first_cover_logged: false,
             colour_flush_pending: false,
             thumbs: thumbs::Thumbs::default(),
-            search_covers_dirty: false,
-            queue_covers: HashMap::new(),
-            search_covers: HashMap::new(),
-            search_rows: HashMap::new(),
             search_query: String::new(),
             search_pictures: search_pictures::SearchPictures::new(cache_dir),
             grid_requests: Vec::new(),
@@ -388,11 +375,11 @@ impl Shared {
     ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>) {
         let (mut albums, playing, time) = convert::queue(queue, next);
         self.queue_time = time;
-        self.queue_covers.clear();
+        self.thumbs.queue.clear();
         for (album, block) in albums.iter_mut().zip(&queue.albums) {
             let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
             album.cover = self.thumbs.get(&source.key).map(|thumb| thumb.image.clone());
-            self.queue_covers.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
+            self.thumbs.queue.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
         }
         (albums, playing)
     }
@@ -401,7 +388,7 @@ impl Shared {
     fn search_results(&self) -> SearchResults {
         let mut results = self.search.clone();
         for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
-            if let Some(thumb) = self.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)) {
+            if let Some(thumb) = self.thumbs.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)) {
                 row.cover = Some(thumb.image.clone());
                 row.colors = thumb.colors.or_else(|| thumb.colour.map(art::colors_of)).unwrap_or(row.colors);
             }
@@ -412,8 +399,8 @@ impl Shared {
     /// Lets go of the thumbnails nothing shows beyond the spare ones, and asks the cover
     /// pool for those missing, after the grid's covers.
     fn request_thumbs(&mut self) {
-        let (queue, search) = (&self.queue_covers, &self.search_covers);
-        self.thumbs.settle(|key| queue.contains_key(key) || search.contains_key(key), thumbs::SPARE);
+        self.thumbs.settle(thumbs::SPARE);
+        let (queue, search) = (&self.thumbs.queue, &self.thumbs.search);
         let mut asked = HashSet::new();
         let missing = queue
             .iter()
@@ -1129,17 +1116,7 @@ fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App)
 /// Hands a small cover to the queue entries that show it, and notes it for the search
 /// results that do: [`flush_search_covers`] shows what arrived in the same turn at once.
 fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &mut App) {
-    let entries = {
-        let mut state = shared.borrow_mut();
-        let entries = state.queue_covers.get(&thumbnail.key).map(|(_, entries)| entries.clone());
-        let in_search = state.search_covers.contains_key(&thumbnail.key);
-        if entries.is_none() && !in_search {
-            return;
-        }
-        state.thumbs.insert(thumbnail.clone());
-        state.search_covers_dirty |= in_search;
-        entries.unwrap_or_default()
-    };
+    let entries = shared.borrow_mut().thumbs.deliver(thumbnail);
     if !entries.is_empty() {
         let image = thumbnail.image.clone();
         with_window(shared, cx, move |window, cx| {
@@ -1155,7 +1132,7 @@ fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &m
 fn flush_search_covers(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     let (query, results) = {
         let mut state = shared.borrow_mut();
-        if !std::mem::take(&mut state.search_covers_dirty) {
+        if !std::mem::take(&mut state.thumbs.search_dirty) {
             return;
         }
         (state.search_query.clone(), state.search_results())
@@ -1715,6 +1692,9 @@ impl Player for LivePlayer {
     fn end_search(&mut self) {
         let mut shared = self.shared.borrow_mut();
         shared.search_pictures.search(None, 0);
+        // A posted pick still needs the targets and query, but the rows are gone.
+        shared.search = SearchResults::default();
+        shared.thumbs.end_search();
         search_pictures::request(&shared);
     }
 

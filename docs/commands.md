@@ -231,7 +231,9 @@ it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
 
 In the trace, `memory MB` shows how much memory decoded images use. `active grid covers` measures the memory
 used by the current view's covers. `other grid covers` measures covers kept only for other views or clearing a filter.
-Both are included in `decoded image buffers`.
+`images awaiting first sweep` shows MB of unused images waiting for the next draw. `images pending other windows`
+shows MB retained until other windows redraw or close. These four figures explain parts of `decoded image buffers`.
+The total also includes other images, such as queue thumbnails, and excludes GPU textures.
 
 In Perfetto each window has a row of its frames, and the `UI thread work` row shows what else the app did between
 frames: key presses, clicks, timers, animation wake-ups. The end of the file, readable in any text editor, has two

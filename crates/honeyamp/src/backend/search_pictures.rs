@@ -258,12 +258,11 @@ fn install(
         state.targets = converted.targets;
         state.search_query.clone_from(&query);
         state.search_pictures.shown_side = side;
-        state.search_covers.clear();
-        state.search_rows.clear();
+        state.thumbs.clear_search_rows();
         for (row, album) in converted.albums {
             let Some(source) = state.cover_source(&album) else { continue };
-            state.search_rows.insert(row, source.key);
-            state.search_covers.insert(source.key, source);
+            state.thumbs.search_rows.insert(row, source.key);
+            state.thumbs.search.insert(source.key, source);
         }
         state.request_thumbs();
         request(&state);
