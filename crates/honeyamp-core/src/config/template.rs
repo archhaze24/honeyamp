@@ -83,6 +83,8 @@ reduce_motion = {motion}
 # opens the player on its own full-screen desktop. Enter through ⋯, ⌃⌘F or :fullscreen.
 # The green window button and macOS View menu use native full screen.
 fullscreen = {fullscreen}
+# On macOS, enable two-finger swipes at the window edges to open and close the side panels.
+trackpad_sidebar_swipes = {trackpad_sidebar_swipes}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}
 spectrum = {spectrum}
@@ -137,6 +139,7 @@ inactive_fps = {inactive_fps}
         tint = appearance.cover_tint,
         motion = appearance.reduce_motion,
         fullscreen = quoted(appearance.fullscreen.name()),
+        trackpad_sidebar_swipes = appearance.trackpad_sidebar_swipes,
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
         filter_order = quoted(appearance.filter_order.name()),

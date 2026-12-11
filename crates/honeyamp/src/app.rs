@@ -486,7 +486,7 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
     // The menus show the keymap's keys, the views and the library folders.
     menu::rebuild(cx);
     if let Some(main) = state(cx).main {
-        main.update(cx, |view, _, cx| view.config_changed(cx)).ok();
+        main.update(cx, |view, window, cx| view.config_changed(window, cx)).ok();
     }
     if let Some(popup) = state(cx).popup {
         popup.update(cx, |view, _, cx| view.refresh_shortcuts(cx)).ok();

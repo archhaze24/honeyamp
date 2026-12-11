@@ -234,6 +234,8 @@ pub struct MainWindow {
     focused_area: Area,
     /// A pinch or a modified scroll zooming the grid.
     zoom_gesture: gesture::ZoomGesture,
+    #[cfg(target_os = "macos")]
+    panel_swipe: Option<crate::platform::macos::panel_swipe::PanelSwipe>,
     /// The fade of the debug overlay (`debug`).
     debug_shown: Tween,
     /// The window, for what needs it after an update.
@@ -446,10 +448,12 @@ impl MainWindow {
             _quit_flush: None,
             focused_area: Area::Grid,
             zoom_gesture: gesture::ZoomGesture::default(),
+            #[cfg(target_os = "macos")]
+            panel_swipe: None,
             debug_shown: Tween::fixed(if crate::profile::overlay_shown(cx) { 1.0 } else { 0.0 }),
             window_handle: window.window_handle(),
         };
-        this.config_changed(cx);
+        this.config_changed(window, cx);
         // A place changed just before quitting is kept too.
         let flushed = cx.entity().downgrade();
         this._quit_flush = Some(app::before_quit(cx, move |cx| {
@@ -1178,7 +1182,11 @@ impl MainWindow {
     }
 
     /// Takes up a changed config: the views and the library folders.
-    pub(crate) fn config_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn config_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        #[cfg(not(target_os = "macos"))]
+        let _ = window;
+        #[cfg(target_os = "macos")]
+        self.configure_panel_swipe(window, cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
         let folders = config.library.roots.len();
@@ -1186,6 +1194,57 @@ impl MainWindow {
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
         self.screen.update(cx, set_lyrics_back_shortcut);
         self.refresh_web_links(cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn configure_panel_swipe(&mut self, window: &Window, cx: &mut Context<Self>) {
+        use crate::platform::macos::panel_swipe::{PanelSwipe, PanelSwipeAction};
+
+        if !app::state(cx).config.appearance.trackpad_sidebar_swipes {
+            self.panel_swipe = None;
+        } else if self.panel_swipe.is_none() {
+            let entity = cx.entity().downgrade();
+            let context = window.to_async(cx);
+            self.panel_swipe = PanelSwipe::install(window, move |action| {
+                let entity = entity.clone();
+                let (panel, open) = match action {
+                    PanelSwipeAction::Left { open } => (Panel::Left, open),
+                    PanelSwipeAction::Right { open } => (Panel::Right, open),
+                };
+                context
+                    .spawn(async move |cx| {
+                        cx.update(|window, cx| {
+                            entity.update(cx, |this, cx| this.on_panel_swipe(panel, open, window, cx)).ok();
+                        })
+                        .ok();
+                    })
+                    .detach();
+            });
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn on_panel_swipe(&mut self, panel: Panel, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !app::state(cx).config.appearance.trackpad_sidebar_swipes
+            || !window.is_window_active()
+            || self.command_open
+            || self.context_menu.is_some()
+            || self.about
+            || self.cache_card.is_open()
+            || self.playing_details
+            || self.lyrics_fullscreen
+            || self.filter.read(cx).focus_handle(cx).is_focused(window)
+        {
+            return;
+        }
+        let shell = self.shell.read(cx);
+        let shown = match panel {
+            Panel::Left => shell.left_visible() || shell.takeover() == Some(ShellSide::Left),
+            Panel::Right => shell.right_visible() || shell.takeover() == Some(ShellSide::Right),
+        };
+        if shown != open {
+            self.run(Command::TogglePanel(panel), window, cx).ok();
+        }
     }
 
     /// The group tile of the current view that holds the playing album (an artist, a

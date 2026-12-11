@@ -231,6 +231,8 @@ pub struct AppearanceConfig {
     pub reduce_motion: bool,
     /// Full-screen mode for honeyamp's window controls on macOS.
     pub fullscreen: FullscreenMode,
+    /// Two-finger swipes at the window edges show and hide the side panels on macOS.
+    pub trackpad_sidebar_swipes: bool,
     /// Show the waveform in the seek bar.
     pub waveform: bool,
     /// Show the spectrum visualiser.
@@ -252,6 +254,7 @@ impl Default for AppearanceConfig {
             cover_tint: true,
             reduce_motion: false,
             fullscreen: FullscreenMode::default(),
+            trackpad_sidebar_swipes: false,
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,

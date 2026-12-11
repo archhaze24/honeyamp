@@ -89,6 +89,7 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
 | `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
+| `trackpad_sidebar_swipes` | boolean | `false` | On macOS, open and close the side panels with two fingers on the trackpad. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
@@ -101,6 +102,10 @@ On macOS, choose **Enter full screen** from the ⋯ menu at the top of the playe
 After reloading the config, exit and re-enter full screen to use the new setting. The green window button and
 the macOS View menu use native full screen. In borderless mode, the view tabs and toolbar buttons sit beside
 the camera notch when they fit and move below it when space is tight.
+
+With `trackpad_sidebar_swipes = true`, put the pointer just inside the left edge of the player to control Now Playing or
+the right edge to control Queue. Swipe inward with two fingers to open the panel. Swipe toward the same edge to close it.
+The panel opens or closes when you lift your fingers.
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
 command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
