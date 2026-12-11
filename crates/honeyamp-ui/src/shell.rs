@@ -18,7 +18,7 @@ use crate::{
     controls::{IconButton, Tooltip},
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Motion, Time, Tween},
+    motion::{Clock, Easing, Motion, Time, Tween},
     sized::WidthHint,
     theme::{self, Frame, Theme, radius, size as sizes},
     tint::Palette,
@@ -357,6 +357,50 @@ const TAKEOVER_WIDTH: f32 = 760.0;
 const PANEL_SLIDE: f32 = 14.0;
 /// How long an opening panel waits for its room to open before it fades in.
 const PANEL_FADE_DELAY: f32 = 0.04;
+const SWIPE_SETTLE: Motion = Motion { seconds: 0.16, easing: Easing::OutCubic, moves: true };
+const LYRICS_CHROME_RELEASE: f32 = 0.2;
+
+enum SwipeLayout {
+    Sidebar { center_width: f32, right_yields: bool },
+    Takeover,
+    Lyrics(AnyView),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SwipePhase {
+    Following,
+    AwaitingToggle,
+    Returning,
+    Committed,
+}
+
+struct PanelSwipe {
+    side: ShellSide,
+    open: bool,
+    layout: SwipeLayout,
+    exposure: Tween,
+    lyrics_chrome: Tween,
+    phase: SwipePhase,
+}
+
+impl PanelSwipe {
+    fn settle(&mut self, commit: bool, clock: &Clock) {
+        let now = clock.now();
+        let from = self.exposure.value(now);
+        let to = u8::from(self.open == commit) as f32;
+        self.exposure = if from == to { Tween::fixed(to) } else { clock.tween_at(now, from, to, SWIPE_SETTLE) };
+        if matches!(self.layout, SwipeLayout::Lyrics(_)) {
+            let chrome = self.lyrics_chrome.value(now);
+            self.lyrics_chrome =
+                if chrome == to { Tween::fixed(to) } else { clock.tween_at(now, chrome, to, SWIPE_SETTLE) };
+        }
+        self.phase = if commit { SwipePhase::Committed } else { SwipePhase::Returning };
+    }
+
+    fn settling(&self, now: Time) -> bool {
+        !self.exposure.done(now) || !self.lyrics_chrome.done(now)
+    }
+}
 
 struct Side {
     /// Whether the user wants the panel.
@@ -454,6 +498,8 @@ pub struct Shell {
     /// shows something of its own for it (over the window).
     left_in_place: bool,
     width_hint: WidthHint,
+    window_width: f32,
+    panel_swipe: Option<PanelSwipe>,
     /// Whether a frame has been drawn: what does not fit the first one is hidden
     /// without an animation.
     laid_out: bool,
@@ -508,6 +554,8 @@ impl Shell {
             takeover_shown: Tween::fixed(0.0),
             left_in_place: true,
             width_hint: WidthHint::new(),
+            window_width: 0.0,
+            panel_swipe: None,
             laid_out: false,
             focused: None,
         }
@@ -525,6 +573,20 @@ impl Shell {
             self.notch = notch;
             cx.notify();
         }
+    }
+
+    fn controls_top(&self, borderless: bool) -> f32 {
+        if borderless {
+            self.notch.map_or(BORDERLESS_TOP_CLEARANCE, Notch::controls_top)
+        } else {
+            self.notch.map_or(0.0, |notch| notch.top)
+        }
+    }
+
+    /// Height of the title strip and its top clearance in logical pixels.
+    pub fn panel_swipe_top_inset(&self, window: &Window) -> f32 {
+        let borderless = cfg!(target_os = "macos") && window.is_simple_fullscreen();
+        sizes::TITLE_BAR + self.controls_top(borderless)
     }
 
     /// Says which side panel has the keyboard (`None`: the content between them); its
@@ -597,6 +659,7 @@ impl Shell {
     pub fn set_left_in_place(&mut self, drawn: bool, cx: &mut Context<Self>) {
         if self.left_in_place != drawn {
             self.left_in_place = drawn;
+            self.panel_swipe = None;
             cx.notify();
         }
     }
@@ -605,13 +668,116 @@ impl Shell {
     /// the next frame: a panel that no longer fits starts to give way, one that fits
     /// again comes back. Call it when the window is resized, before asking what fits.
     pub fn fit_width(&mut self, window_width: f32, cx: &mut Context<Self>) {
+        let interrupted = if self.window_width != window_width {
+            self.window_width = window_width;
+            self.panel_swipe.take().is_some()
+        } else {
+            false
+        };
         let (left_fits, right_fits) = panels_that_fit(window_width, self.left.open);
         let before = (self.left.fits, self.right.fits);
         let animate = self.laid_out;
         let (left_open, right_open) = (self.left.open, self.right.open);
         self.left.set(left_open, left_fits, animate, cx);
         self.right.set(right_open, right_fits, animate, cx);
-        if before != (left_fits, right_fits) {
+        if interrupted || before != (left_fits, right_fits) {
+            cx.notify();
+        }
+    }
+
+    /// Shows a panel following a swipe. Progress is measured from the initial
+    /// position toward the requested one, including when closing.
+    pub fn preview_panel_swipe(
+        &mut self,
+        side: ShellSide,
+        open: bool,
+        progress: f32,
+        narrow_left: Option<AnyView>,
+        cx: &mut Context<Self>,
+    ) {
+        if !progress.is_finite() {
+            return;
+        }
+        let panel = match side {
+            ShellSide::Left => &self.left,
+            ShellSide::Right => &self.right,
+        };
+        let takeover = self.takeover();
+        let shown = panel.target() > 0.0 || takeover == Some(side);
+        if shown == open
+            || takeover.is_some_and(|active| active != side)
+            || (self.has_overlay() && takeover != Some(ShellSide::Left))
+        {
+            return;
+        }
+
+        let clock = Clock::global(cx);
+        let reduce_motion = clock.reduce_motion();
+        let progress = if reduce_motion { 0.0 } else { progress.clamp(0.0, 1.0) };
+        let exposure = Tween::fixed(if open { progress } else { 1.0 - progress });
+        // The narrow lyrics view owns its chrome at rest. Give the shell back its
+        // title and transport during the first part of the closing movement.
+        let lyrics_chrome = Tween::fixed(if open { 0.0 } else { (1.0 - progress / LYRICS_CHROME_RELEASE).max(0.0) });
+        if let Some(swipe) = self.panel_swipe.as_mut()
+            && swipe.side == side
+            && swipe.open == open
+            && swipe.phase == SwipePhase::Following
+        {
+            if swipe.exposure == exposure {
+                return;
+            }
+            swipe.exposure = exposure;
+            swipe.lyrics_chrome = lyrics_chrome;
+        } else {
+            let layout = if panel.fits {
+                let now = clock.now();
+                let center_width = self.window_width
+                    - 2.0 * sizes::GAP
+                    - self.left.room.value(now) * (sizes::LEFT_PANEL + sizes::GAP)
+                    - self.right.room.value(now) * (sizes::RIGHT_PANEL + sizes::GAP);
+                let (_, room_without_left) = panels_that_fit(self.window_width, false);
+                let (_, room_with_left) = panels_that_fit(self.window_width, true);
+                SwipeLayout::Sidebar {
+                    center_width: center_width.max(0.0),
+                    right_yields: side == ShellSide::Left && self.right.open && room_without_left && !room_with_left,
+                }
+            } else if side == ShellSide::Left && !self.left_in_place {
+                let Some(view) = narrow_left else { return };
+                SwipeLayout::Lyrics(view)
+            } else {
+                SwipeLayout::Takeover
+            };
+            self.panel_swipe =
+                Some(PanelSwipe { side, open, layout, exposure, lyrics_chrome, phase: SwipePhase::Following });
+        }
+        if !reduce_motion {
+            cx.notify();
+        }
+    }
+
+    /// Settles from the current swipe exposure. Call this before the ordinary
+    /// toggle in the same update when committing.
+    pub fn finish_panel_swipe(&mut self, side: ShellSide, open: bool, commit: bool, cx: &mut Context<Self>) {
+        if let Some(swipe) = self.panel_swipe.as_mut()
+            && swipe.side == side
+            && swipe.open == open
+            && swipe.phase == SwipePhase::Following
+        {
+            if commit {
+                swipe.phase = SwipePhase::AwaitingToggle;
+            } else {
+                swipe.settle(false, Clock::global(cx));
+            }
+            cx.notify();
+        }
+    }
+
+    /// Settles an interrupted swipe back to the committed panel state.
+    pub fn cancel_panel_swipe(&mut self, cx: &mut Context<Self>) {
+        if let Some(swipe) = self.panel_swipe.as_mut()
+            && matches!(swipe.phase, SwipePhase::Following | SwipePhase::AwaitingToggle)
+        {
+            swipe.settle(false, Clock::global(cx));
             cx.notify();
         }
     }
@@ -657,19 +823,41 @@ impl Shell {
     }
 
     fn set_open(&mut self, side: ShellSide, open: bool, cx: &mut Context<Self>) {
+        let swipe = self
+            .panel_swipe
+            .as_mut()
+            .filter(|swipe| swipe.side == side && swipe.open == open && swipe.phase == SwipePhase::AwaitingToggle);
+        let committing = swipe.is_some();
+        let right_yields = if let Some(swipe) = swipe {
+            swipe.settle(true, Clock::global(cx));
+            matches!(swipe.layout, SwipeLayout::Sidebar { right_yields: true, .. })
+        } else {
+            self.panel_swipe = None;
+            false
+        };
         let panel = match side {
             ShellSide::Left => &mut self.left,
             ShellSide::Right => &mut self.right,
         };
         let fits = panel.fits;
-        let changed = panel.set(open, fits, true, cx);
+        let changed = panel.set(open, fits, !committing, cx);
+        if committing {
+            let rest = Tween::fixed(panel.target());
+            panel.room = rest;
+            panel.shown = rest;
+        }
+        if right_yields {
+            let (_, fits) = panels_that_fit(self.window_width, open);
+            self.right.set(self.right.open, fits, false, cx);
+        }
         let clock = Clock::global(cx);
         let now = clock.now();
         if open && !fits {
             // No room beside the content: the panel takes its place.
             if self.takeover != Some(side) {
                 self.takeover = Some(side);
-                self.takeover_shown = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
+                self.takeover_shown =
+                    if committing { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::FADE) };
             }
         } else if !open && self.takeover == Some(side) {
             self.takeover = None;
@@ -687,6 +875,7 @@ impl Shell {
     /// Shows or hides the panels at once, without animation: for the state a
     /// window opens in.
     pub fn set_panels_immediately(&mut self, left: bool, right: bool, cx: &mut Context<Self>) {
+        self.panel_swipe = None;
         self.left = Side::new(left);
         self.right = Side::new(right);
         self.laid_out = false;
@@ -699,7 +888,17 @@ impl Shell {
         let clock = Clock::global(cx);
         let now = clock.now();
         let target = if view.is_some() { 1.0 } else { 0.0 };
-        self.overlay_shown = clock.tween_at(now, self.overlay_shown.value(now), target, Motion::FADE);
+        let swipe_handoff = self.panel_swipe.as_ref().is_some_and(|swipe| {
+            let SwipeLayout::Lyrics(lyrics) = &swipe.layout else { return false };
+            swipe.phase == SwipePhase::Committed
+                && if swipe.open { view.as_ref() == Some(lyrics) } else { view.is_none() }
+        });
+        self.overlay_shown = if swipe_handoff {
+            Tween::fixed(target)
+        } else {
+            self.panel_swipe = None;
+            clock.tween_at(now, self.overlay_shown.value(now), target, Motion::FADE)
+        };
         if view.is_some() {
             self.overlay = view;
         }
@@ -718,18 +917,11 @@ impl Render for Shell {
         let now = frame.now;
         let palette = frame.palette;
         self.backdrop.prune(now);
-        if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
-            self.overlay = None;
-        }
-        // An overlay that has fully faded in hides everything: the content under it
-        // is not built, so it neither draws nor takes clicks.
-        let obscured = self.overlay.is_some() && self.overlay_shown.done(now) && self.overlay_shown.target() >= 1.0;
-        self.obscured.set(obscured);
-
         let left_room = sizes::LEFT_PANEL + sizes::GAP;
         let right_room = sizes::RIGHT_PANEL + sizes::GAP;
         // A narrow window gives up the right panel first, then the left one.
-        let width = f32::from(content_size(window).width);
+        let viewport = content_size(window);
+        let width = f32::from(viewport.width);
         self.fit_width(width, cx);
         self.laid_out = true;
         // A panel that now fits beside the content gives the content its place back.
@@ -739,24 +931,89 @@ impl Render for Shell {
         }
         let takeover = self.takeover();
 
-        let (left, right) = (self.left.room.value(now), self.right.room.value(now));
-        let (left_shown, right_shown) = (self.left.shown.value(now), self.right.shown.value(now));
-        // What the centre will have gained when the panels have arrived.
-        self.width_hint.set((left - self.left.target()) * left_room + (right - self.right.target()) * right_room);
-        let slide = if Clock::global(cx).reduce_motion() { 0.0 } else { PANEL_SLIDE };
+        let reduce_motion = Clock::global(cx).reduce_motion();
+        if let Some(swipe) = self.panel_swipe.as_mut()
+            && swipe.phase == SwipePhase::AwaitingToggle
+        {
+            swipe.settle(false, Clock::global(cx));
+        }
+        if self.panel_swipe.as_ref().is_some_and(|swipe| {
+            matches!(swipe.phase, SwipePhase::Returning | SwipePhase::Committed)
+                && (reduce_motion || !swipe.settling(now))
+        }) {
+            self.panel_swipe = None;
+        }
+        let swipe = self.panel_swipe.as_ref().filter(|_| !reduce_motion);
+        let (mut left, mut right) = (self.left.room.value(now), self.right.room.value(now));
+        let mut left_swipe = false;
+        let mut right_swipe = false;
+        let mut center_width = None;
+        let mut takeover_swipe = None;
+        let mut lyrics_swipe = None;
+        if let Some(swipe) = swipe {
+            let exposure = swipe.exposure.value(now);
+            match &swipe.layout {
+                SwipeLayout::Sidebar { center_width: frozen, right_yields } => {
+                    center_width = Some(*frozen);
+                    match swipe.side {
+                        ShellSide::Left => {
+                            left = exposure;
+                            left_swipe = true;
+                            if *right_yields {
+                                right = 1.0 - exposure;
+                                right_swipe = true;
+                            }
+                        }
+                        ShellSide::Right => {
+                            right = exposure;
+                            right_swipe = true;
+                        }
+                    }
+                }
+                SwipeLayout::Takeover => {
+                    takeover_swipe = Some((swipe.side, exposure));
+                    match swipe.side {
+                        ShellSide::Left => left = 0.0,
+                        ShellSide::Right => right = 0.0,
+                    }
+                }
+                SwipeLayout::Lyrics(view) => {
+                    left = 0.0;
+                    lyrics_swipe = Some((view.clone(), exposure, swipe.lyrics_chrome.value(now)));
+                }
+            }
+        }
+        // The clipped centre keeps its initial width during a swipe. Ordinary
+        // panel transitions give the grid a hint about the width it will have.
+        self.width_hint.set(if center_width.is_some() {
+            0.0
+        } else {
+            (left - self.left.target()) * left_room + (right - self.right.target()) * right_room
+        });
+        let slide = if reduce_motion { 0.0 } else { PANEL_SLIDE };
+
+        if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
+            self.overlay = None;
+        }
+        // Once the overlay covers the window, the UI underneath can stop drawing.
+        let obscured = lyrics_swipe.is_none()
+            && self.overlay.is_some()
+            && self.overlay_shown.done(now)
+            && self.overlay_shown.target() >= 1.0;
+        self.obscured.set(obscured);
 
         let animating = self.left.moving(now)
             || self.right.moving(now)
             || self.backdrop.is_animating(now)
             || !self.overlay_shown.done(now)
-            || !self.takeover_shown.done(now);
+            || !self.takeover_shown.done(now)
+            || swipe.is_some_and(|swipe| swipe.settling(now));
         if animating {
             crate::debug::animate(window, cx, "panels");
         }
 
         // AppKit draws the lights in a regular window. Borderless mode draws its own.
         let borderless = cfg!(target_os = "macos") && window.is_simple_fullscreen();
-        let safe_top = self.notch.map_or(0.0, |notch| notch.top);
         let split = self
             .notch
             .is_some_and(|notch| self.title_fits_notch.as_ref().is_some_and(|fits| fits(notch, width, window, cx)));
@@ -766,14 +1023,16 @@ impl Render for Shell {
             0.0
         };
         let toolbar_end = TITLE_EDGE + lights + PANEL_BUTTON;
+        let title_left = self.left.room.value(now);
         let title_gap = TITLE_AFTER_LEFT_BUTTON
-            + if split { 0.0 } else { (TITLE_LEFT_OPEN - toolbar_end - TITLE_AFTER_LEFT_BUTTON).max(0.0) * left };
-        let controls_top =
-            if borderless { self.notch.map_or(BORDERLESS_TOP_CLEARANCE, Notch::controls_top) } else { safe_top };
+            + if split { 0.0 } else { (TITLE_LEFT_OPEN - toolbar_end - TITLE_AFTER_LEFT_BUTTON).max(0.0) * title_left };
+        let controls_top = self.controls_top(borderless);
         // Keep the split title's bounds at the top so it can lay out around the cutout.
         // Lower its controls as a row, together with the panel toggles and window buttons.
         let strip_top = if split { 0.0 } else { controls_top };
-        let strip_padding = if split && borderless { controls_top } else { 0.0 };
+        let strip_padding = if split { controls_top } else { 0.0 };
+        let body_top = self.panel_swipe_top_inset(window);
+        let bar_height = sizes::PLAYER_BAR + sizes::GAP;
 
         // The window buttons take the top-right corner.
         let buttons = draws_window_buttons(window);
@@ -834,78 +1093,119 @@ impl Render for Shell {
             (focused == Some(side))
                 .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
         };
-        let mut body = div().flex_1().min_h_0().flex().px(px(sizes::GAP));
-        // A hidden panel is not built at all. A panel keeps to the window's edge and
-        // its room clips it while it opens or closes.
-        if left > 0.0 {
-            let offset = px(snap(slide * (1.0 - left_shown)));
-            body = body.child(
-                div()
-                    .w(px(snap(left * left_room)))
-                    .h_full()
-                    .flex_none()
-                    .relative()
-                    .children(
-                        glow(sizes::LEFT_PANEL, ShellSide::Left).map(|glow| glow.left(offset).opacity(left_shown)),
-                    )
-                    .child(div().absolute().inset_0().overflow_hidden().child(
-                        card(&self.slots.left, sizes::LEFT_PANEL, ShellSide::Left).left(offset).opacity(left_shown),
-                    )),
-            );
-        }
-        // A panel taking the content's place is the main screen meanwhile: no card
-        // around it, the content not built.
-        let drawn_in_place = takeover.filter(|side| *side == ShellSide::Right || self.left_in_place);
-        let middle = match drawn_in_place {
-            Some(side) => {
-                let view = match side {
-                    ShellSide::Left => &self.slots.left,
-                    ShellSide::Right => &self.slots.right,
-                };
-                // The left panel spreads its cover across the whole window; the queue
-                // keeps to a width that reads well.
-                let edge = side == ShellSide::Left;
-                div()
-                    .flex()
-                    .justify_center()
-                    .pb(px(BAR_GAP))
-                    .when(edge, |middle| middle.mx(px(-sizes::GAP)))
-                    .opacity(self.takeover_shown.value(now))
-                    .child(
-                        div()
-                            .h_full()
-                            .w_full()
-                            .when(!edge, |panel| panel.max_w(px(TAKEOVER_WIDTH)))
-                            .child(view.clone().cached(StyleRefinement::default().size_full())),
-                    )
-            }
-            None => {
-                div().pb(px(sizes::GAP)).child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
-            }
+        let panel_room = |side: ShellSide, exposure: f32, swiping: bool, shown: f32| {
+            let (view, panel_width) = match side {
+                ShellSide::Left => (&self.slots.left, sizes::LEFT_PANEL),
+                ShellSide::Right => (&self.slots.right, sizes::RIGHT_PANEL),
+            };
+            let offset = px(snap(if swiping { -panel_width * (1.0 - exposure) } else { slide * (1.0 - shown) }));
+            let position = |panel: Div| match side {
+                ShellSide::Left => panel.left(offset),
+                ShellSide::Right => panel.right(offset),
+            };
+            let opacity = if swiping { 1.0 } else { shown };
+            div()
+                .w(px(snap(exposure * (panel_width + sizes::GAP))))
+                .h_full()
+                .flex_none()
+                .relative()
+                .children(
+                    glow(panel_width, side)
+                        .map(|glow| position(glow).opacity(if swiping { exposure } else { opacity })),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .child(position(card(view, panel_width, side)).opacity(opacity))
+                        .when(swiping, |clip| clip.child(div().absolute().inset_0().occlude())),
+                )
         };
-        body = body.child(middle.flex_1().min_w_0().h_full());
-        if right > 0.0 {
-            let offset = px(snap(slide * (1.0 - right_shown)));
-            body = body.child(
+        let panel_in_place = |side: ShellSide| {
+            let view = match side {
+                ShellSide::Left => &self.slots.left,
+                ShellSide::Right => &self.slots.right,
+            };
+            // The left panel spreads its cover across the whole window; the queue
+            // keeps to a width that reads well.
+            let edge = side == ShellSide::Left;
+            div().flex().justify_center().pb(px(BAR_GAP)).when(edge, |middle| middle.mx(px(-sizes::GAP))).child(
                 div()
-                    .w(px(snap(right * right_room)))
                     .h_full()
-                    .flex_none()
-                    .relative()
-                    .children(
-                        glow(sizes::RIGHT_PANEL, ShellSide::Right).map(|glow| glow.right(offset).opacity(right_shown)),
-                    )
-                    .child(
-                        div().absolute().inset_0().overflow_hidden().child(
-                            card(&self.slots.right, sizes::RIGHT_PANEL, ShellSide::Right)
-                                .right(offset)
-                                .opacity(right_shown),
-                        ),
-                    ),
-            );
-        }
+                    .w_full()
+                    .when(!edge, |panel| panel.max_w(px(TAKEOVER_WIDTH)))
+                    .child(view.clone().cached(StyleRefinement::default().size_full())),
+            )
+        };
+        let drawn_in_place =
+            takeover.filter(|side| takeover_swipe.is_none() && (*side == ShellSide::Right || self.left_in_place));
+        let middle = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .relative()
+            .child(match drawn_in_place {
+                Some(side) => panel_in_place(side).h_full().opacity(self.takeover_shown.value(now)),
+                None => div()
+                    .h_full()
+                    .pb(px(sizes::GAP))
+                    .when_some(center_width, |center, width| {
+                        center.overflow_hidden().child(
+                            div()
+                                .w(px(width))
+                                .h_full()
+                                .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
+                        )
+                    })
+                    .when(center_width.is_none(), |center| {
+                        center.child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
+                    }),
+            })
+            .when_some(takeover_swipe, |middle, (side, exposure)| {
+                let x = sizes::GAP + snap(left * left_room);
+                let room = (width - x - sizes::GAP - snap(right * right_room)).max(0.0);
+                let offset = snap((1.0 - exposure) * room) * if side == ShellSide::Left { -1.0 } else { 1.0 };
+                middle.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(offset))
+                                .top_0()
+                                .size_full()
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .left(px(-x - offset))
+                                        .top(px(-body_top))
+                                        .w(viewport.width)
+                                        .h(viewport.height)
+                                        .child(self.backdrop.ground(now, palette.ground)),
+                                )
+                                .child(panel_in_place(side).h_full()),
+                        )
+                        .child(div().absolute().inset_0().occlude()),
+                )
+            });
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .px(px(sizes::GAP))
+            .when(left > 0.0 || left_swipe, |body| {
+                body.child(panel_room(ShellSide::Left, left, left_swipe, self.left.shown.value(now)))
+            })
+            .child(middle)
+            .when(right > 0.0 || right_swipe, |body| {
+                body.child(panel_room(ShellSide::Right, right, right_swipe, self.right.shown.value(now)))
+            });
 
-        let bar = div().flex_none().h(px(sizes::PLAYER_BAR + sizes::GAP)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(
+        let bar = div().flex_none().h(px(bar_height)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(
             div()
                 .size_full()
                 .rounded(px(radius::BAR))
@@ -916,6 +1216,7 @@ impl Render for Shell {
         );
 
         let overlay_shown = self.overlay_shown.value(now);
+        let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
         div()
             .size_full()
             .relative()
@@ -927,7 +1228,7 @@ impl Render for Shell {
             .when(!obscured, |root| {
                 root.child(div().absolute().inset_0().flex().flex_col().child(strip).child(body).child(bar))
             })
-            .when_some(self.overlay.clone().filter(|_| overlay_shown > 0.0), |root, overlay| {
+            .when_some(overlay, |root, overlay| {
                 root.child(
                     div()
                         .absolute()
@@ -936,6 +1237,34 @@ impl Render for Shell {
                         .opacity(overlay_shown)
                         .child(self.backdrop.ground(now, palette.ground))
                         .child(div().absolute().inset_0().child(overlay)),
+                )
+            })
+            .when_some(lyrics_swipe, |root, (lyrics, exposure, chrome)| {
+                // Keep the lyrics at their full-screen size and origin. Only the
+                // body is exposed here, so the shell still supplies the controls.
+                // In a regular window the lyrics' Back control extends below the title.
+                let back_bottom = if buttons { sizes::TITLE_BAR + 8.0 } else { 30.0 } + 28.0;
+                let top = snap(body_top.max(back_bottom) * (1.0 - chrome));
+                let bottom = snap(bar_height * (1.0 - chrome));
+                root.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(top))
+                        .bottom(px(bottom))
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(-snap(width * (1.0 - exposure))))
+                                .top(px(-top))
+                                .w(viewport.width)
+                                .h(viewport.height)
+                                .child(self.backdrop.ground(now, palette.ground))
+                                .child(div().absolute().inset_0().child(lyrics)),
+                        )
+                        .child(div().absolute().inset_0().occlude()),
                 )
             })
             // Over the overlay too: the full-screen lyrics keep the window's buttons.
@@ -986,5 +1315,24 @@ mod tests {
         assert_eq!(panels_that_fit(1000.0, false), (true, true));
         assert_eq!(panels_that_fit(780.0, false), (true, true));
         assert_eq!(panels_that_fit(740.0, false), (true, false));
+    }
+
+    #[test]
+    fn a_released_swipe_settles_from_its_last_exposure() {
+        let clock = Clock::new();
+        for (open, commit, target) in [(true, true, 1.0), (true, false, 0.0), (false, true, 0.0), (false, false, 1.0)] {
+            let mut swipe = PanelSwipe {
+                side: ShellSide::Right,
+                open,
+                layout: SwipeLayout::Takeover,
+                exposure: Tween::fixed(0.35),
+                lyrics_chrome: Tween::fixed(0.0),
+                phase: SwipePhase::Following,
+            };
+            let before = clock.now();
+            swipe.settle(commit, &clock);
+            assert_eq!(swipe.exposure.value(before), 0.35);
+            assert_eq!(swipe.exposure.value(swipe.exposure.end()), target);
+        }
     }
 }

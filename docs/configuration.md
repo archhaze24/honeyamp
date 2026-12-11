@@ -104,9 +104,11 @@ full screen to use the new setting. The macOS View menu uses native full screen.
 In borderless mode, the window controls sit below the area where macOS reveals its menu bar. On a display
 with a notch, tabs and toolbar actions stay on either side when there is room for both groups.
 
-With `trackpad_sidebar_swipes = true`, put the pointer just inside the left edge of the player to control Now Playing or
-the right edge to control Queue. Swipe inward with two fingers to open the panel. Swipe toward the same edge to close it.
-The panel opens or closes when you lift your fingers.
+With `trackpad_sidebar_swipes = true`, start near the left edge of the library for Now Playing or the right edge for
+Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward its
+edge. When the panel fills the window, start the closing swipe near that edge. The panel follows your fingers. Lift
+after a long enough swipe to finish, or reverse before lifting to cancel. With Reduce Motion, the panel changes when
+you lift your fingers.
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
 command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice

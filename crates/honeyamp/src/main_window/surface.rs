@@ -476,12 +476,18 @@ impl MainWindow {
 
     /// Follows the playback position, in seconds. Cheap enough for every feed: the
     /// views repaint only when the shown second, the lit edge of the waveform or the
-    /// lyric line changes. The full-screen lyrics follow it only while they are shown.
+    /// lyric line changes. The full-screen lyrics follow it while visible, including
+    /// when a narrow-window swipe preview is bringing them into view.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
         self.position = position;
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
-        if self.screen_shown {
+        #[cfg(target_os = "macos")]
+        let screen_preview =
+            self.panel_swipe_preview == Some((super::ShellSide::Left, true)) && !self.shell.read(cx).left_fits();
+        #[cfg(not(target_os = "macos"))]
+        let screen_preview = false;
+        if self.screen_shown || screen_preview {
             self.screen.update(cx, |screen, cx| screen.set_position(position, cx));
             for lyrics in &self.screen_lyrics {
                 lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));
