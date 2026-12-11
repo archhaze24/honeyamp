@@ -635,7 +635,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
         Command::CacheBuild(_) => app::ask_cache_build(cx),
         Command::Debug(action) => crate::profile::run(action, cx),
-        Command::Search(query) => app::show_popup(query, activation_token, cx),
+        Command::Search(query) => app::show_popup(query, origin.in_main_window(), activation_token, cx),
         // `dispatch` sends everything else elsewhere.
         other => {
             log::warn(format_args!("`{other}` reached the app by mistake"));

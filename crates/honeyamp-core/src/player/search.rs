@@ -570,14 +570,20 @@ fn name_hit(hit: &NameHit, library: &Library, query: &Query) -> Option<SearchHit
         }
         Kind::Artist => {
             let artist = library.artist(ArtistId(id))?;
+            let artwork = artist
+                .albums
+                .iter()
+                .chain(&artist.appears_on)
+                .filter_map(|&album| library.album(album))
+                .find(|album| album.cover.is_some());
             Some(SearchHit {
                 target: Target::Artist(artist.key),
                 title: artist.name.clone(),
                 title_ranges,
                 subtitle: String::new(),
-                album: None,
+                album: artwork.map(|album| album.key),
                 year: None,
-                cover_colour: None,
+                cover_colour: artwork.and_then(|album| album.cover.as_ref()?.colour),
                 correction,
                 fields: Vec::new(),
             })

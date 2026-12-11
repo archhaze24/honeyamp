@@ -107,6 +107,8 @@ pub struct SearchRow {
 pub struct ArtistPicture {
     /// The decoded thumbnail.
     pub image: Arc<RenderImage>,
+    /// The colors of the picture, for the glow of the selected result.
+    pub colors: Option<CoverColors>,
     /// Moment the picture arrived, or `None` if it was cached before the row appeared.
     pub fade_from: Option<Time>,
 }
@@ -914,7 +916,8 @@ impl Render for SearchPopup {
         // A breath of the selected cover's colours behind the field: its two
         // colours side by side, fading out downwards. They follow the selection a
         // moment late, so that running through the results does not flash them.
-        let wanted = selected.map(|row| row.colors);
+        let wanted =
+            selected.map(|row| row.artist_picture.as_ref().and_then(|picture| picture.colors).unwrap_or(row.colors));
         // While a command is typed the glow keeps its colours as it fades out.
         let glow_shown = self.glow_shown.value(frame.now);
         if !self.glow_shown.done(frame.now) {
@@ -1409,13 +1412,41 @@ fn window_bounds_on(screen: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds { origin: gpui::point(x, y.max(screen.origin.y)), size }
 }
 
-/// Window options for the popup in a window of `kind`, on the main screen.
-fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::WindowOptions {
+/// The player window and its display, when search was opened from the player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PopupAnchor {
+    display: gpui::DisplayId,
+    work_area: Bounds<Pixels>,
+    player: Bounds<Pixels>,
+}
+
+impl PopupAnchor {
+    /// Captures the source window while its position is available.
+    pub fn from_window(window: &Window, cx: &App) -> Option<Self> {
+        let display = window.display(cx)?;
+        Some(Self { display: display.id(), work_area: display.visible_bounds(), player: window.bounds() })
+    }
+
+    fn bounds(&self) -> Bounds<Pixels> {
+        let mut bounds = window_bounds_on(self.player);
+        let origin = self.work_area.origin;
+        let far = self.work_area.bottom_right();
+        bounds.origin.x = bounds.origin.x.clamp(origin.x, (far.x - bounds.size.width).max(origin.x));
+        bounds.origin.y = bounds.origin.y.clamp(origin.y, (far.y - bounds.size.height).max(origin.y));
+        bounds
+    }
+}
+
+/// Window options for a search window of `kind`.
+fn window_options(kind: gpui::WindowKind, app_id: &str, anchor: Option<PopupAnchor>, cx: &App) -> gpui::WindowOptions {
     let display = cx.primary_display();
-    let bounds = match &display {
-        Some(display) => window_bounds_on(display.visible_bounds()),
-        None => Bounds { origin: gpui::point(px(0.0), px(0.0)), size: window_size() },
-    };
+    let bounds = anchor.map_or_else(
+        || match &display {
+            Some(display) => window_bounds_on(display.visible_bounds()),
+            None => Bounds { origin: gpui::point(px(0.0), px(0.0)), size: window_size() },
+        },
+        |anchor| anchor.bounds(),
+    );
     gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
         // No title bar: on macOS that also leaves out the window buttons.
@@ -1433,7 +1464,7 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        display_id: display.map(|display| display.id()),
+        display_id: anchor.map(|anchor| anchor.display).or_else(|| display.map(|display| display.id())),
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         app_id: Some(app_id.to_string()),
         window_decorations: Some(gpui::WindowDecorations::Client),
@@ -1454,10 +1485,15 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::Windo
 ///   where the compositor has no layer shell (GNOME), an undecorated window.
 /// - X11 and elsewhere: an undecorated window. (A pop-up there is a window that the
 ///   window manager never gives the keyboard.)
-pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
+pub fn window_candidates(
+    app_id: &str,
+    gnome_overlay: bool,
+    anchor: Option<PopupAnchor>,
+    cx: &App,
+) -> Vec<(&'static str, gpui::WindowOptions)> {
     let mut candidates = Vec::new();
     if cfg!(any(target_os = "macos", target_os = "windows")) {
-        candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
+        candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, anchor, cx)));
         if cfg!(target_os = "macos") {
             return candidates;
         }
@@ -1467,9 +1503,14 @@ pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'
         use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
         // Anchored to the top edge only, the surface is centred horizontally; the
         // margin puts it a fifth of the way down the screen.
-        let top = cx
-            .primary_display()
-            .map_or(px(120.0), |display| display.visible_bounds().size.height * SCREEN_POSITION - px(MARGIN_TOP));
+        let top = anchor.map_or_else(
+            || {
+                cx.primary_display().map_or(px(120.0), |display| {
+                    display.visible_bounds().size.height * SCREEN_POSITION - px(MARGIN_TOP)
+                })
+            },
+            |anchor| anchor.bounds().origin.y - anchor.work_area.origin.y,
+        );
         let layer = gpui::WindowKind::LayerShell(LayerShellOptions {
             namespace: format!("{app_id}.search"),
             layer: Layer::Overlay,
@@ -1478,9 +1519,9 @@ pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             ..Default::default()
         });
-        candidates.push(("layer-shell overlay", window_options(layer, app_id, cx)));
+        candidates.push(("layer-shell overlay", window_options(layer, app_id, anchor, cx)));
     }
-    let toplevel = || window_options(gpui::WindowKind::Normal, app_id, cx);
+    let toplevel = || window_options(gpui::WindowKind::Normal, app_id, anchor, cx);
     if gnome_overlay {
         let mut options = toplevel();
         // Mutter paints black behind fullscreen surfaces; maximized ones can show the desktop.
@@ -1579,6 +1620,20 @@ mod tests {
         assert_eq!(window_bounds_on(tiny).origin.y, px(0.0));
     }
 
+    #[test]
+    fn search_from_the_player_stays_on_its_display() {
+        let work_area = Bounds::new(gpui::point(px(-1280.0), px(24.0)), gpui::size(px(1280.0), px(900.0)));
+        let player = Bounds::new(gpui::point(px(-760.0), px(260.0)), gpui::size(px(620.0), px(650.0)));
+        let anchor = PopupAnchor { display: gpui::DisplayId::new(2), work_area, player };
+        let bounds = anchor.bounds();
+        assert_eq!(bounds.origin.x + bounds.size.width / 2.0, px(-450.0));
+        assert_eq!(bounds.bottom_right().y, work_area.bottom_right().y);
+
+        let player = Bounds::new(gpui::point(px(-400.0), px(35.0)), gpui::size(px(400.0), px(700.0)));
+        let bounds = PopupAnchor { player, ..anchor }.bounds();
+        assert_eq!(bounds.bottom_right().x, work_area.bottom_right().x);
+    }
+
     fn related(available: [bool; 4]) -> Vec<RelatedHint> {
         ["Album", "Artist", "Year", "Genre"]
             .iter()
@@ -1637,21 +1692,21 @@ mod tests {
     fn a_picture_keeps_its_fade_across_a_republish() {
         let image = || crate::images::render_image(1, 1, vec![0; 4]).expect("one pixel");
         let shown = image();
-        let fading = ArtistPicture { image: shown.clone(), fade_from: Some(Time(2.0)) };
+        let fading = ArtistPicture { image: shown.clone(), colors: None, fade_from: Some(Time(2.0)) };
         // The picture comes again as cached, with no fade of its own: the fade goes on.
-        let republished = ArtistPicture { image: shown.clone(), fade_from: None };
+        let republished = ArtistPicture { image: shown.clone(), colors: None, fade_from: None };
         assert_eq!(picture_fade(Some(&fading), &republished, true), Some(Time(2.0)));
         assert_eq!(picture_fade(Some(&fading), &republished, false), Some(Time(2.0)));
         // One that was in place stays in place, whatever the new value says.
-        let settled = ArtistPicture { image: shown.clone(), fade_from: None };
-        let again = ArtistPicture { image: shown, fade_from: Some(Time(5.0)) };
+        let settled = ArtistPicture { image: shown.clone(), colors: None, fade_from: None };
+        let again = ArtistPicture { image: shown, colors: None, fade_from: Some(Time(5.0)) };
         assert_eq!(picture_fade(Some(&settled), &again, true), None);
         // Another image fades as it came, if its row is on screen; offscreen it is in place.
-        let fresh = ArtistPicture { image: image(), fade_from: Some(Time(5.0)) };
+        let fresh = ArtistPicture { image: image(), colors: None, fade_from: Some(Time(5.0)) };
         assert_eq!(picture_fade(Some(&fading), &fresh, true), Some(Time(5.0)));
         assert_eq!(picture_fade(None, &fresh, true), Some(Time(5.0)));
         assert_eq!(picture_fade(None, &fresh, false), None);
-        let cached = ArtistPicture { image: image(), fade_from: None };
+        let cached = ArtistPicture { image: image(), colors: None, fade_from: None };
         assert_eq!(picture_fade(None, &cached, true), None);
     }
 

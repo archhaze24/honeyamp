@@ -42,6 +42,7 @@ use crate::{log, platform};
 /// The root view of the popup window.
 pub struct PopupWindow {
     popup: Entity<SearchPopup>,
+    pub(crate) anchor: Option<search_popup::PopupAnchor>,
     gnome_overlay: bool,
     /// What the results shown are for.
     query: String,
@@ -66,6 +67,7 @@ impl PopupWindow {
         query: Option<String>,
         autohide: bool,
         gnome_overlay: bool,
+        anchor: Option<search_popup::PopupAnchor>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -96,6 +98,7 @@ impl PopupWindow {
         ];
         let mut this = Self {
             popup,
+            anchor,
             gnome_overlay,
             query: String::new(),
             autohide,
@@ -653,16 +656,17 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 pub(crate) fn open(
     query: Option<String>,
     autohide: bool,
+    anchor: Option<search_popup::PopupAnchor>,
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Result<WindowHandle<PopupWindow>, String> {
     let mut failures = Vec::new();
-    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx) {
+    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, anchor, cx) {
         let gnome_overlay = matches!(options.window_bounds, Some(gpui::WindowBounds::Maximized(_)));
         crate::platform::power::limit_frames(&mut options, cx);
         let query = query.clone();
         match cx.open_window(options, move |window, cx| {
-            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, window, cx))
+            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, anchor, window, cx))
         }) {
             Ok(handle) => {
                 if !failures.is_empty() {

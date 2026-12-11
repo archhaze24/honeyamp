@@ -109,12 +109,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     let pool = CoverPool::new(cache.clone(), COVER_WORKERS, move |event| {
         let event = match event {
             CoverEvent::Image { key, variant: Variant::Small, loaded } => {
-                // The colours come from the thumbnail here, on the worker: cheap at its size.
-                let colors = art::colors_of_image(&loaded.image);
-                match art::render(loaded.image) {
-                    Some(image) => Event::Thumbnail(Thumbnail { key, image, colour: loaded.colour, colors }),
-                    None => Event::CoverFailed(key),
-                }
+                Thumbnail::new(key, loaded).map_or(Event::CoverFailed(key), Event::Thumbnail)
             }
             CoverEvent::Failed { key, .. } => Event::CoverFailed(key),
             CoverEvent::Prepared { key, prepared } => match prepared.colour {
@@ -379,7 +374,7 @@ impl Shared {
         self.queue_covers.clear();
         for (album, block) in albums.iter_mut().zip(&queue.albums) {
             let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
-            album.cover = self.thumbs.get(&source.key).cloned();
+            album.cover = self.thumbs.get(&source.key).map(|thumb| thumb.image.clone());
             self.queue_covers.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
         }
         (albums, playing)
@@ -389,7 +384,10 @@ impl Shared {
     fn search_results(&self) -> SearchResults {
         let mut results = self.search.clone();
         for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
-            row.cover = self.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)).cloned();
+            if let Some(thumb) = self.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)) {
+                row.cover = Some(thumb.image.clone());
+                row.colors = thumb.colors.or_else(|| thumb.colour.map(art::colors_of)).unwrap_or(row.colors);
+            }
         }
         results
     }
@@ -1101,7 +1099,7 @@ fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &m
         if entries.is_none() && !in_search {
             return;
         }
-        state.thumbs.insert(thumbnail.key, thumbnail.image.clone());
+        state.thumbs.insert(thumbnail.clone());
         state.search_covers_dirty |= in_search;
         entries.unwrap_or_default()
     };

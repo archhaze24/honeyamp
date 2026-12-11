@@ -6,12 +6,13 @@
 use std::sync::Arc;
 
 use gpui::RenderImage;
-use honeyamp_core::library::covers::{CoverCache, CoverImage, CoverSource, PixelFormat, Variant};
+use honeyamp_core::library::covers::{CoverCache, CoverImage, CoverSource, LoadedCover, PixelFormat, Variant};
 use honeyamp_core::library::{CoverKey, Rgb as LibraryRgb};
 use honeyamp_ui::images;
 use honeyamp_ui::tint::{CoverColors, Palette, Rgb};
 
-/// A grid cover ready for the main thread.
+/// A small cover ready for the main thread.
+#[derive(Clone)]
 pub(crate) struct Thumbnail {
     pub key: CoverKey,
     pub image: Arc<RenderImage>,
@@ -20,6 +21,13 @@ pub(crate) struct Thumbnail {
     /// The colours the interface takes from the cover itself
     /// ([`images::cover_colors`]): the tiles, the open album's panel, the tint.
     pub colors: Option<CoverColors>,
+}
+
+impl Thumbnail {
+    pub(crate) fn new(key: CoverKey, loaded: LoadedCover) -> Option<Self> {
+        let colors = colors_of_image(&loaded.image);
+        Some(Self { key, image: render(loaded.image)?, colour: loaded.colour, colors })
+    }
 }
 
 /// The colours of a cover as the interface uses them, measured from its pixels.

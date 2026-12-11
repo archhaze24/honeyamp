@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use gpui::{App, AppContext, RenderImage, Task};
+use gpui::{App, AppContext, Task};
 use honeyamp_core::library::covers::{CoverCache, CoverSource, Variant};
 use honeyamp_core::library::{AlbumKey as LibraryKey, ArtistKey, CoverKey};
 use honeyamp_core::net::{ArtistWish, cached_picture, load_picture_thumbnail};
@@ -23,7 +23,7 @@ use crate::app;
 // 128 images at 64 square pixels take 2 MiB of decoded pixel data.
 const CAPACITY: usize = 128;
 type Key = (ArtistKey, u32);
-type Thumbnail = Arc<OnceLock<Option<Arc<RenderImage>>>>;
+type Thumbnail = Arc<OnceLock<Option<ArtistPicture>>>;
 
 pub(super) struct SearchPictures {
     cache_dir: PathBuf,
@@ -155,9 +155,9 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: 
         cx.background_spawn(async move {
             wanted.into_par_iter().for_each(|source| {
                 if generation.load(Ordering::Relaxed) == serial
-                    && let Some(image) = decode_cover(&cache, &source)
+                    && let Some(thumbnail) = decode_cover(&cache, &source)
                 {
-                    covers.lock().unwrap_or_else(PoisonError::into_inner).push((source.key, image));
+                    covers.lock().unwrap_or_else(PoisonError::into_inner).push(thumbnail);
                 }
             });
             let _ = wake.try_send(());
@@ -220,11 +220,11 @@ fn wanted_covers(
 
 /// A small cover the cache already has, decoded. One it would have to make from the
 /// original is the pool's to make: that takes long.
-fn decode_cover(cache: &CoverCache, source: &CoverSource) -> Option<Arc<RenderImage>> {
+fn decode_cover(cache: &CoverCache, source: &CoverSource) -> Option<art::Thumbnail> {
     if !cache.cached_path(source.key, Variant::Small).is_file() {
         return None;
     }
-    art::render(cache.load(source, Variant::Small).ok()?.image)
+    art::Thumbnail::new(source.key, cache.load(source, Variant::Small).ok()?)
 }
 
 fn install(
@@ -232,13 +232,13 @@ fn install(
     query: String,
     side: u32,
     mut converted: convert::Search,
-    covers: Vec<(CoverKey, Arc<RenderImage>)>,
+    covers: Vec<art::Thumbnail>,
     cx: &mut App,
 ) {
     let results = {
         let mut state = shared.borrow_mut();
-        for (key, image) in covers {
-            state.thumbs.insert(key, image);
+        for thumbnail in covers {
+            state.thumbs.insert(thumbnail);
         }
         if let Some((_, sent)) = state.search_sent.take_if(|(asked, _)| *asked == query) {
             honeyamp_ui::debug::measure(cx, "search", sent.elapsed());
@@ -249,9 +249,9 @@ fn install(
         for row in rows.filter(|_| on) {
             if let Some(Target::Artist(artist)) = converted.targets.get(&row.id)
                 && let Some(slot) = state.search_pictures.touch((*artist, side))
-                && let Some(Some(image)) = slot.get()
+                && let Some(Some(picture)) = slot.get()
             {
-                row.artist_picture = Some(ArtistPicture { image: image.clone(), fade_from: None });
+                row.artist_picture = Some(picture.clone());
             }
         }
         state.search = converted.results;
@@ -309,8 +309,8 @@ pub(super) fn switched(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
                 row.artist_picture = None;
             } else if row.artist_picture.is_none() {
                 match search_pictures.touch((*artist, side)).as_ref().and_then(|slot| slot.get()) {
-                    Some(Some(image)) => {
-                        row.artist_picture = Some(ArtistPicture { image: image.clone(), fade_from: None });
+                    Some(Some(picture)) => {
+                        row.artist_picture = Some(picture.clone());
                     }
                     _ => later.push(*artist),
                 }
@@ -327,9 +327,11 @@ pub(super) fn switched(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
     }
 }
 
-fn decode(path: &Path, side: u32) -> Option<Arc<RenderImage>> {
+fn decode(path: &Path, side: u32) -> Option<ArtistPicture> {
     let picture = load_picture_thumbnail(path, side)?;
-    honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)
+    let colors = honeyamp_ui::images::cover_colors(picture.width, picture.height, &picture.rgba);
+    let image = honeyamp_ui::images::render_image(picture.width, picture.height, picture.rgba)?;
+    Some(ArtistPicture { image, colors, fade_from: None })
 }
 
 /// A lookup (on demand or from cache-build) answered while an artist result was shown.
@@ -351,13 +353,13 @@ pub(super) fn deliver(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, path: Pat
     });
     let shared = shared.clone();
     cx.spawn(async move |cx| {
-        let image = task.await;
+        let picture = task.await;
         cx.update(|cx| {
             let (query, results) = {
                 let mut state = shared.borrow_mut();
                 state.search_pictures.loading.remove(&key);
-                let Some(image) = image else { return };
-                state.search_pictures.keep(key, Arc::new(OnceLock::from(Some(image.clone()))));
+                let Some(picture) = picture else { return };
+                state.search_pictures.keep(key, Arc::new(OnceLock::from(Some(picture.clone()))));
                 if state.search_pictures.shown_side != key.1
                     || !state.artist_pictures_on()
                     || !needs_picture(&state, artist)
@@ -369,7 +371,7 @@ pub(super) fn deliver(shared: &Rc<RefCell<Shared>>, artist: ArtistKey, path: Pat
                 for row in state.search.sections.iter_mut().flat_map(|section| &mut section.rows) {
                     if Some(row.id) == id {
                         let fade_from = (!cached).then(|| Clock::global(cx).now());
-                        row.artist_picture = Some(ArtistPicture { image: image.clone(), fade_from });
+                        row.artist_picture = Some(ArtistPicture { fade_from, ..picture.clone() });
                     }
                 }
                 (state.search_query.clone(), state.search_results())

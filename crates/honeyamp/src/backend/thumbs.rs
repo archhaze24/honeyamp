@@ -1,10 +1,9 @@
 //! The small covers of the queue and the search popup, kept in memory.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
-use gpui::RenderImage;
 use honeyamp_core::library::CoverKey;
+use std::collections::HashMap;
+
+use super::art::Thumbnail;
 
 /// How many covers nothing shows are kept, besides those the queue and the popup's rows
 /// show. A cover is a 320 px thumbnail (about 400 KB decoded, and as much again as a
@@ -17,14 +16,14 @@ pub(super) const SPARE: usize = 40;
 /// of the rest, the [`SPARE`] most recently shown are.
 #[derive(Default)]
 pub(super) struct Thumbs {
-    images: HashMap<CoverKey, (Arc<RenderImage>, u64)>,
+    images: HashMap<CoverKey, (Thumbnail, u64)>,
     /// Counts the times [`Thumbs::settle`] ran and the covers put in between.
     tick: u64,
 }
 
 impl Thumbs {
-    pub(super) fn get(&self, key: &CoverKey) -> Option<&Arc<RenderImage>> {
-        self.images.get(key).map(|(image, _)| image)
+    pub(super) fn get(&self, key: &CoverKey) -> Option<&Thumbnail> {
+        self.images.get(key).map(|(thumbnail, _)| thumbnail)
     }
 
     pub(super) fn contains_key(&self, key: &CoverKey) -> bool {
@@ -32,9 +31,9 @@ impl Thumbs {
     }
 
     /// Keeps a cover that arrived, the most recent of all.
-    pub(super) fn insert(&mut self, key: CoverKey, image: Arc<RenderImage>) {
+    pub(super) fn insert(&mut self, thumbnail: Thumbnail) {
         self.tick += 1;
-        self.images.insert(key, (image, self.tick));
+        self.images.insert(thumbnail.key, (thumbnail, self.tick));
     }
 
     /// After what is shown changed: the covers `shown` says are shown count as just
@@ -67,6 +66,9 @@ impl Thumbs {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::sync::Arc;
+
+    use honeyamp_ui::tint::{CoverColors, Rgb};
 
     use super::*;
 
@@ -74,8 +76,9 @@ mod tests {
         CoverKey([number; 16])
     }
 
-    fn image() -> Arc<RenderImage> {
-        honeyamp_ui::images::render_image(1, 1, vec![0; 4]).expect("one pixel")
+    fn thumbnail(number: u8) -> Thumbnail {
+        let image = honeyamp_ui::images::render_image(1, 1, vec![0; 4]).expect("one pixel");
+        Thumbnail { key: key(number), image, colour: None, colors: Some(CoverColors::single(Rgb::new(0, 0, number))) }
     }
 
     /// What the popup does for a list of covers: those not at hand are the ones asked for.
@@ -83,7 +86,7 @@ mod tests {
         let shown: HashSet<CoverKey> = covers.iter().map(|&number| key(number)).collect();
         let missing: Vec<u8> = covers.iter().copied().filter(|&number| !thumbs.contains_key(&key(number))).collect();
         for &number in &missing {
-            thumbs.insert(key(number), image());
+            thumbs.insert(thumbnail(number));
         }
         thumbs.settle(|key| shown.contains(key), SPARE);
         missing
@@ -97,10 +100,12 @@ mod tests {
         // The first letter: results share some albums with the history, the rest are new.
         let results: Vec<u8> = (15..35).collect();
         assert_eq!(show(&mut thumbs, &results), (20..35).collect::<Vec<u8>>(), "only the new ones");
-        let shared = thumbs.get(&key(16)).cloned();
+        let shared = thumbs.get(&key(16)).unwrap().clone();
         // A backspace shows the history again: not one cover is asked for.
         assert_eq!(show(&mut thumbs, &history), Vec::<u8>::new());
-        assert!(Arc::ptr_eq(&thumbs.get(&key(16)).cloned().unwrap(), &shared.unwrap()), "the same image, no reload");
+        let restored = thumbs.get(&key(16)).unwrap();
+        assert!(Arc::ptr_eq(&restored.image, &shared.image), "the same image, no reload");
+        assert_eq!(restored.colors, shared.colors);
     }
 
     #[test]

@@ -699,23 +699,39 @@ pub(crate) fn toggle_popup(activation_token: Option<&str>, cx: &mut App) -> Outc
     if shown == Some(true) {
         return Ok(Some("popup hidden".into()));
     }
-    show_popup(None, activation_token, cx)
+    show_popup(None, false, activation_token, cx)
 }
 
 /// Shows the search popup, with `query` typed in it if one is given.
-pub(crate) fn show_popup(query: Option<String>, activation_token: Option<&str>, cx: &mut App) -> Outcome {
+pub(crate) fn show_popup(
+    query: Option<String>,
+    from_player: bool,
+    activation_token: Option<&str>,
+    cx: &mut App,
+) -> Outcome {
+    let anchor = state(cx).main.filter(|_| from_player).and_then(|main| {
+        main.update(cx, |_, window, cx| honeyamp_ui::search_popup::PopupAnchor::from_window(window, cx)).ok().flatten()
+    });
     if let Some(open) = state(cx).popup {
-        let updated = open.update(cx, |popup, window, cx| {
+        let reused = open.update(cx, |popup, window, cx| {
+            if popup.anchor != anchor {
+                window.remove_window();
+                return false;
+            }
             popup.reappear(cx);
             popup.show_search(query.as_deref(), window, cx);
             crate::platform::activate_window(window, activation_token);
+            true
         });
-        if updated.is_ok() {
+        if matches!(reused, Ok(true)) {
             return Ok(Some("popup shown".into()));
         }
+        // The retiring window's close notification must not end the new search.
+        cx.global_mut::<AppState>().popup = None;
+        player::with(cx, |player, _| player.end_search());
     }
     let autohide = state(cx).options.autohide;
-    let popup = popup::open(query, autohide, activation_token, cx).map_err(DispatchError::Popup)?;
+    let popup = popup::open(query, autohide, anchor, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
     Ok(Some("popup shown".into()))
 }
