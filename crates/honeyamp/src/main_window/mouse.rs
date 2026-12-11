@@ -1,11 +1,12 @@
 //! Pointer menus use the clicked target and the same actions as the keyboard.
 
-use gpui::{App, Context, Pixels, Point, SharedString};
+use gpui::{App, Context, Entity, Pixels, Point, SharedString};
 use honeyamp_core::command::{Change, Command, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{GridEvent, GridMenuTarget, TrackMark};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::queue::QueueMenuTarget;
 
 use super::{MainWindow, key_sheet};
@@ -204,8 +205,8 @@ impl MainWindow {
 
     pub(super) fn open_lyrics_menu(
         &mut self,
-        time: Option<f32>,
-        title: Option<SharedString>,
+        view: Entity<LyricsView>,
+        index: Option<usize>,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
@@ -213,11 +214,18 @@ impl MainWindow {
         let action = |label, command: Command| {
             menu_action(label, context, Some(command.clone()), Action::Command(command), Origin::Window, cx)
         };
+        let picked = index.and_then(|index| view.read(cx).menu_line(index).cloned().map(|line| (index, line)));
+        let title = picked.as_ref().map(|(_, line)| line.text.clone());
         let mut items = Vec::new();
-        if let Some(time) = time {
-            let seek = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
-            let shortcut = (!self.screen_shown).then_some(Command::Activate);
-            items.push(menu_action("Seek to this line", context, shortcut, Action::Command(seek), Origin::Window, cx));
+        if let Some((index, line)) = picked {
+            let hint = if self.screen_shown { None } else { shortcut_hint(cx, context, &Command::Activate) };
+            items.push(MenuItem::new("Seek to this line", hint, move |_, cx| {
+                view.update(cx, |view, cx| {
+                    if view.menu_line(index) == Some(&line) {
+                        view.activate_line(index, cx);
+                    }
+                });
+            }));
             items.push(MenuItem::separator());
         }
         items.extend([

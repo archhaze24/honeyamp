@@ -333,9 +333,8 @@ impl MainWindow {
                     let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
                     dispatch::post(Action::Command(position), Origin::Window, cx);
                 }
-                LyricsEvent::ContextMenu { time, line, position } => {
-                    let title = line.and_then(|index| view.read(cx).menu_line(index)).map(|line| line.text.clone());
-                    this.open_lyrics_menu(time, title, position, cx);
+                LyricsEvent::ContextMenu { line, position } => {
+                    this.open_lyrics_menu(view, line, position, cx);
                 }
             })
             .detach();

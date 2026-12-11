@@ -169,8 +169,6 @@ pub enum LyricsEvent {
     },
     /// Open lyrics actions at the pointer.
     ContextMenu {
-        /// The clicked line's time, or `None` for the whole lyrics view.
-        time: Option<f32>,
         /// The clicked line's index, if any.
         line: Option<usize>,
         /// The position of the pointer in the window.
@@ -499,6 +497,25 @@ impl LyricsView {
         }
     }
 
+    /// Plays from a line picked with the pointer and resumes following it.
+    pub fn activate_line(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(time) = self.lines.get(index).map(|line| line.time) else { return };
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if self.scroll.absorb_manual(&mut self.manual, now) {
+            self.manual_generation += 1;
+            let target = line_at(&self.lines, time);
+            // A change of line starts the glide on the playback feed. A line that
+            // is already current or a held keyboard cursor needs the move here.
+            if self.current == target || self.cursor.is_some() {
+                let goal = self.geometry.scroll_for(target, self.viewport, self.style.anchor);
+                self.scroll.glide_to(clock, now, goal);
+            }
+            cx.notify();
+        }
+        cx.emit(LyricsEvent::LineActivated { index, time });
+    }
+
     /// Shows the lyrics of another track, positioned at `position` seconds. Lines
     /// must be ordered by time. The lines shown before fade out, then the new ones fade
     /// in; the same lines again change nothing, and the same lines at other times (a
@@ -614,17 +631,23 @@ impl LyricsView {
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: lyrics scroll");
-        let now = Clock::global(cx).now();
-        let delta = match event.delta {
-            ScrollDelta::Pixels(delta) => f32::from(delta.y),
-            ScrollDelta::Lines(delta) => delta.y * self.style.line.line * 1.5,
-        };
+        let clock = Clock::global(cx);
+        let now = clock.now();
         // The list can be moved until its first line is at the top or its last line
         // at the bottom.
         let base = self.scroll.target();
         let most = self.geometry.max_scroll(self.current, self.viewport);
-        let offset = (self.manual.value(now) - delta).clamp(-base, most - base);
-        self.manual = Spring::rest(offset);
+        match event.delta {
+            ScrollDelta::Pixels(delta) => {
+                let offset = (self.manual.value(now) - f32::from(delta.y)).clamp(-base, most - base);
+                self.manual = Spring::rest(offset);
+            }
+            ScrollDelta::Lines(delta) => {
+                let step = delta.y * self.style.line.line * 1.5;
+                let offset = (self.manual.target() - step).clamp(-base, most - base);
+                clock.spring_to_at(now, &mut self.manual, offset, Spring::SCROLL);
+            }
+        }
         self.manual_generation += 1;
         let generation = self.manual_generation;
         cx.spawn(async move |this, cx| {
@@ -650,8 +673,7 @@ impl LyricsView {
     fn open_menu(&self, line: Option<usize>, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.prevent_default();
         cx.stop_propagation();
-        let time = line.and_then(|index| self.lines.get(index)).map(|line| line.time);
-        cx.emit(LyricsEvent::ContextMenu { time, line, position });
+        cx.emit(LyricsEvent::ContextMenu { line, position });
     }
 
     /// Measures and shapes every line for a text width.
@@ -815,13 +837,10 @@ impl LyricsView {
                     )
                 })
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    if let ClickEvent::Mouse(click) = event
-                        && click.up.button == MouseButton::Left
-                        && let Some(line) = this.lines.get(index)
-                    {
+                    if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
                         window.prevent_default();
                         cx.stop_propagation();
-                        cx.emit(LyricsEvent::LineActivated { index, time: line.time });
+                        this.activate_line(index, cx);
                     }
                 }));
             content.push(line.into_any_element());
@@ -909,6 +928,17 @@ impl ListScroll {
     /// Where the list is heading.
     fn target(&self) -> f32 {
         self.spring.target()
+    }
+
+    /// Keeps the currently visible position when a click takes over from manual scrolling.
+    fn absorb_manual(&mut self, manual: &mut Spring, now: Time) -> bool {
+        let offset = manual.value(now);
+        if offset == 0.0 && manual.target() == 0.0 {
+            return false;
+        }
+        *self = Self::rest(self.value(now) + offset);
+        *manual = Spring::rest(0.0);
+        true
     }
 
     /// Carries the list to `goal` with a change of line, from where it is at `now`,
@@ -1265,6 +1295,27 @@ mod tests {
         assert_eq!(geometry.scroll_for(Some(19), 200.0, 0.5), 420.0);
         // Lyrics shorter than the view do not scroll.
         assert_eq!(super::tests::geometry().scroll_for(Some(4), 400.0, 0.5), 0.0);
+    }
+
+    #[test]
+    fn seeking_during_a_wheel_scroll_glides_from_the_drawn_position() {
+        let clock = Clock::new();
+        let start = Time(10.0);
+        let mut scroll = ListScroll::rest(750.0);
+        let mut manual = Spring::rest(0.0);
+        scroll.glide_to(&clock, start, 800.0);
+        clock.spring_to_at(start, &mut manual, -290.0, Spring::SCROLL);
+        let clicked = start.after(0.12);
+        let shown = scroll.value(clicked) + manual.value(clicked);
+        assert!(manual.value(clicked) > manual.target());
+
+        assert!(scroll.absorb_manual(&mut manual, clicked));
+        assert_eq!(manual.value(clicked), 0.0);
+        assert_eq!(scroll.value(clicked), shown);
+        scroll.glide_to(&clock, clicked, 520.0);
+        assert_eq!(scroll.value(clicked), shown);
+        assert_eq!(scroll.value(clicked.after(Motion::LYRIC.seconds)), 520.0);
+        assert_eq!(manual.value(clicked.after(2.5)), 0.0);
     }
 
     #[test]
