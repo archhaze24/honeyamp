@@ -17,6 +17,7 @@ pub const INCOMPLETE_MARKER: &str = ".korg-incomplete";
 /// Names that file systems, operating systems and synchronization tools create next to
 /// the music. They are skipped without a word.
 const KNOWN_HIDDEN: &[&str] = &[
+    ".honeyamp",
     ".stfolder",
     ".stversions",
     ".stignore",

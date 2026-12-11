@@ -1,0 +1,241 @@
+//! Confirm the exact library folder that will receive listening history.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, point, prelude::*, px};
+use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_core::player::HistorySync;
+use honeyamp_ui::confirm_card::{CardAction, ConfirmCard};
+use honeyamp_ui::controls::{Button, palette};
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
+use honeyamp_ui::theme::size as sizes;
+
+use super::MainWindow;
+use crate::player;
+
+pub(super) struct HistoryCard {
+    roots: Vec<PathBuf>,
+    selected: usize,
+    status: HistorySync,
+    scroll: ScrollHandle,
+    shown: Tween,
+}
+
+impl HistoryCard {
+    fn root(&self) -> &std::path::Path {
+        self.status.root.as_deref().unwrap_or_else(|| &self.roots[self.selected])
+    }
+
+    fn choosing(&self) -> bool {
+        self.status.root.is_none() && self.roots.len() > 1
+    }
+
+    fn step(&mut self, forward: bool) {
+        if self.choosing() {
+            let count = self.roots.len();
+            self.selected = (self.selected + if forward { 1 } else { count - 1 }) % count;
+            self.scroll.set_offset(point(px(0.0), px(0.0)));
+        }
+    }
+}
+
+impl MainWindow {
+    pub(crate) fn ask_history_sync(&mut self, roots: Vec<PathBuf>, status: HistorySync, cx: &mut Context<Self>) {
+        if status.root.is_none() && roots.is_empty() {
+            return;
+        }
+        // A command can also come from the popup, or from Shift-Return in the palette.
+        if self.command_open {
+            let (handle, this) = (self.window_handle, cx.entity());
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| {
+                            if this.command_open {
+                                this.close_command_line(window, cx);
+                            }
+                        });
+                    })
+                    .ok();
+            });
+        }
+        self.cache_card = Default::default();
+        self.playing_details = false;
+        self.set_about(false, cx);
+        self.history_card = Some(HistoryCard {
+            roots,
+            selected: 0,
+            status,
+            scroll: ScrollHandle::new(),
+            shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn history_card_open(&self) -> bool {
+        self.history_card.as_ref().is_some_and(|card| card.shown.target() > 0.0)
+    }
+
+    pub(super) fn update_history_card(&mut self, status: &HistorySync, cx: &mut Context<Self>) {
+        let Some(card) = self.history_card.as_mut() else { return };
+        if &card.status == status || card.shown.target() == 0.0 {
+            return;
+        }
+        // A command from another window or a folder removal can invalidate the action.
+        if card.status.root != status.root {
+            self.finish_history_card(false, cx);
+        } else {
+            card.status.clone_from(status);
+            cx.notify();
+        }
+    }
+
+    fn finish_history_card(&mut self, confirm: bool, cx: &mut Context<Self>) {
+        let Some(card) = self.history_card.as_mut().filter(|card| card.shown.target() > 0.0) else { return };
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        card.shown = clock.tween_at(now, card.shown.value(now), 0.0, Motion::POPUP_HIDE);
+        if confirm {
+            let root = card.status.root.is_none().then(|| card.root().to_owned());
+            player::with(cx, |player, _| player.set_history_sync(root));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn history_card_key(&mut self, stroke: KeyStroke, held: bool, cx: &mut Context<Self>) -> bool {
+        let Some(card) = self.history_card.as_mut().filter(|card| card.shown.target() > 0.0) else { return false };
+        if stroke != KeyStroke::plain(stroke.key) {
+            return false;
+        }
+        match stroke.key {
+            Key::Enter => {
+                if !held && !self.palette_enter_down {
+                    self.finish_history_card(true, cx);
+                }
+            }
+            Key::Escape => self.finish_history_card(false, cx),
+            Key::Up | Key::Down if card.scroll.max_offset().y > px(0.0) => {
+                let dy = if stroke.key == Key::Up { 36.0 } else { -36.0 };
+                let y = (card.scroll.offset().y + px(dy)).clamp(-card.scroll.max_offset().y, px(0.0));
+                card.scroll.set_offset(point(px(0.0), y));
+                cx.notify();
+            }
+            Key::Left | Key::Right | Key::Up | Key::Down if card.choosing() => {
+                card.step(matches!(stroke.key, Key::Right | Key::Down));
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub(super) fn history_card_element(
+        &mut self,
+        now: Time,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let card = self.history_card.as_ref()?;
+        if !card.shown.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "history sync card");
+        } else if !self.history_card_open() {
+            self.history_card = None;
+            return None;
+        }
+        let colors = palette(window, cx);
+        let (title, action, detail, note) = match &card.status.root {
+            Some(_) => (
+                format!("Listening history sync · {}", card.status.status),
+                "Pause sync",
+                if card.status.problem.is_some() {
+                    "Honeyamp will retry automatically."
+                } else {
+                    "Check your folder sync tool for delivery to other devices."
+                },
+                "Pause on this device and keep your history and the shared files.",
+            ),
+            None => (
+                "Sync listening history through this folder?".into(),
+                "Enable sync",
+                "Share future plays from your entire library. Import all plays already shared here and any added later.",
+                "Anyone with access can read and add plays. Sync this folder between trusted devices.",
+            ),
+        };
+        let path = honeyamp_core::paths::display(&card.root().join(".honeyamp").join("history"));
+        let height = f32::from(window.viewport_size().height);
+        let bottom = (sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0).min((height - 270.0).max(8.0));
+        // Keep both the folder buttons and confirmation reachable in a short window.
+        let room = height - bottom - 132.0 - if card.choosing() { 36.0 } else { 0.0 };
+        let facts = div()
+            .id("history-sync-facts")
+            .max_h(px(room.max(38.0)))
+            .overflow_y_scroll()
+            .track_scroll(&card.scroll)
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(colors.accent_soft).child(path))
+            .when_some(card.status.problem.clone(), |facts, problem| {
+                facts.child(div().pt(px(6.0)).text_color(colors.text).child(problem))
+            })
+            .child(div().pt(px(6.0)).text_color(colors.text_2).child(detail))
+            .child(div().pt(px(4.0)).text_color(colors.text_3).child(note));
+        let mut body = div().child(facts);
+        if card.choosing() {
+            let step = |forward| {
+                cx.listener(move |this, _, _, cx| {
+                    if let Some(card) = &mut this.history_card {
+                        card.step(forward);
+                        cx.notify();
+                    }
+                })
+            };
+            body = body.child(
+                div()
+                    .pt(px(8.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(Button::new("history-previous", "←").on_click(step(false)))
+                    .child(format!("Folder {} of {}", card.selected + 1, card.roots.len()))
+                    .child(Button::new("history-next", "→").on_click(step(true))),
+            );
+        }
+        let finish = |confirm| -> CardAction {
+            let entity = cx.entity().downgrade();
+            Rc::new(move |_, cx| {
+                entity.update(cx, |this, cx| this.finish_history_card(confirm, cx)).ok();
+            })
+        };
+        let element = ConfirmCard::new(title, action)
+            .body(body)
+            .shown(card.shown.value(now))
+            .on_confirm(finish(true))
+            .on_cancel(finish(false));
+        Some(div().absolute().left_0().right_0().bottom(px(bottom)).px(px(16.0)).flex().justify_center().child(element))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_selection_wraps_and_an_enabled_folder_stays_fixed() {
+        let mut card = HistoryCard {
+            roots: vec!["First/Music".into(), "Second/Music".into(), "Third/Music".into()],
+            selected: 0,
+            status: HistorySync::default(),
+            scroll: ScrollHandle::new(),
+            shown: Tween::fixed(1.0),
+        };
+        card.step(false);
+        assert_eq!(card.root(), card.roots[2]);
+        card.step(true);
+        assert_eq!(card.root(), card.roots[0]);
+        card.step(true);
+        assert_eq!(card.root(), card.roots[1]);
+        card.status.root = Some("Offline/Music".into());
+        assert!(!card.choosing());
+        card.step(true);
+        assert_eq!(card.root(), std::path::Path::new("Offline/Music"));
+    }
+}

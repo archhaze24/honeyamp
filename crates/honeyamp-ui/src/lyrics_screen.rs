@@ -131,6 +131,11 @@ fn edge_pad(width: f32) -> f32 {
     if width >= 1200.0 { 96.0 } else { 40.0 }
 }
 
+/// Keep the track above the transport row even in a short, wide window.
+fn wide_cover(height: f32) -> f32 {
+    (height - ROW_HEIGHT - UNDER_COVER - 2.0 * 20.0).clamp(HEADER_COVER.0, COVER)
+}
+
 /// Where the cover stands on a screen `width` by `height` in a layout; `up_next` says
 /// whether the column of what plays next takes room at the right.
 fn cover_place(shape: Shape, width: f32, height: f32, up_next: bool) -> Bounds<Pixels> {
@@ -139,7 +144,10 @@ fn cover_place(shape: Shape, width: f32, height: f32, up_next: bool) -> Bounds<P
     match shape {
         Shape::Stacked => square(pad, HEADER_TOP, header_cover(width, height)),
         // The column is centred in the height above the transport row.
-        Shape::Wide => square(pad, (height - ROW_HEIGHT - (COVER + UNDER_COVER)) / 2.0, COVER),
+        Shape::Wide => {
+            let side = wide_cover(height);
+            square(pad, (height - ROW_HEIGHT - (side + UNDER_COVER)) / 2.0, side)
+        }
         Shape::Centered => {
             let room = width - if up_next { UP_NEXT_WIDTH } else { 0.0 };
             let side = centered_cover(room, height);
@@ -432,6 +440,7 @@ impl LyricsScreen {
         }
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
+            waveform.cancel_pointer(cx);
             waveform.set_peaks(Arc::from(Vec::new()), cx);
             waveform.set_progress(0.0, cx);
         });
@@ -562,6 +571,7 @@ impl LyricsScreen {
     /// instead of changing to it from the one it was last shown in, and no link is under
     /// the keyboard cursor.
     pub fn reset_layout(&mut self, cx: &mut Context<Self>) {
+        self.waveform.update(cx, Waveform::cancel_pointer);
         self.layout = None;
         self.layout_frozen = false;
         self.link_cursor = None;
@@ -571,6 +581,7 @@ impl LyricsScreen {
     /// Call as the screen starts to fade out: it keeps its layout meanwhile, even if
     /// the window that dismissed it by widening now has room for another.
     pub fn freeze_layout(&mut self, cx: &mut Context<Self>) {
+        self.waveform.update(cx, Waveform::cancel_pointer);
         self.layout_frozen = true;
         self.link_cursor = None;
         cx.notify();
@@ -674,7 +685,7 @@ impl LyricsScreen {
     /// from the window's edge, with the cover's place above them (the cover is drawn
     /// on its own, so that it can glide to the header). Each text that changed fades
     /// out, then in.
-    fn side(&mut self, pad: f32, frame: &Frame) -> AnyElement {
+    fn side(&mut self, pad: f32, height: f32, frame: &Frame) -> AnyElement {
         let palette = &frame.palette;
         let now = frame.now;
         let line = |swap: &mut Swap<SharedString>, color: gpui::Rgba| {
@@ -711,7 +722,7 @@ impl LyricsScreen {
             .flex()
             .flex_col()
             .justify_center()
-            .child(div().size(px(COVER)).flex_none())
+            .child(div().size(px(wide_cover(height))).flex_none())
             .child(title)
             .child(
                 div()
@@ -1114,7 +1125,7 @@ impl Render for LyricsScreen {
                     .h_full()
                     .relative()
                     .left(swipe)
-                    .child(self.side(pad, &frame));
+                    .child(self.side(pad, height, &frame));
                 let right = if with_up_next { 20.0 } else { 110.0 };
                 div()
                     .flex_1()
@@ -1208,6 +1219,15 @@ impl Render for LyricsScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wide_cover_leaves_room_for_the_track_and_transport() {
+        for height in [380.0, 420.0, 480.0, 520.0, 590.0, 900.0] {
+            let place = cover_place(Shape::Wide, 1000.0, height, false);
+            assert!(place.origin.y >= px(20.0));
+            assert!(place.origin.y + place.size.height + px(UNDER_COVER + 20.0) <= px(height - ROW_HEIGHT));
+        }
+    }
 
     #[test]
     fn a_narrow_window_stacks_the_cover_above_the_lyrics() {

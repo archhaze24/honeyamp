@@ -22,7 +22,7 @@ pub(crate) enum Pointer {
         at: f32,
     },
     /// The left button was released, anywhere in the window.
-    Up(f32),
+    Up { inside: bool, at: f32 },
 }
 
 /// The horizontal position of a point inside bounds, from 0 to 1.
@@ -65,9 +65,11 @@ pub(crate) fn track(hitbox: &Hitbox, window: &mut Window, handler: impl Fn(Point
             on_move(Pointer::Move { inside, at: fraction(bounds, event.position) }, window, cx);
         }
     });
+    let up_hitbox = hitbox.clone();
     window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
-            handler(Pointer::Up(fraction(bounds, event.position)), window, cx);
+            let inside = up_hitbox.is_hovered_at(event.position, window);
+            handler(Pointer::Up { inside, at: fraction(bounds, event.position) }, window, cx);
         }
     });
 }

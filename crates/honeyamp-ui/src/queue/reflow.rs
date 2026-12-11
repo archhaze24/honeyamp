@@ -1,0 +1,200 @@
+//! Retarget the painted positions, including a fold interrupted halfway through.
+//! The logical queue changes immediately. Only the presentation retains old positions.
+use super::*;
+use crate::motion::{Motion, Tween};
+
+const SHIFT: Motion = Motion { seconds: 0.235, ..Motion::REFLOW };
+
+#[derive(Clone, Copy)]
+pub(super) struct BlockFrame {
+    pub top: f32,
+    pub height: f32,
+    pub alpha: f32,
+}
+
+#[derive(Clone, Copy)]
+struct RowFrame {
+    block: u64,
+    y: f32,
+    alpha: f32,
+}
+
+impl Reflow {
+    pub(super) fn shift_origin(&mut self, delta: f32) {
+        for frame in self.blocks.values_mut() {
+            frame.top += delta;
+        }
+        self.total += delta;
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Moved {
+    first: u64,
+    multiple: bool,
+}
+
+pub(super) struct Reflow {
+    phase: Tween,
+    blocks: HashMap<u64, BlockFrame>,
+    rows: HashMap<u64, RowFrame>,
+    total: f32,
+    moved: Option<Moved>,
+}
+
+fn interpolate(start: f32, end: f32, t: f32) -> f32 {
+    start + (end - start) * t
+}
+
+// Leave space for the neighbours to slide away before revealing the moved item.
+fn appear(t: f32) -> f32 {
+    ((t - 0.86) / 0.14).clamp(0.0, 1.0)
+}
+
+impl QueueView {
+    // A block is named after its first occurrence. Moving that song must not
+    // make the stationary cover and all its remaining tracks disappear.
+    pub(super) fn match_blocks(&mut self, next: &[QueueAlbum]) {
+        let Some(flow) = &mut self.reflow else { return };
+        let mut origins = HashMap::new();
+        for album in &self.albums {
+            if flow.moved.is_some_and(|m| m.multiple && m.first == album.id) {
+                continue;
+            }
+            for track in album.tracks.iter().take(2) {
+                if flow.moved.is_none_or(|m| m.first != track.id) {
+                    origins.insert(track.id, album.id);
+                }
+            }
+        }
+        let mut used = std::collections::HashSet::new();
+        let mut blocks = HashMap::with_capacity(next.len());
+        for album in next {
+            let Some(&origin) = album.tracks.iter().find_map(|track| origins.get(&track.id)) else { continue };
+            if !used.insert(origin) {
+                continue;
+            }
+            blocks.insert(album.id, flow.blocks[&origin]);
+            if origin != album.id {
+                for track in &album.tracks {
+                    if let Some(row) = flow.rows.get_mut(&track.id) {
+                        row.block = album.id;
+                    }
+                }
+            }
+        }
+        if blocks.is_empty() {
+            self.reflow = None;
+            self.cursor_ring = None;
+        } else {
+            flow.blocks = blocks;
+        }
+    }
+
+    /// Remember the occurrence being placed, so neighbours slide and the placed item
+    /// does not travel through them. All three input paths share this handoff.
+    pub fn request_reorder(&mut self, movement: QueueMove, cx: &mut Context<Self>) {
+        self.moving = movement.entries.first().map(|&first| Moved { first, multiple: movement.entries.len() > 1 });
+        cx.emit(movement);
+    }
+
+    pub(super) fn block_frame(&self, block: usize, now: Time) -> BlockFrame {
+        let target = BlockFrame { top: self.geometry.tops[block], height: self.geometry.height_of(block), alpha: 1.0 };
+        let Some(flow) = &self.reflow else { return target };
+        let id = self.albums[block].id;
+        let t = flow.phase.value(now);
+        let Some(old) = flow.blocks.get(&id) else {
+            return BlockFrame { alpha: appear(t), ..target };
+        };
+        BlockFrame {
+            top: interpolate(old.top, target.top, t),
+            height: interpolate(old.height, target.height, t),
+            alpha: interpolate(old.alpha, 1.0, t),
+        }
+    }
+
+    pub(super) fn row_frame(&self, block: usize, row: usize, now: Time) -> (f32, f32) {
+        let target = BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW;
+        let Some(flow) = &self.reflow else { return (target, 1.0) };
+        let album = &self.albums[block];
+        let id = album.tracks[row].id;
+        let t = flow.phase.value(now);
+        if flow.moved.is_some_and(|m| m.first == id) {
+            return (target, appear(t));
+        }
+        let Some(old) = flow.rows.get(&id).filter(|old| old.block == album.id) else {
+            return (target, 1.0);
+        };
+        (interpolate(old.y, target, t), interpolate(old.alpha, 1.0, t))
+    }
+
+    pub(super) fn painted_total(&self, now: Time) -> f32 {
+        let total = self.geometry.total();
+        self.reflow.as_ref().map_or(total, |flow| interpolate(flow.total, total, flow.phase.value(now)))
+    }
+
+    pub(super) fn capture(&mut self, cx: &App) {
+        let clock = Clock::global(cx);
+        let moved = std::mem::take(&mut self.moving);
+        if self.viewport == 0.0 || self.albums.is_empty() || clock.reduce_motion() {
+            self.reflow = None;
+            return;
+        }
+        let now = clock.now();
+        let scroll = self.scroll.value(now);
+        let mut blocks = HashMap::with_capacity(self.albums.len());
+        let mut rows = HashMap::new();
+        for (block, album) in self.albums.iter().enumerate() {
+            let frame = self.block_frame(block, now);
+            blocks.insert(album.id, frame);
+            // Only rows near the viewport can visibly move within their block.
+            let first = ((scroll - frame.top - BLOCK_TOP - BLOCK_HEAD) / ROW).floor() as isize;
+            let start = (first - 2).max(0) as usize;
+            let end = (first + (self.viewport / ROW).ceil() as isize + 3).max(0) as usize;
+            for row in start..end.min(album.tracks.len()) {
+                let (y, alpha) = self.row_frame(block, row, now);
+                rows.insert(album.tracks[row].id, RowFrame { block: album.id, y, alpha });
+            }
+        }
+        self.reflow = Some(Reflow {
+            phase: clock.tween_at(now, 0.0, 1.0, SHIFT),
+            total: self.painted_total(now),
+            blocks,
+            rows,
+            moved,
+        });
+    }
+
+    pub(super) fn tick_reflow(&mut self, now: Time, window: &Window, cx: &App) {
+        if let Some(flow) = &self.reflow {
+            if flow.phase.done(now) || Clock::global(cx).reduce_motion() {
+                self.reflow = None;
+                let max = self.geometry.max_scroll(self.viewport);
+                if self.scroll.target() > max {
+                    self.scroll.snap(max);
+                }
+            } else {
+                crate::debug::animate(window, cx, "queue layout");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn folding_can_reverse_from_the_current_height() {
+        let mut clock = Clock::new();
+        let height = Geometry::block_height(10, false);
+        let opening = clock.tween_at(Time(0.0), FOLDED, height, SHIFT);
+        let now = Time(0.07);
+        let mid = opening.value(now);
+        assert!(mid > FOLDED && mid < height);
+        let closing = clock.tween_at(now, mid, FOLDED, SHIFT);
+        assert_eq!(closing.value(now), mid);
+        assert_eq!(closing.value(Time(1.0)), FOLDED);
+        clock.set_reduce_motion(true);
+        assert_eq!(clock.tween_at(now, height, FOLDED, SHIFT).value(now), FOLDED);
+    }
+}

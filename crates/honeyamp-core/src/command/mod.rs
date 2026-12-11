@@ -698,6 +698,10 @@ pub enum Command {
     /// Build the caches of the whole library in the background (waveforms, covers), ask
     /// first, or stop the build.
     CacheBuild(CacheBuildAction),
+    /// Choose a library folder or inspect listening history sync.
+    HistorySync,
+    /// Stop exchanging plays without deleting history.
+    HistorySyncOff,
     /// Add a folder to the library folders in the config file and scan it.
     LibraryAdd(String),
     /// Remove a folder from the library folders in the config file and rescan.
@@ -801,6 +805,7 @@ impl Command {
             Command::ReloadConfig => "reload-config",
             Command::Rescan => "rescan-library",
             Command::CacheBuild(_) => "build-caches",
+            Command::HistorySync | Command::HistorySyncOff => "history-sync",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
             Command::MergeData(_) => "merge-data",
@@ -891,6 +896,7 @@ impl Command {
             Command::NextView => "next view",
             Command::PreviousView => "previous view",
             Command::Rescan => "rescan library",
+            Command::HistorySyncOff => "pause history sync",
             Command::Debug(DebugAction::Overlay(_)) => "debug overlay",
             Command::Debug(DebugAction::Trace(_)) => "record a trace",
             _ => registry::find(self.name()).map_or("", |spec| spec.description),
@@ -904,6 +910,7 @@ impl fmt::Display for Command {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name())?;
         match self {
+            Command::HistorySyncOff => f.write_str(" off"),
             Command::Seek(change) => write!(f, " {}", args::SeekText(*change)),
             Command::Volume(change) => write!(f, " {}", args::VolumeText(*change)),
             Command::LyricsOffset(change) => write!(f, " {}", args::SecondsText(*change)),

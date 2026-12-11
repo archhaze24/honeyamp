@@ -25,6 +25,7 @@ use crate::browse::{GroupKey, UnitKey};
 use crate::history::Play;
 use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Track};
 
+mod history_sync;
 mod merge;
 pub use merge::MergeReport;
 
@@ -85,6 +86,7 @@ CREATE TABLE key_moves(
     new_key TEXT NOT NULL,
     PRIMARY KEY (kind, old_key)) WITHOUT ROWID;
 ",
+    history_sync::MIGRATION,
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -698,9 +700,11 @@ impl UserStore {
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
             remember_key_move(&transaction, "track", &old, &new)?;
+            // Only legacy plays use the track and timestamp as their identity.
             transaction.execute(
-                "DELETE FROM plays AS old WHERE track_key = ?1 AND EXISTS (
-                     SELECT 1 FROM plays AS new WHERE new.track_key = ?2 AND new.started_at_ms = old.started_at_ms
+                "DELETE FROM plays AS old WHERE track_key = ?1 AND old.event_id IS NULL AND EXISTS (
+                     SELECT 1 FROM plays AS new WHERE new.track_key = ?2 AND new.event_id IS NULL
+                       AND new.started_at_ms = old.started_at_ms
                  )",
                 [&old, &new],
             )?;

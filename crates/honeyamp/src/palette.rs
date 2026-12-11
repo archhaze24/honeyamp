@@ -327,12 +327,17 @@ impl Palette {
         }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
+        let argument_list =
+            self.message.is_none() && self.suggestions.iter().all(|s| s.kind == SuggestionKind::Argument);
         let items = self
             .suggestions
             .iter()
             .map(|suggestion| {
                 let keys = shortcuts(keymap, self.context, suggestion);
                 let mut item = item(suggestion, keys);
+                if argument_list {
+                    item.description = SharedString::default();
+                }
                 item.state = state_of(suggestion, live, login).map(Into::into);
                 // The overlay is the app's, not the player's: its state is not in `live`.
                 if suggestion.kind == SuggestionKind::Command && suggestion.label == "debug" {
@@ -521,6 +526,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "network" => on_off(live.ui.network),
         "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
         "artist-pictures" => on_off(live.ui.artist_pictures),
+        "history-sync" => live.history_sync.status.clone(),
         "build-caches" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
         _ => return None,
     })
@@ -649,8 +655,9 @@ fn assist(text: &str, suggestions: &[Suggestion], selected: Option<usize>) -> As
     let chosen = selected.and_then(|index| suggestions.get(index)).or_else(|| suggestions.first());
     let Some(chosen) = chosen.filter(|_| !typed.is_empty()) else { return Assist::default() };
     let completion = chosen.line.strip_prefix(typed).unwrap_or_default().trim_end().to_string();
-    let hint = (chosen.kind == SuggestionKind::Command || typed.contains(' '))
-        .then(|| format!("{}   {}", chosen.usage, chosen.description));
+    // Command rows already give the full usage and description. Keep the
+    // syntax above argument choices, where the row only names the value.
+    let hint = (chosen.kind == SuggestionKind::Argument).then(|| format!("{}   {}", chosen.usage, chosen.description));
     Assist { completion, hint }
 }
 
@@ -670,7 +677,9 @@ mod tests {
         let found = suggestions("reload-c", &[]);
         let help = assist("reload-c", &found, None);
         assert_eq!(help.completion, "onfig");
-        assert!(help.hint.is_some_and(|hint| hint.starts_with("reload-config")));
+        assert!(help.hint.is_none());
+        let values = suggestions("network ", &[]);
+        assert!(assist("network ", &values, None).hint.is_some_and(|hint| hint.starts_with(&values[0].usage)));
     }
 
     #[test]

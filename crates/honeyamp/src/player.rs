@@ -221,6 +221,14 @@ pub trait Player: 'static {
     /// Moves upcoming entries by stable identity. Preview players have no editable queue.
     fn move_queue(&mut self, _movement: &honeyamp_ui::queue::QueueMove) {}
 
+    /// Change the listening history folder after confirmation.
+    fn set_history_sync(&mut self, _root: Option<PathBuf>) {}
+
+    /// Current library roots and history status from the running player.
+    fn history_sync(&self) -> Option<(Vec<PathBuf>, honeyamp_core::player::HistorySync)> {
+        None
+    }
+
     /// The stable identities of the tracks currently in a queue block, in display order.
     fn queue_menu_entries(&self, _block: u64) -> Option<Vec<u64>> {
         None

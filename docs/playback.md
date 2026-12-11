@@ -92,6 +92,32 @@ A track counts as played once half of it, or four minutes, was heard (`play_coun
 neither does pausing. Play counts order the Recently played view and lift what you play often in
 [search](search.md#order).
 
+## Sync listening history
+
+If you already share a music folder between computers, honeyamp can use it to keep play counts
+and Recently played up to date. Sync is off by default.
+
+1. Make sure your folder sync tool (for example Syncthing) includes the hidden `.honeyamp/history`
+   folder. Honeyamp creates it when you enable sync. Keep the [user data folder](getting-started.md#where-honeyamp-keeps-its-files) local.
+2. In honeyamp, type `:history-sync` and press Enter. If you have several music folders, use ← and →
+   to choose the shared one. Check the path and select **Enable sync**.
+3. Repeat on each computer using the same shared folder.
+
+Anyone with access to that folder can identify the music you play and add plays. Each play has its own file with a random ID,
+track and album identifiers (MusicBrainz IDs or hashes of names), start time and listening duration. Honeyamp
+shares new plays from across your library while sync is on. When you enable sync on another computer,
+it imports all plays already shared in the folder. Plays made before you enabled sync on each device stay local. You can
+[merge older history](getting-started.md#where-honeyamp-keeps-its-files) separately.
+
+Honeyamp checks the folder every minute. Open `:history-sync` to check the status and press Esc to close it.
+**On** means this computer can use the folder.
+Check your folder sync tool for delivery to other computers. If the folder goes offline, honeyamp saves
+plays locally and retries automatically. For **Needs attention**, check the error shown with the path.
+
+Choose **Pause sync** or run `:history-sync off` to stop on this
+computer. Your history and shared files stay in place. Plays while paused stay local. To send plays
+that were waiting for the folder, enable sync again with that same folder.
+
 ## The seek bar and the spectrum
 
 The seek bar shows the track's waveform: its loudness from start to end as a row of bars, the played part lit, so you

@@ -132,7 +132,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `copy-selection` | | Copy the item under the keyboard cursor or the highlighted search result. In search, selected query text takes priority |
 | `copy-file` | | Copy the selected track’s original audio file to the clipboard or prepare a [ZIP of the selected album or artist](keyboard.md#copying-music-files) |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
-| `pick-result <ROW> [queue]` | | Play or queue a search result by its row number in the popup. Count from 1 across all sections |
+| `pick-result <ROW> [queue]` | | Play or queue a result in the search popup. Count from 1 at the first fully visible result, skipping section headings |
 | `close-window` | | Close the main window and keep the music playing |
 | `minimize` | | Minimize the main window |
 | `hide` | | Hide the application (macOS) |
@@ -143,6 +143,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `build-caches [start\|pictures\|lyrics\|stop]` | `cache-build` | Prepare waveforms and covers, and look up pictures and lyrics when online. `start` skips the estimate, `pictures` and `lyrics` fetch only that kind, and `stop` stops the build. [Building the caches](#building-the-caches) |
 | `library-add <PATH>` | | Add a folder to the library in the config file and scan it |
 | `library-remove <PATH>` | | Remove a folder from the library in the config file and rescan |
+| `history-sync [off]` | | Set up or check [listening history sync](playback.md#sync-listening-history). Use `off` to pause it on this computer |
 | `merge-data <PATH>` | | Merge plays, lyric offsets and display settings from another computer's copy of your data. See [Where honeyamp keeps its files](getting-started.md#where-honeyamp-keeps-its-files) |
 | `debug [on\|off\|toggle\|trace] [1-120]` | | Show or hide the [debug overlay](#the-debug-overlay); `debug trace 10` records a trace for 10 seconds (5 without a number) |
 | `quit` | `q` | Quit the player |

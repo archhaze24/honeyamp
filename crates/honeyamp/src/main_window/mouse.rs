@@ -265,7 +265,7 @@ impl MainWindow {
                                         .as_ref()
                                         == Some(movement)
                                 {
-                                    player::with(cx, |player, _| player.move_queue(movement));
+                                    queue.update(cx, |queue, cx| queue.request_reorder(movement.clone(), cx));
                                 }
                             })
                             .disabled(disabled),

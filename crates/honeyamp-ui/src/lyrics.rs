@@ -346,6 +346,12 @@ impl Geometry {
         self.device((focus - viewport * anchor).clamp(0.0, self.max_scroll(current, viewport)))
     }
 
+    /// Wheel scrolling returns to the keyboard cursor while it holds the list.
+    /// With no cursor the manual offset goes away and playback takes over.
+    fn manual_rest(&self, cursor: Option<usize>, viewport: f32, anchor: f32, base: f32) -> f32 {
+        cursor.map_or(0.0, |index| self.scroll_for(Some(index), viewport, anchor) - base)
+    }
+
     /// The lines that may intersect a viewport at a scroll offset. `slack` bounds
     /// how far emphasized lines can have pushed the others.
     fn visible(&self, scroll: f32, viewport: f32, slack: f32) -> std::ops::Range<usize> {
@@ -462,6 +468,10 @@ impl LyricsView {
         self.cursor
     }
 
+    fn manual_rest(&self) -> f32 {
+        self.geometry.manual_rest(self.cursor, self.viewport, self.style.anchor, self.scroll.target())
+    }
+
     /// Moves the cursor by `delta` lines (negative: up), stopping at the first and
     /// the last line. The first move starts from the current line.
     pub fn move_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
@@ -473,7 +483,7 @@ impl LyricsView {
         self.cursor = Some(target);
         // The cursor line goes where the current line would be.
         let clock = Clock::global(cx);
-        let offset = self.geometry.scroll_for(Some(target), self.viewport, self.style.anchor) - self.scroll.target();
+        let offset = self.manual_rest();
         self.manual_generation += 1;
         clock.spring_to(&mut self.manual, offset, Spring::SCROLL * 0.6);
         cx.notify();
@@ -656,7 +666,8 @@ impl LyricsView {
             this.update(cx, |this, cx| {
                 let _work = crate::debug::ui_work(cx, "timer: lyrics scroll");
                 if this.manual_generation == generation {
-                    Clock::global(cx).spring_to(&mut this.manual, 0.0, Spring::SCROLL * 0.5);
+                    let offset = this.manual_rest();
+                    Clock::global(cx).spring_to(&mut this.manual, offset, Spring::SCROLL * 0.5);
                     cx.notify();
                 }
             })
@@ -728,12 +739,16 @@ impl LyricsView {
         let key = (text_width, frame.font.clone(), frame.display_font.clone(), window.scale_factor());
         let resized = self.viewport != height;
         self.viewport = height;
-        if self.measured_for.as_ref() != Some(&key) {
+        let remeasure = self.measured_for.as_ref() != Some(&key);
+        if remeasure {
             self.measure(style, text_width, (&frame.font, &frame.display_font), window);
             self.measured_for = Some(key);
+        }
+        if resized || remeasure {
             self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
-        } else if resized {
-            self.scroll = ListScroll::rest(self.geometry.scroll_for(self.current, height, style.anchor));
+            if self.cursor.is_some() {
+                self.manual = Spring::rest(self.manual_rest());
+            }
         }
         // The cursor goes with the keyboard focus, and the list returns to the song.
         let focused = self.focus.is_focused(window);
@@ -1296,6 +1311,16 @@ mod tests {
         assert_eq!(geometry.scroll_for(Some(19), 200.0, 0.5), 420.0);
         // Lyrics shorter than the view do not scroll.
         assert_eq!(super::tests::geometry().scroll_for(Some(4), 400.0, 0.5), 0.0);
+    }
+
+    #[test]
+    fn after_wheeling_the_list_returns_to_a_held_cursor_or_follows_the_song() {
+        let lines = vec![Extent { height: 30.0 }; 30];
+        let geometry = Geometry::new(lines.clone(), lines, 1.0);
+        let base = geometry.scroll_for(Some(7), 200.0, 0.5);
+        assert_eq!(geometry.manual_rest(None, 200.0, 0.5, base), 0.0);
+        assert_eq!(geometry.manual_rest(Some(19), 200.0, 0.5, base), 360.0);
+        assert_eq!(geometry.manual_rest(Some(3), 200.0, 0.5, base), -120.0);
     }
 
     #[test]

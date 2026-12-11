@@ -606,6 +606,17 @@ static COMMANDS: &[CommandSpec] = &[
         a.required_text().map(Command::LibraryAdd)
     }),
     spec(
+        "history-sync",
+        &[],
+        App,
+        &[ArgSpec { name: "action", forms: "off", optional: true }],
+        "Set up or check listening history sync through a music folder",
+        |a| {
+            Ok(a.optional(|word| word.eq_ignore_ascii_case("off").then_some(Command::HistorySyncOff))?
+                .unwrap_or(Command::HistorySync))
+        },
+    ),
+    spec(
         "merge-data",
         &[],
         App,
@@ -863,6 +874,9 @@ mod tests {
         assert!(parse("pick-result 0").is_err());
         assert!(parse("pick-result 2 later").is_err());
         assert_eq!(ok("rescan-library"), Command::Rescan);
+        assert_eq!(ok("history-sync"), Command::HistorySync);
+        assert_eq!(ok("history-sync off"), Command::HistorySyncOff);
+        assert!(parse("history-sync on").is_err());
         assert_eq!(ok("build-caches"), Command::CacheBuild(CacheBuildAction::Ask));
         assert_eq!(ok("build-caches start"), Command::CacheBuild(CacheBuildAction::Start));
         assert_eq!(ok("build-caches pictures"), Command::CacheBuild(CacheBuildAction::Pictures));

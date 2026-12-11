@@ -659,7 +659,9 @@ impl PopupWindow {
             Command::ShowInWindow(Some(facet)) => self.show_related(facet, window, cx),
             Command::PickResult { row, queue } => {
                 let choice = if queue { SearchChoice::Enqueue } else { SearchChoice::Play };
-                popup.update(cx, |popup, cx| popup.choose_at(usize::from(row.saturating_sub(1)), choice, cx));
+                if let Some(slot) = row.checked_sub(1) {
+                    popup.update(cx, |popup, cx| popup.choose_visible(usize::from(slot), choice, cx));
+                }
             }
             // Without a result, the window simply comes forward.
             Command::ShowInWindow(None)

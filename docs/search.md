@@ -32,8 +32,8 @@ covers instead.
 | Command+Enter or Option+Enter | Alt+Enter | Play a track from the selected lyric line |
 | Command+O | Alt+O | Show the result in the main window |
 | Command+1 to 4 | Alt+1 to 4 | Show its album, artist, year or genre in the main window |
-| Option+1 to 9 | Ctrl+1 to 9 | Play the result in that row |
-| Option+Shift+1 to 9 | Ctrl+Shift+1 to 9 | Add the result in that row to the queue |
+| Option+1 to 9 | Ctrl+1 to 9 | Play a numbered result. Count from 1 at the first fully visible result, skipping headings |
+| Option+Shift+1 to 9 | Ctrl+Shift+1 to 9 | Add the numbered result to the queue |
 | Down, Up, Ctrl+N, Ctrl+P, Ctrl+J, Ctrl+K | Same | Select the next or previous result |
 | Esc | Esc | Close the popup |
 

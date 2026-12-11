@@ -6,14 +6,29 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+**Before updating**, quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
+if you might go back to 0.2.0. The first launch upgrades the database even with sync off. Version 0.2.0
+cannot open the upgraded file.
+
 ### Added
 
 - With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
 - An empty library offers **Add music folder…** or **Rescan**. A filter with no matches offers **Clear filter**.
+- Use `:history-sync` to [share new plays](docs/playback.md#sync-listening-history) through a music folder
+  you already sync between computers.
+
+### Changed
+
+- Queue entries slide into place when you move or remove music, expand an album or fold it away.
 
 ### Fixed
 
+- Search keeps your scroll position when covers load. [Play and queue shortcuts](docs/search.md) count from the first fully visible result.
+- Returning from an expanded album or clearing a filter with no matches restores your place in the library.
+- Scroll through commands with the mouse wheel. The input stays in place as you type in a short window.
+- In short windows, the lyrics screen leaves room for the cover, track details and playback controls.
+- Switching screens during a drag no longer lets a later click seek or change the volume unexpectedly.
 - The filter stays visible while you type in a narrow window.
 - Search finds more tracks on compilations and handles overlapping word prefixes, partial year ranges, and
   more spellings in Greek, Japanese, Russian and Latin scripts.

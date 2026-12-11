@@ -9,6 +9,7 @@
 
 use std::{collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
+mod reflow;
 mod reorder;
 pub use reorder::QueueMove;
 
@@ -231,9 +232,12 @@ impl Geometry {
 
     /// The blocks that intersect the viewport.
     fn visible_blocks(&self, scroll: f32, viewport: f32) -> Range<usize> {
-        let count = self.counts.len();
-        let first = (0..count).position(|block| self.tops[block] + self.height_of(block) > scroll).unwrap_or(count);
-        let end = (first..count).find(|block| self.tops[*block] >= scroll + viewport).unwrap_or(count);
+        let tops = &self.tops[..self.counts.len()];
+        let mut first = tops.partition_point(|top| *top <= scroll).saturating_sub(1);
+        if first < tops.len() && tops[first] + self.height_of(first) <= scroll {
+            first += 1;
+        }
+        let end = tops.partition_point(|top| *top < scroll + viewport);
         first..end
     }
 
@@ -316,6 +320,9 @@ impl Geometry {
 /// The queue view: a heading with the time left, and the albums below it.
 pub struct QueueView {
     reorder: reorder::Reorder,
+    reflow: Option<reflow::Reflow>,
+    moving: Option<reflow::Moved>,
+    cursor_ring: Option<(Spring, Spring)>,
     albums: Vec<QueueAlbum>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
@@ -367,6 +374,9 @@ impl QueueView {
         crate::spectrum::observe(cx);
         Self {
             reorder: reorder::Reorder::default(),
+            reflow: None,
+            moving: None,
+            cursor_ring: None,
             albums: Vec::new(),
             playing: None,
             remaining: SharedString::default(),
@@ -427,13 +437,21 @@ impl QueueView {
     /// lands where the removed stop was: on what took its place, or on the stop before
     /// when it was the last. It goes only with the last track of the queue.
     pub fn set_albums(&mut self, albums: Vec<QueueAlbum>, cx: &mut Context<Self>) {
+        let changed = self.albums.len() != albums.len()
+            || !self.albums.iter().zip(&albums).all(|(a, b)| {
+                a.id == b.id && a.whole == b.whole && a.tracks.iter().map(|t| t.id).eq(b.tracks.iter().map(|t| t.id))
+            });
+        if changed {
+            self.capture(cx);
+            self.match_blocks(&albums);
+            self.cancel_drag(cx);
+        }
         for album in &albums {
             ImageStore::track_option(cx, album.cover.as_ref());
         }
         let place = self.cursor_stop().map(|(album, stop)| self.geometry.flat(album, stop));
         let selected =
             self.cursor().and_then(|(entry, track)| Some(self.albums[self.position_of(entry)?].tracks.get(track?)?.id));
-        self.cancel_drag(cx);
         self.unfolded.retain(|id, _| albums.iter().any(|album| album.id == *id));
         self.albums = albums;
         if let Some(id) = selected
@@ -450,7 +468,7 @@ impl QueueView {
         {
             self.set_cursor(album, stop);
         }
-        self.reorder.reveal = true;
+        self.reorder.reveal |= changed;
         cx.notify();
     }
 
@@ -618,6 +636,7 @@ impl QueueView {
             .collect();
         if !expired.is_empty() {
             let anchor = self.anchor();
+            self.capture(cx);
             for entry in &expired {
                 self.unfolded.remove(entry);
             }
@@ -644,6 +663,9 @@ impl QueueView {
         let goal = (self.geometry.stop_top(album, stop) - offset).clamp(0.0, self.geometry.max_scroll(self.viewport));
         // The scroll moves by what the blocks above changed, at once: nothing that
         // stays on screen moves.
+        if let Some(flow) = &mut self.reflow {
+            flow.shift_origin(goal - self.scroll.target());
+        }
         self.scroll = Spring::rest(goal);
     }
 
@@ -677,6 +699,7 @@ impl QueueView {
         if !self.is_foldable(album) {
             return;
         }
+        self.capture(cx);
         if self.unfolded.remove(&entry).is_none() {
             self.unfolded.insert(entry, Clock::global(cx).now());
         }
@@ -739,6 +762,9 @@ impl QueueView {
         // Colours told for the entry before belong to its album, not to the new one.
         if self.playing.map(|(entry, _)| entry) != playing.map(|(entry, _)| entry) {
             self.playing_accent = None;
+        }
+        if self.playing.map(|p| p.0) != playing.map(|p| p.0) && self.reflow.is_none() {
+            self.capture(cx);
         }
         self.playing = playing;
         self.relayout();
@@ -842,8 +868,10 @@ impl QueueView {
         if self.scroll.settle(now) | self.highlight.settle(now) {
             crate::debug::animate(window, cx, "queue scroll");
         }
+        self.tick_reflow(now, window, cx);
         let line = self.drag_line(bounds, now, window, cx);
-        let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
+        let total = self.painted_total(now);
+        let scroll = self.scroll.value(now).clamp(0.0, (total - height).max(0.0));
         let bars = self.bars.frame(window, cx);
         // A track's grey number and duration stand on the baseline of its title.
         let dim_shift = theme::baseline_shift(window, &frame.font, TRACK_TITLE, TRACK_DIM);
@@ -852,7 +880,8 @@ impl QueueView {
         // The cursor shows only while the queue has the keyboard.
         let cursor = self.cursor_stop().filter(|_| self.focus.is_focused(window));
         let mut content: Vec<AnyElement> = Vec::new();
-        if highlight_target.is_some() {
+        self.reorder.begin_frame();
+        if highlight_target.is_some() && self.reflow.is_none() {
             content.push(
                 div()
                     .absolute()
@@ -865,11 +894,20 @@ impl QueueView {
                     .into_any_element(),
             );
         }
-        for block in self.geometry.visible_blocks(scroll, height) {
+        let blocks =
+            if self.reflow.is_some() { 0..self.albums.len() } else { self.geometry.visible_blocks(scroll, height) };
+        for block in blocks {
             let album = &self.albums[block];
             let folded = self.geometry.folded[block];
-            let top = self.geometry.tops[block] - scroll;
+            let layout = self.block_frame(block, now);
+            let top = layout.top - scroll;
+            if top > height || top + layout.height < 0.0 || layout.alpha <= 0.0 {
+                continue;
+            }
             let current = playing.is_some_and(|(playing, _)| playing == block);
+            if self.reflow.is_some() {
+                self.reorder.record(top..top + layout.height.min(BLOCK_TOP + BLOCK_HEAD), block, None);
+            }
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
             let mut cover = div()
@@ -940,31 +978,30 @@ impl QueueView {
                 .children(chevron);
 
             let hover = palette.white(0.06);
-            let head_cursor = foldable && cursor == Some((block, 0));
+            let collapsing = folded && layout.height > FOLDED + 0.1;
             let mut element = div()
-                .id(("queue-block", block))
+                .id(("queue-block", entry))
                 .absolute()
                 .left(px(PAD_X))
                 .top(px(top))
                 .w(px(block_width))
-                .h(px(self.geometry.height_of(block)))
+                .h(px(layout.height))
+                .opacity(layout.alpha * self.reorder.opacity(block, None))
+                .when(self.reflow.is_some(), |block| block.overflow_hidden())
                 .rounded(px(14.0))
                 // A pointer that stays on an unfolded album starts its time to fold
                 // again, and so does leaving it.
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx)))
                 .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                 .when(current, |element| element.bg(palette.white(0.055)))
-                .when(folded, |element| {
+                .when(folded && !collapsing, |element| {
                     element
-                        // Every folded block has the border, so that the cursor moves nothing.
-                        .border_1()
-                        .border_color(palette.white(if head_cursor { 0.6 } else { 0.0 }))
                         .cursor_pointer()
                         .hover(move |style| style.bg(hover))
                         .on_click(cx.listener(move |this, _, _, cx| this.click_header(entry, cx)))
                 })
                 // The head of an unfolded album folds it again.
-                .when(foldable && !folded, |element| {
+                .when(foldable && (!folded || collapsing), |element| {
                     element.child(
                         div()
                             .id(("queue-head", block))
@@ -974,8 +1011,6 @@ impl QueueView {
                             .w(px(block_width - 8.0))
                             .h(px(COVER + 10.0))
                             .rounded(px(10.0))
-                            .border_1()
-                            .border_color(palette.white(if head_cursor { 0.6 } else { 0.0 }))
                             .cursor_pointer()
                             .hover(move |style| style.bg(hover))
                             .on_click(cx.listener(move |this, _, _, cx| this.click_header(entry, cx))),
@@ -983,8 +1018,25 @@ impl QueueView {
                 })
                 .child(head);
 
-            for row in self.geometry.visible_rows(block, scroll, height) {
+            let rows = if self.reflow.is_some() {
+                let first = ((-top - BLOCK_TOP - BLOCK_HEAD) / ROW).floor() as isize;
+                let start = (first - 2).max(0) as usize;
+                let end = (first + (height / ROW).ceil() as isize + 3).max(0) as usize;
+                start..end.min(album.tracks.len())
+            } else {
+                self.geometry.visible_rows(block, scroll, height)
+            };
+            for row in rows {
+                let (y, alpha) = self.row_frame(block, row, now);
+                let edge = ((layout.height - y - ROW * 0.65) / (ROW * 0.35)).clamp(0.0, 1.0);
+                let alpha = alpha * edge;
+                if alpha <= 0.0 {
+                    continue;
+                }
                 let track = &album.tracks[row];
+                if self.reflow.is_some() {
+                    self.reorder.record(top + y..top + (y + ROW).min(layout.height), block, Some(row));
+                }
                 let target = QueueMenuTarget::Track { entry, track: row };
                 let track_cursor = cursor == Some((block, first_track + row));
                 let state = playing.filter(|(playing, _)| *playing == block).map(|(_, playing)| row.cmp(&playing));
@@ -1014,10 +1066,11 @@ impl QueueView {
                 };
                 element = element.child(
                     div()
-                        .id(("queue-track", block * 100_000 + row))
+                        .id(("queue-track", track.id))
                         .absolute()
                         .left(px(4.0))
-                        .top(px(BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW))
+                        .top(px(y))
+                        .opacity(alpha * self.reorder.opacity(block, Some(row)))
                         .w(px(block_width - 8.0))
                         .h(px(ROW))
                         .px(px(8.0))
@@ -1028,10 +1081,8 @@ impl QueueView {
                         .text_size(px(TRACK_TITLE.size))
                         .line_height(px(TRACK_TITLE.line))
                         .font_features(tabular())
-                        // Every row has the border, so that the cursor moves nothing.
-                        .border_1()
-                        .border_color(palette.white(if track_cursor { 0.6 } else { 0.0 }))
                         .cursor_pointer()
+                        .when(is_playing && self.reflow.is_some(), |row| row.bg(palette.white(0.12)))
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1066,6 +1117,52 @@ impl QueueView {
             content.push(element.into_any_element());
         }
 
+        if let Some((album, stop)) = cursor {
+            let header = self.geometry.track_of(album, stop).is_none();
+            let closed = header && self.geometry.folded[album];
+            let inset = if closed { 0.0 } else { 4.0 };
+            let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
+            let offset = self.block_frame(album, now).top - self.geometry.tops[album];
+            let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
+            let (top, size) = self.cursor_ring.get_or_insert_with(|| (Spring::rest(y), Spring::rest(h)));
+            // Block motion already carries the cursor. A second spring over
+            // the same distance would briefly send it past the selected item.
+            if offset != 0.0 {
+                top.snap(y);
+            }
+            let clock = Clock::global(cx);
+            for (spring, target) in [(&mut *top, y), (&mut *size, h)] {
+                if clock.reduce_motion() || (spring.target() - target).abs() > height {
+                    spring.snap(target);
+                } else if spring.target() != target {
+                    clock.spring_to_at(now, spring, target, Spring::RING);
+                }
+            }
+            if top.settle(now) | size.settle(now) {
+                crate::debug::animate(window, cx, "queue cursor");
+            }
+            content.push(
+                div()
+                    .absolute()
+                    .left(px(PAD_X + inset))
+                    .top(px(top.value(now) + offset - scroll))
+                    .w(px(block_width - 2.0 * inset))
+                    .h(px(size.value(now)))
+                    .rounded(px(if closed {
+                        14.0
+                    } else if header {
+                        10.0
+                    } else {
+                        radius::ROW
+                    }))
+                    .border_1()
+                    .border_color(palette.white(0.6))
+                    .into_any_element(),
+            );
+        } else {
+            self.cursor_ring = None;
+        }
+
         if let Some(y) = line {
             content.push(
                 div()
@@ -1079,7 +1176,7 @@ impl QueueView {
                     .into_any_element(),
             );
         }
-        if let Some(thumb) = scrollbar::thumb(height, self.geometry.total(), scroll) {
+        if let Some(thumb) = scrollbar::thumb(height, total, scroll) {
             content.push(scrollbar::bar(thumb, palette.white(0.16)).into_any_element());
         }
         self.bars.finish(window, cx);
@@ -1269,6 +1366,9 @@ mod tests {
         let geometry = open(&[40, 40, 40]);
         assert_eq!(geometry.visible_blocks(0.0, 300.0), 0..1);
         let second = geometry.tops[1];
+        assert_eq!(geometry.visible_blocks(second - BLOCK_GAP, BLOCK_GAP), 1..1);
+        assert_eq!(geometry.visible_blocks(second, ROW), 1..2);
+        assert_eq!(open(&[]).visible_blocks(0.0, 100.0), 0..0);
         assert_eq!(geometry.visible_blocks(second - 100.0, 300.0), 0..2);
         assert_eq!(geometry.visible_blocks(second + 50.0, 300.0), 1..2);
         assert_eq!(geometry.visible_blocks(1.0e6, 300.0), 3..3);

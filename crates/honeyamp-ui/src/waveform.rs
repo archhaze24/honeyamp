@@ -202,6 +202,10 @@ impl Waveform {
     /// A seek bar without peaks: a row of dots until they arrive.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        Self::empty()
+    }
+
+    fn empty() -> Self {
         Self {
             peaks: Arc::from(Vec::new()),
             heights: Vec::new(),
@@ -263,35 +267,41 @@ impl Waveform {
         self.drag.or(self.hover)
     }
 
+    pub(crate) fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
+        if self.pointer_position().is_some() {
+            self.hover = None;
+            self.drag = None;
+            cx.notify();
+        }
+    }
+
     fn pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
+        if let Some(event) = self.handle_pointer(pointer) {
+            cx.emit(event);
+            cx.notify();
+        }
+    }
+
+    fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
         match pointer {
             Pointer::Down(at) => {
                 self.drag = Some(at);
-                cx.emit(WaveformEvent::Scrub(at));
-                cx.notify();
+                Some(WaveformEvent::Scrub(at))
+            }
+            Pointer::Move { at, .. } if self.drag.is_some() => {
+                (self.drag.replace(at) != Some(at)).then_some(WaveformEvent::Scrub(at))
             }
             Pointer::Move { inside, at } => {
-                if self.drag.is_some() {
-                    if self.drag != Some(at) {
-                        self.drag = Some(at);
-                        cx.emit(WaveformEvent::Scrub(at));
-                        cx.notify();
-                    }
-                    return;
-                }
                 let hover = inside.then_some(at);
-                if hover != self.hover {
-                    self.hover = hover;
-                    cx.emit(WaveformEvent::Hover(hover));
-                    cx.notify();
-                }
+                let changed = self.hover != hover;
+                self.hover = hover;
+                changed.then_some(WaveformEvent::Hover(hover))
             }
-            Pointer::Up(at) => {
-                if self.drag.take().is_some() {
-                    self.progress = at;
-                    cx.emit(WaveformEvent::Seek(at));
-                    cx.notify();
-                }
+            Pointer::Up { inside, at } => {
+                self.drag.take()?;
+                self.hover = inside.then_some(at);
+                self.progress = at;
+                Some(WaveformEvent::Seek(at))
             }
         }
     }
@@ -373,6 +383,20 @@ impl Render for Waveform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_released_seek_never_reveals_the_hover_from_before_the_drag() {
+        for inside in [true, false] {
+            let mut waveform = Waveform::empty();
+            waveform.handle_pointer(Pointer::Move { inside: true, at: 0.1 });
+            waveform.handle_pointer(Pointer::Down(0.1));
+            waveform.handle_pointer(Pointer::Move { inside: true, at: 0.5 });
+            let release = Pointer::Up { inside, at: 0.75 };
+            assert_eq!(waveform.handle_pointer(release), Some(WaveformEvent::Seek(0.75)));
+            assert_eq!(waveform.pointer_position(), inside.then_some(0.75));
+            assert_eq!(waveform.handle_pointer(release), None);
+        }
+    }
 
     #[test]
     fn bars_fill_the_width() {

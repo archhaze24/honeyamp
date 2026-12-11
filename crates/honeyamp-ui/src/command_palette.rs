@@ -16,7 +16,7 @@
 
 use std::{ops::Range, rc::Rc};
 
-use gpui::{AnyElement, App, Entity, FontWeight, IntoElement, Rgba, SharedString, Window, div, prelude::*, px};
+use gpui::{App, Entity, FontWeight, IntoElement, Rgba, ScrollDelta, SharedString, Window, div, prelude::*, px};
 
 use crate::{
     controls::palette,
@@ -137,7 +137,16 @@ pub fn height(rows: usize, hint: bool) -> f32 {
     let shown = rows.min(ROWS_SHOWN);
     let list =
         if shown == 0 { EMPTY } else { LIST_PAD_TOP + shown as f32 * (ROW + ROW_GAP) - ROW_GAP + LIST_PAD_BOTTOM };
-    FIELD + if hint { HINT } else { 0.0 } + list + FOOTER
+    FIELD + if hint && shown > 0 { HINT } else { 0.0 } + list + FOOTER + 2.0 // card border
+}
+
+/// Keep whole suggestions above the footer when the window is short.
+pub fn fitted_height(rows: usize, hint: bool, room: f32) -> f32 {
+    let mut shown = rows.min(ROWS_SHOWN);
+    while shown > 1 && height(shown, hint) > room {
+        shown -= 1;
+    }
+    height(shown, hint).min(room.max(0.0))
 }
 
 /// The suggestions shown of `count` with `selected` among them: a window of at most
@@ -152,11 +161,45 @@ pub fn height(rows: usize, hint: bool) -> f32 {
 /// assert_eq!(shown_window(20, Some(19)), 12..20);
 /// ```
 pub fn shown_window(count: usize, selected: Option<usize>) -> Range<usize> {
-    let end = selected.map_or(0, |selected| selected + 1).max(ROWS_SHOWN).min(count);
-    end.saturating_sub(ROWS_SHOWN)..end
+    ListScroll::default().layout(count, selected, ROWS_SHOWN as f32 * STRIDE - ROW_GAP).0
 }
 
 type PickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// Wheel motion moves the list independently of the keyboard cursor. Reveal
+/// the cursor again on a key step, or if shrinking the card would clip it.
+#[derive(Default)]
+struct ListScroll {
+    offset: f32,
+    viewport: f32,
+    selected: Option<usize>,
+    query: String,
+    mode: PaletteMode,
+    chord: Option<SharedString>,
+}
+
+const STRIDE: f32 = ROW + ROW_GAP;
+
+impl ListScroll {
+    fn maximum(&self, count: usize) -> f32 {
+        (count as f32 * STRIDE - ROW_GAP - self.viewport).max(0.0)
+    }
+
+    fn layout(&mut self, count: usize, selected: Option<usize>, viewport: f32) -> (Range<usize>, f32) {
+        if (selected != self.selected || viewport < self.viewport)
+            && let Some(index) = selected
+        {
+            let top = index as f32 * STRIDE;
+            self.offset = self.offset.clamp((top + ROW - viewport).min(top), top);
+        }
+        self.selected = selected;
+        self.viewport = viewport;
+        self.offset = self.offset.min(self.maximum(count));
+        let first = (self.offset / STRIDE).floor() as usize;
+        let end = ((self.offset + viewport) / STRIDE).ceil() as usize;
+        (first..end.min(count), first as f32 * STRIDE - self.offset)
+    }
+}
 
 /// The palette's content: the field, the line under it, the suggestions and the
 /// footer, filling what holds it. [`PaletteCard`] holds it in the main window; the
@@ -193,10 +236,11 @@ impl CommandPalette {
 /// keys mode, where Tab only selects), selecting (with the arrows, and with Control-J
 /// and Control-K while there is room for them) and closing.
 pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode) -> FooterHints {
-    let mut hints = vec![
-        FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter),
-        FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"),
-    ];
+    let runs = enter.as_ref() == "Run";
+    let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter)];
+    if runs {
+        hints.push(FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"));
+    }
     if mode == PaletteMode::Commands {
         hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"));
     }
@@ -235,8 +279,16 @@ impl RenderOnce for CommandPalette {
         let palette = frame.palette;
         let description_shift = theme::baseline_shift(window, &frame.font, ROW_NAME, ROW_DESCRIPTION);
         let content = self.content;
-        let range = shown_window(content.items.len(), content.selected);
         let on_pick = self.on_pick;
+        let scroll = window.use_keyed_state("palette-scroll", cx, |_, _| ListScroll::default());
+        let query = self.input.read(cx).text();
+        let previous = scroll.read(cx);
+        if previous.query != query || previous.mode != content.mode || previous.chord != content.chord {
+            let query = query.to_string();
+            scroll.update(cx, |state, _| {
+                *state = ListScroll { query, mode: content.mode, chord: content.chord.clone(), ..Default::default() };
+            });
+        }
 
         let field = div()
             .h(px(FIELD))
@@ -294,17 +346,17 @@ impl RenderOnce for CommandPalette {
                     .child(content.summary.clone()),
             );
 
-        let hint = content.hint.clone().map(|hint| {
+        let count = content.items.len();
+        let mut hint = content.hint.clone().map(|hint| {
             let (text, color) = match hint {
                 PaletteHint::Usage(text) => (text, palette.text_3),
                 PaletteHint::Error(text) => (text, ERROR_TEXT),
                 PaletteHint::Done(text) => (text, palette.accent_soft),
             };
-            div()
-                .h(px(HINT))
+            let line = if count == 0 { div().items_center() } else { div().items_end() };
+            line.h(px(if count == 0 { EMPTY } else { HINT }))
                 .flex_none()
                 .flex()
-                .items_end()
                 .px(px(LIST_PAD_X + 12.0))
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
@@ -312,121 +364,154 @@ impl RenderOnce for CommandPalette {
                 .child(div().truncate().child(text))
         });
 
-        let rows: Vec<AnyElement> = range
-            .clone()
-            .map(|index| {
-                let item = &content.items[index];
-                let selected = content.selected == Some(index);
-                let hover = palette.white(0.06);
-                let on_pick = on_pick.clone();
-                div()
-                    .id(("palette-row", index))
-                    .h(px(ROW))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.0))
-                    .px(px(12.0))
-                    .rounded(px(11.0))
-                    .cursor_pointer()
-                    .when(selected, |row| row.bg(palette.white(0.12)))
-                    .when(!selected, |row| row.hover(move |style| style.bg(hover)))
-                    .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
-                    .child(
+        let cursor = content.selected;
+        let draw_row = move |index: usize| {
+            let item = &content.items[index];
+            let selected = cursor == Some(index);
+            let hover = palette.white(0.06);
+            let on_pick = on_pick.clone();
+            div()
+                .id(("palette-row", index))
+                .h(px(ROW))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .px(px(12.0))
+                .rounded(px(11.0))
+                .cursor_pointer()
+                .when(selected, |row| row.bg(palette.white(0.12)))
+                .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+                .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(ROW_NAME.size))
+                        .line_height(px(ROW_NAME.line))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if selected { palette.text } else { palette.text_2 })
+                        .child(highlighted(item.name.clone(), &item.matches, palette.accent_soft)),
+                )
+                .when(!item.arguments.is_empty(), |row| {
+                    row.child(
                         div()
                             .flex_none()
-                            .text_size(px(ROW_NAME.size))
-                            .line_height(px(ROW_NAME.line))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if selected { palette.text } else { palette.text_2 })
-                            .child(highlighted(item.name.clone(), &item.matches, palette.accent_soft)),
-                    )
-                    .when(!item.arguments.is_empty(), |row| {
-                        row.child(
-                            div()
-                                .flex_none()
-                                .text_size(px(ROW_DESCRIPTION.size))
-                                .line_height(px(ROW_DESCRIPTION.line))
-                                .relative()
-                                .top(px(description_shift))
-                                .text_color(palette.text_3)
-                                .child(item.arguments.clone()),
-                        )
-                    })
-                    // The description gives way to the value and the keys, which stay
-                    // whole.
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .pl(px(4.0))
                             .text_size(px(ROW_DESCRIPTION.size))
                             .line_height(px(ROW_DESCRIPTION.line))
                             .relative()
                             .top(px(description_shift))
                             .text_color(palette.text_3)
-                            .child(div().truncate().child(item.description.clone())),
+                            .child(item.arguments.clone()),
                     )
-                    .when_some(item.state.clone(), |row, state| {
-                        row.child(
-                            div()
-                                .flex_none()
-                                .h(px(20.0))
-                                .px(px(8.0))
-                                .flex()
-                                .items_center()
-                                .rounded_full()
-                                .bg(palette.white(0.06))
-                                .text_size(px(11.5))
-                                .line_height(px(text::TINY.line))
-                                .font_features(tabular())
-                                .text_color(palette.text_2)
-                                .child(state),
-                        )
-                    })
-                    .when(!item.keys.is_empty(), |row| {
-                        row.child(
-                            div().flex().flex_none().items_center().gap(px(4.0)).children(
-                                item.keys.iter().enumerate().map(|(index, keys)| {
-                                    key_cap(keys.clone(), item.keys_lit.contains(&index), palette)
-                                }),
-                            ),
-                        )
-                    })
-                    .into_any_element()
-            })
-            .collect();
-
-        let list = if rows.is_empty() {
-            div()
-                .h(px(EMPTY))
-                .flex_none()
-                .flex()
-                .items_center()
-                .px(px(LIST_PAD_X + 12.0))
-                .text_size(px(text::SMALL.size))
-                .text_color(palette.text_3)
-                .child(if content.empty.is_empty() {
-                    SharedString::from("No command fits what is typed")
-                } else {
-                    content.empty.clone()
                 })
+                // The description gives way to the value and the keys, which stay
+                // whole.
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .pl(px(4.0))
+                        .text_size(px(ROW_DESCRIPTION.size))
+                        .line_height(px(ROW_DESCRIPTION.line))
+                        .relative()
+                        .top(px(description_shift))
+                        .text_color(palette.text_3)
+                        .child(div().truncate().child(item.description.clone())),
+                )
+                .when_some(item.state.clone(), |row, state| {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .h(px(20.0))
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .bg(palette.white(0.06))
+                            .text_size(px(11.5))
+                            .line_height(px(text::TINY.line))
+                            .font_features(tabular())
+                            .text_color(palette.text_2)
+                            .child(state),
+                    )
+                })
+                .when(!item.keys.is_empty(), |row| {
+                    row.child(
+                        div().flex().flex_none().items_center().gap(px(4.0)).children(
+                            item.keys
+                                .iter()
+                                .enumerate()
+                                .map(|(index, keys)| key_cap(keys.clone(), item.keys_lit.contains(&index), palette)),
+                        ),
+                    )
+                })
+                .into_any_element()
+        };
+
+        let list = if count == 0 {
+            hint.take().unwrap_or_else(|| {
+                div()
+                    .h(px(EMPTY))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(px(LIST_PAD_X + 12.0))
+                    .text_size(px(text::SMALL.size))
+                    .text_color(palette.text_3)
+                    .child(if content.empty.is_empty() {
+                        SharedString::from("No command fits what is typed")
+                    } else {
+                        content.empty.clone()
+                    })
+            })
         } else {
             div()
                 .flex_1()
                 .min_h_0()
+                .mt(px(LIST_PAD_TOP))
+                .mb(px(LIST_PAD_BOTTOM))
+                .mx(px(LIST_PAD_X))
                 .overflow_hidden()
-                .flex()
-                .flex_col()
-                .gap(px(ROW_GAP))
-                .pt(px(LIST_PAD_TOP))
-                .pb(px(LIST_PAD_BOTTOM))
-                .px(px(LIST_PAD_X))
-                .children(rows)
+                .child(sized(move |bounds, _, cx| {
+                    let (range, top) =
+                        scroll.update(cx, |state, _| state.layout(count, cursor, f32::from(bounds.size.height)));
+                    div()
+                        .id("palette-list")
+                        .w(bounds.size.width)
+                        .h(bounds.size.height)
+                        .relative()
+                        .on_scroll(move |event, _, cx| {
+                            let dy = match event.delta {
+                                ScrollDelta::Pixels(delta) => f32::from(delta.y),
+                                ScrollDelta::Lines(delta) => delta.y * STRIDE,
+                            };
+                            scroll.update(cx, |state, cx| {
+                                let next = (state.offset - dy).clamp(0.0, state.maximum(count));
+                                if next != state.offset {
+                                    state.offset = next;
+                                    cx.notify();
+                                }
+                            });
+                        })
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(top))
+                                .w_full()
+                                .flex()
+                                .flex_col()
+                                .gap(px(ROW_GAP))
+                                .children(range.map(draw_row)),
+                        )
+                        .into_any_element()
+                }))
         };
 
-        let hints =
-            footer_hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode);
+        let hints = if count == 0 {
+            FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
+        } else {
+            footer_hints(if content.enter.is_empty() { "Run".into() } else { content.enter.clone() }, content.mode)
+        };
         let equalizer = self.equalizer;
         let (accent, dim) = (palette.accent, palette.text_4);
         let footer = div()
@@ -511,5 +596,31 @@ impl RenderOnce for PaletteCard {
                         .child(self.palette),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_cards_fit_whole_rows_and_an_error_replaces_the_empty_line() {
+        let room = 420.0 - 32.0;
+        assert_eq!(fitted_height(90, false, room), height(6, false));
+        assert_eq!(fitted_height(90, true, room), height(5, true));
+        assert_eq!(fitted_height(90, true, search_popup::POPUP_SIZE.1), height(7, true));
+        assert_eq!(height(0, false), height(0, true));
+    }
+
+    #[test]
+    fn wheel_scroll_survives_redraws_and_keyboard_steps_reveal_the_cursor() {
+        let viewport = 6.0 * STRIDE - ROW_GAP;
+        let mut list = ListScroll { offset: 10.5 * STRIDE, ..Default::default() };
+        assert_eq!(list.layout(90, None, viewport), (10..17, -0.5 * STRIDE));
+        assert_eq!(list.layout(90, None, viewport), (10..17, -0.5 * STRIDE));
+        assert_eq!(list.layout(90, Some(0), viewport), (0..6, 0.0));
+        assert_eq!(list.layout(90, Some(89), viewport), (84..90, 0.0));
+        assert_eq!(list.layout(90, Some(89), viewport - STRIDE), (85..90, 0.0));
+        assert_eq!(list.layout(3, None, viewport), (0..3, 0.0));
     }
 }

@@ -440,6 +440,9 @@ pub(super) struct Model {
     reveal_pending: bool,
     /// Whether the selected row was on screen in the last frame.
     selection_on_screen: bool,
+    /// The restored row and its offset, to place again if the returning view
+    /// changes the grid width on its first frame.
+    restored_row: Option<(usize, f32, f32)>,
     /// Whether the cursor landed after a jump before the grid was laid out: the view
     /// is placed for it at the first layout ([`Model::land`]).
     land_pending: bool,
@@ -505,6 +508,7 @@ impl Model {
             cols: 0,
             reveal_pending: true,
             selection_on_screen: false,
+            restored_row: None,
             land_pending: false,
             pulse: Pulse::None,
             pending_scroll: None,
@@ -696,6 +700,7 @@ impl Model {
 
         self.ring = (Spring::rest(0.0), Spring::rest(0.0));
         self.ranges = None;
+        self.restored_row = None;
         let anchored = anchor.and_then(|(key, offset)| Some((self.index_of(key)?, offset)));
         match (self.layout(now), anchored) {
             (Some(layout), Some((album, offset))) => {
@@ -714,12 +719,11 @@ impl Model {
     /// The album whose place on screen a change of albums keeps, with the distance
     /// of its row from the top of the viewport.
     fn anchor(&self, now: Time) -> Option<(AlbumKey, f32)> {
-        self.anchor_at(now, self.scroll.value(now))
+        self.anchor_at(&self.layout(now)?, self.scroll.value(now))
     }
 
     /// [`Model::anchor`] for the grid scrolled to `scroll`.
-    fn anchor_at(&self, now: Time, scroll: f32) -> Option<(AlbumKey, f32)> {
-        let layout = self.layout(now)?;
+    fn anchor_at(&self, layout: &GridLayout, scroll: f32) -> Option<(AlbumKey, f32)> {
         let last = self.albums.len().checked_sub(1)?;
         let scroll = scroll.clamp(0.0, layout.max_scroll(false));
         let visible = layout.visible_rows(scroll);
@@ -775,6 +779,15 @@ impl Model {
         now: Time,
     ) {
         let same_view = view.eq_ignore_ascii_case(&self.view);
+        // With no matches there is no cursor to carry over. Leave the unfiltered
+        // view's place for enter_view, whether we clear here or switch views first.
+        if self.albums.is_empty()
+            && (!same_view || !filtered)
+            && self.filter_generation == Some(generation)
+            && let Some(saved) = self.before_filter.take()
+        {
+            self.remembered.push((self.view.clone(), saved));
+        }
         if !same_view || self.filter_generation.is_some_and(|previous| previous != generation) {
             self.before_filter = None;
         }
@@ -827,14 +840,22 @@ impl Model {
         // No tile nearby was reached: all of them were on screen.
         let on_screen = on_screen.unwrap_or(covers.len());
         let scroll = self.scroll.target();
-        Remembered {
-            selected: self.selected_key(),
-            index: self.selected,
-            scroll,
-            anchor: self.anchor_at(now, scroll),
-            covers,
-            on_screen,
-        }
+        // Changing views closes the panel. If the top of the viewport was inside
+        // its row, bring the tile back instead of scrolling past it by the depth
+        // of the cursor in the panel. Use the final geometry for a switch mid-open.
+        let anchor = self.layout(now).and_then(|layout| {
+            let row = layout.row_of(self.selected);
+            if self.open_index() == Some(self.selected)
+                && self.focus != GridFocus::Tiles
+                && scroll > layout.row_top(row, true)
+                && scroll < layout.row_top(row + 1, true)
+            {
+                Some((self.albums[self.selected].key, self.metrics.pad_top))
+            } else {
+                self.anchor_at(&layout, scroll)
+            }
+        });
+        Remembered { selected: self.selected_key(), index: self.selected, scroll, anchor, covers, on_screen }
     }
 
     pub fn cover_usage(&self) -> GridCoverUsage {
@@ -917,6 +938,7 @@ impl Model {
                     None => saved.scroll,
                 };
                 self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
+                self.restored_row = anchored.map(|(album, offset)| (album, offset, self.scroll.target()));
                 // The tile is gone: the view comes back where it was, and moves only as
                 // far as it takes to show the tile that took its place.
                 self.reveal_pending = found.is_none();
@@ -2223,6 +2245,7 @@ impl Model {
             // The rows are new: a closing panel could now share a row with the open one.
             self.panels.retain(|panel| !panel.closing);
         }
+        let restored = self.restored_row.take();
         if reflowed || self.reveal_pending {
             // Put the selection in view at once and let the new arrangement fade in.
             self.reveal_pending = false;
@@ -2244,6 +2267,15 @@ impl Model {
                 goal = scroll;
             }
             self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(true))));
+        } else if resized
+            && let Some((album, offset, target)) = restored
+            && target == self.scroll.target()
+        {
+            // The letter index may have appeared or disappeared. Even with the
+            // same column count each row now takes a different amount of space.
+            let layout = self.layout_for(now, width, height, cols);
+            let goal = layout.row_top(layout.row_of(album), false) - offset;
+            self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
         } else if resized && self.selection_on_screen && !self.albums.is_empty() {
             // A selection that was on screen stays there when the window changes size.
             let layout = self.layout_for(now, width, height, cols);
@@ -3320,6 +3352,40 @@ mod tests {
     }
 
     #[test]
+    fn returning_from_tracks_reveals_the_tile_even_during_opening() {
+        for switch in [Time(1.05), Time(3.0)] {
+            let (mut model, clock) = albums_view();
+            model.select(15, &clock, Time(0.1));
+            model.open(AlbumKey(15), details(80), &clock, Time(1.0));
+            assert!(model.put_track_cursor(39, &clock, Time(1.01)));
+            let layout = model.layout(switch).expect("laid out");
+            assert!(model.scroll.target() > layout.panel_top(layout.row_of(15), true));
+
+            model.set_view_albums("Artists", groups(), switch);
+            model.set_view_albums("Albums", albums(0..50), Time(4.0));
+            let frame = model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
+            assert_eq!(model.selected_key(), Some(AlbumKey(15)));
+            assert_eq!(model.focus(), GridFocus::Tiles);
+            assert!(frame.visible.contains(&frame.layout.row_of(15)));
+            assert!(frame.layout.row_top(frame.layout.row_of(15), false) >= frame.scroll);
+        }
+    }
+
+    #[test]
+    fn returning_after_scrolling_past_a_panel_preserves_the_visible_albums() {
+        let (mut model, clock) = albums_view();
+        model.open(AlbumKey(0), details(12), &clock, Time(1.0));
+        assert!(model.put_track_cursor(2, &clock, Time(2.0)));
+        let layout = model.layout(Time(3.0)).expect("laid out");
+        model.restore_scroll(layout.row_top(4, true), Time(3.0));
+        model.set_view_albums("Artists", groups(), Time(4.0));
+        model.set_view_albums("Albums", albums(0..50), Time(5.0));
+        let frame = model.prepare(Time(6.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.selected_key(), Some(AlbumKey(0)));
+        assert_eq!(frame.layout.row_top(4, false), frame.scroll);
+    }
+
+    #[test]
     fn new_tiles_of_the_view_shown_keep_the_place_as_before() {
         let (mut model, clock) = albums_view();
         model.select(22, &clock, Time(1.0));
@@ -3366,6 +3432,27 @@ mod tests {
         model.set_view_albums("albums", albums(0..50), Time(4.0));
         model.set_view_albums("artists", groups(), Time(5.0));
         assert_eq!(model.selected_key(), Some(AlbumKey(1007)));
+    }
+
+    #[test]
+    fn clearing_a_filter_with_no_matches_returns_to_the_original_cursor() {
+        let (mut model, clock) = albums_view();
+        model.select(39, &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let scroll = model.scroll.target();
+        model.set_filtered_view_albums("Albums", albums(5..9), 1, true, Time(3.0));
+        model.jump_to_first(Time(3.0));
+        model.set_filtered_view_albums("Albums", Vec::new(), 1, true, Time(4.0));
+        model.prepare(Time(4.5), WIDTH + 20.0, HEIGHT, 0.0, &clock);
+        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(5.0));
+        model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.selected_key(), Some(AlbumKey(39)));
+        assert_eq!(model.scroll.target(), scroll);
+
+        model.set_filtered_view_albums("Albums", albums(5..9), 1, true, Time(6.0));
+        model.jump_to_first(Time(6.0));
+        model.set_filtered_view_albums("Albums", albums(0..50), 1, false, Time(7.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(5)), "keep the match when there is one");
     }
 
     #[test]

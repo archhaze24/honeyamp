@@ -1,0 +1,159 @@
+//! Listening history exchange between independent player stores.
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::common::{Fixture, Harness, ManualPlayback, patience};
+use honeyamp_core::command::{Change, Command};
+use honeyamp_core::player::{Playback, Request, Target};
+use honeyamp_core::store::UserStore;
+
+const TRACK_MS: u32 = 600;
+
+fn last_track(h: &mut Harness, audio: &mut ManualPlayback, title: &str) {
+    let before = h.plays_counted();
+    h.player.send(Request::Play(Target::Track(h.track(title))));
+    audio.advance(h, TRACK_MS as usize);
+    h.wait("a counted play", |h| h.plays_counted() == before + 1 && h.state.playback == Playback::Stopped);
+}
+
+fn wait_for_files(root: &Path, expected: usize) {
+    let deadline = Instant::now() + patience();
+    loop {
+        let files = fs::read_dir(root.join(".honeyamp/history"))
+            .unwrap()
+            .flatten()
+            .flat_map(|shard| fs::read_dir(shard.path()).unwrap().flatten())
+            .filter(|file| file.path().extension().is_some_and(|ext| ext == "json"))
+            .count();
+        if files == expected {
+            return;
+        }
+        assert!(Instant::now() < deadline, "expected {expected} plays, saw {files}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn two_players_exchange_new_plays_without_copying_preferences_or_old_history() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let root = &fixture.flac_root;
+    let enable = Request::HistorySync(Some(root.clone()));
+    let (mut a, mut audio_a) = Harness::start_manual(&fixture, fixture.config());
+    a.wait_ready();
+    assert_eq!(a.state.history_sync.status, "Off");
+    last_track(&mut a, &mut audio_a, "Alpha 3");
+    assert!(!root.join(".honeyamp").exists());
+    a.player.send(enable.clone());
+    a.wait("first journal scan", |h| h.state.history_sync.status == "On");
+    a.player.command(Command::Volume(Change::By(-30))).unwrap();
+    last_track(&mut a, &mut audio_a, "Bravo 2");
+    wait_for_files(root, 1);
+
+    let (mut options, mut audio_b) = fixture.manual_options(fixture.config());
+    options.cache_dir = fixture.path().join("second-cache");
+    options.user_store = fixture.path().join("second.sqlite");
+    let second = options.user_store.clone();
+    let mut b = Harness::start(options);
+    b.wait_ready();
+    b.player.send(enable);
+    b.wait("imported journal", |h| h.state.history_sync.status == "On");
+    assert_eq!(b.state.volume, 100);
+    b.wait_search("imported recent listening", "", |response| {
+        response
+            .sections
+            .first()
+            .is_some_and(|section| section.hits.len() == 1 && section.hits[0].title == "Blue Harbor")
+    });
+    last_track(&mut b, &mut audio_b, "Charlie 2");
+    wait_for_files(root, 2);
+    b.player.shutdown();
+    a.player.send(Request::Rescan);
+    a.wait_search("the other player's album", "", |response| {
+        response.sections.iter().flat_map(|s| &s.hits).any(|hit| hit.title == "Copper Lake")
+    });
+    a.player.shutdown();
+
+    let first = UserStore::open(&fixture.user_store).unwrap().recent_plays(10).unwrap();
+    let second = UserStore::open(&second).unwrap().recent_plays(10).unwrap();
+    assert_eq!(first.len(), 3);
+    assert_eq!(second.len(), 2);
+    assert!(second.iter().all(|play| first.contains(play)));
+}
+
+#[test]
+fn offline_plays_wait_for_the_same_confirmed_root_and_removing_it_disables_sync() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let root = fixture.flac_root.with_file_name("offline");
+    let mut config = fixture.config();
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config.clone());
+    h.wait_ready();
+    let enable = Request::HistorySync(Some(root.clone()));
+    h.player.send(enable.clone());
+    h.sync_playback();
+    assert_eq!(h.state.history_sync.status, "Off", "unconfigured folder");
+    config.library.roots.push(root.clone());
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.player.send(enable.clone());
+    h.wait("offline status", |h| h.state.history_sync.status == "Waiting for folder");
+    assert_eq!(h.state.library_roots, config.library.resolved_roots());
+    last_track(&mut h, &mut audio, "Bravo 2");
+    h.player.shutdown();
+    assert!(!root.exists());
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, config.clone());
+    h.wait("restored sync", |h| h.state.history_sync.status == "Waiting for folder");
+    assert_eq!(h.state.history_sync.root.as_ref(), Some(&root));
+    h.player.send(Request::HistorySync(None));
+    h.wait("sync disabled", |h| h.state.history_sync.status == "Off");
+    fs::create_dir(&root).unwrap();
+    h.player.send(Request::HistorySync(Some(fixture.opus_root.clone())));
+    h.wait("a different folder", |h| h.state.history_sync.status == "On");
+    wait_for_files(&fixture.opus_root, 0);
+    assert!(!root.join(".honeyamp").exists());
+    h.player.send(enable);
+    h.wait("the original folder", |h| {
+        h.state.history_sync.status == "On" && h.state.history_sync.root.as_ref() == Some(&root)
+    });
+    wait_for_files(&root, 1);
+    h.player.send(Request::SetConfig(Box::new(fixture.config())));
+    h.wait("removed root", |h| h.state.history_sync.status == "Off");
+    assert!(!h.state.library_roots.contains(&root));
+    h.player.shutdown();
+    let (mut h, _audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    assert_eq!(h.state.history_sync.status, "Off");
+}
+
+#[test]
+fn history_sync_recovers_from_a_partial_file_and_imports_it_once() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let track = h.track("Alpha 1").to_string();
+    let album = h.album("Amber Fields").to_string();
+    let id = "ab".repeat(16);
+    let shard = fixture.flac_root.join(".honeyamp/history/ab");
+    fs::create_dir_all(&shard).unwrap();
+    let file = shard.join(format!("{id}.json"));
+    fs::write(&file, "{").unwrap();
+    let enable = Request::HistorySync(Some(fixture.flac_root.clone()));
+    h.player.send(enable.clone());
+    h.wait("partial history file", |h| h.state.history_sync.status == "Needs attention");
+    let record = serde_json::json!({
+        "version": 1,
+        "event": {
+            "id": id, "track_key": track, "album_key": album, "started_at_ms": 1000, "heard_ms": 500
+        }
+    });
+    fs::write(&file, record.to_string()).unwrap();
+    fs::copy(&file, shard.join(format!("{id}.sync-conflict-123.json"))).unwrap();
+    h.player.send(enable);
+    h.wait("history sync resumed", |h| h.state.history_sync.status == "On");
+    h.player.shutdown();
+    assert_eq!(UserStore::open(&fixture.user_store).unwrap().track_play_count(&track).unwrap(), 1);
+}

@@ -124,6 +124,7 @@ pub fn route(command: &Command) -> Route {
         // It watches every window and the player.
         | Command::Debug(_)
         // Asking first: a card in the window, or the estimate for the terminal.
+        | Command::HistorySync | Command::HistorySyncOff
         | Command::CacheBuild(CacheBuildAction::Ask) => Route::App,
         Command::CommandLine
         | Command::Move(_)
@@ -347,6 +348,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ArtistPictures(_)
         | Command::LyricsFetch(LyricsFetchScope::Current)
         | Command::SeekLine(_)
+        | Command::HistorySync
+        | Command::HistorySyncOff
         | Command::CacheBuild(_)
         | Command::Zoom(_) => OverLyrics::Keep,
         // It acts on the grid's selection, hidden under them.
@@ -656,6 +659,22 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::OpenConfig => window_actions::open_config(cx),
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
         Command::CacheBuild(_) => app::ask_cache_build(cx),
+        Command::HistorySync | Command::HistorySyncOff => {
+            let (roots, status) = player::with(cx, |player, _| player.history_sync())
+                .ok_or(DispatchError::NotHere("History sync needs a local library"))?;
+            if command == Command::HistorySyncOff {
+                player::with(cx, |player, _| player.set_history_sync(None));
+            } else {
+                if roots.is_empty() && status.root.is_none() {
+                    return Err(DispatchError::NotHere("Add a music folder before setting up history sync"));
+                }
+                app::show_main_window(cx)?;
+                let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
+                main.update(cx, |view, _, cx| view.ask_history_sync(roots, status, cx))
+                    .map_err(|_| DispatchError::NoWindow)?;
+            }
+            Ok(None)
+        }
         Command::Debug(action) => crate::profile::run(action, cx),
         Command::Search(query) => app::show_popup(query, origin.in_main_window(), activation_token, cx),
         // `dispatch` sends everything else elsewhere.

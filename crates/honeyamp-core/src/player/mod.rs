@@ -116,6 +116,17 @@ use crate::store::{BrowseState, WindowFrame};
 use honeyamp_library::covers::CoverOptions;
 
 pub use self::cache_build::CacheEstimate;
+
+/// The selected library folder and current state of listening history exchange.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HistorySync {
+    /// Only a confirmed library root may receive new plays.
+    pub root: Option<PathBuf>,
+    /// Short description for the command palette.
+    pub status: String,
+    /// The latest error, kept available after the brief notification disappears.
+    pub problem: Option<String>,
+}
 pub use self::filter::{AlbumMatch, FieldMatch, TrackMatch, UnitMatch, ViewFilter};
 pub use self::library::ScanSummary;
 pub use self::lyrics::{CurrentLyrics, LyricLine, LyricsSource};
@@ -193,6 +204,8 @@ pub enum Request {
     /// Remove these queue entries. When the current one is among them, playback moves on
     /// to the next track.
     Remove(Vec<EntryId>),
+    /// Begin exchanging new plays in a confirmed music folder, or stop exchanging them.
+    HistorySync(Option<PathBuf>),
     /// Move consecutive upcoming entries without changing the current track. Ignore
     /// stale moves and moves while shuffle is on.
     MoveQueue {
@@ -484,6 +497,7 @@ pub fn is_player_command(command: &Command) -> bool {
 pub(crate) enum Input {
     Request(Request),
     Engine(honeyamp_audio::Event),
+    HistorySynced(u64, crate::history_sync::Report),
     MergeData(PathBuf, userdata::MergeReply),
     DataMerged {
         report: Result<crate::store::MergeReport, crate::store::StoreError>,

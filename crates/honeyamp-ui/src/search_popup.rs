@@ -225,9 +225,9 @@ pub struct SearchShortcutHints {
     pub show_in_window: Option<SearchShortcutHint>,
     /// Play a lyric hit from its line.
     pub play_from_line: Option<SearchShortcutHint>,
-    /// Play a result by its zero-based row index across sections.
+    /// Play by zero-based position among fully visible results.
     pub row_play: [Option<SearchShortcutHint>; QUICK_PICKS],
-    /// Enqueue a result by its zero-based row index across sections.
+    /// Enqueue by zero-based position among fully visible results.
     pub row_enqueue: [Option<SearchShortcutHint>; QUICK_PICKS],
     /// Modifier sets that reveal the related-result hints in the footer.
     pub related_modifiers: Vec<Modifiers>,
@@ -304,6 +304,28 @@ impl ListLayout {
         })
     }
 
+    fn quick_picks(&self, scroll: f32, viewport: f32) -> impl Iterator<Item = usize> + '_ {
+        self.entries
+            .iter()
+            .filter_map(move |(entry, top, height)| match entry {
+                Entry::Row { flat, .. } if *top >= scroll && top + height <= scroll + viewport => Some(*flat),
+                _ => None,
+            })
+            .take(QUICK_PICKS)
+    }
+
+    fn scroll_after_refresh(&self, previous: (usize, bool), current: (usize, bool), scroll: f32, viewport: f32) -> f32 {
+        // A wheel scroll does not change the selection. A late picture should
+        // never pull that list back to the default first row.
+        if previous == current {
+            scroll
+        } else if current.1 {
+            self.scroll_to_reveal(current.0, scroll, viewport)
+        } else {
+            0.0
+        }
+    }
+
     /// The scroll offset that shows a row from `scroll`. The first row brings its
     /// heading along.
     fn scroll_to_reveal(&self, flat: usize, scroll: f32, viewport: f32) -> f32 {
@@ -353,6 +375,8 @@ pub struct SearchPopup {
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
     selected: usize,
+    /// The same IDs drive the badges and the key actions until the next draw.
+    quick_picks: [Option<u64>; QUICK_PICKS],
     summary: SharedString,
     scroll: f32,
     viewport: f32,
@@ -412,6 +436,7 @@ impl SearchPopup {
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
+            quick_picks: [None; QUICK_PICKS],
             summary: SharedString::default(),
             scroll: 0.0,
             viewport: 0.0,
@@ -443,6 +468,7 @@ impl SearchPopup {
     /// when: a `:` typed first turns the popup into the palette.
     pub fn set_command(&mut self, content: Option<PaletteContent>, cx: &mut Context<Self>) {
         if self.command.is_some() != content.is_some() {
+            self.quick_picks.fill(None);
             let clock = Clock::global(cx);
             let now = clock.now();
             let target = if content.is_some() { 0.0 } else { 1.0 };
@@ -516,6 +542,7 @@ impl SearchPopup {
     pub fn set_results_pending(&mut self, pending: bool, cx: &mut Context<Self>) {
         if self.results_pending != pending {
             self.results_pending = pending;
+            self.quick_picks.fill(None);
             cx.notify();
         }
     }
@@ -535,6 +562,7 @@ impl SearchPopup {
     ) {
         // A new query: whatever was chosen for the old one means nothing now.
         self.moved = false;
+        self.quick_picks.fill(None);
         self.update_results(sections, summary, cx);
         self.selected = 0;
         self.scroll = 0.0;
@@ -583,9 +611,12 @@ impl SearchPopup {
         self.summary = summary.into();
         let ids: Vec<u64> = self.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id)).collect();
         let (selected, moved) = selection_after_refresh(selected_id.filter(|_| self.moved), &ids);
-        if selected != self.selected || !moved {
-            self.scroll = if moved { self.layout.scroll_to_reveal(selected, self.scroll, self.viewport) } else { 0.0 };
-        }
+        self.scroll = self.layout.scroll_after_refresh(
+            (self.selected, self.moved),
+            (selected, moved),
+            self.scroll,
+            self.viewport,
+        );
         self.selected = selected;
         self.moved = moved;
         cx.notify();
@@ -598,9 +629,13 @@ impl SearchPopup {
 
     /// The height the popup needs to show all its results, for sizing its window.
     pub fn content_height(&self) -> f32 {
+        self.height_in(f32::INFINITY)
+    }
+
+    fn height_in(&self, room: f32) -> f32 {
         match &self.command {
-            Some(content) => command_palette::height(content.items.len(), content.hint.is_some()),
-            None => FIELD + self.layout.height + FOOTER,
+            Some(content) => command_palette::fitted_height(content.items.len(), content.hint.is_some(), room),
+            None => (FIELD + self.layout.height + FOOTER).min(room),
         }
     }
 
@@ -641,6 +676,16 @@ impl SearchPopup {
         if flat < self.layout.rows {
             self.select(flat, cx);
             self.choose(choice, cx);
+        }
+    }
+
+    /// Uses the last drawn row for this direct shortcut. A partial row or a
+    /// slot beyond the visible results has no shortcut.
+    pub fn choose_visible(&mut self, slot: usize, choice: SearchChoice, cx: &mut Context<Self>) {
+        if let Some(Some(id)) = self.quick_picks.get(slot)
+            && let Some(flat) = self.flat_of(*id)
+        {
+            self.choose_at(flat, choice, cx);
         }
     }
 
@@ -720,6 +765,12 @@ impl SearchPopup {
         self.scroll = self.scroll.clamp(0.0, (self.layout.height - height).max(0.0));
         let scroll = self.scroll;
         let row_width = width - 2.0 * LIST_PAD_X;
+        self.quick_picks = if self.results_pending {
+            [None; QUICK_PICKS]
+        } else {
+            let mut rows = self.layout.quick_picks(scroll, height);
+            std::array::from_fn(|_| self.row(rows.next()?).map(|row| row.id))
+        };
 
         let mut content: Vec<AnyElement> = Vec::new();
         for (entry, top, entry_height) in &self.layout.entries {
@@ -865,8 +916,9 @@ impl SearchPopup {
                         ),
                     };
                     let hover = palette.white(0.06);
-                    let row_play = row_shortcut(&self.shortcuts.row_play, flat, self.held);
-                    let row_enqueue = row_shortcut(&self.shortcuts.row_enqueue, flat, self.held);
+                    let slot = self.quick_picks.iter().position(|&pick| pick == Some(id));
+                    let row_play = slot.and_then(|i| row_shortcut(&self.shortcuts.row_play, i, self.held));
+                    let row_enqueue = slot.and_then(|i| row_shortcut(&self.shortcuts.row_enqueue, i, self.held));
                     let selected_play = self.shortcuts.play.as_ref().filter(|_| selected && row_enqueue.is_none());
                     let badge = |hint: &SearchShortcutHint, label: &'static str| {
                         div()
@@ -983,7 +1035,8 @@ impl Render for SearchPopup {
         let dim = palette.text_4;
         let command = self.command.clone();
         let command_mode = command.is_some();
-        let hints = search_hints(&self.shortcuts, &self.related, self.held, self.layout.rows, action, from_line);
+        let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
+        let hints = search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line);
 
         div()
             .id("search-popup")
@@ -1214,11 +1267,13 @@ fn search_hints(
     let (open_rank, open) = if contextual { (6, "Open") } else { (3, "Open in window") };
     hints.extend(active_hint(&shortcuts.show_in_window, open_rank, open.into()));
     if !contextual {
-        hints.extend([
-            FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
-                .or(7, vec![control_cap("J"), control_cap("K")]),
-            FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"),
-        ]);
+        if rows > 0 {
+            hints.push(
+                FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
+                    .or(7, vec![control_cap("J"), control_cap("K")]),
+            );
+        }
+        hints.push(FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"));
     }
     FooterHints { hints, name_rank: if contextual { 7 } else { 5 } }
 }
@@ -1594,7 +1649,7 @@ pub fn window_content(
         room = room.min(POPUP_SIZE.1);
     }
     let view = popup.read(cx);
-    let wanted = view.content_height().min(room.max(FIELD + FOOTER));
+    let wanted = view.height_in(room.max(FIELD + FOOTER));
     let mut height = view.height.get().unwrap_or_else(|| Spring::rest(wanted));
     if view.presence.value(now) < 0.1 && !view.hiding {
         // The compositor can size the window and recent results can arrive before
@@ -1918,6 +1973,35 @@ mod tests {
         assert_eq!(layout.row_span(5), None);
         assert_eq!(layout.height, layout.row_span(4).expect("last row").1 + ROW_GAP + LIST_PAD_BOTTOM);
         assert_eq!(ListLayout::new(&[]).rows, 0);
+    }
+
+    #[test]
+    fn late_covers_preserve_wheel_scroll_even_without_a_keyboard_selection() {
+        let layout = layout();
+        let top = (0, false);
+        assert_eq!(layout.scroll_after_refresh(top, top, 96.0, 130.0), 96.0);
+        assert_eq!(layout.scroll_after_refresh((2, true), (2, true), 96.0, 130.0), 96.0);
+        assert_eq!(layout.scroll_after_refresh((2, true), top, 96.0, 130.0), 0.0);
+        assert!(layout.scroll_after_refresh((2, true), (4, true), 96.0, 130.0) > 96.0);
+    }
+
+    #[test]
+    fn direct_shortcuts_skip_headings_and_both_clipped_edges() {
+        let layout = layout();
+        let top = layout.row_span(0).unwrap().0;
+        let bottom = layout.row_span(4).unwrap().1;
+        let complete = |from, to| layout.quick_picks(from, to - from).collect::<Vec<_>>();
+        assert_eq!(complete(top, bottom), [0, 1, 2, 3, 4]);
+        assert_eq!(complete(top + 1.0, bottom - 1.0), [1, 2, 3]);
+        assert!(complete(top, top + ROW - 1.0).is_empty());
+        let long = ListLayout::new(&[vec![false; 50]]);
+        assert_eq!(long.quick_picks(0.0, long.height).count(), QUICK_PICKS);
+    }
+
+    #[test]
+    fn empty_search_does_not_offer_selection_or_playback() {
+        let hints = search_hints(&selected_shortcuts(), &[], Modifiers::default(), 0, None, false);
+        assert_eq!(hints.hints.iter().map(|hint| hint.label.as_ref()).collect::<Vec<_>>(), ["Open in window", "Close"]);
     }
 
     #[test]

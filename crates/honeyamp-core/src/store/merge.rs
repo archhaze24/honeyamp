@@ -13,7 +13,7 @@ use super::*;
 pub struct MergeReport {
     /// Listening events added.
     pub plays: usize,
-    /// Listening events already present by track and start time.
+    /// Listening events already present by ID, or by track and start time for legacy plays.
     pub duplicate_plays: usize,
     /// Lyric offsets added or updated, including resets.
     pub lyric_offsets: usize,
@@ -80,7 +80,7 @@ fn merge_attached(conn: &mut Connection, path: &Path) -> Result<MergeReport, Sto
     }
 
     let now = SystemTime::now();
-    let (plays, duplicate_plays) = merge_plays(&tx)?;
+    let (plays, duplicate_plays) = merge_plays(&tx, version)?;
     let mut report =
         MergeReport { plays, duplicate_plays, lyric_offsets: merge_offsets(&tx, version)?, ..Default::default() };
     if version >= 2 {
@@ -93,23 +93,29 @@ fn merge_attached(conn: &mut Connection, path: &Path) -> Result<MergeReport, Sto
     Ok(report)
 }
 
-fn merge_plays(tx: &Connection) -> Result<(usize, usize), StoreError> {
+fn merge_plays(tx: &Connection, version: i64) -> Result<(usize, usize), StoreError> {
+    let event_id = if version >= 5 { "p.event_id" } else { "NULL" };
     let merged = tx.execute(
-        "WITH normalised AS (
-             SELECT COALESCE(t.new_key, p.track_key) AS track, COALESCE(a.new_key, p.album_key) AS album,
-                    p.started_at_ms AS started, p.heard_ms AS heard, p.id
-             FROM incoming.plays p
-             LEFT JOIN main.key_moves t ON t.kind = 'track' AND t.old_key = p.track_key
-             LEFT JOIN main.key_moves a ON a.kind = 'album' AND a.old_key = p.album_key
-         ), unique_plays AS (
-             SELECT track, album, started, heard,
-                    ROW_NUMBER() OVER (PARTITION BY track, started ORDER BY heard DESC, id) AS rank
-             FROM normalised
-         )
-         INSERT INTO main.plays(track_key, album_key, started_at_ms, heard_ms)
-         SELECT track, album, started, heard FROM unique_plays src
-         WHERE src.rank = 1 AND NOT EXISTS (SELECT 1 FROM main.plays local
-                           WHERE local.track_key = src.track AND local.started_at_ms = src.started)",
+        &format!(
+            "WITH normalised AS (
+                 SELECT COALESCE(t.new_key, p.track_key) AS track, COALESCE(a.new_key, p.album_key) AS album,
+                        p.started_at_ms AS started, p.heard_ms AS heard, p.id, {event_id} AS event_id
+                 FROM incoming.plays p
+                 LEFT JOIN main.key_moves t ON t.kind = 'track' AND t.old_key = p.track_key
+                 LEFT JOIN main.key_moves a ON a.kind = 'album' AND a.old_key = p.album_key
+             ), unique_plays AS (
+                 SELECT track, album, started, heard, event_id,
+                        ROW_NUMBER() OVER (PARTITION BY track, started, event_id ORDER BY heard DESC, id) AS rank
+                 FROM normalised
+             )
+             INSERT INTO main.plays(track_key, album_key, started_at_ms, heard_ms, event_id)
+             SELECT track, album, started, heard, event_id FROM unique_plays src
+             WHERE src.event_id IS NOT NULL OR (src.rank = 1 AND NOT EXISTS (
+                 SELECT 1 FROM main.plays local WHERE local.event_id IS NULL
+                     AND local.track_key = src.track AND local.started_at_ms = src.started
+             ))
+             ON CONFLICT(event_id) WHERE event_id IS NOT NULL DO NOTHING"
+        ),
         [],
     )?;
     let total: i64 = tx.query_row("SELECT COUNT(*) FROM incoming.plays", [], |row| row.get(0))?;

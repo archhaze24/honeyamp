@@ -5,6 +5,7 @@ mod common;
 
 mod caches_and_drives;
 mod docs;
+mod history_sync;
 mod player;
 mod player_edge_cases;
 mod real_library;

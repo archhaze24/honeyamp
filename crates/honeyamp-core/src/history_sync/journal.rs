@@ -1,0 +1,543 @@
+//! Immutable plays in a shared music folder. Only the local database decides
+//! whether a play has been counted. A filename cache saves reads between polls.
+
+use std::{
+    collections::HashSet,
+    fs::File,
+    io::{self, ErrorKind, Read, Write},
+    path::{Component, Path},
+};
+
+use honeyamp_library::{AlbumKey, TrackKey};
+use serde::{Deserialize, Serialize};
+
+use super::Event;
+
+const MAX_BYTES: u64 = 4096;
+pub(super) const BATCH: usize = 256;
+const VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Record {
+    version: u32,
+    event: Event,
+}
+
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::new(ErrorKind::InvalidData, message)
+}
+
+fn hex(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+}
+
+fn validate(event: &Event) -> io::Result<()> {
+    // Keep clock skew between devices. Require a representable calendar date
+    // and a positive duration, with the end before year 10000.
+    const LIMIT_MS: i64 = 253_402_300_800_000;
+    if !hex(&event.id, 32)
+        || !event.track_key.parse::<TrackKey>().is_ok_and(|key| key.to_string() == event.track_key)
+        || !event.album_key.parse::<AlbumKey>().is_ok_and(|key| key.to_string() == event.album_key)
+        || !(0..LIMIT_MS).contains(&event.started_at_ms)
+        || !(1..LIMIT_MS - event.started_at_ms).contains(&event.heard_ms)
+    {
+        return Err(invalid("invalid listening history event"));
+    }
+    Ok(())
+}
+
+fn load(shard: &Directory, name: &str) -> io::Result<Event> {
+    let file = shard.file(name)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > MAX_BYTES {
+        return Err(invalid("expected a small regular history file"));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != metadata.len() {
+        return Err(invalid("history file changed while reading"));
+    }
+    let record: Record = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid history file"))?;
+    if record.version != VERSION {
+        return Err(invalid("unsupported history version"));
+    }
+    validate(&record.event)?;
+    if !name.starts_with(&record.event.id) {
+        return Err(invalid("history event does not match its filename"));
+    }
+    Ok(record.event)
+}
+
+// Keep all three handles open until the operation finishes. On Windows this
+// prevents directories being renamed while their children are opened by path.
+fn journal(root: &Path, create: bool) -> io::Result<(Directory, Directory, Directory)> {
+    if root.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid("expected a resolved music folder"));
+    }
+    let root = Directory::root(root)?;
+    let app = root.child(".honeyamp", create)?;
+    let history = app.child("history", create)?;
+    Ok((root, app, history))
+}
+
+pub(super) fn prepare(root: &Path) -> io::Result<()> {
+    let (_root, _app, history) = journal(root, true)?;
+    history.check_writable()
+}
+
+pub(super) fn publish(root: &Path, event: &Event) -> io::Result<()> {
+    validate(event)?;
+    let (_root, _app, history) = journal(root, true)?;
+    let shard = history.child(&event.id[..2], true)?;
+    let name = format!("{}.json", event.id);
+    let bytes = serde_json::to_vec(&Record { version: VERSION, event: event.clone() })?;
+    match shard.publish(&name, &bytes) {
+        // A crash between publication and the outbox commit leaves this file.
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            if load(&shard, &name)? == *event {
+                Ok(())
+            } else {
+                Err(invalid("conflicting history event"))
+            }
+        }
+        result => result,
+    }
+}
+
+fn candidate(shard: &str, name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".json") else { return false };
+    let (id, conflict) = stem.split_once(".sync-conflict-").map_or((stem, None), |(id, tag)| (id, Some(tag)));
+    hex(id, 32)
+        && id.starts_with(shard)
+        && conflict.is_none_or(|tag| {
+            !tag.is_empty() && tag.len() <= 80 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+pub(super) fn read(
+    root: &Path,
+    seen: &mut HashSet<String>,
+    cancelled: impl Fn() -> bool,
+    mut accept: impl FnMut(&Event) -> io::Result<()>,
+) -> io::Result<()> {
+    if cancelled() {
+        return Ok(());
+    }
+    let (_root, _app, history) = match journal(root, false) {
+        Err(error) if error.kind() == ErrorKind::NotFound && root.is_dir() => {
+            seen.clear();
+            return Ok(());
+        }
+        result => result?,
+    };
+    let mut problem = None;
+    let mut batch = Vec::new();
+    let mut pending = 0;
+    let mut present = HashSet::new();
+    for prefix in history.names()? {
+        if cancelled() {
+            return Ok(());
+        }
+        let prefix = prefix?;
+        if !hex(&prefix, 2) {
+            continue;
+        }
+        let shard = match history.child(&prefix, false) {
+            Ok(shard) => shard,
+            Err(error) => {
+                problem.get_or_insert(error);
+                continue;
+            }
+        };
+        for name in shard.names()? {
+            if cancelled() {
+                return Ok(());
+            }
+            let name = name?;
+            if !candidate(&prefix, &name) {
+                continue;
+            }
+            if seen.contains(&name) {
+                present.insert(name);
+                continue;
+            }
+            // Reservoir sampling bounds file reads and leaves later files a
+            // chance even if the first batch is permanently malformed.
+            pending += 1;
+            if batch.len() < BATCH {
+                batch.push(name);
+            } else {
+                let i = fastrand::usize(..pending);
+                if i < BATCH {
+                    batch[i] = name;
+                }
+            }
+        }
+    }
+    *seen = present;
+    for name in batch {
+        if cancelled() {
+            break;
+        }
+        let result = history.child(&name[..2], false).and_then(|shard| load(&shard, &name));
+        match result {
+            Ok(event) => {
+                if cancelled() {
+                    break;
+                }
+                accept(&event)?;
+                seen.insert(name);
+            }
+            Err(error) => {
+                problem.get_or_insert(error);
+            }
+        }
+    }
+    problem.map_or(Ok(()), Err)
+}
+
+#[cfg(unix)]
+use unix::Directory;
+#[cfg(unix)]
+mod unix {
+    use rustix::fs::{Access, AtFlags, Dir, Mode, OFlags, accessat, mkdirat, open, openat, unlinkat};
+    use rustix::io::Errno;
+
+    use super::*;
+
+    pub(super) struct Directory(File);
+
+    impl Directory {
+        const FLAGS: OFlags = OFlags::DIRECTORY.union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC).union(OFlags::RDONLY);
+
+        pub(super) fn root(path: &Path) -> io::Result<Self> {
+            Ok(Self(open(path, Self::FLAGS, Mode::empty())?.into()))
+        }
+
+        pub(super) fn child(&self, name: &str, create: bool) -> io::Result<Self> {
+            // Pin each directory by descriptor. Never follow a link swapped in
+            // between checking a name and publishing or opening its children.
+            let get = || openat(&self.0, name, Self::FLAGS, Mode::empty());
+            let fd = match get() {
+                Err(Errno::NOENT) if create => {
+                    match mkdirat(&self.0, name, Mode::RWXU) {
+                        Ok(()) => self.0.sync_all()?,
+                        Err(Errno::EXIST) => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                    get()?
+                }
+                result => result?,
+            };
+            Ok(Self(fd.into()))
+        }
+
+        pub(super) fn check_writable(self) -> io::Result<()> {
+            accessat(&self.0, ".", Access::WRITE_OK | Access::EXEC_OK, AtFlags::empty())?;
+            Ok(())
+        }
+
+        pub(super) fn file(&self, name: &str) -> io::Result<File> {
+            let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+            Ok(openat(&self.0, name, flags, Mode::empty())?.into())
+        }
+
+        pub(super) fn names(&self) -> io::Result<impl Iterator<Item = io::Result<String>>> {
+            Ok(Dir::read_from(&self.0)?.map(|entry| Ok(entry?.file_name().to_str().unwrap_or_default().to_owned())))
+        }
+
+        pub(super) fn publish(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+            let dir = &self.0;
+            let temp = format!(".{:016x}.tmp", fastrand::u64(..));
+            let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+            let mut file = File::from(openat(dir, temp.as_str(), flags, Mode::RUSR | Mode::WUSR)?);
+            let result = (|| -> io::Result<()> {
+                file.write_all(bytes)?;
+                file.sync_all()?;
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                rustix::fs::renameat_with(dir, temp.as_str(), dir, name, rustix::fs::RenameFlags::NOREPLACE)?;
+                #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+                rustix::fs::linkat(dir, temp.as_str(), dir, name, AtFlags::empty())?;
+                Ok(())
+            })();
+            if result.is_err() || !cfg!(any(target_os = "linux", target_os = "macos")) {
+                let _ = unlinkat(dir, temp.as_str(), AtFlags::empty());
+            }
+            result?;
+            dir.sync_all()
+        }
+    }
+}
+
+#[cfg(windows)]
+use windows::Directory;
+#[cfg(windows)]
+mod windows {
+    use std::{
+        fs,
+        os::windows::fs::{MetadataExt, OpenOptionsExt},
+        path::PathBuf,
+    };
+
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_TRAVERSE,
+        SYNCHRONIZE,
+    };
+
+    use super::*;
+
+    pub(super) struct Directory {
+        path: PathBuf,
+        handle: File,
+    }
+
+    fn open(path: &Path, directory: bool, write: bool) -> io::Result<File> {
+        let mut flags = FILE_FLAG_OPEN_REPARSE_POINT;
+        let mut options = File::options();
+        options.read(true).share_mode(FILE_SHARE_READ);
+        if directory {
+            flags |= FILE_FLAG_BACKUP_SEMANTICS;
+            let extra = if write { FILE_ADD_SUBDIRECTORY | FILE_ADD_FILE } else { 0 };
+            options.access_mode(FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE | SYNCHRONIZE | extra);
+        }
+        let file = options.custom_flags(flags).open(path)?;
+        let meta = file.metadata()?;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 || meta.is_dir() != directory {
+            return Err(invalid("unexpected history file type"));
+        }
+        Ok(file)
+    }
+
+    impl Directory {
+        pub(super) fn root(path: &Path) -> io::Result<Self> {
+            Ok(Self { path: path.to_owned(), handle: open(path, true, false)? })
+        }
+
+        pub(super) fn child(&self, name: &str, create: bool) -> io::Result<Self> {
+            let path = self.path.join(name);
+            if create
+                && let Err(error) = fs::create_dir(&path)
+                && error.kind() != ErrorKind::AlreadyExists
+            {
+                return Err(error);
+            }
+            Self::root(&path)
+        }
+
+        pub(super) fn check_writable(self) -> io::Result<()> {
+            drop(self.handle);
+            open(&self.path, true, true)?;
+            Ok(())
+        }
+
+        pub(super) fn file(&self, name: &str) -> io::Result<File> {
+            open(&self.path.join(name), false, false)
+        }
+
+        pub(super) fn names(&self) -> io::Result<impl Iterator<Item = io::Result<String>>> {
+            Ok(fs::read_dir(&self.path)?.map(|entry| Ok(entry?.file_name().into_string().unwrap_or_default())))
+        }
+
+        pub(super) fn publish(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+            let mut temp = tempfile::NamedTempFile::new_in(&self.path)?;
+            temp.write_all(bytes)?;
+            temp.as_file().sync_all()?;
+            temp.persist_noclobber(self.path.join(name)).map_err(|error| error.error)?;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::PathBuf};
+
+    use super::*;
+
+    fn event(id: usize) -> Event {
+        Event {
+            id: format!("{id:032x}"),
+            track_key: "h:12345678901234567890123456789012".into(),
+            album_key: "mb:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0".into(),
+            started_at_ms: 1_700_000_000_000,
+            heard_ms: 200_000,
+        }
+    }
+
+    fn path(root: &Path, event: &Event) -> PathBuf {
+        root.join(".honeyamp/history").join(&event.id[..2]).join(format!("{}.json", event.id))
+    }
+
+    #[test]
+    fn publishing_twice_is_safe_but_never_replaces_a_different_record() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let first = event(1);
+        prepare(root).unwrap();
+        assert_eq!(fs::read_dir(root.join(".honeyamp/history")).unwrap().count(), 0);
+        publish(root, &first).unwrap();
+        publish(root, &first).unwrap();
+        let changed = Event { heard_ms: 123, ..first.clone() };
+        assert!(publish(root, &changed).is_err());
+        let file = path(root, &first);
+        assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        let conflict = file.with_extension("sync-conflict-20260101-000000-ABCDEFG.json");
+        fs::rename(&file, &conflict).unwrap();
+        let mut seen = HashSet::new();
+        read(
+            root,
+            &mut seen,
+            || false,
+            |play| {
+                assert_eq!(play, &first);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(seen.len(), 1);
+        read(root, &mut seen, || false, |_| panic!("already accepted")).unwrap();
+        fs::rename(conflict, file).unwrap();
+        read(root, &mut seen, || false, |_| Ok(())).unwrap();
+        assert_eq!(seen, HashSet::from([format!("{}.json", first.id)]));
+    }
+
+    #[test]
+    fn bad_records_and_failed_commits_are_retried_without_blocking_other_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let first = event(1);
+        let mut seen = HashSet::new();
+        publish(root, &first).unwrap();
+        assert!(read(root, &mut seen, || false, |_| Err(io::Error::other("commit failed"))).is_err());
+        assert!(seen.is_empty());
+        let file = path(root, &first);
+        let original = fs::read(&file).unwrap();
+        publish(root, &event(2)).unwrap();
+        let unsupported = Record { version: 2, event: first.clone() };
+        let wrong_id = Record { version: VERSION, event: event(2) };
+        for bad in [
+            b"{".to_vec(),
+            vec![0; MAX_BYTES as usize + 1],
+            serde_json::to_vec(&unsupported).unwrap(),
+            serde_json::to_vec(&wrong_id).unwrap(),
+        ] {
+            fs::write(&file, bad).unwrap();
+            assert!(
+                read(
+                    root,
+                    &mut seen,
+                    || false,
+                    |play| {
+                        assert_eq!(play, &event(2));
+                        Ok(())
+                    }
+                )
+                .is_err()
+            );
+            assert_eq!(seen.len(), 1);
+        }
+        fs::write(&file, original).unwrap();
+        read(
+            root,
+            &mut seen,
+            || false,
+            |play| {
+                assert_eq!(play, &first);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(seen.len(), 2);
+    }
+
+    #[test]
+    fn only_a_bounded_batch_is_opened_and_cancellation_stops_commits() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut seen = HashSet::new();
+        let stopped = std::cell::Cell::new(false);
+        fs::create_dir_all(root.join(".honeyamp/history/00")).unwrap();
+        for id in 0..BATCH + 3 {
+            let file = path(root, &event(id));
+            let record = Record { version: VERSION, event: event(id) };
+            fs::write(file, serde_json::to_vec(&record).unwrap()).unwrap();
+        }
+        read(root, &mut seen, || false, |_| Ok(())).unwrap();
+        assert_eq!(seen.len(), BATCH);
+        read(
+            root,
+            &mut seen,
+            || stopped.get(),
+            |_| {
+                stopped.set(true);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(seen.len(), BATCH + 1);
+        read(root, &mut seen, || false, |_| Ok(())).unwrap();
+        assert_eq!(seen.len(), BATCH + 3);
+    }
+
+    #[test]
+    fn missing_roots_and_invalid_events_create_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let absent = temp.path().join("offline");
+        assert!(prepare(&absent).is_err());
+        assert!(publish(&absent, &event(1)).is_err());
+        assert!(read(&absent, &mut HashSet::new(), || false, |_| Ok(())).is_err());
+        assert!(!absent.exists());
+        for bad in [
+            Event { id: "../escape".into(), ..event(1) },
+            Event { album_key: "not a key".into(), ..event(1) },
+            Event { track_key: String::new(), ..event(1) },
+            Event { heard_ms: 0, ..event(1) },
+            Event { started_at_ms: -1, ..event(1) },
+            Event { started_at_ms: i64::MAX, ..event(1) },
+        ] {
+            assert!(publish(temp.path(), &bad).is_err());
+        }
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepare_detects_an_unwritable_journal_before_the_first_play() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let history = temp.path().join(".honeyamp/history");
+        prepare(temp.path()).unwrap();
+        fs::set_permissions(&history, fs::Permissions::from_mode(0o500)).unwrap();
+        // A privileged process can still write in a read-only directory.
+        let writable = fs::create_dir(history.join("probe")).is_ok();
+        let result = prepare(temp.path());
+        fs::set_permissions(&history, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result.is_ok(), writable);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_in_the_journal_are_never_followed() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let first = event(1);
+        publish(outside.path(), &first).unwrap();
+        for relative in [
+            ".honeyamp",
+            ".honeyamp/history",
+            ".honeyamp/history/00",
+            ".honeyamp/history/00/00000000000000000000000000000001.json",
+        ] {
+            let root = temp.path().join(relative.len().to_string());
+            let link = root.join(relative);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(outside.path().join(relative), link).unwrap();
+            assert!(publish(&root, &first).is_err());
+            assert!(read(&root, &mut HashSet::new(), || false, |_| panic!("followed a link")).is_err());
+        }
+    }
+}

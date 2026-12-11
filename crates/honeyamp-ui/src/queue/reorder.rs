@@ -23,9 +23,26 @@ pub(super) struct Reorder {
     last_frame: Option<Time>,
     pub(super) dragged: bool,
     pub(super) reveal: bool,
+    painted: Vec<(Range<f32>, Selection)>,
 }
 
 impl Reorder {
+    pub(super) fn begin_frame(&mut self) {
+        self.painted.clear();
+    }
+
+    pub(super) fn record(&mut self, area: Range<f32>, album: usize, row: Option<usize>) {
+        self.painted.push((area, Selection { album, row }));
+    }
+
+    pub(super) fn opacity(&self, album: usize, row: Option<usize>) -> f32 {
+        if self.dragged && self.press.is_some_and(|(_, source)| source.album == album && source.row == row) {
+            0.42
+        } else {
+            1.0
+        }
+    }
+
     pub(super) fn cancel(&mut self) {
         self.press = None;
         self.last_frame = None;
@@ -160,14 +177,21 @@ impl QueueView {
 
     fn content_y(&self, position: Point<Pixels>, now: Time) -> f32 {
         f32::from(position.y - self.reorder.bounds.origin.y)
-            + self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(self.viewport))
+            + self.scroll.value(now).clamp(0.0, (self.painted_total(now) - self.viewport).max(0.0))
     }
 
     pub(super) fn press_queue(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.reorder.dragged = false;
         self.reorder.cancel();
-        let y = self.content_y(event.position, Clock::global(cx).now());
-        if let Some(source) = self.geometry.hit(y)
+        let hit = if self.reflow.is_some() {
+            // Mouse-down belongs to the last frame the user saw, including an
+            // interrupted fold. The final geometry can be several rows away.
+            let y = f32::from(event.position.y - self.reorder.bounds.origin.y);
+            self.reorder.painted.iter().rev().find(|(area, _)| area.contains(&y)).map(|(_, hit)| *hit)
+        } else {
+            self.geometry.hit(self.content_y(event.position, Clock::global(cx).now()))
+        };
+        if let Some(source) = hit
             && self.upcoming(source.album, source.row.unwrap_or(0))
         {
             self.reorder.press = Some((event.position, source));
@@ -209,7 +233,7 @@ impl QueueView {
             if let Some((gap, _)) = self.destination(event.position, Clock::global(cx).now())
                 && let Some(movement) = self.request_move(source, gap)
             {
-                cx.emit(movement);
+                self.request_reorder(movement, cx);
             }
             cx.notify();
         }

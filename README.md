@@ -33,7 +33,8 @@ crossfade) to get the rest right:
 - **A window that takes its colours from the cover** of the playing album, with a waveform seek bar.
 - **At home on the desktop.** Menu bar panel, media keys and Now Playing on macOS; tray icon, MPRIS media controls,
   Wayland and X11 on Linux.
-- **Your music is read, never written.** No tags, ratings or files are added to your folders.
+- **Your music files stay untouched.** Only [listening history sync](docs/playback.md#sync-listening-history)
+  writes to a music folder, and only if you enable it.
 
 ## Status
 
@@ -44,6 +45,9 @@ both build, but neither has been tried in depth yet, so expect bugs there, and p
 lists the problems known now.
 
 ## Install
+
+**Upgrading from 0.2.0?** Quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
+before running a newer build. Version 0.2.0 cannot open the upgraded database.
 
 **macOS** 12 or later, with [Homebrew](https://brew.sh):
 

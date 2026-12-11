@@ -243,6 +243,7 @@ impl PlayerBar {
         self.line.set(line, |a, b| same_text(a, b), clock);
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
+            waveform.cancel_pointer(cx);
             waveform.set_peaks(Arc::from(Vec::new()), cx);
             waveform.set_progress(0.0, cx);
         });
@@ -371,6 +372,14 @@ impl PlayerBar {
             .into_any_element()
     }
 
+    /// Discards previews and unfinished drags when switching screens. A release
+    /// over the other screen may never reach these controls.
+    pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
+        self.volume_drag = false;
+        self.waveform.update(cx, Waveform::cancel_pointer);
+        cx.notify();
+    }
+
     fn volume_pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
         let at = match pointer {
             Pointer::Down(at) => {
@@ -378,7 +387,7 @@ impl PlayerBar {
                 at
             }
             Pointer::Move { at, .. } if self.volume_drag => at,
-            Pointer::Up(at) if self.volume_drag => {
+            Pointer::Up { at, .. } if self.volume_drag => {
                 self.volume_drag = false;
                 at
             }
@@ -404,6 +413,9 @@ impl PlayerBar {
         let show_spectrum = self.spectrum_enabled && width >= 1180.0 && power::shows_spectrum(cx);
         let show_format = self.format_shown && width >= 1040.0;
         let show_volume = width >= 860.0;
+        if !show_volume {
+            self.volume_drag = false;
+        }
         let show_title = width >= 620.0;
         let show_skip = width >= 440.0;
         self.spectrum_shown = show_spectrum;

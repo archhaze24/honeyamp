@@ -2,6 +2,9 @@
 
 ## Install
 
+**Upgrading from 0.2.0?** Quit honeyamp and back up [`user-data.sqlite`](#where-honeyamp-keeps-its-files)
+before running a newer build. Version 0.2.0 cannot open the upgraded database.
+
 ### macOS
 
 macOS 12 or later, on Apple silicon or Intel. With [Homebrew](https://brew.sh):
@@ -210,11 +213,12 @@ Your data is an SQLite database. Do not sync the data folder between computers (
 Drive and the like) while honeyamp runs on more than one of them: copies written at the same time can conflict or
 corrupt the database. Copying it to a computer where honeyamp is not running is fine.
 
-A copy replaces everything: plays made on the other computer since the last copy are lost. To keep the plays of
+For ongoing [listening history sync](playback.md#sync-listening-history), share a music folder instead.
+A copy of the database replaces everything: plays made on the other computer since the last copy are lost. To keep the plays of
 both computers, merge instead:
 
 1. Quit honeyamp on the other computer and copy its `user-data.sqlite` (in the data folder above) to this one, to
-   any place.
+   a temporary location outside honeyamp's data folder, such as Downloads.
 2. With honeyamp running here, type `:merge-data <PATH>` in its window (`:` opens the
    [command line](commands.md)), or run `honeyamp cmd merge-data <PATH>` in a terminal, where `<PATH>` is the copied
    file, e.g. `~/Downloads/user-data.sqlite`. It answers with what it merged; a file that is not honeyamp's data, or

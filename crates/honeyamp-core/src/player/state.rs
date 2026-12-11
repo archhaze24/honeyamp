@@ -73,6 +73,10 @@ pub struct PlayerState {
     /// How many music folders the library has, as the config file lists them now: also
     /// after `library-add` and `library-remove` changed it.
     pub library_folders: usize,
+    /// Configured music folders with the home directory expanded, in preference order.
+    pub library_roots: Vec<PathBuf>,
+    /// The local setting and latest status of listening history exchange.
+    pub history_sync: super::HistorySync,
 }
 
 /// Settings of the interface that the player keeps in the user data, changed by the

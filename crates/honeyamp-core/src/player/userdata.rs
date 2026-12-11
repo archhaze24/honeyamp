@@ -30,6 +30,11 @@ const MAX_RETRY_PAUSE: Duration = Duration::from_millis(500);
 #[derive(Debug)]
 pub(crate) enum Write {
     Play(Play),
+    SyncedPlay {
+        play: Play,
+        root: String,
+        wake: mpsc::SyncSender<()>,
+    },
     LyricOffset {
         track: String,
         offset_ms: i64,
@@ -115,6 +120,11 @@ impl UserData {
         })
     }
 
+    /// Only a persistent store can share an outbox with the history worker.
+    pub(crate) fn file(&self) -> Option<&Path> {
+        (matches!(self.backend, Backend::File { .. }) && self.path != Path::new(":memory:")).then_some(&self.path)
+    }
+
     /// The store to read from, opening it again now and then while it was busy.
     fn reader(&mut self) -> Option<&mut UserStore> {
         match &mut self.backend {
@@ -198,7 +208,11 @@ impl UserData {
                     }
                 }
             }
-            Write::Play(_) | Write::Session(_) | Write::SearchPick(_) | Write::Merge { .. } => {}
+            Write::Play(_)
+            | Write::SyncedPlay { .. }
+            | Write::Session(_)
+            | Write::SearchPick(_)
+            | Write::Merge { .. } => {}
         }
         match &mut self.backend {
             Backend::Memory(store) => apply(store, &write).map(|_| ()),
@@ -247,6 +261,12 @@ impl Drop for UserData {
 fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, StoreError> {
     match write {
         Write::Play(play) => store.record_play(play),
+        Write::SyncedPlay { play, root, wake } => {
+            store.record_synced_play(play, root)?;
+            // A wake already queued covers every play committed before the next scan.
+            let _ = wake.try_send(());
+            Ok(())
+        }
         Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
         Write::Session(session) => store.save_session(session),
         Write::Setting { key, value } => store.set_setting(key, value),
@@ -296,7 +316,7 @@ impl Backlog {
             Write::OutputDelayCorrection { device, .. } => self.0.retain(|queued| {
                 !matches!(queued, Write::OutputDelayCorrection { device: old, .. } if old == device)
             }),
-            Write::Play(_) | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
+            Write::Play(_) | Write::SyncedPlay { .. } | Write::LyricOffset { .. } | Write::MoveKeys(_) | Write::Merge { .. } => {}
         }
         self.0.push_back(write);
     }
@@ -394,7 +414,7 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
 
 fn describe(write: &Write) -> &'static str {
     match write {
-        Write::Play(_) => "a play",
+        Write::Play(_) | Write::SyncedPlay { .. } => "a play",
         Write::LyricOffset { .. } => "the lyric offset",
         Write::Session(_) => "the session",
         Write::Setting { .. } => "a setting",

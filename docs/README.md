@@ -3,7 +3,7 @@
 honeyamp is a desktop music player for macOS and Linux (and, experimentally, Windows), built around albums and the
 keyboard. It reads a library of
 FLAC, Opus and MP3 files, ideally tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/), shows it as a grid of covers, plays albums gaplessly at even
-loudness, finds anything as you type, and shows synced lyrics. It never writes to your music folders.
+loudness, finds anything as you type, and shows synced lyrics. It leaves music files untouched.
 
 - [Getting started](getting-started.md): install, add your music, the first keys, where files are kept.
 - [The library](library.md): the folders, files and tags honeyamp expects, how albums and artists are formed, lyrics,

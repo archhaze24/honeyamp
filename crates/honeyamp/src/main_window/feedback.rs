@@ -312,6 +312,7 @@ pub(crate) fn scanned(added: usize, changed: usize, removed: usize) -> ToastText
 /// The parts of the player's state the toasts speak of, as last published.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Watched {
+    pub history_sync: honeyamp_core::player::HistorySync,
     pub shuffle: Shuffle,
     /// The volume in percent.
     pub volume: u8,
@@ -553,6 +554,7 @@ mod tests {
     #[test]
     fn every_toast_says_its_value() {
         let state = Watched {
+            history_sync: Default::default(),
             shuffle: Shuffle::Albums,
             volume: 35,
             muted: true,

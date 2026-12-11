@@ -29,6 +29,7 @@ pub type CardAction = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct ConfirmCard {
     title: SharedString,
     lines: Vec<(SharedString, bool)>,
+    body: Option<gpui::AnyElement>,
     confirm: SharedString,
     ready: bool,
     shown: f32,
@@ -43,6 +44,7 @@ impl ConfirmCard {
         Self {
             title: title.into(),
             lines: Vec::new(),
+            body: None,
             confirm: confirm.into(),
             ready: true,
             shown: 1.0,
@@ -61,6 +63,12 @@ impl ConfirmCard {
     /// A quieter line of facts: a note, in the dimmer colour.
     pub fn note(mut self, line: impl Into<SharedString>) -> Self {
         self.lines.push((line.into(), true));
+        self
+    }
+
+    /// Replaces the fixed lines with interactive or scrollable content.
+    pub fn body(mut self, content: impl IntoElement) -> Self {
+        self.body = Some(content.into_any_element());
         self
     }
 
@@ -143,6 +151,8 @@ impl RenderOnce for ConfirmCard {
                 .pt(px(14.0))
                 .pb(px(12.0))
                 .rounded(px(18.0))
+                .occlude()
+                .text_color(palette.text)
                 .bg(gpui::Rgba { a: 0.96, ..palette.overlay })
                 .border_1()
                 .border_color(palette.white(0.14))
@@ -160,10 +170,11 @@ impl RenderOnce for ConfirmCard {
                         .text_color(palette.text)
                         .child(self.title),
                 )
-                .child(facts)
+                .child(self.body.unwrap_or_else(|| facts.into_any_element()))
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .justify_end()
                         .gap(px(8.0))
                         .child(button("confirm-cancel", "Cancel".into(), Kbd::new("esc"), true, self.on_cancel))

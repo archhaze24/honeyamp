@@ -40,6 +40,7 @@
 mod about;
 pub(crate) mod feedback;
 mod gesture;
+mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
 mod surface;
@@ -208,6 +209,8 @@ pub struct MainWindow {
     toast: Option<ToastSlot>,
     /// The card that asks before the cache build.
     cache_card: tasks::CacheCard,
+    history_card: Option<history_sync::HistoryCard>,
+    palette_enter_down: bool,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
     toast_room: Tween,
@@ -461,6 +464,8 @@ impl MainWindow {
             about_state: about::AboutState::default(),
             toast: None,
             cache_card: tasks::CacheCard::default(),
+            history_card: None,
+            palette_enter_down: false,
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
             feedback_timer: None,
@@ -658,6 +663,7 @@ impl MainWindow {
             return;
         }
         self.screen_shown = wanted;
+        self.player_bar.update(cx, PlayerBar::cancel_pointer);
         // A command line still open (the screen came or went from elsewhere: the menu,
         // a remote command) would lose the keyboard and be drawn in the wrong layer.
         if self.command_open {
@@ -973,7 +979,7 @@ impl MainWindow {
                 let movement = queue
                     .step_move(entry, track, command == Command::QueueMoveDown)
                     .ok_or(DispatchError::NotHere("Only upcoming tracks can move within the queue"))?;
-                player::with(cx, |player, _| player.move_queue(&movement));
+                self.queue.update(cx, |queue, cx| queue.request_reorder(movement, cx));
             }
             Command::QueueRemove => match area {
                 Area::Queue => self.queue.update(cx, |queue, cx| queue.remove_at_cursor(cx)),
@@ -1221,6 +1227,7 @@ impl MainWindow {
     /// Takes the state the toasts speak of, as the player published it: the toast of
     /// a key it answers shows.
     pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
+        self.update_history_card(&watched.history_sync, cx);
         self.queue.update(cx, |queue, cx| queue.set_reorder(watched.shuffle == honeyamp_core::queue::Shuffle::Off, cx));
         if let Some(text) = self.feedback.observe(watched, Instant::now()) {
             self.show_feedback(text, cx);
@@ -1328,6 +1335,7 @@ impl MainWindow {
             && !self.title.read(cx).more_open()
             && !self.about
             && !self.cache_card.is_open()
+            && !self.history_card_open()
             && !self.playing_details
             && !self.filter.read(cx).focus_handle(cx).is_focused(window)
     }
@@ -1787,6 +1795,11 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
+        // X11 can send repeated key-downs without marking them as held. Opening the
+        // history card and enabling writes must take two separate presses.
+        if context == KeyContext::CommandLine && stroke.key == Key::Enter {
+            self.palette_enter_down = true;
+        }
         if stroke == KeyStroke::plain(Key::Escape) && self.queue.update(cx, |queue, cx| queue.cancel_drag(cx)) {
             cx.stop_propagation();
             return;
@@ -1811,6 +1824,7 @@ impl MainWindow {
             && !context.is_text_input()
             && !self.about
             && !self.cache_card.is_open()
+            && !self.history_card_open()
             && !self.playing_details
             && self.which_key.is_none()
             && crate::file_share::dismiss_pending(window, cx)
@@ -1830,8 +1844,9 @@ impl MainWindow {
             self.keys.reset();
             return;
         }
-        // The card that asks before the cache build takes Return and Esc.
-        if context != KeyContext::CommandLine && self.cache_card_key(stroke, cx) {
+        if context != KeyContext::CommandLine
+            && (self.cache_card_key(stroke, cx) || self.history_card_key(stroke, event.is_held, cx))
+        {
             cx.stop_propagation();
             self.keys.reset();
             return;
@@ -2324,6 +2339,7 @@ impl MainWindow {
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.history_card = None;
         let context = if self.command_open {
             self.palette.context()
         } else {
@@ -2503,7 +2519,10 @@ impl MainWindow {
             return None;
         }
         let content = self.palette_content.clone();
-        let wanted = command_palette::height(content.items.len(), content.hint.is_some());
+        let viewport = shell::content_size(window);
+        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
+        let maximum = room - 2.0 * PALETTE_MARGIN;
+        let wanted = command_palette::fitted_height(content.items.len(), content.hint.is_some(), maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
         if !self.palette_shown.done(now) && self.command_open {
@@ -2516,11 +2535,9 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "palette size");
         }
         self.palette_height = Some(height);
-        let viewport = shell::content_size(window);
-        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
-        // A fifth of the way down, as the search popup sits on the screen; higher in a
-        // short window, so that the whole palette shows.
-        let top = (room * 0.2).min(room - wanted - PALETTE_MARGIN).max(PALETTE_MARGIN);
+        // Keep the input still as the number of matches changes.
+        let tallest = command_palette::height(command_palette::ROWS_SHOWN, true);
+        let top = (room * 0.2).min(room - tallest - PALETTE_MARGIN).max(PALETTE_MARGIN);
         let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
         let entity = cx.entity();
         let palette = CommandPalette::new(self.command.clone(), content)
@@ -2541,7 +2558,10 @@ impl MainWindow {
                             }
                         });
                     })
-                    .child(PaletteCard::new(palette, height.value(now), shown).reduce_motion(clock.reduce_motion())),
+                    .child(
+                        PaletteCard::new(palette, height.value(now).min(maximum), shown)
+                            .reduce_motion(clock.reduce_motion()),
+                    ),
             ),
         )
     }
@@ -2556,6 +2576,7 @@ impl MainWindow {
         self.about = shown;
         // Each time it opens, it opens on the About card.
         if shown {
+            self.history_card = None;
             self.about_state.reset();
         }
         let clock = Clock::global(cx);
@@ -2729,7 +2750,8 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let which_key_up = self.which_key.as_ref().is_some_and(|panel| !panel.closing);
-        let room = if which_key_up || self.command_open || self.cache_card.is_open() { 0.0 } else { 1.0 };
+        let busy = which_key_up || self.command_open || self.cache_card.is_open() || self.history_card_open();
+        let room = if busy { 0.0 } else { 1.0 };
         if self.toast_room.target() != room {
             let clock = Clock::global(cx);
             self.toast_room = clock.tween_at(now, self.toast_room.value(now), room, Motion::FADE);
@@ -2788,7 +2810,11 @@ impl Render for MainWindow {
                 .justify_center()
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
-        let share = if self.command_open || self.about || self.cache_card.is_open() || self.which_key.is_some() {
+        if self.cache_card.is_open() {
+            self.history_card = None;
+        }
+        let confirming = self.cache_card.is_open() || self.history_card_open();
+        let share = if self.command_open || self.about || confirming || self.which_key.is_some() {
             None
         } else {
             crate::file_share::feedback(window, cx)
@@ -2808,6 +2834,7 @@ impl Render for MainWindow {
             self.toast_element(now, window, cx)
         };
         let cache_card = self.cache_card_element(now, window, cx);
+        let history_card = self.history_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
         let playing_details = self.playing_details_element(window, cx);
@@ -2824,12 +2851,18 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
-            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
+            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
+                if event.keystroke.key == "enter" {
+                    this.palette_enter_down = false;
+                }
+                crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx);
+            }))
             .child(Self::phase_marks())
             .child(self.zoom_gestures(cx))
             .child(self.shell.clone())
             .children(toast)
             .children(cache_card)
+            .children(history_card)
             .children(which_key)
             .children(palette)
             .children(about)

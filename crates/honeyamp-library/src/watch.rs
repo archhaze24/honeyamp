@@ -516,6 +516,7 @@ mod tests {
             format!("{album}/.DS_Store"),
             "/home/user/.music/library/.stversions/A/1-01. One.opus".to_string(),
             "/home/user/.music/library/.stfolder".to_string(),
+            "/home/user/.music/library/.honeyamp/history/ab/play.json".to_string(),
         ] {
             assert_eq!(dir(&ignored), None, "{ignored}");
         }

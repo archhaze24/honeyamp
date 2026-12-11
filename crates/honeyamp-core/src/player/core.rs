@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -28,6 +28,7 @@ use crate::command::{
 use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
 use crate::gain::GainMode;
 use crate::history::Play;
+use crate::history_sync::{Report, Worker};
 use crate::net::lrclib::Query as LyricsQuery;
 use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
 use crate::net::{Gate, NetworkSwitch};
@@ -86,6 +87,8 @@ const MUSICBRAINZ_WARNINGS_SETTING: &str = "ui.musicbrainz_warnings";
 const ARTIST_PICTURES_SETTING: &str = "ui.artist_pictures";
 /// Followed by `.` and the animation's name: `ui.fps.spectrum`.
 const FPS_SETTING: &str = "ui.fps";
+
+const HISTORY_ROOT: &str = "history_sync.root";
 
 /// The newest position of the track shown as playing, for [`Player::position`](super::Player::position).
 pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
@@ -217,6 +220,10 @@ struct Core {
     latency_logged: bool,
     queue: Queue,
     data: UserData,
+    history_worker: Option<Worker>,
+    history_revision: u64,
+    history_status: &'static str,
+    history_problem: Option<String>,
     catalog: Arc<Catalog>,
     lyrics: Option<LyricsStore>,
     /// Whether the network may be used.
@@ -363,6 +370,10 @@ impl Core {
             latency_logged: false,
             queue: Queue::new(),
             data,
+            history_worker: None,
+            history_revision: 0,
+            history_status: "Off",
+            history_problem: None,
             catalog,
             lyrics: None,
             network: setup.network,
@@ -425,6 +436,14 @@ impl Core {
             start_deadline: None,
         };
         core.last_played = core.load_last_played();
+        if let Some(root) = core.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty()) {
+            let root = PathBuf::from(root);
+            if core.can_sync_to(&root) {
+                core.set_history_sync(Some(root), false);
+            } else {
+                core.set_history_sync(None, true);
+            }
+        }
         core.apply_volume();
         core.apply_output_delay();
         core
@@ -450,6 +469,7 @@ impl Core {
                     Input::Shutdown => quit = true,
                     Input::Request(request) => self.request(request),
                     Input::Engine(event) => self.engine_event(event),
+                    Input::HistorySynced(revision, report) => self.history_synced(revision, report),
                     Input::MergeData(path, reply) => {
                         self.data.merge_from(expand_home(&path).to_path_buf(), self.input.clone(), Some(reply));
                     }
@@ -503,6 +523,86 @@ impl Core {
         self.send(Update::Event(PlayerEvent::Error(text)));
     }
 
+    fn can_sync_to(&self, root: &Path) -> bool {
+        root.is_absolute()
+            && !root.components().any(|part| part == Component::ParentDir)
+            && self.config.library.resolved_roots().iter().any(|folder| folder.as_os_str() == root.as_os_str())
+    }
+
+    fn set_history_sync(&mut self, root: Option<PathBuf>, save: bool) {
+        let revision = self.history_revision.wrapping_add(1);
+        let worker = if let Some(root) = root.as_deref() {
+            if !self.can_sync_to(root) {
+                self.notice("Choose a music folder from the library for history sync".into());
+                return;
+            }
+            let Some(folder) = root.to_str() else {
+                self.error("History sync requires a folder with a Unicode name".into());
+                return;
+            };
+            if let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == folder) {
+                let _ = worker.wake.try_send(());
+                return;
+            }
+            let Some(path) = self.data.file() else {
+                self.error("History sync requires a writable user data file".into());
+                return;
+            };
+            let input = self.input.clone();
+            match Worker::start(folder.into(), path.to_path_buf(), move |report| {
+                let _ = input.send(Input::HistorySynced(revision, report));
+            }) {
+                Ok(worker) => Some(worker),
+                Err(error) => {
+                    self.error(format!("Could not start history sync ({error})"));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        self.history_revision = revision;
+        self.history_worker = worker;
+        self.history_status = if root.is_some() { "Checking…" } else { "Off" };
+        self.history_problem = None;
+        self.state_dirty = true;
+        if save {
+            let folder = self.history_worker.as_ref().map(|worker| worker.root.clone()).unwrap_or_default();
+            self.save_setting(HISTORY_ROOT, folder);
+            self.notice(if root.is_some() { "History sync on" } else { "History sync off" }.into());
+        }
+    }
+
+    fn history_synced(&mut self, revision: u64, report: Report) {
+        if report.imported > 0 {
+            // A commit that raced a folder change still belongs to the local history.
+            self.refresh_history();
+            self.publish_view(false);
+            self.request_index();
+        }
+        if revision != self.history_revision
+            || (self.history_status == report.status && self.history_problem == report.problem)
+        {
+            return;
+        }
+        let recovering = matches!(self.history_status, "Waiting for folder" | "Needs attention");
+        self.history_status = report.status;
+        self.history_problem.clone_from(&report.problem);
+        self.state_dirty = true;
+        if let Some(error) = report.problem {
+            self.notice(format!("History sync will retry automatically ({error})"));
+        } else if recovering {
+            self.notice("History sync resumed".into());
+        }
+    }
+
+    fn refresh_history(&mut self) {
+        for (album, at) in self.load_last_played() {
+            self.last_played.entry(album).and_modify(|last| *last = (*last).max(at)).or_insert(at);
+        }
+        self.recent_for = None;
+    }
+
     fn data_merged(
         &mut self,
         report: Result<crate::store::MergeReport, crate::store::StoreError>,
@@ -512,9 +612,7 @@ impl Core {
         let result = report
             .map(|report| {
                 self.data.take_merged_data(revision);
-                for (album, at) in self.load_last_played() {
-                    self.last_played.entry(album).and_modify(|last| *last = (*last).max(at)).or_insert(at);
-                }
+                self.refresh_history();
                 self.picks = Picks::new(self.data.search_picks());
                 self.search.set_picks(Arc::new(self.picks.clone()));
                 self.ui = load_ui(&mut self.data, &self.config);
@@ -603,6 +701,12 @@ impl Core {
             browse: self.browse.clone(),
             command_usage: self.command_usage.clone(),
             library_folders: self.config.library.roots.len(),
+            library_roots: self.config.library.resolved_roots(),
+            history_sync: super::HistorySync {
+                root: self.history_worker.as_ref().map(|worker| PathBuf::from(&worker.root)),
+                status: self.history_status.into(),
+                problem: self.history_problem.clone(),
+            },
         }
     }
 
@@ -1265,7 +1369,11 @@ impl Core {
     fn record_play(&mut self, play: Play) {
         let parsed = (play.track_key.parse::<TrackKey>(), play.album_key.parse::<AlbumKey>());
         let started_at = play.started_at;
-        if let Err(error) = self.data.write(Write::Play(play)) {
+        let write = match &self.history_worker {
+            Some(worker) => Write::SyncedPlay { play, root: worker.root.clone(), wake: worker.wake.clone() },
+            None => Write::Play(play),
+        };
+        if let Err(error) = self.data.write(write) {
             self.error(format!("a play was not recorded: {error}"));
             return;
         }
@@ -1410,6 +1518,7 @@ impl Core {
                 }
             }
             Request::Remove(entries) => self.remove(&entries),
+            Request::HistorySync(root) => self.set_history_sync(root, true),
             Request::MoveQueue { entries, anchor, after } => {
                 if self.queue.move_upcoming(&entries, anchor, after) {
                     self.sync_engine();
@@ -2069,6 +2178,9 @@ impl Core {
         let views_changed = config.views != self.config.views;
         let view_name = self.view.name.clone();
         self.config = config;
+        if self.history_worker.as_ref().is_some_and(|worker| !self.can_sync_to(Path::new(&worker.root))) {
+            self.set_history_sync(None, true);
+        }
         // The config gives the waveform, the spectrum and the filter order until they are
         // changed by command.
         self.ui = load_ui(&mut self.data, &self.config);
@@ -2103,6 +2215,10 @@ impl Core {
             LibraryMessage::Rescanned { catalog, summary, moves } => {
                 if !moves.is_empty() {
                     self.move_keys(moves);
+                }
+                // A drive may have come back since the worker last checked its journal.
+                if let Some(worker) = &self.history_worker {
+                    let _ = worker.wake.try_send(());
                 }
                 // A new library, or the same one with other roots reachable.
                 if catalog.library().generation() != self.catalog.library().generation()
@@ -2319,6 +2435,7 @@ impl Core {
             listening.listen.reached(position.time());
         }
         self.count_play();
+        self.history_worker = None;
         self.save_session();
         self.data.shutdown(USER_DATA_PATIENCE);
         self.waveforms.cancel();

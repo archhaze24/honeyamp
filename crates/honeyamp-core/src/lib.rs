@@ -64,6 +64,7 @@ pub mod command;
 pub mod config;
 pub mod gain;
 pub mod history;
+mod history_sync;
 pub mod keymap;
 pub mod keys;
 pub mod net;

@@ -337,6 +337,7 @@ impl Shared {
         let lyrics_offset =
             self.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == self.shown_entry).map(|lyrics| lyrics.offset_ms);
         Some(Watched {
+            history_sync: state.history_sync.clone(),
             shuffle: state.shuffle,
             volume: state.volume,
             muted: state.muted,
@@ -1406,6 +1407,16 @@ impl Player for LivePlayer {
             Pick::Album { .. } | Pick::Group { .. } | Pick::AlbumTrack { .. } | Pick::SearchResult { .. } => {}
         }
         Ok(())
+    }
+
+    fn history_sync(&self) -> Option<(Vec<std::path::PathBuf>, honeyamp_core::player::HistorySync)> {
+        let shared = self.shared.borrow();
+        let state = shared.state.as_ref()?;
+        Some((state.library_roots.clone(), state.history_sync.clone()))
+    }
+
+    fn set_history_sync(&mut self, root: Option<std::path::PathBuf>) {
+        self.shared.borrow().send(Request::HistorySync(root));
     }
 
     fn move_queue(&mut self, movement: &honeyamp_ui::queue::QueueMove) {

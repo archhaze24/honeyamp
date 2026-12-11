@@ -702,31 +702,33 @@ impl RenderOnce for NowPlaying {
             match shape {
                 Shape::Panel => {
                     let side = cover_side(shape, width, height, None, scale);
-                    let mut hero = div().w(px(side)).h(px(HERO)).flex_none().relative();
-                    // The side panel's cover dissolves towards its bottom, so the cover
-                    // under a new one shows through that part: it fades out over the
-                    // last part of the new one's fade instead of vanishing at its end.
-                    let top = fades.covers.last().map_or(1.0, |(_, opacity)| *opacity);
-                    let under = 1.0 - Easing::InOutCubic.apply((top - 0.6) / 0.4);
-                    let count = fades.covers.len();
-                    for (index, (cover, opacity)) in fades.covers.iter().enumerate() {
-                        let opacity = if index + 1 < count { opacity * under } else { *opacity };
-                        hero = hero.child(hero_cover(cover, side, opacity));
-                    }
-                    hero = hero.child(
-                        track_text(&fades, shape, &display, links, &palette)
-                            .absolute()
-                            .left(px(20.0))
-                            .right(px(20.0))
-                            .bottom_0(),
-                    );
+                    // Let the cover give way to the lyrics after the format and
+                    // wrapped buttons have taken their actual height.
+                    let text = track_text(&fades, shape, &display, links, &palette);
+                    let hero = div().w(px(side)).h(px(HERO)).min_h(px(100.0)).flex_shrink(6.0);
+                    let hero = hero.child(sized(move |bounds, _, _| {
+                        let height = f32::from(bounds.size.height);
+                        let cover_side = panel_cover(side, height);
+                        let mut hero = div().w(px(side)).h(px(height)).relative();
+                        // The side panel's cover dissolves towards its bottom, so the cover
+                        // under a new one shows through that part: it fades out over the
+                        // last part of the new one's fade instead of vanishing at its end.
+                        let top = fades.covers.last().map_or(1.0, |(_, opacity)| *opacity);
+                        let under = 1.0 - Easing::InOutCubic.apply((top - 0.6) / 0.4);
+                        let count = fades.covers.len();
+                        for (index, (cover, opacity)) in fades.covers.iter().enumerate() {
+                            let opacity = if index + 1 < count { opacity * under } else { *opacity };
+                            hero = hero.child(hero_cover(cover, cover_side, (side - cover_side) / 2.0, opacity));
+                        }
+                        hero.child(text.absolute().left(px(20.0)).right(px(20.0)).bottom_0()).into_any_element()
+                    }));
                     root.flex()
                         .flex_col()
                         .items_center()
                         .child(hero)
                         .children(format(Some(side)).map(|row| row.px(px(20.0))))
                         .children(web_links(Some(side)).map(|row| row.px(px(20.0))))
-                        .children(lyrics(div().w_full().flex_1().min_h_0().mt(px(14.0))))
+                        .children(lyrics(div().w_full().h(px(134.0)).flex_grow_1().min_h_0().mt(px(14.0))))
                         .into_any_element()
                 }
                 Shape::Header => {
@@ -782,16 +784,21 @@ impl RenderOnce for NowPlaying {
     }
 }
 
+/// Keep the same overlap between the fading cover and the title as the panel shrinks.
+fn panel_cover(width: f32, height: f32) -> f32 {
+    (width - (HERO - height)).clamp(0.0, width)
+}
+
 /// The dissolving cover of a side panel, at `opacity`: the cover itself, or a wash of
 /// its colour fading down while it is missing. The panel clips to a rectangle, so the
 /// cover rounds its own top corners.
-fn hero_cover(cover: &PanelCover, side: f32, opacity: f32) -> AnyElement {
+fn hero_cover(cover: &PanelCover, side: f32, left: f32, opacity: f32) -> AnyElement {
     let corner = px(radius::CARD - 1.0);
     match &cover.hero {
         Some(image) => img(image.clone())
             .absolute()
             .top_0()
-            .left_0()
+            .left(px(left))
             .size(px(side))
             .object_fit(ObjectFit::Cover)
             .rounded_t(corner)
@@ -802,7 +809,7 @@ fn hero_cover(cover: &PanelCover, side: f32, opacity: f32) -> AnyElement {
             div()
                 .absolute()
                 .top_0()
-                .left_0()
+                .left(px(left))
                 .size(px(side))
                 .rounded_t(corner)
                 .opacity(opacity)
@@ -958,6 +965,15 @@ mod tests {
         rows.record([10.0, 38.0]);
         assert_eq!(rows.rows(2), [0, 1]);
         assert_eq!(rows.rows(3), [0, 0, 0], "a button more than were laid out: not known yet");
+    }
+
+    #[test]
+    fn a_short_side_panel_keeps_the_whole_cover_above_the_artist() {
+        let width = size::LEFT_PANEL - 2.0;
+        assert_eq!(panel_cover(width, HERO), width);
+        for height in [110.0, 180.0, 240.0] {
+            assert_eq!(height - panel_cover(width, height), HERO - width);
+        }
     }
 
     #[test]
