@@ -631,12 +631,16 @@ pub(crate) fn panel_window(cx: &App) -> Option<AnyWindowHandle> {
 
 /// Brings the main window to the front, opening it if it is closed.
 pub(crate) fn show_main_window(cx: &mut App) -> Result<(), DispatchError> {
+    show_main_window_with_browse_restore(true, cx)
+}
+
+pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mut App) -> Result<(), DispatchError> {
     let shown = state(cx).main.is_some_and(|main| main.update(cx, |_, window, _| window.activate_window()).is_ok());
     if !shown {
         // Back in the Dock and the app switcher (macOS); `activate` below brings the
         // menu bar back with it.
         cx.set_activation_policy(ActivationPolicy::Regular);
-        let main = MainWindow::open(cx).map_err(DispatchError::Window)?;
+        let main = MainWindow::open(restore_browse, cx).map_err(DispatchError::Window)?;
         let frame = main.update(cx, |_, window, cx| window_state::watch(window, cx)).ok();
         let state = cx.global_mut::<AppState>();
         state.main = Some(main);

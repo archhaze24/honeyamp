@@ -20,12 +20,13 @@ impl WidthHint {
         Self::default()
     }
 
-    /// The width still to be gained (negative: lost), in logical pixels.
-    pub fn get(&self) -> f32 {
-        self.0.get()
+    /// The final width, using the actual layout and its device-pixel scale.
+    pub fn target_width(&self, width: f32, scale: f32) -> Option<f32> {
+        let pending = self.0.get();
+        (pending != 0.0).then(|| ((width * scale).round() + pending).max(0.0) / scale)
     }
 
-    /// Sets the width still to be gained.
+    /// Sets the width still to be gained (negative: lost) in device pixels.
     pub fn set(&self, pending: f32) {
         self.0.set(pending);
     }

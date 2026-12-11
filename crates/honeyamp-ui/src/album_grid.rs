@@ -992,7 +992,8 @@ impl AlbumGrid {
         let now = frame.now;
         let palette = frame.palette;
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let prepared = self.model.prepare(now, width, height, self.width_hint.get(), Clock::global(cx));
+        let target_width = self.width_hint.target_width(width, window.scale_factor()).unwrap_or(0.0);
+        let prepared = self.model.prepare(now, width, height, target_width, Clock::global(cx));
         if width > 0.0
             && height > 0.0
             && let Some(load) = self.initial_covers.take()
@@ -1902,8 +1903,15 @@ impl AlbumGrid {
                             })
                             .id(("track", id_base + track_index))
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let current = this.model.open_panel().and_then(Panel::album_body);
+                                if current
+                                    .is_some_and(|body| body.key == key && track_index < body.details.tracks.len())
+                                {
+                                    window.focus(&this.focus, cx);
+                                    this.put_track_cursor(track_index, cx);
+                                    cx.emit(GridEvent::TrackActivated { album: key, track: track_index });
+                                }
                             }))
                             .into_any_element()
                     }

@@ -249,6 +249,7 @@ struct Shared {
     /// shows how long the answer took to come back.
     search_sent: Option<(String, Instant)>,
     filter_sent: Option<(String, Instant)>,
+    filter_query: String,
     /// Long-running work that runs, with when it was first heard of.
     tasks: BTreeMap<TaskKind, (Instant, TaskProgress)>,
     /// Who waits for an estimate of the caches.
@@ -306,6 +307,7 @@ impl Shared {
             rescan_asked: false,
             search_sent: None,
             filter_sent: None,
+            filter_query: String::new(),
             tasks: BTreeMap::new(),
             estimates: Vec::new(),
             artist_pictures: HashMap::new(),
@@ -736,7 +738,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
         let playing_group = playing.and_then(|album| state.group_of(album));
         // While a filter is set, the grid waits for the filter of the new view, which
         // follows within milliseconds, instead of showing every tile in between.
-        let filtering = state.filter.as_ref().is_some_and(|filter| filter.active);
+        let filtering = !state.filter_query.trim().is_empty();
         let shown = (!filtering).then(|| Filtered {
             view: view.name.clone(),
             generation: view.generation,
@@ -765,6 +767,11 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
 fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut App) {
     let shown = {
         let mut state = shared.borrow_mut();
+        let Some(view) = state.view.clone() else { return };
+        if filter.view_generation != view.generation || filter.text != state.filter_query {
+            // Neither an old view's result nor a superseded query can fill this grid.
+            return;
+        }
         // Timed to its complete answer: with the lyrics searched too.
         if filter.complete
             && let Some((_, sent)) = state.filter_sent.take_if(|(text, _)| *text == filter.text)
@@ -772,11 +779,6 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
             honeyamp_ui::debug::measure(cx, "filter", sent.elapsed());
         }
         state.filter = Some(filter.clone());
-        let Some(view) = state.view.clone() else { return };
-        if filter.view_generation != view.generation {
-            // A filter of a view that has been replaced: the new one's is on its way.
-            return;
-        }
         let all = convert::tiles(&view, note_filter(&state, cx));
         if filter.active {
             let places: Vec<usize> = filter.units.iter().map(|unit| unit.index).filter(|i| *i < all.len()).collect();
@@ -1602,6 +1604,10 @@ impl Player for LivePlayer {
 
     fn filter(&mut self, text: &str, _: &mut App) {
         let mut shared = self.shared.borrow_mut();
+        text.clone_into(&mut shared.filter_query);
+        if text.trim().is_empty() {
+            shared.filter = None;
+        }
         if let Some(core) = &shared.core {
             core.filter(text);
         }

@@ -1102,6 +1102,8 @@ impl Model {
     /// Shows the grid scrolled `offset` down at once, as it was left: now if it is laid
     /// out (and its panels have come to rest), else at its first layout.
     pub fn restore_scroll(&mut self, offset: f32, now: Time) -> bool {
+        self.land_pending = false;
+        self.pending_scroll = None;
         let offset = if offset.is_finite() { offset.max(0.0) } else { 0.0 };
         match self.layout(now) {
             Some(layout) if !self.reveal_pending => {
@@ -1114,7 +1116,7 @@ impl Model {
 
     /// How far the grid is scrolled, or will be once it comes to rest.
     pub fn scroll_offset(&self) -> f32 {
-        self.scroll.target()
+        self.pending_scroll.unwrap_or_else(|| self.scroll.target())
     }
 
     /// Scrolls so that the row of an album is at the top, without selecting it.
@@ -1356,6 +1358,7 @@ impl Model {
         if keep_scroll {
             return true;
         }
+        self.pending_scroll = None;
         match self.layout(now) {
             Some(layout) if !self.reveal_pending => {
                 if let Some(goal) = self.jump_goal(&layout, self.scroll.target()) {
@@ -2162,17 +2165,17 @@ impl Model {
     }
 
     /// Brings the state up to date for a frame of the given size and returns its
-    /// geometry. `hint` is the width the grid is about to gain or lose.
-    pub fn prepare(&mut self, now: Time, width: f32, height: f32, hint: f32, clock: &Clock) -> Prepared {
+    /// geometry. `target_width` is the container's final width while it animates, or zero at rest.
+    pub fn prepare(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
         self.follow_notes();
         // While the container's width animates, the grid keeps one arrangement: the
         // one for the narrower end, so that nothing is hidden under what slides in and
         // the cells stay put while room opens beside them. It takes the final width
         // once the animation is over.
         let first_layout = self.cols == 0;
-        let width = if hint.abs() > 0.5 {
+        let width = if target_width > 0.0 {
             let start = *self.frozen_width.get_or_insert(if first_layout { width } else { self.viewport.0 });
-            start.min(width + hint)
+            start.min(target_width)
         } else {
             self.frozen_width = None;
             width
@@ -2749,6 +2752,32 @@ mod tests {
         let layout = model.layout(Time(0.0)).expect("laid out");
         let goal = layout.scroll_for_jump(layout.row_of(40), false, None, 0.0).expect("row 8 is out of view");
         assert!((model.scroll.target() - goal).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_latest_scroll_or_landing_wins_before_the_first_populated_layout() {
+        let clock = Clock::new();
+        let now = Time(0.0);
+        for jump_last in [false, true] {
+            let mut model = Model::new(Vec::new());
+            model.prepare(now, WIDTH, HEIGHT, 0.0, &clock);
+            model.set_albums(albums(0..50), now);
+            model.select(40, &clock, now);
+            if jump_last {
+                model.restore_scroll(24.0, now);
+                assert_eq!(model.scroll_offset(), 24.0);
+                model.land(false, &clock, now);
+            } else {
+                model.land(false, &clock, now);
+                model.restore_scroll(24.0, now);
+            }
+            let layout = model.prepare(now, WIDTH, HEIGHT, 0.0, &clock).layout;
+            if jump_last {
+                assert!(layout.visible_rows(model.scroll_offset()).contains(&layout.row_of(40)));
+            } else {
+                assert_eq!(model.scroll_offset(), 24.0);
+            }
+        }
     }
 
     #[test]

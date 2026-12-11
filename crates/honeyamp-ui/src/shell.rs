@@ -382,9 +382,32 @@ const SWIPE_VELOCITY_EXPIRY: f32 = 0.08;
 const LYRICS_CHROME_RELEASE: f32 = 0.2;
 
 enum SwipeLayout {
-    Sidebar { center_width: f32, right_yields: bool },
+    Sidebar { initial_exposure: (f32, f32), right_yields: bool },
     Takeover,
     Lyrics(AnyView),
+}
+
+/// Space reserved by the sidebars, including their gaps, in device pixels.
+struct SidebarRooms {
+    left: f32,
+    right: f32,
+}
+
+impl SidebarRooms {
+    fn new(left: f32, right: f32, scale: f32) -> Self {
+        Self {
+            left: (left * (sizes::LEFT_PANEL + sizes::GAP) * scale).round(),
+            right: (right * (sizes::RIGHT_PANEL + sizes::GAP) * scale).round(),
+        }
+    }
+
+    fn total(&self) -> f32 {
+        self.left + self.right
+    }
+
+    fn pending_center_width(&self, target: &Self) -> f32 {
+        self.total() - target.total()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -779,14 +802,10 @@ impl Shell {
             swipe.follow(exposure, lyrics_chrome, now);
         } else {
             let layout = if panel.fits {
-                let center_width = self.window_width
-                    - 2.0 * sizes::GAP
-                    - self.left.room.value(now) * (sizes::LEFT_PANEL + sizes::GAP)
-                    - self.right.room.value(now) * (sizes::RIGHT_PANEL + sizes::GAP);
                 let (_, room_without_left) = panels_that_fit(self.window_width, false);
                 let (_, room_with_left) = panels_that_fit(self.window_width, true);
                 SwipeLayout::Sidebar {
-                    center_width: center_width.max(0.0),
+                    initial_exposure: (self.left.room.value(now), self.right.room.value(now)),
                     right_yields: side == ShellSide::Left && self.right.open && room_without_left && !room_with_left,
                 }
             } else if side == ShellSide::Left && !self.left_in_place {
@@ -974,8 +993,10 @@ impl Render for Shell {
         let now = frame.now;
         let palette = frame.palette;
         self.backdrop.prune(now);
-        let left_room = sizes::LEFT_PANEL + sizes::GAP;
-        let right_room = sizes::RIGHT_PANEL + sizes::GAP;
+        // Widths and offsets land on device pixels, so that what lies beside a sliding
+        // panel moves in whole pixels and never shimmers.
+        let scale = window.scale_factor();
+        let snap = move |value: f32| (value * scale).round() / scale;
         // A narrow window gives up the right panel first, then the left one.
         let viewport = content_size(window);
         let width = f32::from(viewport.width);
@@ -1010,11 +1031,12 @@ impl Render for Shell {
         if let Some(swipe) = swipe {
             let exposure = swipe.exposure.value(now);
             match &swipe.layout {
-                SwipeLayout::Sidebar { center_width: frozen, right_yields } => {
+                SwipeLayout::Sidebar { initial_exposure: (initial_left, initial_right), right_yields } => {
                     // Keep the grid still under the fingers. At commit its existing
                     // width hint lets it reflow alongside the panel's last movement.
                     if swipe.phase != SwipePhase::Committed {
-                        center_width = Some(*frozen);
+                        let initial = SidebarRooms::new(*initial_left, *initial_right, scale);
+                        center_width = Some((width - 2.0 * sizes::GAP - initial.total() / scale).max(0.0));
                     }
                     match swipe.side {
                         ShellSide::Left => {
@@ -1044,13 +1066,13 @@ impl Render for Shell {
                 }
             }
         }
-        // The clipped centre keeps its initial width during a swipe. Ordinary
-        // panel transitions give the grid a hint about the width it will have.
-        self.width_hint.set(if center_width.is_some() {
-            0.0
-        } else {
-            (left - self.left.target()) * left_room + (right - self.right.target()) * right_room
-        });
+        // The clipped centre keeps its initial width during a swipe. During a
+        // transition, predict its final width from the same rooms used for layout.
+        let rooms = SidebarRooms::new(left, right, scale);
+        let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale);
+        let left_width = rooms.left / scale;
+        let right_width = rooms.right / scale;
+        self.width_hint.set(if center_width.is_some() { 0.0 } else { rooms.pending_center_width(&target_rooms) });
         let slide = if reduce_motion { 0.0 } else { PANEL_SLIDE };
 
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
@@ -1132,10 +1154,6 @@ impl Render for Shell {
                 ),
             );
 
-        // Widths and offsets land on device pixels, so that what lies beside a sliding
-        // panel moves in whole pixels and never shimmers.
-        let scale = window.scale_factor();
-        let snap = move |value: f32| (value * scale).round() / scale;
         let focused = self.focused;
         let outline = |width: f32| div().absolute().top_0().bottom(px(BAR_GAP)).w(px(width)).rounded(px(radius::CARD));
         let card = |view: &AnyView, width: f32, side: ShellSide| {
@@ -1155,9 +1173,9 @@ impl Render for Shell {
                 .then(|| outline(width).shadow(theme::glow(Rgba { a: 0.16, ..palette.accent_soft }, 18.0, 0.0)))
         };
         let panel_room = |side: ShellSide, exposure: f32, swiping: bool, shown: f32| {
-            let (view, panel_width) = match side {
-                ShellSide::Left => (&self.slots.left, sizes::LEFT_PANEL),
-                ShellSide::Right => (&self.slots.right, sizes::RIGHT_PANEL),
+            let (view, panel_width, room_width) = match side {
+                ShellSide::Left => (&self.slots.left, sizes::LEFT_PANEL, left_width),
+                ShellSide::Right => (&self.slots.right, sizes::RIGHT_PANEL, right_width),
             };
             let offset = px(snap(if swiping { -panel_width * (1.0 - exposure) } else { slide * (1.0 - shown) }));
             let position = |panel: Div| match side {
@@ -1166,7 +1184,7 @@ impl Render for Shell {
             };
             let opacity = if swiping { 1.0 } else { shown };
             div()
-                .w(px(snap(exposure * (panel_width + sizes::GAP))))
+                .w(px(room_width))
                 .h_full()
                 .flex_none()
                 .relative()
@@ -1224,8 +1242,8 @@ impl Render for Shell {
                     }),
             })
             .when_some(takeover_swipe, |middle, (side, exposure)| {
-                let x = sizes::GAP + snap(left * left_room);
-                let room = (width - x - sizes::GAP - snap(right * right_room)).max(0.0);
+                let x = sizes::GAP + left_width;
+                let room = (width - x - sizes::GAP - right_width).max(0.0);
                 let offset = snap((1.0 - exposure) * room) * if side == ShellSide::Left { -1.0 } else { 1.0 };
                 middle.child(
                     div()
@@ -1376,6 +1394,36 @@ mod tests {
         assert_eq!(panels_that_fit(1000.0, false), (true, true));
         assert_eq!(panels_that_fit(780.0, false), (true, true));
         assert_eq!(panels_that_fit(740.0, false), (true, false));
+    }
+
+    #[test]
+    fn sidebar_width_hint_stays_on_the_same_side_of_a_column_threshold() {
+        use crate::album_grid::layout::GridMetrics;
+
+        let metrics = GridMetrics::default();
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let hint = WidthHint::new();
+        assert_eq!(metrics.columns_for(749.9), 4);
+        for scale in [1.0, 1.25, 1.5, 2.0, 2.5] {
+            // End as close as the device pixels allow to the fifth column.
+            let final_center = (750.0_f32 * scale).ceil();
+            for (left, right) in [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+                let target = SidebarRooms::new(left, right, scale);
+                let inner_width = final_center + target.total();
+                let left = clock.tween_at(start, 0.0, left, Motion::SIDEBAR);
+                let right = clock.tween_at(start, 0.0, right, Motion::SIDEBAR);
+                for frame in 0..=44 {
+                    let now = start.after(frame as f32 / 180.0);
+                    let current = SidebarRooms::new(left.value(now), right.value(now), scale);
+                    let width = (inner_width - current.total()) / scale;
+                    hint.set(current.pending_center_width(&target));
+                    let predicted = hint.target_width(width, scale).unwrap_or(width);
+                    assert_eq!(predicted, final_center / scale, "scale {scale}, frame {frame}");
+                    assert_eq!(metrics.columns_for(predicted), 5, "scale {scale}, frame {frame}");
+                }
+            }
+        }
     }
 
     #[test]

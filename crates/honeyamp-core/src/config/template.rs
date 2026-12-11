@@ -83,7 +83,7 @@ reduce_motion = {motion}
 # opens the player on its own full-screen desktop. Enter with the green window button,
 # ⋯, ⌃⌘F or :fullscreen. The macOS View menu uses native full screen.
 fullscreen = {fullscreen}
-# On macOS, enable two-finger swipes at the window edges to open and close the side panels.
+# On macOS, two-finger swipes at the window edges open and close the side panels.
 trackpad_sidebar_swipes = {trackpad_sidebar_swipes}
 # On macOS, swipe with two fingers over the library grid to switch views.
 trackpad_view_swipes = {trackpad_view_swipes}

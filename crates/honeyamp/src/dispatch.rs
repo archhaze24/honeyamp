@@ -600,7 +600,7 @@ fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
         // hide the destination in the player. A new search destination starts clear.
         player::with(cx, |player, cx| player.filter("", cx));
     }
-    app::show_main_window(cx)?;
+    app::show_main_window_with_browse_restore(target.is_none(), cx)?;
     if let (Some(target), Some(window)) = (target, app::main_window(cx)) {
         let navigate = move |cx: &mut App| {
             window.update(cx, |main, window, cx| main.show_target(target, window, cx)).ok();
@@ -608,8 +608,8 @@ fn open_target(target: Option<LinkTarget>, cx: &mut App) -> Outcome {
         if already_open {
             navigate(cx);
         } else {
-            // Opening schedules the player's initial update, including the saved
-            // browse position. Let it fill this window before the search takes over.
+            // Opening schedules the player's initial update. Let it fill the window
+            // before resolving the destination against the view it shows.
             cx.defer(navigate);
         }
     }

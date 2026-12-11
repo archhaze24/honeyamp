@@ -89,9 +89,9 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `cover_tint` | boolean | `true` | Tint the window with the colours of the playing album's cover. |
 | `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
-| `trackpad_sidebar_swipes` | boolean | `false` | On macOS, open and close the side panels with two fingers on the trackpad. |
-| `trackpad_view_swipes` | boolean | `false` | On macOS, swipe with two fingers over the library grid to switch views. |
-| `trackpad_track_swipes` | boolean | `false` | On macOS, swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
+| `trackpad_sidebar_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, open and close the side panels with two fingers on the trackpad. |
+| `trackpad_view_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, swipe with two fingers over the library grid to switch views. |
+| `trackpad_track_swipes` | boolean | `true` on macOS, `false` elsewhere | On macOS, swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
@@ -106,7 +106,8 @@ full screen to use the new setting. The macOS View menu uses native full screen.
 In borderless mode, the window controls sit below the area where macOS reveals its menu bar. On a display
 with a notch, tabs and toolbar actions stay on either side when there is room for both groups.
 
-With `trackpad_sidebar_swipes = true`, start near the left edge of the library for Now Playing or the right edge for
+On macOS, the three swipe settings above are on by default. An explicit `false` turns off that gesture.
+For `trackpad_sidebar_swipes`, start near the left edge of the library for Now Playing or the right edge for
 Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward
 the same edge. If the panel fills the window, start near the left window edge for Now Playing or the right window edge
 for Queue. The panel follows your fingers. Lift after a long enough swipe to finish, or reverse before lifting to cancel.

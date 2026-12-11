@@ -258,9 +258,9 @@ impl Default for AppearanceConfig {
             cover_tint: true,
             reduce_motion: false,
             fullscreen: FullscreenMode::default(),
-            trackpad_sidebar_swipes: false,
-            trackpad_view_swipes: false,
-            trackpad_track_swipes: false,
+            trackpad_sidebar_swipes: cfg!(target_os = "macos"),
+            trackpad_view_swipes: cfg!(target_os = "macos"),
+            trackpad_track_swipes: cfg!(target_os = "macos"),
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,
@@ -701,6 +701,16 @@ mod tests {
         let loaded = load(&text);
         assert_eq!(loaded.config, Config::default());
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    }
+
+    #[test]
+    fn trackpad_swipes_default_on_for_macos_and_can_be_turned_off() {
+        let enabled = |appearance: AppearanceConfig| {
+            [appearance.trackpad_sidebar_swipes, appearance.trackpad_view_swipes, appearance.trackpad_track_swipes]
+        };
+        assert_eq!(enabled(load("").config.appearance), [cfg!(target_os = "macos"); 3]);
+        let explicit = "[appearance]\ntrackpad_sidebar_swipes = false\ntrackpad_view_swipes = false\ntrackpad_track_swipes = false";
+        assert_eq!(enabled(load(explicit).config.appearance), [false; 3]);
     }
 
     #[test]

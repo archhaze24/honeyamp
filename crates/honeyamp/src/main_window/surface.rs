@@ -191,6 +191,7 @@ impl MainWindow {
     pub fn set_filtered(&mut self, filtered: Filtered, cx: &mut Context<Self>) {
         let new_text = filtered.text != self.filter_shown;
         self.filter_shown = filtered.text.clone();
+        self.tiles_view.clone_from(&filtered.view);
         self.filtered = filtered.count.is_some();
         self.view_groups = filtered.groups;
         let jump = new_text && self.filtered;

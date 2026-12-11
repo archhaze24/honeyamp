@@ -474,6 +474,10 @@ impl QueueView {
             None => 0,
         };
         let Some((album, stop)) = self.geometry.unflat(target.clamp(0, last as isize) as usize) else { return };
+        self.focus_stop(album, stop, cx);
+    }
+
+    fn focus_stop(&mut self, album: usize, stop: usize, cx: &mut Context<Self>) {
         let left = self.cursor.map(|(entry, _)| entry).filter(|entry| *entry != self.albums[album].id);
         if self.cursor_stop() != Some((album, stop)) {
             self.set_cursor(album, stop);
@@ -999,9 +1003,15 @@ impl QueueView {
                         .cursor_pointer()
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
-                        .on_click(
-                            cx.listener(move |_, _, _, cx| cx.emit(QueueEvent::TrackActivated { entry, track: row })),
-                        )
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let Some(album) = this.position_of(entry) else { return };
+                            if row < this.geometry.counts[album] {
+                                window.focus(&this.focus, cx);
+                                let stop = this.geometry.first_track_stop(album) + row;
+                                this.focus_stop(album, stop, cx);
+                                cx.emit(QueueEvent::TrackActivated { entry, track: row });
+                            }
+                        }))
                         .child(number)
                         .child(
                             div()

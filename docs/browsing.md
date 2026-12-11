@@ -80,7 +80,7 @@ again after a month. MusicBrainz is asked at most once a second.
 `:artist-pictures on`. honeyamp remembers the choice across restarts; `appearance.artist_pictures` in the
 [config](configuration.md#appearance) only sets it until you first switch.
 
-Pinch on the trackpad, scroll with Command held on macOS or Ctrl on Windows and Linux, or use the zoom keys.
+On macOS, pinch on the trackpad to zoom. On Windows and Linux, pinch on a supported trackpad or use Ctrl+scroll.
 The [app modifier](keyboard.md) with `=` or `-` changes zoom in 10% steps, from 50% to 200%, and with `0` resets
 it to 100%. Ctrl with those keys also works on Windows and Linux. Zoom scales the whole interface.
 

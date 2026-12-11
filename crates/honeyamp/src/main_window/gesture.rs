@@ -1,5 +1,4 @@
-//! Zooming the grid with the trackpad: a pinch, or a scroll with Command (Control away
-//! from macOS) held.
+//! Zooming the grid with a pinch, or with Control-scroll on Windows and Linux.
 //!
 //! Both turn into the same `zoom in` and `zoom out` steps the keys give, so the limits,
 //! the kept level and the toast are the keys' own. A pinch takes a step each time the
@@ -7,11 +6,14 @@
 //! follows the fingers while they move and turns back at once when they do; the grid
 //! glides to its new columns as on every zoom.
 
-use gpui::{ScrollDelta, TouchPhase};
+#[cfg(any(not(target_os = "macos"), test))]
+use gpui::ScrollDelta;
+use gpui::TouchPhase;
 
 /// How much a pinch magnifies per zoom step: the 10 % of a step at 100 %.
 pub(crate) const PINCH_STEP: f32 = 1.1;
 /// How far a modified trackpad scroll moves per zoom step, in pixels.
+#[cfg(any(not(target_os = "macos"), test))]
 const SCROLL_STEP_PX: f32 = 40.0;
 
 /// The zoom steps a pinch or a modified scroll asks for so far.
@@ -22,6 +24,7 @@ pub(crate) struct ZoomGesture {
     /// The steps taken during this pinch: positive in, negative out.
     taken: i32,
     /// What a modified scroll moved since its last step: lines of a wheel, or pixels.
+    #[cfg(any(not(target_os = "macos"), test))]
     scrolled: f32,
 }
 
@@ -46,6 +49,7 @@ impl ZoomGesture {
 
     /// A scroll with the zoom modifier held: returns the steps to take now. Scrolling up
     /// (away from you) zooms in, as in browsers.
+    #[cfg(any(not(target_os = "macos"), test))]
     pub(crate) fn scroll(&mut self, delta: ScrollDelta, phase: TouchPhase) -> i32 {
         let (moved, per_step) = match delta {
             ScrollDelta::Lines(lines) => (lines.y, 1.0),

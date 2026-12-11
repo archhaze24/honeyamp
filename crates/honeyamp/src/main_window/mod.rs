@@ -179,6 +179,7 @@ pub struct MainWindow {
     playing_group: Option<AlbumKey>,
     /// The filter text of the tiles shown; a new one shows the grid from the top.
     filter_shown: String,
+    tiles_view: String,
     /// Whether the tiles are filtered.
     filtered: bool,
     /// Whether the tiles are groups rather than albums.
@@ -189,6 +190,7 @@ pub struct MainWindow {
     navigating: Option<String>,
     /// Where the grid is to go once the tiles of the view switched to arrive.
     pending_place: Option<Place>,
+    restore_browse: bool,
     /// Where links were followed from, the latest last.
     back: Vec<Place>,
     /// The command palette: its suggestions, whether it is open, how far it shows (it
@@ -259,7 +261,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 
 impl MainWindow {
     /// Opens the main window.
-    pub(crate) fn open(cx: &mut App) -> Result<WindowHandle<MainWindow>, String> {
+    pub(crate) fn open(restore_browse: bool, cx: &mut App) -> Result<WindowHandle<MainWindow>, String> {
         let bounds = Bounds::centered(None, size(px(OPEN_SIZE.0), px(OPEN_SIZE.1)), cx);
         // Where it was last time, if anywhere.
         let (bounds, display_id) = crate::platform::window_state::placement(WindowBounds::Windowed(bounds), cx);
@@ -285,12 +287,12 @@ impl MainWindow {
                     window.defer(cx, |window, cx| crate::platform::window_actions::enter_full_screen(window, cx));
                 }
             }
-            cx.new(|cx| MainWindow::new(window, cx))
+            cx.new(|cx| MainWindow::new(window, restore_browse, cx))
         })
         .map_err(|error| format!("{error:#}"))
     }
 
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(window: &mut Window, restore_browse: bool, cx: &mut Context<Self>) -> Self {
         honeyamp_ui::debug::name_window(window, cx, "main");
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |_this, window, cx| {
@@ -447,11 +449,13 @@ impl MainWindow {
             playing_album: None,
             playing_group: None,
             filter_shown: String::new(),
+            tiles_view: String::new(),
             filtered: false,
             view_groups: false,
             view_name: String::new(),
             navigating: None,
             pending_place: None,
+            restore_browse,
             back: Vec::new(),
             palette: Palette::new(KeyContext::Grid, cx),
             command_open: false,
@@ -2060,6 +2064,7 @@ impl MainWindow {
 
     /// Shows where a link or a search result leads, with the way back on Esc.
     pub(crate) fn show_target(&mut self, target: LinkTarget, window: &mut Window, cx: &mut Context<Self>) {
+        self.restore_browse = false;
         self.end_takeover(window, cx);
         // Showing a place of the browser is navigation: the full-screen lyrics go, as
         // for every action `dispatch::over_fullscreen_lyrics` sends away (a link
@@ -2120,6 +2125,9 @@ impl MainWindow {
     /// or after a restart), once the tiles of that view are there. A tile that is no
     /// longer in the view leaves the grid at its top.
     pub fn restore_place(&mut self, place: BrowsePlace, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.restore_browse) {
+            return;
+        }
         let view = place.view.clone();
         self.pending_place = Some(Place {
             view: place.view,
@@ -2203,12 +2211,18 @@ impl MainWindow {
     fn arrive(&mut self, cx: &mut Context<Self>) {
         let grid = self.grid.clone();
         let Some(place) = self.pending_place.as_ref() else { return };
+        // The title can change before or after the tiles. Follow destinations only
+        // against the view and filter that actually produced the grid on screen.
+        if !place.view.eq_ignore_ascii_case(&self.tiles_view)
+            || (place.focus.is_none() && place.filter != self.filter_shown)
+        {
+            return;
+        }
         let known = place.selected.is_some_and(|key| grid.read(cx).index_of(key).is_some());
         // In its view with its tiles there, a place whose tile is gone is given up:
         // the grid stays at its top.
-        let arrived = place.view.eq_ignore_ascii_case(&self.view_name) && !grid.read(cx).is_empty();
         if !known {
-            if arrived {
+            if !grid.read(cx).is_empty() {
                 self.pending_place = None;
             }
             return;
@@ -2600,10 +2614,8 @@ const PALETTE_MARGIN: f32 = 16.0;
 const KEYS_PLACEHOLDER: &str = "What it does, or its keys";
 
 impl MainWindow {
-    /// Takes trackpad pinches, and scrolls with Command (Control away from macOS), as
-    /// zoom steps anywhere in the window. They are caught before the views under the
-    /// pointer see them, so that the grid or the queue does not also scroll, and so
-    /// that an open panel does not keep them from the zoom.
+    /// Takes trackpad pinches, and Control-scroll on Windows and Linux, as zoom steps
+    /// anywhere in the window. Claimed macOS swipes leave the scrolled view alone.
     fn zoom_gestures(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity().downgrade();
         canvas(
@@ -2620,7 +2632,7 @@ impl MainWindow {
                     cx.stop_propagation();
                 });
                 let scroll = entity.clone();
-                window.on_mouse_event(move |event: &ScrollEvent, phase, _window, cx| {
+                window.on_mouse_event(move |_event: &ScrollEvent, phase, _window, cx| {
                     if phase != DispatchPhase::Capture {
                         return;
                     }
@@ -2631,15 +2643,15 @@ impl MainWindow {
                             && this.trackpad_swipe_allowed(_window, cx)
                     }) {
                         cx.stop_propagation();
-                        return;
                     }
-                    if !event.modifiers.secondary(cx) {
-                        return;
+                    #[cfg(not(target_os = "macos"))]
+                    if _event.modifiers.secondary(cx) {
+                        let _work = honeyamp_ui::debug::ui_work(cx, "input: scroll zoom");
+                        let steps =
+                            scroll.update(cx, |this, _| this.zoom_gesture.scroll(_event.delta, _event.touch_phase));
+                        zoom_by(steps.unwrap_or(0), cx);
+                        cx.stop_propagation();
                     }
-                    let _work = honeyamp_ui::debug::ui_work(cx, "input: scroll zoom");
-                    let steps = scroll.update(cx, |this, _| this.zoom_gesture.scroll(event.delta, event.touch_phase));
-                    zoom_by(steps.unwrap_or(0), cx);
-                    cx.stop_propagation();
                 });
             },
         )
