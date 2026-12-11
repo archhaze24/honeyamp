@@ -41,6 +41,7 @@ mod about;
 pub(crate) mod feedback;
 mod gesture;
 pub(crate) mod key_sheet;
+pub(crate) mod mouse;
 mod surface;
 pub(crate) mod tasks;
 mod views;
@@ -59,6 +60,7 @@ use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{self, AlbumGrid, AlbumKey, GridEvent, GridFocus, GridStep};
 use honeyamp_ui::command_palette::{self, CommandPalette, PaletteCard, PaletteContent, PaletteHint, PaletteMode};
+use honeyamp_ui::context_menu::ContextMenu;
 use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::LyricsScreen;
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
@@ -80,7 +82,7 @@ use crate::player::{self, BrowsePlace, LinkTarget, Pick};
 use feedback::{Feedback, NOTE_TIME, STATE_TIME};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
 pub use surface::{Feeder, Filtered, FrameFeed, LinkTags, NowPlaying};
-use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleView};
+use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu, TitleView};
 
 /// The size the window opens with, in logical pixels.
 const OPEN_SIZE: (f32, f32) = (1360.0, 860.0);
@@ -168,6 +170,7 @@ pub struct MainWindow {
     /// The filter field of the title strip.
     filter: Entity<TextInput>,
     command: Entity<TextInput>,
+    context_menu: Option<ContextMenu>,
     keys: KeySequencer,
     /// Ends a pending key sequence that is bound itself; replaced by every key.
     key_timer: Option<Task<()>>,
@@ -303,22 +306,29 @@ impl MainWindow {
         player_bar.update(cx, |bar, _| bar.set_obscured(obscured));
 
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
-        cx.subscribe(&queue, |_, _, event: &QueueEvent, cx| {
+        cx.subscribe(&title, |this, _, TitleMenu(position), cx| this.open_application_menu(*position, cx)).detach();
+        cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
                 QueueEvent::RemoveRequested { entry, track: Some(track) } => {
                     Action::Remove(Pick::QueueTrack { entry, track })
                 }
                 QueueEvent::RemoveRequested { entry, track: None } => Action::Remove(Pick::QueueAlbum { entry }),
+                QueueEvent::ContextMenu { target, position } => {
+                    this.open_queue_menu(target, position, cx);
+                    return;
+                }
             };
             dispatch::post(action, Origin::Window, cx);
         })
         .detach();
         for view in [&lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
-            cx.subscribe(view, |_, _, event: &LyricsEvent, cx| {
-                let LyricsEvent::LineActivated { time, .. } = *event;
-                let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
-                dispatch::post(Action::Command(position), Origin::Window, cx);
+            cx.subscribe(view, |this, _, event: &LyricsEvent, cx| match *event {
+                LyricsEvent::LineActivated { time, .. } => {
+                    let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
+                    dispatch::post(Action::Command(position), Origin::Window, cx);
+                }
+                LyricsEvent::ContextMenu { time, position } => this.open_lyrics_menu(time, position, cx),
             })
             .detach();
         }
@@ -379,6 +389,7 @@ impl MainWindow {
             line_seek: None,
             filter,
             command,
+            context_menu: None,
             keys: KeySequencer::new(),
             key_timer: None,
             which_key: None,
@@ -712,8 +723,7 @@ impl MainWindow {
         dispatch::post(Action::Command(command), Origin::Window, cx);
     }
 
-    /// Carries out a command whose route is [`dispatch::Route::Window`], or `search`
-    /// typed in this window.
+    /// Carries out a command whose route is [`dispatch::Route::Window`].
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
         // The text fields take the commands of their own contexts.
         match self.key_context(window, cx) {
@@ -732,7 +742,7 @@ impl MainWindow {
         match command {
             Command::CommandLine => self.open_command_line(window, cx),
             Command::About => self.set_about(true, cx),
-            Command::Search(query) | Command::Filter(query) => {
+            Command::Filter(query) => {
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
                     player::with(cx, |player, cx| player.filter(&query, cx));
@@ -823,11 +833,14 @@ impl MainWindow {
                 self.show_cursor(area, cx);
             }
             Command::Close => self.close(area, window, cx),
-            Command::PlayAlbum => {
+            Command::PlayAlbum | Command::PlaySelection => {
                 if area != Area::Grid {
                     return Err(DispatchError::NotHere("playing an album works in the grid"));
                 }
                 let pick = self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)?;
+                if command == Command::PlayAlbum && matches!(pick, Pick::Group { .. }) {
+                    return Err(DispatchError::NotHere("open the group and pick an album to play"));
+                }
                 dispatch::post(Action::Play(pick), Origin::Window, cx);
             }
             Command::LyricsFetch(_) => {
@@ -895,6 +908,12 @@ impl MainWindow {
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
                     .ok_or(DispatchError::NotHere("nothing plays, or no view shows that"))?;
+                self.show_target(target, window, cx);
+            }
+            Command::GotoCursor(facet) => {
+                let pick = self.navigation_pick(area, cx).ok_or(DispatchError::NothingSelected)?;
+                let target = player::with(cx, |player, cx| player.locate_related(pick, facet, cx))
+                    .ok_or(DispatchError::NotHere("no view shows that part of the selection"))?;
                 self.show_target(target, window, cx);
             }
             Command::TogglePanel(panel) => {
@@ -1033,6 +1052,25 @@ impl MainWindow {
         } else {
             Pick::Album { album }
         })
+    }
+
+    /// Navigation follows the credited track when the cursor is on a track row.
+    fn navigation_pick(&self, area: Area, cx: &App) -> Option<Pick> {
+        match area {
+            Area::Grid if self.grid.read(cx).in_tracks() => {
+                let (album, track) = self.grid.read(cx).track_cursor()?;
+                Some(Pick::AlbumTrack { album, track })
+            }
+            Area::Grid => self.cursor_pick(cx),
+            Area::Queue => {
+                let (entry, track) = self.queue.read(cx).cursor()?;
+                Some(match track {
+                    Some(track) => Pick::QueueTrack { entry, track },
+                    None => Pick::QueueAlbum { entry },
+                })
+            }
+            Area::Lyrics => None,
+        }
     }
 
     /// `n` and `N`: the next or previous tile of a filtered grid, round at the ends.
@@ -1419,6 +1457,10 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
+        if stroke == KeyStroke::plain(Key::Escape) && self.dismiss_menu(cx) {
+            cx.stop_propagation();
+            return;
+        }
         // The About card takes the keys that choose and open its links, and Escape.
         if self.about && context != KeyContext::CommandLine && self.about_key(stroke, window, cx) {
             cx.stop_propagation();
@@ -1467,7 +1509,13 @@ impl MainWindow {
             Step::Run(resolved) => {
                 cx.stop_propagation();
                 for resolved in resolved {
-                    dispatch::post_counted(resolved.command, resolved.count, Origin::Keymap, cx);
+                    dispatch::post_counted(
+                        resolved.command,
+                        resolved.count,
+                        resolved.count_specified,
+                        Origin::Keymap,
+                        cx,
+                    );
                 }
             }
         }
@@ -1479,7 +1527,13 @@ impl MainWindow {
                 this.update_in(cx, |this, window, cx| {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: main key sequence");
                     for resolved in this.keys.timeout() {
-                        dispatch::post_counted(resolved.command, resolved.count, Origin::Keymap, cx);
+                        dispatch::post_counted(
+                            resolved.command,
+                            resolved.count,
+                            resolved.count_specified,
+                            Origin::Keymap,
+                            cx,
+                        );
                     }
                     this.update_which_key(window, cx);
                 })
@@ -1540,6 +1594,10 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let &GridEvent::ContextMenu { target, position } = event {
+            self.open_grid_menu(target, position, cx);
+            return;
+        }
         let grid = grid.clone();
         // Whatever the grid reports changes where the listener is.
         self.schedule_save(cx);
@@ -1567,7 +1625,7 @@ impl MainWindow {
                 self.center.update(cx, |center, cx| center.set_top_row(top, cx));
                 self.load_covers(nearby, cx);
             }
-            GridEvent::Selected(_) | GridEvent::Closed(_) => {}
+            GridEvent::ContextMenu { .. } | GridEvent::Selected(_) | GridEvent::Closed(_) => {}
         }
     }
 
@@ -1864,7 +1922,11 @@ impl MainWindow {
                 player::with(cx, |player, cx| player.filter(&text, cx));
             }
             TextInputEvent::Submitted => self.submit_filter(window, cx),
-            TextInputEvent::Cancelled => self.clear_filter(window, cx),
+            TextInputEvent::Cancelled => {
+                if !self.dismiss_menu(cx) {
+                    self.clear_filter(window, cx);
+                }
+            }
             TextInputEvent::CompletionAccepted => {}
         }
     }
@@ -1941,6 +2003,7 @@ impl MainWindow {
     /// suggestions, running, closing.
     fn run_in_command_line(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
         match command {
+            Command::CommandLine if self.palette.mode() == PaletteMode::Keys => self.open_command_line(window, cx),
             Command::Close => self.close_command_line(window, cx),
             Command::Activate => self.run_command_line(false, window, cx),
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
@@ -2010,7 +2073,9 @@ impl MainWindow {
     fn pick_suggestion(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.palette.select(index);
         self.run_command_line(false, window, cx);
-        window.focus(&self.command.read(cx).focus_handle(cx), cx);
+        if self.command_open {
+            window.focus(&self.command.read(cx).focus_handle(cx), cx);
+        }
     }
 
     fn on_command_event(
@@ -2026,7 +2091,14 @@ impl MainWindow {
                 self.palette.refresh(&text, cx);
                 self.show_palette(cx);
             }
-            TextInputEvent::Cancelled => self.close_command_line(window, cx),
+            TextInputEvent::Cancelled => {
+                if !self.dismiss_menu(cx)
+                    && (self.palette.mode() != PaletteMode::Keys
+                        || !self.keys_palette_key((KeyStroke::plain(Key::Escape), None), window, cx))
+                {
+                    self.close_command_line(window, cx);
+                }
+            }
             TextInputEvent::Submitted => self.run_command_line(false, window, cx),
         }
     }
@@ -2279,6 +2351,11 @@ impl Render for MainWindow {
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
         let (debug, painted) = self.debug_elements(now, window, cx);
+        let context_menu = self.context_menu.clone().map(|menu| {
+            menu.on_dismiss(cx.listener(|this, (), _, cx| {
+                this.dismiss_menu(cx);
+            }))
+        });
         // Everything that takes keys or tells something lies above the full-screen
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
@@ -2295,7 +2372,8 @@ impl Render for MainWindow {
             .children(palette)
             .children(about)
             .children(debug)
-            .child(painted);
+            .child(painted)
+            .children(context_menu);
         shell::decorate(window, content)
     }
 }

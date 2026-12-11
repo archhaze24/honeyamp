@@ -236,6 +236,11 @@ pub trait Player: 'static {
         None
     }
 
+    /// The folder holding a picked album or track.
+    fn folder_for(&mut self, _pick: Pick) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// The name of what was picked, for a toast: `Album — Artist`, `Track — Artist`.
     /// `None` when there is none to give.
     fn describe(&mut self, _pick: Pick, _cx: &mut App) -> Option<String> {

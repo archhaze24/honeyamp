@@ -1,12 +1,16 @@
 # Search
 
 The search popup finds albums, artists, tracks and lyric lines in the whole library, from any application.
-Option+Space on macOS, Ctrl+Alt+Space on GNOME and Windows, and Alt+Space on other Linux desktops open it.
-Change the key under [`[hotkeys]`](configuration.md#hotkeys). In the main window `,f` opens it too, and from a terminal
-`honeyamp toggle-search-popup` or `honeyamp cmd search <query>`.
+Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or close it. Change the key under
+[`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
-To narrow the current view instead of searching everywhere, use the [live filter](browsing.md#the-live-filter)
-(`/`). It matches by the same rules.
+In the main window, click the magnifying glass in the title bar or press Command+Shift+F on macOS or Alt+Shift+F
+by default on Windows and Linux. The shortcut also works while typing. The command `search [query]` opens library
+search and optionally fills in the query, as in `honeyamp cmd search slowdive`. Use `,f`, the `search-popup` command
+or `honeyamp search-popup` in a terminal to toggle it.
+
+Use the [live filter](browsing.md#the-live-filter) (`/` or `filter`) to narrow the current view by the same matching
+rules.
 
 ## The popup
 
@@ -20,37 +24,40 @@ the result, even offline. With the network on, a picture found while you search 
 The command `:artist-pictures off` (type `:` in the main window to open the [command palette](commands.md)) shows the
 covers instead.
 
-| Key | What it does |
-|---|---|
-| Enter | Play the selected result (see below) |
-| Shift+Enter | Add it to the end of the queue |
-| Control+Enter | Play it next |
-| Command+Enter, Option+Enter | On a lyric line: play the track from that line |
-| Command+O | Show the result in the main window |
-| Command+1, 2, 3, 4 | Show its album, artist, year or genre in the main window |
-| Option+1 to Option+9 | Choose the result in that row without moving to it; hold Option to see the numbers |
-| Option+Shift+1 to 9 | Add the result in that row to the queue |
-| Down, Up, Control+N, Control+P, Control+J, Control+K | Select the next or previous result |
-| Esc | Close the popup |
+| macOS | Windows and Linux (default) | What it does |
+|---|---|---|
+| Enter | Enter | Play the selected result (see below) |
+| Shift+Enter | Shift+Enter | Add it to the end of the queue |
+| Ctrl+Enter | Ctrl+Enter | Play it next |
+| Command+Enter or Option+Enter | Alt+Enter | Play a track from the selected lyric line |
+| Command+O | Alt+O | Show the result in the main window |
+| Command+1 to 4 | Alt+1 to 4 | Show its album, artist, year or genre in the main window |
+| Option+1 to 9 | Ctrl+1 to 9 | Play the result in that row |
+| Option+Shift+1 to 9 | Ctrl+Shift+1 to 9 | Add the result in that row to the queue |
+| Down, Up, Ctrl+N, Ctrl+P, Ctrl+J, Ctrl+K | Same | Select the next or previous result |
+| Esc | Esc | Close the popup |
 
-On Linux, read Option as Alt and Command as Control, with one exception: Control+Enter is taken by "play next",
-so playing from a lyric line is Alt+Enter there (or Super+Enter). The footer of the popup shows the keys that apply
-to the selected result.
+Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. If you set the
+[app modifier](configuration.md#keymap) to Ctrl, Alt+1 to 4 still open related views and Alt+Enter still plays from
+a lyric line. The footer shows the shortcuts for the selected result. Right-click a result for its available
+actions, with the current shortcuts shown on the right.
 
-What Enter plays:
+Click a result or press Enter on the selected result to play:
 
 - an album: the album;
 - a track: its album, from that track;
-- a lyric line: the track's album, from the start of that track (Command+Enter starts at the line);
+- a lyric line: the track's album, from the start of that track;
 - an artist: all of the artist's albums, oldest first.
 
-Shift+Enter and Control+Enter queue a track or a lyric line's track alone, and an album whole.
+Shift+Enter and Control+Enter queue a single track for a track or lyric line, the whole album for an album, and all
+of the artist's albums for an artist.
 
 ## Commands in the popup
 
-A `:` typed as the first character turns the popup into the [command palette](commands.md), the same one `:` opens
-in the main window: suggestions with what they do, their keys and the current value of what they change. Tab or the
-arrows walk the suggestions, and Enter runs the command without the main window.
+A `:` typed as the first character turns the popup into the [command palette](commands.md). You can also press
+Command+Shift+P on macOS or Alt+Shift+P by default on Windows and Linux, even with text in the field. The palette
+shows suggestions with their descriptions, shortcuts and current setting values. Tab or the arrows move through
+the suggestions, and Enter runs the selected command.
 
 - Commands that change playback, the volume, the queue or a setting (`next`, `volume 40`, `shuffle albums`,
   `lyrics-offset +0.2`, `launch-at-login on`…) run in place, and the popup closes. Shift+Enter runs the command and
@@ -88,8 +95,8 @@ QWERTY and Russian ЙЦУКЕН: `rbyj` finds "Кино".
 short word, two in a long one; two swapped letters count as one) and the search runs again. The search popup and the
 live filter's field say what the query was corrected to.
 
-**Lyrics** match the query as a piece of text anywhere in a line, after the same folding of case, diacritics and
-punctuation.
+**Lyrics** match text anywhere in a line of a local `.lrc` file, after the same folding of case, diacritics and
+punctuation. Lyrics fetched during playback are not included.
 
 ### Field filters
 

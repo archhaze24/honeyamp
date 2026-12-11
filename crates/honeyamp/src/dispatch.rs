@@ -42,6 +42,8 @@ pub enum Action {
     Enqueue(Pick, Placement),
     /// Take a track out of the queue.
     Remove(Pick),
+    /// Open an album or track's folder in the file manager.
+    OpenFolder(Pick),
 }
 
 /// Where an action came from.
@@ -144,6 +146,7 @@ pub fn route(command: &Command) -> Route {
         | Command::FocusPrevious
         | Command::GotoPlaying
         | Command::GotoPlayingIn(_)
+        | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
         | Command::GotoLyricsCurrent
         | Command::Back
@@ -156,6 +159,7 @@ pub fn route(command: &Command) -> Route {
         | Command::SeekLine(_)
         // These act on what is selected in the window, which the window resolves.
         | Command::PlayAlbum
+        | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
         | Command::QueueRemove => Route::Window,
@@ -248,7 +252,6 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
     match command {
         // Navigation of the browser, and what shows or acts on its selection.
         Command::Filter(_)
-        | Command::Search(_)
         | Command::FilterClear
         | Command::SearchNext
         | Command::SearchPrevious
@@ -267,6 +270,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ShowInWindow(_)
         | Command::TagNotes
         | Command::PlayAlbum
+        | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
         | Command::QueueRemove => OverLyrics::Leave,
@@ -277,6 +281,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Page(_)
         | Command::HalfPage(_)
         | Command::RevealCursor
+        | Command::GotoCursor(_)
         | Command::Open
         | Command::Activate
         | Command::PlayFromLine => OverLyrics::Inert,
@@ -291,6 +296,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PickResult { .. }
         | Command::ReloadConfig
         | Command::Quit
+        | Command::Search(_)
         | Command::ToggleSearchPopup
         | Command::CloseWindow
         | Command::Minimize
@@ -339,20 +345,20 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
 }
 
 /// What an action does to the full-screen lyrics (shown, so the main window is open):
-/// showing a result or following a link is navigation; playing and queueing a picked
-/// item are not, nor `search` that opens the popup rather than the filter.
-fn action_over_lyrics(action: &Action, origin: Origin) -> OverLyrics {
+/// showing a result or following a link navigates the main window.
+fn action_over_lyrics(action: &Action) -> OverLyrics {
     match action {
-        Action::Command(Command::Search(_)) if search_target(origin, true) == SearchTarget::Popup => OverLyrics::Keep,
         Action::Command(command) => over_fullscreen_lyrics(command),
         Action::ShowInWindow(..) | Action::FollowLink(_) => OverLyrics::Leave,
-        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) => OverLyrics::Keep,
+        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) | Action::OpenFolder(_) => {
+            OverLyrics::Keep
+        }
     }
 }
 
 /// Applies [`over_fullscreen_lyrics`] before `action`: takes the lyrics away for one
 /// that navigates. Returns `false` for one that is to do nothing over them.
-fn prepare_lyrics_screen(action: &Action, origin: Origin, cx: &mut App) -> bool {
+fn prepare_lyrics_screen(action: &Action, cx: &mut App) -> bool {
     let Some(main) = app::main_window(cx) else { return true };
     let shown = main.read(cx).is_ok_and(MainWindow::lyrics_screen_has_keys);
     if !shown {
@@ -365,7 +371,7 @@ fn prepare_lyrics_screen(action: &Action, origin: Origin, cx: &mut App) -> bool 
     {
         return true;
     }
-    match action_over_lyrics(action, origin) {
+    match action_over_lyrics(action) {
         OverLyrics::Keep => true,
         OverLyrics::Leave => {
             main.update(cx, |main, window, cx| main.leave_lyrics_fullscreen(window, cx)).ok();
@@ -394,7 +400,6 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
     match command {
         // The browser: views, the filter and its matches, the playing album, links.
         Command::Filter(_)
-        | Command::Search(_)
         | Command::FilterClear
         | Command::SearchNext
         | Command::SearchPrevious
@@ -409,6 +414,7 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
         | Command::TagNotes
         | Command::LyricsFetch(LyricsFetchScope::Album)
         | Command::PlayAlbum
+        | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd => OverPanel::Leave,
         // The queue's own keys, where the queue is the panel.
@@ -419,21 +425,22 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
 
 /// What an action does to a side panel shown in place of the grid: showing a result or
 /// following a link is navigation; `search` that opens the popup is not.
-fn action_over_panel(action: &Action, origin: Origin, panel: command::Panel) -> OverPanel {
+fn action_over_panel(action: &Action, panel: command::Panel) -> OverPanel {
     match action {
-        Action::Command(Command::Search(_)) if search_target(origin, true) == SearchTarget::Popup => OverPanel::Keep,
         Action::Command(command) => over_panel_in_place(command, panel),
         Action::ShowInWindow(..) | Action::FollowLink(_) => OverPanel::Leave,
-        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) => OverPanel::Keep,
+        Action::Play(_) | Action::PlayFromLine(_) | Action::Enqueue(..) | Action::Remove(_) | Action::OpenFolder(_) => {
+            OverPanel::Keep
+        }
     }
 }
 
 /// Applies [`over_panel_in_place`] before `action`: gives the grid its place back for
 /// one that navigates.
-fn prepare_panel_in_place(action: &Action, origin: Origin, cx: &mut App) {
+fn prepare_panel_in_place(action: &Action, cx: &mut App) {
     let Some(main) = app::main_window(cx) else { return };
     let Some(panel) = main.read(cx).ok().and_then(|main| main.panel_in_place(cx)) else { return };
-    if action_over_panel(action, origin, panel) == OverPanel::Leave {
+    if action_over_panel(action, panel) == OverPanel::Leave {
         main.update(cx, |main, window, cx| main.leave_panel_in_place(window, cx)).ok();
     }
 }
@@ -445,6 +452,7 @@ pub fn takes_count(command: &Command) -> bool {
         Command::Move(_)
         | Command::Page(_)
         | Command::HalfPage(_)
+        | Command::PreviousView
         | Command::Next
         | Command::Previous
         | Command::SeekLine(_) => true,
@@ -457,21 +465,6 @@ pub fn takes_count(command: &Command) -> bool {
         }
         _ => false,
     }
-}
-
-/// Where `search` goes: the search field of the main window, or the popup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchTarget {
-    /// The search field in the title bar of the main window.
-    Field,
-    /// The global search popup.
-    Popup,
-}
-
-/// Where `search` from `origin` goes: typed in the open main window it searches
-/// there, as `/` does in vim; from anywhere else it opens the popup.
-pub fn search_target(origin: Origin, main_window_open: bool) -> SearchTarget {
-    if origin.in_main_window() && main_window_open { SearchTarget::Field } else { SearchTarget::Popup }
 }
 
 /// Why an action was not carried out.
@@ -527,10 +520,10 @@ pub(crate) fn dispatch_with_activation(
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Outcome {
-    if !prepare_lyrics_screen(&action, origin, cx) {
+    if !prepare_lyrics_screen(&action, cx) {
         return Ok(None);
     }
-    prepare_panel_in_place(&action, origin, cx);
+    prepare_panel_in_place(&action, cx);
     match action {
         Action::Play(pick) => player::with(cx, |player, cx| player.play(pick, cx)).map(|()| None).map_err(Into::into),
         Action::PlayFromLine(pick) => {
@@ -565,6 +558,12 @@ pub(crate) fn dispatch_with_activation(
         }
         Action::Remove(pick) => {
             player::with(cx, |player, cx| player.remove(pick, cx)).map(|()| None).map_err(Into::into)
+        }
+        Action::OpenFolder(pick) => {
+            let folder = player::with(cx, |player, _| player.folder_for(pick))
+                .ok_or(DispatchError::NotHere("the folder for this music is unavailable"))?;
+            cx.open_with_system(&folder);
+            Ok(None)
         }
         Action::Command(command) => {
             // A click shows its own effect where it was made (the volume slider moves);
@@ -635,10 +634,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::LaunchAtLogin(switch) => app::set_launch_at_login(switch, cx),
         Command::CacheBuild(_) => app::ask_cache_build(cx),
         Command::Debug(action) => crate::profile::run(action, cx),
-        Command::Search(query) => match search_target(origin, app::main_window_open(cx)) {
-            SearchTarget::Field => app::run_in_main_window(Command::Search(query), cx),
-            SearchTarget::Popup => app::show_popup(query, activation_token, cx),
-        },
+        Command::Search(query) => app::show_popup(query, activation_token, cx),
         // `dispatch` sends everything else elsewhere.
         other => {
             log::warn(format_args!("`{other}` reached the app by mistake"));
@@ -657,12 +653,21 @@ pub fn post(action: Action, origin: Origin, cx: &mut App) {
     });
 }
 
-/// [`post`]s a command `count` times, or once if it [takes no count](takes_count).
-/// Stops at the first failure.
-pub fn post_counted(command: Command, count: u32, origin: Origin, cx: &mut App) {
+/// Runs a counted key binding. A number before `gt` selects that view by position.
+/// Commands that repeat stop at the first failure.
+pub fn post_counted(command: Command, count: u32, count_specified: bool, origin: Origin, cx: &mut App) {
     let times = if takes_count(&command) { count.max(1) } else { 1 };
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
+        let command = if command == Command::NextView && count_specified {
+            let Some(view) = app::state(cx).config.views.get(count.saturating_sub(1) as usize) else {
+                report(Err(DispatchError::NotHere("there is no view at that number")), origin, cx);
+                return;
+            };
+            Command::View(view.name.clone())
+        } else {
+            command
+        };
         for _ in 0..times {
             let outcome = dispatch(Action::Command(command.clone()), origin, cx);
             let failed = outcome.is_err();
@@ -782,7 +787,6 @@ mod tests {
             "goto-queue-current",
             "goto-lyrics-current",
             "filter",
-            "search kino",
             "view Albums",
             "next-view",
             "back",
@@ -811,7 +815,7 @@ mod tests {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
         // What is drawn above them, and the screen's own keys.
-        for text in ["command-line", "help", "about", "close", "toggle-lyrics-fullscreen"] {
+        for text in ["command-line", "help", "about", "close", "toggle-lyrics-fullscreen", "search kino"] {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
         // The cursor keys have no cursor to move there.
@@ -820,17 +824,10 @@ mod tests {
         }
         // The popup and the menu bar panel show results and follow links in the window.
         let pick = Pick::Album { album: honeyamp_ui::album_grid::AlbumKey(1) };
-        assert_eq!(
-            action_over_lyrics(&Action::ShowInWindow(pick, Some(Facet::Artist)), Origin::Hotkey),
-            OverLyrics::Leave
-        );
-        assert_eq!(action_over_lyrics(&Action::FollowLink(7), Origin::Tray), OverLyrics::Leave);
-        assert_eq!(action_over_lyrics(&Action::Play(pick), Origin::Hotkey), OverLyrics::Keep);
-        assert_eq!(action_over_lyrics(&Action::Enqueue(pick, Placement::Next), Origin::Keymap), OverLyrics::Keep);
-        // `search` from outside the window opens the popup, which leaves the window be.
-        let search = Action::Command(Command::Search(None));
-        assert_eq!(action_over_lyrics(&search, Origin::Remote), OverLyrics::Keep);
-        assert_eq!(action_over_lyrics(&search, Origin::CommandLine), OverLyrics::Leave);
+        assert_eq!(action_over_lyrics(&Action::ShowInWindow(pick, Some(Facet::Artist))), OverLyrics::Leave);
+        assert_eq!(action_over_lyrics(&Action::FollowLink(7)), OverLyrics::Leave);
+        assert_eq!(action_over_lyrics(&Action::Play(pick)), OverLyrics::Keep);
+        assert_eq!(action_over_lyrics(&Action::Enqueue(pick, Placement::Next)), OverLyrics::Keep);
     }
 
     #[test]
@@ -886,15 +883,11 @@ mod tests {
         assert_eq!(rule("queue-remove", Panel::Left), OverPanel::Leave);
         // Links of the panel, results of the popup: navigation. Playing a pick is not.
         let pick = Pick::Album { album: honeyamp_ui::album_grid::AlbumKey(1) };
-        assert_eq!(action_over_panel(&Action::FollowLink(7), Origin::Window, Panel::Left), OverPanel::Leave);
-        assert_eq!(
-            action_over_panel(&Action::ShowInWindow(pick, None), Origin::Hotkey, Panel::Right),
-            OverPanel::Leave
-        );
-        assert_eq!(action_over_panel(&Action::Play(pick), Origin::Window, Panel::Left), OverPanel::Keep);
+        assert_eq!(action_over_panel(&Action::FollowLink(7), Panel::Left), OverPanel::Leave);
+        assert_eq!(action_over_panel(&Action::ShowInWindow(pick, None), Panel::Right), OverPanel::Leave);
+        assert_eq!(action_over_panel(&Action::Play(pick), Panel::Left), OverPanel::Keep);
         let search = Action::Command(Command::Search(None));
-        assert_eq!(action_over_panel(&search, Origin::Remote, Panel::Left), OverPanel::Keep);
-        assert_eq!(action_over_panel(&search, Origin::Keymap, Panel::Left), OverPanel::Leave);
+        assert_eq!(action_over_panel(&search, Panel::Left), OverPanel::Keep);
     }
 
     #[test]
@@ -910,15 +903,5 @@ mod tests {
         assert!(takes_count(&Command::Zoom(command::Zoom::In)));
         assert!(takes_count(&Command::SeekLine(command::LineStep::Next)), "3) goes three lines on");
         assert!(!takes_count(&Command::Zoom(command::Zoom::Reset)));
-    }
-
-    #[test]
-    fn search_goes_to_the_field_only_from_the_open_main_window() {
-        assert_eq!(search_target(Origin::Keymap, true), SearchTarget::Field);
-        assert_eq!(search_target(Origin::CommandLine, true), SearchTarget::Field);
-        assert_eq!(search_target(Origin::Keymap, false), SearchTarget::Popup);
-        assert_eq!(search_target(Origin::Remote, true), SearchTarget::Popup);
-        assert_eq!(search_target(Origin::Hotkey, true), SearchTarget::Popup);
-        assert_eq!(search_target(Origin::Tray, false), SearchTarget::Popup);
     }
 }

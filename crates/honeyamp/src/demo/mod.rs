@@ -435,20 +435,16 @@ impl Player for DemoPlayer {
             }
             // The demo has one order for every view: only the tab changes.
             Command::View(_) | Command::NextView | Command::PreviousView => {
-                let names: Vec<String> =
-                    crate::app::state(cx).config.views.iter().map(|view| view.name.clone()).collect();
-                let count = names.len().max(1);
+                let views = &crate::app::state(cx).config.views;
+                let count = views.len().max(1);
                 let view = {
                     let mut state = self.state.borrow_mut();
                     state.view = match command.command() {
-                        Command::View(name) => names
-                            .iter()
-                            .position(|candidate| candidate.eq_ignore_ascii_case(name))
-                            .unwrap_or(state.view),
+                        Command::View(name) => honeyamp_core::config::resolve_view(views, name).unwrap_or(state.view),
                         Command::NextView => (state.view + 1) % count,
                         _ => (state.view + count - 1) % count,
                     };
-                    names.get(state.view).cloned().unwrap_or_default()
+                    views.get(state.view).map(|view| view.name.clone()).unwrap_or_default()
                 };
                 if let Some(window) = self.state.borrow().window.clone() {
                     window.update(cx, |window, cx| window.show_view(&view, cx)).ok();

@@ -150,7 +150,8 @@ clone, it names its commit on the About card (`:about`) and in `honeyamp --versi
 
 Start honeyamp from the application menu or with `honeyamp`. The first window is empty and says "No library yet".
 
-Add your music folder: type `:` in the main window to open the [command palette](commands.md), then
+Open the **⋯** menu in the title bar, choose **Add music folder…** and select your music folder. You can also type
+`:` in the main window to open the [command palette](commands.md) and enter
 
 ```text
 library-add ~/Music
@@ -163,6 +164,8 @@ File > Add Music Folder.
 honeyamp saves the folder to its [config file](configuration.md) and scans it. The albums appear when the scan is
 done. Add more folders the same way. See [The library](library.md) for what belongs in your music folders.
 
+Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
+
 To try the interface without music, start it with `honeyamp --demo`: made-up albums, simulated playback.
 
 ## The first keys
@@ -171,12 +174,14 @@ To try the interface without music, start it with `honeyamp --demo`: made-up alb
 |---|---|
 | `h` `j` `k` `l` or the arrows | Move in the grid |
 | Enter | Open the album; on a track, play the album from it |
-| Shift+Enter | Play the selected album |
+| `p` | Play the whole selected album |
+| Shift+Enter | Play the selected album or group |
 | Space | Play or pause |
 | `]` `[` | Next and previous track |
 | `/` | Filter the view as you type |
-| Option+Space (macOS), Ctrl+Alt+Space (GNOME and Windows), Alt+Space (other Linux desktops) | Search from any application |
-| `:` | The command line |
+| Command+Shift+F (macOS), Alt+Shift+F (Windows and Linux by default) | Open library search, also available from the title-bar magnifying glass |
+| Option+Space (macOS), Ctrl+Alt+Space (Windows and Linux) | Open or close library search from any application |
+| `:` | The command palette |
 | `?` | All keys |
 
 Closing the window does not stop the music: honeyamp stays in the menu bar (macOS) or the tray (Linux, Windows). Quit
@@ -195,7 +200,7 @@ On every system the config file honours `$XDG_CONFIG_HOME` when it is set. On Li
 follow `$XDG_DATA_HOME` and `$XDG_CACHE_HOME`.
 
 The cache can be deleted at any time; honeyamp rebuilds it from the music folders, a piece at a time as it needs it,
-or all at once in the background with `:cache-build` ([The cache](library.md#the-cache)). Your data cannot be
+or all at once in the background with `:build-caches` ([The cache](library.md#the-cache)). Your data cannot be
 rebuilt: keep it if you reinstall.
 
 Your data is an SQLite database. Do not sync the data folder between computers (with Syncthing, Dropbox, iCloud

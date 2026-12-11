@@ -10,7 +10,8 @@ use gpui::SharedString;
 use honeyamp_core::browse::{ArrangedView, GroupKey, Units, ViewGroup};
 use honeyamp_core::config::{GroupBy, View};
 use honeyamp_core::library::{
-    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, Library, Rgb as LibraryRgb, TagNote, Track, TrackKey,
+    Album, AlbumId, AlbumKey as LibraryAlbumKey, AlbumKind, ArtistId, Library, Rgb as LibraryRgb, TagNote, Track,
+    TrackKey,
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_ui::album_grid::{
@@ -230,6 +231,16 @@ pub(crate) fn link_target(link: &Link, views: &[View]) -> Option<LinkTarget> {
     }
 }
 
+/// Where a credited artist appears in the browse views.
+pub(crate) fn artist_link(library: &Library, id: ArtistId, by_artist: bool) -> Option<Link> {
+    let artist = library.artist(id)?;
+    if by_artist && library.albums.iter().any(|album| album.artists.contains(&id)) {
+        Some(Link::Group { by: GroupBy::Artist, key: GroupKey::Artist(artist.key) })
+    } else {
+        Some(Link::Filter(format!("artist:{}", artist.name)))
+    }
+}
+
 /// The line of the playing track's artists as text and links: each artist a link to
 /// their group in the artists' view, or to the filter for their name when they have no
 /// group (a guest), set in the track's own artist text where it names them (`A feat.
@@ -240,17 +251,7 @@ pub(crate) fn artist_parts(library: &Library, track: &Track, views: &[GroupBy]) 
     let names: Vec<(&str, Link)> = track
         .artists
         .iter()
-        .filter_map(|&id| Some((id, library.artist(id)?)))
-        .map(|(id, artist)| {
-            // Album artists have a group; anyone else is found with the filter.
-            let has_group = library.albums.iter().any(|album| album.artists.contains(&id));
-            let link = if has_group && by_artist {
-                Link::Group { by: GroupBy::Artist, key: GroupKey::Artist(artist.key) }
-            } else {
-                Link::Filter(format!("artist:{}", artist.name))
-            };
-            (artist.name.as_str(), link)
-        })
+        .filter_map(|&id| Some((library.artist(id)?.name.as_str(), artist_link(library, id, by_artist)?)))
         .collect();
     if names.is_empty() {
         return (vec![MetaPart::text(track.artist.clone())], links);

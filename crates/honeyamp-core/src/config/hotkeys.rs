@@ -11,20 +11,14 @@ use std::collections::BTreeMap;
 use crate::command::{self, Command, ParseError};
 use crate::keys::{KeyError, KeyStroke};
 
-/// The default search popup hotkey and its command. GNOME and Windows reserve Alt-Space
-/// for the window menu. Playback has no default global shortcuts.
+const ALT_SPACE: &str = "<A-Space>";
+const CONTROL_ALT_SPACE: &str = "<C-A-Space>";
+
+/// The default search popup hotkey and its command. Linux and Windows use Ctrl+Alt+Space
+/// to avoid the window menu. On macOS the default is Option+Space.
 pub fn default_popup_hotkey() -> (&'static str, &'static str) {
-    let gnome =
-        cfg!(target_os = "linux") && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| is_gnome(&desktop));
-    (popup_key(cfg!(windows) || gnome), "toggle-search-popup")
-}
-
-fn is_gnome(desktop: &str) -> bool {
-    desktop.split(':').any(|name| name.trim().eq_ignore_ascii_case("GNOME"))
-}
-
-fn popup_key(alt_space_reserved: bool) -> &'static str {
-    if alt_space_reserved { "<C-A-Space>" } else { "<A-Space>" }
+    let key = if cfg!(any(target_os = "linux", windows)) { CONTROL_ALT_SPACE } else { ALT_SPACE };
+    (key, "search-popup")
 }
 
 /// Commands that are useful as hotkeys, offered as commented examples in the default
@@ -81,10 +75,14 @@ impl Default for Hotkeys {
 impl Hotkeys {
     /// The defaults changed by the bindings of the `[hotkeys]` table.
     pub(crate) fn from_raw(raw: &BTreeMap<String, String>) -> Result<Hotkeys, HotkeyError> {
-        Self::with_default(raw, default_popup_hotkey().0)
+        Self::with_default(raw, default_popup_hotkey().0, cfg!(target_os = "linux"))
     }
 
-    fn with_default(raw: &BTreeMap<String, String>, popup: &str) -> Result<Hotkeys, HotkeyError> {
+    fn with_default(
+        raw: &BTreeMap<String, String>,
+        popup: &str,
+        honor_legacy_popup_key: bool,
+    ) -> Result<Hotkeys, HotkeyError> {
         let mut bindings = BTreeMap::new();
         for (keys, text) in raw {
             let stroke =
@@ -96,7 +94,12 @@ impl Hotkeys {
             let command = command::parse(text).map_err(|source| HotkeyError::Command { keys: keys.clone(), source })?;
             bindings.insert(stroke, Some(command));
         }
-        if !bindings.values().any(|command| command.as_ref() == Some(&Command::ToggleSearchPopup))
+        // Alt+Space used to be the default on many Linux desktops. Keep an existing
+        // replacement or removal of that shortcut effective after the default changes.
+        let legacy_override =
+            honor_legacy_popup_key && ALT_SPACE.parse::<KeyStroke>().is_ok_and(|stroke| bindings.contains_key(&stroke));
+        if !legacy_override
+            && !bindings.values().any(|command| command.as_ref() == Some(&Command::ToggleSearchPopup))
             && let Ok(stroke) = popup.parse()
         {
             bindings.entry(stroke).or_insert(Some(Command::ToggleSearchPopup));
@@ -143,21 +146,62 @@ mod tests {
     }
 
     #[test]
-    fn gnome_uses_control_alt_space() {
-        for desktop in ["GNOME", "ubuntu:GNOME", "ubuntu:gNoMe"] {
-            assert!(is_gnome(desktop));
-            let hotkeys = Hotkeys::with_default(&raw(&[]), popup_key(is_gnome(desktop))).expect("valid");
-            assert_eq!(hotkeys.get(&key("<C-A-Space>")), Some(&Command::ToggleSearchPopup));
-            let custom = raw(&[("<A-Space>", "toggle-search-popup")]);
-            let hotkeys = Hotkeys::with_default(&custom, popup_key(is_gnome(desktop))).expect("valid");
-            assert_eq!(hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
-            assert_eq!(hotkeys.get(&key("<C-A-Space>")), None);
+    fn the_default_shortcut_is_platform_specific() {
+        let (popup, _) = default_popup_hotkey();
+        if cfg!(any(target_os = "linux", windows)) {
+            assert_eq!(popup, "<C-A-Space>");
+        } else {
+            assert_eq!(popup, "<A-Space>");
         }
-        for desktop in ["", "KDE", "sway", "Hyprland", "GNOME-like"] {
-            assert!(!is_gnome(desktop));
-            let hotkeys = Hotkeys::with_default(&raw(&[]), popup_key(is_gnome(desktop))).expect("valid");
-            assert_eq!(hotkeys.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+    }
+
+    #[test]
+    fn explicit_popup_bindings_replace_the_default() {
+        let custom = raw(&[("<F7>", "toggle-search-popup"), ("<F8>", "toggle-popup")]);
+        for (popup, legacy) in [(ALT_SPACE, false), (CONTROL_ALT_SPACE, true), (CONTROL_ALT_SPACE, false)] {
+            let hotkeys = Hotkeys::with_default(&custom, popup, legacy).expect("valid");
+            assert_eq!(hotkeys.get(&key("<F7>")), Some(&Command::ToggleSearchPopup));
+            assert_eq!(hotkeys.get(&key("<F8>")), Some(&Command::ToggleSearchPopup));
+            assert_eq!(hotkeys.get(&key(popup)), None);
+            assert_eq!(hotkeys.bindings().count(), 2);
         }
+    }
+
+    #[test]
+    fn the_current_default_can_be_removed_or_replaced() {
+        for (popup, legacy) in [(ALT_SPACE, false), (CONTROL_ALT_SPACE, true), (CONTROL_ALT_SPACE, false)] {
+            let hotkeys = Hotkeys::with_default(&raw(&[(popup, "")]), popup, legacy).expect("valid");
+            assert_eq!(hotkeys.bindings().count(), 0);
+
+            let hotkeys = Hotkeys::with_default(&raw(&[(popup, "next")]), popup, legacy).expect("valid");
+            assert_eq!(hotkeys.get(&key(popup)), Some(&Command::Next));
+            assert_eq!(hotkeys.bindings().count(), 1);
+        }
+    }
+
+    #[test]
+    fn linux_preserves_legacy_replacements_and_opt_outs() {
+        let opt_out = raw(&[("<a-space>", "")]);
+        let linux = Hotkeys::with_default(&opt_out, CONTROL_ALT_SPACE, true).expect("valid");
+        assert_eq!(linux.bindings().count(), 0);
+
+        let windows = Hotkeys::with_default(&opt_out, CONTROL_ALT_SPACE, false).expect("valid");
+        assert_eq!(windows.get(&key("<C-A-Space>")), Some(&Command::ToggleSearchPopup));
+
+        let old_popup = raw(&[("<A-Space>", "toggle-search-popup")]);
+        let linux = Hotkeys::with_default(&old_popup, CONTROL_ALT_SPACE, true).expect("valid");
+        assert_eq!(linux.get(&key("<A-Space>")), Some(&Command::ToggleSearchPopup));
+        assert_eq!(linux.bindings().count(), 1);
+
+        let replacement = raw(&[("<A-Space>", "next")]);
+        let linux = Hotkeys::with_default(&replacement, CONTROL_ALT_SPACE, true).expect("valid");
+        assert_eq!(linux.get(&key("<A-Space>")), Some(&Command::Next));
+        assert_eq!(linux.get(&key("<C-A-Space>")), None);
+
+        let explicit = raw(&[("<A-Space>", ""), ("<C-A-Space>", "search-popup")]);
+        let linux = Hotkeys::with_default(&explicit, CONTROL_ALT_SPACE, true).expect("valid");
+        assert_eq!(linux.get(&key("<A-Space>")), None);
+        assert_eq!(linux.get(&key("<C-A-Space>")), Some(&Command::ToggleSearchPopup));
     }
 
     #[test]

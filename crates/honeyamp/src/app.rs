@@ -488,6 +488,9 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
     if let Some(main) = state(cx).main {
         main.update(cx, |view, _, cx| view.config_changed(cx)).ok();
     }
+    if let Some(popup) = state(cx).popup {
+        popup.update(cx, |view, _, cx| view.refresh_shortcuts(cx)).ok();
+    }
     Ok(Some(match ignored_keys(&loaded.warnings) {
         None => "config reloaded".to_string(),
         Some(ignored) => format!("config reloaded; {ignored}"),
@@ -627,7 +630,7 @@ pub(crate) fn ask_cache_build(cx: &mut App) -> Outcome {
 
 /// What to say of a cache build that runs.
 fn building(progress: &TaskProgress) -> String {
-    format!("the caches are being built: {}; cache-build stop stops it", tasks::progress_text(progress))
+    format!("Building caches ({}). Run `build-caches stop` to stop.", tasks::progress_text(progress))
 }
 
 /// `honeyamp cmd cache-build`: replies with what building the caches would take, once
@@ -643,7 +646,7 @@ fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
                 let answer = match estimate {
                     Some(estimate) if estimate.is_complete() => Reply::Ok(Some(estimate.describe())),
                     Some(estimate) => Reply::Ok(Some(format!(
-                        "{}\nRun `honeyamp cmd cache-build start` to build them.",
+                        "{}\nRun `honeyamp cmd build-caches start` to build them.",
                         estimate.describe()
                     ))),
                     None => Reply::Error("there is no library cache to build".into()),
@@ -704,9 +707,7 @@ pub(crate) fn show_popup(query: Option<String>, activation_token: Option<&str>, 
     if let Some(open) = state(cx).popup {
         let updated = open.update(cx, |popup, window, cx| {
             popup.reappear(cx);
-            if let Some(query) = &query {
-                popup.set_query(query, window, cx);
-            }
+            popup.show_search(query.as_deref(), window, cx);
             crate::platform::activate_window(window, activation_token);
         });
         if updated.is_ok() {

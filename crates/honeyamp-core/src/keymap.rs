@@ -2,7 +2,7 @@
 //!
 //! Bindings are grouped by [`Context`], the part of the window that has the keyboard
 //! focus. The global context applies everywhere except in the text-input contexts (the
-//! search popup and the command line), where typed characters are text; a binding of the
+//! search popup, command palette and filter field), where typed characters are text; a binding of the
 //! focused context wins over a global one for the same keys.
 //!
 //! The UI feeds keys to [`Keymap::lookup`] one at a time, keeping the keys typed so far
@@ -15,7 +15,7 @@
 //!
 //! # The default bindings
 //!
-//! [`DEFAULT_BINDINGS`] follow a few rules:
+//! The [default bindings](default_bindings) follow a few rules:
 //!
 //! - Everything done often is one key: `<Space>` plays and pauses, `]` and `[` go to the
 //!   next and previous track, `}` and `{` (with Shift) to the next and previous album and
@@ -30,17 +30,14 @@
 //!   window: Control with `h` and `l` goes to the left and the right panel, with `j` or
 //!   `k` back to the grid (Control on every platform), `<Esc>` in a panel goes back to the
 //!   grid, and `<Tab>` goes round them all.
-//! - On a lyric line found by search or the filter, Enter plays its track from the
-//!   start and `<D-Enter>` from the line. In the search popup `<D-o>` shows the selected
-//!   result in the main window, `<D-1>` to `<D-4>` its album, artist, year and genre, and
-//!   `<A-1>` to `<A-9>` choose the result in that row (with Shift, add it to the queue).
-//! - The usual macOS shortcuts work with Command (`<D-…>`): `<D-w>`, `<D-q>`, `<D-,>`,
-//!   `<D-f>`, `<D-1>` to `<D-6>`, `<D-=>` and `<D-->`. An interface on another platform
-//!   reads Command bindings with Control where that is the platform's habit.
+//! - In the search popup, Enter plays the selected result. Option and a digit on macOS
+//!   or Ctrl and a digit on a PC plays a numbered result. Holding Shift adds it to the queue.
+//! - `<D-…>` uses Command on macOS and the configured app modifier on a PC (Alt by
+//!   default). Lookup and shortcut hints both use the resulting physical keys.
 //! - The few sequences have a prefix that means something: `g` goes somewhere (`gg` the
 //!   top, `gt` and `gT` the next and previous view, `gp` the playing album, `gq` the queue
-//!   at the playing track, `gl` the lyrics at the current line, `gw` the grid, `gs` the
-//!   filter, `gb` back after a link, `gf` the full-screen lyrics, and a view by a letter:
+//!   at the playing track, `gl` the lyrics at the current line, `gb` back after a link,
+//!   `gc` and a letter for the album, artist, year or genre under the cursor, and a view by a letter:
 //!   `ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh`
 //!   Recently played), `dd` removes from the queue, and the leader (`,`) switches parts of
 //!   the window on and off. [`Command::label`] names each for a which-key popup.
@@ -54,7 +51,7 @@ use std::ops::Bound;
 use serde::Deserialize;
 
 use crate::command::{self, Command, ParseError};
-use crate::keys::{Key, KeyError, KeySequence, KeyStroke, KeyTokens};
+use crate::keys::{Key, KeyError, KeySequence, KeyStroke, KeyTokens, Modifiers};
 
 /// The part of the window that has the keyboard focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -114,8 +111,8 @@ impl Context {
     }
 }
 
-/// The default bindings: context, keys and command. `<leader>` is the configured leader.
-/// See the [module documentation](self) for the rules they follow.
+/// The common defaults before platform-specific bindings are applied. Use
+/// [`default_bindings`] for the full list and [`Keymap`] for live shortcuts.
 pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // Playback.
     (Context::Global, "<Space>", "play-pause"),
@@ -138,9 +135,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "(", "seek-line previous"),
     // The window.
     (Context::Global, "/", "filter"),
-    (Context::Global, "n", "search-next"),
-    (Context::Global, "N", "search-previous"),
-    (Context::Global, ":", "command-line"),
+    (Context::Global, ":", "command-palette"),
     (Context::Global, "?", "help"),
     (Context::Global, "I", "toggle-format-info"),
     (Context::Global, "f", "toggle-lyrics-fullscreen"),
@@ -168,7 +163,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<C-u>", "half-page up"),
     (Context::Global, "<PageDown>", "page down"),
     (Context::Global, "<PageUp>", "page up"),
-    (Context::Global, "z z", "reveal-cursor"),
+    (Context::Global, "z z", "scroll-to-cursor"),
     (Context::Global, "<Enter>", "activate"),
     (Context::Global, "<Esc>", "close"),
     // `g`: go somewhere.
@@ -180,12 +175,13 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g R", "goto-playing artist"),
     (Context::Global, "g Y", "goto-playing year"),
     (Context::Global, "g N", "goto-playing genre"),
-    (Context::Global, "g q", "goto-queue-current"),
-    (Context::Global, "g l", "goto-lyrics-current"),
-    (Context::Global, "g w", "focus grid"),
-    (Context::Global, "g s", "filter"),
+    (Context::Global, "g c a", "goto-cursor album"),
+    (Context::Global, "g c r", "goto-cursor artist"),
+    (Context::Global, "g c y", "goto-cursor year"),
+    (Context::Global, "g c n", "goto-cursor genre"),
+    (Context::Global, "g q", "goto-queue"),
+    (Context::Global, "g l", "goto-lyrics"),
     (Context::Global, "g b", "back"),
-    (Context::Global, "g f", "toggle-lyrics-fullscreen"),
     // `g` and a letter of a default view; renamed views are found by their place.
     (Context::Global, "g a", "view Albums"),
     (Context::Global, "g r", "view Artists"),
@@ -198,21 +194,20 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<leader> l", "toggle-panel right"),
     (Context::Global, "<leader> w", "toggle-waveform"),
     (Context::Global, "<leader> v", "toggle-spectrum"),
-    (Context::Global, "<leader> f", "toggle-search-popup"),
+    (Context::Global, "<leader> f", "search-popup"),
     (Context::Global, "<leader> x", "stop"),
     (Context::Global, "<leader> c", "queue-clear"),
     (Context::Global, "<leader> o", "open-config"),
     (Context::Global, "<leader> r", "reload-config"),
-    (Context::Global, "<leader> R", "rescan"),
+    (Context::Global, "<leader> R", "rescan-library"),
     (Context::Global, "<leader> D", "debug"),
-    // Command (macOS); Control elsewhere where that is the habit.
+    // The app modifier.
     (Context::Global, "<D-q>", "quit"),
     (Context::Global, "<D-w>", "close-window"),
-    (Context::Global, "<D-m>", "minimize"),
-    (Context::Global, "<D-h>", "hide"),
-    (Context::Global, "<C-D-f>", "toggle-fullscreen"),
     (Context::Global, "<D-,>", "open-config"),
     (Context::Global, "<D-f>", "filter"),
+    (Context::Global, "<D-S-f>", "search"),
+    (Context::Global, "<D-S-p>", "command-palette"),
     (Context::Global, "<D-l>", "goto-playing"),
     (Context::Global, "<D-Right>", "next"),
     (Context::Global, "<D-Left>", "previous"),
@@ -230,15 +225,17 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-6>", "view 6"),
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
-    (Context::Grid, "<S-Enter>", "play-album"),
+    (Context::Grid, "p", "play-album"),
+    (Context::Grid, "<S-Enter>", "play-selection"),
     (Context::Grid, "i", "play-next"),
     (Context::Grid, "a", "queue-add"),
-    (Context::Grid, "!", "tag-notes"),
+    (Context::Grid, "!", "tag-warnings"),
     // An open album: Enter plays from the track, Command+Enter from the lyric line the
     // filter found in it.
     (Context::Album, "<S-Enter>", "play-album"),
+    (Context::Album, "p", "play-album"),
     (Context::Album, "<D-Enter>", "play-from-line"),
-    (Context::Album, "!", "tag-notes"),
+    (Context::Album, "!", "tag-warnings"),
     (Context::Album, "i", "play-next"),
     (Context::Album, "a", "queue-add"),
     // The queue.
@@ -267,38 +264,18 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // The search popup: Enter plays (a lyric line's track from its start), Command+Enter
     // plays a lyric line from the line.
     (Context::Search, "<Esc>", "close"),
+    (Context::Search, "<D-S-f>", "search"),
+    (Context::Search, "<D-S-p>", "command-palette"),
     (Context::Search, "<Enter>", "activate"),
     (Context::Search, "<S-Enter>", "queue-add"),
     (Context::Search, "<C-Enter>", "play-next"),
     (Context::Search, "<D-Enter>", "play-from-line"),
-    // Also with Option (Alt): on Linux Control+Enter is play-next above, which would
-    // leave playing from the line to Super+Enter alone.
-    (Context::Search, "<A-Enter>", "play-from-line"),
-    (Context::Search, "<D-o>", "show-in-window"),
+    (Context::Search, "<D-o>", "open-in-window"),
     // What the selected result belongs to, in the main window.
-    (Context::Search, "<D-1>", "show-in-window album"),
-    (Context::Search, "<D-2>", "show-in-window artist"),
-    (Context::Search, "<D-3>", "show-in-window year"),
-    (Context::Search, "<D-4>", "show-in-window genre"),
-    // Option and a digit: the result in that row, without moving to it first.
-    (Context::Search, "<A-1>", "pick-result 1"),
-    (Context::Search, "<A-2>", "pick-result 2"),
-    (Context::Search, "<A-3>", "pick-result 3"),
-    (Context::Search, "<A-4>", "pick-result 4"),
-    (Context::Search, "<A-5>", "pick-result 5"),
-    (Context::Search, "<A-6>", "pick-result 6"),
-    (Context::Search, "<A-7>", "pick-result 7"),
-    (Context::Search, "<A-8>", "pick-result 8"),
-    (Context::Search, "<A-9>", "pick-result 9"),
-    (Context::Search, "<A-S-1>", "pick-result 1 queue"),
-    (Context::Search, "<A-S-2>", "pick-result 2 queue"),
-    (Context::Search, "<A-S-3>", "pick-result 3 queue"),
-    (Context::Search, "<A-S-4>", "pick-result 4 queue"),
-    (Context::Search, "<A-S-5>", "pick-result 5 queue"),
-    (Context::Search, "<A-S-6>", "pick-result 6 queue"),
-    (Context::Search, "<A-S-7>", "pick-result 7 queue"),
-    (Context::Search, "<A-S-8>", "pick-result 8 queue"),
-    (Context::Search, "<A-S-9>", "pick-result 9 queue"),
+    (Context::Search, "<D-1>", "open-in-window album"),
+    (Context::Search, "<D-2>", "open-in-window artist"),
+    (Context::Search, "<D-3>", "open-in-window year"),
+    (Context::Search, "<D-4>", "open-in-window genre"),
     (Context::Search, "<Down>", "move down"),
     (Context::Search, "<Up>", "move up"),
     (Context::Search, "<C-n>", "move down"),
@@ -307,7 +284,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Search, "<C-k>", "move up"),
     // The command line, with its suggestions.
     (Context::CommandLine, "<Esc>", "close"),
-    (Context::CommandLine, "<C-c>", "close"),
+    (Context::CommandLine, "<D-S-f>", "search"),
+    (Context::CommandLine, "<D-S-p>", "command-palette"),
     (Context::CommandLine, "<Enter>", "activate"),
     (Context::CommandLine, "<Tab>", "move down"),
     (Context::CommandLine, "<S-Tab>", "move up"),
@@ -317,16 +295,145 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::CommandLine, "<C-k>", "move up"),
     // The filter field: Enter keeps the filter and goes to the grid, Esc removes it.
     (Context::Filter, "<Esc>", "filter-clear"),
+    (Context::Filter, "<D-S-f>", "search"),
+    (Context::Filter, "<D-S-p>", "command-palette"),
     (Context::Filter, "<Enter>", "focus grid"),
     (Context::Filter, "<D-Enter>", "play-from-line"),
-    (Context::Filter, "<Down>", "search-next"),
-    (Context::Filter, "<Up>", "search-previous"),
-    (Context::Filter, "<C-n>", "search-next"),
-    (Context::Filter, "<C-p>", "search-previous"),
+    (Context::Filter, "<Down>", "filter-next"),
+    (Context::Filter, "<Up>", "filter-previous"),
+    (Context::Filter, "<C-n>", "filter-next"),
+    (Context::Filter, "<C-p>", "filter-previous"),
 ];
 
 /// The default leader key, written in key notation.
 pub const DEFAULT_LEADER: &str = ",";
+
+type Binding = (Context, &'static str, &'static str);
+
+const MAC_BINDINGS: &[Binding] = &[
+    (Context::Global, "<D-m>", "minimize"),
+    (Context::Global, "<D-h>", "hide"),
+    (Context::Global, "<C-D-f>", "toggle-fullscreen"),
+    (Context::CommandLine, "<C-c>", "close"),
+    (Context::Search, "<A-Enter>", "play-from-line"),
+];
+
+const PC_CTRL_BINDINGS: &[Binding] = &[
+    (Context::Global, "<C-q>", "quit"),
+    (Context::Global, "<C-w>", "close-window"),
+    (Context::Global, "<C-f>", "filter"),
+    (Context::Global, "<C-,>", "open-config"),
+    (Context::Global, "<C-=>", "zoom in"),
+    (Context::Global, "<C-+>", "zoom in"),
+    (Context::Global, "<C-->", "zoom out"),
+    (Context::Global, "<C-0>", "zoom reset"),
+];
+
+// macOS keys, PC keys, command.
+const RESULT_PICKS: &[(&str, &str, &str)] = &[
+    ("<A-1>", "<C-1>", "pick-result 1"),
+    ("<A-2>", "<C-2>", "pick-result 2"),
+    ("<A-3>", "<C-3>", "pick-result 3"),
+    ("<A-4>", "<C-4>", "pick-result 4"),
+    ("<A-5>", "<C-5>", "pick-result 5"),
+    ("<A-6>", "<C-6>", "pick-result 6"),
+    ("<A-7>", "<C-7>", "pick-result 7"),
+    ("<A-8>", "<C-8>", "pick-result 8"),
+    ("<A-9>", "<C-9>", "pick-result 9"),
+    ("<A-S-1>", "<C-S-1>", "pick-result 1 queue"),
+    ("<A-S-2>", "<C-S-2>", "pick-result 2 queue"),
+    ("<A-S-3>", "<C-S-3>", "pick-result 3 queue"),
+    ("<A-S-4>", "<C-S-4>", "pick-result 4 queue"),
+    ("<A-S-5>", "<C-S-5>", "pick-result 5 queue"),
+    ("<A-S-6>", "<C-S-6>", "pick-result 6 queue"),
+    ("<A-S-7>", "<C-S-7>", "pick-result 7 queue"),
+    ("<A-S-8>", "<C-S-8>", "pick-result 8 queue"),
+    ("<A-S-9>", "<C-S-9>", "pick-result 9 queue"),
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum CommandModifier {
+    #[default]
+    Alt,
+    Ctrl,
+    Super,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Platform {
+    Mac,
+    Pc(CommandModifier),
+}
+
+impl Platform {
+    fn current(modifier: CommandModifier) -> Self {
+        if cfg!(target_os = "macos") { Self::Mac } else { Self::Pc(modifier) }
+    }
+
+    fn defaults(self) -> impl Iterator<Item = Binding> {
+        let platform_bindings = match self {
+            Self::Mac => MAC_BINDINGS,
+            Self::Pc(CommandModifier::Ctrl) => &[],
+            Self::Pc(_) => PC_CTRL_BINDINGS,
+        };
+        let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
+        let picks = RESULT_PICKS
+            .iter()
+            .map(move |&(mac, pc, command)| (Context::Search, if self == Self::Mac { mac } else { pc }, command));
+        DEFAULT_BINDINGS
+            .iter()
+            .filter_map(move |&(context, key, command)| {
+                let key = match (self, context, key) {
+                    // Control-L focuses the right panel. The playing album still has gp.
+                    (Self::Pc(CommandModifier::Ctrl), Context::Global, "<D-l>") => return None,
+                    (Self::Pc(CommandModifier::Ctrl), Context::Search, "<D-1>") => "<A-1>",
+                    (Self::Pc(CommandModifier::Ctrl), Context::Search, "<D-2>") => "<A-2>",
+                    (Self::Pc(CommandModifier::Ctrl), Context::Search, "<D-3>") => "<A-3>",
+                    (Self::Pc(CommandModifier::Ctrl), Context::Search, "<D-4>") => "<A-4>",
+                    (
+                        Self::Pc(CommandModifier::Ctrl),
+                        Context::Search | Context::Album | Context::Filter,
+                        "<D-Enter>",
+                    ) => "<A-Enter>",
+                    _ => key,
+                };
+                Some((context, key, command))
+            })
+            .chain(platform_bindings.iter().copied())
+            .chain(fullscreen)
+            .chain(picks)
+    }
+
+    fn stroke(self, mut stroke: KeyStroke) -> KeyStroke {
+        if stroke.modifiers.cmd {
+            match self {
+                Self::Pc(CommandModifier::Alt) => {
+                    stroke.modifiers.cmd = false;
+                    stroke.modifiers.alt = true;
+                }
+                Self::Pc(CommandModifier::Ctrl) => {
+                    stroke.modifiers.cmd = false;
+                    stroke.modifiers.ctrl = true;
+                }
+                Self::Mac | Self::Pc(CommandModifier::Super) => {}
+            }
+        }
+        stroke
+    }
+
+    fn sequence(self, mut keys: KeySequence) -> KeySequence {
+        for stroke in &mut keys.0 {
+            *stroke = self.stroke(*stroke);
+        }
+        keys
+    }
+}
+
+/// Default bindings in config notation for this platform, including the portable app modifier.
+pub fn default_bindings() -> impl Iterator<Item = (Context, &'static str, &'static str)> {
+    Platform::current(CommandModifier::default()).defaults()
+}
 
 /// What the keys typed so far mean in a context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -382,6 +489,8 @@ pub enum KeymapError {
 #[serde(default)]
 pub(crate) struct RawKeymap {
     pub leader: Option<String>,
+    #[serde(rename = "command-modifier")]
+    command_modifier: CommandModifier,
     pub global: BTreeMap<String, String>,
     pub grid: BTreeMap<String, String>,
     pub album: BTreeMap<String, String>,
@@ -442,43 +551,73 @@ impl Default for Keymap {
 impl Keymap {
     /// The default bindings with `leader` as the leader key.
     pub fn with_defaults(leader: KeyStroke) -> Keymap {
+        Self::defaults_for(Platform::current(CommandModifier::default()), leader)
+    }
+
+    fn defaults_for(platform: Platform, leader: KeyStroke) -> Keymap {
         let mut bindings: BTreeMap<Context, BTreeMap<KeySequence, Command>> = BTreeMap::new();
-        for &(context, keys, command_text) in DEFAULT_BINDINGS {
+        for (context, keys, command_text) in platform.defaults() {
             // The defaults are checked by the tests; a broken one is skipped, not fatal.
             if let (Ok(tokens), Ok(command)) = (keys.parse::<KeyTokens>(), command::parse(command_text)) {
-                bindings.entry(context).or_default().insert(tokens.resolve(leader), command);
+                bindings.entry(context).or_default().insert(platform.sequence(tokens.resolve(leader)), command);
             }
         }
-        Keymap { leader, bindings }
+        Keymap { leader: platform.stroke(leader), bindings }
     }
 
     /// Builds the keymap of the config file: the defaults, with the file's leader, changed
     /// by the file's bindings.
     pub(crate) fn from_raw(raw: &RawKeymap) -> Result<Keymap, KeymapError> {
+        Self::from_raw_for(raw, Platform::current(raw.command_modifier))
+    }
+
+    fn from_raw_for(raw: &RawKeymap, platform: Platform) -> Result<Keymap, KeymapError> {
         let leader_text = raw.leader.as_deref().unwrap_or(DEFAULT_LEADER);
         let leader = leader_text
             .parse::<KeyStroke>()
             .map_err(|source| KeymapError::Leader { text: leader_text.to_string(), source })?;
-        let mut keymap = Keymap::with_defaults(leader);
+        let mut keymap = Keymap::defaults_for(platform, leader);
         for context in Context::ALL {
+            let mut overrides = Vec::new();
             for (keys, command_text) in raw.table(context) {
                 let tokens = keys.parse::<KeyTokens>().map_err(|source| KeymapError::Keys {
                     context,
                     keys: keys.clone(),
                     source,
                 })?;
-                let sequence = tokens.resolve(leader);
-                let table = keymap.bindings.entry(context).or_default();
-                if command_text.trim().is_empty() {
-                    table.remove(&sequence);
-                    continue;
+                let command = if command_text.trim().is_empty() {
+                    None
+                } else {
+                    Some(command::parse(command_text).map_err(|source| KeymapError::Command {
+                        context,
+                        keys: keys.clone(),
+                        source,
+                    })?)
+                };
+                let logical = tokens.resolve(leader);
+                let physical = !logical.strokes().iter().any(|key| key.modifiers.cmd);
+                if matches!(platform, Platform::Pc(CommandModifier::Alt | CommandModifier::Super))
+                    && !context.is_text_input()
+                    && let [
+                        KeyStroke { modifiers, key: key @ Key::Char('q' | 'w' | 'f' | ',' | '=' | '+' | '-' | '0') },
+                    ] = logical.strokes()
+                    && *modifiers == (Modifiers { cmd: true, ..Modifiers::NONE })
+                {
+                    let ctrl = KeyStroke::new(Modifiers { ctrl: true, ..Modifiers::NONE }, *key);
+                    overrides.push((false, KeySequence(vec![ctrl]), command.clone()));
                 }
-                let command = command::parse(command_text).map_err(|source| KeymapError::Command {
-                    context,
-                    keys: keys.clone(),
-                    source,
-                })?;
-                table.insert(sequence, command);
+                overrides.push((physical, platform.sequence(logical), command));
+            }
+            // An explicit physical binding or unbind wins over a portable shortcut that
+            // lands on the same chord. This also applies to multi-key sequences.
+            overrides.sort_by_key(|(physical, _, _)| *physical);
+            let table = keymap.bindings.entry(context).or_default();
+            for (_, keys, command) in overrides {
+                if let Some(command) = command {
+                    table.insert(keys, command);
+                } else {
+                    table.remove(&keys);
+                }
             }
         }
         Ok(keymap)
@@ -492,6 +631,17 @@ impl Keymap {
     /// The bindings of one context (without the global ones), in key order.
     pub fn bindings(&self, context: Context) -> impl Iterator<Item = (&KeySequence, &Command)> {
         self.bindings.get(&context).into_iter().flatten()
+    }
+
+    /// Physical shortcuts reachable in this context, local bindings first, followed by
+    /// global bindings whose keys are free here. Text fields use only their own table.
+    pub fn effective_bindings(&self, context: Context) -> impl Iterator<Item = (&KeySequence, &Command)> {
+        let mut tables = self.tables(context);
+        let local = tables.next();
+        local
+            .into_iter()
+            .flatten()
+            .chain(tables.flatten().filter(move |(keys, _)| !local.is_some_and(|table| table.contains_key(*keys))))
     }
 
     /// The tables that apply in `context`, the context's own first.
@@ -566,20 +716,26 @@ mod tests {
 
     #[test]
     fn every_default_binding_is_valid_and_unique() {
-        let mut seen = std::collections::HashSet::new();
-        for &(context, keys, command_text) in DEFAULT_BINDINGS {
-            let tokens: KeyTokens = keys.parse().unwrap_or_else(|e| panic!("{keys}: {e}"));
-            command::parse(command_text).unwrap_or_else(|e| panic!("{command_text}: {e}"));
-            assert!(seen.insert((context, tokens.resolve(leader()))), "duplicate {keys}");
-            // Written in the notation it is shown in, so the help and the config file agree.
-            let shown = tokens.resolve(leader()).to_string();
-            let reparsed: KeyTokens = shown.parse().unwrap_or_else(|e| panic!("{shown}: {e}"));
-            assert_eq!(reparsed.resolve(leader()), tokens.resolve(leader()), "{keys}");
+        for platform in [
+            Platform::Mac,
+            Platform::Pc(CommandModifier::Alt),
+            Platform::Pc(CommandModifier::Ctrl),
+            Platform::Pc(CommandModifier::Super),
+        ] {
+            let mut seen = std::collections::HashSet::new();
+            let keymap = Keymap::defaults_for(platform, leader());
+            for (context, keys, command_text) in platform.defaults() {
+                let tokens: KeyTokens = keys.parse().unwrap_or_else(|e| panic!("{keys}: {e}"));
+                let command = command::parse(command_text).unwrap_or_else(|e| panic!("{command_text}: {e}"));
+                let sequence = platform.sequence(tokens.resolve(leader()));
+                assert!(seen.insert((context, sequence.clone())), "duplicate {keys}");
+                assert_eq!(keymap.lookup(context, sequence.strokes()), KeyMatch::Command(&command), "{keys}");
+                let reparsed: KeyTokens = sequence.to_string().parse().expect("displayed notation");
+                assert_eq!(reparsed.resolve(leader()), sequence, "{keys}");
+            }
+            assert_eq!(Context::ALL.iter().map(|&c| keymap.bindings(c).count()).sum::<usize>(), seen.len());
         }
         assert_eq!(Keymap::default(), Keymap::with_defaults(leader()));
-        let keymap = Keymap::default();
-        let total: usize = Context::ALL.iter().map(|&c| keymap.bindings(c).count()).sum();
-        assert_eq!(total, DEFAULT_BINDINGS.len());
     }
 
     #[test]
@@ -603,12 +759,12 @@ mod tests {
         );
         assert_eq!(keymap.lookup(Context::Grid, &keys("<Enter>")), KeyMatch::Command(&Command::Open));
         assert_eq!(keymap.lookup(Context::Album, &keys("<Enter>")), KeyMatch::Command(&Command::Activate));
-        assert_eq!(keymap.lookup(Context::Grid, &keys("<S-Enter>")), KeyMatch::Command(&Command::PlayAlbum));
+        assert_eq!(keymap.lookup(Context::Grid, &keys("<S-Enter>")), KeyMatch::Command(&Command::PlaySelection));
     }
 
     #[test]
     fn the_owners_keys() {
-        let keymap = Keymap::default();
+        let keymap = Keymap::defaults_for(Platform::Mac, leader());
         let command = |context: Context, text: &str| match keymap.lookup(context, &keys(text)) {
             KeyMatch::Command(command) => command.to_string(),
             other => panic!("{text}: {other:?}"),
@@ -632,11 +788,11 @@ mod tests {
             assert_eq!(command(context, "<BS>"), "lyrics-offset 0", "{context:?}");
         }
         assert_eq!(keymap.lookup(Context::Grid, &keys(">")), KeyMatch::None, "only over the lyrics");
-        assert_eq!(command(Context::Search, "<D-o>"), "show-in-window");
-        assert_eq!(command(Context::Search, "<D-1>"), "show-in-window album");
-        assert_eq!(command(Context::Search, "<D-2>"), "show-in-window artist");
-        assert_eq!(command(Context::Search, "<D-3>"), "show-in-window year");
-        assert_eq!(command(Context::Search, "<D-4>"), "show-in-window genre");
+        assert_eq!(command(Context::Search, "<D-o>"), "open-in-window");
+        assert_eq!(command(Context::Search, "<D-1>"), "open-in-window album");
+        assert_eq!(command(Context::Search, "<D-2>"), "open-in-window artist");
+        assert_eq!(command(Context::Search, "<D-3>"), "open-in-window year");
+        assert_eq!(command(Context::Search, "<D-4>"), "open-in-window genre");
         assert_eq!(command(Context::Search, "<A-1>"), "pick-result 1");
         assert_eq!(command(Context::Search, "<A-S-9>"), "pick-result 9 queue");
         assert_eq!(keymap.lookup(Context::Grid, &keys("<D-o>")), KeyMatch::None, "only in the popup");
@@ -649,6 +805,17 @@ mod tests {
         assert_eq!(command(Context::Grid, "<D-->"), "zoom out");
         assert_eq!(command(Context::Grid, "<C-D-f>"), "toggle-fullscreen");
         assert_eq!(command(Context::Filter, "<Esc>"), "filter-clear");
+        for removed in ["n", "N", "gs", "gf", "gw"] {
+            assert_eq!(keymap.lookup(Context::Grid, &keys(removed)), KeyMatch::None);
+        }
+        for (sequence, facet) in [("gca", "album"), ("gcr", "artist"), ("gcy", "year"), ("gcn", "genre")] {
+            assert_eq!(command(Context::Grid, sequence), format!("goto-cursor {facet}"));
+        }
+        for context in [Context::Album, Context::Grid] {
+            assert_eq!(command(context, "p"), "play-album");
+        }
+        assert_eq!(command(Context::Filter, "<C-n>"), "filter-next");
+        assert_eq!(command(Context::Filter, "<C-p>"), "filter-previous");
         // Digits stay free for counts.
         for digit in '0'..='9' {
             let stroke = KeyStroke::plain(Key::Char(digit));
@@ -659,6 +826,62 @@ mod tests {
     }
 
     #[test]
+    fn pc_profiles_keep_window_shortcuts_and_popup_keys_distinct() {
+        use crate::command::{Facet, Panel};
+        for (modifier, app, facet) in
+            [(CommandModifier::Alt, "A", "A"), (CommandModifier::Ctrl, "C", "A"), (CommandModifier::Super, "D", "D")]
+        {
+            let map = Keymap::defaults_for(Platform::Pc(modifier), leader());
+            let check = |context, key: &str, command: Command| {
+                assert_eq!(map.lookup(context, &keys(key)), KeyMatch::Command(&command), "{modifier:?} {key}");
+                assert!(map.effective_bindings(context).any(|(seq, cmd)| seq.0 == keys(key) && cmd == &command));
+            };
+            check(Context::Grid, "<F11>", Command::ToggleFullscreen);
+            check(Context::Grid, "<C-l>", Command::FocusPanel(Panel::Right));
+            check(Context::Grid, "gp", Command::GotoPlaying);
+            check(Context::Grid, "<C-q>", Command::Quit);
+            check(Context::Grid, &format!("<{app}-q>"), Command::Quit);
+            for context in [Context::Grid, Context::Filter, Context::Search, Context::CommandLine] {
+                check(context, &format!("<{app}-S-f>"), Command::Search(None));
+                check(context, &format!("<{app}-S-p>"), Command::CommandLine);
+            }
+            check(Context::Search, &format!("<{facet}-1>"), Command::ShowInWindow(Some(Facet::Album)));
+            check(Context::Search, "<C-Enter>", Command::PlayNext);
+            for context in [Context::Search, Context::Filter, Context::Album] {
+                check(context, &format!("<{facet}-Enter>"), Command::PlayFromLine);
+            }
+            for row in 1..=9 {
+                check(Context::Search, &format!("<C-{row}>"), Command::PickResult { row, queue: false });
+                check(Context::Search, &format!("<C-S-{row}>"), Command::PickResult { row, queue: true });
+            }
+            assert_eq!(map.lookup(Context::CommandLine, &keys("<C-c>")), KeyMatch::None);
+            assert!(
+                !map.effective_bindings(Context::Grid).any(|(_, cmd)| matches!(cmd, Command::Minimize | Command::Hide))
+            );
+            assert!(!map.effective_bindings(Context::Grid).any(|(_, cmd)| cmd == &Command::Activate));
+            assert!(!map.effective_bindings(Context::Filter).any(|(_, cmd)| cmd == &Command::Quit));
+        }
+    }
+
+    #[test]
+    fn physical_overrides_win_over_portable_roles_and_supplemental_ctrl_shortcuts() {
+        let platform = Platform::Pc(CommandModifier::Alt);
+        let mut cfg = raw(
+            Context::Global,
+            &[("<D-q>", ""), ("<D-w>", "stop"), ("<C-w>", "next"), ("<D-x> j", "play-next"), ("<A-x> j", "previous")],
+        );
+        cfg.leader = Some("<D-9>".into());
+        let map = Keymap::from_raw_for(&cfg, platform).unwrap();
+        assert_eq!(map.leader(), keys("<A-9>")[0]);
+        assert_eq!(map.lookup(Context::Grid, &keys("<A-9> w")), KeyMatch::Command(&Command::ToggleWaveform));
+        assert_eq!(map.lookup(Context::Grid, &keys("<C-q>")), KeyMatch::None);
+        assert_eq!(map.lookup(Context::Grid, &keys("<A-q>")), KeyMatch::None);
+        assert_eq!(map.lookup(Context::Grid, &keys("<C-w>")), KeyMatch::Command(&Command::Next));
+        assert_eq!(map.lookup(Context::Grid, &keys("<A-w>")), KeyMatch::Command(&Command::Stop));
+        assert_eq!(map.lookup(Context::Grid, &keys("<A-x> j")), KeyMatch::Command(&Command::Previous));
+    }
+
+    #[test]
     fn text_input_ignores_global_bindings() {
         let keymap = Keymap::default();
         assert_eq!(keymap.lookup(Context::Search, &keys("p")), KeyMatch::None);
@@ -666,15 +889,14 @@ mod tests {
         assert_eq!(keymap.lookup(Context::Filter, &keys("j")), KeyMatch::None);
         assert_eq!(keymap.lookup(Context::Search, &keys("<S-Enter>")), KeyMatch::Command(&Command::QueueAdd));
         assert_eq!(keymap.lookup(Context::Search, &keys("<C-Enter>")), KeyMatch::Command(&Command::PlayNext));
-        // Control+Enter plays next, so playing from the line has Option (Alt) too: on
-        // Linux, where Control stands in for Command, it would have no key otherwise.
-        assert_eq!(keymap.lookup(Context::Search, &keys("<A-Enter>")), KeyMatch::Command(&Command::PlayFromLine));
+        let pc = Keymap::defaults_for(Platform::Pc(CommandModifier::Alt), leader());
+        assert_eq!(pc.lookup(Context::Search, &keys("<A-Enter>")), KeyMatch::Command(&Command::PlayFromLine));
     }
 
     #[test]
     fn focus_keys_lyric_lines_and_the_cursor() {
         use crate::command::{Area, Panel};
-        let keymap = Keymap::default();
+        let keymap = Keymap::defaults_for(Platform::Mac, leader());
         let command = |context: Context, text: &str| match keymap.lookup(context, &keys(text)) {
             KeyMatch::Command(command) => command.clone(),
             other => panic!("{text} in {context:?}: {other:?}"),
@@ -722,18 +944,16 @@ mod tests {
             [
                 ("a", "view Albums"),
                 ("b", "back"),
+                ("c", ""),
                 ("d", "view Recently added"),
-                ("f", "toggle-lyrics-fullscreen"),
                 ("g", "top"),
                 ("h", "view Recently played"),
-                ("l", "goto-lyrics-current"),
+                ("l", "goto-lyrics"),
                 ("n", "view Genres"),
                 ("p", "goto-playing"),
-                ("q", "goto-queue-current"),
+                ("q", "goto-queue"),
                 ("r", "view Artists"),
-                ("s", "filter"),
                 ("t", "next-view"),
-                ("w", "focus grid"),
                 ("y", "view Years"),
                 ("A", "goto-playing album"),
                 ("N", "goto-playing genre"),
@@ -748,7 +968,9 @@ mod tests {
             .iter()
             .filter_map(|next| next.command.map(Command::label))
             .collect();
-        assert!(labels.contains(&"view: Artists".to_string()) && labels.contains(&"queue: playing track".to_string()));
+        assert!(
+            labels.contains(&"switch to Artists".to_string()) && labels.contains(&"playing track in queue".to_string())
+        );
         assert!(labels.iter().all(|label| !label.is_empty() && label.len() <= 30), "{labels:?}");
         let leader = keymap.continuations(Context::Album, &keys("<leader>"));
         assert_eq!(leader.len(), 11);
@@ -765,7 +987,7 @@ mod tests {
         assert_eq!(z.len(), 1);
         assert_eq!(
             (z[0].command, z[0].description),
-            (Some(&Command::RevealCursor), "Scroll the view back to the keyboard cursor")
+            (Some(&Command::RevealCursor), "Scroll the keyboard selection into view")
         );
         // The full-screen lyrics have their own key, and the global ones.
         let fullscreen = keymap.continuations(Context::LyricsFullscreen, &[]);
@@ -775,7 +997,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 20));
+        assert_eq!((g.command, g.longer), (None, 21));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Focus(crate::command::Area::Grid)), "the context's own binding");
         // A text input has only its own keys.

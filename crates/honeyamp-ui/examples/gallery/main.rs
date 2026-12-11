@@ -456,7 +456,7 @@ impl Gallery {
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         for lyrics in [&panel_lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
             cx.subscribe(lyrics, |this, _, event: &LyricsEvent, cx| {
-                let LyricsEvent::LineActivated { time, .. } = *event;
+                let LyricsEvent::LineActivated { time, .. } = *event else { return };
                 this.seek(time, cx);
             })
             .detach();
@@ -719,6 +719,7 @@ impl Gallery {
             // The gallery shows albums only: it has no groups and nowhere to link to.
             GridEvent::Selected(_)
             | GridEvent::Closed(_)
+            | GridEvent::ContextMenu { .. }
             | GridEvent::GroupAlbumOpenRequested { .. }
             | GridEvent::LinkActivated { .. } => {}
         }
@@ -1254,6 +1255,7 @@ impl Gallery {
                         handle.update(cx, |_, window, _| window.remove_window()).ok();
                     }
                     SearchPopupEvent::Activated { .. }
+                    | SearchPopupEvent::ContextMenu { .. }
                     | SearchPopupEvent::SelectionChanged(_)
                     | SearchPopupEvent::CommandPicked(_) => {}
                 })

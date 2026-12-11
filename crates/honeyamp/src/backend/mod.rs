@@ -1466,25 +1466,23 @@ impl Player for LivePlayer {
                 convert::link_target(&convert::Link::Album { album: album.key, track }, views)
             }
             Facet::Artist => {
-                // A track's own artist when they have albums of their own (and so a group):
-                // the first credited of a duet, the guest of a compilation who has an album.
-                // Anyone else (a featured guest) leads to the album's artist.
-                let own = track.and_then(|(_, track)| {
-                    track
-                        .artists
-                        .iter()
-                        .copied()
-                        .find(|id| library.albums.iter().any(|album| album.artists.contains(id)))
-                });
-                let key = match own.and_then(|id| library.artist(id)) {
-                    Some(artist) => GroupKey::Artist(artist.key),
-                    None => first(GroupBy::Artist)?,
-                };
-                group(GroupBy::Artist, key)
+                if let Some(artist) = track.and_then(|(_, track)| track.artists.first()).copied() {
+                    let link =
+                        convert::artist_link(&library, artist, views.iter().any(|view| view.group == GroupBy::Artist))?;
+                    convert::link_target(&link, views)
+                } else {
+                    group(GroupBy::Artist, first(GroupBy::Artist)?)
+                }
             }
             Facet::Year => group(GroupBy::Year, GroupKey::Year(album.year?)),
             Facet::Genre => group(GroupBy::Genre, first(GroupBy::Genre)?),
         }
+    }
+
+    fn folder_for(&mut self, pick: Pick) -> Option<PathBuf> {
+        let shared = self.shared.borrow();
+        let (album, _) = shared.album_of(&shared.target(pick)?)?;
+        shared.view.as_ref()?.catalog.library().album_dir(album)
     }
 
     fn describe(&mut self, pick: Pick, _: &mut App) -> Option<String> {

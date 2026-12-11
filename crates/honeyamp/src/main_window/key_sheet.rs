@@ -29,8 +29,16 @@ const MOST_USED: usize = 8;
 
 /// What the keys mode shows first while the palettes have run fewer commands than
 /// [`MOST_USED`]: the keys everyone needs.
-const ESSENTIALS: [&str; 8] =
-    ["play-pause", "next", "previous", "goto-playing", "filter", "command-line", "toggle-lyrics-fullscreen", "shuffle"];
+const ESSENTIALS: [&str; 8] = [
+    "play-pause",
+    "next",
+    "previous",
+    "goto-playing",
+    "filter",
+    "command-palette",
+    "toggle-lyrics-fullscreen",
+    "shuffle",
+];
 
 /// A command bound to keys in one context, as a row of the keys mode.
 #[derive(Clone, Debug, PartialEq)]
@@ -231,8 +239,8 @@ pub(crate) fn context_name(context: Context) -> Option<&'static str> {
 
 /// A key sequence as the palette shows it on one cap: its keys apart (`g p`), a chord
 /// together (`⌘L`). See [`caps`].
-pub(crate) fn keys_text(keymap: &Keymap, strokes: &[KeyStroke]) -> String {
-    caps(keymap, strokes).iter().map(SharedString::as_ref).collect::<Vec<_>>().join(" ")
+pub(crate) fn keys_text(strokes: &[KeyStroke]) -> String {
+    strokes.iter().map(|stroke| cap_for(stroke, cfg!(target_os = "macos"))).collect::<Vec<_>>().join(" ")
 }
 
 /// A key pressed, as the field of the keys mode shows it: as the system names it.
@@ -240,36 +248,13 @@ pub(crate) fn chord_text(stroke: &KeyStroke) -> SharedString {
     cap(stroke)
 }
 
-/// A key sequence as caps show it: one cap per key (`g`, `p`), a chord as one cap. On
-/// macOS the modifiers are the glyphs of its menus, the letter of a chord a capital
-/// (`⌘L`, `⇧→`); elsewhere they are named (`Ctrl+L`, `Shift+→`). Away from macOS a key
-/// written with Command answers to Control where Control and that key do nothing of
-/// their own, so it shows as Control there, and as Super where they do.
-fn caps(keymap: &Keymap, strokes: &[KeyStroke]) -> Vec<SharedString> {
-    let mac = cfg!(target_os = "macos");
-    strokes.iter().map(|stroke| cap_for(stroke, mac, mac || !control_taken(keymap, stroke)).into()).collect()
-}
-
-/// Whether Control with the key of `stroke`, written with Command, has a binding of its
-/// own somewhere, so that Control does not reach the Command binding.
-fn control_taken(keymap: &Keymap, stroke: &KeyStroke) -> bool {
-    if !stroke.modifiers.cmd || stroke.modifiers.ctrl {
-        return false;
-    }
-    let control = KeyStroke::new(Modifiers { cmd: false, ctrl: true, ..stroke.modifiers }, stroke.key);
-    CONTEXTS
-        .iter()
-        .any(|(context, _)| keymap.bindings(*context).any(|(keys, _)| keys.strokes().first() == Some(&control)))
-}
-
 /// A key pressed, as the system names what was pressed.
 fn cap(stroke: &KeyStroke) -> SharedString {
-    cap_for(stroke, cfg!(target_os = "macos"), false).into()
+    cap_for(stroke, cfg!(target_os = "macos")).into()
 }
 
-/// [`caps`] of one key for macOS (`mac`) or another system, where `command_as_control`
-/// shows Command as Control.
-fn cap_for(stroke: &KeyStroke, mac: bool, command_as_control: bool) -> String {
+/// A physical chord as written in the menus of this platform.
+fn cap_for(stroke: &KeyStroke, mac: bool) -> String {
     let held = stroke.modifiers;
     // A shifted letter alone is the capital letter; with other modifiers Shift shows.
     let capital = matches!(stroke.key, Key::Char(c) if held.shift && c.is_alphabetic());
@@ -283,13 +268,7 @@ fn cap_for(stroke: &KeyStroke, mac: bool, command_as_control: bool) -> String {
             }
         }
     } else {
-        let as_control = held.cmd && !held.ctrl && command_as_control;
-        let names = [
-            (held.ctrl || as_control, "Ctrl+"),
-            (held.cmd && !as_control, "Super+"),
-            (held.alt, "Alt+"),
-            (shift, "Shift+"),
-        ];
+        let names = [(held.ctrl, "Ctrl+"), (held.cmd, "Super+"), (held.alt, "Alt+"), (shift, "Shift+")];
         for (on, name) in names {
             if on {
                 text.push_str(name);
@@ -429,26 +408,21 @@ mod tests {
 
     #[test]
     fn caps_write_chords_as_the_system_does() {
-        let mac = |keys: &str| cap_for(&stroke(keys), true, false);
-        let other = |keys: &str| cap_for(&stroke(keys), false, true);
+        let mac = |keys: &str| cap_for(&stroke(keys), true);
+        let other = |keys: &str| cap_for(&stroke(keys), false);
         assert_eq!(mac("<D-l>"), "⌘L");
         assert_eq!(mac("<S-Right>"), "⇧→");
         assert_eq!(mac("<C-D-f>"), "⌃⌘F");
         assert_eq!(mac("G"), "G");
         assert_eq!(mac("g"), "g");
         assert_eq!(mac("<CR>"), "↩");
-        assert_eq!(other("<D-l>"), "Ctrl+L");
+        assert_eq!(other("<D-l>"), "Super+L");
         assert_eq!(other("<C-d>"), "Ctrl+D");
         assert_eq!(other("<S-Right>"), "Shift+→");
         assert_eq!(other("<A-1>"), "Alt+1");
         assert_eq!(other("<Space>"), "Space");
-        assert_eq!(cap_for(&stroke("<D-l>"), false, false), "Super+L", "Control+L does something else");
-        assert_eq!(cap_for(&stroke("<C-D-f>"), false, true), "Ctrl+Super+F");
-        let keymap = Keymap::default();
-        assert_eq!(keys_text(&keymap, &[stroke("g"), stroke("p")]), "g p");
-        // `<C-l>` moves to the queue, so `<D-l>` needs Super away from macOS.
-        assert!(control_taken(&keymap, &stroke("<D-l>")));
-        assert!(!control_taken(&keymap, &stroke("<D-q>")));
+        assert_eq!(other("<C-D-f>"), "Ctrl+Super+F");
+        assert_eq!(keys_text(&[stroke("g"), stroke("p")]), "g p");
     }
 
     fn rows(context: Context, text: &str) -> Vec<KeyRow> {
@@ -466,7 +440,7 @@ mod tests {
         // Then the grid's own keys, then every other place's, place by place.
         let own_end = MOST_USED + grid[MOST_USED..].iter().take_while(|row| row.context == Context::Grid).count();
         let own: Vec<String> = lines(&grid[MOST_USED..own_end]);
-        assert!(own.contains(&"queue-add".to_string()) && own.contains(&"tag-notes".to_string()), "{own:?}");
+        assert!(own.contains(&"queue-add".to_string()) && own.contains(&"tag-warnings".to_string()), "{own:?}");
         let places: Vec<Context> = grid[own_end..].iter().map(|row| row.context).collect();
         let mut order: Vec<Context> = places.clone();
         order.dedup();
@@ -565,7 +539,8 @@ mod tests {
         let group = |key: &str| next.iter().find(|next| next.key.as_ref() == key).map(|next| next.group.clone());
         assert_eq!(group("q").as_deref(), Some("places"));
         assert_eq!(group("r").as_deref(), Some("views"));
-        assert_eq!(group("f").as_deref(), Some("other"));
+        assert_eq!(group("c").as_deref(), Some("other"));
+        assert!(next.iter().any(|key| key.key.as_ref() == "c" && key.more));
         assert!(continuations(&keymap, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
     }
 }

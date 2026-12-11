@@ -74,7 +74,7 @@ would clip them. With `prevent_clipping` on (the default), a gain is lowered to 
 peak comes from the ReplayGain peak tags. Opus R128 tags carry none, so honeyamp takes the peak from the track's
 waveform instead: the waveform is computed the first time a track plays, and from then on its peak is known (it is
 kept in the cache with the waveform). The album gain needs the peak of every track of the album, so it is exact once
-each track has played once; until then the peaks known so far set a limit. `:cache-build` measures every track of the
+each track has played once; until then the peaks known so far set a limit. `:build-caches` measures every track of the
 library ahead of time ([Building the caches](commands.md#building-the-caches)).
 
 While a track's peak is not known, a positive gain is applied up to `max_gain_without_peak_db`, 6 dB by default.
@@ -132,7 +132,7 @@ less. On a MacBook Air (M4) with a 180 Hz external display, the processor and gr
 defaults while music played, and about 4.5 W with every animation on every refresh (`sudo powermetrics --samplers
 cpu_power`), at the same % CPU. The "Energy Impact" column of Activity Monitor shows the difference.
 
-For the longest battery life there is the saver mode: `:power saver`, or the system's Low Power Mode (macOS) or
+For the longest battery life use `:power-mode saver`, or the system's Low Power Mode (macOS) or
 power-saver profile (Linux) with `power = "auto"`, which is the default. Everything that would draw for as long as the music plays then
 stands still or goes away: the spectrum in the player bar and in the menu bar (or tray) panel goes away, and
 the seek bar widens into its place; it comes back when the saver mode ends. The playing markers settle into their
@@ -145,7 +145,7 @@ A window in the background keeps these rates on mains power and draws at most 30
 the saver mode; `inactive_fps` in the [config file](configuration.md#appearance) (`:open-config` opens it) sets a
 fixed limit for it instead.
 
-`:power` switches between `auto` (the default; all of the above), `full` (the rates of mains power whatever the power) and
+`:power-mode` switches between `auto` (the default; all of the above), `full` (the rates of mains power whatever the power) and
 `saver` (the saver mode whatever the power); the choice is kept, and a short note says which is on. In Low Power Mode the
 system also holds a whole window to 30 frames a second; `full` lifts that for a window opened after the switch. The
 debug overlay (`:debug`) shows the setting, where the power comes from and the rates in use.
@@ -191,7 +191,7 @@ timed line with no words, or one that only marks the music, such as `♪` or `(i
 half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
 walks back to the very beginning and stops there.
 
-`f` (or `gf`) shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
+`f` shows the lyrics over the whole window: the cover and the track on the left, the song in large lines,
 what plays next on the right when there is room, and a slim transport row with the waveform. In a window narrower than
 980 points the cover and the track stand at the top instead, with the artists, the album and its year as links and
 your [`[[links]]`](configuration.md#links) as buttons under them; the left panel of a window too narrow for it beside

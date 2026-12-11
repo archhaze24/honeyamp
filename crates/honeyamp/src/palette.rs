@@ -323,7 +323,7 @@ impl Palette {
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
         let keymap = &app::state(cx).config.keymap;
         if self.mode == PaletteMode::Keys {
-            return self.keys_content(text, keymap);
+            return self.keys_content(text);
         }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
@@ -372,7 +372,7 @@ impl Palette {
 
     /// What the keys mode shows: a row per command with its keys (those found lit and
     /// first) and where they work, unless everywhere.
-    fn keys_content(&self, text: &str, keymap: &Keymap) -> PaletteContent {
+    fn keys_content(&self, text: &str) -> PaletteContent {
         let items = self
             .rows
             .iter()
@@ -381,7 +381,7 @@ impl Palette {
                     .keys
                     .iter()
                     .enumerate()
-                    .map(|(index, strokes)| (keys_text(keymap, strokes), row.hits.contains(&index)))
+                    .map(|(index, strokes)| (keys_text(strokes), row.hits.contains(&index)))
                     .collect();
                 // The keys found first (the sort is stable), then the simplest.
                 keys.sort_by_key(|(_, lit)| !*lit);
@@ -516,12 +516,12 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "toggle-format-info" => on_off(live.ui.format_info),
         "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
         "filter-order" => live.ui.filter_order.name().to_string(),
-        "power" => live.ui.power.name().to_string(),
+        "power-mode" => live.ui.power.name().to_string(),
         "fps" => rates_changed(live.ui.fps),
         "network" => on_off(live.ui.network),
         "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
         "artist-pictures" => on_off(live.ui.artist_pictures),
-        "cache-build" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
+        "build-caches" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
         _ => return None,
     })
 }
@@ -591,17 +591,8 @@ fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<
         Some(command) => bound == command,
         None => bound.name() == name,
     };
-    // In a text field the keys are text: the keys of the window then are the global ones.
-    let own_context = (context != Context::Global && !context.is_text_input()).then_some(context);
-    let own: Vec<(&KeySequence, &Command)> =
-        own_context.map(|context| keymap.bindings(context).collect()).unwrap_or_default();
-    let hidden = |keys: &KeySequence| own.iter().any(|(own_keys, _)| *own_keys == keys);
-    let mut found: Vec<(&KeySequence, &Command)> = own.iter().copied().filter(|(_, bound)| wanted(bound)).collect();
+    let mut found: Vec<_> = keymap.effective_bindings(context).filter(|(_, bound)| wanted(bound)).collect();
     found.sort_by_key(|(keys, _)| effort(keys));
-    let mut global: Vec<(&KeySequence, &Command)> =
-        keymap.bindings(Context::Global).filter(|(keys, bound)| wanted(bound) && !hidden(keys)).collect();
-    global.sort_by_key(|(keys, _)| effort(keys));
-    found.extend(global);
 
     let mut shown: Vec<(&KeySequence, &Command)> = Vec::new();
     for (keys, bound) in found {
@@ -614,7 +605,7 @@ fn shortcuts(keymap: &Keymap, context: Context, suggestion: &Suggestion) -> Vec<
             break;
         }
     }
-    shown.into_iter().map(|(keys, _)| keys_text(keymap, keys.strokes())).collect()
+    shown.into_iter().map(|(keys, _)| keys_text(keys.strokes())).collect()
 }
 
 /// How much typing a key sequence takes: its keys and the modifiers held, a shifted
@@ -696,24 +687,24 @@ mod tests {
         shortcuts(keymap, context, suggestion)
     }
 
-    /// A key as the palette names it on this system (`⌘→`, `Ctrl+→`).
-    fn cap(keymap: &Keymap, keys: &str) -> String {
+    /// A key as the palette names it on this system (`⌘→`, `Alt+→`).
+    fn cap(keys: &str) -> String {
         let sequence: KeySequence = keys
             .parse::<honeyamp_core::keys::KeyTokens>()
             .expect("valid keys")
             .resolve(honeyamp_core::keys::KeyStroke::plain(Key::Char(',')));
-        keys_text(keymap, sequence.strokes())
+        keys_text(sequence.strokes())
     }
 
     #[test]
     fn suggestions_show_their_keys() {
         let keymap = Keymap::default();
-        assert_eq!(keys_of(&keymap, Context::Grid, "next", "next"), ["]".to_string(), cap(&keymap, "<D-Right>")]);
+        let next = if cfg!(target_os = "macos") { "<D-Right>" } else { "<A-Right>" };
+        assert_eq!(keys_of(&keymap, Context::Grid, "next", "next"), ["]".to_string(), cap(next)]);
         assert_eq!(keys_of(&keymap, Context::Grid, "shuffle", "shuffle"), ["s"]);
         assert_eq!(keys_of(&keymap, Context::Grid, "view al", "Albums"), ["g a"]);
-        // The simplest key first.
-        assert_eq!(keys_of(&keymap, Context::Grid, "toggle-lyrics-f", "toggle-lyrics-fullscreen"), ["f", "g f"]);
-        assert!(keys_of(&keymap, Context::Grid, "rescan", "rescan").iter().all(|key| key.starts_with(", ")));
+        assert_eq!(keys_of(&keymap, Context::Grid, "toggle-lyrics-f", "toggle-lyrics-fullscreen"), ["f"]);
+        assert_eq!(keys_of(&keymap, Context::Grid, "rescan", "rescan-library"), [", R"]);
         assert!(keys_of(&keymap, Context::Grid, "play", "play").is_empty(), "nothing is bound to it");
     }
 
@@ -722,7 +713,7 @@ mod tests {
         let keymap = Keymap::default();
         let mut seek = keys_of(&keymap, Context::Grid, "seek", "seek");
         seek.sort();
-        let mut expected = [cap(&keymap, "<S-Left>"), cap(&keymap, "<S-Right>")];
+        let mut expected = [cap("<S-Left>"), cap("<S-Right>")];
         expected.sort();
         assert_eq!(seek, expected, "not two keys that both seek forward");
         let mut panels = keys_of(&keymap, Context::Grid, "toggle-panel", "toggle-panel");
@@ -742,9 +733,10 @@ mod tests {
         lyrics.sort();
         assert_eq!(lyrics, ["<", ">"]);
         assert!(keys_of(&keymap, Context::Grid, "lyrics-offset", "lyrics-offset").is_empty());
-        // From a text field (the search popup's included), the keys of the window.
-        assert_eq!(keys_of(&keymap, Context::Filter, "shuffle", "shuffle"), ["s"]);
-        assert_eq!(keys_of(&keymap, Context::Search, "shuffle", "shuffle"), ["s"]);
+        // Text entry keeps plain letters; its own bindings are still shown.
+        assert!(keys_of(&keymap, Context::Filter, "shuffle", "shuffle").is_empty());
+        assert!(keys_of(&keymap, Context::Search, "shuffle", "shuffle").is_empty());
+        assert_eq!(keys_of(&keymap, Context::Search, "play-next", "play-next"), [cap("<C-Enter>")]);
     }
 
     #[test]
@@ -895,13 +887,13 @@ mod tests {
         let muted = Watched { muted: true, ..live.clone() };
         assert_eq!(state_shown("volume", "volume", &muted).as_deref(), Some("muted"));
         // The cache build, while it runs.
-        assert_eq!(state_shown("cache-build", "cache-build", &live), None);
+        assert_eq!(state_shown("build-caches", "build-caches", &live), None);
         let mut progress = honeyamp_core::task::TaskProgress::started(honeyamp_core::task::TaskKind::CacheBuild);
         progress.fraction = Some(0.42);
         progress.eta = Some(std::time::Duration::from_secs(12 * 60));
         let building = Watched { cache_build: Some(progress), ..live.clone() };
         assert_eq!(
-            state_shown("cache-build", "cache-build", &building).as_deref(),
+            state_shown("build-caches", "build-caches", &building).as_deref(),
             Some("running · 42% · 12 min left")
         );
         // Commands without a state show nothing.

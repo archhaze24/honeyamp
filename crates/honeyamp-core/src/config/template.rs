@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::{AppearanceConfig, HOTKEY_EXAMPLES, PlaybackConfig, default_popup_hotkey, default_views};
-use crate::keymap::{Context, DEFAULT_BINDINGS, DEFAULT_LEADER};
+use crate::keymap::{Context, DEFAULT_LEADER, default_bindings};
 
 /// A TOML string literal.
 fn quoted(text: &str) -> String {
@@ -153,13 +153,14 @@ inactive_fps = {inactive_fps}
         text,
         r#"
 # Key bindings, vim style. Keys are written like j, gg, G, <C-f> (Control), <S-Enter> (Shift),
-# <A-x> (Alt/Option), <D-q> (Command/Super), <Space>, <Esc>, <Tab>, <lt> (the < key) and
+# <A-x> (Alt/Option), <D-q> (the app modifier), <Space>, <Esc>, <Tab>, <lt> (the < key) and
 # <leader>. Each context has a table: [keymap.global] applies everywhere except in the search
 # popup, the command line and the filter field; the others are grid, album, queue, lyrics,
 # search, command-line, filter and lyrics-fullscreen. A binding replaces the default for the
 # same keys; "" removes it. The value is a command as typed on the : command line (see
-# :help). Counts such as 5j repeat a command. <C-…> is Control on every system; away from
-# macOS, <D-…> bindings also answer to Control where no Control binding takes the keys.
+# :help). Counts such as 5j repeat a command. <C-…> is always Control. <D-…> is Command
+# on macOS and Alt by default on Windows and Linux. Set command-modifier to "ctrl" or
+# "super" to change it on Windows and Linux.
 [keymap]
 leader = {leader}
 
@@ -169,7 +170,7 @@ leader = {leader}
     );
     for context in Context::ALL {
         let _ = writeln!(text, "#\n# [keymap.{}]", context.name());
-        for &(_, keys, command) in DEFAULT_BINDINGS.iter().filter(|(c, _, _)| *c == context) {
+        for (_, keys, command) in default_bindings().filter(|(c, _, _)| *c == context) {
             let _ = writeln!(text, "# {} = {}", quoted(keys), quoted(command));
         }
     }

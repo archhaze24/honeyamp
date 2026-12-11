@@ -12,8 +12,9 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Font, FontWeight, Hsla,
-    MouseButton, Pixels, Rgba, ScrollDelta, ScrollEvent, SharedString, TextRun, Window, div, font, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Font, FontWeight,
+    Hsla, MouseButton, MouseUpEvent, Pixels, Point, Rgba, ScrollDelta, ScrollEvent, SharedString, TextRun, Window, div,
+    font, prelude::*, px,
 };
 
 use crate::{
@@ -165,6 +166,13 @@ pub enum LyricsEvent {
         index: usize,
         /// Its time in seconds.
         time: f32,
+    },
+    /// Open lyrics actions at the pointer.
+    ContextMenu {
+        /// The clicked line's time, or `None` for the whole lyrics view.
+        time: Option<f32>,
+        /// The position of the pointer in the window.
+        position: Point<Pixels>,
     },
 }
 
@@ -632,6 +640,12 @@ impl LyricsView {
         cx.notify();
     }
 
+    fn open_menu(time: Option<f32>, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        window.prevent_default();
+        cx.stop_propagation();
+        cx.emit(LyricsEvent::ContextMenu { time, position });
+    }
+
     /// Measures and shapes every line for a text width.
     ///
     /// A line wraps where it wraps as the current line, in both styles: it grows
@@ -771,6 +785,7 @@ impl LyricsView {
                 opacity: placed.edge * come,
                 gap: is_gap(&self.lines[index]).then_some(gap_fill(index, self.current, gap_progress)),
             };
+            let visible = looks.opacity > 0.0;
             let shape = self.shapes.get(index).and_then(Option::as_ref);
             let line = line_element(&placed, style, text_width, looks, shape)
                 .id(("lyric", index))
@@ -783,8 +798,23 @@ impl LyricsView {
                         cx.notify();
                     }
                 }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(line) = this.lines.get(index) {
+                .when(visible, |line| {
+                    line.on_mouse_up(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseUpEvent, window, cx| {
+                            if let Some(line) = this.lines.get(index) {
+                                Self::open_menu(Some(line.time), event.position, window, cx);
+                            }
+                        }),
+                    )
+                })
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if let ClickEvent::Mouse(click) = event
+                        && click.up.button == MouseButton::Left
+                        && let Some(line) = this.lines.get(index)
+                    {
+                        window.prevent_default();
+                        cx.stop_propagation();
                         cx.emit(LyricsEvent::LineActivated { index, time: line.time });
                     }
                 }));
@@ -804,15 +834,22 @@ impl LyricsView {
 impl Render for LyricsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity: Entity<Self> = cx.entity();
-        div()
+        let viewport = div()
             .id("lyrics")
-            .track_focus(&self.focus)
-            // A click in the lyrics gives them the keyboard.
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)))
             .size_full()
+            .relative()
             .overflow_hidden()
+            // Mouse interaction leaves the keyboard cursor where it was.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|_, event: &MouseUpEvent, window, cx| {
+                    Self::open_menu(None, event.position, window, cx);
+                }),
+            )
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
+            .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))));
+        div().track_focus(&self.focus).size_full().child(viewport)
     }
 }
 

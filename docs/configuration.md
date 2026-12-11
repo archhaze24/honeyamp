@@ -1,12 +1,12 @@
 # Configuration
 
-honeyamp reads one file, `~/.config/honeyamp/config.toml` (on macOS too; `$XDG_CONFIG_HOME/honeyamp/config.toml` when
-that variable is set). It is [TOML](https://toml.io). Without the file every setting has its default, and a setting
-left out of the file keeps its default.
+honeyamp reads `~/.config/honeyamp/config.toml` on macOS and Linux, and
+`%USERPROFILE%\.config\honeyamp\config.toml` on Windows. Set `XDG_CONFIG_HOME` to an absolute path to use
+`honeyamp/config.toml` under that directory. The file uses [TOML](https://toml.io). Omitted settings keep their defaults.
 
-To start, run `:open-config` (type `:` in the main window to open the [command palette](commands.md); or `,o`, or
-Command+, on macOS), which writes the default file when there is none and opens
-it in the system's editor. The default file sets every value to its default and explains each one.
+To start, choose **Open config** from the title-bar ellipsis, press `,o`, or run `:open-config` in the
+[command palette](commands.md). honeyamp creates the file if needed and opens it in your editor. The generated
+file explains the settings and their defaults.
 
 ## Applying changes
 
@@ -36,7 +36,7 @@ comments included.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
-| `musicbrainz_warnings` | boolean | `true` | Show the [tag notes](library.md#tag-warnings) about missing MusicBrainz IDs: an album without a release ID, artists without an ID, artists matched by name. Set it to `false` for a library that was never tagged with MusicBrainz; the other notes stay. |
+| `musicbrainz_warnings` | boolean | `true` | Show [tag warnings](library.md#tag-warnings) for albums without a release ID, artists without an ID and artists matched by name. Set it to `false` to hide MusicBrainz warnings only. |
 
 `musicbrainz_warnings` is a starting value: once you change it with `musicbrainz-warnings`, honeyamp keeps your
 choice and no longer reads the file's value.
@@ -55,9 +55,9 @@ lyrics and pictures still show while it is off.
 What is sent where, and only while the network is on:
 
 - **LRCLIB** (`lrclib.net`) gets the artist, title, album and length of a track without an `.lrc` file, when it
-  plays or is about to, or when `lyrics-fetch` or [`cache-build`](commands.md#building-the-caches) asks.
+  plays or is about to, or when `lyrics-fetch` or [`build-caches`](commands.md#building-the-caches) asks.
 - **MusicBrainz** (`musicbrainz.org`) gets the name of an artist without a MusicBrainz ID when their tile or search
-  result needs a picture, or when `cache-build` looks for missing pictures.
+  result needs a picture, or when `build-caches` looks for missing pictures.
 - **Wikidata** (`wikidata.org`) gets the MusicBrainz ID of such an artist, and **Wikimedia Commons**
   (`commons.wikimedia.org`, `upload.wikimedia.org`) the name of the picture file Wikidata gives for it.
 
@@ -92,11 +92,11 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
 | `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or never (the saver mode: it stands still). See [Frame rates and battery](playback.md#frame-rates-and-battery). |
-| `artist_pictures` | boolean | `true` | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup. With `false` they show covers, and honeyamp looks up no picture, also not for `cache-build`. Pictures already cached stay on disk. |
+| `artist_pictures` | boolean | `true` | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup. With `false` they show covers, and honeyamp skips picture lookups, including during `build-caches`. Pictures already cached stay on disk. |
 | `inactive_fps` | `"auto"` or a number, 1 to 240 | `"auto"` | The most frames a second a window draws while it is in the background: `"auto"` is the full rate on mains power and 30 on battery, in Low Power Mode and with `power = "saver"`. |
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
-command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power`, `artist-pictures`), honeyamp keeps your choice
+command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
 and no longer reads the file's value for it.
 
 A changed `inactive_fps` applies at once to the animations; the rest of the window's drawing in the background
@@ -153,11 +153,18 @@ too, commented out.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `leader` | one key | `","` | The key that `<leader>` stands for. |
+| `command-modifier` | `"alt"`, `"ctrl"` or `"super"` | `"alt"` | The app modifier (`<D-…>`) on Windows and Linux. macOS uses Command. |
+
+For example, set `command-modifier = "ctrl"` under `[keymap]` to switch the app shortcuts to Ctrl on Windows or
+Linux. Super is usually the Windows-logo key. The desktop may intercept its shortcuts.
 
 Each context has a table of its own: `[keymap.global]`, `[keymap.grid]`, `[keymap.album]`, `[keymap.queue]`,
 `[keymap.lyrics]`, `[keymap.search]`, `[keymap.command-line]`, `[keymap.filter]` and `[keymap.lyrics-fullscreen]`. In
 a table, each key is a key sequence and each value a command as typed on the `:` command line ([Commands](commands.md)).
 A binding replaces the default for the same keys in that context; `""` removes it.
+Older command names still work as [aliases](commands.md).
+If an existing binding uses `search` to narrow the current view, change it to `filter`. Any query stays the same,
+for example `search ambient` becomes `filter ambient`.
 
 ```toml
 [keymap]
@@ -179,32 +186,37 @@ Key notation, as in vim:
 - Other keys go in angle brackets: `<Space>`, `<Enter>` (`<CR>`, `<Return>`), `<Esc>`, `<Tab>`, `<BS>`, `<Del>`,
   `<Insert>`, `<Up>`, `<Down>`, `<Left>`, `<Right>`, `<Home>`, `<End>`, `<PageUp>`, `<PageDown>`, `<F1>` to `<F24>`.
 - Modifiers go in front, in the brackets: `<C-…>` Control, `<S-…>` Shift, `<A-…>` or `<M-…>` Alt (Option),
-  `<D-…>` Command on macOS and Super on Linux. They combine: `<C-S-f>`. With a modifier, letter case does not matter
+  `<D-…>` the app modifier. They combine: `<C-S-f>`. With a modifier, letter case does not matter
   (`<C-F>` is `<C-f>`).
 - A sequence is keys one after another; spaces between them are ignored: `gg` and `g g` are the same.
   `<leader>` stands for the leader key.
 
-`<C-…>` is Control on every system. On Linux, a Control key that has no binding of its own runs the `<D-…>` binding
-of the same key, so the Command shortcuts of macOS work with Control there.
+`<C-…>` is Control on every system. See [Keyboard](keyboard.md) for the extra Ctrl bindings on Windows and Linux
+and for bindings that take a different key when the app modifier is Ctrl.
 
-The global context applies everywhere except in the text fields (the search popup, the `:` command line and the
-filter field); a binding of the focused context wins over a global one.
+The global context applies to the main window outside text fields. A binding in the focused context takes
+precedence. Filter, command-line and search each bind the shortcuts for opening library search and the command
+palette so they work while typing.
 
 ## `[hotkeys]`
 
-Hotkeys work in every application, also while honeyamp is in the background. Each is a single key with modifiers,
-in the notation above (no sequences, no `<leader>`), bound to a command.
+Hotkeys work in every application, also while honeyamp is in the background. Each is a single key with modifiers
+bound to a command. Use physical modifiers such as `<C-…>` and `<A-…>`, without sequences or `<leader>`.
 
-| Key | Default |
-|---|---|
-| `"<A-Space>"` | `"toggle-search-popup"` |
+| Platform | Default key | Command |
+|---|---|---|
+| macOS | `"<A-Space>"` | `"search-popup"` |
+| Windows and Linux | `"<C-A-Space>"` | `"search-popup"` |
 
-The default key on GNOME and Windows is `"<C-A-Space>"` because Alt+Space opens the window menu there.
-Bind `"toggle-search-popup"` to another key to replace the default, or set the default key to `""` to remove it.
-Playback has no hotkeys by default, since a key taken here is taken from every other application. For example:
+Bind `"search-popup"` to another key to replace the default, or set the default key to `""` to remove it.
+On Linux, any explicit `"<A-Space>"` entry, including `"<A-Space>" = ""`, overrides the implicit
+Ctrl+Alt+Space default. To adopt Ctrl+Alt+Space, remove the old entry or add
+`"<C-A-Space>" = "search-popup"` explicitly.
+Playback has no hotkeys by default. This example moves library search to Ctrl+Alt+S and adds playback hotkeys:
 
 ```toml
 [hotkeys]
+"<C-A-s>" = "search-popup"
 "<C-A-p>" = "play-pause"
 "<C-A-Right>" = "next"
 "<C-A-Left>" = "previous"

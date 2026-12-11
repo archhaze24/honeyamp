@@ -33,13 +33,17 @@ tag as the notes of its GitHub release.
 
 - Long titles scroll when you hover over them or keep their album or queue entry highlighted with the keyboard. They move at
   the display's refresh rate by default and glide back when you move away.
-- Scrolling the album grid takes less work per frame.
-- The command that shows or hides the search popup from a terminal is now `honeyamp toggle-search-popup`, the same
-  name as in the window; `honeyamp toggle-popup` still works.
-- Linux: on GNOME the search popup opens with Ctrl+Alt+Space by default, since GNOME keeps Alt+Space for the window
-  menu. Other desktops keep Alt+Space; a key set under `[hotkeys]` wins. If an earlier version made your config file
-  (type `:open-config` in honeyamp to open it), the file sets `"<A-Space>" = "toggle-search-popup"` itself: delete
-  that line to get the new default ([hotkeys](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#hotkeys)).
+- The search popup uses Ctrl+Alt+Space by default on Windows and Linux and Option+Space on macOS. On Linux, remove
+  a legacy Alt+Space entry under `[hotkeys]` to use the new default. `honeyamp search-popup` toggles the popup from
+  a terminal. `honeyamp toggle-search-popup` and `honeyamp toggle-popup` still work.
+- App shortcuts that use Command on macOS use Alt by default on Windows and Linux. Alt+1 through Alt+6 switch views. `3gt`
+  selects the third view, `p` plays the selected album, and `gc` followed by `a`, `r`, `y` or `n` goes to the
+  selection's album, artist, year or genre. See the [keyboard reference](docs/keyboard.md).
+- `search` opens library search from anywhere and `filter` filters the current view. To keep an existing key
+  binding filtering the current view, change `search` to `filter` in its command. Names such as `command-line`
+  still work as aliases.
+- The title bar has buttons for library search and the application menu. Albums, tracks, queue entries, lyrics and
+  search results have context menus. Menus show their actions' current keyboard shortcuts.
 
 ### Fixed
 

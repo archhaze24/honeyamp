@@ -29,11 +29,11 @@ Examples:
   honeyamp commands         list every command `cmd` accepts
 
 Global hotkeys:
-  Option+Space (macOS), Ctrl+Alt+Space (GNOME and Windows) or Alt+Space (other Linux desktops) shows the search \
+  Option+Space on macOS and Ctrl+Alt+Space on Windows and Linux show the search \
 popup. Where the desktop does not let applications register global hotkeys (many Wayland \
 compositors), bind keys to \
 these commands in the desktop's own keyboard settings instead, for example \
-`honeyamp toggle-search-popup` and `honeyamp play-pause`.
+`honeyamp search-popup` and `honeyamp play-pause`.
 
 Files:
   The config file is ~/.config/honeyamp/config.toml; `honeyamp default-config` prints \
@@ -74,7 +74,7 @@ enum CliCommand {
     /// no command)
     Show,
     /// Show or hide the search popup of the running player
-    #[command(alias = "toggle-popup")]
+    #[command(name = "search-popup", alias = "toggle-search-popup", alias = "toggle-popup")]
     ToggleSearchPopup,
     /// Pause when playing, play otherwise
     PlayPause,
@@ -226,11 +226,13 @@ mod tests {
     }
 
     #[test]
-    fn both_popup_spellings_send_the_canonical_command() {
-        assert_eq!(invocation(&["toggle-search-popup"]), command("toggle-search-popup"));
-        assert_eq!(invocation(&["toggle-popup"]), command("toggle-search-popup"));
+    fn popup_spellings_send_the_canonical_command() {
+        assert_eq!(invocation(&["search-popup"]), command("search-popup"));
+        assert_eq!(invocation(&["toggle-search-popup"]), command("search-popup"));
+        assert_eq!(invocation(&["toggle-popup"]), command("search-popup"));
         let help = Cli::try_parse_from(["honeyamp", "--help"]).expect_err("help output").to_string();
-        assert!(help.contains("toggle-search-popup"));
+        assert!(help.contains("search-popup"));
+        assert!(!help.contains("toggle-search-popup"));
         assert!(!help.contains("toggle-popup"));
     }
 

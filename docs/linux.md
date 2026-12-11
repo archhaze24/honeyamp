@@ -50,9 +50,10 @@ playerctl --player=honeyamp play-pause
 
 ## Global hotkeys
 
-Alt+Space opens the [search popup](search.md) from any application. On GNOME the default is Ctrl+Alt+Space
-because Alt+Space opens the window menu. Change the key under [`[hotkeys]`](configuration.md#hotkeys) in the config
-file, `~/.config/honeyamp/config.toml` (`:open-config` opens it).
+Ctrl+Alt+Space opens or closes the [search popup](search.md) from any application. Change the key under
+[`[hotkeys]`](configuration.md#hotkeys) in `~/.config/honeyamp/config.toml` (`:open-config` opens it).
+If your config has a legacy `"<A-Space>"` entry, even an empty one, remove it to adopt the new default or add
+`"<C-A-Space>" = "search-popup"` explicitly.
 
 - **X11:** the hotkeys of the config file work directly.
 - **Wayland:** honeyamp asks the desktop's global shortcuts portal for them, where the desktop has one. GNOME and KDE
@@ -61,7 +62,7 @@ file, `~/.config/honeyamp/config.toml` (`:open-config` opens it).
   [command line](cli.md) in the compositor or desktop settings instead. In sway, for example (`Mod1` is Alt):
 
 ```text
-bindsym Mod1+space exec honeyamp toggle-search-popup
+bindsym Ctrl+Mod1+space exec honeyamp search-popup
 bindsym XF86AudioPlay exec honeyamp play-pause
 bindsym Ctrl+Mod1+Right exec honeyamp next
 ```
@@ -70,13 +71,14 @@ bindsym Ctrl+Mod1+Right exec honeyamp next
 `~/.config/hypr/hyprland.conf` instead:
 
 ```text
-bind = ALT, SPACE, exec, honeyamp toggle-search-popup
+bind = CTRL ALT, SPACE, exec, honeyamp search-popup
 ```
 
-Hyprland can also bind the portal's shortcuts by name: while honeyamp runs, `hyprctl globalshortcuts` lists them,
-such as `io.github.archhaze24.honeyamp:toggle-search-popup` for the popup, and
-`bind = ALT, SPACE, global, io.github.archhaze24.honeyamp:toggle-search-popup` binds it. If honeyamp is not in that
-list, use the `exec` binding.
+Hyprland can also bind the portal shortcut by its ID, which is still
+`io.github.archhaze24.honeyamp:toggle-search-popup`. Existing bindings to that ID keep working.
+While honeyamp runs, check `hyprctl globalshortcuts`. If it lists the popup, you can bind it with
+`bind = CTRL ALT, SPACE, global, io.github.archhaze24.honeyamp:toggle-search-popup`. Otherwise, use the
+`exec` binding above.
 
 ## Windows on Wayland and X11
 
@@ -90,12 +92,12 @@ list, use the `exec` binding.
 - Pinching on a touchpad zooms the grid where the compositor sends pinch gestures (Wayland compositors with the
   pointer gestures protocol, such as GNOME and KDE; X11 servers with XInput 2.4). Control+scroll zooms everywhere.
 
-## Control shortcuts
+## App shortcuts
 
-The Command shortcuts of macOS work with Control on Linux (Control+Q quits, Control+W closes the window, Control+F
-filters, Control+1 to Control+6 switch views), except where a Control key has a binding of its own: Control+H,
-Control+J, Control+K and Control+L move between the areas of the window, and Control+D and Control+U move by half a
-page. See [Keyboard](keyboard.md).
+Linux uses Alt as the app modifier by default. Alt+1 to Alt+6 switch views, Alt+Shift+F opens library search, and
+Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens the
+config, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
+[`[keymap]`](configuration.md#keymap).
 
 ## Sound
 

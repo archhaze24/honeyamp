@@ -5,6 +5,10 @@ panel shows the playing track: its cover, its artists and album as links, and it
 queue. `,h` and `,l` hide and show the panels: `,` is the leader key, which starts the keys for switching parts of
 the window on and off.
 
+Click the magnifying glass in the title bar to [search the library](search.md). The ellipsis opens a menu with
+**Filter this view**, **Clear filter**, **Add music folder…**, **Open config**, **Command palette**,
+**Keyboard shortcuts** and **About honeyamp**. Menus show the current shortcut on the right where one is assigned.
+
 ## Views
 
 The tabs at the top are the browse views. By default:
@@ -21,11 +25,14 @@ The tabs at the top are the browse views. By default:
 An album credited to two artists is in both artists' tiles, and an album with two genres is in both genres. Albums
 without a year or genre come after the others.
 
-Switch views with `gt` and `gT` (next and previous), Command+1 to Command+6 (Control on Linux), a letter after `g`
+Switch views with `gt` and `gT` (next and previous), Command+1 to 6 on macOS or Alt+1 to 6 by default on Windows
+and Linux, a letter after `g`
 (`ga` Albums, `gr` Artists, `gy` Years, `gn` Genres, `gd` Recently added, `gh` Recently played), or `:view` with a
 name or number (`:` opens the [command palette](commands.md) in the main window). The views can be changed or
 replaced in the [config file](configuration.md#views) (`:open-config` opens it); `g` and a letter
 then reach the view at that place.
+
+`3gt` selects the third view, while `3gT` goes back three views.
 
 honeyamp remembers the view and where you were in it for the next start.
 
@@ -35,20 +42,24 @@ Move with `h` `j` `k` `l` or the arrows, `gg` and `G` for the first and last til
 page. A count repeats a move: `5j`. In views sorted by a name (albums by title or artist, artists, genres) a strip of
 letters beside the grid jumps to a letter when clicked.
 
-Enter opens the selected album in place: a panel under its row with the cover, the track list, and a line under the
+Click an album, or press Enter with it selected, to open a panel under its row with the cover, the track list, and a line under the
 title with the artist, the year, the genres, the number of tracks and the length. Genres that do not fit fold into a
 `+N` chip. The cursor steps down from the tile into the panel: onto the links under the title, then the tracks. In
 the panel:
 
 - Enter on a track plays the album from that track;
-- Shift+Enter plays the whole album;
+- `p` or Shift+Enter plays the whole album;
 - `i` plays the album, or the track under the cursor, next; `a` adds it to the end of the queue.
 
 A group tile (an artist, a year, a genre) shows a few of its covers. Enter opens it into a row of its albums; Enter
 on one of them opens it below. Shift+Enter on a group tile plays all of its albums: an artist's oldest first, a
 year's or a genre's by release date.
 
-Esc closes what is open, one step at a time. Shift+Enter on a closed album tile plays it without opening it.
+Esc closes what is open, one step at a time. On a closed album tile, `p` or Shift+Enter plays the whole album
+without opening it.
+
+Right-click a tile or a track for actions on that item. An album or track menu can play it, queue it next or at the
+end, show its artist, or open its folder. A group menu can open the group or play its albums.
 
 ### Artist pictures
 
@@ -65,13 +76,13 @@ again after a month. MusicBrainz is asked at most once a second.
 
 `:artist-pictures off` turns the pictures off: the tiles go back to the covers at once, the
 [search popup](search.md#the-popup) shows covers for artists too, and honeyamp looks up no picture, also not for
-[`cache-build`](commands.md#building-the-caches). The pictures already in the cache stay on disk, and come back with
+[`build-caches`](commands.md#building-the-caches). The pictures already in the cache stay on disk, and come back with
 `:artist-pictures on`. honeyamp remembers the choice across restarts; `appearance.artist_pictures` in the
 [config](configuration.md#appearance) only sets it until you first switch.
 
-To make the covers larger or smaller, pinch on the trackpad, scroll with Command held (Control on Linux), or use
-Command+= and Command+- (`zoom in`, `zoom out`). Each step is 10 %, from 50 % to 200 %; Command+0 goes back to
-100 %. The zoom scales the whole interface, so the covers in the grid change size with it.
+Pinch on the trackpad, scroll with Command held on macOS or Ctrl on Windows and Linux, or use the zoom keys.
+The [app modifier](keyboard.md) with `=` or `-` changes zoom in 10% steps, from 50% to 200%, and with `0` resets
+it to 100%. Ctrl with those keys also works on Windows and Linux. Zoom scales the whole interface.
 
 ## Links
 
@@ -93,12 +104,14 @@ label = "Lyrics on Genius"
 url = "https://genius.com/search?q={artist}%20{title}"
 ```
 
-To get to the playing album from anywhere: `gp` (or Command+L on macOS) selects it in the current view; `gA`, `gR`,
-`gY` and `gN` show it in the first view without groups (Albums), in its artist's tile, its year's and its genre's.
+`gp` selects the playing album in the current view. `gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
+or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item under the cursor. On a track in an
+open album or the queue, `gcr` follows that track's artist, including a guest artist on a compilation.
 
 ## The live filter
 
-`/` (also `gs`, or Command+F on macOS) opens the filter field in the title bar. As you type, the view keeps only what
+`/`, Command+F on macOS, Ctrl+F on Windows and Linux, or **Filter this view** in the title-bar ellipsis opens
+the filter field. As you type, the view keeps only what
 matches, each tile whole. An album matches when its title, artist, year or a genre, a track title, a track's own
 artist or a line of its lyrics matches; a group matches by its name or by any of its albums. Matching follows the
 rules of [search](search.md#what-matches): letter case, diacritics and punctuation do not matter, typos are corrected,
@@ -116,10 +129,11 @@ In the field:
 | Enter | Keep the filter and go to the grid, at the first match. Nothing opens. |
 | Esc | Remove the filter. |
 | Down, Up (Control+N, Control+P) | Select the next or previous match. |
-| Command+Enter (Control+Enter on Linux) | On a track whose lyrics matched, play it from the matching line. |
+| Command+Enter (macOS), Alt+Enter (default on Windows and Linux, also with Ctrl as the app modifier) | Play from the matching lyric line. |
 
-In the grid, `n` and `N` go to the next and previous match, round at the ends. Esc in the grid closes what is open
-first, then removes the filter; `:filter-clear` removes it at once.
+The palette commands `filter-next` and `filter-previous` move between matches. Esc in the grid closes what is open
+first, then removes the filter. Choose **Clear filter** in the title-bar ellipsis or run `:filter-clear` to remove it
+at once.
 
 ## Moving between areas
 
@@ -129,7 +143,7 @@ except at the edges: `l` at the right edge of the grid goes into the queue, `h` 
 | Key | Goes to |
 |---|---|
 | Control+H, Control+L | The left panel, the right panel (Control on every system) |
-| Control+J, Control+K, `gw` | The grid |
+| Control+J, Control+K | The grid |
 | Tab, Shift+Tab | The next or previous area |
 | Esc | Back to the grid, from a panel |
 | `gq` | The queue, at the playing track |
@@ -145,6 +159,8 @@ other `g` keys to the playing album, a link followed, a view switched to, the fi
 Narrowing the window while the left panel is open beside the grid turns the panel into the full-screen lyrics;
 widening it again puts the panel back beside the grid, with the keyboard where it was.
 
+Right-click a synced lyric line to seek to it, adjust lyric timing or switch full-screen lyrics.
+
 ## The queue
 
 The queue panel lists the albums that will play, each with its tracks. An album queued whole is folded into one row
@@ -153,3 +169,6 @@ tracks. Enter or a click unfolds it. An album queued in part always shows its tr
 
 Enter on a track plays it. `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
 [Playback](playback.md#playing-and-the-queue).
+
+Right-click a queue entry to play it, show its album, open its folder or remove it. Right-click the queue panel
+background to go to the playing track, add a random album or clear the queue.

@@ -5,13 +5,13 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, RenderImage, Rgba, SharedString,
-    StyleRefinement, Window, div, prelude::*, px,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, Point, RenderImage, Rgba,
+    SharedString, StyleRefinement, Window, div, prelude::*, px,
 };
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::SearchField;
-use honeyamp_ui::controls::{Tabs, Tooltip};
+use honeyamp_ui::controls::{IconButton, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
@@ -41,6 +41,10 @@ pub(crate) struct TitleView {
     count: Option<usize>,
     correction: Option<SharedString>,
 }
+
+pub(crate) struct TitleMenu(pub Point<Pixels>);
+
+impl EventEmitter<TitleMenu> for TitleView {}
 
 impl TitleView {
     pub(crate) fn new(filter: Entity<TextInput>, views: Vec<SharedString>, cx: &mut Context<Self>) -> Self {
@@ -101,7 +105,7 @@ impl Render for TitleView {
             // The tabs get what the rest leaves: the drag area at its narrowest between two
             // gaps, the field and the badge with a gap each, and the gap at the end.
             let tabs_room = width
-                - (TITLE_GAP + DRAG_MIN + TITLE_GAP)
+                - (DRAG_MIN + 4.0 * TITLE_GAP + 2.0 * HEADER_BUTTON)
                 - field.map_or(0.0, |field| field + TITLE_GAP)
                 - if mark.is_some() { DEV_BADGE_WIDTH + TITLE_GAP } else { 0.0 };
             let names = views.clone();
@@ -132,14 +136,39 @@ impl Render for TitleView {
                 .child(tabs)
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)));
             if let Some(field) = field {
-                row = row.child(
-                    SearchField::new(filter.clone())
-                        .key_hint("/")
-                        .width(field)
-                        .count(count.clone())
-                        .correction(correction.clone().filter(|_| width >= 900.0)),
-                );
+                let filter = SearchField::new(filter.clone())
+                    .width(field)
+                    .count(count.clone())
+                    .correction(correction.clone().filter(|_| width >= 900.0));
+                let hint =
+                    super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &Command::Filter(None));
+                row = row.child(if let Some(hint) = hint { filter.key_hint(hint) } else { filter });
             }
+            let palette = honeyamp_ui::controls::palette(window, cx);
+            row = row
+                .child(IconButton::new("search-library", Icon::Search).tooltip("Search library").on_click(
+                    |_, _, cx| {
+                        dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
+                    },
+                ))
+                .child(
+                    div()
+                        .id("application-menu")
+                        .size(px(HEADER_BUTTON))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(7.0))
+                        .text_color(palette.text_2)
+                        .hover(move |style| style.bg(palette.white(0.1)))
+                        .cursor_pointer()
+                        .tooltip(|_, cx| Tooltip::view("Application menu", cx))
+                        .on_click(move |event, _, cx| {
+                            entity.update(cx, |_, cx| cx.emit(TitleMenu(event.position())));
+                        })
+                        .child("⋯"),
+                );
             if let Some(mark) = mark {
                 row = row.child(dev_badge(mark, window, cx));
             }
@@ -150,8 +179,9 @@ impl Render for TitleView {
 
 /// The space between the parts of the title strip, and the narrowest the free stretch
 /// between the tabs and the field gets.
-const TITLE_GAP: f32 = 18.0;
+const TITLE_GAP: f32 = 12.0;
 const DRAG_MIN: f32 = 8.0;
+const HEADER_BUTTON: f32 = 28.0;
 /// The width of the `dev` badge in the title strip.
 const DEV_BADGE_WIDTH: f32 = 48.0;
 

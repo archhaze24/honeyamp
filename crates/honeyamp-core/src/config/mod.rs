@@ -869,8 +869,25 @@ mod tests {
         assert!(problem.to_string().contains("unknown command `remove-everything`"), "{problem}");
         let (location, _) = error("[keymap]\nleader = \"<C-x> y\"\n");
         assert_eq!(location, Some((2, 10)));
+        let (location, problem) = error("[keymap]\ncommand-modifier = \"shift\"\n");
+        assert_eq!(location, Some((2, 20)));
+        assert!(problem.to_string().contains("shift"));
         let error = Config::load(Path::new("/nonexistent/honeyamp/config.toml"));
         assert!(error.is_ok(), "a missing file is not an error");
+    }
+
+    #[test]
+    fn keymap_command_modifier_sets_the_physical_shortcut() {
+        for (setting, pc_key) in [("alt", "<A-x>"), ("ctrl", "<C-x>"), ("super", "<D-x>")] {
+            let loaded =
+                load(&format!("[keymap]\ncommand-modifier = \"{setting}\"\n[keymap.grid]\n\"<D-x>\" = \"stop\""));
+            assert!(loaded.warnings.is_empty());
+            let key = if cfg!(target_os = "macos") { "<D-x>" } else { pc_key };
+            assert_eq!(
+                loaded.config.keymap.lookup(Context::Grid, &[key.parse().unwrap()]),
+                KeyMatch::Command(&Command::Stop)
+            );
+        }
     }
 
     #[test]

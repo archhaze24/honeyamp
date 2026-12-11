@@ -398,7 +398,7 @@ fn register_actions(cx: &mut App) {
 }
 
 /// Asks for a folder and adds it to the library folders (`library-add`).
-fn add_music_folder(cx: &mut App) {
+pub(crate) fn add_music_folder(cx: &mut App) {
     cx.activate(true);
     let picked = cx.prompt_for_paths(PathPromptOptions {
         files: false,
@@ -469,15 +469,24 @@ mod tests {
         let keymap = Keymap::with_defaults(stroke("<Space>"));
         let shown = |command: Command| shortcut(&keymap, &[command]);
         let chord = |keys: &str| Some(keys.to_string());
-        assert_eq!(shown(Command::Quit), chord("cmd-q"));
-        assert_eq!(shown(Command::CloseWindow), chord("cmd-w"));
-        assert_eq!(shown(Command::Minimize), chord("cmd-m"));
-        assert_eq!(shown(Command::Hide), chord("cmd-h"));
-        assert_eq!(shown(Command::ToggleFullscreen), chord("ctrl-cmd-f"));
-        assert_eq!(shown(Command::OpenConfig), chord("cmd-,"));
-        assert_eq!(shown(Command::Filter(None)), chord("cmd-f"));
-        assert_eq!(shown(Command::Next), chord("cmd-right"));
-        assert_eq!(shown(Command::NextAlbum), chord("shift-cmd-right"));
+        if cfg!(target_os = "macos") {
+            assert_eq!(shown(Command::Quit), chord("cmd-q"));
+            assert_eq!(shown(Command::CloseWindow), chord("cmd-w"));
+            assert_eq!(shown(Command::Minimize), chord("cmd-m"));
+            assert_eq!(shown(Command::Hide), chord("cmd-h"));
+            assert_eq!(shown(Command::ToggleFullscreen), chord("ctrl-cmd-f"));
+            assert_eq!(shown(Command::OpenConfig), chord("cmd-,"));
+            assert_eq!(shown(Command::Filter(None)), chord("cmd-f"));
+            assert_eq!(shown(Command::Next), chord("cmd-right"));
+            assert_eq!(shown(Command::NextAlbum), chord("shift-cmd-right"));
+            assert_eq!(shortcut(&keymap, &[Command::View("Albums".into()), Command::View("1".into())]), chord("cmd-1"));
+        } else {
+            assert_eq!(shown(Command::Quit), chord("ctrl-q"));
+            assert_eq!(shown(Command::CloseWindow), chord("ctrl-w"));
+            assert_eq!(shown(Command::OpenConfig), chord("ctrl-,"));
+            assert_eq!(shown(Command::Filter(None)), chord("ctrl-f"));
+            assert_eq!(shown(Command::Next), None, "Alt shortcuts stay with the window");
+        }
         // Plain keys, Shift or Option alone and sequences are not shown.
         assert_eq!(shown(Command::PlayPause), None);
         assert_eq!(shown(Command::GotoQueueCurrent), None);
@@ -485,7 +494,5 @@ mod tests {
         assert_eq!(shown(Command::TogglePanel(Panel::Left)), None);
         assert_eq!(shown(Command::Help(None)), None);
         assert_eq!(shown(Command::LibraryAdd("x".into())), None);
-        // A view by its number or its name.
-        assert_eq!(shortcut(&keymap, &[Command::View("Albums".into()), Command::View("1".into())]), chord("cmd-1"));
     }
 }

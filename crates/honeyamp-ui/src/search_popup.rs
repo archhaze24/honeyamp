@@ -13,14 +13,14 @@
 use std::{cell::Cell, collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ObjectFit,
-    Pixels, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions, div, img, linear_color_stop,
-    linear_gradient, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
+    Modifiers, ObjectFit, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions,
+    div, img, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
     command_palette::{self, CommandPalette, PaletteContent},
-    controls::Kbd,
+    controls::{Kbd, Tooltip},
     highlight::highlighted,
     icon::{Icon, icon},
     images::ImageStore,
@@ -98,7 +98,7 @@ pub struct SearchRow {
     pub stacked: bool,
     /// What stands at the right end.
     pub meta: SearchMeta,
-    /// What Return does with this result, for the footer: `Play album`.
+    /// What the play shortcut does with this result, for the footer: `Play album`.
     pub action: SharedString,
 }
 
@@ -160,6 +160,13 @@ pub enum SearchPopupEvent {
         /// What to do with it.
         choice: SearchChoice,
     },
+    /// The user opened a result's menu.
+    ContextMenu {
+        /// The [`SearchRow::id`] of the result under the pointer.
+        id: u64,
+        /// The click position in the popup window.
+        position: Point<Pixels>,
+    },
     /// Escape was pressed, or [`SearchPopup::dismiss`] called.
     Dismissed,
     /// A suggestion of the command palette was clicked: its index
@@ -176,15 +183,13 @@ pub enum SearchChoice {
     PlayNext,
     /// Add it to the end of the queue (Shift-Return by default).
     Enqueue,
-    /// Play a lyric line from that line rather than its track from the start
-    /// (Command-Return); any other result plays as with [`SearchChoice::Play`].
+    /// Play a lyric line from that line. Other results play from the track's start.
     PlayFromLine,
-    /// Show it in the main window instead of playing it (Command-O).
+    /// Show it in the main window.
     ShowInWindow,
 }
 
-/// A key of the footer while Command is held that shows something the selected result
-/// belongs to in the main window, such as its album (Command-1).
+/// A shortcut that shows something the selected result belongs to in the main window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelatedHint {
     /// The caps of its keys, such as `⌘` and `1`.
@@ -194,6 +199,36 @@ pub struct RelatedHint {
     /// Whether the selected result has it; the hint of one it lacks is dimmed, and its
     /// key does nothing.
     pub available: bool,
+}
+
+/// The displayed caps and physical modifiers of an effective shortcut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchShortcutHint {
+    /// The nonempty sequence of key caps, in display order.
+    pub keys: Vec<SharedString>,
+    /// The modifiers on the first stroke, after platform and keymap resolution.
+    pub modifiers: Modifiers,
+}
+
+/// The host's effective search shortcuts. `None` leaves an action without a key hint.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchShortcutHints {
+    /// Play the selected result.
+    pub play: Option<SearchShortcutHint>,
+    /// Add the selected result to the end of the queue.
+    pub enqueue: Option<SearchShortcutHint>,
+    /// Play the selected result after the current track.
+    pub play_next: Option<SearchShortcutHint>,
+    /// Open the selected result in the main window.
+    pub show_in_window: Option<SearchShortcutHint>,
+    /// Play a lyric hit from its line.
+    pub play_from_line: Option<SearchShortcutHint>,
+    /// Play a result by its zero-based row index across sections.
+    pub row_play: [Option<SearchShortcutHint>; QUICK_PICKS],
+    /// Enqueue a result by its zero-based row index across sections.
+    pub row_enqueue: [Option<SearchShortcutHint>; QUICK_PICKS],
+    /// Modifier sets that reveal the related-result hints in the footer.
+    pub related_modifiers: Vec<Modifiers>,
 }
 
 /// Where the selection goes when the results of the same query are shown again:
@@ -208,19 +243,8 @@ fn selection_after_refresh(chosen: Option<u64>, ids: &[u64]) -> (usize, bool) {
     }
 }
 
-/// How many rows Option and a digit pick.
+/// How many result rows can have direct shortcuts.
 pub const QUICK_PICKS: usize = 9;
-
-/// The digit that picks row `flat` with Option, for the first [`QUICK_PICKS`] rows.
-fn quick_pick_digit(flat: usize) -> Option<SharedString> {
-    (flat < QUICK_PICKS).then(|| (flat + 1).to_string().into())
-}
-
-/// Whether the modifier of the platform's shortcuts is held: Command on macOS, Control
-/// elsewhere.
-fn command_held(modifiers: &gpui::Modifiers) -> bool {
-    if cfg!(target_os = "macos") { modifiers.platform } else { modifiers.control }
-}
 
 const FIELD: f32 = 66.0;
 const FOOTER: f32 = 40.0;
@@ -331,15 +355,12 @@ pub struct SearchPopup {
     viewport: f32,
     /// The colours glowing behind the field, following the selected result.
     glow: Option<CoverGlide>,
-    /// The keys that show what the selected result belongs to, and whether Command is
-    /// held: the footer then lists them instead of its usual hints.
+    /// The keys that show what the selected result belongs to.
     related: Vec<RelatedHint>,
-    command_held: bool,
-    /// Whether Option (Alt) is held: the first rows show the digits that pick them.
-    option_held: bool,
+    shortcuts: SearchShortcutHints,
+    held: Modifiers,
     /// Whether every modifier has been let go since the popup opened. Until then the
-    /// ones held are those of the shortcut that opened it (Control+Alt+Space), not a
-    /// wish to see the Command or Option hints, which would flash as it opens.
+    /// popup suppresses the modifiers of the shortcut that opened it.
     modifiers_released: bool,
     /// Whether the user moved the selection (keys, a click) since the query changed:
     /// only then does it stay on its result when the results are shown again.
@@ -392,8 +413,15 @@ impl SearchPopup {
             viewport: 0.0,
             glow: None,
             related: Vec::new(),
-            command_held: false,
-            option_held: false,
+            shortcuts: SearchShortcutHints {
+                play: Some(SearchShortcutHint { keys: vec!["enter".into()], modifiers: Modifiers::default() }),
+                enqueue: Some(SearchShortcutHint {
+                    keys: vec!["shift".into(), "enter".into()],
+                    modifiers: Modifiers { shift: true, ..Modifiers::default() },
+                }),
+                ..SearchShortcutHints::default()
+            },
+            held: Modifiers::default(),
             // Opened by a click or a command with nothing held: hints from the first key.
             modifiers_released: !window.modifiers().modified(),
             moved: false,
@@ -459,11 +487,18 @@ impl SearchPopup {
         self.hiding
     }
 
-    /// Sets the keys the footer lists while Command is held, for the selected result:
-    /// what each shows of it in the main window and whether it has that.
+    /// Sets the related-result hints for the current selection.
     pub fn set_related(&mut self, related: Vec<RelatedHint>, cx: &mut Context<Self>) {
         if self.related != related {
             self.related = related;
+            cx.notify();
+        }
+    }
+
+    /// Replaces the footer and row shortcut hints with the host's current bindings.
+    pub fn set_shortcut_hints(&mut self, hints: SearchShortcutHints, cx: &mut Context<Self>) {
+        if self.shortcuts != hints {
+            self.shortcuts = hints;
             cx.notify();
         }
     }
@@ -560,6 +595,12 @@ impl SearchPopup {
         self.sections.iter().flat_map(|section| section.rows.iter()).position(|row| row.id == id)
     }
 
+    fn open_context_menu(&self, id: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.flat_of(id).is_some() {
+            cx.emit(SearchPopupEvent::ContextMenu { id, position });
+        }
+    }
+
     fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
         if self.layout.rows == 0 {
             return;
@@ -613,6 +654,12 @@ impl SearchPopup {
     /// The id of the selected result, if there is one.
     pub fn selected_id(&self) -> Option<u64> {
         self.row(self.selected).map(|row| row.id)
+    }
+
+    /// What playing this result does, and whether it names a lyric line.
+    pub fn result_action(&self, id: u64) -> Option<(SharedString, bool)> {
+        let row = self.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == id)?;
+        Some((row.action.clone(), matches!(row.meta, SearchMeta::Timestamp(_))))
     }
 
     fn on_select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
@@ -796,9 +843,23 @@ impl SearchPopup {
                         ),
                     };
                     let hover = palette.white(0.06);
+                    let row_play = row_shortcut(&self.shortcuts.row_play, flat, self.held);
+                    let row_enqueue = row_shortcut(&self.shortcuts.row_enqueue, flat, self.held);
+                    let selected_play = self.shortcuts.play.as_ref().filter(|_| selected && row_enqueue.is_none());
+                    let badge = |hint: &SearchShortcutHint, label: &'static str| {
+                        div()
+                            .id((label, id))
+                            .flex()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .items_center()
+                            .gap(px(3.0))
+                            .children(hint.caps().map(HintKey::kbd))
+                            .tooltip(move |_, cx| Tooltip::view(label, cx))
+                    };
                     content.push(
                         div()
-                            .id(("result", flat))
+                            .id(("result", id))
                             .absolute()
                             .left(px(LIST_PAD_X))
                             .top(px(top))
@@ -819,17 +880,16 @@ impl SearchPopup {
                                     this.choose(SearchChoice::Play, cx);
                                 }
                             }))
+                            .on_aux_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                                if event.is_right_click() {
+                                    this.open_context_menu(id, event.position(), cx);
+                                }
+                            }))
                             .child(cover)
                             .child(main)
                             .children(meta)
-                            // While Option is held, the first nine rows show the digit that
-                            // picks them, in place of the Return of the selected one.
-                            .map(|row| match (self.option_held, quick_pick_digit(flat)) {
-                                (true, Some(digit)) => row.child(Kbd::new(digit)),
-                                (true, None) => row,
-                                (false, _) if selected => row.child(Kbd::icon(Icon::Enter)),
-                                (false, _) => row,
-                            })
+                            .children(row_play.or(selected_play).map(|hint| badge(hint, "Play")))
+                            .children(row_enqueue.map(|hint| badge(hint, "Add to queue")))
                             .into_any_element(),
                     );
                 }
@@ -847,8 +907,8 @@ impl Render for SearchPopup {
         let entity: Entity<Self> = cx.entity();
         let surface = Rgba { a: 1.0, ..palette.overlay };
         let selected = self.row(self.selected);
-        let action = selected.map_or_else(|| SharedString::from("Play"), |row| row.action.clone());
-        // A lyric line plays its track from the start; with Command, from the line.
+        let action = selected.map(|row| row.action.clone());
+        // A lyric hit can also play its track starting at the matched line.
         let from_line = selected.is_some_and(|row| matches!(row.meta, SearchMeta::Timestamp(_)));
 
         // A breath of the selected cover's colours behind the field: its two
@@ -900,13 +960,7 @@ impl Render for SearchPopup {
         let dim = palette.text_4;
         let command = self.command.clone();
         let command_mode = command.is_some();
-        let hints = if self.command_held {
-            command_hints(&self.related, from_line)
-        } else if self.option_held {
-            option_hints()
-        } else {
-            usual_hints(action, from_line)
-        };
+        let hints = search_hints(&self.shortcuts, &self.related, self.held, self.layout.rows, action, from_line);
 
         div()
             .id("search-popup")
@@ -921,11 +975,8 @@ impl Render for SearchPopup {
                 if !this.modifiers_released {
                     return;
                 }
-                let held = command_held(&event.modifiers);
-                let option = event.modifiers.alt && !held && !event.modifiers.control;
-                if held != this.command_held || option != this.option_held {
-                    this.command_held = held;
-                    this.option_held = option;
+                if event.modifiers != this.held {
+                    this.held = event.modifiers;
                     cx.notify();
                 }
             }))
@@ -1033,6 +1084,16 @@ impl HintKey {
     }
 }
 
+impl SearchShortcutHint {
+    fn caps(&self) -> impl Iterator<Item = HintKey> + '_ {
+        self.keys.iter().map(|key| match key.as_ref() {
+            "enter" | "Enter" | "Return" | "↵" | "⏎" => HintKey::Icon(Icon::Enter),
+            "shift" | "Shift" | "⇧" => HintKey::Icon(Icon::Shift),
+            _ => HintKey::Text(key.clone()),
+        })
+    }
+}
+
 /// A hint of the footer: its keys and what they do, with its rank: the lower, the
 /// longer it stays when the footer is short of room. A rank of 0 always stays.
 #[derive(Clone, Debug, PartialEq)]
@@ -1073,68 +1134,70 @@ pub(crate) struct FooterHints {
     pub(crate) name_rank: u8,
 }
 
-/// The name of the platform's shortcut modifier on a key cap.
-fn command_cap() -> HintKey {
-    HintKey::Text(if cfg!(target_os = "macos") { "⌘" } else { "ctrl" }.into())
+fn row_shortcut(
+    shortcuts: &[Option<SearchShortcutHint>; QUICK_PICKS],
+    row: usize,
+    held: Modifiers,
+) -> Option<&SearchShortcutHint> {
+    shortcuts.get(row)?.as_ref().filter(|hint| hint.modifiers == held)
 }
 
-/// The modifier that plays a lyric line from the line with Return: Command on macOS;
-/// elsewhere Control with Return plays next, so it is Alt (`<A-Enter>`, bound on every
-/// platform).
-fn from_line_cap() -> HintKey {
-    HintKey::Text(if cfg!(target_os = "macos") { "⌘" } else { "alt" }.into())
-}
-
-/// The usual hints: what Return does with the selected result, the queue, the main
-/// window, closing and selecting.
-fn usual_hints(action: SharedString, from_line: bool) -> FooterHints {
-    let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], action)];
-    if from_line {
-        hints.push(FooterHint::new(1, vec![from_line_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
-    }
-    hints.extend([
-        FooterHint::new(2, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Add to queue"),
-        FooterHint::new(3, vec![command_cap(), HintKey::Text("O".into())], "Open in honeyamp"),
-        // Control with J and K select too, shown while there is room; short of room,
-        // Close goes first (Esc closing the popup goes without saying), then they do.
-        FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
-            .or(7, vec![control_cap("J"), control_cap("K")]),
-        FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"),
-    ]);
-    FooterHints { hints, name_rank: 5 }
-}
-
-/// The hints while Command is held: the keys with Command, those that show what the
-/// selected result belongs to first. The name of the app gives way first, the hints
-/// with Return and O next; what the result lacks stays in its place, dimmed, so that
-/// the keys do not move as the selection does.
-fn command_hints(related: &[RelatedHint], from_line: bool) -> FooterHints {
+/// A held modifier can reveal per-row shortcuts, related facets, or both.
+fn search_hints(
+    shortcuts: &SearchShortcutHints,
+    related: &[RelatedHint],
+    held: Modifiers,
+    rows: usize,
+    action: Option<SharedString>,
+    from_line: bool,
+) -> FooterHints {
+    let active_row = |shortcuts| (0..rows.min(QUICK_PICKS)).any(|row| row_shortcut(shortcuts, row, held).is_some());
+    let row_play = active_row(&shortcuts.row_play);
+    let row_enqueue = active_row(&shortcuts.row_enqueue);
+    let show_related = !related.is_empty() && shortcuts.related_modifiers.contains(&held);
+    let contextual = held.modified() && (show_related || row_play || row_enqueue);
     let mut hints = Vec::new();
-    // Only where the key is Command with Return; elsewhere it is not a Control key.
-    if from_line && cfg!(target_os = "macos") {
-        hints.push(FooterHint::new(5, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line"));
+    if row_play {
+        hints.push(FooterHint::new(0, Vec::new(), "Play that row"));
     }
-    for (index, hint) in related.iter().enumerate() {
-        let keys = hint.keys.iter().cloned().map(HintKey::Text).collect();
-        let rank = u8::try_from(index).unwrap_or(u8::MAX).saturating_add(1);
-        hints.push(FooterHint { dimmed: !hint.available, ..FooterHint::new(rank, keys, hint.label.clone()) });
+    if row_enqueue {
+        hints.push(FooterHint::new(0, Vec::new(), "Queue that row"));
     }
-    hints.push(FooterHint::new(6, vec![command_cap(), HintKey::Text("O".into())], "Open"));
-    FooterHints { hints, name_rank: 7 }
-}
-
-/// The hints while Option is held: a digit picks the row it stands at, with Shift it
-/// adds that row to the queue.
-fn option_hints() -> FooterHints {
-    let option = HintKey::Text(if cfg!(target_os = "macos") { "⌥" } else { "alt" }.into());
-    let digits = HintKey::Text(format!("1–{QUICK_PICKS}").into());
-    FooterHints {
-        hints: vec![
-            FooterHint::new(0, vec![option.clone(), digits.clone()], "Pick that row"),
-            FooterHint::new(1, vec![option, HintKey::Icon(Icon::Shift), digits], "Add it to the queue"),
-        ],
-        name_rank: 2,
+    let active_hint = |binding: &Option<SearchShortcutHint>, rank, label: SharedString| {
+        binding
+            .as_ref()
+            .filter(|binding| !contextual || binding.modifiers == held)
+            .map(|binding| FooterHint::new(rank, binding.caps().collect(), label))
+    };
+    if let Some(action) = action {
+        hints.extend(active_hint(&shortcuts.play, 0, action));
+        if from_line {
+            hints.extend(active_hint(
+                &shortcuts.play_from_line,
+                if contextual { 5 } else { 1 },
+                "From the line".into(),
+            ));
+        }
+        hints.extend(active_hint(&shortcuts.enqueue, 2, "Add to queue".into()));
+        hints.extend(active_hint(&shortcuts.play_next, if contextual { 5 } else { 4 }, "Play next".into()));
     }
+    if show_related {
+        for (index, hint) in related.iter().enumerate() {
+            let keys = hint.keys.iter().cloned().map(HintKey::Text).collect();
+            let rank = u8::try_from(index).unwrap_or(u8::MAX).saturating_add(1);
+            hints.push(FooterHint { dimmed: !hint.available, ..FooterHint::new(rank, keys, hint.label.clone()) });
+        }
+    }
+    let (open_rank, open) = if contextual { (6, "Open") } else { (3, "Open in window") };
+    hints.extend(active_hint(&shortcuts.show_in_window, open_rank, open.into()));
+    if !contextual {
+        hints.extend([
+            FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
+                .or(7, vec![control_cap("J"), control_cap("K")]),
+            FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"),
+        ]);
+    }
+    FooterHints { hints, name_rank: if contextual { 7 } else { 5 } }
 }
 
 /// What of the footer fits: which hints, which of them with their more keys, and
@@ -1282,14 +1345,16 @@ pub(crate) fn footer_row(
             .items_center()
             .gap(px(HINT_INNER_GAP))
             .when(hint.dimmed, |hint| hint.text_color(dim))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(HINT_INNER_GAP))
-                    .when(hint.dimmed, |keys| keys.opacity(0.4))
-                    .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
-            )
+            .when(!hint.keys.is_empty(), |row| {
+                row.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(HINT_INNER_GAP))
+                        .when(hint.dimmed, |keys| keys.opacity(0.4))
+                        .children(hint.keys.iter().cloned().chain(more).map(HintKey::kbd)),
+                )
+            })
             .child(hint.label.clone())
     });
     div()
@@ -1527,6 +1592,22 @@ mod tests {
             .collect()
     }
 
+    fn shortcut(keys: &[&str], modifiers: Modifiers) -> Option<SearchShortcutHint> {
+        Some(SearchShortcutHint { keys: keys.iter().copied().map(SharedString::from).collect(), modifiers })
+    }
+
+    fn selected_shortcuts() -> SearchShortcutHints {
+        let platform = Modifiers { platform: true, ..Modifiers::default() };
+        SearchShortcutHints {
+            play: shortcut(&["enter"], Modifiers::default()),
+            enqueue: shortcut(&["shift", "enter"], Modifiers { shift: true, ..Modifiers::default() }),
+            show_in_window: shortcut(&["⌘", "O"], platform),
+            play_from_line: shortcut(&["⌘", "enter"], platform),
+            related_modifiers: vec![platform],
+            ..SearchShortcutHints::default()
+        }
+    }
+
     #[test]
     fn only_a_cover_that_comes_after_its_row_fades() {
         let row = |cover: bool| SearchRow {
@@ -1588,45 +1669,74 @@ mod tests {
     }
 
     #[test]
-    fn option_lists_the_rows_digits() {
-        assert_eq!(quick_pick_digit(0).as_deref(), Some("1"));
-        assert_eq!(quick_pick_digit(8).as_deref(), Some("9"));
-        assert_eq!(quick_pick_digit(9), None, "rows past the ninth have no digit");
-        let hints = option_hints();
-        assert_eq!(hints.hints.len(), 2);
-        assert_eq!(hints.hints[0].rank, 0, "it always stays");
+    fn row_shortcuts_follow_their_effective_binding_and_modifier() {
+        let ctrl = Modifiers { control: true, ..Modifiers::default() };
+        let ctrl_shift = Modifiers { shift: true, ..ctrl };
+        let mut shortcuts = selected_shortcuts();
+        shortcuts.row_play[0] = shortcut(&["ctrl", "P"], ctrl);
+        shortcuts.row_enqueue[0] = shortcut(&["ctrl", "shift", "P"], ctrl_shift);
+        assert_eq!(row_shortcut(&shortcuts.row_play, 0, ctrl).map(|hint| hint.keys[1].as_ref()), Some("P"));
+        assert_eq!(row_shortcut(&shortcuts.row_play, 1, ctrl), None, "an unbound row has no badge");
+        assert_eq!(row_shortcut(&shortcuts.row_play, QUICK_PICKS, ctrl), None);
+        assert_eq!(row_shortcut(&shortcuts.row_play, 0, ctrl_shift), None);
+        let action = Some("Play track".into());
+        let play = search_hints(&shortcuts, &[], ctrl, 1, action.clone(), false);
+        assert_eq!(play.hints, [FooterHint::new(0, Vec::new(), "Play that row")]);
+        let enqueue = search_hints(&shortcuts, &[], ctrl_shift, 1, action, false);
+        assert_eq!(enqueue.hints, [FooterHint::new(0, Vec::new(), "Queue that row")]);
     }
 
     #[test]
     fn holding_command_lists_what_the_result_belongs_to() {
-        // An artist's result: only Command-2 shows something.
-        let hints = command_hints(&related([false, true, false, false]), false);
+        let shortcuts = selected_shortcuts();
+        let held = shortcuts.related_modifiers[0];
+        let hints =
+            search_hints(&shortcuts, &related([false, true, false, false]), held, 1, Some("Play".into()), false);
         let labels: Vec<&str> = hints.hints.iter().map(|hint| hint.label.as_ref()).collect();
         assert_eq!(labels, ["Album", "Artist", "Year", "Genre", "Open"]);
         let dimmed: Vec<bool> = hints.hints.iter().map(|hint| hint.dimmed).collect();
         assert_eq!(dimmed, [true, false, true, true, false], "what it lacks stays in place, dimmed");
         assert_eq!(hints.hints[1].keys, [HintKey::Text("⌘".into()), HintKey::Text("2".into())]);
-        // A lyric line also plays from the line with Command, on macOS; elsewhere that
-        // is Alt with Return, among the usual hints.
-        let line = command_hints(&related([true; 4]), true);
-        assert_eq!(line.hints[0].label.as_ref() == "From the line", cfg!(target_os = "macos"));
-        let usual = usual_hints("Play track".into(), true);
-        assert_eq!(usual.hints[1].label.as_ref(), "From the line");
-        let modifier = if cfg!(target_os = "macos") { "⌘" } else { "alt" };
-        assert_eq!(usual.hints[1].keys[0], HintKey::Text(modifier.into()));
-        // Without Command, the usual hints.
-        let usual = usual_hints("Play album".into(), false);
-        assert!(usual.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
+        let line = search_hints(&shortcuts, &related([true; 4]), held, 1, Some("Play track".into()), true);
+        assert_eq!(line.hints[0].label.as_ref(), "From the line");
+        assert_eq!(line.hints[0].keys, [HintKey::Text("⌘".into()), HintKey::Icon(Icon::Enter)]);
+        let usual =
+            search_hints(&shortcuts, &related([true; 4]), Modifiers::default(), 1, Some("Play album".into()), false);
+        assert!(usual.hints.iter().all(|hint| !matches!(hint.label.as_ref(), "Album" | "From the line")));
+    }
+
+    #[test]
+    fn remapped_hints_use_the_supplied_caps_and_unbound_actions_disappear() {
+        let alt = Modifiers { alt: true, ..Modifiers::default() };
+        let ctrl = Modifiers { control: true, ..Modifiers::default() };
+        let mut shortcuts = SearchShortcutHints {
+            play_next: shortcut(&["ctrl", "P"], ctrl),
+            show_in_window: shortcut(&["ctrl", "O"], ctrl),
+            related_modifiers: vec![alt],
+            ..SearchShortcutHints::default()
+        };
+        shortcuts.row_play[0] = shortcut(&["ctrl", "1"], ctrl);
+        let action = Some("Play album".into());
+        let related = related([true; 4]);
+        let usual = search_hints(&shortcuts, &related, Modifiers::default(), 1, action.clone(), true);
+        let labels: Vec<&str> = usual.hints.iter().map(|hint| hint.label.as_ref()).collect();
+        assert_eq!(labels, ["Play next", "Open in window", "Select", "Close"]);
+        assert_eq!(usual.hints[0].keys, [HintKey::Text("ctrl".into()), HintKey::Text("P".into())]);
+        let picks = search_hints(&shortcuts, &related, ctrl, 1, action.clone(), false);
+        assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Play that row"));
+        assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Open"));
+        assert!(picks.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
+        let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
+        let labels: Vec<&str> = facets.hints.iter().map(|hint| hint.label.as_ref()).collect();
+        assert_eq!(labels, ["Album", "Artist", "Year", "Genre"]);
     }
 
     #[test]
     fn the_footer_never_overlaps() {
-        let mut hints = command_hints(&related([true; 4]), true);
-        // The hints of macOS, with playing from the line among the Command keys.
-        if !cfg!(target_os = "macos") {
-            let from_line = FooterHint::new(5, vec![command_cap(), HintKey::Icon(Icon::Enter)], "From the line");
-            hints.hints.insert(0, from_line);
-        }
+        let shortcuts = selected_shortcuts();
+        let action = Some("Play album".into());
+        let hints =
+            search_hints(&shortcuts, &related([true; 4]), shortcuts.related_modifiers[0], 1, action.clone(), true);
         // Every hint 90 wide, the name 70: what fits is taken by rank.
         let sized: Vec<(u8, f32)> = hints.hints.iter().map(|hint| (hint.rank, 90.0)).collect();
         let used = |shown: &[bool], name: bool| {
@@ -1648,7 +1758,7 @@ mod tests {
         let fitted = fit(&sized, &[], (hints.name_rank, 70.0), 520.0);
         assert_eq!(fitted.shown, [false, true, true, true, true, false]);
         // The action of Return always stays among the usual hints.
-        let usual = usual_hints("Play album".into(), false);
+        let usual = search_hints(&shortcuts, &[], Modifiers::default(), 1, action, false);
         let sized: Vec<(u8, f32)> = usual.hints.iter().map(|hint| (hint.rank, 200.0)).collect();
         assert!(fit(&sized, &[], (usual.name_rank, 70.0), 100.0).shown[0]);
     }
@@ -1678,7 +1788,7 @@ mod tests {
         let close = palette.hints.iter().find(|hint| hint.label.as_ref() == "Close").expect("listed");
         assert!(close.rank > rank);
         // And so do the search's: after Close, before anything else.
-        let usual = usual_hints("Play album".into(), true);
+        let usual = search_hints(&selected_shortcuts(), &[], Modifiers::default(), 1, Some("Play album".into()), true);
         let select = usual.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
         let (rank, keys) = select.more.clone().expect("Control keys");
         let close = usual.hints.iter().find(|hint| hint.label.as_ref() == "Close").expect("listed");

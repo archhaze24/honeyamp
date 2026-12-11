@@ -5,8 +5,8 @@ How honeyamp fits into Windows 10 and 11. Installing is in [Getting started](get
 Windows support is experimental and barely tested yet: expect rough edges, and please
 [open an issue](https://github.com/archhaze24/honeyamp/issues) for what you find.
 
-Paths are written the Windows way: add your music with `:library-add C:\Users\you\Music` (your music folder). Type `:`
-in the main window to open the [command palette](commands.md) and enter the command there.
+Use **Add music folder…** in the title-bar ellipsis, or enter `library-add C:\Users\you\Music` with your own path
+in the [command palette](commands.md) (`:`).
 
 ## The window
 
@@ -41,9 +41,8 @@ shows launch at login as blocked; turning it on again in honeyamp switches the e
 
 ## Global hotkeys and media keys
 
-Ctrl+Alt+Space opens the [search popup](search.md) from any application. On Windows Alt+Space opens the menu of the
-active window, so honeyamp does not take it; choose another key under [`[hotkeys]`](configuration.md#hotkeys) if you
-like, for example `"<A-Space>" = "toggle-search-popup"` to take it after all.
+Ctrl+Alt+Space opens or closes the [search popup](search.md) from any application. Windows uses Alt+Space for the
+active window's menu. Choose a different popup shortcut under [`[hotkeys]`](configuration.md#hotkeys).
 
 The media keys of the keyboard (Play/Pause, Next, Previous, Stop) control honeyamp while it runs, whichever window
 is active. A media key that another program has taken already stays with that program.
@@ -51,12 +50,12 @@ is active. A media key that another program has taken already stays with that pr
 The media controls of Windows (the flyout that shows with the volume, and the quick settings) show the playing
 track with its cover, play/pause, previous, next and a seek bar, also while honeyamp runs only in the tray.
 
-## Control shortcuts
+## App shortcuts
 
-The Command shortcuts of macOS work with Control on Windows, as on Linux (Control+Q quits, Control+W closes the
-window, Control+F filters, Control+1 to Control+6 switch views), except where a Control key has a binding of its own:
-Control+H, Control+J, Control+K and Control+L move between the areas of the window, and Control+D and Control+U move
-by half a page. See [Keyboard](keyboard.md).
+Windows uses Alt as the app modifier by default. Alt+1 to Alt+6 switch views, Alt+Shift+F opens library search, and
+Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens the
+config, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
+[`[keymap]`](configuration.md#keymap).
 
 ## The command line
 

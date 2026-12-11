@@ -2,9 +2,10 @@
 //!
 //! A key sequence is written as a run of keys. A key is either one printable character
 //! or a name in angle brackets with optional modifiers: `<C-…>` Control, `<S-…>` Shift,
-//! `<A-…>` or `<M-…>` Alt (Option on macOS), `<D-…>` Command on macOS and Super on
-//! Linux. Spaces between keys are ignored, so `g g` and `gg` are the same sequence; the
-//! space bar is written `<Space>`, and `<` itself is written `<lt>`.
+//! `<A-…>` or `<M-…>` Alt (Option on macOS). In the window keymap `<D-…>` uses Command
+//! on macOS or the configured app modifier on a PC. Global hotkeys use the physical
+//! Command or Super key for `<D-…>`. Spaces between keys are ignored, so `g g` and `gg`
+//! are the same sequence. Write `<Space>` for the space bar and `<lt>` for `<`.
 //!
 //! An upper-case letter means Shift and the letter: `G` and `<S-g>` are the same key. With
 //! other modifiers the case of a letter does not matter, as in vim: `<C-F>` is `<C-f>`;
@@ -276,7 +277,9 @@ pub enum KeyError {
     #[error("unknown key name `<{0}>`")]
     UnknownKey(String),
     /// A modifier prefix that is not one of `C-`, `S-`, `A-`, `M-`, `D-`.
-    #[error("unknown modifier `{0}-`; use C- (Control), S- (Shift), A- or M- (Alt), D- (Command/Super)")]
+    #[error(
+        "unknown modifier `{0}-`; use C- (Control), S- (Shift), A- or M- (Alt), or D- (the app modifier in the keymap, Command/Super in hotkeys)"
+    )]
     UnknownModifier(String),
     /// `<leader>` with modifiers, such as `<C-leader>`.
     #[error("`<leader>` cannot take modifiers")]

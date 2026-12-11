@@ -1,4 +1,4 @@
-//! Named commands: the one vocabulary that the keymap, the `:` command line, the command
+//! Named commands: the one vocabulary that the keymap, the `:` command palette, the command
 //! line interface, global hotkeys and plugins all speak.
 //!
 //! A command is written as its name followed by arguments: `next`, `seek +10`,
@@ -6,7 +6,7 @@
 //! `lyrics-offset +0.5`. [`parse`] turns such text into a typed [`Command`];
 //! [`Command`]'s `Display` writes it back in the same form. [`commands`] lists every
 //! command with its aliases, arguments and a one-line description, which is what help
-//! screens, [`complete`] and the ranked suggestions of the `:` command line ([`suggest`])
+//! screens, [`complete`] and the ranked suggestions of the `:` command palette ([`suggest`])
 //! work from.
 //!
 //! Numbers with a sign are relative and numbers without one are absolute: `seek +10`
@@ -23,7 +23,8 @@
 //! no key sequence is pending and the context binds no sequence starting with that digit,
 //! then runs the bound command that many times. Commands that move or adjust by a step
 //! (`move`, `page`, `half-page`, relative `seek`, `volume` and `lyrics-offset`, `next`,
-//! `previous`) are the ones a count makes sense for; for the others the UI ignores it.
+//! `previous`) repeat. For view shortcuts, `3gt` selects the third view and `3gT` goes
+//! back three views.
 
 mod args;
 mod registry;
@@ -201,7 +202,7 @@ impl FilterOrder {
     }
 }
 
-/// How often what moves with the music draws: `appearance.power` and the `power`
+/// How often what moves with the music draws: `appearance.power` and the `power-mode`
 /// command, kept in [`UiSettings::power`](crate::player::UiSettings::power).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -217,10 +218,10 @@ pub enum PowerSetting {
 }
 
 impl PowerSetting {
-    /// Every setting, in the order `power next` goes through them.
+    /// Every setting, in the order `power-mode next` goes through them.
     pub const ALL: [PowerSetting; 3] = [PowerSetting::Auto, PowerSetting::Full, PowerSetting::Saver];
 
-    /// The name used by the `power` command, the config file and the user data.
+    /// The name used by the `power-mode` command, the config file and the user data.
     pub fn name(self) -> &'static str {
         match self {
             PowerSetting::Auto => "auto",
@@ -335,25 +336,25 @@ impl FrameRates {
     }
 }
 
-/// What of the playing album `goto-playing` goes to, or of the selected search result
-/// `show-in-window` shows: the group of a view that groups by it, or the album itself.
+/// Where to go from the playing track (`goto-playing`), the keyboard selection
+/// (`goto-cursor`), or a search result (`open-in-window`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Facet {
-    /// The album artist, in the view that groups by artist.
+    /// The artist, in the view that groups by artist.
     Artist,
     /// The release year, in the view that groups by year.
     Year,
     /// The first genre, in the view that groups by genre.
     Genre,
-    /// The album, in the view that groups nothing, with the playing track under the cursor.
+    /// The album, in the view that groups nothing.
     Album,
 }
 
 impl Facet {
-    /// Every facet, in the order of the `goto-playing` argument's forms.
+    /// Every supported facet.
     pub const ALL: [Facet; 4] = [Facet::Artist, Facet::Year, Facet::Genre, Facet::Album];
 
-    /// The name used by the `goto-playing` command.
+    /// The name used in commands.
     pub fn name(self) -> &'static str {
         match self {
             Facet::Artist => "artist",
@@ -413,7 +414,7 @@ pub enum DebugAction {
     Trace(u32),
 }
 
-/// What `cache-build` does.
+/// What `build-caches` does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CacheBuildAction {
     /// Work out what building the caches would take (disk space, time, where they go)
@@ -513,6 +514,8 @@ pub enum Command {
     // Queue.
     /// Play the selected album at once, replacing the queue.
     PlayAlbum,
+    /// Play the selected album or group at once, replacing the queue.
+    PlaySelection,
     /// Queue the selected album or track to play after the current track.
     PlayNext,
     /// Add the selected album or track to the end of the queue.
@@ -538,15 +541,15 @@ pub enum Command {
     Page(Vertical),
     /// Move the selection by half a page.
     HalfPage(Vertical),
-    /// Open the selected album.
+    /// Open the selected album or group.
     Open,
-    /// Close the open album, popup or command line.
+    /// Close the popup or palette, or step back in the main window.
     Close,
     /// Play or open the selection.
     Activate,
-    /// Select the next search match.
+    /// Select the next filter match.
     SearchNext,
-    /// Select the previous search match.
+    /// Select the previous filter match.
     SearchPrevious,
     /// Move the keyboard focus to an area.
     Focus(Area),
@@ -572,13 +575,15 @@ pub enum Command {
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
     /// playing track under the cursor (`goto-playing artist`).
     GotoPlayingIn(Facet),
+    /// Go to the album, artist, year or genre of the item under the cursor.
+    GotoCursor(Facet),
 
     // Panels and views.
     /// Show or hide a side panel.
     TogglePanel(Panel),
     /// Show or hide the format of the playing track in the player bar.
     ToggleFormatInfo,
-    /// Show or hide the notes about the tags of the selected album (an artist matched
+    /// Show or hide the tag warnings of the selected album (an artist matched
     /// by name, no MusicBrainz ID, no loudness tags), when it has any.
     TagNotes,
     /// Show the lyrics over the whole window, or go back.
@@ -606,11 +611,11 @@ pub enum Command {
     PreviousView,
 
     // Search and lyrics.
-    /// Open the search popup, optionally with a query.
+    /// Open or focus the search popup, optionally with a query.
     Search(Option<String>),
     /// Open the search popup, or close it when it is open: what the global hotkey does.
     ToggleSearchPopup,
-    /// Filter the current view as the user types, optionally starting with a text.
+    /// Filter the current library view as the user types, optionally with a starting query.
     Filter(Option<String>),
     /// Remove the filter of the current view.
     FilterClear,
@@ -628,13 +633,13 @@ pub enum Command {
     // App.
     /// Let honeyamp use the network (lyrics from LRCLIB, artist pictures), or not.
     Network(Switch),
-    /// Show or hide the tag notes about missing MusicBrainz IDs, for libraries that
+    /// Show or hide the tag warnings about missing MusicBrainz IDs, for libraries that
     /// were never tagged with them.
     MusicbrainzWarnings(Switch),
     /// Show artist pictures (the Artists view's tiles, the search popup's artist
     /// results), or the covers instead, with no picture looked up.
     ArtistPictures(Switch),
-    /// Open the `:` command line.
+    /// Open the `:` command palette.
     CommandLine,
     /// Show help, for one command or all of them.
     Help(Option<String>),
@@ -643,7 +648,7 @@ pub enum Command {
     /// From the search popup: close it, bring the main window to the front and show the
     /// selected result there (its album open, a track under the cursor), or with a facet
     /// what the result belongs to: its album with the track under the cursor, its
-    /// artist's, year's or first genre's group (`show-in-window artist`).
+    /// artist's, year's or first genre's group (`open-in-window artist`).
     ShowInWindow(Option<Facet>),
     /// From the search popup: choose the result in this row, counted from 1 across the
     /// sections from the top, as Enter would; with `queue`, add it to the queue as
@@ -706,6 +711,7 @@ impl Command {
             Command::ToggleMute => "mute",
             Command::Shuffle(_) => "shuffle",
             Command::PlayAlbum => "play-album",
+            Command::PlaySelection => "play-selection",
             Command::PlayNext => "play-next",
             Command::QueueAdd => "queue-add",
             Command::PlayFromLine => "play-from-line",
@@ -720,31 +726,32 @@ impl Command {
             Command::Open => "open",
             Command::Close => "close",
             Command::Activate => "activate",
-            Command::SearchNext => "search-next",
-            Command::SearchPrevious => "search-previous",
+            Command::SearchNext => "filter-next",
+            Command::SearchPrevious => "filter-previous",
             Command::Focus(_) | Command::FocusPanel(_) => "focus",
-            Command::RevealCursor => "reveal-cursor",
-            Command::GotoQueueCurrent => "goto-queue-current",
-            Command::GotoLyricsCurrent => "goto-lyrics-current",
+            Command::RevealCursor => "scroll-to-cursor",
+            Command::GotoQueueCurrent => "goto-queue",
+            Command::GotoLyricsCurrent => "goto-lyrics",
             Command::Back => "back",
             Command::FocusNext => "focus-next",
             Command::FocusPrevious => "focus-previous",
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
+            Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",
-            Command::TagNotes => "tag-notes",
+            Command::TagNotes => "tag-warnings",
             Command::ToggleLyricsFullscreen => "toggle-lyrics-fullscreen",
             Command::LyricsVisual(_) => "lyrics-visual",
             Command::ToggleWaveform => "toggle-waveform",
             Command::ToggleSpectrum => "toggle-spectrum",
-            Command::Power(_) => "power",
+            Command::Power(_) => "power-mode",
             Command::Fps(_) => "fps",
             Command::Zoom(_) => "zoom",
             Command::View(_) => "view",
             Command::NextView => "next-view",
             Command::PreviousView => "previous-view",
             Command::Search(_) => "search",
-            Command::ToggleSearchPopup => "toggle-search-popup",
+            Command::ToggleSearchPopup => "search-popup",
             Command::Filter(_) => "filter",
             Command::FilterClear => "filter-clear",
             Command::FilterOrder(_) => "filter-order",
@@ -754,10 +761,10 @@ impl Command {
             Command::Network(_) => "network",
             Command::MusicbrainzWarnings(_) => "musicbrainz-warnings",
             Command::ArtistPictures(_) => "artist-pictures",
-            Command::CommandLine => "command-line",
+            Command::CommandLine => "command-palette",
             Command::Help(_) => "help",
             Command::ShowWindow => "show-window",
-            Command::ShowInWindow(_) => "show-in-window",
+            Command::ShowInWindow(_) => "open-in-window",
             Command::PickResult { .. } => "pick-result",
             Command::CloseWindow => "close-window",
             Command::Minimize => "minimize",
@@ -765,8 +772,8 @@ impl Command {
             Command::ToggleFullscreen => "toggle-fullscreen",
             Command::OpenConfig => "open-config",
             Command::ReloadConfig => "reload-config",
-            Command::Rescan => "rescan",
-            Command::CacheBuild(_) => "cache-build",
+            Command::Rescan => "rescan-library",
+            Command::CacheBuild(_) => "build-caches",
             Command::LibraryAdd(_) => "library-add",
             Command::LibraryRemove(_) => "library-remove",
             Command::MergeData(_) => "merge-data",
@@ -786,30 +793,51 @@ impl Command {
     /// ```
     /// use honeyamp_core::command::parse;
     ///
-    /// assert_eq!(parse("view Artists")?.label(), "view: Artists");
-    /// assert_eq!(parse("goto-queue-current")?.label(), "queue: playing track");
-    /// assert_eq!(parse("goto-playing year")?.label(), "playing: year");
-    /// assert_eq!(parse("next")?.label(), "Go to the next track");
+    /// assert_eq!(parse("view Artists")?.label(), "switch to Artists");
+    /// assert_eq!(parse("goto-queue")?.label(), "playing track in queue");
+    /// assert_eq!(parse("goto-playing year")?.label(), "playing album's year");
+    /// assert_eq!(parse("next")?.label(), "next track");
     /// # Ok::<(), honeyamp_core::command::ParseError>(())
     /// ```
     pub fn label(&self) -> String {
         let fixed = match self {
-            Command::View(name) => return format!("view: {name}"),
-            Command::Focus(area) => return format!("focus: {}", args::area_name(*area)),
-            Command::FocusPanel(Panel::Left) => "focus: left panel",
-            Command::FocusPanel(Panel::Right) => "focus: right panel",
-            Command::GotoQueueCurrent => "queue: playing track",
-            Command::GotoLyricsCurrent => "lyrics: current line",
-            Command::GotoPlaying => "grid: playing album",
-            Command::GotoPlayingIn(facet) => return format!("playing: {}", facet.name()),
-            Command::ShowInWindow(Some(facet)) => return format!("open its {}", facet.name()),
-            Command::ShowInWindow(None) => "open in the window",
+            Command::View(name) => return format!("switch to {name}"),
+            Command::Focus(area) => return format!("focus {}", args::area_name(*area)),
+            Command::FocusPanel(Panel::Left) => "focus left panel",
+            Command::FocusPanel(Panel::Right) => "focus right panel",
+            Command::GotoQueueCurrent => "playing track in queue",
+            Command::GotoLyricsCurrent => "sung line in lyrics",
+            Command::GotoPlaying => "find playing album",
+            Command::GotoPlayingIn(Facet::Album) => "open playing album",
+            Command::GotoPlayingIn(facet) => return format!("playing album's {}", facet.name()),
+            Command::GotoCursor(facet) => return format!("selected item's {}", facet.name()),
+            Command::ShowInWindow(Some(facet)) => return format!("open result's {}", facet.name()),
+            Command::ShowInWindow(None) => "open result in main window",
             Command::Back => "back",
-            Command::Filter(None) => "filter the view",
+            Command::RevealCursor => "scroll to cursor",
+            Command::Search(_) => "search the library",
+            Command::ToggleSearchPopup => "toggle search popup",
+            Command::Filter(_) => "filter current view",
+            Command::FilterClear => "clear view filter",
+            Command::FilterOrder(None) => "switch filter order",
+            Command::FilterOrder(Some(order)) => return format!("filter order: {}", order.name()),
+            Command::SearchNext => "next filter match",
+            Command::SearchPrevious => "previous filter match",
+            Command::CommandLine => "open command palette",
             Command::ToggleLyricsFullscreen => "full-screen lyrics",
-            Command::TagNotes => "tag notes of the album",
+            Command::TagNotes => "toggle album tag warnings",
+            Command::Previous => "previous track or restart",
+            Command::Next => "next track",
             Command::NextAlbum => "next album",
-            Command::PreviousAlbum => "previous album",
+            Command::PreviousAlbum => "previous album or restart",
+            Command::PlayAlbum => "play album and replace queue",
+            Command::PlaySelection => "play album or group and replace queue",
+            Command::PlayNext => "queue to play next",
+            Command::QueueAdd => "add to end of queue",
+            Command::QueueRandomAlbum => "queue random album",
+            Command::QueueRemove => "remove from queue",
+            Command::QueueClear => "clear queue",
+            Command::PlayFromLine => "play from lyric line",
             Command::SeekLine(LineStep::Next) => "next lyric line",
             Command::SeekLine(LineStep::Previous) => "previous lyric line",
             // Commands bound with several arguments: each key says which way it goes.
@@ -822,15 +850,17 @@ impl Command {
             Command::Volume(Change::By(_)) => "volume down",
             Command::LyricsOffset(Change::By(step)) if *step > 0 => "lyrics later",
             Command::LyricsOffset(Change::By(_)) => "lyrics earlier",
-            Command::LyricsOffset(Change::To(0)) => "lyrics offset: reset",
+            Command::LyricsOffset(Change::To(0)) => "reset lyric timing",
             Command::Zoom(Zoom::In) => "zoom in",
             Command::Zoom(Zoom::Out) => "zoom out",
-            Command::Zoom(Zoom::Reset) => "zoom: 100 %",
-            Command::TogglePanel(Panel::Left) => "left panel",
-            Command::TogglePanel(Panel::Right) => "right panel",
+            Command::Zoom(Zoom::Reset) => "reset zoom to 100 %",
+            Command::TogglePanel(Panel::Left) => "toggle left panel",
+            Command::TogglePanel(Panel::Right) => "toggle right panel",
             Command::Top => "first item",
+            Command::Bottom => "last item",
             Command::NextView => "next view",
             Command::PreviousView => "previous view",
+            Command::Rescan => "rescan library",
             Command::Debug(DebugAction::Overlay(_)) => "debug overlay",
             Command::Debug(DebugAction::Trace(_)) => "record a trace",
             _ => registry::find(self.name()).map_or("", |spec| spec.description),
@@ -858,7 +888,9 @@ impl fmt::Display for Command {
             Command::Power(setting) => write!(f, " {}", setting.map_or(args::NEXT, PowerSetting::name)),
             Command::Fps(Some((animation, rate))) => write!(f, " {} {}", animation.name(), rate.name()),
             Command::FilterOrder(Some(order)) => write!(f, " {}", order.name()),
-            Command::GotoPlayingIn(facet) | Command::ShowInWindow(Some(facet)) => write!(f, " {}", facet.name()),
+            Command::GotoPlayingIn(facet) | Command::GotoCursor(facet) | Command::ShowInWindow(Some(facet)) => {
+                write!(f, " {}", facet.name())
+            }
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::LaunchAtLogin(switch)

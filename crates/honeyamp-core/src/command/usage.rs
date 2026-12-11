@@ -138,11 +138,25 @@ impl CommandUsage {
                 let score = parts.next()?.parse::<f64>().ok().filter(|score| score.is_finite() && *score > 0.0)?;
                 let last = parts.next()?.parse::<u64>().ok()?;
                 let line = parts.next()?.trim();
-                (!line.is_empty()).then(|| Entry { line: line.to_string(), score, last })
+                if line.is_empty() {
+                    return None;
+                }
+                let line = super::parse(line).map_or_else(|_| line.to_string(), |command| command.to_string());
+                Some(Entry { line, score, last })
             })
-            .take(KEPT)
-            .collect();
-        CommandUsage { entries }
+            .take(KEPT);
+        let mut usage = CommandUsage::default();
+        for entry in entries {
+            if let Some(prior) = usage.entries.iter_mut().find(|prior| prior.line == entry.line) {
+                let last = prior.last.max(entry.last);
+                prior.score =
+                    (decayed(prior.score, prior.last, last) + decayed(entry.score, entry.last, last)).min(f64::MAX);
+                prior.last = last;
+            } else {
+                usage.entries.push(entry);
+            }
+        }
+        usage
     }
 }
 
@@ -152,6 +166,16 @@ mod tests {
 
     fn at(days: f64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(1_700_000_000) + Duration::from_secs_f64(days * 86_400.0)
+    }
+
+    #[test]
+    fn saved_aliases_keep_their_usage_under_the_current_command_name() {
+        let now = at(0.0);
+        let stored =
+            format!("{HEADER}\n2\t{}\tcache-build lyrics\n1\t{}\tbuild-caches lyrics", millis(now), millis(now));
+        let usage = CommandUsage::from_setting(&stored);
+        assert_eq!(usage.top(3, now), ["build-caches lyrics"]);
+        assert!((usage.line_score("build-caches lyrics", now) - 3.0).abs() < f64::EPSILON);
     }
 
     #[test]

@@ -38,7 +38,7 @@ honeyamp, and the widget shows the track, its cover and its position.
 
 ## The search popup
 
-Option+Space opens the [search popup](search.md) from any application, also while honeyamp has no window. It floats
+Option+Space opens or closes the [search popup](search.md) from any application, also while honeyamp has no window. It floats
 over the current application without bringing honeyamp forward. To use another key, see
 [`[hotkeys]`](configuration.md#hotkeys).
 
@@ -61,6 +61,8 @@ follow your bindings after `reload-config`. The default Command shortcuts:
 | Control+Command+F | Full screen |
 | Command+, | Open the config file |
 | Command+F | Filter the view |
+| Command+Shift+F | Open library search |
+| Command+Shift+P | Open the command palette |
 | Command+L | Select the playing album |
 | Command+Right, Command+Left | Next and previous track |
 | Command+Shift+Right, Command+Shift+Left | Next and previous album |

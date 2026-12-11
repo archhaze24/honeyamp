@@ -29,8 +29,9 @@ use std::{ops::Range, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, KeyBinding, ObjectFit, PathBuilder, Pixels, RenderImage, Rgba, ScrollEvent, SharedString, Window,
-    actions, canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px,
+    FontWeight, KeyBinding, MouseButton, MouseDownEvent, ObjectFit, PathBuilder, Pixels, Point, RenderImage, Rgba,
+    ScrollEvent, SharedString, Window, actions, canvas, div, img, linear_color_stop, linear_gradient, point,
+    prelude::*, px,
 };
 
 pub use layout::{GridLayout, GridMetrics, PanelSlot};
@@ -171,6 +172,22 @@ pub struct GridAlbum {
     pub notes: Vec<SharedString>,
 }
 
+/// The item under the pointer when the user requested a menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridMenuTarget {
+    /// A top-level tile. Its owner knows whether it represents an album or a group.
+    Tile(AlbumKey),
+    /// An album in a panel or in the row of an open group.
+    Album(AlbumKey),
+    /// A track in an open album.
+    Track {
+        /// The album.
+        album: AlbumKey,
+        /// The index of the track in the album's details.
+        track: usize,
+    },
+}
+
 /// What the user did in the grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GridEvent {
@@ -224,6 +241,13 @@ pub enum GridEvent {
         album: AlbumKey,
         /// The index of the track in the album's details.
         track: usize,
+    },
+    /// The user requested the menu of the item under the pointer.
+    ContextMenu {
+        /// The item the menu should act on.
+        target: GridMenuTarget,
+        /// Where the menu was requested, in window coordinates.
+        position: Point<Pixels>,
     },
     /// The tiles on screen changed.
     RangeChanged {
@@ -337,6 +361,17 @@ fn notes_badge(side: f32, open: bool, palette: &Palette) -> Div {
         .border_color(palette.white(if open { 0.3 } else { 0.16 }))
         .cursor_pointer()
         .child(icon(Icon::Warning, (side * 0.55).round(), NOTES_AMBER))
+}
+
+fn right_click_menu(
+    target: GridMenuTarget,
+    cx: &Context<AlbumGrid>,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+        // The grid normally takes focus on a mouse press.
+        cx.stop_propagation();
+        cx.emit(GridEvent::ContextMenu { target, position: event.position });
+    })
 }
 
 /// Space between a cover and the selection ring, and the ring's width.
@@ -1315,6 +1350,7 @@ impl AlbumGrid {
         });
 
         let title_color = self.model.title_color(key, palette.text, frame.now);
+        let menu = GridMenuTarget::Tile(key);
         let cell = div()
             .id(("album", index))
             .absolute()
@@ -1324,6 +1360,7 @@ impl AlbumGrid {
             .h(px(side + layout.metrics.caption))
             .opacity(opacity)
             .cursor_pointer()
+            .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let _work = crate::debug::ui_work(cx, "input: album grid click");
                 window.focus(&this.focus, cx);
@@ -1341,6 +1378,7 @@ impl AlbumGrid {
                 div()
                     .id(("cell-title", index))
                     .mt(px(9.0))
+                    .w(px(side))
                     .h(px(text::BODY.line))
                     .text_size(px(text::BODY.size))
                     .line_height(px(text::BODY.line))
@@ -1365,6 +1403,7 @@ impl AlbumGrid {
             )
             .child(
                 div()
+                    .w(px(side))
                     .h(px(text::SMALL.line))
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
@@ -1404,7 +1443,11 @@ impl AlbumGrid {
                 let geometry = body.geometry(width, true);
                 let mut children = Vec::new();
                 if geometry.cover > 0.0 {
-                    children.push(self.large_cover(panel.key, album.colors, geometry.cover).into_any_element());
+                    children.push(
+                        self.large_cover(panel.key, album.colors, geometry.cover)
+                            .on_mouse_down(MouseButton::Right, right_click_menu(GridMenuTarget::Album(panel.key), cx))
+                            .into_any_element(),
+                    );
                 }
                 let frame_in = AlbumFrame { left: 0.0, top: 0.0, width, screen_top: top, shown, viewport };
                 let settling =
@@ -1509,6 +1552,7 @@ impl AlbumGrid {
         let palette = &frame.palette;
         let white = |alpha: f32| palette.white(alpha);
         let key = body.key;
+        let album_menu = GridMenuTarget::Album(key);
         let age = frame.now.since(body.shown_at);
         // How far the content has appeared: the header first, then line after line.
         let appear = |delay: f32| if reduce { 1.0 } else { ((age - delay) / LINE_FADE).clamp(0.0, 1.0) };
@@ -1538,7 +1582,6 @@ impl AlbumGrid {
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
                 );
         }
-
         // The line under the title: text and links between dots. Its first and last
         // parts (artist and year; tracks and length) always show; the foldable parts
         // between them (genres) that do not fit fold into a `+N` chip, which opens
@@ -1699,6 +1742,7 @@ impl AlbumGrid {
                 .opacity(appear(0.0))
                 .flex()
                 .flex_col()
+                .on_mouse_down(MouseButton::Right, right_click_menu(album_menu, cx))
                 .child(
                     div()
                         .flex()
@@ -1772,6 +1816,7 @@ impl AlbumGrid {
                         .into_any_element(),
                     PanelLine::Track(track_index) => {
                         let track_index = *track_index;
+                        let menu = GridMenuTarget::Track { album: key, track: track_index };
                         let cursor = in_tracks && body.cursor == track_index;
                         if body.details.playing == Some(track_index) {
                             self.bars.drew();
@@ -1784,6 +1829,7 @@ impl AlbumGrid {
                                 line.child(cursor::marker(&self.cursor_mark, shape))
                             })
                             .id(("track", id_base + track_index))
+                            .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(GridEvent::TrackActivated { album: key, track: track_index })
                             }))
@@ -1858,6 +1904,7 @@ impl AlbumGrid {
         let mut settling = !reduce && age < LINES_DELAY + LINE_FADE * 2.0;
         let mut children: Vec<AnyElement> = Vec::new();
 
+        let menu = GridMenuTarget::Tile(panel.key);
         children.push(
             div()
                 .absolute()
@@ -1865,6 +1912,7 @@ impl AlbumGrid {
                 .right(px(panel::PAD))
                 .top(px(panel::PAD))
                 .opacity(appear(0.0))
+                .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                 .child(
                     div()
                         .h(px(panel::TITLE))
@@ -1900,6 +1948,7 @@ impl AlbumGrid {
         for index in albums {
             let album = &group.details.albums[index];
             let key = album.key;
+            let menu = GridMenuTarget::Album(key);
             let left = geometry.cell_left(index);
             let top = geometry.row_top(geometry.row_of(index));
             let mut cover = div()
@@ -1963,6 +2012,7 @@ impl AlbumGrid {
                     .h(px(geometry.cell))
                     .opacity(strip_opacity * if marking && album.reasons.is_empty() { UNMARKED } else { 1.0 })
                     .cursor_pointer()
+                    .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
                         if event.click_count() >= 2 {
@@ -1975,6 +2025,7 @@ impl AlbumGrid {
                     .child(
                         div()
                             .mt(px(8.0))
+                            .w(px(side))
                             .h(px(text::BODY.line))
                             .text_size(px(text::BODY.size))
                             .line_height(px(text::BODY.line))
@@ -1984,6 +2035,7 @@ impl AlbumGrid {
                     )
                     .child(
                         div()
+                            .w(px(side))
                             .h(px(text::SMALL.line))
                             .text_size(px(text::SMALL.size))
                             .line_height(px(text::SMALL.line))

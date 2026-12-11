@@ -1,16 +1,16 @@
 //! Global hotkeys: the keys of the config's `[hotkeys]` table, which work while other
-//! applications have the focus. By default Option-Space (macOS), Ctrl-Alt-Space
-//! (Windows, where Alt-Space opens the window menu) or Alt-Space opens the search popup.
+//! applications have the focus. Option+Space opens the search popup by default on macOS.
+//! On Linux and Windows the default is Ctrl+Alt+Space.
 //!
 //! - macOS, Windows and X11: the `global-hotkey` crate (Carbon hotkeys on macOS,
 //!   `RegisterHotKey` on Windows, key grabs on X11). On Windows the media keys (Play/Pause,
 //!   Next, Previous, Stop) are registered the same way, as honeyamp does not offer
 //!   itself to the system's media controls there.
 //! - Wayland: the GlobalShortcuts interface of the desktop portal, where the desktop
-//!   offers it; it may ask the user to confirm the keys. A shortcut's id is its command
-//!   (`toggle-search-popup`), which is also the name to bind in a compositor such as
-//!   Hyprland (`<app id>:<id>`). Where the portal is missing, the user
-//!   binds `honeyamp toggle-search-popup` or `honeyamp cmd <command>` to keys in the
+//!   offers it; it may ask the user to confirm the keys. The search popup keeps its
+//!   existing shortcut id (`toggle-search-popup`) for compositor bindings such as
+//!   Hyprland's `<app id>:<id>`. Where the portal is missing, the user
+//!   binds `honeyamp search-popup` or `honeyamp cmd <command>` to keys in the
 //!   compositor instead.
 //!
 //! Registration is best effort: a hotkey that cannot be registered is logged and the
@@ -193,16 +193,25 @@ fn xdg_trigger(stroke: &KeyStroke) -> String {
     parts.join("+")
 }
 
-/// The portal ids of the shortcuts, one for each command in the list: the command line,
-/// reduced to the characters `A-Z a-z 0-9 . _ -` that are safe in a compositor's config
-/// (`volume +5` is `volume-5`). Two commands that give the same id get `-2`, `-3`, ... in
+/// Compose portal ids from command names, keeping the search popup id stable for
+/// existing system and compositor bindings.
+#[cfg(any(target_os = "linux", test))]
+fn command_shortcut_ids<'a>(commands: impl IntoIterator<Item = &'a Command>) -> Vec<String> {
+    shortcut_ids(commands.into_iter().map(|command| match command {
+        Command::ToggleSearchPopup => "toggle-search-popup".to_owned(),
+        command => command.to_string(),
+    }))
+}
+
+/// Reduce ids to the characters `A-Z a-z 0-9 . _ -` that are safe in a compositor's
+/// config (`volume +5` is `volume-5`). Shortcuts with the same id get `-2`, `-3`, ... in
 /// list order, so an id does not change when `[hotkeys]` is reordered, unless it repeats.
 #[cfg(any(target_os = "linux", test))]
-fn shortcut_ids<'a>(commands: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+fn shortcut_ids(commands: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for command in commands {
         let mut base = String::new();
-        for c in command.chars() {
+        for c in command.as_ref().chars() {
             let c = if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '-' };
             if c != '-' || !base.ends_with('-') {
                 base.push(c);
@@ -234,7 +243,7 @@ mod portal {
     use honeyamp_core::command::Command;
     use honeyamp_core::keys::KeyStroke;
 
-    use super::{shortcut_ids, xdg_trigger};
+    use super::{command_shortcut_ids, xdg_trigger};
     use crate::app::{APP_ID, AppEvent};
     use crate::log;
 
@@ -264,7 +273,7 @@ mod portal {
             Either::Left((Err(error), _)) => {
                 log::warn(format_args!(
                     "no global hotkeys: the desktop portal has no global shortcuts ({error}); \
-                     bind `honeyamp toggle-search-popup` to a key in the desktop settings instead"
+                     bind `honeyamp search-popup` to a key in the desktop settings instead"
                 ));
                 return;
             }
@@ -277,10 +286,7 @@ mod portal {
             }
         };
 
-        // Each shortcut is known to the portal by its command, so that a user can bind it
-        // by name in a compositor config.
-        let names: Vec<String> = bindings.iter().map(|(_, command)| command.to_string()).collect();
-        let ids = shortcut_ids(names.iter().map(String::as_str));
+        let ids = command_shortcut_ids(bindings.iter().map(|(_, command)| command));
         let triggers: Vec<String> = bindings.iter().map(|(stroke, _)| xdg_trigger(stroke)).collect();
         let shortcuts: Vec<NewShortcut> = bindings
             .iter()
@@ -351,11 +357,12 @@ mod tests {
     #[test]
     fn keys_in_the_notation_of_the_system() {
         assert_eq!(native_name(&stroke("<A-Space>")).as_deref(), Some("alt+Space"));
+        assert_eq!(native_name(&stroke("<C-A-Space>")).as_deref(), Some("control+alt+Space"));
         assert_eq!(native_name(&stroke("<C-A-p>")).as_deref(), Some("control+alt+P"));
         assert_eq!(native_name(&stroke("<C-A-Right>")).as_deref(), Some("control+alt+ArrowRight"));
         assert_eq!(native_name(&stroke("<D-S-F8>")).as_deref(), Some("shift+super+F8"));
         assert_eq!(native_name(&stroke("<C-%>")), None, "no system name for %");
-        for name in ["alt+Space", "control+alt+P", "control+alt+ArrowRight", "shift+super+F8"] {
+        for name in ["alt+Space", "control+alt+Space", "control+alt+P", "control+alt+ArrowRight", "shift+super+F8"] {
             name.parse::<global_hotkey::hotkey::HotKey>().unwrap_or_else(|error| panic!("{name}: {error}"));
         }
     }
@@ -396,8 +403,14 @@ mod tests {
     }
 
     #[test]
-    fn the_default_popup_binding_has_a_readable_id() {
-        let command = Command::ToggleSearchPopup.to_string();
-        assert_eq!(shortcut_ids([command.as_str()]), ["toggle-search-popup"]);
+    fn the_popup_keeps_its_portal_id_across_command_names() {
+        use honeyamp_core::command::parse;
+
+        let canonical = parse("search-popup").expect("valid");
+        let old_name = parse("toggle-search-popup").expect("valid");
+        let old_alias = parse("toggle-popup").expect("valid");
+        assert_eq!(canonical.to_string(), "search-popup");
+        assert_eq!(command_shortcut_ids([&old_alias, &Command::Next]), ["toggle-search-popup", "next"]);
+        assert_eq!(command_shortcut_ids([&canonical, &old_name]), ["toggle-search-popup", "toggle-search-popup-2"]);
     }
 }

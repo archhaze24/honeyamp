@@ -241,8 +241,9 @@ const FPS_ARGS: &[ArgSpec] = &[
 const PANEL_ARG: &[ArgSpec] = &[ArgSpec { name: "panel", forms: "left|right", optional: false }];
 const VIEW_ARG: &[ArgSpec] = &[ArgSpec { name: "view name", forms: "NAME|N", optional: false }];
 const QUERY_ARG: &[ArgSpec] = &[ArgSpec { name: "query", forms: "QUERY", optional: true }];
-const FILTER_ARG: &[ArgSpec] = &[ArgSpec { name: "text", forms: "TEXT", optional: true }];
 const FACET_ARG: &[ArgSpec] = &[ArgSpec { name: "facet", forms: "artist|year|genre|album", optional: true }];
+const CURSOR_FACET_ARG: &[ArgSpec] =
+    &[ArgSpec { name: "destination", forms: "album|artist|year|genre", optional: false }];
 const PICK_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "row", forms: "ROW", optional: false },
     ArgSpec { name: "queue", forms: "queue", optional: true },
@@ -282,9 +283,7 @@ const fn spec(
 use Category::{App, Layout, Navigation, Playback, Queue, SearchAndLyrics};
 
 static COMMANDS: &[CommandSpec] = &[
-    spec("play-pause", &["toggle"], Playback, NO_ARGS, "Pause when playing, play otherwise", |_| {
-        Ok(Command::PlayPause)
-    }),
+    spec("play-pause", &["toggle"], Playback, NO_ARGS, "Pause or resume playback", |_| Ok(Command::PlayPause)),
     spec("play", &[], Playback, NO_ARGS, "Start or resume playback", |_| Ok(Command::Play)),
     spec("pause", &[], Playback, NO_ARGS, "Pause playback", |_| Ok(Command::Pause)),
     spec("stop", &[], Playback, NO_ARGS, "Stop playback", |_| Ok(Command::Stop)),
@@ -294,7 +293,7 @@ static COMMANDS: &[CommandSpec] = &[
         &["prev"],
         Playback,
         NO_ARGS,
-        "Restart the track, or go to the previous one in its first seconds",
+        "Restart the track, or skip to the previous track if near the start",
         |_| Ok(Command::Previous),
     ),
     spec("next-album", &[], Playback, NO_ARGS, "Go to the first track of the next album in the queue", |_| {
@@ -305,10 +304,10 @@ static COMMANDS: &[CommandSpec] = &[
         &["prev-album"],
         Playback,
         NO_ARGS,
-        "Restart the album, or go to the previous album in the queue near its start",
+        "Restart the album, or skip to the previous album in the queue if near the start",
         |_| Ok(Command::PreviousAlbum),
     ),
-    spec("seek", &[], Playback, SEEK_ARG, "Jump within the track: +10 ahead, -10 back, 1:30 to a position", |a| {
+    spec("seek", &[], Playback, SEEK_ARG, "Jump to a time in the track or skip ahead or back by seconds", |a| {
         a.required(args::seek).map(Command::Seek)
     }),
     spec(
@@ -316,26 +315,27 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         Playback,
         LINE_ARG,
-        "Jump to the next lyric line, or back to the start of this one or the one before",
+        "Jump to the next line of synced lyrics or back to the start of this line or the previous one",
         |a| a.choice(args::LINE_STEPS).map(Command::SeekLine),
     ),
-    spec("volume", &["vol"], Playback, VOLUME_ARG, "Set the volume in percent, or change it by +N or -N", |a| {
+    spec("volume", &["vol"], Playback, VOLUME_ARG, "Set the volume from 0 to 100 or adjust it with + or -", |a| {
         a.required(args::volume).map(Command::Volume)
     }),
     spec("mute", &[], Playback, NO_ARGS, "Mute or unmute", |_| Ok(Command::ToggleMute)),
-    spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set the shuffle mode, or cycle off, tracks, albums", |a| {
+    spec("shuffle", &[], Playback, SHUFFLE_ARG, "Set or cycle between track shuffle, album shuffle and off", |a| {
         a.optional(Shuffle::from_name).map(Command::Shuffle)
     }),
-    spec("play-album", &[], Queue, NO_ARGS, "Play the selected album now, replacing the queue", |_| {
+    spec("play-album", &[], Queue, NO_ARGS, "Replace the queue and play the selected album from the start", |_| {
         Ok(Command::PlayAlbum)
     }),
-    spec("play-next", &[], Queue, NO_ARGS, "Play the selected album or track after the current track", |_| {
-        Ok(Command::PlayNext)
+    spec("play-selection", &[], Queue, NO_ARGS, "Replace the queue and play the selected album or group", |_| {
+        Ok(Command::PlaySelection)
     }),
+    spec("play-next", &[], Queue, NO_ARGS, "Queue the selected album or track to play next", |_| Ok(Command::PlayNext)),
     spec("queue-add", &["add"], Queue, NO_ARGS, "Add the selected album or track to the end of the queue", |_| {
         Ok(Command::QueueAdd)
     }),
-    spec("play-from-line", &[], Queue, NO_ARGS, "Play the track of the selected lyric line from that line", |_| {
+    spec("play-from-line", &[], Queue, NO_ARGS, "Start playback at the selected lyric line", |_| {
         Ok(Command::PlayFromLine)
     }),
     spec("queue-random-album", &["random"], Queue, NO_ARGS, "Add a random album to the end of the queue", |_| {
@@ -354,34 +354,49 @@ static COMMANDS: &[CommandSpec] = &[
     spec("half-page", &[], Navigation, VERTICAL_ARG, "Move the selection by half a page", |a| {
         a.choice(args::VERTICALS).map(Command::HalfPage)
     }),
-    spec("open", &[], Navigation, NO_ARGS, "Open the selected album", |_| Ok(Command::Open)),
-    // Short: the key sheet and the `:` suggestions show it. docs/commands.md lists
-    // every step.
+    spec("open", &[], Navigation, NO_ARGS, "Open the selected album or group", |_| Ok(Command::Open)),
+    spec("close", &[], Navigation, NO_ARGS, "Dismiss the popup or palette, or step back in the main window", |_| {
+        Ok(Command::Close)
+    }),
+    spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
+    spec("filter-next", &["search-next"], Navigation, NO_ARGS, "Select the next filter match in this view", |_| {
+        Ok(Command::SearchNext)
+    }),
     spec(
-        "close",
-        &[],
+        "filter-previous",
+        &["filter-prev", "search-previous", "search-prev"],
         Navigation,
         NO_ARGS,
-        "Close what is on top, one step at a time: lyrics, panels, albums, the filter",
-        |_| Ok(Command::Close),
+        "Select the previous filter match in this view",
+        |_| Ok(Command::SearchPrevious),
     ),
-    spec("activate", &[], Navigation, NO_ARGS, "Play or open the selection", |_| Ok(Command::Activate)),
-    spec("search-next", &[], Navigation, NO_ARGS, "Select the next match of the filter", |_| Ok(Command::SearchNext)),
-    spec("search-previous", &["search-prev"], Navigation, NO_ARGS, "Select the previous match of the filter", |_| {
-        Ok(Command::SearchPrevious)
-    }),
-    spec("focus", &[], Navigation, AREA_ARG, "Move the keyboard focus to an area or a side panel", |a| {
+    spec("focus", &[], Navigation, AREA_ARG, "Move keyboard focus to the grid, queue, lyrics or a side panel", |a| {
         a.required(args::focus)
     }),
-    spec("reveal-cursor", &[], Navigation, NO_ARGS, "Scroll the view back to the keyboard cursor", |_| {
-        Ok(Command::RevealCursor)
-    }),
-    spec("goto-queue-current", &[], Navigation, NO_ARGS, "Go to the queue, at the playing track", |_| {
-        Ok(Command::GotoQueueCurrent)
-    }),
-    spec("goto-lyrics-current", &[], Navigation, NO_ARGS, "Go to the lyrics, at the line sung now", |_| {
-        Ok(Command::GotoLyricsCurrent)
-    }),
+    spec(
+        "scroll-to-cursor",
+        &["reveal-cursor"],
+        Navigation,
+        NO_ARGS,
+        "Scroll the keyboard selection into view",
+        |_| Ok(Command::RevealCursor),
+    ),
+    spec(
+        "goto-queue",
+        &["goto-queue-current"],
+        Navigation,
+        NO_ARGS,
+        "Focus the queue and select the playing track",
+        |_| Ok(Command::GotoQueueCurrent),
+    ),
+    spec(
+        "goto-lyrics",
+        &["goto-lyrics-current"],
+        Navigation,
+        NO_ARGS,
+        "Focus the lyrics and select the line being sung",
+        |_| Ok(Command::GotoLyricsCurrent),
+    ),
     spec("back", &[], Navigation, NO_ARGS, "Go back one step after following a link", |_| Ok(Command::Back)),
     spec("focus-next", &[], Navigation, NO_ARGS, "Move the keyboard focus to the next area", |_| {
         Ok(Command::FocusNext)
@@ -399,10 +414,18 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         Navigation,
         FACET_ARG,
-        "Select the playing album in the view, or go to its artist, year, genre or album",
+        "Find the playing album in this view, open the album, or go to its artist, year or genre",
         |a| Ok(a.optional(Facet::from_name)?.map_or(Command::GotoPlaying, Command::GotoPlayingIn)),
     ),
-    spec("tag-notes", &[], Layout, NO_ARGS, "Show or hide the notes about the tags of the selected album", |_| {
+    spec(
+        "goto-cursor",
+        &[],
+        Navigation,
+        CURSOR_FACET_ARG,
+        "Go to the selected item's album, artist, year or genre",
+        |a| a.required(Facet::from_name).map(Command::GotoCursor),
+    ),
+    spec("tag-warnings", &["tag-notes"], Layout, NO_ARGS, "Show or hide tag warnings for the selected album", |_| {
         Ok(Command::TagNotes)
     }),
     spec("toggle-panel", &["panel"], Layout, PANEL_ARG, "Show or hide a side panel", |a| {
@@ -416,17 +439,12 @@ static COMMANDS: &[CommandSpec] = &[
         "Show or hide the format of the playing track in the player bar",
         |_| Ok(Command::ToggleFormatInfo),
     ),
-    spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Show the lyrics over the whole window, or go back", |_| {
+    spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Open or close full-screen lyrics", |_| {
         Ok(Command::ToggleLyricsFullscreen)
     }),
-    spec(
-        "lyrics-visual",
-        &[],
-        Layout,
-        VISUAL_ARG,
-        "Switch the visualization behind the full-screen lyrics, or go to the next one",
-        |a| a.optional(args::lyrics_visual).map(|visual| Command::LyricsVisual(visual.flatten())),
-    ),
+    spec("lyrics-visual", &[], Layout, VISUAL_ARG, "Choose or cycle the animation behind full-screen lyrics", |a| {
+        a.optional(args::lyrics_visual).map(|visual| Command::LyricsVisual(visual.flatten()))
+    }),
     spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
         Ok(Command::ToggleWaveform)
     }),
@@ -434,11 +452,11 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::ToggleSpectrum)
     }),
     spec(
-        "power",
-        &[],
+        "power-mode",
+        &["power"],
         Layout,
         POWER_ARG,
-        "Draw what moves with the music at the full frame rate, save power, or follow the power source",
+        "Choose or cycle power modes for animations and battery life",
         |a| {
             a.optional(|name| {
                 if name.eq_ignore_ascii_case(args::NEXT) { Some(None) } else { PowerSetting::from_name(name).map(Some) }
@@ -446,7 +464,7 @@ static COMMANDS: &[CommandSpec] = &[
             .map(|setting| Command::Power(setting.flatten()))
         },
     ),
-    spec("fps", &[], Layout, FPS_ARGS, "Set an animation's frame rate, or show them all", |a| {
+    spec("fps", &[], Layout, FPS_ARGS, "Set the frame rate of an animation or list all frame rates", |a| {
         match a.optional(Animation::from_name)? {
             None => Ok(Command::Fps(None)),
             Some(animation) => a.required(FrameRate::from_name).map(|rate| Command::Fps(Some((animation, rate)))),
@@ -455,11 +473,11 @@ static COMMANDS: &[CommandSpec] = &[
     spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
         a.choice(args::ZOOMS).map(Command::Zoom)
     }),
-    spec("view", &[], Layout, VIEW_ARG, "Switch to the browse view with this name or number", |a| {
+    spec("view", &[], Layout, VIEW_ARG, "Switch to a library view by name or number", |a| {
         a.required_text().map(Command::View)
     }),
-    spec("next-view", &[], Layout, NO_ARGS, "Switch to the next browse view", |_| Ok(Command::NextView)),
-    spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous browse view", |_| {
+    spec("next-view", &[], Layout, NO_ARGS, "Switch to the next library view", |_| Ok(Command::NextView)),
+    spec("previous-view", &["prev-view"], Layout, NO_ARGS, "Switch to the previous library view", |_| {
         Ok(Command::PreviousView)
     }),
     spec(
@@ -467,32 +485,34 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         QUERY_ARG,
-        "Filter the view in the main window; elsewhere, open the search popup",
+        "Open or focus the library search popup, optionally with a query",
         |a| Ok(Command::Search(a.text())),
     ),
     spec(
-        "toggle-search-popup",
-        &[],
+        "search-popup",
+        &["toggle-search-popup", "toggle-popup"],
         SearchAndLyrics,
         NO_ARGS,
-        "Open the search popup, or close it when it is open",
+        "Open or close the library search popup",
         |_| Ok(Command::ToggleSearchPopup),
     ),
     spec(
         "filter",
         &[],
         SearchAndLyrics,
-        FILTER_ARG,
-        "Filter the view as you type, optionally starting with a text",
+        QUERY_ARG,
+        "Filter the current library view as you type, optionally with a starting query",
         |a| Ok(Command::Filter(a.text())),
     ),
-    spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Remove the filter of the view", |_| Ok(Command::FilterClear)),
+    spec("filter-clear", &[], SearchAndLyrics, NO_ARGS, "Clear the filter in the current view", |_| {
+        Ok(Command::FilterClear)
+    }),
     spec(
         "filter-order",
         &[],
         SearchAndLyrics,
         ORDER_ARG,
-        "Order what the filter keeps by relevance or as the view, or switch between them",
+        "Sort filter matches by relevance or keep the view's order",
         |a| a.optional(FilterOrder::from_name).map(Command::FilterOrder),
     ),
     spec(
@@ -500,7 +520,7 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         OFFSET_ARG,
-        "Shift the lyrics of the current track: +0.5 later, -0.5 earlier, 0 to reset",
+        "Shift lyrics for the current track (+0.5 seconds later, -0.5 earlier, 0 to reset)",
         |a| a.required(args::seconds).map(Command::LyricsOffset),
     ),
     spec(
@@ -508,7 +528,7 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         DELAY_ARG,
-        "Correct the output delay of this device in ms: +20 shows lyrics later, -20 earlier",
+        "Correct audio output delay in milliseconds (+20 shows lyrics and spectrum later)",
         |a| a.required(args::delay).map(Command::OutputDelay),
     ),
     spec(
@@ -516,78 +536,72 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         SearchAndLyrics,
         LYRICS_FETCH_ARG,
-        "Ask LRCLIB again for the playing track's lyrics, or for the selected album's tracks",
+        "Look up synced lyrics again for the playing track or the selected album",
         |a| Ok(Command::LyricsFetch(a.optional(|word| args::choice(LYRICS_FETCH_SCOPES, word))?.unwrap_or_default())),
     ),
-    spec("command-line", &[], App, NO_ARGS, "Open the command line", |_| Ok(Command::CommandLine)),
-    spec(
-        "help",
-        &[],
-        App,
-        HELP_ARG,
-        "Show the keys in the window, the commands in a terminal, or one command's usage",
-        |a| Ok(Command::Help(a.text())),
-    ),
+    spec("command-palette", &["command-line"], App, NO_ARGS, "Open the command palette", |_| Ok(Command::CommandLine)),
+    spec("help", &[], App, HELP_ARG, "Find keyboard shortcuts or see how to run a command", |a| {
+        Ok(Command::Help(a.text()))
+    }),
     spec("show-window", &[], App, NO_ARGS, "Bring the main window to the front", |_| Ok(Command::ShowWindow)),
     spec(
-        "show-in-window",
-        &[],
+        "open-in-window",
+        &["show-in-window"],
         App,
         FACET_ARG,
-        "Close the search popup and show the selected result, or its artist, year, genre or album, in the main window",
+        "Open the search result or its artist, year, genre or album in the main window",
         |a| Ok(Command::ShowInWindow(a.optional(Facet::from_name)?)),
     ),
-    spec(
-        "pick-result",
-        &[],
-        App,
-        PICK_ARGS,
-        "Choose the search result in this row of the popup, or add it to the queue",
-        |a| {
-            let row = a.required(|text| text.parse::<u8>().ok().filter(|row| *row >= 1))?;
-            let queue = a.optional(|text| text.eq_ignore_ascii_case("queue").then_some(()))?.is_some();
-            Ok(Command::PickResult { row, queue })
-        },
-    ),
-    spec("close-window", &[], App, NO_ARGS, "Close the main window; the music goes on", |_| Ok(Command::CloseWindow)),
+    spec("pick-result", &[], App, PICK_ARGS, "Play or queue a search result by its row number in the popup", |a| {
+        let row = a.required(|text| text.parse::<u8>().ok().filter(|row| *row >= 1))?;
+        let queue = a.optional(|text| text.eq_ignore_ascii_case("queue").then_some(()))?.is_some();
+        Ok(Command::PickResult { row, queue })
+    }),
+    spec("close-window", &[], App, NO_ARGS, "Close the main window and keep the music playing", |_| {
+        Ok(Command::CloseWindow)
+    }),
     spec("minimize", &[], App, NO_ARGS, "Minimize the main window", |_| Ok(Command::Minimize)),
-    spec("hide", &[], App, NO_ARGS, "Hide the application", |_| Ok(Command::Hide)),
-    spec("toggle-fullscreen", &["fullscreen"], App, NO_ARGS, "Switch the main window to full screen and back", |_| {
+    spec("hide", &[], App, NO_ARGS, "Hide honeyamp on macOS", |_| Ok(Command::Hide)),
+    spec("toggle-fullscreen", &["fullscreen"], App, NO_ARGS, "Enter or leave full screen", |_| {
         Ok(Command::ToggleFullscreen)
     }),
     spec("open-config", &["config"], App, NO_ARGS, "Open the config file in the system's editor", |_| {
         Ok(Command::OpenConfig)
     }),
-    spec("reload-config", &["reload"], App, NO_ARGS, "Read the config file again", |_| Ok(Command::ReloadConfig)),
-    spec("rescan", &[], App, NO_ARGS, "Scan the library folders again for changes", |_| Ok(Command::Rescan)),
+    spec("reload-config", &["reload"], App, NO_ARGS, "Reload settings and shortcuts from the config file", |_| {
+        Ok(Command::ReloadConfig)
+    }),
+    spec("rescan-library", &["rescan"], App, NO_ARGS, "Scan music folders for new, changed or removed files", |_| {
+        Ok(Command::Rescan)
+    }),
     spec(
-        "cache-build",
-        &[],
+        "build-caches",
+        &["cache-build"],
         App,
         CACHE_BUILD_ARG,
-        "Build library caches in the background; start, pictures and lyrics skip asking",
+        "Prepare waveforms and covers in the background, and fetch artist pictures and lyrics when online",
         |a| Ok(Command::CacheBuild(a.optional(|word| args::choice(CACHE_BUILD_ACTIONS, word))?.unwrap_or_default())),
     ),
-    spec("library-add", &[], App, FOLDER_ARG, "Add a folder to the library in the config file and scan it", |a| {
+    spec("library-add", &[], App, FOLDER_ARG, "Add a music folder to the library and scan it", |a| {
         a.required_text().map(Command::LibraryAdd)
     }),
-    spec("merge-data", &[], App, FILE_ARG, "Merge user data from another honeyamp database", |a| {
-        a.required_text().map(Command::MergeData)
-    }),
     spec(
-        "library-remove",
+        "merge-data",
         &[],
         App,
-        FOLDER_ARG,
-        "Remove a folder from the library in the config file and rescan",
-        |a| a.required_text().map(Command::LibraryRemove),
+        FILE_ARG,
+        "Import play history, lyric offsets and display settings from a data file",
+        |a| a.required_text().map(Command::MergeData),
     ),
+    spec("library-remove", &[], App, FOLDER_ARG, "Remove a music folder from the library and rescan", |a| {
+        a.required_text().map(Command::LibraryRemove)
+    }),
     spec(
         "launch-at-login",
         &[],
         App,
         SWITCH_ARG,
-        "Start the player at login in the menu bar or tray, without its window; or stop",
+        "Set whether honeyamp starts at login in the menu bar or tray",
         |a| Ok(Command::LaunchAtLogin(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
     spec(
@@ -595,51 +609,37 @@ static COMMANDS: &[CommandSpec] = &[
         &[],
         App,
         SWITCH_ARG,
-        "Let honeyamp use the network for lyrics and artist pictures, or keep it offline",
+        "Allow online lookups for lyrics and artist pictures, or work offline",
         |a| Ok(Command::Network(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
-    spec(
-        "musicbrainz-warnings",
-        &[],
-        App,
-        SWITCH_ARG,
-        "Show or hide the tag notes about missing MusicBrainz IDs",
-        |a| {
-            Ok(Command::MusicbrainzWarnings(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
-        },
-    ),
+    spec("musicbrainz-warnings", &[], App, SWITCH_ARG, "Show or hide warnings about missing MusicBrainz tags", |a| {
+        Ok(Command::MusicbrainzWarnings(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
+    }),
     spec(
         "artist-pictures",
         &[],
         App,
         SWITCH_ARG,
-        "Show artist pictures, or covers instead and no picture lookups",
+        "Choose between artist pictures and album covers on artist tiles and search results",
         |a| Ok(Command::ArtistPictures(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
-    spec("about", &[], App, NO_ARGS, "Show the version of honeyamp, its thanks and links", |_| Ok(Command::About)),
-    spec(
-        "debug",
-        &[],
-        App,
-        DEBUG_ARGS,
-        "Show frame times, CPU and memory over the window, or record a trace for some seconds",
-        |a| {
-            let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
-                "trace" => Some(None),
-                other => args::choice(args::SWITCHES, other).map(Some),
-            })?;
-            Ok(Command::Debug(match action {
-                None => DebugAction::Overlay(Switch::Toggle),
-                Some(Some(switch)) => DebugAction::Overlay(switch),
-                Some(None) => {
-                    let seconds = a.optional(|text| {
-                        text.parse::<u32>().ok().filter(|s| (1..=DebugAction::MAX_TRACE_SECONDS).contains(s))
-                    })?;
-                    DebugAction::Trace(seconds.unwrap_or(DebugAction::DEFAULT_TRACE_SECONDS))
-                }
-            }))
-        },
-    ),
+    spec("about", &[], App, NO_ARGS, "Show the app version, project links and credits", |_| Ok(Command::About)),
+    spec("debug", &[], App, DEBUG_ARGS, "Show performance statistics or record a performance trace", |a| {
+        let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
+            "trace" => Some(None),
+            other => args::choice(args::SWITCHES, other).map(Some),
+        })?;
+        Ok(Command::Debug(match action {
+            None => DebugAction::Overlay(Switch::Toggle),
+            Some(Some(switch)) => DebugAction::Overlay(switch),
+            Some(None) => {
+                let seconds = a.optional(|text| {
+                    text.parse::<u32>().ok().filter(|s| (1..=DebugAction::MAX_TRACE_SECONDS).contains(s))
+                })?;
+                DebugAction::Trace(seconds.unwrap_or(DebugAction::DEFAULT_TRACE_SECONDS))
+            }
+        }))
+    }),
     spec("quit", &["q"], App, NO_ARGS, "Quit the player", |_| Ok(Command::Quit)),
 ];
 
@@ -650,8 +650,6 @@ pub fn commands() -> &'static [CommandSpec] {
 
 /// The command with this name or alias.
 pub fn find(name: &str) -> Option<&'static CommandSpec> {
-    // Keep the old CLI spelling usable without advertising it in help or completion.
-    let name = if name == "toggle-popup" { "toggle-search-popup" } else { name };
     COMMANDS.iter().find(|spec| spec.answers_to(name))
 }
 
@@ -733,8 +731,8 @@ fn edit_distance(a: &str, b: &str) -> usize {
 ///
 /// ```text
 /// Playback
-///   play-pause (toggle)                Pause when playing, play otherwise
-///   seek <+SECS|-SECS|[H:]M:SS>        Jump within the track: …
+///   play-pause (toggle)                Pause or resume playback
+///   seek <+SECS|-SECS|[H:]M:SS>        Jump to a time in the track …
 /// ```
 pub fn help_text() -> String {
     let rows: Vec<(String, &CommandSpec)> = COMMANDS
@@ -815,7 +813,8 @@ mod tests {
         assert_eq!(ok("focus queue"), Command::Focus(Area::Queue));
         assert_eq!(ok("focus left"), Command::FocusPanel(Panel::Left));
         assert_eq!(ok("focus RIGHT"), Command::FocusPanel(Panel::Right));
-        assert_eq!(ok("reveal-cursor"), Command::RevealCursor);
+        assert_eq!(ok("scroll-to-cursor"), Command::RevealCursor);
+        assert_eq!(ok("play-selection"), Command::PlaySelection);
         assert_eq!(ok("play-from-line"), Command::PlayFromLine);
         assert_eq!(ok("lyrics-visual next"), Command::LyricsVisual(None));
         assert_eq!(ok("lyrics-visual"), Command::LyricsVisual(None));
@@ -825,30 +824,32 @@ mod tests {
         assert!(parse("seek-line").is_err());
         assert_eq!(ok("next-album"), Command::NextAlbum);
         assert_eq!(ok("prev-album"), Command::PreviousAlbum);
-        assert_eq!(ok("goto-queue-current"), Command::GotoQueueCurrent);
-        assert_eq!(ok("goto-lyrics-current"), Command::GotoLyricsCurrent);
+        assert_eq!(ok("goto-queue"), Command::GotoQueueCurrent);
+        assert_eq!(ok("goto-lyrics"), Command::GotoLyricsCurrent);
         assert_eq!(ok("back"), Command::Back);
         assert_eq!(ok("goto-playing"), Command::GotoPlaying);
         assert_eq!(ok("goto-playing Artist"), Command::GotoPlayingIn(Facet::Artist));
         assert_eq!(ok("goto-playing genre"), Command::GotoPlayingIn(Facet::Genre));
         assert!(matches!(parse("goto-playing label"), Err(ParseError::InvalidArgument { argument: "facet", .. })));
-        assert_eq!(ok("show-in-window"), Command::ShowInWindow(None));
-        assert_eq!(ok("show-in-window album"), Command::ShowInWindow(Some(Facet::Album)));
-        assert_eq!(ok("show-in-window Genre"), Command::ShowInWindow(Some(Facet::Genre)));
+        assert_eq!(ok("goto-cursor Artist"), Command::GotoCursor(Facet::Artist));
+        assert!(matches!(parse("goto-cursor"), Err(ParseError::MissingArgument { argument: "destination", .. })));
+        assert_eq!(ok("open-in-window"), Command::ShowInWindow(None));
+        assert_eq!(ok("open-in-window album"), Command::ShowInWindow(Some(Facet::Album)));
+        assert_eq!(ok("open-in-window Genre"), Command::ShowInWindow(Some(Facet::Genre)));
         assert_eq!(ok("pick-result 3"), Command::PickResult { row: 3, queue: false });
         assert_eq!(ok("pick-result 9 queue"), Command::PickResult { row: 9, queue: true });
         assert!(parse("pick-result 0").is_err());
         assert!(parse("pick-result 2 later").is_err());
-        assert_eq!(ok("rescan"), Command::Rescan);
-        assert_eq!(ok("cache-build"), Command::CacheBuild(CacheBuildAction::Ask));
-        assert_eq!(ok("cache-build start"), Command::CacheBuild(CacheBuildAction::Start));
-        assert_eq!(ok("cache-build pictures"), Command::CacheBuild(CacheBuildAction::Pictures));
-        assert_eq!(ok("cache-build LYRICS"), Command::CacheBuild(CacheBuildAction::Lyrics));
-        assert_eq!(ok("cache-build lyrics").to_string(), "cache-build lyrics");
-        assert_eq!(ok("cache-build pictures").to_string(), "cache-build pictures");
-        assert_eq!(ok("cache-build STOP"), Command::CacheBuild(CacheBuildAction::Stop));
-        assert_eq!(ok("cache-build stop").to_string(), "cache-build stop");
-        assert_eq!(ok("cache-build").to_string(), "cache-build");
+        assert_eq!(ok("rescan-library"), Command::Rescan);
+        assert_eq!(ok("build-caches"), Command::CacheBuild(CacheBuildAction::Ask));
+        assert_eq!(ok("build-caches start"), Command::CacheBuild(CacheBuildAction::Start));
+        assert_eq!(ok("build-caches pictures"), Command::CacheBuild(CacheBuildAction::Pictures));
+        assert_eq!(ok("build-caches LYRICS"), Command::CacheBuild(CacheBuildAction::Lyrics));
+        assert_eq!(ok("build-caches lyrics").to_string(), "build-caches lyrics");
+        assert_eq!(ok("build-caches pictures").to_string(), "build-caches pictures");
+        assert_eq!(ok("build-caches STOP"), Command::CacheBuild(CacheBuildAction::Stop));
+        assert_eq!(ok("cache-build stop").to_string(), "build-caches stop");
+        assert_eq!(ok("build-caches").to_string(), "build-caches");
         assert_eq!(ok("fps"), Command::Fps(None));
         assert_eq!(ok("fps spectrum 60"), Command::Fps(Some((Animation::Spectrum, FrameRate::Fps(60)))));
         assert_eq!(ok("fps Marquee VSYNC"), Command::Fps(Some((Animation::Marquee, FrameRate::Vsync))));
@@ -880,10 +881,10 @@ mod tests {
         assert_eq!(ok("lyrics-fetch"), Command::LyricsFetch(LyricsFetchScope::Current));
         assert_eq!(ok("lyrics-fetch album"), Command::LyricsFetch(LyricsFetchScope::Album));
         assert!(matches!(parse("lyrics-fetch artist"), Err(ParseError::InvalidArgument { argument: "scope", .. })));
-        assert_eq!(ok("power"), Command::Power(None));
-        assert_eq!(ok("power next"), Command::Power(None));
-        assert_eq!(ok("power Full"), Command::Power(Some(PowerSetting::Full)));
-        assert!(matches!(parse("power turbo"), Err(ParseError::InvalidArgument { .. })));
+        assert_eq!(ok("power-mode"), Command::Power(None));
+        assert_eq!(ok("power-mode next"), Command::Power(None));
+        assert_eq!(ok("power-mode Full"), Command::Power(Some(PowerSetting::Full)));
+        assert!(matches!(parse("power-mode turbo"), Err(ParseError::InvalidArgument { .. })));
         assert_eq!(PowerSetting::Saver.next(), PowerSetting::Auto);
         assert_eq!(ok("debug"), Command::Debug(DebugAction::Overlay(Switch::Toggle)));
         assert_eq!(ok("debug off"), Command::Debug(DebugAction::Overlay(Switch::Off)));
@@ -964,6 +965,7 @@ mod tests {
             Command::GotoPlaying,
             Command::GotoPlayingIn(Facet::Year),
             Command::GotoPlayingIn(Facet::Album),
+            Command::GotoCursor(Facet::Artist),
             Command::ShowInWindow(None),
             Command::ShowInWindow(Some(Facet::Artist)),
             Command::PickResult { row: 2, queue: false },
@@ -1002,7 +1004,8 @@ mod tests {
 
     #[test]
     fn every_command_parses_and_names_itself() {
-        let examples = ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next"];
+        let examples =
+            ["+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next", "album"];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {
             for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {
@@ -1017,16 +1020,21 @@ mod tests {
                     .unwrap_or_else(|| panic!("no example parses for {}", spec.name))
             };
             assert_eq!(command.name(), spec.name);
-            assert_eq!(parse(&command.to_string()), Ok(command));
+            let canonical = command.to_string();
+            let arguments = canonical.strip_prefix(spec.name).expect("command name");
+            for name in std::iter::once(spec.name).chain(spec.aliases.iter().copied()) {
+                assert_eq!(parse(&format!("{name}{arguments}")), Ok(command.clone()), "{name}");
+            }
             assert!(!spec.description.is_empty() && !spec.description.ends_with('.'));
         }
     }
 
     #[test]
-    fn the_legacy_popup_name_parses_without_appearing_in_help() {
-        assert_eq!(parse("toggle-popup"), Ok(Command::ToggleSearchPopup));
-        assert!(complete("toggle-popup").is_empty());
-        assert!(!help_text().contains("toggle-popup"));
+    fn the_popup_toggle_has_one_name_and_two_aliases() {
+        assert_eq!(ok("search-popup"), Command::ToggleSearchPopup);
+        assert_eq!(ok("toggle-popup").to_string(), "search-popup");
+        assert_eq!(complete("toggle-popup"), vec!["toggle-popup"]);
+        assert!(help_text().contains("search-popup (toggle-search-popup, toggle-popup)"));
     }
 
     #[test]
@@ -1034,7 +1042,7 @@ mod tests {
         assert_eq!(complete("queue-r"), vec!["queue-random-album", "queue-remove"]);
         assert_eq!(
             complete("se"),
-            vec!["search", "search-next", "search-prev", "search-previous", "seek", "seek-line"]
+            vec!["search", "search-next", "search-popup", "search-prev", "search-previous", "seek", "seek-line"]
         );
         assert!(complete("xyz").is_empty());
         assert_eq!(complete("").len(), commands().iter().map(|s| 1 + s.aliases.len()).sum::<usize>());

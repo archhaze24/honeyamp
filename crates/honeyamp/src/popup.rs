@@ -18,15 +18,18 @@
 //! the window first, and Backspace over the `:` brings the search back.
 
 use gpui::{
-    App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Subscription, Task, Window, WindowHandle,
-    prelude::*,
+    App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Pixels, Point, Subscription, Task, Window,
+    WindowHandle, div, prelude::*,
 };
 use honeyamp_core::command::{Command, Direction, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
-use honeyamp_core::keys::{Key, KeyStroke, KeyboardLayout, Modifiers};
+use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::command_palette::PaletteHint;
-use honeyamp_ui::search_popup::{self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent};
+use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+use honeyamp_ui::search_popup::{
+    self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent, SearchShortcutHint, SearchShortcutHints,
+};
 
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
@@ -54,6 +57,7 @@ pub struct PopupWindow {
     hide_task: Option<Task<()>>,
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
+    context_menu: Option<ContextMenu>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -100,9 +104,11 @@ impl PopupWindow {
             key_timer: None,
             hide_task: None,
             palette: None,
+            context_menu: None,
             _subscriptions: subscriptions,
         };
-        this.set_query(query.as_deref().unwrap_or_default(), window, cx);
+        this.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
+        this.refresh_shortcuts(cx);
         this
     }
 
@@ -139,12 +145,14 @@ impl PopupWindow {
 
     /// Replaces the query and shows its results (the results again, if the popup was the
     /// command palette).
-    pub(crate) fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_search(&mut self, query: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.is_some() {
             self.leave_command_mode(window, cx);
         }
-        self.popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(query, window, cx)));
-        self.search(query, window, cx);
+        if let Some(query) = query {
+            self.popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(query, window, cx)));
+            self.search(query, window, cx);
+        }
     }
 
     // ---- the command palette -------------------------------------------------------
@@ -199,6 +207,7 @@ impl PopupWindow {
     /// the palette: moving through the suggestions, running, closing.
     fn run_in_palette(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Activate => self.run_command(false, window, cx),
             Command::Close => self.hide(window, cx),
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
@@ -232,6 +241,10 @@ impl PopupWindow {
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
                 palette::remember(&command, cx);
+                if let Command::Search(query) = &command {
+                    self.show_search(query.as_deref(), window, cx);
+                    return;
+                }
                 if dispatch::needs_window(&command) {
                     self.hide(window, cx);
                     cx.defer(move |cx| match app::show_main_window(cx) {
@@ -308,6 +321,7 @@ impl PopupWindow {
     }
 
     fn search(&mut self, query: &str, window: &Window, cx: &mut Context<Self>) {
+        self.context_menu = None;
         self.query = query.to_string();
         let side = (search_popup::RESULT_IMAGE_SIDE * window.scale_factor()).round().max(1.0) as u32;
         let results = player::with(cx, |player, cx| player.search(query, side, cx));
@@ -359,7 +373,85 @@ impl PopupWindow {
             }
             SearchPopupEvent::Dismissed => self.hide(window, cx),
             SearchPopupEvent::SelectionChanged(_) => self.refresh_related(cx),
+            &SearchPopupEvent::ContextMenu { id, position } => self.open_result_menu(id, position, cx),
         }
+    }
+
+    /// Updates the search affordances from the same effective bindings that dispatch the keys.
+    pub(crate) fn refresh_shortcuts(&mut self, cx: &mut Context<Self>) {
+        let keymap = &app::state(cx).config.keymap;
+        let shortcut = |wanted: Command| {
+            let (keys, _) = keymap
+                .effective_bindings(KeyContext::Search)
+                .filter(|(_, command)| **command == wanted)
+                .min_by_key(|(keys, _)| keys.strokes().len())?;
+            let held = keys.strokes().first()?.modifiers;
+            let modifiers = gpui::Modifiers {
+                control: held.ctrl,
+                alt: held.alt,
+                shift: held.shift,
+                platform: held.cmd,
+                ..gpui::Modifiers::default()
+            };
+            Some(SearchShortcutHint { keys: key_caps(keys.strokes()), modifiers })
+        };
+        let related_modifiers = RELATED
+            .iter()
+            .filter_map(|(facet, _)| shortcut(Command::ShowInWindow(Some(*facet))))
+            .map(|hint| hint.modifiers)
+            .collect();
+        let hints = SearchShortcutHints {
+            play: shortcut(Command::Activate),
+            enqueue: shortcut(Command::QueueAdd),
+            play_next: shortcut(Command::PlayNext),
+            show_in_window: shortcut(Command::ShowInWindow(None)),
+            play_from_line: shortcut(Command::PlayFromLine),
+            row_play: std::array::from_fn(|index| shortcut(Command::PickResult { row: index as u8 + 1, queue: false })),
+            row_enqueue: std::array::from_fn(|index| {
+                shortcut(Command::PickResult { row: index as u8 + 1, queue: true })
+            }),
+            related_modifiers,
+        };
+        self.popup.update(cx, |popup, cx| popup.set_shortcut_hints(hints, cx));
+        self.refresh_related(cx);
+    }
+
+    fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some((play, from_line)) = self.popup.read(cx).result_action(id) else { return };
+        let pick = Pick::SearchResult { id };
+        let related = player::with(cx, |player, cx| {
+            let target = player.locate(pick, cx);
+            RELATED.map(|(facet, label)| {
+                player
+                    .locate_related(pick, facet, cx)
+                    .filter(|related| Some(related) != target.as_ref())
+                    .map(|_| (facet, label))
+            })
+        });
+        let action = |label, command: Command, action: Action| {
+            let hint = crate::main_window::mouse::shortcut_hint(cx, KeyContext::Search, &command);
+            let host = cx.entity().downgrade();
+            MenuItem::new(label, hint, move |window, cx| {
+                dispatch::post(action.clone(), Origin::Window, cx);
+                host.update(cx, |popup, cx| popup.hide(window, cx)).ok();
+            })
+        };
+        let mut items = vec![action(play, Command::Activate, Action::Play(pick))];
+        if from_line {
+            items.push(action("Play from this line".into(), Command::PlayFromLine, Action::PlayFromLine(pick)));
+        }
+        items.extend([
+            action("Play next".into(), Command::PlayNext, Action::Enqueue(pick, Placement::Next)),
+            action("Add to queue".into(), Command::QueueAdd, Action::Enqueue(pick, Placement::End)),
+            MenuItem::separator(),
+            action("Open in window".into(), Command::ShowInWindow(None), show_action(id, None)),
+        ]);
+        items.extend(related.into_iter().flatten().map(|(facet, label)| {
+            let label = format!("Show {}", label.to_lowercase());
+            action(label.into(), Command::ShowInWindow(Some(facet)), show_action(id, Some(facet)))
+        }));
+        self.context_menu = Some(ContextMenu::new(position, items));
+        cx.notify();
     }
 
     /// Tells the popup what the keys that show the selected result's album, artist,
@@ -409,6 +501,10 @@ impl PopupWindow {
         let layout = keyseq::layout(cx);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
+        if stroke == KeyStroke::plain(Key::Escape) && self.context_menu.take().is_some() {
+            cx.notify();
+            return true;
+        }
         let command_mode = self.palette.is_some();
         if command_mode {
             let text_empty = self.popup.read(cx).input().read(cx).text().is_empty();
@@ -421,14 +517,11 @@ impl PopupWindow {
                 return true;
             }
         }
-        let (stroke, alternate) = match option_digit(keystroke, layout).filter(|_| !command_mode) {
-            Some(digit) => (digit, None),
-            None => (stroke, alternate),
-        };
         let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         let taken = match step {
-            Step::Unhandled => false,
+            // The input's standalone Enter action should not bypass a removed binding.
+            Step::Unhandled => !command_mode && stroke == KeyStroke::plain(Key::Enter),
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
@@ -463,6 +556,8 @@ impl PopupWindow {
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         let popup = self.popup.clone();
         match command {
+            Command::CommandLine => self.enter_command_mode("", window, cx),
+            Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Move(Direction::Down) => popup.update(cx, |popup, cx| popup.select_next(cx)),
             Command::Move(Direction::Up) => popup.update(cx, |popup, cx| popup.select_previous(cx)),
             Command::Activate => popup.update(cx, |popup, cx| popup.choose(SearchChoice::Play, cx)),
@@ -495,7 +590,17 @@ impl PopupWindow {
 
 impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        search_popup::window_content(&self.popup, self.gnome_overlay, window, cx)
+        let menu = self.context_menu.clone().map(|menu| {
+            menu.on_dismiss(cx.listener(|this, (), _, cx| {
+                this.context_menu = None;
+                cx.notify();
+            }))
+        });
+        div()
+            .size_full()
+            .relative()
+            .child(search_popup::window_content(&self.popup, self.gnome_overlay, window, cx))
+            .children(menu)
     }
 }
 
@@ -516,7 +621,7 @@ fn key_caps(strokes: &[KeyStroke]) -> Vec<gpui::SharedString> {
             (held.ctrl, if mac { "⌃" } else { "ctrl" }),
             (held.alt, if mac { "⌥" } else { "alt" }),
             (held.shift, if mac { "⇧" } else { "shift" }),
-            (held.cmd, if mac { "⌘" } else { "ctrl" }),
+            (held.cmd, if mac { "⌘" } else { "super" }),
         ];
         caps.extend(names.into_iter().filter(|(on, _)| *on).map(|(_, name)| gpui::SharedString::from(name)));
         let key = match stroke.key {
@@ -533,52 +638,6 @@ fn key_caps(strokes: &[KeyStroke]) -> Vec<gpui::SharedString> {
 fn show_action(id: u64, facet: Option<Facet>) -> Action {
     Action::ShowInWindow(Pick::SearchResult { id }, facet)
 }
-
-/// Option (Alt) with a digit, read as the digit and Shift whatever the keyboard makes
-/// of it. The keys that pick a result by its row are bound to the digits, with Shift
-/// to queue it.
-///
-/// With Shift, GPUI reports the symbol over the digit (`!` for 1 on the US layout, `"`
-/// for 2 on the Russian one) and, on macOS, drops Shift from the modifiers because the
-/// symbol already says it: a symbol therefore means Shift. Should the character Option
-/// types on a Mac arrive instead (`¡` for 1, `⁄` with Shift), it is read the same way.
-fn option_digit(keystroke: &Keystroke, layout: KeyboardLayout) -> Option<KeyStroke> {
-    let held = &keystroke.modifiers;
-    if !held.alt || held.control || held.platform {
-        return None;
-    }
-    let mut chars = keystroke.key.chars();
-    let key = match (chars.next(), chars.next()) {
-        (Some(key), None) => key,
-        _ => return None,
-    };
-    // The symbol the US layout has over that digit.
-    let key = layout.us_key(key).unwrap_or(key);
-    let (digit, shifted) = if key.is_ascii_digit() {
-        (key, false)
-    } else {
-        let row = |symbols: &str| symbols.chars().position(|symbol| symbol == key);
-        // The US symbols over 1 to 9, then what Option and Option-Shift type on a Mac.
-        let (at, shifted) = row("!@#$%^&*(")
-            .map(|at| (at, true))
-            .or_else(|| row(MAC_OPTION_DIGITS).map(|at| (at, false)))
-            .or_else(|| row(MAC_OPTION_SHIFT_DIGITS).map(|at| (at, true)))?;
-        (char::from(b'1' + u8::try_from(at).ok()?), shifted)
-    };
-    Some(KeyStroke::new(
-        honeyamp_core::keys::Modifiers {
-            alt: true,
-            shift: held.shift || shifted,
-            ..honeyamp_core::keys::Modifiers::NONE
-        },
-        Key::Char(digit),
-    ))
-}
-
-/// What Option with 1 to 9 types on a Mac with the US layout.
-const MAC_OPTION_DIGITS: &str = "¡™£¢∞§¶•ª";
-/// What Option and Shift with 1 to 9 type on a Mac with the US layout.
-const MAC_OPTION_SHIFT_DIGITS: &str = "⁄€‹›ﬁﬂ‡°·";
 
 /// Reads a keystroke of the popup window with the keymap before anything else sees
 /// it; keystrokes of other windows pass. Installed with
@@ -640,10 +699,10 @@ mod tests {
             show_action(7, Some(Facet::Artist)),
             Action::ShowInWindow(Pick::SearchResult { id: 7 }, Some(Facet::Artist))
         );
-        // In the popup, Command-2 is the artist of the result, not the second view of
-        // the main window: the popup's keys hide the global ones.
+        // The app modifier with 2 opens the artist of the popup result.
         let keymap = Keymap::default();
-        let stroke = keyseq::key_stroke(&keystroke("2", false, false, true)).expect("a key");
+        let mac = cfg!(target_os = "macos");
+        let stroke = keyseq::key_stroke(&keystroke("2", !mac, false, mac)).expect("a key");
         assert_eq!(
             keymap.lookup(KeyContext::Search, &[stroke]),
             KeyMatch::Command(&Command::ShowInWindow(Some(Facet::Artist)))
@@ -651,52 +710,9 @@ mod tests {
     }
 
     #[test]
-    fn option_digits_pick_rows_whatever_the_layout_reports() {
-        let keymap = Keymap::default();
-        let us = KeyboardLayout::Other;
-        let picked = |keystroke: Keystroke, layout| match keymap
-            .lookup(KeyContext::Search, &[option_digit(&keystroke, layout)?])
-        {
-            KeyMatch::Command(command) => Some(command.clone()),
-            _ => None,
-        };
-        assert_eq!(picked(keystroke("3", true, false, false), us), Some(Command::PickResult { row: 3, queue: false }));
-        // With Shift a layout reports the symbol over the digit.
-        assert_eq!(picked(keystroke("#", true, true, false), us), Some(Command::PickResult { row: 3, queue: true }));
-        assert_eq!(picked(keystroke("1", true, true, false), us), Some(Command::PickResult { row: 1, queue: true }));
-        // macOS drops Shift when it reports the symbol: the symbol means Shift.
-        for (symbol, row) in [("!", 1), ("@", 2), ("(", 9)] {
-            assert_eq!(
-                picked(keystroke(symbol, true, false, false), us),
-                Some(Command::PickResult { row, queue: true }),
-                "{symbol}"
-            );
-        }
-        // The characters Option types on a Mac, without and with Shift.
-        for (typed, row, queue) in [("¡", 1, false), ("™", 2, false), ("ª", 9, false), ("⁄", 1, true), ("€", 2, true)]
-        {
-            assert_eq!(picked(keystroke(typed, true, false, false), us), Some(Command::PickResult { row, queue }));
-        }
-        assert_eq!(picked(keystroke("‹", true, true, false), us), Some(Command::PickResult { row: 3, queue: true }));
-        // The Russian PC layout has other symbols over the digits.
-        let russian = KeyboardLayout::RussianPc;
-        for (symbol, row) in [("\"", 2), ("№", 3), (";", 4), ("%", 5), (":", 6), ("?", 7)] {
-            assert_eq!(
-                picked(keystroke(symbol, true, true, false), russian),
-                Some(Command::PickResult { row, queue: true }),
-                "{symbol}"
-            );
-        }
-        // Not Option: left to the keymap as usual.
-        assert_eq!(option_digit(&keystroke("3", false, false, false), us), None);
-        assert_eq!(option_digit(&keystroke("3", true, false, true), us), None);
-        assert_eq!(option_digit(&keystroke("a", true, false, false), us), None);
-    }
-
-    #[test]
     fn key_caps_follow_the_footer() {
         let stroke = KeyStroke::new(honeyamp_core::keys::Modifiers { cmd: true, ..Default::default() }, Key::Char('o'));
-        let command = if cfg!(target_os = "macos") { "⌘" } else { "ctrl" };
+        let command = if cfg!(target_os = "macos") { "⌘" } else { "super" };
         assert_eq!(key_caps(&[stroke]), [command, "O"]);
     }
 }

@@ -38,6 +38,7 @@ pub mod backdrop;
 pub mod command_line;
 pub mod command_palette;
 pub mod confirm_card;
+pub mod context_menu;
 pub mod controls;
 pub mod debug;
 pub mod fades;

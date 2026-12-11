@@ -18,8 +18,6 @@
 //!   Text fields always get what was typed.
 //! - On another keyboard layout without Latin letters, a key that means nothing as
 //!   typed is tried as the Latin letter on the same key.
-//! - Away from macOS, a key with Control that means nothing is tried with Command
-//!   instead: the keymap's Command shortcuts (`<D-q>`) are Control shortcuts there.
 
 use honeyamp_core::command::Command;
 use honeyamp_core::keymap::{Context, KeyMatch, Keymap};
@@ -39,6 +37,8 @@ pub struct Resolved {
     pub command: Command,
     /// The count, 1 when none was typed.
     pub count: u32,
+    /// Whether a count was typed, including an explicit 1.
+    pub count_specified: bool,
 }
 
 /// What a keystroke did.
@@ -57,6 +57,8 @@ pub enum Step {
 pub struct KeySequencer {
     context: Option<Context>,
     pending: Vec<KeyStroke>,
+    /// The readings of each pending physical key, for replay after a shorter binding.
+    readings: Vec<(KeyStroke, Option<KeyStroke>)>,
     /// The command bound to the first `.1` keys of `pending`, run if no longer
     /// binding completes.
     fallback: Option<(Command, usize)>,
@@ -72,6 +74,7 @@ impl KeySequencer {
     /// Forgets what was typed.
     pub fn reset(&mut self) {
         self.pending.clear();
+        self.readings.clear();
         self.fallback = None;
         self.count = None;
     }
@@ -87,6 +90,23 @@ impl KeySequencer {
             self.reset();
             return Step::Pending;
         }
+        let mut run = Vec::new();
+        let step = self.process(keymap, context, stroke, alternate, &mut run);
+        match step {
+            Extended::None if run.is_empty() => Step::Unhandled,
+            Extended::Waiting if run.is_empty() => Step::Pending,
+            _ => Step::Run(run),
+        }
+    }
+
+    fn process(
+        &mut self,
+        keymap: &Keymap,
+        context: Context,
+        stroke: KeyStroke,
+        alternate: Option<KeyStroke>,
+        run: &mut Vec<Resolved>,
+    ) -> Extended {
         if self.pending.is_empty()
             && !context.is_text_input()
             && let Some(digit) = digit(stroke)
@@ -95,25 +115,20 @@ impl KeySequencer {
         {
             let count = self.count.unwrap_or(0).saturating_mul(10).saturating_add(digit);
             self.count = Some(count.min(MAX_COUNT));
-            return Step::Pending;
+            return Extended::Waiting;
         }
 
-        let mut run = Vec::new();
-        let step = match self.extend(keymap, context, stroke, &mut run) {
-            Extended::None => match alternate {
-                Some(alternate) => match self.extend(keymap, context, alternate, &mut run) {
-                    Extended::None => self.flush_and_retry(keymap, context, stroke, &mut run),
-                    extended => extended,
-                },
-                None => self.flush_and_retry(keymap, context, stroke, &mut run),
-            },
-            extended => extended,
-        };
-        match step {
-            Extended::None if run.is_empty() => Step::Unhandled,
-            Extended::Waiting if run.is_empty() => Step::Pending,
-            _ => Step::Run(run),
+        for key in [Some(stroke), alternate].into_iter().flatten() {
+            match self.extend(keymap, context, key, run) {
+                Extended::None => continue,
+                Extended::Done => return Extended::Done,
+                Extended::Waiting => {
+                    self.readings.push((stroke, alternate));
+                    return Extended::Waiting;
+                }
+            }
         }
+        self.flush_and_retry(keymap, context, stroke, alternate, run)
     }
 
     /// Whether keys of a sequence are waiting that are bound themselves: the caller
@@ -145,7 +160,8 @@ impl KeySequencer {
     }
 
     fn resolve(&mut self, command: Command) -> Resolved {
-        Resolved { command, count: self.count.take().unwrap_or(1) }
+        let count = self.count.take();
+        Resolved { command, count: count.unwrap_or(1), count_specified: count.is_some() }
     }
 
     /// Adds `stroke` to the pending keys if that continues or completes a binding.
@@ -157,6 +173,7 @@ impl KeySequencer {
             KeyMatch::Command(command) => {
                 let command = command.clone();
                 self.pending.clear();
+                self.readings.clear();
                 self.fallback = None;
                 let resolved = self.resolve(command);
                 run.push(resolved);
@@ -181,6 +198,7 @@ impl KeySequencer {
         keymap: &Keymap,
         context: Context,
         stroke: KeyStroke,
+        alternate: Option<KeyStroke>,
         run: &mut Vec<Resolved>,
     ) -> Extended {
         if self.pending.is_empty() {
@@ -188,27 +206,22 @@ impl KeySequencer {
             self.count = None;
             return Extended::None;
         }
-        let pending = std::mem::take(&mut self.pending);
-        let rest = match self.fallback.take() {
+        self.pending.clear();
+        let readings = std::mem::take(&mut self.readings);
+        match self.fallback.take() {
             Some((command, length)) => {
                 let resolved = self.resolve(command);
                 run.push(resolved);
-                pending[length..].to_vec()
+                for (key, alternate) in readings.into_iter().skip(length) {
+                    self.process(keymap, context, key, alternate, run);
+                }
             }
             None => {
                 // An incomplete sequence is dropped, with its count.
                 self.count = None;
-                Vec::new()
             }
-        };
-        let mut last = Extended::None;
-        for key in rest.into_iter().chain(std::iter::once(stroke)) {
-            last = match self.extend(keymap, context, key, run) {
-                Extended::None => self.flush_and_retry(keymap, context, key, run),
-                extended => extended,
-            };
         }
-        last
+        self.process(keymap, context, stroke, alternate, run)
     }
 }
 
@@ -247,16 +260,9 @@ pub fn key_stroke(keystroke: &gpui::Keystroke) -> Option<KeyStroke> {
 
 /// The same key read another way, tried when it means nothing as typed: the Latin
 /// letter on it when the layout typed a character that is not ASCII (`о` on a
-/// Cyrillic layout for the `j` key), or, away from macOS, with Command in place of
-/// Control, so that the Command shortcuts of the keymap work with Control there.
+/// Cyrillic layout for the `j` key).
 pub fn alternate_stroke(keystroke: &gpui::Keystroke) -> Option<KeyStroke> {
     let held = &keystroke.modifiers;
-    // Away from macOS, Control does what Command does there: `<D-q>` is Control-q.
-    if cfg!(not(target_os = "macos")) && held.control && !held.platform {
-        let stroke = key_stroke(keystroke)?;
-        let modifiers = Modifiers { ctrl: false, cmd: true, ..stroke.modifiers };
-        return Some(KeyStroke::new(modifiers, stroke.key));
-    }
     if held.control || held.alt || held.platform {
         return None;
     }
@@ -290,10 +296,39 @@ pub fn read(
     text_input: bool,
 ) -> Option<(KeyStroke, Option<KeyStroke>)> {
     let typed = key_stroke(keystroke)?;
-    match positional_stroke(keystroke, layout, text_input) {
+    let modifiers = typed.modifiers;
+    if text_input && !(modifiers.ctrl || modifiers.alt || modifiers.cmd) {
+        return Some((typed, None));
+    }
+    match chord_symbol(typed, layout).or_else(|| positional_stroke(keystroke, layout, text_input)) {
         Some(positional) if positional != typed => Some((positional, Some(typed))),
         _ => Some((typed, alternate_stroke(keystroke))),
     }
+}
+
+/// A shortcut over the number row may arrive as a symbol with Shift folded into
+/// it. Keep the reported key as a second reading for explicit symbol bindings.
+fn chord_symbol(stroke: KeyStroke, layout: KeyboardLayout) -> Option<KeyStroke> {
+    let Key::Char(key) = stroke.key else { return None };
+    let held = stroke.modifiers;
+    if !(held.ctrl || held.alt || held.cmd) {
+        return None;
+    }
+    if held.shift && matches!(key, '+' | '=') {
+        return Some(KeyStroke::new(Modifiers { shift: false, ..held }, Key::Char('+')));
+    }
+    let us = layout.us_key(key).unwrap_or(key);
+    let index = |row: &str| row.chars().position(|symbol| symbol == us);
+    let (at, shift) = if let Some(at) = index("!@#$%^&*()") {
+        (at, true)
+    } else if held.alt && !held.ctrl && !held.cmd {
+        // US macOS Option, then Option-Shift, on the number row.
+        index("¡™£¢∞§¶•ªº").map(|at| (at, false)).or_else(|| index("⁄€‹›ﬁﬂ‡°·‚").map(|at| (at, true)))?
+    } else {
+        return None;
+    };
+    let digit = "1234567890".as_bytes()[at] as char;
+    Some(KeyStroke::new(Modifiers { shift: shift || held.shift, ..held }, Key::Char(digit)))
 }
 
 /// The keystroke read as the US key at the place of the key pressed, when that is
@@ -409,7 +444,7 @@ mod tests {
     }
 
     fn once(command: Command) -> Resolved {
-        Resolved { command, count: 1 }
+        Resolved { command, count: 1, count_specified: false }
     }
 
     fn keymap_with(bindings: &str) -> Keymap {
@@ -439,23 +474,27 @@ mod tests {
         let mut keys = KeySequencer::new();
         assert_eq!(
             type_keys(&mut keys, &keymap, Context::Grid, "5j"),
-            vec![Resolved { command: Command::Move(Direction::Down), count: 5 }]
+            vec![Resolved { command: Command::Move(Direction::Down), count: 5, count_specified: true }]
         );
         assert_eq!(
             type_keys(&mut keys, &keymap, Context::Grid, "10<C-d>"),
-            vec![Resolved { command: Command::HalfPage(Vertical::Down), count: 10 }]
+            vec![Resolved { command: Command::HalfPage(Vertical::Down), count: 10, count_specified: true }]
         );
         // The count is used up.
         assert_eq!(type_keys(&mut keys, &keymap, Context::Grid, "k"), vec![once(Command::Move(Direction::Up))]);
         // A count survives the keys of a sequence.
         assert_eq!(
             type_keys(&mut keys, &keymap, Context::Grid, "3gg"),
-            vec![Resolved { command: Command::Top, count: 3 }]
+            vec![Resolved { command: Command::Top, count: 3, count_specified: true }]
         );
         // `0` alone is no count, and huge counts are capped.
         assert_eq!(keys.feed(&keymap, Context::Grid, stroke("0"), None), Step::Unhandled);
         let run = type_keys(&mut keys, &keymap, Context::Grid, "123456j");
         assert_eq!(run[0].count, MAX_COUNT);
+        assert_eq!(
+            type_keys(&mut keys, &keymap, Context::Grid, "1gt"),
+            [Resolved { command: Command::NextView, count: 1, count_specified: true }]
+        );
     }
 
     #[test]
@@ -524,7 +563,7 @@ mod tests {
         assert_eq!(type_keys(&mut keys, &keymap, Context::Grid, "gt"), vec![once(Command::NextView)]);
         // The count goes to the prefix that runs.
         type_keys(&mut keys, &keymap, Context::Grid, "2g");
-        assert_eq!(keys.timeout(), vec![Resolved { command: Command::Top, count: 2 }]);
+        assert_eq!(keys.timeout(), vec![Resolved { command: Command::Top, count: 2, count_specified: true }]);
     }
 
     #[test]
@@ -547,6 +586,26 @@ mod tests {
             Step::Run(vec![once(Command::Move(Direction::Down))])
         );
         assert_eq!(keys.feed(&keymap, Context::Grid, cyrillic, None), Step::Unhandled);
+    }
+
+    #[test]
+    fn a_failed_sequence_retries_counts_and_alternate_layout_readings() {
+        let keymap = keymap_with("[keymap.grid]\ng = \"top\"\n\"g б x\" = \"stop\"");
+        let mut keys = KeySequencer::new();
+        assert_eq!(keys.feed(&keymap, Context::Grid, stroke("g"), None), Step::Pending);
+        assert_eq!(keys.feed(&keymap, Context::Grid, stroke("б"), Some(stroke("j"))), Step::Pending);
+        assert_eq!(
+            keys.feed(&keymap, Context::Grid, stroke("я"), Some(stroke("k"))),
+            Step::Run(vec![
+                once(Command::Top),
+                once(Command::Move(Direction::Down)),
+                once(Command::Move(Direction::Up))
+            ])
+        );
+        assert_eq!(
+            type_keys(&mut keys, &keymap, Context::Grid, "g3gt"),
+            [once(Command::Top), Resolved { command: Command::NextView, count: 3, count_specified: true }]
+        );
     }
 
     fn gpui_keystroke(key: &str, key_char: Option<&str>, modifiers: gpui::Modifiers) -> gpui::Keystroke {
@@ -583,6 +642,34 @@ mod tests {
         assert_eq!(alternate_stroke(&gpui_keystroke("g", Some("П"), shift)), Some(stroke("G")));
         assert_eq!(alternate_stroke(&gpui_keystroke("j", Some("j"), none)), None);
         assert_eq!(alternate_stroke(&gpui_keystroke(";", Some("ж"), none)), None);
+    }
+
+    #[test]
+    fn modified_digits_are_read_by_position_with_the_reported_symbol_as_an_alternative() {
+        let control = gpui::Modifiers { control: true, ..Default::default() };
+        let alt = gpui::Modifiers { alt: true, ..Default::default() };
+        for (layout, modifiers, key, expected) in [
+            (KeyboardLayout::Other, control, "!", "<C-S-1>"),
+            (KeyboardLayout::Other, control, "#", "<C-S-3>"),
+            (KeyboardLayout::Other, alt, "(", "<A-S-9>"),
+            (KeyboardLayout::Other, alt, "™", "<A-2>"),
+            (KeyboardLayout::Other, alt, "‹", "<A-S-3>"),
+            (KeyboardLayout::RussianPc, control, "\"", "<C-S-2>"),
+            (KeyboardLayout::RussianPc, control, "№", "<C-S-3>"),
+            (KeyboardLayout::RussianPc, control, ";", "<C-S-4>"),
+            (KeyboardLayout::RussianPc, control, ":", "<C-S-6>"),
+            (KeyboardLayout::RussianPc, control, "?", "<C-S-7>"),
+        ] {
+            let event = gpui_keystroke(key, None, modifiers);
+            assert_eq!(read(&event, layout, true), Some((stroke(expected), key_stroke(&event))), "{key}");
+        }
+        let ctrl_shift = gpui::Modifiers { shift: true, ..control };
+        assert_eq!(
+            read(&gpui_keystroke("=", None, ctrl_shift), KeyboardLayout::Other, false).unwrap().0,
+            stroke("<C-+>")
+        );
+        let text = gpui_keystroke("№", Some("№"), gpui::Modifiers { shift: true, ..Default::default() });
+        assert_eq!(read(&text, KeyboardLayout::RussianPc, true), Some((stroke("№"), None)));
     }
 
     /// What a key typed on the Russian PC layout runs in the grid, from the keystroke
@@ -652,10 +739,11 @@ mod tests {
     fn text_input_gets_what_was_typed() {
         let none = gpui::Modifiers::default();
         for (key, typed) in [("х", "х"), ("[", "х"), (".", "."), ("j", "о"), (",", ",")] {
-            let (read_as, _) =
+            let (read_as, alternate) =
                 read(&gpui_keystroke(key, Some(typed), none), KeyboardLayout::RussianPc, true).expect("a key");
             let typed = typed.chars().next().unwrap();
             assert_eq!(read_as, KeyStroke::plain(Key::Char(typed)), "{key} {typed}");
+            assert_eq!(alternate, None);
         }
         // A shortcut types nothing: it is read by its place there too.
         let command = gpui::Modifiers { platform: true, ..none };

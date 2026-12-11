@@ -10,7 +10,7 @@ honeyamp [OPTIONS] [COMMAND]
 | Command | What it does |
 |---|---|
 | (none), `show` | Start the player, or bring the running one's window to the front |
-| `toggle-search-popup` | Show or hide the search popup |
+| `search-popup` | Show or hide the search popup |
 | `play-pause` | Pause when playing, play otherwise |
 | `next` | Go to the next track |
 | `previous` | Restart the track, or go to the previous one in its first seconds |
@@ -35,6 +35,8 @@ honeyamp [OPTIONS] [COMMAND]
 `--background` is how honeyamp starts at login once `:launch-at-login on` is set (see [macOS](macos.md#launch-at-login),
 [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login)).
 
+`toggle-search-popup` and `toggle-popup` still work as aliases for `search-popup`.
+
 ## Running commands
 
 `cmd` takes a command exactly as typed in the `:` command palette (press `:` in the window to open it); the words after
@@ -48,6 +50,9 @@ honeyamp cmd search slowdive
 honeyamp cmd help seek
 ```
 
+`honeyamp cmd search [QUERY]` opens library search, with the query filled in if supplied.
+`honeyamp search-popup` toggles the popup, and `honeyamp cmd filter [QUERY]` filters the current view.
+
 The command is checked before it is sent: a typo gets its message without a running player. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
 filter) fail while the window is closed; playback, volume and queue commands always work. Add `--show-window` (`-w`)
@@ -58,25 +63,25 @@ honeyamp cmd -w goto-playing
 honeyamp cmd --show-window view Artists
 ```
 
-`honeyamp cmd cache-build` prints the estimate that the window shows before starting.
-`cache-build start` starts the full build, including online lookups if the network is on.
-`cache-build pictures` and `cache-build lyrics` fill just those caches, and `cache-build stop` stops the build.
+`honeyamp cmd build-caches` prints the estimate that the window shows before starting.
+`build-caches start` starts the full build, including online lookups if the network is on.
+`build-caches pictures` and `build-caches lyrics` fill just those caches, and `build-caches stop` stops the build.
 See [Building the caches](commands.md#building-the-caches).
 
 ```sh
-honeyamp cmd cache-build
-honeyamp cmd cache-build start
+honeyamp cmd build-caches
+honeyamp cmd build-caches start
 ```
 
-When honeyamp is not running, `honeyamp` and `honeyamp show` start it; every other command fails with "honeyamp is
-not running" (exit code 1); `quit` says so and succeeds. A command the player cannot carry out prints its reason and exits with 1. Invalid arguments
-exit with 2.
+When honeyamp is not running, `honeyamp` and `honeyamp show` start it. `quit` reports that it is already closed and
+succeeds. `default-config` and `commands` print without opening the player. Other commands that need the player exit
+with 1 and print why they could not run. Invalid arguments exit with 2.
 
 ## Binding keys in the desktop
 
 On macOS, honeyamp registers its own global hotkeys (the `[hotkeys]` table of the
 [config file](configuration.md), Option+Space for the search popup by default) and answers the media keys, so nothing
 else is needed. Where the desktop does not let applications register global hotkeys (many Wayland compositors), bind keys to these
-commands in the desktop's own keyboard settings: `honeyamp toggle-search-popup`, `honeyamp play-pause`, `honeyamp next`,
+commands in the desktop's own keyboard settings: `honeyamp search-popup`, `honeyamp play-pause`, `honeyamp next`,
 `honeyamp previous`, `honeyamp volume-up`, `honeyamp volume-down`, or any `honeyamp cmd …`. See
 [Linux](linux.md#global-hotkeys).
