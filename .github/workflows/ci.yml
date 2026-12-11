@@ -46,7 +46,12 @@ jobs:
         # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
         run: |
           core="$(brew --repository homebrew/core)"
-          if ! git -C "$core" cat-file -e "$HOMEBREW_CORE_REVISION^{commit}"; then
+          if [ ! -d "$core" ]; then
+            mkdir -p "$core"
+            git -C "$core" init --quiet
+            git -C "$core" remote add origin https://github.com/Homebrew/homebrew-core.git
+          fi
+          if ! git -C "$core" cat-file -e "$HOMEBREW_CORE_REVISION^{commit}" 2>/dev/null; then
             git -C "$core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
           fi
           git -C "$core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
