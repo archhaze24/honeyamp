@@ -85,6 +85,10 @@ reduce_motion = {motion}
 fullscreen = {fullscreen}
 # On macOS, enable two-finger swipes at the window edges to open and close the side panels.
 trackpad_sidebar_swipes = {trackpad_sidebar_swipes}
+# On macOS, swipe with two fingers over the library grid to switch views.
+trackpad_view_swipes = {trackpad_view_swipes}
+# On macOS, swipe with two fingers over playing details or full-screen lyrics to switch tracks.
+trackpad_track_swipes = {trackpad_track_swipes}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}
 spectrum = {spectrum}
@@ -140,6 +144,8 @@ inactive_fps = {inactive_fps}
         motion = appearance.reduce_motion,
         fullscreen = quoted(appearance.fullscreen.name()),
         trackpad_sidebar_swipes = appearance.trackpad_sidebar_swipes,
+        trackpad_view_swipes = appearance.trackpad_view_swipes,
+        trackpad_track_swipes = appearance.trackpad_track_swipes,
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
         filter_order = quoted(appearance.filter_order.name()),

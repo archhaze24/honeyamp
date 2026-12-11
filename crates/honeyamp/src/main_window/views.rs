@@ -90,6 +90,11 @@ impl TitleView {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn more_open(&self) -> bool {
+        self.more_open
+    }
+
     /// Shows how many tiles the filter matches (`None` without a filter) and the
     /// spelling it corrected the text to.
     pub(crate) fn set_filter_info(&mut self, count: Option<usize>, correction: Option<String>, cx: &mut Context<Self>) {

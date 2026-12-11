@@ -25,7 +25,7 @@ pub mod layout;
 mod model;
 mod panel;
 
-use std::{ops::Range, sync::Arc};
+use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ColorSpace, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
@@ -44,7 +44,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee,
-    motion::{Clock, Motion, Time, Tween},
+    motion::{Clock, Motion, SwipeFeedback, Time, Tween},
     playing_bars::{self, PlayingBars},
     sized::{WidthHint, sized_rows},
     theme::{self, Frame, Theme, radius, tabular, text},
@@ -396,6 +396,7 @@ type InitialCovers = Box<dyn FnOnce(&[AlbumKey], &mut App) -> Vec<(AlbumKey, Arc
 /// The album grid view.
 pub struct AlbumGrid {
     model: Model,
+    swipe: SwipeFeedback,
     initial_covers: Option<InitialCovers>,
     focus: FocusHandle,
     width_hint: WidthHint,
@@ -437,6 +438,7 @@ impl AlbumGrid {
         crate::spectrum::observe(cx);
         Self {
             model: Model::new(albums),
+            swipe: SwipeFeedback::default(),
             initial_covers: None,
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
@@ -449,6 +451,18 @@ impl AlbumGrid {
             cursor_mark: cursor::Mark::default(),
             cursor_kind: None,
             morph: None,
+        }
+    }
+
+    /// Window bounds of the last rendered album and group content.
+    pub fn swipe_bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
+        self.swipe.bounds()
+    }
+
+    /// Follows a signed horizontal drag, or settles back after release.
+    pub fn set_swipe_progress(&mut self, progress: Option<f32>, cx: &mut Context<Self>) {
+        if self.swipe.set_progress(progress, Clock::global(cx)) {
+            cx.notify();
         }
     }
 
@@ -474,6 +488,9 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
+        if albums.is_empty() {
+            self.swipe.clear();
+        }
         self.initial_covers = None;
         self.apply(cx, |model, clock| {
             model.set_albums(albums, clock.now());
@@ -496,6 +513,9 @@ impl AlbumGrid {
         filtered: bool,
         cx: &mut Context<Self>,
     ) {
+        if albums.is_empty() {
+            self.swipe.clear();
+        }
         self.initial_covers = None;
         self.apply(cx, |model, clock| {
             model.set_filtered_view_albums(view, albums, generation, filtered, clock.now());
@@ -997,10 +1017,19 @@ impl AlbumGrid {
         // rounded on its own from a fractional offset stepped at its own moment, so
         // that rows twitched against each other in the slow tail of a scroll.
         let scroll = layout::device_scroll(prepared.scroll, scale);
+        if layout.rows == 0 {
+            self.swipe.clear();
+        } else {
+            let content_height = (layout.total_height(false) - scroll).min(height);
+            self.swipe
+                .record_bounds(Bounds::new(bounds.origin, gpui::size(bounds.size.width, px(content_height))), window);
+        }
+        let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
+        let swipe = px((f32::from(swipe) * scale).round() / scale);
         let (origin_x, origin_y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let snap_x = move |value: f32| ((origin_x + value) * scale).round() / scale - origin_x;
         let snap_y = move |value: f32| ((origin_y + value) * scale).round() / scale - origin_y;
-        let mut animating = prepared.moving;
+        let mut animating = prepared.moving || settling;
         animating |= self.model.update_playing_titles(
             palette.text,
             Theme::global(cx).target_palette().accent_soft,
@@ -1103,7 +1132,7 @@ impl AlbumGrid {
             let on_tile = grid_focused && model.focus() == GridFocus::Tiles;
             if on_tile {
                 let ring = Bounds::new(
-                    point(bounds.origin.x + px(left), bounds.origin.y + px(top)),
+                    point(bounds.origin.x + px(left) + swipe, bounds.origin.y + px(top)),
                     gpui::size(px(side), px(side)),
                 );
                 self.cursor_mark.set(Some(cursor::Shape::ring(ring, radius::COVER + outset, RING_WIDTH, 1.0, 0.3)));
@@ -1219,6 +1248,7 @@ impl AlbumGrid {
             .w(px(width))
             .h(px(height))
             .relative()
+            .left(swipe)
             .font_family(frame.font.clone())
             .text_color(palette.text)
             .children(content)

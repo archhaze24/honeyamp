@@ -10,9 +10,9 @@
 //! that moment, and asks for another frame only while one of them is still running.
 //! Nothing here owns a timer: an idle window draws nothing.
 
-use std::time::Instant;
+use std::{cell::Cell, rc::Rc, time::Instant};
 
-use gpui::{App, Global};
+use gpui::{App, Bounds, Canvas, Global, Pixels, Styled, Window, canvas, point, px, size};
 
 /// A moment on the animation clock, in seconds since the clock was created.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
@@ -279,6 +279,69 @@ impl Tween {
     }
 }
 
+/// Horizontal feedback shared by views that can follow a swipe.
+pub(crate) struct SwipeFeedback {
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    offset: Tween,
+}
+
+impl Default for SwipeFeedback {
+    fn default() -> Self {
+        Self { bounds: Rc::default(), offset: Tween::fixed(0.0) }
+    }
+}
+
+impl SwipeFeedback {
+    const RETURN: Motion = Motion { seconds: 0.17, easing: Easing::OutCubic, moves: true };
+
+    pub(crate) fn bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
+        self.bounds.clone()
+    }
+
+    /// Measures the stationary region in prepaint, without making a hitbox.
+    pub(crate) fn measure(&self) -> Canvas<()> {
+        let region = self.bounds();
+        canvas(move |bounds, window, _| region.set(Self::visible_bounds(bounds, window)), |_, (), _, _| {}).absolute()
+    }
+
+    pub(crate) fn record_bounds(&self, bounds: Bounds<Pixels>, window: &Window) {
+        self.bounds.set(Self::visible_bounds(bounds, window));
+    }
+
+    fn visible_bounds(bounds: Bounds<Pixels>, window: &Window) -> Option<Bounds<Pixels>> {
+        let clip = window.content_mask().bounds;
+        let origin = point(bounds.left().max(clip.left()), bounds.top().max(clip.top()));
+        let width = bounds.right().min(clip.right()) - origin.x;
+        let height = bounds.bottom().min(clip.bottom()) - origin.y;
+        (width > px(0.0) && height > px(0.0)).then(|| Bounds::new(origin, size(width, height)))
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.bounds.set(None);
+        self.offset = Tween::fixed(0.0);
+    }
+
+    pub(crate) fn set_progress(&mut self, progress: Option<f32>, clock: &Clock) -> bool {
+        let previous = self.offset;
+        if clock.reduce_motion() || self.bounds.get().is_none() {
+            self.offset = Tween::fixed(0.0);
+        } else if let Some(progress) = progress {
+            let progress = if progress.is_finite() { progress.clamp(-1.0, 1.0) } else { 0.0 };
+            self.offset = Tween::fixed(progress * 16.0);
+        } else if self.offset.target() != 0.0 {
+            self.offset = clock.tween(self.offset.target(), 0.0, Self::RETURN);
+        }
+        self.offset != previous
+    }
+
+    pub(crate) fn sample(&mut self, now: Time, clock: &Clock) -> (Pixels, bool) {
+        if clock.reduce_motion() {
+            self.offset = Tween::fixed(0.0);
+        }
+        (px(self.offset.value(now)), !self.offset.done(now))
+    }
+}
+
 /// A critically damped spring: it approaches its target without overshooting, and can
 /// be given a new target at any moment without a jump in speed. Used for scrolling
 /// and for things that follow the keyboard, where targets change mid-flight.
@@ -412,6 +475,30 @@ mod tests {
         let tween = Tween::fixed(3.0);
         assert!(tween.done(Time(0.0)));
         assert_eq!(tween.value(Time(100.0)), 3.0);
+    }
+
+    #[test]
+    fn swipe_settles_once_and_a_new_drag_takes_over() {
+        let mut clock = Clock::new();
+        let mut swipe = SwipeFeedback::default();
+        let bounds = swipe.bounds();
+        bounds.set(Some(Bounds::new(point(px(10.0), px(20.0)), size(px(100.0), px(100.0)))));
+
+        assert!(swipe.set_progress(Some(-2.0), &clock));
+        assert_eq!(swipe.sample(clock.now(), &clock), (px(-16.0), false));
+        assert!(swipe.set_progress(None, &clock));
+        let return_home = swipe.offset;
+        assert!(!swipe.set_progress(None, &clock));
+        assert_eq!(swipe.offset, return_home);
+        assert_eq!(swipe.sample(return_home.end().after(0.01), &clock), (px(0.0), false));
+
+        assert!(swipe.set_progress(Some(0.5), &clock));
+        assert_eq!(swipe.sample(clock.now(), &clock), (px(8.0), false));
+        clock.set_reduce_motion(true);
+        assert_eq!(swipe.sample(clock.now(), &clock), (px(0.0), false));
+        clock.set_reduce_motion(false);
+        assert_eq!(swipe.sample(clock.now(), &clock), (px(0.0), false));
+        assert!(Rc::ptr_eq(&bounds, &swipe.bounds()));
     }
 
     #[test]

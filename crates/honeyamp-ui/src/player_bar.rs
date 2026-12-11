@@ -5,7 +5,7 @@
 //! The bar is told the track, the position and the spectrum levels, and reports
 //! what the user asks for. It drops its less important parts as the window narrows.
 
-use std::{rc::Rc, sync::Arc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
@@ -20,7 +20,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee,
-    motion::{Clock, Motion},
+    motion::{Clock, Motion, SwipeFeedback},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
@@ -94,6 +94,7 @@ pub struct PlayerBarLink(pub u64);
 /// The player bar view.
 pub struct PlayerBar {
     track: Option<PlayerTrack>,
+    swipe: SwipeFeedback,
     /// The cover: a new one fades in over the old one; the same cover of the next
     /// track of the album stays as it is.
     cover: Layers<CoverPicture>,
@@ -169,6 +170,7 @@ impl PlayerBar {
         .detach();
         Self {
             track: None,
+            swipe: SwipeFeedback::default(),
             cover: Layers::new(),
             title: Swap::new(None),
             line: Swap::new(Vec::new()),
@@ -183,6 +185,18 @@ impl PlayerBar {
             format_shown: false,
             task: ChipSlot::default(),
             obscured: Obscured::default(),
+        }
+    }
+
+    /// Window bounds of the last rendered cover and metadata block.
+    pub fn swipe_bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
+        self.swipe.bounds()
+    }
+
+    /// Follows a signed horizontal drag, or settles back after release.
+    pub fn set_swipe_progress(&mut self, progress: Option<f32>, cx: &mut Context<Self>) {
+        if self.swipe.set_progress(progress, Clock::global(cx)) {
+            cx.notify();
         }
     }
 
@@ -212,6 +226,9 @@ impl PlayerBar {
     /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
         self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
+        if self.track.is_none() {
+            self.swipe.clear();
+        }
         let clock = Clock::global(cx);
         match &self.track {
             Some(track) => {
@@ -427,8 +444,22 @@ impl PlayerBar {
         if self.cover.is_animating(now) || self.title.is_animating(now) || self.line.is_animating(now) {
             crate::debug::animate(window, cx, "player bar track change");
         }
-        let mut now_playing =
-            div().w(px(now_playing_width)).flex_none().flex().items_center().gap(px(13.0)).pl(px(14.0));
+        let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
+        if settling {
+            crate::debug::animate(window, cx, "player bar swipe");
+        }
+        let metadata_inset = px(14.0);
+        let mut now_playing = div()
+            .w(px(now_playing_width))
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(13.0))
+            .pl(metadata_inset);
+        if self.track.is_some() {
+            now_playing = now_playing.child(self.swipe.measure().left(metadata_inset).right_0().top_0().bottom_0());
+        }
         let presence = self.cover.presence(now);
         let pictures = self.cover.frame(now);
         if !pictures.is_empty() {
@@ -438,6 +469,7 @@ impl PlayerBar {
                 .size(px(64.0))
                 .flex_none()
                 .relative()
+                .left(swipe)
                 .rounded(px(radius::COVER))
                 .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8))
                 .opacity(presence);
@@ -459,7 +491,7 @@ impl PlayerBar {
             for (line, current, opacity) in shown {
                 lines = lines.child(Self::line_text(&line, current, opacity, &palette, cx));
             }
-            now_playing = now_playing.child(div().flex_1().min_w_0().child(titles).child(lines));
+            now_playing = now_playing.child(div().relative().left(swipe).flex_1().min_w_0().child(titles).child(lines));
         }
 
         // ---- transport and seek bar --------------------------------------------

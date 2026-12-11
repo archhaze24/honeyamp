@@ -233,6 +233,10 @@ pub struct AppearanceConfig {
     pub fullscreen: FullscreenMode,
     /// Two-finger swipes at the window edges show and hide the side panels on macOS.
     pub trackpad_sidebar_swipes: bool,
+    /// Two-finger swipes over the library grid switch views on macOS.
+    pub trackpad_view_swipes: bool,
+    /// Two-finger swipes over playing details or full-screen lyrics switch tracks on macOS.
+    pub trackpad_track_swipes: bool,
     /// Show the waveform in the seek bar.
     pub waveform: bool,
     /// Show the spectrum visualiser.
@@ -255,6 +259,8 @@ impl Default for AppearanceConfig {
             reduce_motion: false,
             fullscreen: FullscreenMode::default(),
             trackpad_sidebar_swipes: false,
+            trackpad_view_swipes: false,
+            trackpad_track_swipes: false,
             waveform: true,
             spectrum: true,
             filter_order: crate::command::FilterOrder::Relevance,

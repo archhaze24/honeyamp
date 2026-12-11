@@ -23,7 +23,7 @@
 //! track does not end it: a new cover fades in over the old one, the texts that differ
 //! fade out and then in, and a track without lyrics says so quietly.
 
-use std::{rc::Rc, sync::Arc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, RenderImage,
@@ -39,7 +39,7 @@ use crate::{
     lyrics::{LyricsStyle, LyricsView},
     lyrics_visual::{LyricsVisual, LyricsVisualView},
     marquee::marquee,
-    motion::{Clock, Easing, Motion, Time, Tween},
+    motion::{Clock, Easing, Motion, SwipeFeedback, Time, Tween},
     now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
     player_bar::{PlayerBarEvent, PlayerBarLink, same_text, seek_position, transport_row},
     shell::{self, drag_area},
@@ -58,6 +58,9 @@ const UNDER_COVER: f32 = 30.0 + 40.0 + 8.0 + 22.0 + 2.0 + 22.0;
 pub const STACK_BELOW: f32 = 980.0;
 /// Height of the transport row at the bottom.
 pub const ROW_HEIGHT: f32 = 84.0;
+/// Leave the very sides free for panel swipes.
+const SWIPE_EDGE_INSET: f32 = 20.0;
+const BACK_HEIGHT: f32 = 28.0;
 /// Where the header of a narrow window starts: below the window's buttons and the
 /// notes at the top right.
 const HEADER_TOP: f32 = 56.0;
@@ -277,6 +280,7 @@ impl Layout {
 pub struct LyricsScreen {
     focus: FocusHandle,
     track: Option<ScreenTrack>,
+    swipe: SwipeFeedback,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
     /// The title, the artist and the album line: each that differs fades out, then in.
@@ -359,6 +363,7 @@ impl LyricsScreen {
         Self {
             focus: cx.focus_handle(),
             track: None,
+            swipe: SwipeFeedback::default(),
             cover,
             title: Swap::new(SharedString::new_static(NOTHING)),
             artist: Swap::new(SharedString::default()),
@@ -382,6 +387,18 @@ impl LyricsScreen {
             note: SharedString::default(),
             back_shortcut: None,
             safe_top: px(0.0),
+        }
+    }
+
+    /// Window bounds of the last rendered cover and lyrics region.
+    pub fn swipe_bounds(&self) -> Rc<Cell<Option<Bounds<Pixels>>>> {
+        self.swipe.bounds()
+    }
+
+    /// Follows a signed horizontal drag, or settles back after release.
+    pub fn set_swipe_progress(&mut self, progress: Option<f32>, cx: &mut Context<Self>) {
+        if self.swipe.set_progress(progress, Clock::global(cx)) {
+            cx.notify();
         }
     }
 
@@ -410,6 +427,9 @@ impl LyricsScreen {
             self.link_cursor = Some(0);
         }
         self.track = track;
+        if self.track.is_none() {
+            self.swipe.clear();
+        }
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
             waveform.set_peaks(Arc::from(Vec::new()), cx);
@@ -910,7 +930,7 @@ impl Render for LyricsScreen {
         // Whether the window draws its buttons in the top-right corner.
         let buttons = shell::draws_window_buttons(window);
         let back_top = if cfg!(target_os = "macos") && window.is_simple_fullscreen() {
-            self.safe_top.max(px(shell::BORDERLESS_TOP_CLEARANCE)) + px((size::TITLE_BAR - 28.0) / 2.0)
+            self.safe_top.max(px(shell::BORDERLESS_TOP_CLEARANCE)) + px((size::TITLE_BAR - BACK_HEIGHT) / 2.0)
         } else {
             self.safe_top + px(if buttons { size::TITLE_BAR + 8.0 } else { 30.0 })
         };
@@ -931,6 +951,11 @@ impl Render for LyricsScreen {
         let (shape, shown) = layout.drawn(now);
         let mut cover_now = layout.cover(now, width, height, up_next_wanted);
         cover_now.origin.y += self.safe_top;
+        let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
+        cover_now.origin.x += swipe;
+        if settling {
+            crate::debug::animate(window, cx, "full-screen lyrics swipe");
+        }
         if layout.is_animating(now) {
             crate::debug::animate(window, cx, "full-screen lyrics layout");
         }
@@ -946,6 +971,15 @@ impl Render for LyricsScreen {
         self.visual.update(cx, |visual, _| visual.set_cover((presence > 0.0).then_some(cover_now)));
 
         let with_up_next = self.up_next_in(shape, width);
+        let swipe_region = self.track.as_ref().map(|_| {
+            let right = if with_up_next { UP_NEXT_WIDTH } else { SWIPE_EDGE_INSET };
+            self.swipe
+                .measure()
+                .left(px(SWIPE_EDGE_INSET))
+                .right(px(right))
+                .top((back_top + px(BACK_HEIGHT)).max(self.safe_top + px(size::TITLE_BAR)))
+                .bottom(px(ROW_HEIGHT))
+        });
         let pad = edge_pad(width);
         let entity = cx.entity();
         let track = self.track.clone();
@@ -1035,7 +1069,7 @@ impl Render for LyricsScreen {
                             .min_w_0()
                             .h_full()
                             .relative()
-                            .child(div().absolute().left(px(left)).top(px(top)).child(text)),
+                            .child(div().absolute().left(px(left) + swipe).top(px(top)).child(text)),
                     )
                     .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
             }
@@ -1049,6 +1083,8 @@ impl Render for LyricsScreen {
                     .min_h_0()
                     .flex()
                     .flex_col()
+                    .relative()
+                    .left(swipe)
                     .opacity(shown)
                     .child(
                         div()
@@ -1071,8 +1107,13 @@ impl Render for LyricsScreen {
                     )
             }
             Shape::Wide => {
-                let side =
-                    div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
+                let side = div()
+                    .w(px(COVER + 84.0 + pad))
+                    .flex_none()
+                    .h_full()
+                    .relative()
+                    .left(swipe)
+                    .child(self.side(pad, &frame));
                 let right = if with_up_next { 20.0 } else { 110.0 };
                 div()
                     .flex_1()
@@ -1086,6 +1127,8 @@ impl Render for LyricsScreen {
                             .min_w_0()
                             .h_full()
                             .pr(px(right))
+                            .relative()
+                            .left(swipe)
                             .child(self.lyrics.clone().cached(StyleRefinement::default().size_full())),
                     )
                     .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
@@ -1114,6 +1157,7 @@ impl Render for LyricsScreen {
             .child(self.cover_shadow(cover_now, now))
             .child(content)
             .child(row)
+            .children(swipe_region)
             .child(self.cover_element(cover_now, now))
             // The screen covers the window's title strip: its top edge moves the window
             // as the strip does, up to the window buttons where the window draws them
@@ -1146,7 +1190,7 @@ impl Render for LyricsScreen {
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .h(px(28.0))
+                            .h(px(BACK_HEIGHT))
                             .px(px(6.0))
                             .rounded(px(theme::radius::KEY))
                             .cursor_pointer()

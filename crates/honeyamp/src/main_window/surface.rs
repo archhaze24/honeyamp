@@ -23,6 +23,8 @@ use honeyamp_ui::tint::CoverColors;
 use super::MainWindow;
 use super::views::Shown;
 use crate::covers::{self, Cover};
+#[cfg(target_os = "macos")]
+use crate::platform::macos::panel_swipe::SwipeSurface;
 
 /// The cover size the grid aims for at 100 % zoom, and the smallest and largest it
 /// takes at any zoom.
@@ -363,6 +365,12 @@ impl MainWindow {
         // views take it without the change of a new track.
         let shown = now.as_ref().map(|now| (now.album, now.track, now.title.clone()));
         let same = shown.is_some() && shown == self.shown_track;
+        #[cfg(target_os = "macos")]
+        if shown != self.shown_track
+            && matches!(self.navigation_swipe_preview, Some(SwipeSurface::PlayerTrack | SwipeSurface::FullscreenTrack))
+        {
+            self.interrupt_panel_swipe(cx);
+        }
         self.shown_track = shown;
         if same && let Some(now) = &now {
             self.update_now_playing(now, cx);
@@ -450,6 +458,10 @@ impl MainWindow {
     /// view of the config has changes nothing.
     pub fn show_view(&mut self, name: &str, cx: &mut Context<Self>) {
         if !name.eq_ignore_ascii_case(&self.view_name) {
+            #[cfg(target_os = "macos")]
+            if self.navigation_swipe_preview == Some(SwipeSurface::Views) {
+                self.interrupt_panel_swipe(cx);
+            }
             // A view switched to by other means than a link or a step back leaves the
             // way back behind.
             match self.navigating.take() {

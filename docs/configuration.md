@@ -90,6 +90,8 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `reduce_motion` | boolean | `false` | Replace animations with instant changes. Text that does not fit is cut off instead of scrolling. |
 | `fullscreen` | `"auto"`, `"borderless"` or `"native"` | `"auto"` | On macOS, `"auto"` uses borderless full screen on a display with a notch and native full screen elsewhere. `"borderless"` fills the display without switching desktops. `"native"` opens the player on its own full-screen desktop. |
 | `trackpad_sidebar_swipes` | boolean | `false` | On macOS, open and close the side panels with two fingers on the trackpad. |
+| `trackpad_view_swipes` | boolean | `false` | On macOS, swipe with two fingers over the library grid to switch views. |
+| `trackpad_track_swipes` | boolean | `false` | On macOS, swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
@@ -105,10 +107,17 @@ In borderless mode, the window controls sit below the area where macOS reveals i
 with a notch, tabs and toolbar actions stay on either side when there is room for both groups.
 
 With `trackpad_sidebar_swipes = true`, start near the left edge of the library for Now Playing or the right edge for
-Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward its
-edge. When the panel fills the window, start the closing swipe near that edge. The panel follows your fingers. Lift
-after a long enough swipe to finish, or reverse before lifting to cancel. With Reduce Motion, the panel changes when
-you lift your fingers.
+Queue. Swipe two fingers toward the middle to open the panel. To close it, start inside the panel and swipe toward
+the same edge. If the panel fills the window, start near the left window edge for Now Playing or the right window edge
+for Queue. The panel follows your fingers. Lift after a long enough swipe to finish, or reverse before lifting to cancel.
+With Reduce Motion, only a completed swipe changes the panel, and it changes as soon as you lift your fingers.
+
+With `trackpad_view_swipes = true`, swipe left over the grid to go to the next view or right to go to the previous one.
+This follows the configured order, including views under **More**, and restores each view’s selection and scroll position.
+With `trackpad_track_swipes = true`, the same directions run **Next** and **Previous** over the playing cover and title
+in the player bar, or across the cover and lyrics in full-screen lyrics. The waveform and transport buttons stay
+available for seeking and playback. Where a side panel swipe is enabled, it takes priority at the edges.
+The view or track changes once when you lift your fingers after a long enough swipe. Reverse before lifting to cancel.
 
 `waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
 command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
