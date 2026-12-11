@@ -38,11 +38,19 @@ jobs:
       - name: Install the reference encoders on macOS
         if: runner.os == 'macOS'
         env:
-          # The Intel runner ships a formula snapshot with Intel bottles.
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_FROM_API: '1'
+          # Runner image revisions can ship different formulas. This revision
+          # has Intel bottles for the encoders and their dependencies.
+          HOMEBREW_CORE_REVISION: 9e0071fca71f307d466b49e932a3a418931b1543
         # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
-        run: brew install flac opus-tools lame wavpack mac
+        run: |
+          core="$(brew --repository homebrew/core)"
+          if ! git -C "$core" cat-file -e "$HOMEBREW_CORE_REVISION^{commit}"; then
+            git -C "$core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
+          fi
+          git -C "$core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
+          brew install flac opus-tools lame wavpack mac
       # On macOS the lints run in their own job, at the same time as the tests.
       - if: runner.os != 'macOS'
         run: cargo fmt --all --check
