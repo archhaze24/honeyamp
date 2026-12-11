@@ -32,7 +32,7 @@ use gpui::{
 
 use crate::{
     album_grid::MetaPart,
-    controls::Button,
+    controls::Kbd,
     fades::{self, CoverPicture, Layers, SWAP_HALF, Swap, cover_layer},
     format,
     images::ImageStore,
@@ -1122,11 +1122,21 @@ impl Render for LyricsScreen {
                     .text_color(palette.text_3)
                     .when(!self.note.is_empty(), |notes| notes.child(self.note.clone()))
                     .child(
-                        div().block_mouse_except_scroll().child(
-                            Button::new("lyrics-back", "Back")
-                                .shortcut(self.back_shortcut.clone())
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
-                        ),
+                        div()
+                            .id("lyrics-back")
+                            .block_mouse_except_scroll()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .h(px(28.0))
+                            .px(px(6.0))
+                            .rounded(px(theme::radius::KEY))
+                            .cursor_pointer()
+                            .hover(move |style| style.bg(palette.white(0.1)).text_color(palette.text))
+                            .active(move |style| style.bg(palette.white(0.16)))
+                            .children(self.back_shortcut.clone().map(Kbd::new))
+                            .child("back")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
                     ),
             )
     }

@@ -61,7 +61,7 @@ impl MainWindow {
             command("Keyboard shortcuts", Command::Help(None)),
             command("About honeyamp", Command::About),
         ];
-        self.context_menu = Some(ContextMenu::new(position, items, cx));
+        self.context_menu = Some(ContextMenu::new(position, items));
         cx.notify();
     }
 
@@ -129,7 +129,7 @@ impl MainWindow {
             }
         };
         let Some((title, kind)) = title else { return };
-        self.context_menu = Some(ContextMenu::new(position, items, cx).with_title(title, kind));
+        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
 
@@ -199,7 +199,7 @@ impl MainWindow {
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
         }
-        self.context_menu = Some(ContextMenu::new(position, items, cx).with_title(title, kind));
+        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
         cx.notify();
     }
 
@@ -241,7 +241,7 @@ impl MainWindow {
         if self.screen_shown {
             items.push(action("Next visual", Command::LyricsVisual(None)));
         }
-        let menu = ContextMenu::new(position, items, cx).with_title(title.unwrap_or_else(|| "Lyrics".into()), "Lyrics");
+        let menu = ContextMenu::new(position, items).with_title(title.unwrap_or_else(|| "Lyrics".into()), "Lyrics");
         self.context_menu = Some(menu);
         cx.notify();
     }
