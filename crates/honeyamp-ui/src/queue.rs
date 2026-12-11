@@ -663,6 +663,11 @@ impl QueueView {
         }
         self.relayout();
         self.schedule_fold(cx);
+        // A manual fold or unfold acts on the header. Keep the keyboard there
+        // if it was in this block, so it cannot act on a hidden old track.
+        if self.cursor.is_some_and(|(cursor, _)| cursor == entry) {
+            self.set_cursor(album, 0);
+        }
         self.reveal(album, 0, cx);
         cx.notify();
     }
@@ -1003,12 +1008,8 @@ impl QueueView {
                         .cursor_pointer()
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            let Some(album) = this.position_of(entry) else { return };
-                            if row < this.geometry.counts[album] {
-                                window.focus(&this.focus, cx);
-                                let stop = this.geometry.first_track_stop(album) + row;
-                                this.focus_stop(album, stop, cx);
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.position_of(entry).is_some_and(|album| row < this.geometry.counts[album]) {
                                 cx.emit(QueueEvent::TrackActivated { entry, track: row });
                             }
                         }))

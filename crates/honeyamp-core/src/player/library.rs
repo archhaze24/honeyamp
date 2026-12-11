@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use honeyamp_library::mounts::{self, MountWatcher};
 use honeyamp_library::watch::{self, LibraryWatcher, WatchOptions};
 use honeyamp_library::{
-    Codec, CoverKey, Library, LibraryStore, LyricsStore, ProblemKind, Rgb, ScanOptions, ScanOutcome, ScanProgress,
-    available_roots,
+    CoverKey, Library, LibraryStore, LyricsStore, ProblemKind, Rgb, ScanOptions, ScanOutcome, ScanProgress,
+    available_roots, is_audio_extension,
 };
 
 use crate::catalog::Catalog;
@@ -97,7 +97,7 @@ impl ScanSummary {
             let audio = match problem.kind {
                 ProblemKind::UnreadableAudio(_) => true,
                 ProblemKind::UnreadableEntry(_) | ProblemKind::NotAFile | ProblemKind::NameNotUnicode => {
-                    problem.path.extension().and_then(|ext| ext.to_str()).and_then(Codec::from_extension).is_some()
+                    problem.path.extension().and_then(|ext| ext.to_str()).is_some_and(is_audio_extension)
                 }
                 _ => false,
             };
@@ -584,28 +584,33 @@ mod tests {
         let (mut store, _) = LibraryStore::open(cache.path()).expect("store");
         store.set_roots(vec![music.path().into()]).expect("roots");
         let count = PROBLEMS_NAMED + 2;
+        let extensions = ["ogg", "caf", "m4a", "opus"];
+        let path = |i| music.path().join(format!("{i}.{}", extensions[i % extensions.len()]));
         for i in 0..count {
-            std::fs::write(music.path().join(format!("{i}.opus")), b"not an Opus file").expect("write fixture");
+            std::fs::write(path(i), b"not an audio file").expect("write fixture");
         }
         let mut outcome = store.rescan(&ScanOptions::default(), &|_| {});
         assert_eq!(outcome.problems.len(), count);
 
         // A metadata failure for a file with a previously cached decoding error.
-        let path = music.path().join("0.opus");
-        outcome.problems.insert(
-            0,
-            honeyamp_library::Problem {
-                path: path.clone(),
-                kind: ProblemKind::UnreadableEntry("metadata error".into()),
-            },
-        );
+        for i in (0..extensions.len()).rev() {
+            outcome.problems.insert(
+                0,
+                honeyamp_library::Problem {
+                    path: path(i),
+                    kind: ProblemKind::UnreadableEntry("metadata error".into()),
+                },
+            );
+        }
         let summary = ScanSummary::of(&outcome);
         assert_eq!(summary.problems, count);
         let lines = summary.problem_lines();
         assert_eq!(lines.len(), count);
-        assert_eq!(lines[0], format!("{}: cannot read the file's attributes: metadata error", path.display()));
-        for i in 1..count {
-            let prefix = format!("{}: not a readable Opus file:", music.path().join(format!("{i}.opus")).display());
+        for (i, line) in lines.iter().take(extensions.len()).enumerate() {
+            assert_eq!(line, &format!("{}: cannot read the file's attributes: metadata error", path(i).display()));
+        }
+        for i in extensions.len()..count {
+            let prefix = format!("{}: not a readable ", path(i).display());
             assert!(lines.iter().any(|line| line.starts_with(&prefix)), "{prefix}");
         }
     }

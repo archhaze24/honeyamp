@@ -416,10 +416,10 @@ pub struct AlbumGrid {
     bars: PlayingBars,
     bars_frame: [f32; playing_bars::BARS],
     /// Where the keyboard cursor is drawn, noted as each frame is prepared, and the
-    /// kind of element it was on in the last frame (`None` without the keyboard).
+    /// position it was targeting in the last frame (`None` without the keyboard).
     cursor_mark: cursor::Mark,
-    cursor_kind: Option<GridFocus>,
-    /// The cursor gliding from one kind of element to another.
+    cursor_target: Option<cursor::Target>,
+    /// The cursor gliding between targets.
     morph: Option<cursor::Morph>,
 }
 
@@ -449,7 +449,7 @@ impl AlbumGrid {
             bars: PlayingBars::default(),
             bars_frame: playing_bars::REST,
             cursor_mark: cursor::Mark::default(),
-            cursor_kind: None,
+            cursor_target: None,
             morph: None,
         }
     }
@@ -1044,31 +1044,27 @@ impl AlbumGrid {
         // Where the selected cell is drawn this frame, for the ring to stay on it.
         let mut selected_place = None;
 
-        // The cursor moved to another kind of element: a stand-in glides from where it
-        // was drawn in the last frame to where it is drawn now (see `cursor`).
+        // A stand-in moves from the previous shape to the new target's laid-out bounds.
         let last_shape = self.cursor_mark.take();
-        let last_morph = self.morph.filter(|morph| morph.moving(now));
-        // A stand-in still on its way sets off again from where it is.
-        let last_shape = match (last_morph, last_shape) {
-            (Some(morph), Some(shape)) => Some(morph.at(&shape, now)),
-            (_, shape) => shape,
+        let focus = grid_focused.then(|| self.model.focus());
+        let target = match focus {
+            Some(GridFocus::Tiles) => Some(cursor::Target::Tiles),
+            Some(GridFocus::Strip) => Some(cursor::Target::Strip),
+            Some(GridFocus::Meta) => Some(cursor::Target::Meta),
+            Some(GridFocus::Tracks) => self
+                .model
+                .open_panel()
+                .and_then(Panel::album_body)
+                .map(|body| cursor::Target::Track(body.key, body.cursor)),
+            None => None,
         };
-        let kind = grid_focused.then(|| self.model.focus());
         let clock = Clock::global(cx);
-        if kind != self.cursor_kind {
-            let glides = |from: GridFocus, to: GridFocus| {
-                use GridFocus::{Meta, Strip, Tiles, Tracks};
-                from != to
-                    && (matches!((from, to), (Tiles | Tracks | Meta, Tiles | Tracks | Meta) | (Tiles, Strip))
-                        || (last_morph.is_some() && (from, to) == (Strip, Tiles)))
-            };
-            self.morph = match (self.cursor_kind, kind, last_shape) {
-                (Some(from), Some(to), Some(shape)) if glides(from, to) && !clock.reduce_motion() => {
-                    Some(cursor::Morph { from: shape, progress: clock.tween_at(now, 0.0, 1.0, cursor::MORPH) })
-                }
+        if target != self.cursor_target {
+            self.morph = match (self.cursor_target, target, last_shape) {
+                (Some(from), Some(to), Some(shape)) => cursor::Morph::retarget(self.morph, from, to, shape, clock, now),
                 _ => None,
             };
-            self.cursor_kind = kind;
+            self.cursor_target = target;
         }
         if clock.reduce_motion() || self.morph.is_some_and(|morph| !morph.moving(now)) {
             self.morph = None;
@@ -1208,7 +1204,6 @@ impl AlbumGrid {
         });
 
         // The cursor inside a panel shows only while the grid has the keyboard.
-        let focus = grid_focused.then(|| model.focus());
         for slot in &layout.panels {
             let Some(panel) = model.panels.get(slot.panel) else { continue };
             let top = layout.panel_top(slot.row, false) - scroll;
@@ -1853,20 +1848,39 @@ impl AlbumGrid {
         let list_width = at.width - geometry.text_left() - panel::PAD;
         let columns = geometry.columns as f32;
         let column_width = (list_width - (columns - 1.0) * panel::COLUMN_GAP) / columns;
+        let column_left = |column: usize| text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
+        let opacity_at = |row: usize| appear(LINES_DELAY + row as f32 * stagger);
+        let line_top =
+            |row: usize| at.top + geometry.list_top() + row as f32 * panel::LINE + (1.0 - opacity_at(row)) * 6.0;
+        // Keep the destination while scrolling virtualizes the row, clipped to
+        // the part of the panel that has unfolded.
+        if in_tracks && let Some(line) = body.cursor_line() {
+            let (column, row) = geometry.place(line);
+            let top = line_top(row);
+            let height = (at.shown - top).min(panel::LINE);
+            if height > 0.0 {
+                let shape = cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0);
+                children.push(
+                    cursor::marker(&self.cursor_mark, shape)
+                        .left(px(column_left(column)))
+                        .top(px(top))
+                        .w(px(column_width + 16.0))
+                        .h(px(height))
+                        .into_any_element(),
+                );
+            }
+        }
         for column in 0..geometry.columns {
-            let left = text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
             let first = geometry.column(column).start;
             for line_index in geometry.lines_in(column, rows.clone()) {
                 let row = line_index - first;
-                let opacity = appear(LINES_DELAY + row as f32 * stagger);
-                let line_top = at.top + geometry.list_top() + row as f32 * panel::LINE + (1.0 - opacity) * 6.0;
                 let line = div()
                     .absolute()
-                    .left(px(left))
-                    .top(px(line_top))
+                    .left(px(column_left(column)))
+                    .top(px(line_top(row)))
                     .w(px(column_width + 16.0))
                     .h(px(panel::LINE))
-                    .opacity(opacity)
+                    .opacity(opacity_at(row))
                     .px(px(9.0))
                     .flex()
                     .items_center()
@@ -1890,12 +1904,8 @@ impl AlbumGrid {
                             self.bars.drew();
                         }
                         // While the cursor glides in, its stand-in is the outline.
-                        let drawn = cursor && self.morph.is_none();
+                        let drawn = cursor && !morphing;
                         track_line(line, body, track_index, drawn, self.bars_frame, dim_shift, palette)
-                            .when(cursor, |line| {
-                                let shape = cursor::Shape::ring(Bounds::default(), radius::ROW, 1.0, 0.72, 0.0);
-                                line.child(cursor::marker(&self.cursor_mark, shape))
-                            })
                             .id(("track", id_base + track_index))
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |this, _, window, cx| {

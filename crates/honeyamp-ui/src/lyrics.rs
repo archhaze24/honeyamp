@@ -502,12 +502,13 @@ impl LyricsView {
         let Some(time) = self.lines.get(index).map(|line| line.time) else { return };
         let clock = Clock::global(cx);
         let now = clock.now();
-        if self.scroll.absorb_manual(&mut self.manual, now) {
+        let held = self.cursor.take().is_some();
+        if self.scroll.absorb_manual(&mut self.manual, now) || held {
             self.manual_generation += 1;
             let target = line_at(&self.lines, time);
             // A change of line starts the glide on the playback feed. A line that
             // is already current or a held keyboard cursor needs the move here.
-            if self.current == target || self.cursor.is_some() {
+            if self.current == target || held {
                 let goal = self.geometry.scroll_for(target, self.viewport, self.style.anchor);
                 self.scroll.glide_to(clock, now, goal);
             }

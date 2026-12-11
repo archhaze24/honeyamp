@@ -572,6 +572,12 @@ impl Player for DemoPlayer {
         Ok(())
     }
 
+    fn queue_menu_entries(&self, block: u64) -> Option<Vec<u64>> {
+        let state = self.state.borrow();
+        let entry = state.queue.iter().find(|entry| entry.id == block)?;
+        Some(entry.tracks.iter().map(|&track| track as u64).collect())
+    }
+
     fn album_details(&mut self, album: AlbumKey, _: &mut App) -> Option<AlbumDetails> {
         let state = self.state.borrow();
         let index = data::index(album)?;
@@ -651,6 +657,7 @@ impl Player for DemoPlayer {
         SearchResults {
             sections: vec![section("Albums", albums), section("Tracks", tracks)],
             summary: SharedString::from(format!("{total} matches")),
+            pending: false,
         }
     }
 

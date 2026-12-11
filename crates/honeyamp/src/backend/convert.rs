@@ -610,7 +610,11 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
         })
         .collect();
     Search {
-        results: SearchResults { sections, summary: summary(&response.query, total, correction).into() },
+        results: SearchResults {
+            sections,
+            summary: summary(&response.query, total, correction).into(),
+            pending: false,
+        },
         targets,
         albums,
     }

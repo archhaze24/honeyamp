@@ -77,7 +77,7 @@ cargo build --release -p honeyamp
 This builds `target\release\honeyamp.exe` with the app icon and its version information compiled in (by
 `crates/honeyamp/build.rs` from `windows/honeyamp.rc`). The program needs nothing next to it: the release build links
 the C runtime statically (`RUSTFLAGS=-C target-feature=+crt-static`), and every other library it uses is part of
-Windows 10 and later. The release zip holds `honeyamp.exe`, `LICENSE` and `README.md`.
+Windows 10 and later. The release zip holds `honeyamp.exe`, `LICENSE`, `README.md` and `THIRD-PARTY.txt`.
 
 | File | What it is |
 |---|---|
@@ -104,7 +104,7 @@ files as artifacts of the run.
 Only the tag's run makes release builds, by setting `HONEYAMP_RELEASE_BUILD=1`. Every other build, the manual run
 and the scripts above included, is a development build: `honeyamp --version` adds the commit (`0.1.0-dev+a3b75ad`,
 or `0.1.0-dev` without a git checkout), and the window shows a `dev` badge in the title bar. Releases before 1.0 show
-the badge too, as a development release. To package a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`
+an `early` badge. To package a release from a source archive, set `HONEYAMP_RELEASE_BUILD=1`
 for the build.
 
 The run's summary shows the Homebrew cask with the new version and checksums (also the `homebrew-cask` artifact),

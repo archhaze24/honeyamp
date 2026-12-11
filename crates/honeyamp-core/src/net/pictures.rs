@@ -115,10 +115,12 @@ impl PictureCache {
     pub(crate) fn fetch(
         &self,
         gate: &Gate,
+        enabled: &NetworkSwitch,
         wish: &ArtistWish,
         refresh_picture: bool,
     ) -> Result<(Option<PathBuf>, bool), super::HttpError> {
-        let picture = match wikimedia::lookup(gate, wish.artist.0.mbid(), &wish.name)? {
+        let gate = gate.for_picture(enabled);
+        let picture = match wikimedia::lookup(&gate, wish.artist.0.mbid(), &wish.name)? {
             Lookup::Picture { bytes, mbid } => square_jpeg(&bytes).map(|jpeg| (jpeg, mbid)),
             Lookup::Nothing => None,
         };
@@ -324,7 +326,7 @@ fn find_loop(
             continue;
         }
         // A picture shown already is replaced quietly: the new one shows from the next start.
-        match cache.fetch(gate, &wish, shown) {
+        match cache.fetch(gate, enabled, &wish, shown) {
             Ok((path, cached)) if !shown => found(wish.artist, path, cached),
             Ok(_) | Err(super::HttpError::Offline) => {}
             Err(_) => {
@@ -466,5 +468,43 @@ mod tests {
         finder.wish(wishes[..1].to_vec());
         assert_eq!(answers.recv_timeout(Duration::from_secs(5)).expect("an answer"), (cached, Some(path), true));
         assert!(fixtures.asked().is_empty());
+    }
+
+    #[test]
+    fn turning_pictures_off_abandons_a_lookup_in_progress() {
+        use crate::net::{Http, HttpError, HttpResponse};
+
+        struct SwitchingHttp {
+            fixtures: Arc<Fixtures>,
+            enabled: NetworkSwitch,
+        }
+
+        impl Http for SwitchingHttp {
+            fn get(&self, url: &str) -> Result<HttpResponse, HttpError> {
+                let result = self.fixtures.get(url);
+                self.enabled.set(false);
+                self.enabled.set(true);
+                result
+            }
+        }
+
+        let fixtures = Arc::new(Fixtures::default());
+        fixtures.answer(
+            "https://www.wikidata.org/w/api.php?action=query",
+            200,
+            r#"{"query":{"search":[{"title":"Q7"}]}}"#,
+        );
+        let enabled = NetworkSwitch::new(true);
+        let http = Arc::new(SwitchingHttp { fixtures: fixtures.clone(), enabled: enabled.clone() });
+        let gate = Gate::unspaced(http, NetworkSwitch::new(true));
+        let dir = tempfile::tempdir().expect("cache directory");
+        let cache = PictureCache::new(dir.path());
+        let id = Mbid::parse("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0").expect("id");
+        let wish = ArtistWish { artist: ArtistKey::from_mbid(id), name: "Artist".into() };
+
+        assert_eq!(cache.fetch(&gate, &enabled, &wish, false), Err(HttpError::Offline));
+        assert_eq!(fixtures.asked().len(), 1);
+        assert_eq!(cache.kept(&wish.artist, unix_now()), None);
+        assert!(gate.is_on());
     }
 }

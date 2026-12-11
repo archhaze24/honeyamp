@@ -92,3 +92,8 @@ pub use notes::{AlbumNotes, TagNote, TrackPosition};
 pub use problem::{Problem, ProblemKind};
 pub use scan::{ScanOptions, ScanProgress, ScanStats, available_roots};
 pub use store::{LibraryStore, OpenReport, OpenSource, ScanOutcome};
+
+/// Whether the scanner recognizes this file extension, without the dot.
+pub fn is_audio_extension(extension: &str) -> bool {
+    model::FileFormat::from_extension(extension).is_some()
+}

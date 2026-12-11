@@ -689,11 +689,10 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
 
 /// Shows the search popup, or hides it if it is shown.
 pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
-    let anchor = search_anchor(from_player, cx);
     // A popup that is fading out counts as hidden: the key brings it back.
     let shown = state(cx).popup.and_then(|open| {
         open.update(cx, |popup, window, cx| {
-            let shown = !popup.is_hiding() && popup.anchor == anchor;
+            let shown = !popup.is_hiding();
             if shown {
                 popup.hide(window, cx);
             }

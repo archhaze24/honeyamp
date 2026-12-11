@@ -1391,6 +1391,10 @@ impl Player for LivePlayer {
         Ok(())
     }
 
+    fn queue_menu_entries(&self, block: u64) -> Option<Vec<u64>> {
+        Some(self.shared.borrow().block_entries(block)?.into_iter().map(|entry| entry.0).collect())
+    }
+
     fn album_details(&mut self, album: AlbumKey, cx: &mut App) -> Option<AlbumDetails> {
         let mut shared = self.shared.borrow_mut();
         let (library, id) = shared.album(album)?;
@@ -1591,8 +1595,13 @@ impl Player for LivePlayer {
             core.search(query);
         }
         shared.search_sent = Some((query.to_string(), Instant::now()));
-        // The results arrive later; until then the last ones stay, without a flicker.
-        if retain { shared.search_results() } else { SearchResults::default() }
+        if !retain {
+            return SearchResults::default();
+        }
+        // Keep the rows on screen, but let the popup act on them only for their own query.
+        let mut results = shared.search_results();
+        results.pending = shared.search_query != query;
+        results
     }
 
     fn end_search(&mut self) {

@@ -215,6 +215,21 @@ fn linear_pcm_is_exact_and_seekable() {
 }
 
 #[test]
+fn pcm_data_with_no_stated_size_is_exact_and_seekable() {
+    let dir = test_dir("caf_pcm_unknown_size");
+    let path = dir.join("recording.CAF");
+    let pcm = Pcm { bits: 16, float: false, big_endian: false };
+    let samples = pcm_signal(FRAMES, 1, &pcm);
+    let mut bytes = caf_file(&[(b"desc", description(RATE, b"lpcm", 2, 2, 1, 1, 16))]);
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&(-1i64).to_be_bytes());
+    bytes.extend_from_slice(&data(&pcm.bytes(&samples)));
+    fs::write(&path, &bytes).unwrap();
+    check_file(&path, Codec::Caf, 1, &pcm.expected(&samples), 0.0);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
 fn pcm_priming_and_remainder_frames_are_not_played() {
     let dir = test_dir("caf_pcm_priming");
     let pcm = Pcm { bits: 16, float: false, big_endian: false };
@@ -281,6 +296,43 @@ fn alac_in_caf_is_exact_and_seekable() {
         let samples = signal(FRAMES, channels, 16);
         let Some(path) = encode_alac(&dir, &format!("alac-{channels}"), channels, &samples) else { return };
         check_file(&path, Codec::Alac, usize::from(channels), &pcm_to_f32(&samples, 16), 0.0);
+    }
+}
+
+#[test]
+fn alac_with_reserved_packet_table_space_is_exact_and_seekable() {
+    let dir = test_dir("caf_alac_reserved_table");
+    let samples = signal(FRAMES, 2, 16);
+    let Some(path) = encode_alac(&dir, "original", 2, &samples) else { return };
+    let original = fs::read(&path).unwrap();
+    let mut position = 8;
+    let mut other = Vec::new();
+    let mut table = None;
+    while position < original.len() {
+        let kind: &[u8; 4] = original[position..position + 4].try_into().unwrap();
+        let size = i64::from_be_bytes(original[position + 4..position + 12].try_into().unwrap()) as usize;
+        let end = position + 12 + size;
+        let body = original[position + 12..end].to_vec();
+        if kind == b"pakt" {
+            table = Some(body);
+        } else {
+            other.push((kind, body));
+        }
+        position = end;
+    }
+    let table = table.expect("the encoder wrote a packet table");
+    let audio_index = other.iter().position(|(kind, _)| *kind == b"data").unwrap();
+    // Cover a short reserve before the audio and a larger one at the end of the file.
+    for (index, reserve) in [(audio_index, 5), (other.len(), 32)] {
+        let mut table = table.clone();
+        table.extend(std::iter::repeat_n(0, reserve));
+        let mut chunks = other.clone();
+        chunks.insert(index, (b"pakt", table));
+        let bytes = caf_file(&chunks);
+        let path = dir.join(format!("reserved-{reserve}.caf"));
+        fs::write(&path, &bytes).unwrap();
+        check_file(&path, Codec::Alac, 2, &pcm_to_f32(&samples, 16), 0.0);
+        assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }
 

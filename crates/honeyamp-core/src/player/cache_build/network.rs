@@ -93,7 +93,10 @@ impl Jobs {
                 if !wanted.is_on() || !cache.missing(&wish.artist, unix_now()) {
                     return Ok(false);
                 }
-                let (picture, cached) = cache.fetch(gate, &wish, false)?;
+                let (picture, cached) = match cache.fetch(gate, &wanted, &wish, false) {
+                    Err(HttpError::Offline) if gate.is_on() => return Ok(false),
+                    result => result?,
+                };
                 let found = !cached && picture.is_some();
                 publish(Update::ArtistPicture { artist: wish.artist, picture, cached });
                 Ok(found)
@@ -208,7 +211,7 @@ pub(super) struct Workers {
 
 impl Workers {
     pub(super) fn running(&self) -> bool {
-        self.pictures.running() || self.lyrics.running()
+        self.gate.as_ref().is_some_and(Gate::is_on) && (self.pictures.running() || self.lyrics.running())
     }
 
     pub(super) fn progress(&self) -> Option<CacheNetworkProgress> {
@@ -224,8 +227,13 @@ impl Workers {
     }
 
     pub(super) fn finish(self) -> (usize, usize, usize) {
+        // A cancelled request may still be reading from the network. Its gate
+        // discards the response, so neither the build nor app exit needs to wait.
+        let join_running = self.gate.as_ref().is_some_and(Gate::is_on);
         for thread in [self.pictures.thread, self.lyrics.thread].into_iter().flatten() {
-            let _ = thread.join();
+            if join_running || thread.is_finished() {
+                let _ = thread.join();
+            }
         }
         (
             self.pictures.counts.found.load(Ordering::Relaxed),
@@ -322,6 +330,33 @@ mod tests {
         setup.artist_pictures.set(false);
         assert_eq!(work.start(&setup, Some(gate.clone())).finish(), (0, 0, 0));
         assert!(fixtures.asked().is_empty());
+    }
+
+    #[test]
+    fn stopping_does_not_wait_for_an_in_flight_request() {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let gate = Gate::unspaced(Arc::new(Fixtures::default()), NetworkSwitch::new(true)).for_build(cancel.clone());
+        let (entered, request_started) = std::sync::mpsc::channel();
+        let (release, response_ready) = std::sync::mpsc::channel();
+        let pictures = Worker::start("test-cache-request", gate.clone(), vec![()], move |gate, ()| {
+            entered.send(()).expect("started");
+            let _ = response_ready.recv();
+            assert!(!gate.is_on());
+            Err(HttpError::Offline)
+        });
+        let workers = Workers { pictures, gate: Some(gate), ..Workers::default() };
+        request_started.recv_timeout(Duration::from_secs(5)).expect("request started");
+        cancel.store(true, Ordering::Relaxed);
+        assert!(!workers.running());
+
+        let (report, finished) = std::sync::mpsc::channel();
+        let finish = std::thread::spawn(move || {
+            let _ = report.send(workers.finish());
+        });
+        let result = finished.recv_timeout(Duration::from_secs(5));
+        let _ = release.send(());
+        finish.join().expect("finish thread");
+        assert_eq!(result.expect("build finished before the response"), (0, 0, 0));
     }
 
     #[test]

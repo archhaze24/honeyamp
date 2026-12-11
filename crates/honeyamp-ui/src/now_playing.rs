@@ -14,8 +14,8 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, AnyView, App, Div, FontWeight, IntoElement, ObjectFit, RenderImage, SharedString, StyleRefinement,
-    Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, AnyView, App, Div, FontWeight, IntoElement, MouseButton, ObjectFit, RenderImage, SharedString,
+    StyleRefinement, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -531,6 +531,7 @@ pub fn link_row(
                     .cursor_pointer()
                     .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
                     .hover(move |style| style.bg(hover))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, window, cx| handler(link, window, cx))
                     .child(part.text.clone())
                     .into_any_element()

@@ -161,6 +161,8 @@ pub struct SearchResults {
     pub sections: Vec<SearchSection>,
     /// The note at the right of the search field, such as `597 matches`.
     pub summary: SharedString,
+    /// The rows belong to an earlier query and remain visible while the new search runs.
+    pub pending: bool,
 }
 
 /// Why the player did not do what it was asked.
@@ -215,6 +217,11 @@ pub trait Player: 'static {
     /// Removes a track from the queue ([`Pick::QueueTrack`]); an entry left without
     /// tracks goes with it.
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
+
+    /// The stable identities of the tracks currently in a queue block, in display order.
+    fn queue_menu_entries(&self, _block: u64) -> Option<Vec<u64>> {
+        None
+    }
 
     /// Asks LRCLIB for the lyrics of the picked album's tracks that have no `.lrc` file
     /// (`lyrics-fetch album`). Only sends the request: safe while a window is updated.
@@ -378,7 +385,7 @@ impl Player for StubPlayer {
     }
 
     fn search(&mut self, _: &str, _: u32, _: &mut App) -> SearchResults {
-        SearchResults { sections: Vec::new(), summary: "no library yet".into() }
+        SearchResults { summary: "no library yet".into(), ..SearchResults::default() }
     }
 }
 

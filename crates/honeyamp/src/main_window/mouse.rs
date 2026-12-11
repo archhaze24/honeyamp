@@ -1,5 +1,7 @@
 //! Pointer menus use the clicked target and the same actions as the keyboard.
 
+use std::rc::Rc;
+
 use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
 use honeyamp_core::command::{Area, Change, Command, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
@@ -33,6 +35,28 @@ pub(crate) fn menu_action(
 ) -> MenuItem {
     let hint = shortcut.and_then(|command| shortcut_hint(cx, context, &command));
     MenuItem::new(label.to_owned(), hint, move |_, cx| dispatch::post(action.clone(), origin, cx))
+}
+
+fn queue_menu_action(
+    label: &str,
+    shortcut: Option<Command>,
+    action: Action,
+    block: u64,
+    entries: Rc<[u64]>,
+    cx: &App,
+) -> MenuItem {
+    let hint = shortcut.and_then(|command| shortcut_hint(cx, KeyContext::Queue, &command));
+    MenuItem::new(label.to_owned(), hint, move |_, cx| {
+        let (action, entries) = (action.clone(), entries.clone());
+        cx.defer(move |cx| {
+            // Validate when dispatch runs, since another action may have shifted the track indices.
+            let current = player::with(cx, |player, _| player.queue_menu_entries(block));
+            if current.as_deref() == Some(entries.as_ref()) {
+                let outcome = dispatch::dispatch(action, Origin::Window, cx);
+                dispatch::report(outcome, Origin::Window, cx);
+            }
+        });
+    })
 }
 
 pub(crate) fn copy_file_menu_item(pick: Pick, context: KeyContext, cx: &mut App) -> Option<MenuItem> {
@@ -177,16 +201,21 @@ impl MainWindow {
                 None,
             ),
             QueueMenuTarget::Album(_) | QueueMenuTarget::Track { .. } => {
-                let (pick, label, play) = match target {
-                    QueueMenuTarget::Album(entry) => (Pick::QueueAlbum { entry }, "Play album", None),
+                let (entry, pick, label, play) = match target {
+                    QueueMenuTarget::Album(entry) => (entry, Pick::QueueAlbum { entry }, "Play album", None),
                     QueueMenuTarget::Track { entry, track } => {
-                        (Pick::QueueTrack { entry, track }, "Play now", Some(Command::Activate))
+                        (entry, Pick::QueueTrack { entry, track }, "Play now", Some(Command::Activate))
                     }
                     QueueMenuTarget::Panel => unreachable!(),
                 };
+                let expanded = queue.menu_album(entry).and_then(|(_, expanded)| expanded);
+                let Some(entries) = player::with(cx, |player, _| player.queue_menu_entries(entry)) else { return };
+                let entries: Rc<[u64]> = entries.into();
+                let action =
+                    |label, command, action| queue_menu_action(label, command, action, entry, entries.clone(), cx);
                 let mut items = vec![action(label, play, Action::Play(pick))];
-                if let QueueMenuTarget::Album(entry) = target
-                    && let Some((_, Some(expanded))) = queue.menu_album(entry)
+                if matches!(target, QueueMenuTarget::Album(_))
+                    && let Some(expanded) = expanded
                 {
                     let queue = self.queue.downgrade();
                     let label = if expanded { "Hide tracks" } else { "Show tracks" };

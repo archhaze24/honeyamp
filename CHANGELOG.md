@@ -2,15 +2,15 @@
 
 All notable changes to honeyamp are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
-[Semantic Versioning](https://semver.org/). The release workflow publishes the section of a
-tag as the notes of its GitHub release.
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Added
 
-- A trace from `debug trace` now shows what came before each stutter, and the CPU power used during the trace on
-  macOS and Linux ([details](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)).
+- A trace from `debug trace` shows the work between frames and reports CPU power on supported systems. It measures
+  honeyamp on macOS and the whole CPU on Linux.
+  [Reading a trace](https://github.com/archhaze24/honeyamp/blob/main/docs/commands.md#the-debug-overlay)
 - Opus files named `.ogg` or `.oga` play; before, they were taken for Ogg Vorbis and skipped. After the update
   honeyamp scans the library once more to find them, as on the first start (your files are only read).
 - WavPack (`.wv`) and Monkey's Audio (`.ape`, up to 24 bits) play, gapless like the others, with their tags,
@@ -28,20 +28,32 @@ tag as the notes of its GitHub release.
   config sets it before you first switch.
 - The packages and the Windows zip include `THIRD-PARTY.txt` with the licenses of the libraries, fonts and icons
   built into honeyamp.
+- Copy music details or a line of lyrics with Command+C on macOS and Ctrl+C on Windows or Linux. Add Shift
+  to copy the original track file or prepare a ZIP of the selected album or artist. Album and artist ZIPs include
+  music, local covers and local lyrics. Choose **Copy ZIP** if it appears, then paste into a file manager or
+  an app that accepts files. The same file actions are available from context menus.
+  [Copying music files](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files)
+- On Mac, swipe with two fingers at the sides of the library to open or close panels, over the grid to switch
+  views, and over the playing track's cover and title or full-screen lyrics to switch tracks. Pinch to zoom.
+  [Trackpad settings](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
+- On a Mac display with a notch, full screen keeps the player on the same desktop by default, with the title
+  controls arranged around the notch when they fit.
+  [Fullscreen settings](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance)
 
 ### Changed
 
 - Long titles scroll when you hover over them or keep their album or queue entry highlighted with the keyboard. They
   glide back when you move away. Press `,m` to read the full playing track title, artist and album in one place.
 - The search popup uses Ctrl+Alt+Space by default on Windows and Linux and Option+Space on macOS. On Linux, remove
-  a legacy Alt+Space entry under `[hotkeys]` to use the new default. `honeyamp search-popup` toggles the popup from
-  a terminal. `honeyamp toggle-search-popup` and `honeyamp toggle-popup` still work.
+  an old `"<A-Space>"` entry under `[hotkeys]` in the config (open it with `:open-config`) to use the new default.
+  `honeyamp search-popup` toggles the popup from a terminal. `honeyamp toggle-search-popup` and
+  `honeyamp toggle-popup` still work.
 - App shortcuts that use Command on macOS use Alt by default on Windows and Linux. Alt+1 through Alt+6 switch views. `3gt`
   selects the third view, `p` plays the selected album, and `gc` followed by `a`, `r`, `y` or `n` goes to the
-  selection's album, artist, year or genre. See the [keyboard reference](docs/keyboard.md).
+  selection's album, artist, year or genre. See the [keyboard reference](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md).
 - `search` opens library search from anywhere and `filter` filters the current view. To keep an existing key
-  binding filtering the current view, change `search` to `filter` in its command. Names such as `command-line`
-  still work as aliases.
+  binding filtering the current view, change `search` to `filter` in its command. `command-line` remains an alias
+  for `command-palette`.
 - The title bar has buttons for library search and the application menu. Albums, tracks, queue entries, lyrics and
   search results have context menus. Menus show their actions' current keyboard shortcuts.
 
@@ -55,13 +67,17 @@ tag as the notes of its GitHub release.
 - Going back to a view shows its covers and artist pictures at once, instead of fading some of them in again, and
   switching to the Artists view no longer stutters.
 - In the search popup, covers no longer blink when you type the first letter or delete back to an earlier search.
+- Opening an album, artist, year or genre from search with the main window closed now reveals the destination.
+- The cursor glides between artist or year tiles, the albums inside them and individual tracks. Clicking a track
+  in the library moves the cursor to that track. Clicking a queue track leaves keyboard focus where it was.
+- After scrolling through lyrics manually, clicking a synced line seeks to it and brings it to the centre.
+- Windows notices removable drives arriving or being unplugged and updates the library.
 - A performance trace recorded with `debug trace` (to report a stutter) opens in the Perfetto trace viewer without
   errors.
 - Linux: on GNOME and other desktops that leave the window frame to the application, the window has minimise,
   maximise and close buttons and can be moved and resized.
-- Linux on Wayland: on desktops that guard against windows taking the keyboard (GNOME set to strict focus), typing
-  after the global shortcut or a click on the tray icon could go to the window in front instead of the search popup
-  or the tray panel. honeyamp now passes on the desktop's go-ahead, so they get the keyboard.
+- Linux on Wayland: the search popup and tray panel request keyboard focus when opened through a shortcut portal
+  or tray host that supports passing focus to the app.
 - Linux: the tray icon is no longer a white square in some tray bars (such as sway's).
 - Linux: when the desktop's shortcut service does not answer, honeyamp stops waiting for it after 10 seconds.
 - Linux: seeking while paused shows the new position in media controls even for a short jump.

@@ -172,6 +172,14 @@ pub(crate) fn watch<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Sub
 /// Notes the window's frame now and saves it if it changed: when it closes, when the
 /// app quits, and once it has kept still after a change.
 pub(crate) fn remember(window: &Window, cx: &mut App) {
+    if let Some(frame) = current_frame(window, cx) {
+        remember_frame(frame, cx);
+    }
+}
+
+/// Captures the current mode and the bounds to restore without updating the store.
+pub(super) fn current_frame(window: &Window, cx: &App) -> Option<WindowFrame> {
+    let memory = cx.try_global::<WindowMemory>()?;
     let display = window.display(cx);
     let uuid = display.as_ref().and_then(|display| display.uuid().ok()).map(|uuid| uuid.to_string());
     let origin = display.as_ref().map_or_else(|| point(px(0.0), px(0.0)), |display| display.bounds().origin);
@@ -187,9 +195,13 @@ pub(crate) fn remember(window: &Window, cx: &mut App) {
     let restore = match window.window_bounds() {
         WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds) | WindowBounds::Fullscreen(bounds) => bounds,
     };
+    Some(note(memory.noted.as_ref(), mode, uuid, window.bounds(), restore, origin))
+}
+
+/// Saves a snapshot and cancels any pending write from an intermediate resize.
+pub(super) fn remember_frame(frame: WindowFrame, cx: &mut App) {
     let Some(memory) = memory(cx) else { return };
     memory.settle = None;
-    let frame = note(memory.noted.as_ref(), mode, uuid, window.bounds(), restore, origin);
     memory.noted = Some(frame.clone());
     if memory.saved.as_ref() == Some(&frame) {
         return;

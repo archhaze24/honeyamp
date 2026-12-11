@@ -1,9 +1,7 @@
-//! The keyboard cursor on its way from one kind of element to another: from a tile's
-//! ring to the outline of a track in the open album, to a link under its title, and
-//! back.
+//! The keyboard cursor moving between tiles, grouped albums, links and track rows.
 //!
 //! Each of these draws its own cursor, and only one is on screen. When the cursor
-//! moves to an element of another kind, a stand-in glides and changes shape from
+//! moves between these targets, a stand-in glides and changes shape from
 //! where the old cursor was to where the new one is: its rectangle, its corners, its
 //! border and its fill. The new cursor stays hidden meanwhile and shows when the
 //! stand-in arrives, looking just like it.
@@ -18,10 +16,32 @@ use gpui::{
     BorderStyle, Bounds, BoxShadow, Canvas, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad,
 };
 
-use crate::motion::{Motion, Time, Tween, lerp};
+use super::AlbumKey;
+use crate::motion::{Clock, Easing, Motion, Time, Tween, lerp};
 
-/// How the stand-in travels: as the cells glide when the columns change.
-pub(super) const MORPH: Motion = Motion::REFLOW;
+/// The destinations that use a shape transition. Tile and strip moves within their
+/// own grids are driven by their existing springs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Target {
+    Tiles,
+    Strip,
+    Meta,
+    Track(AlbumKey, usize),
+}
+
+impl Target {
+    fn motion_to(self, other: Self) -> Option<Motion> {
+        if self == other {
+            return None;
+        }
+        match (self, other) {
+            (Self::Track(old, _), Self::Track(new, _)) => {
+                (old == new).then_some(Motion { seconds: 0.16, easing: Easing::OutCubic, moves: true })
+            }
+            _ => Some(Motion::REFLOW),
+        }
+    }
+}
 
 /// What a cursor looks like where it is drawn, in window coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,6 +137,20 @@ pub(super) struct Morph {
 }
 
 impl Morph {
+    /// Starts from the previous cursor, using its current shape if it was in flight.
+    pub fn retarget(
+        previous: Option<Self>,
+        from: Target,
+        to: Target,
+        shape: Shape,
+        clock: &Clock,
+        now: Time,
+    ) -> Option<Self> {
+        let motion = from.motion_to(to)?;
+        let from = previous.map_or(shape, |morph| morph.at(&shape, now));
+        Some(Self { from, progress: clock.tween_at(now, 0.0, 1.0, motion) })
+    }
+
     /// Whether it is still on its way at `now`.
     pub fn moving(&self, now: Time) -> bool {
         !self.progress.done(now)
@@ -145,5 +179,43 @@ mod tests {
         assert!((half.radius - 9.0).abs() < 1e-6 && (half.border - 1.5).abs() < 1e-6);
         let pill = Shape::pill(row.bounds, 5.0, 0.22);
         assert!((row.towards(&pill, 0.5).fill_alpha - 0.11).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_group_ring_returns_directly_to_the_tile() {
+        let clock = Clock::new();
+        let start = Time(1.0);
+        let cover =
+            |x, y, side| Shape::ring(Bounds::new(point(px(x), px(y)), size(px(side), px(side))), 12.0, 2.0, 1.0, 0.0);
+        let album = cover(32.0, 320.0, 128.0);
+        let tile = cover(208.0, 68.0, 170.0);
+        let moving = Morph::retarget(None, Target::Strip, Target::Tiles, album, &clock, start).unwrap();
+        assert_eq!(moving.at(&tile, start), album);
+        let mut previous = album.bounds.origin;
+        for frame in 1..=20 {
+            let point = moving.at(&tile, start.after(frame as f32 * 0.016)).bounds.origin;
+            assert!(point.x >= previous.x && point.x <= tile.bounds.origin.x);
+            assert!(point.y <= previous.y && point.y >= tile.bounds.origin.y);
+            previous = point;
+        }
+        assert_eq!(moving.at(&tile, start.after(1.0)), tile);
+    }
+
+    #[test]
+    fn track_moves_and_reversals_start_at_the_current_outline() {
+        let clock = Clock::new();
+        let start = Time(1.0);
+        let row = |y| Shape::ring(Bounds::new(point(px(0.0), px(y)), size(px(300.0), px(28.0))), 6.0, 1.0, 0.72, 0.0);
+        let (first, next) = (row(50.0), row(78.0));
+        let (a, b) = (Target::Track(AlbumKey(1), 0), Target::Track(AlbumKey(1), 1));
+        let down = Morph::retarget(None, a, b, first, &clock, start).unwrap();
+        let midway = start.after(0.05);
+        let current = down.at(&next, midway);
+        assert!(first.bounds.origin.y < current.bounds.origin.y && current.bounds.origin.y < next.bounds.origin.y);
+        let reverse = Morph::retarget(Some(down), b, a, next, &clock, midway).unwrap();
+        assert_eq!(reverse.at(&first, midway), current);
+        assert_eq!(reverse.at(&first, midway.after(0.17)), first);
+        assert!(Morph::retarget(None, Target::Strip, a, first, &clock, start).is_some());
+        assert!(Morph::retarget(None, a, Target::Strip, first, &clock, start).is_some());
     }
 }

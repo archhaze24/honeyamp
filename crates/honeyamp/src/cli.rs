@@ -167,7 +167,7 @@ impl Cli {
             Some(CliCommand::ToggleSearchPopup) => {
                 match activation_token.filter(|token| crate::instance::protocol::valid_activation_token(token)) {
                     Some(token) => Invocation::Send(Request::TogglePopupWithToken(token)),
-                    None => send(Command::ToggleSearchPopup.to_string()),
+                    None => Invocation::Send(Request::TogglePopup),
                 }
             }
             Some(CliCommand::Quit) => Invocation::Send(Request::Quit),
@@ -226,10 +226,11 @@ mod tests {
     }
 
     #[test]
-    fn popup_spellings_send_the_canonical_command() {
-        assert_eq!(invocation(&["search-popup"]), command("search-popup"));
-        assert_eq!(invocation(&["toggle-search-popup"]), command("search-popup"));
-        assert_eq!(invocation(&["toggle-popup"]), command("search-popup"));
+    fn popup_spellings_use_the_request_older_instances_understand() {
+        let request = Invocation::Send(Request::TogglePopup);
+        assert_eq!(invocation(&["search-popup"]), request);
+        assert_eq!(invocation(&["toggle-search-popup"]), request);
+        assert_eq!(invocation(&["toggle-popup"]), request);
         let help = Cli::try_parse_from(["honeyamp", "--help"]).expect_err("help output").to_string();
         assert!(help.contains("search-popup"));
         assert!(!help.contains("toggle-search-popup"));

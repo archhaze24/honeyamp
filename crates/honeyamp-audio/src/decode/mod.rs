@@ -35,6 +35,7 @@
 //! [`TrackError`]: crate::Event::TrackError
 //! [`TrackSkipped`]: crate::Event::TrackSkipped
 
+mod caf;
 mod mp4;
 mod native;
 mod opus;
@@ -239,9 +240,18 @@ fn open_file(path: &Path) -> Result<Opened, DecodeError> {
         });
     }
     let file = File::open(path).map_err(|e| DecodeError::io(path, &e))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let extension = path.extension().and_then(|ext| ext.to_str());
+    let source = if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("caf")) {
+        caf::media_source(file).map_err(|error| match error.kind() {
+            std::io::ErrorKind::InvalidData => DecodeError::Malformed(error.to_string()),
+            _ => DecodeError::io(path, &error),
+        })?
+    } else {
+        Box::new(file)
+    };
+    let mss = MediaSourceStream::new(source, Default::default());
     let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+    if let Some(ext) = extension {
         hint.with_extension(ext);
     }
     let probed = catch_unwind(AssertUnwindSafe(|| {

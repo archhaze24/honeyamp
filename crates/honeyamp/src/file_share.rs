@@ -214,6 +214,10 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
 #[cfg(target_os = "linux")]
 fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
+    if !file.path.is_file() {
+        notice(owner, ToastText::Error("The file is no longer available".into()), cx);
+        return;
+    }
     let cancelled = Arc::new(AtomicBool::new(false));
     let label = match file.kind {
         SharedFile::Audio => "Copying audio file…",

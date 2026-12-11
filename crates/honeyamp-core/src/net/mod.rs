@@ -203,13 +203,15 @@ pub(crate) struct Gate {
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
+    /// An artist lookup belongs to one generation of the artist pictures setting.
+    pictures: Option<(NetworkSwitch, u64)>,
     /// Requests are not spaced in tests.
     spaced: bool,
 }
 
 impl Gate {
     pub(crate) fn new(http: Arc<dyn Http>, switch: NetworkSwitch) -> Gate {
-        Gate { http, switch, timing: Arc::default(), build: None, spaced: true }
+        Gate { http, switch, timing: Arc::default(), build: None, pictures: None, spaced: true }
     }
 
     #[cfg(test)]
@@ -221,10 +223,18 @@ impl Gate {
         let state = self.switch.0.load(Ordering::Acquire);
         state % 2 == 1
             && self.build.as_ref().is_none_or(|(started, cancel)| state == *started && !cancel.load(Ordering::Relaxed))
+            && self
+                .pictures
+                .as_ref()
+                .is_none_or(|(enabled, started)| started % 2 == 1 && enabled.0.load(Ordering::Acquire) == *started)
     }
 
     pub(crate) fn for_build(&self, cancel: Arc<AtomicBool>) -> Gate {
         Gate { build: Some((self.switch.0.load(Ordering::Acquire), cancel)), ..self.clone() }
+    }
+
+    pub(crate) fn for_picture(&self, enabled: &NetworkSwitch) -> Gate {
+        Gate { pictures: Some((enabled.clone(), enabled.0.load(Ordering::Acquire))), ..self.clone() }
     }
 
     pub(crate) fn wait(&self, duration: Duration) {
@@ -271,7 +281,7 @@ impl Gate {
             let timing = timings.entry(service).or_default();
             timing.retry_at = timing.retry_at.max(Some(retry_at));
         }
-        if self.build.is_some() && !self.is_on() {
+        if (self.build.is_some() || self.pictures.is_some()) && !self.is_on() {
             return Err(HttpError::Offline);
         }
         Ok(response)

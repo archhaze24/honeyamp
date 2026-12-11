@@ -16,8 +16,12 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject};
 
 use super::chrome::{appkit_window, has_notch};
 use crate::app;
+use crate::platform::window_state;
 
-type WindowAction = fn(&mut Window, &mut App);
+pub(crate) enum ExitAction {
+    Close,
+    Minimize,
+}
 
 struct MainWindowChrome {
     green: Retained<GreenButton>,
@@ -39,7 +43,7 @@ impl Drop for MainWindowChrome {
 struct Borderless {
     saved: Option<WindowedChrome>,
     pending: bool,
-    after_exit: Option<WindowAction>,
+    after_exit: Option<ExitAction>,
 }
 
 /// Installs the green button action for this main window and for rebuilt AppKit chrome.
@@ -94,7 +98,7 @@ pub(crate) fn toggle_borderless(window: &Window, cx: &App) {
 }
 
 /// Takes ownership of a terminal action while the main window is in or entering borderless fullscreen.
-pub(crate) fn after_borderless_exit(window: &Window, cx: &App, action: WindowAction) -> bool {
+pub(crate) fn after_borderless_exit(window: &Window, cx: &App, action: ExitAction) -> bool {
     let Some(chrome) = main_chrome(window, cx) else { return false };
     if !window.is_simple_fullscreen() && !chrome.borderless.borrow().pending {
         return false;
@@ -103,11 +107,11 @@ pub(crate) fn after_borderless_exit(window: &Window, cx: &App, action: WindowAct
     true
 }
 
-fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, action: Option<WindowAction>) {
+fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, action: Option<ExitAction>) {
     let was_borderless = window.is_simple_fullscreen();
-    {
+    let remember_borderless = {
         let mut state = chrome.borderless.borrow_mut();
-        state.after_exit = state.after_exit.or(action);
+        state.after_exit = state.after_exit.take().or(action);
         if state.pending {
             return;
         }
@@ -115,7 +119,10 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
             state.saved = appkit_window(window).map(|native| WindowedChrome::capture(&native));
         }
         state.pending = true;
-    }
+        was_borderless && matches!(state.after_exit, Some(ExitAction::Close))
+    };
+    // Close needs titled AppKit chrome, but reopening should restore the mode in use at close.
+    let closing_frame = if remember_borderless { window_state::current_frame(window, cx) } else { None };
 
     window.toggle_simple_fullscreen();
     // GPUI 1.30.2 queues the entire style, frame and responder change on the
@@ -149,8 +156,17 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
                     chrome.green.layout_and_attach(window, &native);
                 }
                 window.refresh();
-                if let Some(after_exit) = after_exit {
-                    after_exit(window, cx);
+                match after_exit {
+                    Some(ExitAction::Close) => {
+                        if let Some(frame) = closing_frame {
+                            window_state::remember_frame(frame, cx);
+                        } else {
+                            window_state::remember(window, cx);
+                        }
+                        window.remove_window();
+                    }
+                    Some(ExitAction::Minimize) => window.minimize_window(),
+                    None => {}
                 }
             })
             .ok();

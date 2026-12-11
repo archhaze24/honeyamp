@@ -25,7 +25,7 @@ crossfade) to get the rest right:
 - **Instant.** The library opens from its cache at once and keeps itself up to date as files change. Search answers
   on every keystroke.
 - **Search that forgives.** Typos, diacritics, the wrong keyboard layout and Latin letters for Cyrillic names, over
-  albums, artists, tracks and lyrics, with `year:` and `genre:` filters. From any application with Option+Space.
+  albums, artists, tracks and lyrics, with `year:` and `genre:` filters. Open it from any application.
 - **Sound done properly.** Gapless playback, album or track gain from ReplayGain and Opus R128 tags, FLAC, Opus and
   MP3.
 - **Synced lyrics** from `.lrc` files, or from [LRCLIB](https://lrclib.net) for tracks without one, in a side
@@ -51,6 +51,8 @@ lists the problems known now.
 brew install --cask archhaze24/tap/honeyamp
 ```
 
+To update, quit honeyamp, run `brew update` and `brew upgrade --cask honeyamp`, then reopen it.
+
 **Linux** on x86_64 or arm64 (experimental): the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
 [latest release](https://github.com/archhaze24/honeyamp/releases/latest). With Nix flakes:
 
@@ -66,7 +68,10 @@ scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
 scoop install honeyamp
 ```
 
-**From source**, with [Rust](https://rustup.rs) and CMake:
+To update, quit honeyamp, run `scoop update` and `scoop update honeyamp`, then reopen it.
+
+**From source**, with [Rust](https://rustup.rs) and CMake. Before building the macOS bundle, run
+`cargo install --locked cargo-about --version 0.9.3`.
 
 ```sh
 git clone https://github.com/archhaze24/honeyamp
@@ -83,8 +88,7 @@ package, Nix without flakes, the development packages Linux needs to build, and 
 1. Start honeyamp. The window is empty.
 2. Type `:library-add ~/Music` (your music folder) and Enter. Your albums appear when the scan is done.
 3. Move with the arrow keys or `h` `j` `k` `l`, Enter opens an album, Shift+Enter plays it, Space pauses.
-4. `/` filters the view as you type. Option+Space (Ctrl+Alt+Space on GNOME and Windows, Alt+Space on other Linux
-   desktops) searches from anywhere.
+4. `/` filters the view as you type. Option+Space on macOS and Ctrl+Alt+Space on Windows and Linux search from anywhere.
 5. `?` shows every key.
 
 honeyamp works best with one folder per album, tagged with [MusicBrainz Picard](https://picard.musicbrainz.org/)

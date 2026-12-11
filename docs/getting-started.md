@@ -33,10 +33,11 @@ sudo ln -sf /Applications/honeyamp.app/Contents/MacOS/honeyamp /usr/local/bin/ho
 
 #### Building on macOS
 
-You need [Rust](https://rustup.rs) and CMake (it compiles the Opus decoder): `brew install cmake`. Then build an
-application bundle:
+You need [Rust](https://rustup.rs), CMake (`brew install cmake`) and `cargo-about` for the bundle's license notices.
+Install `cargo-about` and build the app:
 
 ```sh
+cargo install --locked cargo-about --version 0.9.3
 git clone https://github.com/archhaze24/honeyamp
 cd honeyamp
 sh packaging/macos/bundle.sh
@@ -117,7 +118,8 @@ scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
 scoop install honeyamp
 ```
 
-This puts honeyamp in the Start menu and the `honeyamp` command on your `PATH`. Update with `scoop update honeyamp`.
+This puts honeyamp in the Start menu and the `honeyamp` command on your `PATH`. To update, quit honeyamp, run
+`scoop update` and `scoop update honeyamp`, then reopen it.
 
 Without Scoop, download `honeyamp-<version>-windows-x86_64.zip` from the
 [latest release](https://github.com/archhaze24/honeyamp/releases/latest), unzip it into a folder of its own and

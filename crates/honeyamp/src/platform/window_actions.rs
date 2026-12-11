@@ -10,6 +10,8 @@ use std::path::Path;
 use gpui::{AnyWindowHandle, App};
 use honeyamp_core::config::default_config_text;
 
+#[cfg(target_os = "macos")]
+use super::macos::fullscreen::{self, ExitAction};
 use crate::app;
 use crate::dispatch::{DispatchError, Outcome};
 use crate::log;
@@ -24,7 +26,11 @@ pub(crate) fn close_window(cx: &mut App) -> Outcome {
             return Ok(None);
         }
     }
-    after_leaving_borderless(cx, |window, cx| {
+    with_main_window(cx, |window, cx| {
+        #[cfg(target_os = "macos")]
+        if fullscreen::after_borderless_exit(window, cx, ExitAction::Close) {
+            return;
+        }
         super::window_state::remember(window, cx);
         window.remove_window();
     })
@@ -32,7 +38,13 @@ pub(crate) fn close_window(cx: &mut App) -> Outcome {
 
 /// Sends the main window to the Dock.
 pub(crate) fn minimize_window(cx: &mut App) -> Outcome {
-    after_leaving_borderless(cx, |window, _| window.minimize_window())
+    with_main_window(cx, |window, _cx| {
+        #[cfg(target_os = "macos")]
+        if fullscreen::after_borderless_exit(window, _cx, ExitAction::Minimize) {
+            return;
+        }
+        window.minimize_window();
+    })
 }
 
 /// Zooms the main window to fill the screen, or back.
@@ -59,8 +71,8 @@ pub(crate) fn toggle_full_screen(cx: &mut App) -> Outcome {
 /// Enters the configured mode on the display where the window actually opened.
 #[cfg(target_os = "macos")]
 pub(crate) fn enter_full_screen(window: &gpui::Window, cx: &App) {
-    if super::macos::fullscreen::uses_borderless(window, cx) {
-        super::macos::fullscreen::toggle_borderless(window, cx);
+    if fullscreen::uses_borderless(window, cx) {
+        fullscreen::toggle_borderless(window, cx);
     } else {
         window.toggle_fullscreen();
     }
@@ -110,16 +122,6 @@ fn with_main_window(cx: &mut App, action: impl FnOnce(&mut gpui::Window, &mut Ap
     let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
     main.update(cx, |_, window, cx| action(window, cx)).map_err(|_| DispatchError::NoWindow)?;
     Ok(None)
-}
-
-fn after_leaving_borderless(cx: &mut App, action: fn(&mut gpui::Window, &mut App)) -> Outcome {
-    with_main_window(cx, |window, cx| {
-        #[cfg(target_os = "macos")]
-        if super::macos::fullscreen::after_borderless_exit(window, cx, action) {
-            return;
-        }
-        action(window, cx);
-    })
 }
 
 /// Writes the commented default config, creating its folder.

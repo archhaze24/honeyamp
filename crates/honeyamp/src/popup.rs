@@ -327,7 +327,10 @@ impl PopupWindow {
     /// Shows results that arrived later for `query`, if it is still what is typed.
     pub(crate) fn update_results(&mut self, query: &str, results: SearchResults, cx: &mut Context<Self>) {
         if self.query == query {
-            self.popup.update(cx, |popup, cx| popup.update_results(results.sections, results.summary, cx));
+            self.popup.update(cx, |popup, cx| {
+                popup.set_results_pending(results.pending, cx);
+                popup.update_results(results.sections, results.summary, cx);
+            });
             self.refresh_related(cx);
         }
     }
@@ -337,7 +340,10 @@ impl PopupWindow {
         self.query = query.to_string();
         let side = (search_popup::RESULT_IMAGE_SIDE * window.scale_factor()).round().max(1.0) as u32;
         let results = player::with(cx, |player, cx| player.search(query, side, cx));
-        self.popup.update(cx, |popup, cx| popup.set_results(results.sections, results.summary, cx));
+        self.popup.update(cx, |popup, cx| {
+            popup.set_results_pending(results.pending, cx);
+            popup.set_results(results.sections, results.summary, cx);
+        });
         self.refresh_related(cx);
     }
 
@@ -656,7 +662,9 @@ impl PopupWindow {
                 popup.update(cx, |popup, cx| popup.choose_at(usize::from(row.saturating_sub(1)), choice, cx));
             }
             // Without a result, the window simply comes forward.
-            Command::ShowInWindow(None) if popup.read(cx).selected_id().is_none() => {
+            Command::ShowInWindow(None)
+                if !popup.read(cx).has_pending_results() && popup.read(cx).selected_id().is_none() =>
+            {
                 dispatch::post(Action::Command(Command::ShowWindow), Origin::Keymap, cx);
                 self.hide(window, cx);
             }

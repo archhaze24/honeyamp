@@ -348,6 +348,7 @@ pub fn footer_equalizer(window: &Window, cx: &App) -> [f32; EQUALIZER_BARS] {
 pub struct SearchPopup {
     input: Entity<TextInput>,
     sections: Vec<SearchSection>,
+    results_pending: bool,
     /// The rows whose cover came late and is fading in, by row id, with when it came.
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
@@ -407,6 +408,7 @@ impl SearchPopup {
         Self {
             input,
             sections: Vec::new(),
+            results_pending: false,
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
@@ -510,6 +512,19 @@ impl SearchPopup {
         &self.input
     }
 
+    /// Blocks interaction with the rows retained while a new query is running.
+    pub fn set_results_pending(&mut self, pending: bool, cx: &mut Context<Self>) {
+        if self.results_pending != pending {
+            self.results_pending = pending;
+            cx.notify();
+        }
+    }
+
+    /// Whether the visible rows belong to an earlier query.
+    pub fn has_pending_results(&self) -> bool {
+        self.results_pending && self.layout.rows != 0
+    }
+
     /// Shows new results and selects the first. `summary` is the note at the right
     /// of the field, such as `597 matches`.
     pub fn set_results(
@@ -562,7 +577,7 @@ impl SearchPopup {
         self.cover_fades = cover_fades;
         let stacked: Vec<Vec<bool>> =
             sections.iter().map(|section| section.rows.iter().map(|row| row.stacked).collect()).collect();
-        let selected_id = self.selected_id();
+        let selected_id = self.row(self.selected).map(|row| row.id);
         self.layout = ListLayout::new(&stacked);
         self.sections = sections;
         self.summary = summary.into();
@@ -598,13 +613,13 @@ impl SearchPopup {
     }
 
     fn open_context_menu(&self, id: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
-        if self.flat_of(id).is_some() {
+        if self.result(id).is_some() {
             cx.emit(SearchPopupEvent::ContextMenu { id, position });
         }
     }
 
     fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
-        if self.layout.rows == 0 {
+        if self.results_pending || self.layout.rows == 0 {
             return;
         }
         let flat = flat.min(self.layout.rows - 1);
@@ -631,8 +646,8 @@ impl SearchPopup {
 
     /// Chooses the selected result ([`SearchPopupEvent::Activated`]).
     pub fn choose(&mut self, choice: SearchChoice, cx: &mut Context<Self>) {
-        if let Some(row) = self.row(self.selected) {
-            cx.emit(SearchPopupEvent::Activated { id: row.id, choice });
+        if let Some(id) = self.selected_id() {
+            cx.emit(SearchPopupEvent::Activated { id, choice });
         }
     }
 
@@ -653,13 +668,19 @@ impl SearchPopup {
         self.select(previous, cx);
     }
 
-    /// The id of the selected result, if there is one.
+    /// The id of the selected result for the current query, if there is one.
     pub fn selected_id(&self) -> Option<u64> {
+        if self.results_pending {
+            return None;
+        }
         self.row(self.selected).map(|row| row.id)
     }
 
     /// The search result under the pointer.
     pub fn result(&self, id: u64) -> Option<&SearchRow> {
+        if self.results_pending {
+            return None;
+        }
         self.row(self.flat_of(id)?)
     }
 

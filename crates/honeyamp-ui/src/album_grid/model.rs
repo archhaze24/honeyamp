@@ -175,7 +175,7 @@ impl AlbumBody {
     }
 
     /// The line the cursor is on.
-    fn cursor_line(&self) -> Option<usize> {
+    pub fn cursor_line(&self) -> Option<usize> {
         self.lines.iter().position(|line| *line == PanelLine::Track(self.cursor))
     }
 
@@ -422,8 +422,6 @@ pub(super) struct Model {
     inner_shown: Tween,
     /// Whether the cursor was on the tiles in the last frame.
     ring_on_tiles: bool,
-    /// The centre of the group's ring in the last frame, in content coordinates.
-    strip_center: Option<(f32, f32)>,
     /// At most one panel per row: the open one, and the ones closing elsewhere.
     pub panels: Vec<Panel>,
     /// After the column count changed: how far the cells have glided to their new
@@ -499,7 +497,6 @@ impl Model {
             ring_shown: Tween::fixed(1.0),
             inner_shown: Tween::fixed(1.0),
             ring_on_tiles: true,
-            strip_center: None,
             panels: Vec::new(),
             reflow: Tween::fixed(1.0),
             reflow_from: HashMap::new(),
@@ -744,7 +741,14 @@ impl Model {
     pub fn set_view_albums(&mut self, view: &str, albums: Vec<GridAlbum>, now: Time) {
         let view = view.to_lowercase();
         if view.is_empty() || view == self.view {
+            let restore = !view.is_empty()
+                && self.albums.is_empty()
+                && !albums.is_empty()
+                && self.remembered.iter().any(|(saved, _)| *saved == view);
             self.set_albums(albums, now);
+            if restore {
+                self.enter_view(now);
+            }
             return;
         }
         let left = std::mem::replace(&mut self.view, view);
@@ -753,10 +757,11 @@ impl Model {
             let remembered = self.remember(now);
             self.remembered.retain(|(view, _)| *view != left);
             self.remembered.push((left, remembered));
-            self.trim_remembered();
         }
         self.set_albums(albums, now);
         self.enter_view(now);
+        // The returning view's covers belong to the visible grid now.
+        self.trim_remembered();
     }
 
     /// The same view with a live filter applied or cleared. Hold the covers it was
@@ -2261,7 +2266,7 @@ impl Model {
                 tint_moving |= group.tint.moving(now);
             }
         }
-        self.hand_ring_over(&layout, width, clock, now);
+        self.hand_ring_over(clock, now);
         let ring_moving = self.ring.0.settle(now) | self.ring.1.settle(now);
         let ring_fading = !self.ring_shown.done(now) || !self.inner_shown.done(now);
 
@@ -2320,52 +2325,22 @@ impl Model {
         Prepared { layout, scroll, visible, moving }
     }
 
-    /// Keeps one keyboard cursor on screen. While the cursor is inside a panel the
-    /// grid's ring is gone and the cursor in the panel fades in; when it comes back out
-    /// to the tiles, the panel's cursor goes and the ring sets off from the album it
-    /// was on in the panel's row (or, from a track list, fades in on its tile).
-    fn hand_ring_over(&mut self, layout: &GridLayout, width: f32, clock: &Clock, now: Time) {
-        let focus = self.focus();
-        let on_tiles = focus == GridFocus::Tiles;
+    /// Visibility when changing focus. The view moves the cursor between the laid-out
+    /// shapes, using these fades when it has no previous shape.
+    fn hand_ring_over(&mut self, clock: &Clock, now: Time) {
+        let on_tiles = self.focus() == GridFocus::Tiles;
         if on_tiles != self.ring_on_tiles {
             self.ring_on_tiles = on_tiles;
             if on_tiles {
-                let cols = layout.cols.max(1);
-                let tile = (
-                    layout.column_left(self.selected % cols) + layout.cover / 2.0,
-                    layout.row_top(layout.row_of(self.selected), false) + layout.cover / 2.0,
-                );
-                match self.strip_center.take() {
-                    Some((x, y)) if !clock.reduce_motion() => {
-                        // From where the ring is now (it may already be travelling to
-                        // a new tile) back to the album in the panel.
-                        let (dx, dy) = (x - tile.0 - self.ring.0.value(now), y - tile.1 - self.ring.1.value(now));
-                        self.ring.0.displace(now, dx, Spring::RING);
-                        self.ring.1.displace(now, dy, Spring::RING);
-                        self.ring_shown = Tween::fixed(1.0);
-                    }
-                    _ => self.ring_shown = clock.tween_at(now, 0.0, 1.0, Motion::FADE),
-                }
+                self.ring.0.snap(0.0);
+                self.ring.1.snap(0.0);
+                self.ring_shown = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
                 self.inner_shown = Tween::fixed(0.0);
             } else {
                 self.ring_shown = Tween::fixed(0.0);
                 self.inner_shown = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
             }
         }
-        // Where the cursor in a group's row is, for the ring to set off from.
-        self.strip_center = (focus == GridFocus::Strip)
-            .then(|| {
-                let panel = self.open_panel()?;
-                let group = panel.group()?;
-                let slot = layout.panels.iter().find(|slot| self.panels.get(slot.panel).is_some_and(|p| !p.closing))?;
-                let geometry = group.geometry(width - 2.0 * self.metrics.pad_x);
-                let (left, top) = group.cursor_cover_origin(&geometry, now);
-                Some((
-                    self.metrics.pad_x + left + geometry.cover / 2.0,
-                    layout.panel_top(slot.row, false) + top + geometry.cover / 2.0,
-                ))
-            })
-            .flatten();
     }
 
     /// How much the grid's ring shows, 0 to 1: not at all while the cursor is inside
@@ -3156,7 +3131,7 @@ mod tests {
     }
 
     #[test]
-    fn one_cursor_shows_and_the_ring_comes_back_from_the_panel() {
+    fn one_cursor_shows_and_the_tile_ring_has_no_old_motion_after_leaving_a_panel() {
         let (mut model, clock) = grid();
         model.select(0, &clock, Time(0.5));
         model.open_group(AlbumKey(0), group(1000..1004), &clock, Time(1.0));
@@ -3170,23 +3145,16 @@ mod tests {
         assert_eq!(model.ring_shown(Time(3.0)), 0.0);
         assert!(model.inner_shown(Time(3.0)) < 0.5);
         assert_eq!(model.inner_shown(Time(4.0)), 1.0);
-        model.prepare(Time(4.0), WIDTH, HEIGHT, 0.0, &clock);
-        assert!(model.step(GridStep::Right, &clock, Time(4.96)));
-        model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
-        let center = model.strip_center.expect("the moving group's ring");
-        // Back up to the tiles: the row's cursor goes, and the ring sets off from the
-        // moving ring, below and to the right of the tile, fully drawn.
+        // A prior tile move must not steer the destination during the handoff.
+        model.ring.0.displace(Time(4.96), 150.0, Spring::RING);
+        model.ring.1.displace(Time(4.96), 50.0, Spring::RING);
         model.step(GridStep::Up, &clock, Time(5.0));
-        let layout = model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock).layout;
+        model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(model.focus(), GridFocus::Tiles);
         assert_eq!(model.inner_shown(Time(5.0)), 0.0);
-        assert_eq!(model.ring_shown(Time(5.0)), 1.0);
-        assert!(model.ring.1.value(Time(5.0)) > 50.0, "from the row below: {}", model.ring.1.value(Time(5.0)));
-        assert!(model.ring.0.value(Time(5.0)) > 0.0, "from the group's albums");
-        let tile_x = layout.column_left(0) + layout.cover / 2.0;
-        assert!((tile_x + model.ring.0.value(Time(5.0)) - center.0).abs() < 0.01);
-        model.prepare(Time(6.0), WIDTH, HEIGHT, 0.0, &clock);
-        assert_eq!(model.ring.1.value(Time(6.0)), 0.0, "and lands on the tile");
+        assert_eq!(model.ring.0.value(Time(5.0)), 0.0);
+        assert_eq!(model.ring.1.value(Time(5.0)), 0.0);
+        assert_eq!(model.ring_shown(Time(6.0)), 1.0);
     }
 
     #[test]
@@ -3377,6 +3345,25 @@ mod tests {
     }
 
     #[test]
+    fn clearing_an_empty_filter_restores_the_view_without_switching_away() {
+        let (mut model, clock) = albums_view();
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.select(39, &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let scroll = model.scroll.target();
+        assert!(scroll > 0.0);
+        assert!(model.set_cover(AlbumKey(1039), image(), Some(Time(2.0))));
+        model.set_view_albums("albums", albums(0..50), Time(3.0));
+        model.set_filtered_view_albums("albums", Vec::new(), 1, true, Time(4.0));
+        model.set_filtered_view_albums("artists", Vec::new(), 1, true, Time(5.0));
+
+        model.set_filtered_view_albums("artists", groups(), 1, false, Time(6.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(1039)));
+        assert_eq!(model.scroll.target(), scroll);
+        assert_eq!(model.covers.get(&AlbumKey(1039)).expect("restored cover").since, None);
+    }
+
+    #[test]
     fn covers_that_were_shown_come_back_at_once_and_at_full_opacity() {
         let (mut model, _) = albums_view();
         model.set_cover(AlbumKey(3), image(), Some(Time(1.0)));
@@ -3397,6 +3384,26 @@ mod tests {
         assert!(!model.covers.contains_key(&AlbumKey(40)));
         assert!(model.set_cover(AlbumKey(40), image(), Some(Time(4.0))));
         assert_eq!(model.covers[&AlbumKey(40)].opacity(Time(4.0)), 0.0);
+    }
+
+    #[test]
+    fn returning_covers_are_outside_the_hidden_view_budget() {
+        let (mut model, clock) = albums_view();
+        model.remembered_limit = 8 * image_bytes(&image());
+        for key in 0..6 {
+            assert!(model.set_cover(AlbumKey(key), image(), None));
+        }
+        model.set_view_albums("artists", groups(), Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        for key in 1000..1006 {
+            assert!(model.set_cover(AlbumKey(key), image(), None));
+        }
+
+        model.set_view_albums("albums", albums(0..50), Time(3.0));
+        assert!((0..6).all(|key| model.covers.contains_key(&AlbumKey(key))));
+        assert_eq!(model.remembered.len(), 1);
+        assert_eq!(model.remembered[0].0, "artists");
+        assert_eq!(model.remembered[0].1.covers.len(), 6);
     }
 
     #[test]
