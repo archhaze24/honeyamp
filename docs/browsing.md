@@ -42,7 +42,7 @@ Move with `h` `j` `k` `l` or the arrows, `gg` and `G` for the first and last til
 page. A count repeats a move: `5j`. In views sorted by a name (albums by title or artist, artists, genres) a strip of
 letters beside the grid jumps to a letter when clicked.
 
-Click an album, or press Enter on it outside range selection, to open a panel under its row with the cover, the track list, and a line under the
+Click an album, or press Enter on it with nothing marked, to open a panel under its row with the cover, the track list, and a line under the
 title with the artist, the year, the genres, the number of tracks and the length. Genres that do not fit fold into a
 `+N` chip. The cursor steps down from the tile into the panel: onto the links under the title, then the tracks. In
 the panel:
@@ -86,17 +86,30 @@ it to 100%. Ctrl with those keys also works on Windows and Linux. Zoom scales th
 
 ## Selecting several albums or tracks
 
-Move to the first album and press `v`. Use the arrows or `h`, `j`, `k`, `l` to extend
-the selection in either direction, including every item between the two ends. You can also Shift-click the last album from your
-current position. In a grouped view, open a group first and move down to its albums.
-To select tracks, move down into one open album’s track list before pressing `v`.
+Press `v` to mark the album under the cursor. Move freely with the arrows or
+`h`, `j`, `k`, `l` and press `v` again on each album you want. Marking the same
+album twice removes it from the selection. In a grouped view, open a group and
+move down to its albums first. To choose tracks, move into one open album’s track list.
+
+Press `V` (Shift+V) to start a range. While **Range** is visible, moving the cursor
+includes everything between the starting point and the cursor. Press `V` again
+to keep the range and move freely. Earlier marks stay selected.
+
+With the mouse, ⌘-click on macOS or Ctrl-click on Windows and Linux toggles one
+item. Shift-click adds a range from the cursor. If the cursor is still on the
+cover, Shift-click the first track, then Shift-click the last.
+
+The queue lists items in the order you marked them. A range adds new items in display
+order, even if you selected it backwards. For example, mark track 8, then select
+tracks 5 through 3 to play 8, 3, 4, 5.
 
 - Press `a` to add the selection to the end of the queue or `i` to play it next.
+  With track shuffle on, `a` shuffles the new tracks. Play and Play next keep your order without turning shuffle off.
 - Press Enter, Shift+Enter or `p` to replace the queue and play just the selection.
-- Right-click a selected item for the same actions. Space still pauses or resumes playback.
+- Right-click a marked item for the same actions. Right-clicking elsewhere in the grid clears the marks. Space still pauses or resumes playback.
 
-Even with just one item in the selection bar, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc or `v` to cancel.
-Changing the view or filter also clears the selection.
+Even with just one item in the selection bar, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc to clear all marks.
+Leaving the grid, group or track list where you started, changing views or editing the filter also clears the selection.
 
 ## Links
 
@@ -151,7 +164,7 @@ at once.
 
 ## Moving between areas
 
-The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears a range selection.
+The keyboard is in one area at a time: the grid, the queue or the left panel. The arrow keys and `hjkl` stay in that area. Switching areas clears all marks.
 
 | Key | Goes to |
 |---|---|
@@ -178,10 +191,25 @@ Right-click a synced lyric line to seek to it, adjust lyric timing or switch ful
 
 The queue panel lists the albums that will play, each with its tracks. An album queued whole is folded into one row
 (its cover, title, artist, number of tracks and length), except the album that is playing, which always shows its
-tracks. Enter or a click unfolds it. An album queued in part always shows its tracks.
+tracks. With nothing marked, Enter or a click on its header unfolds it. Repeat to fold it. An album queued in part always shows its tracks.
 
-Enter on a track plays it. `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
+With nothing marked, Enter on a track plays it and `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
 [Playback](playback.md#playing-and-the-queue).
+
+Use the [same marking keys and mouse shortcuts](#selecting-several-albums-or-tracks) in the queue.
+Start on an album header to mark whole albums, or on a track to mark tracks.
+You can mix whole albums and individual tracks.
+While **Range** is visible, ↑ and ↓ or `k` and `j` extend the range. Track ranges cross
+album boundaries and unfold albums as you enter them. With no cursor outline,
+Shift-click the first header or track to set the starting point.
+
+Enter plays from the topmost marked track (the first song of a marked album), even with shuffle on. It keeps the queue.
+`x`, `dd` or Delete removes all marked entries, even if the cursor is elsewhere. Removing the playing track
+advances to the next surviving song. Shift+↑ or Shift+↓ moves the selection only
+if it forms one continuous block of upcoming tracks and shuffle is off.
+Dragging is disabled while items are marked. Right-click a marked item for the
+same actions, or outside the selection to act on a single item. Playing or removing clears the marks.
+Moving keeps them, so you can move the same block again. Esc clears the marks.
 
 Queue reordering is available in builds after 0.2.0. Turn shuffle off (`:shuffle off`), then drag an upcoming
 track or the header of an entirely upcoming album to the line where you want it to play. Unfold an
@@ -189,7 +217,7 @@ album to drop a track between its songs. Hold near the top or bottom to scroll. 
 queue to cancel. The playing track and earlier tracks stay in place.
 
 You can also press Shift+↑ or Shift+↓, or right-click and choose **Move up** or **Move down**. A track moves
-by one song even across the edge of a folded album. An album header moves the whole block past the next or previous block.
+by one song even across the edge of a folded album. An album header moves the whole album past the next or previous group of tracks. A mixed selection moves by one song.
 
 Right-click a queue entry to play it, show its album, open its folder or remove it. Right-click the queue panel
 background to go to the playing track, add a random album or clear the queue.

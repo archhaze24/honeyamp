@@ -12,8 +12,7 @@
 //!
 //! The cursor moves in space: `h j k l` (or the arrows) walk the tiles, step down from
 //! an open tile into its panel (the albums of a group, the links under an album's
-//! title, its tracks) and out again below, and cross from the grid's right edge into
-//! the queue and from its left edge into the lyrics, when those panels are shown. A
+//! title, its tracks) and out again below. Focus shortcuts switch between areas. A
 //! side panel the window is too narrow for takes the place of the grid instead; Esc
 //! or its toggle brings the grid back. Enter acts on whatever the cursor is on,
 //! Shift+Enter plays the album it stands for. `?` lays a sheet of the keys over the
@@ -807,6 +806,7 @@ impl MainWindow {
     /// What the user asked for in the player bar or on the full-screen lyrics.
     fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         let command = match event {
+            PlayerBarEvent::ToggleMute => Command::ToggleMute,
             PlayerBarEvent::PlayPause => Command::PlayPause,
             PlayerBarEvent::Previous => Command::Previous,
             PlayerBarEvent::Next => Command::Next,
@@ -832,9 +832,31 @@ impl MainWindow {
         let focus = self.grid.read(cx).focus();
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = focus == GridFocus::Tracks;
+        if area == Area::Queue && matches!(command, Command::Visual | Command::VisualRange) {
+            if !self.queue.update(cx, |queue, cx| {
+                if command == Command::VisualRange { queue.toggle_visual_range(cx) } else { queue.toggle_visual(cx) }
+            }) {
+                return Err(DispatchError::NothingSelected);
+            }
+            return Ok(None);
+        }
+        if area == Area::Queue && self.queue.read(cx).visual_active() {
+            match command {
+                Command::Close
+                | Command::Activate
+                | Command::Open
+                | Command::QueueRemove
+                | Command::QueueMoveUp
+                | Command::QueueMoveDown => return self.apply_queue_range(command, cx),
+                Command::OpenFolder | Command::CopyFile | Command::CopySelection => {
+                    return Err(DispatchError::NotHere("press Esc to act on a single item"));
+                }
+                _ => {}
+            }
+        }
         if area == Area::Grid && self.grid.read(cx).visual_count().is_some() {
             match command {
-                Command::Close | Command::Visual => {
+                Command::Close => {
                     self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
                     return Ok(None);
                 }
@@ -855,8 +877,10 @@ impl MainWindow {
             }
         }
         match command {
-            Command::Visual => {
-                if area != Area::Grid || !self.grid.update(cx, |grid, cx| grid.toggle_visual(cx)) {
+            Command::Visual | Command::VisualRange => {
+                if area != Area::Grid
+                    || !self.grid.update(cx, |grid, cx| grid.toggle_visual(command == Command::VisualRange, cx))
+                {
                     return Err(DispatchError::NotHere("select an album or track first"));
                 }
             }
@@ -1161,13 +1185,44 @@ impl MainWindow {
         None
     }
 
+    fn apply_queue_range(&mut self, command: Command, cx: &mut Context<Self>) -> Outcome {
+        let queue = self.queue.read(cx);
+        match command {
+            Command::Close => {}
+            Command::Activate | Command::Open => {
+                let (entry, track) = queue.visual_first().ok_or(DispatchError::NothingSelected)?;
+                dispatch::post(Action::Play(Pick::QueueTrack { entry, track }), Origin::Window, cx);
+            }
+            Command::QueueRemove => {
+                let entries = queue.visual_entries().ok_or(DispatchError::NothingSelected)?;
+                player::with(cx, |player, cx| player.remove_entries(entries, cx))?;
+            }
+            Command::QueueMoveUp | Command::QueueMoveDown => {
+                if !queue.can_reorder() {
+                    return Err(DispatchError::NotHere("Turn off shuffle to reorder the queue"));
+                }
+                if !queue.visual_contiguous() {
+                    return Err(DispatchError::NotHere("Only adjacent tracks or albums can move together"));
+                }
+                let movement = queue
+                    .visual_move(command == Command::QueueMoveDown)
+                    .ok_or(DispatchError::NotHere("Only upcoming tracks can move within the queue"))?;
+                self.queue.update(cx, |queue, cx| queue.move_visual(movement, cx));
+                return Ok(None);
+            }
+            _ => return Err(DispatchError::NothingSelected),
+        }
+        self.queue.update(cx, |queue, cx| queue.clear_visual(cx));
+        Ok(None)
+    }
+
     fn apply_visual(&mut self, placement: Option<Placement>, cx: &mut Context<Self>) -> Outcome {
         let grid = self.grid.read(cx);
         let count = grid.visual_count().ok_or(DispatchError::NothingSelected)?;
         let picks = match grid.visual_selection().ok_or(DispatchError::NothingSelected)? {
             album_grid::VisualSelection::Albums(keys) => keys.into_iter().map(|album| Pick::Album { album }).collect(),
             album_grid::VisualSelection::Tracks(album, range) => {
-                range.map(|track| Pick::AlbumTrack { album, track }).collect()
+                range.into_iter().map(|track| Pick::AlbumTrack { album, track }).collect()
             }
         };
         player::with(cx, |player, cx| player.selection(picks, placement, cx))?;
@@ -1597,6 +1652,11 @@ impl MainWindow {
     /// links) when they have it, else the grid, which also takes the keys while a text
     /// field has them.
     fn area(&self, window: &Window, cx: &App) -> Area {
+        // The palette borrows the keyboard. Keep its originating queue
+        // selection alive until the chosen command has a chance to act on it.
+        if self.command_open && self.command.read(cx).focus_handle(cx).is_focused(window) {
+            return self.focused_area;
+        }
         if self.queue.read(cx).focus_handle(cx).is_focused(window) {
             Area::Queue
         } else if self.lyrics.read(cx).focus_handle(cx).is_focused(window)
@@ -1903,6 +1963,9 @@ impl MainWindow {
             }
             return true;
         }
+        if self.command_open {
+            self.enter.editing(&key.key);
+        }
         if stroke.key == Key::Enter
             && (self.command_open || self.history_card_open() || self.cache_card.is_open())
             && (self.enter.repeated() || (self.command_open && self.palette_content.reveal_selection(cx)))
@@ -1989,10 +2052,12 @@ impl MainWindow {
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder | Command::Visual)
-                        && (event.is_held
-                            || cfg!(target_os = "linux")
-                                && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
+                    if matches!(
+                        resolved.command,
+                        Command::CopyFile | Command::OpenFolder | Command::Visual | Command::VisualRange
+                    ) && (event.is_held
+                        || cfg!(target_os = "linux")
+                            && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
                     {
                         continue;
                     }
@@ -2444,6 +2509,7 @@ impl MainWindow {
             self.palette.context()
         } else {
             let context = self.key_context(window, cx);
+            self.enter = Default::default();
             self.palette_return = window.focused(cx);
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -2533,7 +2599,7 @@ impl MainWindow {
             Taken::Invalid => self.show_palette(cx),
             Taken::Run(command) => {
                 palette::remember(&command, cx);
-                if !stay {
+                if !stay || !dispatch::keeps_palette(&command) {
                     self.close_command_line(window, cx);
                     dispatch::post(Action::Command(command), Origin::CommandLine, cx);
                     return;

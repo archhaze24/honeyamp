@@ -363,13 +363,29 @@ impl Render for TrayPanel {
         let artists = if links.artists.is_empty() {
             div().truncate().child(subtitle)
         } else {
-            link_row("panel-artist", &links.artists, 0, None, Some(on_link.clone()), &palette)
+            link_row(
+                "panel-artist",
+                honeyamp_ui::now_playing::LinkLine::Artists,
+                &links.artists,
+                0,
+                None,
+                Some(on_link.clone()),
+                &palette,
+            )
         };
         let has_album = !album.is_empty() || !links.album.is_empty();
         let album = if links.album.is_empty() {
             div().truncate().child(album)
         } else {
-            link_row("panel-album", &links.album, 0, None, Some(on_link.clone()), &palette)
+            link_row(
+                "panel-album",
+                honeyamp_ui::now_playing::LinkLine::Album,
+                &links.album,
+                0,
+                None,
+                Some(on_link.clone()),
+                &palette,
+            )
         };
         let cover = div()
             .id("panel-cover")
@@ -439,9 +455,6 @@ impl Render for TrayPanel {
             .unwrap_or_default();
         let total = format::duration(duration.unwrap_or_default().as_secs_f32()).into();
         let width = elapsed_width(&total, &frame.font, text::TINY.size, FontWeight::NORMAL, window);
-        let preview = self.seek.preview.is_some();
-        let elapsed = fades::changing_digits("panel-elapsed", elapsed, preview, window, cx);
-        let remaining = fades::changing_digits("panel-remaining", remaining, preview, window, cx);
         let times = div()
             .flex()
             .justify_between()
@@ -470,6 +483,7 @@ impl Render for TrayPanel {
         let controls = div().relative().flex().justify_center().children(spectrum).child(transport_row(
             playing,
             |event, _, cx| match event {
+                PlayerBarEvent::ToggleMute => post(Command::ToggleMute, cx),
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
                 PlayerBarEvent::Previous => post(Command::Previous, cx),
                 PlayerBarEvent::Next => post(Command::Next, cx),

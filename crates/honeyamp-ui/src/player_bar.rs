@@ -5,6 +5,8 @@
 //! The bar is told the track, the position and the spectrum levels, and reports
 //! what the user asks for. It drops its less important parts as the window narrows.
 
+mod transport;
+
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use gpui::{
@@ -20,7 +22,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee,
-    motion::{Clock, Motion, SwipeFeedback},
+    motion::{Clock, Motion, SwipeFeedback, Tween},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
@@ -84,6 +86,8 @@ pub enum PlayerBarEvent {
     Seek(f32),
     /// Set the volume, from 0 to 1.
     Volume(f32),
+    /// Toggle mute without changing the saved volume.
+    ToggleMute,
 }
 
 /// A link under the title of the player bar was clicked: the owner's id of it
@@ -106,6 +110,8 @@ pub struct PlayerBar {
     position: f32,
     volume: f32,
     volume_drag: bool,
+    level: Tween,
+    muted: Tween,
     waveform: Entity<Waveform>,
     spectrum: Entity<Spectrum>,
     spectrum_enabled: bool,
@@ -195,6 +201,8 @@ impl PlayerBar {
             position: 0.0,
             volume: 1.0,
             volume_drag: false,
+            level: Tween::fixed(1.0),
+            muted: Tween::fixed(0.0),
             waveform,
             spectrum: cx.new(|cx| Spectrum::new(SPECTRUM_BARS, cx)),
             spectrum_enabled: true,
@@ -308,10 +316,32 @@ impl PlayerBar {
     /// Sets the shown volume, from 0 to 1.
     pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
         let volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 0.0 };
-        if self.volume != volume {
+        if self.volume != volume && !self.volume_drag {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.level = if (self.volume - volume).abs() <= 0.005 {
+                Tween::fixed(volume)
+            } else {
+                clock.tween_at(now, self.level.value(now), volume, Motion { seconds: 0.1, moves: true, ..Motion::FADE })
+            };
             self.volume = volume;
             cx.notify();
         }
+    }
+
+    /// Keep the slider at the saved level while the output is muted.
+    pub fn set_muted(&mut self, muted: bool, cx: &mut Context<Self>) {
+        if self.muted.target() != f32::from(muted) {
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            self.muted = clock.tween_at(now, self.muted.value(now), f32::from(muted), Motion::FADE);
+            cx.notify();
+        }
+    }
+
+    /// Whether the output is muted.
+    pub fn muted(&self) -> bool {
+        self.muted.target() > 0.0
     }
 
     /// Shows the loudness of the track in the seek bar, or a plain row of dots.
@@ -381,7 +411,7 @@ impl PlayerBar {
             .inset_0()
             .opacity(opacity)
             .child(
-                link_row(id, line, 0, None, on_link, palette)
+                link_row(id, crate::now_playing::LinkLine::Bar, line, 0, None, on_link, palette)
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
                     .text_color(palette.text_2),
@@ -410,7 +440,9 @@ impl PlayerBar {
             }
             _ => return,
         };
-        if self.volume != at {
+        if self.volume != at || self.muted() {
+            self.set_muted(false, cx);
+            self.level = Tween::fixed(at);
             self.volume = at;
             cx.emit(PlayerBarEvent::Volume(at));
             cx.notify();
@@ -454,9 +486,7 @@ impl PlayerBar {
         let time_size = 11.5;
         let time_pad = px(9.0);
         let elapsed_width = elapsed_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window);
-        let elapsed = fades::changing_digits("bar-elapsed", elapsed, pointer_at.is_some(), window, cx);
-        let total = fades::changing_digits("bar-total", total, false, window, cx);
-        let time_chip = |label: gpui::StyledText, color: Rgba| {
+        let time_chip = |label: SharedString, color: Rgba| {
             div()
                 .h(px(22.0))
                 .px(time_pad)
@@ -530,44 +560,20 @@ impl PlayerBar {
         }
 
         // ---- transport and seek bar --------------------------------------------
-        let skip = |id: &'static str, glyph: Icon, event: PlayerBarEvent, cx: &mut Context<Self>| {
-            let hover = palette.white(0.09);
-            div()
-                .id(id)
-                .size(px(32.0))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .child(icon(glyph, 19.0, palette.text))
+        let skip = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
+            transport::button(id, glyph, false, &palette, window, cx)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(event)))
         };
-        let play_hover = palette.white(0.88);
-        let play = div()
-            .id("play-pause")
-            .size(px(54.0))
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(palette.text)
-            .shadow(theme::glow(Rgba { a: 0.55, ..palette.accent }, 30.0, -2.0))
-            .cursor_pointer()
-            .hover(move |style| style.bg(play_hover))
-            .active(|style| style.opacity(0.85))
-            .child(icon(if self.playing { Icon::Pause } else { Icon::Play }, 20.0, palette.ink))
+        let glyph = if self.playing { Icon::Pause } else { Icon::Play };
+        let play = transport::button("play-pause", glyph, false, &palette, window, cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::PlayPause)));
         let mut transport = div().flex().flex_none().items_center().gap(px(8.0)).mr(px(8.0));
         if show_skip {
-            transport = transport.child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, cx));
+            transport = transport.child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx));
         }
         transport = transport.child(play);
         if show_skip {
-            transport = transport.child(skip("next", Icon::Next, PlayerBarEvent::Next, cx));
+            transport = transport.child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx));
         }
         let seek = div()
             .flex_1()
@@ -578,7 +584,7 @@ impl PlayerBar {
             .pl(px(18.0))
             .pr(px(8.0))
             .child(transport)
-            .child(time_chip(elapsed, elapsed_color).min_w(elapsed_width + time_pad * 2.0).justify_end())
+            .child(time_chip(elapsed.into(), elapsed_color).min_w(elapsed_width + time_pad * 2.0).justify_end())
             .child(
                 div()
                     .flex_1()
@@ -631,7 +637,11 @@ impl PlayerBar {
             );
         }
         if show_volume {
-            let (volume, filled, empty) = (self.volume, palette.text, palette.white(0.2));
+            if !self.muted.done(now) || !self.level.done(now) {
+                crate::debug::animate(window, cx, "volume");
+            }
+            let mute = self.muted.value(now);
+            let (volume, filled, empty) = (self.level.value(now), palette.text, palette.white(0.2));
             let slider = canvas(
                 |bounds, window, _| pointer::hitbox(bounds, window),
                 move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
@@ -656,10 +666,23 @@ impl PlayerBar {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(7.0))
-                    .cursor_pointer()
-                    .child(icon(Icon::Volume, 16.0, palette.text_2))
-                    .child(slider),
+                    .gap(px(1.0))
+                    .ml(px(-6.0))
+                    .child(
+                        crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
+                            .size(px(28.0))
+                            .rounded(px(radius::ROW))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .tooltip({
+                                let label = if self.muted() { "Unmute" } else { "Mute" };
+                                move |_, cx| Tooltip::view(label, cx)
+                            })
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
+                            .child(icon(if self.muted() { Icon::Muted } else { Icon::Volume }, 16.0, palette.text_2)),
+                    )
+                    .child(div().cursor_pointer().opacity(1.0 - 0.6 * mute).child(slider)),
             );
         }
 
@@ -731,43 +754,7 @@ pub fn transport_row(
     window: &mut Window,
     cx: &App,
 ) -> impl IntoElement {
-    let palette = crate::controls::palette(window, cx);
-    let button = |id: &'static str, glyph: Icon, event: PlayerBarEvent| {
-        let on_event = on_event.clone();
-        div()
-            .id(id)
-            .size(px(30.0))
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .cursor_pointer()
-            .child(icon(glyph, 18.0, palette.text_2))
-            .on_click(move |_, window, cx| on_event(event, window, cx))
-    };
-    let toggle = on_event.clone();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(10.0))
-        .child(button("row-previous", Icon::Previous, PlayerBarEvent::Previous))
-        .child(
-            div()
-                .id("row-play-pause")
-                .size(px(44.0))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(palette.text)
-                .cursor_pointer()
-                .child(icon(if playing { Icon::Pause } else { Icon::Play }, 18.0, palette.ink))
-                .on_click(move |_, window, cx| toggle(PlayerBarEvent::PlayPause, window, cx)),
-        )
-        .child(button("row-next", Icon::Next, PlayerBarEvent::Next))
+    transport::Compact { playing, palette: crate::controls::palette(window, cx), on_event: Rc::new(on_event) }
 }
 
 #[cfg(test)]

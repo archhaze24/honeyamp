@@ -149,6 +149,7 @@ pub fn route(command: &Command) -> Route {
         | Command::ShowPlayingDetails
         | Command::CopySelection
         | Command::Visual
+        | Command::VisualRange
         | Command::OpenFolder
         | Command::CopyFile
         | Command::GotoPlayingIn(_)
@@ -237,6 +238,23 @@ pub fn needs_window(command: &Command) -> bool {
     route(command) == Route::Window || *command == Command::Help(None)
 }
 
+/// Shift-Enter keeps the input active only when it will not steal focus
+/// from the command itself or intercept the action as an editing shortcut.
+pub(crate) fn keeps_palette(command: &Command) -> bool {
+    match route(command) {
+        Route::Window => false,
+        Route::Player => true,
+        Route::App => matches!(
+            command,
+            Command::HistorySyncOff
+                | Command::Debug(_)
+                | Command::LaunchAtLogin(_)
+                | Command::Help(Some(_))
+                | Command::ReloadConfig
+        ),
+    }
+}
+
 /// What a command does to the full-screen lyrics lying over the main window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverLyrics {
@@ -295,6 +313,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PlayFromLine
         | Command::CopySelection
         | Command::Visual
+        | Command::VisualRange
         | Command::OpenFolder
         | Command::CopyFile => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
@@ -750,6 +769,23 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shift_enter_releases_the_palette_for_navigation_and_confirmation() {
+        for command in [
+            Command::Visual,
+            Command::VisualRange,
+            Command::QueueRemove,
+            Command::HistorySync,
+            Command::CacheBuild(CacheBuildAction::Ask),
+            Command::Focus(Area::Queue),
+        ] {
+            assert!(!keeps_palette(&command), "{command}");
+        }
+        for command in [Command::Volume(Change::To(40)), Command::Shuffle(None), Command::PlayPause] {
+            assert!(keeps_palette(&command), "{command}");
+        }
+    }
     use honeyamp_core::command::{Area, Direction, Panel, Vertical};
 
     #[test]

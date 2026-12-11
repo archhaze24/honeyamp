@@ -360,8 +360,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("half-page", &[], Navigation, VERTICAL_ARG, "Move the selection by half a page", |a| {
         a.choice(args::VERTICALS).map(Command::HalfPage)
     }),
-    spec("visual", &[], Navigation, NO_ARGS, "Start or cancel a selection of albums or tracks", |_| {
-        Ok(Command::Visual)
+    spec("visual", &[], Navigation, NO_ARGS, "Mark or unmark one album or track", |_| Ok(Command::Visual)),
+    spec("visual-range", &[], Navigation, NO_ARGS, "Start or finish a range of albums or tracks", |_| {
+        Ok(Command::VisualRange)
     }),
     spec("open", &[], Navigation, NO_ARGS, "Open the selected album or group", |_| Ok(Command::Open)),
     spec("close", &[], Navigation, NO_ARGS, "Dismiss the popup or palette, or step back in the main window", |_| {

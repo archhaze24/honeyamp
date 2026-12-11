@@ -1,4 +1,4 @@
-//! A range has a fixed anchor. The grid's normal cursor is the moving end.
+//! Marks keep insertion order. Only an uncommitted range follows the cursor.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,12 +25,78 @@ impl Span {
     }
 }
 
+/// Keep marks in playback order and a sorted index for membership and range
+/// counts. Moving a large range shares both lists with the previous frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Marks {
+    order: Vec<usize>,
+    sorted: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Selection {
+    scope: Scope,
+    marks: Arc<Marks>,
+    range: Option<Span>,
+}
+
+impl Selection {
+    fn new(scope: Scope) -> Self {
+        Self { scope, marks: Arc::default(), range: None }
+    }
+
+    fn includes(&self, scope: Scope, at: usize) -> bool {
+        self.scope == scope
+            && (self.range.is_some_and(|span| span.includes(scope, at)) || self.marks.sorted.binary_search(&at).is_ok())
+    }
+
+    fn count(&self) -> usize {
+        let sorted = &self.marks.sorted;
+        let Some(range) = self.range.map(Span::indices) else { return sorted.len() };
+        let overlap = sorted.partition_point(|i| *i < range.end) - sorted.partition_point(|i| *i < range.start);
+        sorted.len() + range.len() - overlap
+    }
+
+    fn indices(&self) -> impl Iterator<Item = usize> + '_ {
+        let extra = self.range.map(Span::indices).unwrap_or_default();
+        self.marks.order.iter().copied().chain(extra.filter(|i| self.marks.sorted.binary_search(i).is_err()))
+    }
+
+    fn commit(&mut self) {
+        if self.range.is_none() {
+            return;
+        }
+        let order: Vec<_> = self.indices().collect();
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        self.marks = Arc::new(Marks { order, sorted });
+        self.range = None;
+    }
+
+    fn toggle(&mut self, at: usize) {
+        self.commit();
+        let marks = Arc::make_mut(&mut self.marks);
+        match marks.sorted.binary_search(&at) {
+            Ok(i) => {
+                marks.sorted.remove(i);
+                marks.order.retain(|&item| item != at);
+            }
+            Err(i) => {
+                marks.sorted.insert(i, at);
+                marks.order.push(at);
+            }
+        }
+    }
+}
+
 /// The number and kind of items in a Visual selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisualCount {
     /// Tracks of one album, rather than albums in the grid or group.
     pub tracks: bool,
-    /// Includes both the anchor and the cursor.
+    /// Whether moving the cursor extends a range.
+    pub extending: bool,
+    /// Unique marked items.
     pub count: usize,
 }
 
@@ -47,48 +113,48 @@ impl VisualCount {
 pub struct VisualChanged;
 impl EventEmitter<VisualChanged> for AlbumGrid {}
 
-/// Display order, independent of which way the selection grew.
+/// Mark order, with each range in display order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VisualSelection {
     /// Albums of the view or of a single group.
     Albums(Vec<AlbumKey>),
     /// Track indices in one album.
-    Tracks(AlbumKey, Range<usize>),
+    Tracks(AlbumKey, Vec<usize>),
 }
 
 #[derive(Default)]
 pub(super) struct Visual {
     pub groups: bool,
     pub generation: Option<u64>,
-    span: Option<Span>,
+    selection: Option<Selection>,
     // A few weighted ranges, independent of the number of selected albums.
-    previous: Vec<(Span, f32)>,
+    previous: Vec<(Selection, f32)>,
     fade: Option<Tween>,
 }
 
 impl Visual {
-    fn change(&mut self, span: Option<Span>, cx: &mut Context<AlbumGrid>) {
-        if self.span == span {
+    fn change(&mut self, selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
+        if self.selection == selection {
             return;
         }
         let clock = Clock::global(cx);
-        self.retarget(span, clock, clock.now());
+        self.retarget(selection, clock, clock.now());
         cx.emit(VisualChanged);
         cx.notify();
     }
 
-    fn retarget(&mut self, span: Option<Span>, clock: &Clock, now: Time) {
+    fn retarget(&mut self, selection: Option<Selection>, clock: &Clock, now: Time) {
         let amount = self.fade.map_or(1.0, |fade| fade.value(now));
         for (_, weight) in &mut self.previous {
             *weight *= 1.0 - amount;
         }
         self.previous.retain(|(_, weight)| *weight > 0.001);
-        if let Some(old) = self.span
+        if let Some(old) = self.selection.take()
             && amount > 0.001
         {
             self.previous.push((old, amount));
         }
-        self.span = span;
+        self.selection = selection;
         self.fade =
             (!clock.reduce_motion()).then(|| clock.tween_at(now, 0.0, 1.0, Motion { seconds: 0.11, ..Motion::FADE }));
     }
@@ -103,7 +169,7 @@ impl Visual {
     }
 
     pub fn alpha(&self, scope: Scope, index: usize, now: Time) -> f32 {
-        let to = f32::from(self.span.is_some_and(|s| s.includes(scope, index)));
+        let to = f32::from(self.selection.as_ref().is_some_and(|s| s.includes(scope, index)));
         self.fade.map_or(to, |fade| {
             let from: f32 =
                 self.previous.iter().filter(|(s, _)| s.includes(scope, index)).map(|(_, weight)| weight).sum();
@@ -125,27 +191,9 @@ impl Visual {
                 .size(px(side))
                 .rounded(px(radius::COVER))
                 .opacity(alpha)
-                .bg(palette.white(0.13))
+                .bg(Rgba { a: 0.26, ..palette.accent_soft })
                 .border_1()
-                .border_color(palette.white(0.58))
-                .child(
-                    div()
-                        .absolute()
-                        .bottom(px(7.0))
-                        .right(px(7.0))
-                        .size(px(19.0))
-                        .rounded_full()
-                        .bg(palette.white(0.96))
-                        .shadow(theme::drop_shadow(1.0, 4.0, 0.0, 0.35))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(palette.ink)
-                        .text_size(px(12.0))
-                        .line_height(px(14.0))
-                        .font_weight(FontWeight::BOLD)
-                        .child("✓"),
-                ),
+                .border_color(palette.white(0.82)),
         )
     }
 }
@@ -170,62 +218,83 @@ impl AlbumGrid {
     }
 
     pub(super) fn sync_visual(&mut self, cx: &mut Context<Self>) {
-        let Some(span) = self.visual.span else { return };
-        let next = self.visual_cursor().filter(|(scope, _)| *scope == span.scope).map(|(_, end)| Span { end, ..span });
-        self.visual.change(next, cx);
-    }
-
-    /// The range in the current view, without allocating its contents.
-    pub fn visual_count(&self) -> Option<VisualCount> {
-        self.visual
-            .span
-            .map(|span| VisualCount { tracks: matches!(span.scope, Scope::Tracks(_)), count: span.indices().len() })
-    }
-
-    /// Begin at the cursor, or leave it at the active end of the range.
-    pub fn toggle_visual(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.clear_visual(cx) {
-            return true;
+        let Some(selection) = self.visual.selection.as_ref() else { return };
+        let Some((_, end)) = self.visual_cursor().filter(|(scope, _)| *scope == selection.scope) else {
+            self.clear_visual(cx);
+            return;
+        };
+        if let Some(span) = selection.range
+            && span.end != end
+        {
+            let mut next = selection.clone();
+            next.range = Some(Span { end, ..span });
+            self.visual.change(Some(next), cx);
         }
-        let Some((scope, anchor)) = self.visual_cursor() else { return false };
-        self.visual.change(Some(Span { scope, anchor, end: anchor }), cx);
+    }
+
+    /// The number of unique marked items, including an active range.
+    pub fn visual_count(&self) -> Option<VisualCount> {
+        self.visual.selection.as_ref().map(|s| VisualCount {
+            extending: s.range.is_some(),
+            tracks: matches!(s.scope, Scope::Tracks(_)),
+            count: s.count(),
+        })
+    }
+
+    fn marks_in(&self, scope: Scope) -> Selection {
+        self.visual.selection.as_ref().filter(|s| s.scope == scope).cloned().unwrap_or_else(|| Selection::new(scope))
+    }
+
+    /// Toggle a single mark, or start/finish an additive range.
+    pub fn toggle_visual(&mut self, range: bool, cx: &mut Context<Self>) -> bool {
+        let Some((scope, at)) = self.visual_cursor() else { return false };
+        let mut next = self.marks_in(scope);
+        if !range {
+            next.toggle(at);
+        } else if next.range.is_some() {
+            next.commit();
+        } else {
+            next.range = Some(Span { scope, anchor: at, end: at });
+        }
+        self.visual.change((next.count() > 0).then_some(next), cx);
         true
     }
 
     /// Leave Visual mode without moving the cursor.
     pub fn clear_visual(&mut self, cx: &mut Context<Self>) -> bool {
-        let active = self.visual.span.is_some();
+        let active = self.visual.selection.is_some();
         self.visual.change(None, cx);
         active
     }
 
     /// Resolve only when an action needs the items.
     pub fn visual_selection(&self) -> Option<VisualSelection> {
-        let span = self.visual.span?;
-        let range = span.indices();
-        Some(match span.scope {
-            Scope::Tiles => VisualSelection::Albums(self.model.albums.get(range)?.iter().map(|a| a.key).collect()),
-            Scope::Strip(_) => VisualSelection::Albums(
-                self.model.open_panel()?.group()?.details.albums.get(range)?.iter().map(|a| a.key).collect(),
-            ),
-            Scope::Tracks(album) => VisualSelection::Tracks(album, range),
-        })
+        let selected = self.visual.selection.as_ref()?;
+        let key_at = |i: usize| match selected.scope {
+            Scope::Tiles => self.model.albums.get(i).map(|a| a.key),
+            Scope::Strip(_) => self.model.open_panel()?.group()?.details.albums.get(i).map(|a| a.key),
+            Scope::Tracks(_) => None,
+        };
+        match selected.scope {
+            Scope::Tracks(album) => Some(VisualSelection::Tracks(album, selected.indices().collect())),
+            _ => Some(VisualSelection::Albums(selected.indices().map(key_at).collect::<Option<_>>()?)),
+        }
     }
 
-    /// Menu actions apply to the range only when the pointer is inside it.
+    /// Menu actions apply to the selection only when the pointer is inside it.
     pub fn visual_contains(&self, target: GridMenuTarget) -> bool {
-        let Some(span) = self.visual.span else { return false };
+        let Some(s) = &self.visual.selection else { return false };
         match target {
-            GridMenuTarget::Tile(key) if span.scope == Scope::Tiles => {
-                self.model.index_of(key).is_some_and(|i| span.indices().contains(&i))
+            GridMenuTarget::Tile(key) if s.scope == Scope::Tiles => {
+                self.model.index_of(key).is_some_and(|i| s.includes(s.scope, i))
             }
-            GridMenuTarget::AlbumStrip(key) if matches!(span.scope, Scope::Strip(_)) => self
+            GridMenuTarget::AlbumStrip(key) if matches!(s.scope, Scope::Strip(_)) => self
                 .model
                 .open_panel()
                 .and_then(Panel::group)
-                .and_then(|g| g.details.albums.get(span.indices()))
-                .is_some_and(|items| items.iter().any(|a| a.key == key)),
-            GridMenuTarget::Track { album, track } => span.includes(Scope::Tracks(album), track),
+                .and_then(|g| g.details.albums.iter().position(|a| a.key == key))
+                .is_some_and(|i| s.includes(s.scope, i)),
+            GridMenuTarget::Track { album, track } => s.includes(Scope::Tracks(album), track),
             _ => false,
         }
     }
@@ -237,33 +306,45 @@ impl AlbumGrid {
         index: usize,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !matches!(event, ClickEvent::Mouse(click) if click.up.modifiers.shift) {
+        let (single, range) = match event {
+            ClickEvent::Mouse(click) => {
+                let m = click.up.modifiers;
+                (if cfg!(target_os = "macos") { m.platform } else { m.control }, m.shift)
+            }
+            _ => (false, false),
+        };
+        if (!single && !range) || (scope == Scope::Tiles && self.visual.groups) {
             self.clear_visual(cx);
             return false;
         }
-        if scope == Scope::Tiles && self.visual.groups {
-            self.clear_visual(cx);
-            return false;
+        let mut next = self.marks_in(scope);
+        if range {
+            next.commit();
+            let anchor =
+                self.visual_cursor().filter(|(current, _)| *current == scope).map(|(_, at)| at).unwrap_or(index);
+            next.range = Some(Span { scope, anchor, end: index });
+            next.commit();
+        } else {
+            next.toggle(index);
         }
-        let cursor = self.visual_cursor().filter(|(current, _)| *current == scope).map_or(index, |(_, at)| at);
-        let anchor = self.visual.span.filter(|span| span.scope == scope).map_or(cursor, |span| span.anchor);
-        self.visual.change(Some(Span { scope, anchor, end: cursor }), cx);
+        self.clear_visual(cx);
         self.apply(cx, |model, clock| match scope {
             Scope::Tiles => model.focus_tile(index, clock, clock.now()),
             Scope::Strip(_) => model.select_in_group(index, clock, clock.now()),
             Scope::Tracks(_) => model.put_track_cursor(index, clock, clock.now()),
         });
+        self.visual.change((next.count() > 0).then_some(next), cx);
         true
     }
 
     /// Jumps and pages stay within the current strip or list.
     pub fn visual_jump(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(span) = self.visual.span else { return };
+        let Some((scope, cursor)) = self.visual_cursor() else { return };
         self.apply(cx, |model, clock| {
             let now = clock.now();
-            match span.scope {
+            match scope {
                 Scope::Tracks(_) => model.move_track_cursor(delta, clock, now),
-                Scope::Tiles => model.select(span.end.saturating_add_signed(delta), clock, now),
+                Scope::Tiles => model.select(cursor.saturating_add_signed(delta), clock, now),
                 Scope::Strip(_) => {
                     let Some((layout, at)) = model.group_cursor() else { return false };
                     model.select_in_group(at.saturating_add_signed(delta).min(layout.count - 1), clock, now)
@@ -273,8 +354,8 @@ impl AlbumGrid {
     }
 
     pub(super) fn visual_rows(&mut self, rows: isize, cx: &mut Context<Self>) {
-        let Some(span) = self.visual.span else { return };
-        match span.scope {
+        let Some((scope, _)) = self.visual_cursor() else { return };
+        match scope {
             Scope::Tracks(_) => self.move_track(rows, cx),
             Scope::Tiles => self.apply(cx, |model, clock| model.move_by_rows(rows, clock, clock.now())),
             Scope::Strip(_) => {
@@ -296,14 +377,32 @@ mod tests {
         let mut visual = Visual::default();
         let clock = Clock::new();
         let span = Span { scope: Scope::Tiles, anchor: 1, end: 100_000 };
-        visual.retarget(Some(span), &clock, Time(0.0));
+        let mut selection = Selection::new(span.scope);
+        selection.range = Some(span);
+        visual.retarget(Some(selection.clone()), &clock, Time(0.0));
         let turn = Time(0.03);
         let alpha = visual.alpha(Scope::Tiles, 42, turn);
         assert!(alpha > 0.0 && alpha < 1.0);
-        visual.retarget(Some(Span { end: 5, ..span }), &clock, turn);
+        selection.range = Some(Span { end: 5, ..span });
+        visual.retarget(Some(selection), &clock, turn);
         assert!((visual.alpha(Scope::Tiles, 42, turn) - alpha).abs() < 0.001);
         assert!(!visual.tick(Time(1.0)));
         assert_eq!(visual.alpha(Scope::Tiles, 42, Time(1.0)), 0.0);
+    }
+
+    #[test]
+    fn marks_preserve_choice_order_and_reverse_ranges_skip_duplicates() {
+        let scope = Scope::Tiles;
+        let mut selection = Selection::new(scope);
+        for at in [8, 3, 5, 3, 4] {
+            selection.toggle(at);
+        }
+        selection.range = Some(Span { scope, anchor: 6, end: 2 });
+        assert_eq!(selection.count(), 6);
+        assert_eq!(selection.indices().collect::<Vec<_>>(), [8, 5, 4, 2, 3, 6]);
+        selection.commit();
+        selection.toggle(5);
+        assert_eq!(selection.indices().collect::<Vec<_>>(), [8, 4, 2, 3, 6]);
     }
 
     #[test]

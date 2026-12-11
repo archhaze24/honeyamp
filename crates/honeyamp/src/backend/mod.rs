@@ -935,7 +935,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         }
         window.set_playing(state.playback == Playback::Playing, cx);
         window.set_ui_settings(state.ui, cx);
-        window.set_volume(if state.muted { 0.0 } else { f32::from(state.volume) / 100.0 }, cx);
+        window.set_volume(f32::from(state.volume) / 100.0, state.muted, cx);
         window.set_position(position, cx);
         window.show_view(&state.view, cx);
         if let Some(watched) = watched {
@@ -1439,6 +1439,11 @@ impl Player for LivePlayer {
 
     fn set_history_sync(&mut self, root: Option<std::path::PathBuf>) {
         self.shared.borrow().send(Request::HistorySync(root));
+    }
+
+    fn remove_entries(&mut self, entries: Vec<u64>, _: &mut App) -> Result<(), PlayerError> {
+        self.shared.borrow().send(Request::Remove(entries.into_iter().map(EntryId).collect()));
+        Ok(())
     }
 
     fn move_queue(&mut self, movement: &honeyamp_ui::queue::QueueMove) {

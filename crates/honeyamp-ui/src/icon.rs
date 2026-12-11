@@ -28,6 +28,8 @@ pub enum Icon {
     PanelRight,
     /// A loudspeaker.
     Volume,
+    /// A muted loudspeaker.
+    Muted,
     /// The Return key.
     Enter,
     /// The Shift key.
@@ -65,6 +67,7 @@ impl Icon {
             Icon::Link => include_bytes!("../assets/icons/lucide/external-link.svg"),
             Icon::PanelLeft => include_bytes!("../assets/icons/lucide/panel-left.svg"),
             Icon::PanelRight => include_bytes!("../assets/icons/lucide/panel-right.svg"),
+            Icon::Muted => include_bytes!("../assets/icons/honeyamp/muted.svg"),
             Icon::Volume => include_bytes!("../assets/icons/lucide/volume-2.svg"),
             Icon::Enter => include_bytes!("../assets/icons/lucide/corner-down-left.svg"),
             Icon::Shift => include_bytes!("../assets/icons/lucide/arrow-big-up.svg"),

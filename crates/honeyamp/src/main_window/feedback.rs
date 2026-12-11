@@ -50,8 +50,13 @@ impl ToastSlot {
         let open = slot(view);
         let clock = Clock::global(cx);
         let now = clock.now();
-        let from = open.as_ref().map_or(0.0, |toast| toast.shown.value(now));
-        let shown = clock.tween_at(now, from, 1.0, Motion::FADE);
+        // Key repeat extends the lifetime without restarting an entrance or
+        // asking for frames once the toast is already fully visible.
+        let shown = match open {
+            Some(toast) if toast.shown.target() == 1.0 => toast.shown,
+            Some(toast) => clock.tween_at(now, toast.shown.value(now), 1.0, Motion::FADE),
+            None => clock.tween_at(now, 0.0, 1.0, Motion::FADE),
+        };
         let timer = cx.spawn(async move |view, cx| {
             cx.background_executor().timer(time).await;
             view.update(cx, |view, cx| {

@@ -227,7 +227,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
     (Context::Grid, "v", "visual"),
+    (Context::Grid, "V", "visual-range"),
     (Context::Album, "v", "visual"),
+    (Context::Album, "V", "visual-range"),
     (Context::Grid, "o", "open-folder"),
     (Context::Album, "o", "open-folder"),
     (Context::Queue, "o", "open-folder"),
@@ -250,7 +252,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "<Del>", "queue-remove"),
     (Context::Queue, "<S-Up>", "queue-move-up"),
     (Context::Queue, "<S-Down>", "queue-move-down"),
-    (Context::Queue, "<Esc>", "focus grid"),
+    (Context::Queue, "v", "visual"),
+    (Context::Queue, "V", "visual-range"),
     // The lyrics: `<` and `>` (the keys of `,` and `.` with Shift) show them earlier and
     // later. Not `+` and `-`: those are the volume everywhere, and `=` (the unshifted `+`)
     // would raise the volume while `-` moved the lyrics.
@@ -774,7 +777,7 @@ mod tests {
         assert_eq!(keymap.lookup(Context::Grid, &keys(", w")), KeyMatch::Command(&Command::ToggleWaveform));
         // A context binding wins over a global one.
         assert_eq!(
-            keymap.lookup(Context::Queue, &keys("<Esc>")),
+            keymap.lookup(Context::Lyrics, &keys("<Esc>")),
             KeyMatch::Command(&Command::Focus(crate::command::Area::Grid))
         );
         assert_eq!(keymap.lookup(Context::Grid, &keys("<Enter>")), KeyMatch::Command(&Command::Open));
@@ -972,7 +975,9 @@ mod tests {
             assert_eq!(command(context, "<Tab>"), Command::FocusNext, "{context:?}");
             assert_eq!(command(context, "zz"), Command::RevealCursor, "{context:?}");
         }
-        assert_eq!(command(Context::Queue, "<Esc>"), Command::Focus(Area::Grid));
+        assert_eq!(command(Context::Queue, "<Esc>"), Command::Close);
+        assert_eq!(command(Context::Queue, "v"), Command::Visual);
+        assert_eq!(command(Context::Queue, "V"), Command::VisualRange);
         assert_eq!(command(Context::Lyrics, "<Esc>"), Command::Focus(Area::Grid));
         // The plain keys move within an area.
         assert_eq!(command(Context::Album, "h"), Command::Move(Direction::Left));
@@ -983,7 +988,9 @@ mod tests {
         }
         assert_eq!(command(Context::LyricsFullscreen, "v"), Command::LyricsVisual(None));
         assert_eq!(command(Context::Grid, "v"), Command::Visual);
+        assert_eq!(command(Context::Grid, "V"), Command::VisualRange);
         assert_eq!(command(Context::Album, "v"), Command::Visual);
+        assert_eq!(command(Context::Album, "V"), Command::VisualRange);
         // The search popup is text input: its own Control keys win there.
         assert_eq!(command(Context::Search, "<C-j>"), Command::Move(Direction::Down));
     }
@@ -1064,7 +1071,9 @@ mod tests {
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
         assert_eq!((g.command, g.longer), (None, 21));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
-        assert_eq!(escape.command, Some(&Command::Focus(crate::command::Area::Grid)), "the context's own binding");
+        assert_eq!(escape.command, Some(&Command::Close), "Esc clears marks before leaving the queue");
+        let range = first.iter().find(|next| next.key.to_string() == "V").expect("V");
+        assert_eq!(range.command, Some(&Command::VisualRange));
         // A text input has only its own keys.
         assert!(
             keymap.continuations(Context::Filter, &[]).iter().all(|next| next.key.modifiers.any()

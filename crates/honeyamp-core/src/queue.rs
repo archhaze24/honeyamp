@@ -400,10 +400,11 @@ impl Queue {
             return;
         }
         if let Some(placement) = placement {
-            self.insert(entries, placement);
+            let shuffle = if placement == Placement::Next { Shuffle::Off } else { self.shuffle };
+            self.insert(entries, placement, shuffle);
         } else {
             self.clear();
-            self.insert(entries, Placement::End);
+            self.insert(entries, Placement::End, Shuffle::Off);
             self.cursor = Cursor::At(0);
         }
     }
@@ -416,16 +417,16 @@ impl Queue {
         }
         let group = Some(self.new_group(tracks.len()));
         let entries = tracks.into_iter().map(|track| self.new_entry(track, group)).collect();
-        Ok(self.insert(entries, placement))
+        Ok(self.insert(entries, placement, self.shuffle))
     }
 
     /// Queues a single track, next or at the end. Returns the index it got.
     pub fn insert_track(&mut self, track: Track, placement: Placement) -> usize {
         let entry = self.new_entry(track, None);
-        self.insert(vec![entry], placement).start
+        self.insert(vec![entry], placement, self.shuffle).start
     }
 
-    fn insert(&mut self, new: Vec<Entry>, placement: Placement) -> Range<usize> {
+    fn insert(&mut self, new: Vec<Entry>, placement: Placement, shuffle: Shuffle) -> Range<usize> {
         let count = new.len();
         let (list_at, play_at) = match placement {
             Placement::End => (self.entries.len(), self.order.len()),
@@ -445,7 +446,7 @@ impl Queue {
             }
         }
         let mut block: Vec<usize> = (list_at..list_at + count).collect();
-        if self.shuffle == Shuffle::Tracks {
+        if shuffle == Shuffle::Tracks {
             self.rng.shuffle(&mut block);
         }
         self.order.splice(play_at..play_at, block);
@@ -691,12 +692,8 @@ impl Queue {
             Cursor::At(position) | Cursor::Gap(position) => position,
         };
         let Some(excess) = played.checked_sub(keep).filter(|&excess| excess > 0) else { return 0 };
-        let mut gone: Vec<usize> = self.order[..excess].to_vec();
-        gone.sort_unstable();
-        for &index in gone.iter().rev() {
-            // In range by construction, and removed from the back so the others stay valid.
-            let _ = self.remove(index..index + 1);
-        }
+        let gone: HashSet<_> = self.order[..excess].iter().map(|&index| self.entries[index].id).collect();
+        self.remove_ids(&gone);
         excess
     }
 
@@ -765,36 +762,71 @@ impl Queue {
         if range.start > range.end || range.end > len {
             return Err(QueueError::OutOfRange { index: range.end.max(range.start), len });
         }
-        let removed = |index: usize| range.contains(&index);
-        // An album that loses a track still to come is no longer whole; losing played ones
-        // (the current track counts as played) changes nothing about what is to come.
-        let split = self.split();
-        for (position, &index) in self.order.iter().enumerate() {
-            if position >= split
-                && removed(index)
-                && let Some(group) = self.entries[index].group
-            {
-                self.broken.insert(group.id);
-            }
+        Ok(!range.is_empty() && self.remove_matching(|index, _| range.contains(&index)))
+    }
+
+    /// Remove selected occurrences, ignoring repeated IDs and entries that have left
+    /// the queue. Returns whether playback needs to advance past the removed track.
+    pub(crate) fn remove_entries(&mut self, entries: &[EntryId]) -> bool {
+        self.remove_ids(&entries.iter().copied().collect())
+    }
+
+    fn remove_ids(&mut self, wanted: &HashSet<EntryId>) -> bool {
+        !wanted.is_empty() && self.remove_matching(|_, id| wanted.contains(&id))
+    }
+
+    /// Compact the list and the play order once each, even for a scattered selection.
+    fn remove_matching(&mut self, remove: impl Fn(usize, EntryId) -> bool) -> bool {
+        enum Change {
+            Kept(usize),
+            Removed(Option<u64>),
         }
-        let removed_before = |position: usize| self.order[..position].iter().filter(|&&i| removed(i)).count();
-        let (cursor, current_removed) = match self.cursor {
-            Cursor::At(position) if removed(self.order[position]) => {
-                (Cursor::Gap(position - removed_before(position)), true)
+
+        let current = self.current_index();
+        let split = self.split();
+        let mut changes = Vec::with_capacity(self.len());
+        let mut kept = 0;
+        self.entries.retain(|entry| {
+            if remove(changes.len(), entry.id) {
+                changes.push(Change::Removed(entry.group.map(|group| group.id)));
+                false
+            } else {
+                changes.push(Change::Kept(kept));
+                kept += 1;
+                true
             }
-            Cursor::At(position) => (Cursor::At(position - removed_before(position)), false),
-            Cursor::Gap(position) => (Cursor::Gap(position - removed_before(position)), false),
+        });
+        if kept == changes.len() {
+            return false;
+        }
+
+        // The current track counts as played. Only losing an upcoming track
+        // breaks its album, even when the current track also disappears.
+        let current_removed = current.is_some_and(|index| matches!(changes[index], Change::Removed(_)));
+        let mut played = 0;
+        let mut position = 0;
+        self.order.retain_mut(|index| {
+            let upcoming = position >= split;
+            position += 1;
+            match changes[*index] {
+                Change::Kept(new) => {
+                    *index = new;
+                    played += usize::from(!upcoming);
+                    true
+                }
+                Change::Removed(group) => {
+                    if upcoming {
+                        self.broken.extend(group);
+                    }
+                    false
+                }
+            }
+        });
+        self.cursor = match self.cursor {
+            Cursor::At(_) if !current_removed => Cursor::At(played - 1),
+            _ => Cursor::Gap(played),
         };
-        let count = range.len();
-        self.order = self
-            .order
-            .iter()
-            .filter(|&&index| !removed(index))
-            .map(|&index| if index >= range.end { index - count } else { index })
-            .collect();
-        self.entries.drain(range);
-        self.cursor = cursor;
-        Ok(current_removed)
+        current_removed
     }
 
     /// Empties the queue. The shuffle mode stays.
@@ -962,18 +994,13 @@ impl Queue {
     /// file may have moved or disappeared. Removal works as with
     /// [`remove`](Queue::remove); returns whether the current track was removed.
     pub fn retain_tracks(&mut self, mut update: impl FnMut(&mut Track) -> bool) -> bool {
-        let mut gone = Vec::new();
-        for (index, entry) in self.entries.iter_mut().enumerate() {
+        let mut gone = HashSet::new();
+        for entry in &mut self.entries {
             if !update(&mut entry.track) {
-                gone.push(index);
+                gone.insert(entry.id);
             }
         }
-        let mut current_removed = false;
-        for &index in gone.iter().rev() {
-            // In range by construction, and removed from the back so the others stay valid.
-            current_removed |= self.remove(index..index + 1).unwrap_or(false);
-        }
-        current_removed
+        self.remove_ids(&gone)
     }
 
     /// The album keys of every queued track, for choosing albums that are not queued yet.
@@ -1109,6 +1136,20 @@ mod tests {
     }
 
     #[test]
+    fn manual_picks_override_track_shuffle_for_play_and_next_only() {
+        let mut q = queue();
+        q.set_shuffle(Shuffle::Tracks);
+        q.apply_selection(Selection::Tracks(vec![single("8", "a"), single("3", "a")]), None);
+        q.apply_selection(Selection::Albums(vec![album("n", 4), album("b", 2)]), Some(Placement::Next));
+        q.apply_selection(Selection::Tracks(album("z", 10)), Some(Placement::End));
+        assert_eq!(q.shuffle(), Shuffle::Tracks);
+        let played = play_out(&mut q);
+        assert_eq!(played[..8], ["8", "n-1", "n-2", "n-3", "n-4", "b-1", "b-2", "3"]);
+        assert_eq!(played.len(), 18);
+        assert_ne!(played[8..], keys(&q)[8..]);
+    }
+
+    #[test]
     fn queueing_before_the_start_and_after_the_end() {
         let mut q = queue();
         q.insert_album(album("a", 2), Placement::End).expect("queued");
@@ -1234,6 +1275,51 @@ mod tests {
         let backwards = 1..0;
         assert!(q.remove(backwards).is_err());
         assert_eq!(keys(&q), ["a-2"]);
+    }
+
+    #[test]
+    fn removing_any_subset_matches_individual_removals_in_reverse_list_order() {
+        fn fixture(mode: Shuffle, cursor: Cursor) -> Queue {
+            let mut q = queue();
+            q.play_album(album("a", 3), None).expect("plays");
+            q.insert_album(album("a", 3), Placement::End).expect("queued");
+            // Inserting in the middle makes entry IDs differ from list indices.
+            q.insert_track(single("t", "x"), Placement::Next);
+            q.set_shuffle(mode);
+            q.cursor = cursor;
+            q
+        }
+
+        for mode in [Shuffle::Off, Shuffle::Albums, Shuffle::Tracks] {
+            for cursor in [Cursor::At(3), Cursor::Gap(0), Cursor::Gap(3), Cursor::Gap(7)] {
+                // Every contiguous and scattered selection, including the current
+                // entry alone, the whole queue, and only stale IDs.
+                for mask in 0..1 << 7 {
+                    let mut batch = fixture(mode, cursor);
+                    let mut single = fixture(mode, cursor);
+                    let mut ids = vec![EntryId(u64::MAX)];
+                    let mut removed = false;
+                    for index in (0..single.len()).rev() {
+                        if mask & (1 << index) != 0 {
+                            let id = single.entry_id(index).expect("queued");
+                            ids.extend([id, id]);
+                            removed |= single.remove(index..index + 1).expect("in range");
+                        }
+                    }
+                    assert_eq!(batch.remove_entries(&ids), removed, "{mode:?} {cursor:?} {mask:b}");
+                    assert_eq!(batch.snapshot(), single.snapshot(), "{mode:?} {cursor:?} {mask:b}");
+                    assert_eq!(batch.broken, single.broken);
+                    assert_eq!(batch.next_entry, single.next_entry);
+                    assert_eq!(batch.next_group, single.next_group);
+                    assert!(batch.entries.iter().zip(&single.entries).all(|(a, b)| a.id == b.id));
+                    let resolved = single.cursor;
+                    assert_eq!(batch.previous(Duration::ZERO, RESTART), single.previous(Duration::ZERO, RESTART));
+                    batch.cursor = resolved;
+                    single.cursor = resolved;
+                    assert_eq!(batch.next(QueueEndPolicy::Stop), single.next(QueueEndPolicy::Stop));
+                }
+            }
+        }
     }
 
     #[test]

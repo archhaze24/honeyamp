@@ -274,6 +274,7 @@ impl PopupWindow {
                     });
                     return;
                 }
+                let stay = stay && dispatch::keeps_palette(&command);
                 if stay {
                     current.refresh("", cx);
                     self.popup
@@ -588,6 +589,7 @@ impl PopupWindow {
             }
             return true;
         }
+        self.enter.editing(&keystroke.key);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
         if stroke.key == Key::Enter

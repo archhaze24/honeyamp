@@ -162,14 +162,21 @@ impl SelectionBar {
 fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: bool) -> Div {
     // Tabular digits let the words stay put unless their position or spelling changes.
     let fixed = outgoing.is_none_or(|(old, _)| {
-        old.tracks == current.tracks
+        old.extending == current.extending
+            && old.tracks == current.tracks
             && (old.count == 1) == (current.count == 1)
             && old.count.checked_ilog10() == current.count.checked_ilog10()
     });
     let label = |selection: VisualCount, opacity: f32, incoming: bool| {
         let unit = if selection.tracks { "track" } else { "album" };
         let plural = if selection.count == 1 { "" } else { "s" };
-        let selected = if wide { " selected" } else { "" };
+        let selected = if selection.extending {
+            " · Range"
+        } else if wide {
+            " selected"
+        } else {
+            ""
+        };
         let digits = div().flex_none().opacity(opacity).child(selection.count.to_string());
         div().flex().gap(px(3.0)).child(digits).when(incoming || !fixed, |row| {
             row.child(
@@ -200,7 +207,7 @@ mod tests {
     fn count_reversal_preserves_opacity_and_reduced_motion_settles_at_once() {
         let mut clock = Clock::new();
         let mut bar = SelectionBar::new();
-        let one = VisualCount { tracks: false, count: 1 };
+        let one = VisualCount { extending: false, tracks: false, count: 1 };
         let two = VisualCount { count: 2, ..one };
         let start = Time(0.0);
         assert_eq!(bar.change_count(one, start, &clock), None);

@@ -236,6 +236,11 @@ pub trait Player: 'static {
     /// tracks goes with it.
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
 
+    /// Remove exact queue occurrences, even if album blocks have changed.
+    fn remove_entries(&mut self, _: Vec<u64>, _: &mut App) -> Result<(), PlayerError> {
+        Err(PlayerError::NotWired { what: "the queue".into() })
+    }
+
     /// Moves upcoming entries by stable identity. Preview players have no editable queue.
     fn move_queue(&mut self, _movement: &honeyamp_ui::queue::QueueMove) {}
 

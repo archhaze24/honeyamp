@@ -57,6 +57,7 @@ struct State {
     position: f32,
     playing: bool,
     volume: f32,
+    muted: bool,
     /// The current browse view, an index into the config's views.
     view: usize,
     /// The pictures of the playing album, once painted.
@@ -95,6 +96,7 @@ impl State {
             position: 0.0,
             playing: false,
             volume: 0.8,
+            muted: false,
             view: 0,
             art: None,
             window: None,
@@ -339,6 +341,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
     });
     let lyrics = now.as_ref().map(|now| data::lyrics(now.duration)).unwrap_or_default();
     let peaks = playing.map(|(album, track)| data::peaks((album * 131 + track) as u64));
+    let muted = state.muted;
     let (position, is_playing, volume) = (state.position, state.playing, state.volume);
     drop(state);
     window
@@ -353,7 +356,7 @@ fn show_track(state: &Rc<RefCell<State>>, cx: &mut App) {
             }
             window.set_position(position, cx);
             window.set_playing(is_playing, cx);
-            window.set_volume(volume, cx);
+            window.set_volume(volume, muted, cx);
         })
         .ok();
 }
@@ -450,15 +453,25 @@ impl Player for DemoPlayer {
                     window.update(cx, |window, cx| window.set_position(position, cx)).ok();
                 }
             }
+            Command::ToggleMute => {
+                let mut state = self.state.borrow_mut();
+                state.muted = !state.muted;
+                let (volume, muted, window) = (state.volume, state.muted, state.window.clone());
+                drop(state);
+                if let Some(window) = window {
+                    window.update(cx, |window, cx| window.set_volume(volume, muted, cx)).ok();
+                }
+            }
             Command::Volume(change) => {
                 let volume = {
                     let mut state = self.state.borrow_mut();
                     let percent = change.apply((f64::from(state.volume) * 100.0).round() as i64).clamp(0, 100);
+                    state.muted = false;
                     state.volume = percent as f32 / 100.0;
                     state.volume
                 };
                 if let Some(window) = self.state.borrow().window.clone() {
-                    window.update(cx, |window, cx| window.set_volume(volume, cx)).ok();
+                    window.update(cx, |window, cx| window.set_volume(volume, false, cx)).ok();
                 }
             }
             Command::QueueRandomAlbum => {
@@ -638,6 +651,29 @@ impl Player for DemoPlayer {
             };
         }
         show_queue(&self.state, cx);
+        Ok(())
+    }
+
+    fn remove_entries(&mut self, entries: Vec<u64>, cx: &mut App) -> Result<(), PlayerError> {
+        let state = self.state.clone();
+        cx.defer(move |cx| {
+            let removed: std::collections::HashSet<_> = entries.into_iter().collect();
+            let mut s = state.borrow_mut();
+            let current = s.current.and_then(|(block, row)| {
+                let entry = s.queue.get(block)?;
+                Some((entry.id, *entry.tracks.get(row)?))
+            });
+            for entry in &mut s.queue {
+                entry.tracks.retain(|&track| !removed.contains(&((entry.id << 32) | track as u64)));
+            }
+            s.queue.retain(|entry| !entry.tracks.is_empty());
+            s.current = current.and_then(|(id, track)| {
+                let block = s.queue.iter().position(|entry| entry.id == id)?;
+                Some((block, s.queue[block].tracks.iter().position(|&i| i == track)?))
+            });
+            drop(s);
+            show_queue(&state, cx);
+        });
         Ok(())
     }
 

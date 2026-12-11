@@ -784,14 +784,13 @@ impl LyricsScreen {
         let cursor = self.link_cursor;
         let artist_count = self.artist_links.current().iter().filter(|part| part.link.is_some()).count();
         let track_links = artist_count + self.album_links.current().iter().filter(|part| part.link.is_some()).count();
-        let row = |swap: &mut Swap<Vec<MetaPart>>, id: &'static str, first: usize, color: gpui::Rgba| {
+        let row = |swap: &mut Swap<Vec<MetaPart>>, kind, id: &'static str, first: usize, color: gpui::Rgba| {
             let mut row = div().h(px(22.0)).relative().text_size(px(15.0)).line_height(px(22.0)).text_color(color);
             for text in swap.frame(now) {
                 // Only the text that stays takes the cursor and clicks.
-                let (cursor, handler, id) =
-                    if text.current { (cursor, Some(on_link.clone()), id) } else { (None, None, "old-link") };
+                let (cursor, handler) = if text.current { (cursor, Some(on_link.clone())) } else { (None, None) };
                 row = row.child(
-                    link_row(id, text.value, first, cursor, handler, &palette)
+                    link_row(id, kind, text.value, first, cursor, handler, &palette)
                         .when(centered, |row| row.justify_center())
                         .absolute()
                         .top_0()
@@ -802,8 +801,15 @@ impl LyricsScreen {
             }
             row
         };
-        let artists = row(&mut self.artist_links, "screen-artist-link", 0, palette.text_2);
-        let album = row(&mut self.album_links, "screen-album-link", artist_count, palette.text_3);
+        let artists =
+            row(&mut self.artist_links, crate::now_playing::LinkLine::Artists, "screen-artist-link", 0, palette.text_2);
+        let album = row(
+            &mut self.album_links,
+            crate::now_playing::LinkLine::Album,
+            "screen-album-link",
+            artist_count,
+            palette.text_3,
+        );
         let web_cursor = cursor.and_then(|cursor| cursor.checked_sub(track_links));
         let web = (!self.web_links.is_empty()).then(|| {
             let open: crate::now_playing::WebLinkHandler = Rc::new(|url, _, cx| cx.open_url(url));
@@ -1018,9 +1024,7 @@ impl Render for LyricsScreen {
         };
         let total = SharedString::from(format::duration(duration));
         let elapsed_width = elapsed_width(&total, &frame.font, text::SMALL.size, FontWeight::SEMIBOLD, window);
-        let elapsed = fades::changing_digits("lyrics-elapsed", elapsed, pointer.is_some(), window, cx);
-        let total = fades::changing_digits("lyrics-total", total, false, window, cx);
-        let time = |label: gpui::StyledText, color: gpui::Rgba| {
+        let time = |label: SharedString, color: gpui::Rgba| {
             div()
                 .flex_none()
                 .text_size(px(text::SMALL.size))
@@ -1049,7 +1053,7 @@ impl Render for LyricsScreen {
                 window,
                 cx,
             ))
-            .child(time(elapsed, elapsed_color).min_w(elapsed_width).text_right())
+            .child(time(elapsed.into(), elapsed_color).min_w(elapsed_width).text_right())
             .child(
                 div()
                     .flex_1()

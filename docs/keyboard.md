@@ -20,7 +20,7 @@ the lyrics, the full-screen lyrics, the filter field, the command line and the s
   function keys, Delete, Page Up and Page Down) is not typed: it shows in the field and finds the commands bound to
   it. Keys the system takes first, such as Command+Q or Command+Tab, never reach it. Backspace takes it back.
 - `<Up>`, `<Down>`, `<C-j>`, `<C-k>`, Tab and Shift+Tab move through the rows, and the list scrolls with them;
-  Enter runs the selected command, Shift+Enter runs it and keeps the palette open.
+  Enter runs the selected command, Shift+Enter keeps the palette open for playback controls and closes it for navigation, selections and confirmations.
 - Esc takes back what you typed or pressed, then closes the palette; `?` closes it too while nothing is searched for.
 
 Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
@@ -127,12 +127,13 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 
 ## The grid
 
-With a range selected in the grid or track list, Enter, Shift+Enter and `p` play only the selection.
+With items marked in the grid or track list, Enter, Shift+Enter and `p` play only the selection.
 `i` and `a` queue the whole selection.
 
 | Key | Command | What it does |
 |---|---|---|
-| `v` | `visual` | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) |
+| `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
+| `V` | `visual-range` | Start or finish adding a range |
 | `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
 | `p` | `play-album` | Play the whole selected album |
@@ -143,12 +144,13 @@ With a range selected in the grid or track list, Enter, Shift+Enter and `p` play
 
 ## An open album's tracks
 
-With the selection bar visible, Enter, Shift+Enter and `p` play only the selected tracks, in album order.
-`i` and `a` queue the selected tracks. You can also run `:queue-add` on the same range.
+With the selection bar visible, Enter, Shift+Enter and `p` play only the selected tracks, in the order you marked them.
+`i` and `a` queue the selected tracks. You can also run `:queue-add` on the same selection.
 
 | Key | Command | What it does |
 |---|---|---|
-| `v` | `visual` | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) |
+| `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
+| `V` | `visual-range` | Start or finish adding a range |
 | `<Enter>` | `activate` | Play the album from this track |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the track’s folder |
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
@@ -159,13 +161,18 @@ With the selection bar visible, Enter, Shift+Enter and `p` play only the selecte
 
 ## The queue
 
+With [items marked](browsing.md#the-queue), Enter starts at the topmost marked track and keeps the queue.
+You can remove any selection. Moving requires one continuous block of upcoming tracks and shuffle off. The block stays marked after each move.
+
 | Key | Command | What it does |
 |---|---|---|
+| `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
+| `V` | `visual-range` | Start or finish adding a range |
 | `<Enter>` | `activate` | Play the track; on a folded album, unfold it |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album or track’s folder |
-| `dd`, `x`, `<Del>` | `queue-remove` | Remove the entry |
+| `dd`, `x`, `<Del>` | `queue-remove` | Remove all marked entries, or the entry under the cursor if none are marked |
 | `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move an upcoming track or album with shuffle off |
-| `<Esc>` | `focus grid` | Back to the grid |
+| `<Esc>` | `close` | Clear all marks, otherwise return to the grid |
 
 ## The lyrics
 
@@ -235,7 +242,7 @@ The `:` command palette, in the main window and in the search popup after a `:` 
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Run the selected suggestion, or a whole command as typed; a command that still needs an argument goes into the field |
-| `<S-Enter>` | | Run the command and keep the palette open (not rebindable) |
+| `<S-Enter>` | | Run the command. Keep the palette open for playback controls, close it for navigation, selection actions and confirmations (not rebindable) |
 | `<Tab>`, `<Down>`, `<C-j>` | `move down` | Next suggestion |
 | `<S-Tab>`, `<Up>`, `<C-k>` | `move up` | Previous suggestion |
 | `<Esc>` | `close` | Close the palette (and the popup) |

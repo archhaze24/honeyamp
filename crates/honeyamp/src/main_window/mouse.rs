@@ -184,6 +184,38 @@ impl MainWindow {
     }
 
     pub(super) fn open_queue_menu(&mut self, target: QueueMenuTarget, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let queue = self.queue.read(cx);
+        if queue.visual_contains(target) {
+            let Some(entries) = queue.visual_entries() else { return };
+            let entries = Rc::new(entries);
+            let item = |label, command: Command| {
+                let main = cx.entity().downgrade();
+                let entries = entries.clone();
+                let hint = shortcut_hint(cx, KeyContext::Queue, &command);
+                MenuItem::new(label, hint, move |_, cx| {
+                    let _ = main.update(cx, |main, cx| {
+                        if main.queue.read(cx).visual_entries().as_ref() == Some(&entries) {
+                            let outcome = main.apply_queue_range(command.clone(), cx);
+                            dispatch::report(outcome, Origin::Window, cx);
+                        }
+                    });
+                })
+            };
+            let mut items = vec![item("Play from selection", Command::Activate)];
+            let up = queue.visual_move(false).is_some();
+            let down = queue.visual_move(true).is_some();
+            if up || down {
+                items.push(item("Move up", Command::QueueMoveUp).disabled(!up));
+                items.push(item("Move down", Command::QueueMoveDown).disabled(!down));
+            }
+            items.push(MenuItem::separator());
+            items.push(item("Remove from queue", Command::QueueRemove).destructive());
+            let title = format!("{} track{}", entries.len(), if entries.len() == 1 { "" } else { "s" });
+            self.context_menu = Some(ContextMenu::new(position, items).with_title(title, "Selected"));
+            cx.notify();
+            return;
+        }
+        self.queue.update(cx, |queue, cx| queue.clear_visual(cx));
         let action =
             |label, command, action| menu_action(label, KeyContext::Queue, command, action, Origin::Window, cx);
         let queue = self.queue.read(cx);

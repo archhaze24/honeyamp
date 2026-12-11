@@ -25,7 +25,7 @@ use crate::{
     icon::{Icon, icon},
     images::ImageStore,
     lyrics::{LyricsStyle, lyrics_note},
-    marquee::marquee,
+    marquee::{marquee, marquee_when},
     motion::{Clock, Easing, Motion, Time},
     sized::sized,
     theme::{self, TextSize, Theme, radius, size, text},
@@ -501,11 +501,23 @@ impl LayoutState {
     }
 }
 
+/// The contents of one line of track metadata.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LinkLine {
+    /// Artist credits, including collaborations.
+    Artists,
+    /// Album title and an optional year.
+    Album,
+    /// Artists followed by the album title.
+    Bar,
+}
+
 /// A row of text and links: the links hover like those of an open album, the one
 /// under the keyboard cursor is marked, and a click calls `on_link`. `first` is the
 /// count of links before this row, for the cursor.
 pub fn link_row(
     id: &'static str,
+    kind: LinkLine,
     parts: &[MetaPart],
     first: usize,
     cursor: Option<usize>,
@@ -516,28 +528,40 @@ pub fn link_row(
     // The row reaches past the text by the links' padding on both sides, so that a
     // link's pill at either end is not cut while the text stays where it was.
     let mut row = div().flex().items_center().overflow_hidden().whitespace_nowrap().px(px(LINK_PAD)).mx(px(-LINK_PAD));
+    let separated = parts.len() == 3 && parts[1].text.as_ref() == " · ";
     let mut link_index = first;
     for (index, part) in parts.iter().enumerate() {
-        row = row.child(match (part.link, on_link.clone()) {
-            (Some(link), Some(handler)) => {
-                let under_cursor = cursor == Some(link_index);
-                link_index += 1;
-                div()
-                    .id((id, index))
-                    .flex_none()
-                    .px(px(LINK_PAD))
-                    .mx(px(-LINK_PAD))
-                    .rounded(px(5.0))
-                    .cursor_pointer()
-                    .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
-                    .when(!under_cursor, |link| link.hover(move |style| style.bg(hover)))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(move |_, window, cx| handler(link, window, cx))
-                    .child(part.text.clone())
-                    .into_any_element()
-            }
-            _ => div().flex_none().child(part.text.clone()).into_any_element(),
-        });
+        let linked = part.link.zip(on_link.clone());
+        let under_cursor = linked.is_some() && cursor == Some(link_index);
+        link_index += usize::from(linked.is_some());
+        // Let names shrink to make room for separators and the year. An
+        // intrinsic-width line keeps short names and their pills snug even
+        // when the entire row is centred.
+        let fixed = part.text.trim() == "·" || kind == LinkLine::Album && separated && index == 2;
+        let label = if fixed {
+            div().flex_none().child(part.text.clone())
+        } else {
+            div()
+                .min_w_0()
+                .flex_shrink(1.0)
+                .when(separated && kind == LinkLine::Bar && index == 0, |name| {
+                    name.flex_none().max_w(gpui::relative(0.55))
+                })
+                .child(div().relative().overflow_hidden().child(div().opacity(0.0).child(part.text.clone())).child(
+                    div().absolute().inset_0().child(marquee_when("link-label", part.text.clone(), under_cursor)),
+                ))
+        };
+        let label = label.id((id, index));
+        row = row.child(label.when_some(linked, |link, (target, handler)| {
+            link.px(px(LINK_PAD))
+                .mx(px(-LINK_PAD))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .when(under_cursor, |link| link.bg(palette.white(0.2)).text_color(palette.text))
+                .when(!under_cursor, |link| link.hover(move |style| style.bg(hover)))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(move |_, window, cx| handler(target, window, cx))
+        }));
     }
     row
 }
@@ -874,13 +898,12 @@ fn track_text(
         .iter()
         .find(|text| text.current)
         .map_or(0, |text| text.value.iter().filter(|part| part.link.is_some()).count());
-    let row = |texts: &[Faded<Vec<MetaPart>>], id: &'static str, first: usize| {
+    let row = |texts: &[Faded<Vec<MetaPart>>], kind, id: &'static str, first: usize| {
         let mut row = div().h(px(line.line + 1.0)).relative();
         for text in texts {
             let (cursor, on_link) = if text.current { (cursor, on_link.clone()) } else { (None, None) };
-            let id = if text.current { id } else { "old-link" };
             row = row.child(
-                link_row(id, &text.value, first, cursor, on_link, palette)
+                link_row(id, kind, &text.value, first, cursor, on_link, palette)
                     .absolute()
                     .top_0()
                     .left_0()
@@ -893,11 +916,11 @@ fn track_text(
     div()
         .child(titles)
         .child(
-            row(&fades.artists, "artist-link", 0)
+            row(&fades.artists, LinkLine::Artists, "artist-link", 0)
                 .mt(px(if shape == Shape::Panel { 5.0 } else { 8.0 }))
                 .text_color(palette.text_2),
         )
-        .child(row(&fades.albums, "album-link", artist_links).text_color(palette.text_3))
+        .child(row(&fades.albums, LinkLine::Album, "album-link", artist_links).text_color(palette.text_3))
 }
 
 #[cfg(test)]

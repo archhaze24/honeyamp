@@ -1,6 +1,6 @@
 //! Queue edits use occurrence IDs. A repeated song is a different target each time.
 use super::*;
-use gpui::{MouseDownEvent, MouseMoveEvent};
+use gpui::{ClickEvent, MouseDownEvent, MouseMoveEvent};
 
 /// A contiguous selection and the entry beside its destination.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,7 @@ pub(super) struct Reorder {
     enabled: bool,
     bounds: Bounds<Pixels>,
     press: Option<(Point<Pixels>, Selection)>,
+    selection_press: Option<Point<Pixels>>,
     last_frame: Option<Time>,
     pub(super) dragged: bool,
     pub(super) reveal: bool,
@@ -44,6 +45,7 @@ impl Reorder {
     }
 
     pub(super) fn cancel(&mut self) {
+        self.selection_press = None;
         self.press = None;
         self.last_frame = None;
     }
@@ -169,8 +171,8 @@ impl QueueView {
         self.request_move(source, gap)
     }
 
-    pub(super) fn click_header(&mut self, entry: u64, cx: &mut Context<Self>) {
-        if !self.reorder.dragged {
+    pub(super) fn click_header(&mut self, entry: u64, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.visual_click(entry, None, event, window, cx) {
             self.toggle_fold(entry, cx);
         }
     }
@@ -191,6 +193,14 @@ impl QueueView {
         } else {
             self.geometry.hit(self.content_y(event.position, Clock::global(cx).now()))
         };
+        let marking = event.modifiers.shift || visual::toggle_modifier(event.modifiers);
+        if marking || self.visual_active() {
+            if hit.is_none() && !marking {
+                self.clear_visual(cx);
+            }
+            self.reorder.selection_press = Some(event.position);
+            return;
+        }
         if let Some(source) = hit
             && self.upcoming(source.album, source.row.unwrap_or(0))
         {
@@ -199,7 +209,7 @@ impl QueueView {
     }
 
     pub(super) fn drag_queue(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some((start, _)) = self.reorder.press else { return };
+        let Some(start) = self.reorder.press.map(|(point, _)| point).or(self.reorder.selection_press) else { return };
         if event.pressed_button != Some(MouseButton::Left) {
             self.reorder.cancel();
             cx.notify();
@@ -227,6 +237,7 @@ impl QueueView {
     }
 
     pub(super) fn release_queue(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.reorder.selection_press = None;
         let Some((_, source)) = self.reorder.press else { return };
         self.reorder.cancel();
         if self.reorder.dragged {

@@ -33,6 +33,14 @@ pub(crate) struct EnterPress {
 }
 
 impl EnterPress {
+    /// A key-up can land in the view that just closed. A new search or
+    /// command must not inherit Enter from a previous interaction.
+    pub(crate) fn editing(&mut self, key: &str) {
+        if key != "enter" {
+            *self = Self::default();
+        }
+    }
+
     pub(crate) fn release(&mut self) {
         if self.down {
             self.released = Some(std::time::Instant::now());
@@ -634,6 +642,16 @@ mod tests {
 
     fn gpui_keystroke(key: &str, key_char: Option<&str>, modifiers: gpui::Modifiers) -> gpui::Keystroke {
         gpui::Keystroke { modifiers, key: key.into(), key_char: key_char.map(Into::into) }
+    }
+
+    #[test]
+    fn typing_a_new_query_recovers_after_a_lost_enter_release() {
+        let mut enter = EnterPress::default();
+        assert!(!enter.repeated());
+        enter.editing("enter");
+        assert!(enter.repeated());
+        enter.editing("a");
+        assert!(!enter.repeated());
     }
 
     #[test]

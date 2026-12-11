@@ -2181,14 +2181,7 @@ impl Core {
     }
 
     fn remove(&mut self, entries: &[EntryId]) {
-        let mut indices: Vec<usize> = entries.iter().filter_map(|&entry| self.queue.index_of(entry)).collect();
-        indices.sort_unstable();
-        indices.dedup();
-        let mut current_removed = false;
-        for &index in indices.iter().rev() {
-            current_removed |= self.queue.remove(index..index + 1).unwrap_or(false);
-        }
-        if current_removed {
+        if self.queue.remove_entries(entries) {
             self.move_on();
         } else {
             self.sync_engine();

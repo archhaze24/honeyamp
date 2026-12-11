@@ -169,6 +169,22 @@ fn selection_preserves_album_and_track_order_and_rejects_stale_items() {
 }
 
 #[test]
+fn removing_a_range_across_albums_advances_once_and_keeps_other_occurrences() {
+    require_encoders!();
+    let fixture = Fixture::new(5_000);
+    let mut h = Harness::start(fixture.paced_options(fixture.config()));
+    h.wait_ready();
+    let albums = ["Amber Fields", "Blue Harbor", "Amber Fields"].map(|name| Target::Album(h.album(name)));
+    h.player.send(Request::Selection(albums.to_vec(), None));
+    h.wait("all three blocks", |h| h.state.queue.track_count == 8 && h.now() == Some("Alpha 1"));
+    let entries: Vec<_> = h.state.queue.albums.iter().flat_map(|album| album.tracks.iter().map(|t| t.entry)).collect();
+    h.player.send(Request::Remove(entries[..4].to_vec()));
+    h.wait("advance to the first surviving song", |h| h.now() == Some("Bravo 2"));
+    assert_eq!(h.queue_titles(), ["Bravo 2", "Alpha 1", "Alpha 2", "Alpha 3"]);
+    assert_eq!(h.entry("Alpha 1"), entries[5]);
+}
+
+#[test]
 fn transport_queueing_and_gain() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

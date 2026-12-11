@@ -19,8 +19,8 @@ then the rest. A command you stop using sinks over a few weeks. What you typed e
 Unless what you typed is already a whole command, the best suggestion is selected as you type, and Enter runs it:
 `pp` runs `play-pause`. Arguments typed after a name go to that command: `vol 30` runs `volume 30`. Tab and
 Shift+Tab (or Down and Up, Control+J and Control+K) choose another suggestion; typing again selects the best one
-again. When the chosen command still needs an argument, Enter puts it in the field instead. Shift+Enter runs it and
-keeps the palette open for another command. Esc or a click outside closes the palette. A command that
+again. When the chosen command still needs an argument, Enter puts it in the field instead. Shift+Enter keeps the palette open for playback commands such as `volume 30` or `shuffle`.
+Navigation, actions on selected items and confirmation dialogs take focus and close the palette. Esc or a click outside closes the palette. A command that
 cannot run says why under the field.
 
 If you scroll the selected suggestion out of sight, Enter or Shift+Enter brings it back first.
@@ -51,33 +51,34 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 
 ## Queue
 
-With a range selected, `open`, `activate`, `play-album` and `play-selection` replace the queue and play only that range.
-`play-next` and `queue-add` queue the entire range.
+With items marked in the library, `open`, `activate`, `play-album` and `play-selection` replace the queue and play only those items in the order marked.
+`play-next` and `queue-add` queue all marked items. In the [queue](browsing.md#the-queue), `activate` plays from the topmost marked track.
 
 | Command | Aliases | What it does |
 |---|---|---|
-| `visual` | | Start or cancel a [range selection](browsing.md#selecting-several-albums-or-tracks) in the library |
+| `visual` | | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track in the library or queue |
+| `visual-range` | | Start or finish adding a range to the selection |
 | `play-album` | | Replace the queue and play the selected album from the start |
 | `play-selection` | | Replace the queue and play the selected album or all the albums in the selected group |
 | `play-next` | | Queue the selected album or track to play next |
 | `queue-add` | `add` | Add the selected album or track to the end of the queue |
 | `play-from-line` | | Start playback at the selected lyric line |
 | `queue-random-album` | `random` | Add a random album to the end of the queue |
-| `queue-remove` | | Remove the selected entry from the queue |
-| `queue-move-up` | | Move the selected track or album up in the queue |
-| `queue-move-down` | | Move the selected track or album down in the queue |
+| `queue-remove` | | Remove all marked entries, or the entry under the cursor if none are marked |
+| `queue-move-up` | | Move the selected track, album or continuous block of upcoming tracks up in the queue |
+| `queue-move-down` | | Move the selected track, album or continuous block of upcoming tracks down in the queue |
 | `queue-clear` | | Empty the queue |
 
 ## Navigation
 
 | Command | Aliases | What it does |
 |---|---|---|
-| `move <left\|down\|up\|right>` | | Move the selection one step |
+| `move <left\|down\|up\|right>` | | Move the cursor one step |
 | `top` | | Select the first item |
 | `bottom` | | Select the last item |
 | `page <up\|down>` | | Move the selection by a page |
 | `half-page <up\|down>` | | Move the selection by half a page |
-| `open` | | Open the selected album or group |
+| `open` | | Open the selected album or group. With library marks, replace the queue and play the marked items |
 | `close` | | Dismiss the popup or palette, or step back in the main window. For example, it closes an open album or clears the filter |
 | `activate` | | Play or open the selection, as Enter does |
 | `filter-next` | `search-next` | Select the next filter match in this view |

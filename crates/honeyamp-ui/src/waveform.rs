@@ -12,12 +12,12 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, EventEmitter, Pixels, Rgba, Window, canvas, div, fill, point, prelude::*, px,
-    size,
+    AnyElement, Bounds, Context, DispatchPhase, Entity, EventEmitter, MouseExitEvent, Pixels, Rgba, Window, canvas,
+    div, fill, point, prelude::*, px, size,
 };
 
 use crate::{
-    motion::{Clock, Easing, Motion, Time},
+    motion::{Clock, Easing, Motion, Time, Tween},
     pointer::{self, Pointer},
     sized::sized,
     theme::{Frame, Theme},
@@ -132,6 +132,44 @@ pub fn played_share(index: usize, count: usize, progress: f32) -> f32 {
     (progress.clamp(0.0, 1.0) * count as f32 - index as f32).clamp(0.0, 1.0)
 }
 
+/// Only the strength fades. Keep the last destination through fade-out while
+/// the elapsed label returns to the actual position immediately.
+struct Preview {
+    at: f32,
+    strength: Tween,
+}
+
+impl Preview {
+    fn off() -> Self {
+        Self { at: 0.0, strength: Tween::fixed(0.0) }
+    }
+
+    fn follow(&mut self, hover: Option<f32>, now: Time, clock: &Clock) {
+        if let Some(at) = hover {
+            self.at = at;
+        }
+        let target = f32::from(hover.is_some());
+        if clock.reduce_motion() || self.strength.value(now) == target {
+            self.strength = Tween::fixed(target);
+        } else if self.strength.target() != target {
+            let seconds = if hover.is_some() { 0.09 } else { 0.14 };
+            let motion = Motion { seconds, ..Motion::POPUP_SHOW };
+            self.strength = clock.tween_at(now, self.strength.value(now), target, motion);
+        }
+    }
+
+    fn animating(&self, now: Time, progress: f32) -> bool {
+        self.at != progress && !self.strength.done(now)
+    }
+}
+
+/// The difference between the two lit shares is exactly the part of this
+/// bar between the playhead and the destination, including partial end bars.
+fn preview_alpha(played: f32, destination: f32, strength: f32) -> f32 {
+    let change = destination - played;
+    change * strength * if change > 0.0 { 0.20 } else { 0.28 }
+}
+
 /// How long a bar takes to grow to a new height, and how much later the last bar
 /// starts than the first: the change sweeps from left to right.
 const GROW: Motion = Motion { seconds: 0.32, easing: Easing::OutCubic, moves: true };
@@ -191,6 +229,7 @@ pub struct Waveform {
     /// Whether the peaks or the shape changed since the heights were last set.
     stale: bool,
     hover: Option<f32>,
+    preview: Preview,
     drag: Option<f32>,
     /// Whether the bars follow the peaks; off, the seek bar is a row of dots.
     shape: bool,
@@ -213,6 +252,7 @@ impl Waveform {
             bars: Vec::new(),
             stale: false,
             hover: None,
+            preview: Preview::off(),
             drag: None,
             shape: true,
         }
@@ -269,11 +309,17 @@ impl Waveform {
 
     /// Drop any preview or drag so releasing the button cannot seek a new track.
     pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
-        if self.pointer_position().is_some() {
-            self.hover = None;
-            self.drag = None;
+        if self.clear_pointer(Clock::global(cx).now()) {
             cx.notify();
         }
+    }
+
+    fn clear_pointer(&mut self, now: Time) -> bool {
+        let changed = self.pointer_position().is_some() || self.preview.strength.value(now) > 0.0;
+        self.hover = None;
+        self.preview = Preview::off();
+        self.drag = None;
+        changed
     }
 
     fn pointer(&mut self, pointer: Pointer, cx: &mut Context<Self>) {
@@ -286,6 +332,8 @@ impl Waveform {
     fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
         match pointer {
             Pointer::Down(at) => {
+                self.hover = None;
+                self.preview = Preview::off();
                 self.drag = Some(at);
                 Some(WaveformEvent::Scrub(at))
             }
@@ -321,22 +369,21 @@ impl Waveform {
             let targets = self.targets(count);
             retarget(&mut self.bars, &targets, now, seconds);
         }
-        if self.bars.iter().any(|bar| !bar.done(now)) {
+        let progress = self.drag.unwrap_or(self.progress);
+        self.preview.follow(self.hover.filter(|_| window.is_window_hovered()), now, Clock::global(cx));
+        if self.bars.iter().any(|bar| !bar.done(now)) || (count > 0 && self.preview.animating(now, progress)) {
             crate::debug::animate(window, cx, "waveform");
         }
         let bars: Rc<[f32]> = self.bars.iter().map(|bar| bar.value(now)).collect();
-        let progress = self.drag.unwrap_or(self.progress);
-        let hover = if self.drag.is_some() { None } else { self.hover };
+        let strength = self.preview.strength.value(now);
+        let destination = (strength > 0.0).then_some(self.preview.at);
         let entity: Entity<Self> = cx.entity();
         let (lit_start, lit_end) = (palette.white(1.0), mix(palette.accent_soft, palette.accent, 0.15));
-        let (rest, reach) = (palette.white(0.22), palette.white(0.42));
+        let rest = palette.white(0.22);
 
         canvas(
             |bounds, window, _| pointer::hitbox(bounds, window),
             move |bounds: Bounds<Pixels>, hitbox, window: &mut Window, _| {
-                // A pointer that left for a window on top sends no leave of its own; the
-                // window redraws as it stops being under the pointer.
-                let hover = hover.filter(|_| window.is_window_hovered());
                 let height = f32::from(bounds.size.height);
                 let count = bars.len();
                 // The bars are centred in the width left over by the pitch.
@@ -349,16 +396,24 @@ impl Waveform {
                         let bar_height = (share * height).max(BAR);
                         let x = index as f32 / count.max(1) as f32;
                         let lit: Rgba = mix(lit_start, lit_end, x);
-                        let unlit = match hover {
-                            Some(hover) if played_share(index, count, hover) >= 0.5 => reach,
-                            _ => rest,
-                        };
-                        let color = mix(unlit, lit, played_share(index, count, progress));
+                        let played = played_share(index, count, progress);
+                        let mut color = mix(rest, lit, played);
+                        if let Some(at) = destination {
+                            color.a += preview_alpha(played, played_share(index, count, at), strength);
+                        }
                         let origin =
                             point(left + px(index as f32 * PITCH), bounds.origin.y + px((height - bar_height) / 2.0));
                         window.paint_quad(
                             fill(Bounds::new(origin, size(px(BAR), px(bar_height))), color).corner_radii(px(BAR / 2.0)),
                         );
+                    }
+                });
+                // A window can lose the pointer without a final move. A drag
+                // still tracks outside the bar until release or cancellation.
+                let exited = entity.clone();
+                window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble && exited.read(cx).hover.is_some() {
+                        exited.update(cx, |this, cx| this.pointer(Pointer::Move { inside: false, at: 0.0 }, cx));
                     }
                 });
                 pointer::track(&hitbox, window, move |pointer, _, cx| {
@@ -384,6 +439,76 @@ impl Render for Waveform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_span_between_playhead_and_pointer_changes_including_its_edges() {
+        let changes = |from, to| {
+            std::array::from_fn::<_, 5, _>(|i| preview_alpha(played_share(i, 5, from), played_share(i, 5, to), 1.0))
+        };
+        assert_eq!(changes(0.3, 0.7), [0.0, 0.10, 0.20, 0.10, 0.0]);
+        assert_eq!(changes(0.7, 0.3), [0.0, -0.14, -0.28, -0.14, 0.0]);
+        assert_eq!(changes(0.3, 0.3), [0.0; 5]);
+    }
+
+    #[test]
+    fn moving_the_preview_is_immediate_and_reversing_its_fade_is_continuous() {
+        let clock = Clock::new();
+        let mut preview = Preview::off();
+        let start = Time(0.0);
+        preview.follow(Some(0.8), start, &clock);
+        let middle = start.after(0.04);
+        let strength = preview.strength.value(middle);
+        assert!(strength > 0.0 && strength < 1.0);
+        let end = preview.strength.end();
+        preview.follow(Some(0.2), middle, &clock);
+        assert_eq!(preview.at, 0.2);
+        assert_eq!(preview.strength.end(), end);
+        preview.follow(None, middle, &clock);
+        assert_eq!(preview.at, 0.2);
+        assert_eq!(preview.strength.value(middle), strength);
+        let back = middle.after(0.04);
+        let faded = preview.strength.value(back);
+        assert!(faded < strength);
+        preview.follow(Some(0.9), back, &clock);
+        assert_eq!(preview.strength.value(back), faded);
+        assert!(!preview.animating(back, 0.9));
+        assert!(preview.animating(back, 0.4));
+        assert!(!preview.animating(back.after(0.2), 0.4));
+    }
+
+    #[test]
+    fn a_drag_or_track_change_discards_even_a_fading_preview() {
+        let clock = Clock::new();
+        let mut waveform = Waveform::empty();
+        let now = Time(1.0);
+        waveform.preview.follow(Some(0.8), Time(0.0), &clock);
+        waveform.preview.follow(None, now, &clock);
+        assert!(waveform.clear_pointer(now));
+        assert!(!waveform.preview.animating(now, 0.4));
+        assert!(!waveform.clear_pointer(now));
+        waveform.preview.follow(Some(0.8), now, &clock);
+        waveform.handle_pointer(Pointer::Down(0.1));
+        assert_eq!(waveform.pointer_position(), Some(0.1));
+        assert_eq!(waveform.preview.strength.value(now.after(0.2)), 0.0);
+        assert!(waveform.clear_pointer(now));
+        assert_eq!(waveform.handle_pointer(Pointer::Up { inside: true, at: 0.9 }), None);
+        assert_eq!(waveform.pointer_position(), None);
+    }
+
+    #[test]
+    fn reduced_motion_and_idle_previews_need_no_frames() {
+        let mut clock = Clock::new();
+        let mut preview = Preview::off();
+        let now = Time(1.0);
+        preview.follow(None, now, &clock);
+        assert!(!preview.animating(now, 0.4));
+        clock.set_reduce_motion(true);
+        for at in [Some(0.7), None] {
+            preview.follow(at, now, &clock);
+            assert_eq!(preview.strength.value(now), f32::from(at.is_some()));
+            assert!(!preview.animating(now, 0.4));
+        }
+    }
 
     #[test]
     fn a_released_seek_never_reveals_the_hover_from_before_the_drag() {

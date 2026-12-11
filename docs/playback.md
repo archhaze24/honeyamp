@@ -2,7 +2,9 @@
 
 ## Playing and the queue
 
-Playing an album (Shift+Enter, or Enter on one of its tracks) replaces the queue with that album. To keep the queue,
+With nothing marked, Shift+Enter on an album or Enter on one of its tracks replaces the queue with that album.
+With [items marked in the library](browsing.md#selecting-several-albums-or-tracks), either shortcut replaces the queue
+with just those items in the order you marked them. To keep the queue,
 use `i` to play the selection next or `a` to add it to the end; a track queued this way is queued alone. `r` adds a
 random album to the end.
 
@@ -29,8 +31,11 @@ The queue stays grouped by album. Its heading shows the shuffle mode and time le
 Dimmed tracks are behind you in playback order. **Up next** on the full-screen lyrics screen
 shows the order you will hear.
 
+Click the speaker to mute or unmute. The dimmed slider shows the saved volume while muted.
+Moving the slider restores sound at the new level.
+
 While the queue has keyboard focus, a track change keeps your selection in place, even when
-the next album starts. Press Esc to return to the grid and follow the playing track again.
+the next album starts. Esc clears all marks first. With nothing marked, Esc returns to the grid and follows playback again.
 
 There is no repeat mode. When the queue ends, honeyamp stops, unless `queue_end` in the config says to go on with the
 next album of the current view or with a random album. The album to go on with is queued as the last track starts,

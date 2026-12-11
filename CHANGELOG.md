@@ -12,7 +12,9 @@ cannot open the upgraded file.
 
 ### Added
 
-- Select several albums or tracks with `v` and the arrow keys or Shift-click. Play them together or add them to the queue.
+- Mark albums or tracks with `v` and add ranges with `V`. Play and Play next keep the order you chose, even with shuffle on.
+  In the queue, remove any selection or move a continuous block of upcoming tracks.
+- Click the speaker to mute or unmute. Hover over the waveform to see how far you’d skip forward or back.
 - Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
 - With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
@@ -29,6 +31,7 @@ cannot open the upgraded file.
 
 ### Fixed
 
+- Long album titles in Now Playing leave room for the year. Hover over the title to read the rest.
 - Enter now runs suggested commands with optional arguments, including `history-sync` and `shuffle`.
 - Tabs stay in place when you open a side panel. In borderless full screen on a Mac with a notch,
   tabs use the space below the camera. Only tabs that don’t fit move into the **More** menu.

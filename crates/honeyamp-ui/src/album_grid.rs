@@ -2344,9 +2344,21 @@ fn track_line(
         // Every line has the border, so that the cursor moves nothing.
         .border_1()
         .border_color(white(if cursor { 0.72 } else { 0.0 }))
-        .when(playing, |line| line.bg(white(0.17 + marked * 0.13)))
-        .when(!playing && track.mark != TrackMark::None, |line| line.bg(white(0.07)))
-        .when(!playing && marked > 0.0, |line| line.bg(white(0.18 * marked)))
+        // The transparent one-pixel border keeps adjacent fills apart without
+        // changing hit targets or moving the keyboard outline.
+        .when(playing || marked > 0.0 || track.mark != TrackMark::None, |line| {
+            let base = if playing {
+                0.17
+            } else if track.mark != TrackMark::None {
+                0.07
+            } else {
+                0.0
+            };
+            let target = if playing { 0.30 } else { 0.18 };
+            line.child(
+                div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(white(base + (target - base) * marked)),
+            )
+        })
         .when(!playing && marked == 0.0, |line| line.hover(|style| style.bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.08 })))
         .child(number)
         .children(mark)

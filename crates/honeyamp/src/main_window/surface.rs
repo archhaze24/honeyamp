@@ -553,8 +553,11 @@ impl MainWindow {
     }
 
     /// Shows the volume, from 0 to 1.
-    pub fn set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
-        self.player_bar.update(cx, |bar, cx| bar.set_volume(volume, cx));
+    pub fn set_volume(&mut self, volume: f32, muted: bool, cx: &mut Context<Self>) {
+        self.player_bar.update(cx, |bar, cx| {
+            bar.set_volume(volume, cx);
+            bar.set_muted(muted, cx);
+        });
     }
 
     /// Shows the waveform of the playing track: peaks from 0 to 1, any number of them.
