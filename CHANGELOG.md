@@ -8,7 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [0.2.0] - 2026-12-11
 
-**honeyamp 0.2.0 — Better mouse controls, music sharing, and more audio formats**
+**Better mouse controls, music sharing, and more audio formats**
 
 Browse and play your library, manage the queue, and seek in lyrics with the mouse. Right-click for actions in the library, queue, lyrics, and search.
 
