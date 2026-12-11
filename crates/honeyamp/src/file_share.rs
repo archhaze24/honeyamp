@@ -1,0 +1,407 @@
+//! File clipboard actions and the background job for an album ZIP.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
+
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext as _, Global, Rgba, Window, div, prelude::*, px};
+use honeyamp_core::{
+    paths,
+    share_archive::{ArchiveError, ArchivePlan},
+};
+use honeyamp_ui::controls::{Button, IconButton, palette};
+use honeyamp_ui::icon::Icon;
+use honeyamp_ui::theme;
+use honeyamp_ui::toast::{Toast, ToastText};
+use tempfile::TempDir;
+
+use crate::app;
+use crate::player::{self, Pick, ShareItem};
+
+#[cfg(target_os = "linux")]
+use crate::platform::linux_file_clipboard as clipboard;
+#[cfg(target_os = "macos")]
+use crate::platform::macos::file_clipboard as clipboard;
+#[cfg(windows)]
+use crate::platform::windows::file_clipboard as clipboard;
+
+const ARCHIVE_PREFIX: &str = "album-";
+const ARCHIVE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
+const NOTICE_TIME: Duration = Duration::from_secs(3);
+
+struct FileToShare {
+    path: PathBuf,
+    is_zip: bool,
+    temporary: Option<TempDir>,
+}
+
+impl FileToShare {
+    fn keep(&mut self) {
+        if self.is_zip
+            && let Ok(file) = fs::File::options().write(true).open(&self.path)
+        {
+            let _ = file.set_modified(SystemTime::now());
+        }
+        if let Some(directory) = self.temporary.take() {
+            let _ = directory.keep();
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn publish(&mut self, window: &Window, generation: Option<u64>) -> Result<(), String> {
+        if !self.path.is_file() {
+            return Err("the file is no longer available".into());
+        }
+        clipboard::write_file(&self.path, window, generation)?;
+        self.keep();
+        Ok(())
+    }
+
+    fn copied(&self) -> &'static str {
+        if self.is_zip { "Album ZIP copied to clipboard" } else { "Audio file copied to clipboard" }
+    }
+}
+
+enum Feedback {
+    Working { label: &'static str, cancelled: Arc<AtomicBool> },
+    Ready { file: FileToShare, failed: bool },
+    Notice(ToastText),
+}
+
+#[derive(Default)]
+pub(crate) struct FileShare {
+    id: u64,
+    owner: Option<AnyWindowHandle>,
+    item: Option<ShareItem>,
+    held_key: Option<(AnyWindowHandle, String)>,
+    feedback: Option<Feedback>,
+}
+
+impl Global for FileShare {}
+
+pub(crate) fn install(cx: &mut App) {
+    cx.set_global(FileShare::default());
+    cx.background_spawn(async { expire_archives() }).detach();
+}
+
+pub(crate) fn claim_copy_key(key: &str, window: &Window, cx: &mut App) -> bool {
+    let handle = window.window_handle();
+    let share = cx.global_mut::<FileShare>();
+    if share.held_key.as_ref().is_some_and(|(owner, pressed)| *owner == handle && key.eq_ignore_ascii_case(pressed)) {
+        return false;
+    }
+    share.held_key = Some((handle, key.to_owned()));
+    true
+}
+
+pub(crate) fn release_copy_key(key: Option<&str>, window: &Window, cx: &mut App) {
+    let handle = window.window_handle();
+    if cx
+        .global::<FileShare>()
+        .held_key
+        .as_ref()
+        .is_some_and(|(owner, pressed)| *owner == handle && key.is_none_or(|key| key.eq_ignore_ascii_case(pressed)))
+    {
+        cx.global_mut::<FileShare>().held_key = None;
+    }
+}
+
+fn replace(owner: AnyWindowHandle, feedback: Feedback, cx: &mut App) -> u64 {
+    let share = cx.global_mut::<FileShare>();
+    if let Some(Feedback::Working { cancelled, .. }) = &share.feedback {
+        cancelled.store(true, Ordering::Release);
+    }
+    share.id = share.id.wrapping_add(1);
+    share.owner = Some(owner);
+    share.feedback = Some(feedback);
+    share.id
+}
+
+fn dismiss(id: u64, cx: &mut App) {
+    let share = cx.global_mut::<FileShare>();
+    if share.id == id
+        && let Some(Feedback::Working { cancelled, .. }) = share.feedback.take()
+    {
+        cancelled.store(true, Ordering::Release);
+    }
+}
+
+fn notice(owner: AnyWindowHandle, text: ToastText, cx: &mut App) {
+    let id = replace(owner, Feedback::Notice(text), cx);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(NOTICE_TIME).await;
+        cx.update(|cx| dismiss(id, cx));
+    })
+    .detach();
+}
+
+pub(crate) fn copy_at(pick: Pick, window: &Window, cx: &mut App) {
+    let owner = window.window_handle();
+    let Some(item) = player::with(cx, |player, _| player.file_to_share(pick)) else { return };
+    let share = cx.global::<FileShare>();
+    if is_feedback_owner(window, cx) && share.item.as_ref() == item.as_ref().ok() {
+        match share.feedback {
+            Some(Feedback::Ready { .. }) => return copy_ready(share.id, window, cx),
+            Some(Feedback::Working { .. }) => return,
+            _ => {}
+        }
+    }
+    cx.global_mut::<FileShare>().item = item.as_ref().ok().cloned();
+    match item {
+        Ok(ShareItem::Track(path)) if path.is_file() => {
+            publish(FileToShare { path, is_zip: false, temporary: None }, window, cx);
+        }
+        Ok(ShareItem::Track(_)) => notice(owner, ToastText::Error("Audio file is no longer available".into()), cx),
+        Ok(ShareItem::Album(plan)) => prepare(plan, owner, cx),
+        Err(ArchiveError::LooseTracks) => {
+            notice(owner, ToastText::Note("Select an album for a ZIP or a track for an audio file".into()), cx);
+        }
+        Err(error) => {
+            crate::log::warn(format_args!("album ZIP: {error}"));
+            notice(owner, ToastText::Error("Could not prepare the album ZIP".into()), cx);
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
+    let owner = window.window_handle();
+    match file.publish(window, None) {
+        Ok(()) => notice(owner, ToastText::Note(file.copied().into()), cx),
+        Err(error) => {
+            crate::log::warn(format_args!("file clipboard: {error}"));
+            replace(owner, Feedback::Ready { file, failed: true }, cx);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
+    let owner = window.window_handle();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let label = if file.is_zip { "Copying album ZIP…" } else { "Copying audio file…" };
+    let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
+    match clipboard::write_file(&file.path, window, cancelled) {
+        Ok(done) => {
+            cx.spawn(async move |cx| {
+                let result = done.recv().await.map_err(|error| error.to_string()).and_then(|result| result);
+                let copied = result.is_ok();
+                if copied {
+                    file.keep();
+                }
+                cx.update(|cx| {
+                    if is_working(id, cx) {
+                        if copied {
+                            notice(owner, ToastText::Note(file.copied().into()), cx);
+                        } else {
+                            if let Err(error) = result {
+                                crate::log::warn(format_args!("file clipboard: {error}"));
+                            }
+                            replace(owner, Feedback::Ready { file, failed: true }, cx);
+                        }
+                    }
+                });
+            })
+            .detach();
+        }
+        Err(error) => {
+            crate::log::warn(format_args!("file clipboard: {error}"));
+            replace(owner, Feedback::Ready { file, failed: true }, cx);
+        }
+    }
+}
+
+fn is_working(id: u64, cx: &App) -> bool {
+    let share = cx.global::<FileShare>();
+    share.id == id && matches!(share.feedback, Some(Feedback::Working { .. }))
+}
+
+fn prepare(plan: Arc<ArchivePlan>, owner: AnyWindowHandle, cx: &mut App) {
+    #[cfg(not(target_os = "linux"))]
+    let generation = clipboard::generation();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let id = replace(owner, Feedback::Working { label: "Preparing album ZIP…", cancelled: cancelled.clone() }, cx);
+    let build = cx.background_spawn(async move { create_archive(&plan, &cancelled) });
+    cx.spawn(async move |cx| {
+        let result = build.await;
+        cx.update(|cx| {
+            if !is_working(id, cx) {
+                return;
+            }
+            match result {
+                Ok(file) => {
+                    #[cfg(not(target_os = "linux"))]
+                    let mut file = file;
+                    #[cfg(not(target_os = "linux"))]
+                    if generation.is_some()
+                        && owner
+                            .update(cx, |_, window, _| file.publish(window, generation))
+                            .is_ok_and(|result| result.is_ok())
+                    {
+                        notice(owner, ToastText::Note(file.copied().into()), cx);
+                        return;
+                    }
+                    replace(owner, Feedback::Ready { file, failed: false }, cx);
+                }
+                Err(error) => {
+                    crate::log::warn(format_args!("album ZIP: {error}"));
+                    notice(owner, ToastText::Error("Could not prepare the album ZIP".into()), cx);
+                }
+            }
+        });
+    })
+    .detach();
+}
+
+fn archive_dir() -> Option<PathBuf> {
+    Some(paths::cache_dir()?.join("share-zips"))
+}
+
+fn create_archive(plan: &ArchivePlan, cancelled: &AtomicBool) -> Result<FileToShare, String> {
+    let base = archive_dir().ok_or("no cache directory")?;
+    fs::create_dir_all(&base).map_err(|error| error.to_string())?;
+    let directory =
+        tempfile::Builder::new().prefix(ARCHIVE_PREFIX).tempdir_in(base).map_err(|error| error.to_string())?;
+    let path = directory.path().join(plan.file_name());
+    plan.write(&path, || cancelled.load(Ordering::Relaxed)).map_err(|error| error.to_string())?;
+    Ok(FileToShare { path, is_zip: true, temporary: Some(directory) })
+}
+
+fn expire_archives() {
+    let Some(directory) = archive_dir() else { return };
+    let Ok(entries) = fs::read_dir(directory) else { return };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(ARCHIVE_PREFIX)
+            || !entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            continue;
+        }
+        let path = entry.path();
+        let initial = entry.metadata().and_then(|metadata| metadata.modified()).ok();
+        let latest = fs::read_dir(&path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|file| file.file_type().is_ok_and(|kind| kind.is_file()))
+            .filter_map(|file| file.metadata().and_then(|metadata| metadata.modified()).ok())
+            .chain(initial)
+            .max();
+        if latest.is_some_and(|time| time.elapsed().is_ok_and(|age| age >= ARCHIVE_GRACE)) {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
+fn copy_ready(id: u64, window: &Window, cx: &mut App) {
+    let share = cx.global_mut::<FileShare>();
+    if share.id == id
+        && let Some(Feedback::Ready { file, .. }) = share.feedback.take()
+    {
+        publish(file, window, cx);
+    }
+}
+
+fn show_file(id: u64, cx: &mut App) {
+    let share = cx.global_mut::<FileShare>();
+    if share.id == id
+        && let Some(Feedback::Ready { file, .. }) = share.feedback.as_mut()
+    {
+        file.keep();
+        let path = file.path.clone();
+        cx.reveal_path(&path);
+    }
+}
+
+fn is_feedback_owner(window: &Window, cx: &App) -> bool {
+    let share = cx.global::<FileShare>();
+    let main = app::main_window(cx).map(Into::<AnyWindowHandle>::into);
+    let Some(owner) = share.owner else { return false };
+    let popup = app::popup_window(cx);
+    let owner_open = main == Some(owner) || popup == Some(owner);
+    let current = Some(window.window_handle());
+    current == Some(owner) || (!owner_open && (popup == current || (popup.is_none() && main == current)))
+}
+
+pub(crate) fn dismiss_pending(window: &Window, cx: &mut App) -> bool {
+    let share = cx.global::<FileShare>();
+    if !matches!(share.feedback, Some(Feedback::Working { .. } | Feedback::Ready { .. }))
+        || !is_feedback_owner(window, cx)
+    {
+        return false;
+    }
+    dismiss(share.id, cx);
+    true
+}
+
+pub(crate) enum FeedbackElement {
+    Notice(AnyElement),
+    Controls(AnyElement),
+}
+
+impl FeedbackElement {
+    pub(crate) fn into_element(self) -> AnyElement {
+        match self {
+            Self::Notice(element) | Self::Controls(element) => element,
+        }
+    }
+}
+
+pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElement> {
+    if !is_feedback_owner(window, cx) {
+        return None;
+    }
+    let share = cx.global::<FileShare>();
+    let id = share.id;
+    let (label, actions) = match share.feedback.as_ref()? {
+        Feedback::Notice(text) => return Some(FeedbackElement::Notice(Toast::new(text.clone()).into_any_element())),
+        Feedback::Working { label, .. } => {
+            (*label, div().child(Button::new("cancel-file-share", "Cancel").on_click(move |_, _, cx| dismiss(id, cx))))
+        }
+        Feedback::Ready { file, failed } => {
+            let label = match (file.is_zip, failed) {
+                (true, false) => "Album ZIP ready",
+                (true, true) | (false, _) => "File clipboard unavailable",
+            };
+            let (copy, show) = if file.is_zip { ("Copy ZIP", "Show ZIP") } else { ("Copy file", "Show file") };
+            (
+                label,
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        Button::new("share-copy-ready", copy).on_click(move |_, window, cx| copy_ready(id, window, cx)),
+                    )
+                    .child(Button::new("share-reveal-file", show).on_click(move |_, _, cx| show_file(id, cx)))
+                    .child(
+                        IconButton::new("share-dismiss", Icon::Close)
+                            .tooltip("Dismiss")
+                            .on_click(move |_, _, cx| dismiss(id, cx)),
+                    ),
+            )
+        }
+    };
+    let palette = palette(window, cx);
+    Some(FeedbackElement::Controls(
+        div()
+            .mx(px(8.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .occlude()
+            .rounded(px(18.0))
+            .bg(Rgba { a: 0.96, ..palette.overlay })
+            .border_1()
+            .border_color(palette.white(0.14))
+            .shadow(theme::drop_shadow(14.0, 30.0, -10.0, 0.7))
+            .text_color(palette.text_2)
+            .text_size(px(theme::text::SMALL.size))
+            .child(label)
+            .child(actions)
+            .into_any_element(),
+    ))
+}

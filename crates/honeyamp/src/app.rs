@@ -188,6 +188,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
             && std::env::var("XDG_CURRENT_DESKTOP")
                 .is_ok_and(|desktop| desktop.split(':').any(|name| name.trim().eq_ignore_ascii_case("GNOME")));
         honeyamp_ui::init(cx);
+        crate::file_share::install(cx);
         // Slow motion and frame times, for looking at animations; see the UI crate.
         honeyamp_ui::debug::from_env(cx);
         // Before the backend, which reports what plays to it from the start.

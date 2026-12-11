@@ -70,6 +70,7 @@ pub mod net;
 pub mod paths;
 pub mod player;
 pub mod queue;
+pub mod share_archive;
 pub mod store;
 pub mod task;
 #[cfg(test)]

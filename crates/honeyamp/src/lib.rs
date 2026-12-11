@@ -35,6 +35,7 @@ pub mod cli;
 pub mod covers;
 pub mod demo;
 pub mod dispatch;
+mod file_share;
 mod hotkey;
 pub mod instance;
 pub mod keyseq;

@@ -47,13 +47,25 @@ impl MainWindow {
         self.show_toast(feedback::copied(), feedback::STATE_TIME, cx);
     }
 
-    pub(super) fn copy_at_cursor(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
-        if self.about
-            || self.playing_details
-            || self.cache_card.is_open()
-            || self.context_menu.is_some()
-            || self.key_context(window, cx).is_text_input()
+    fn can_copy_at_cursor(&self, window: &Window, cx: &App) -> bool {
+        !self.about
+            && !self.playing_details
+            && !self.cache_card.is_open()
+            && self.context_menu.is_none()
+            && !self.key_context(window, cx).is_text_input()
+    }
+
+    pub(super) fn copy_file_at_cursor(&self, area: Area, window: &Window, cx: &mut Context<Self>) {
+        if self.can_copy_at_cursor(window, cx)
+            && (area != Area::Grid || self.grid.read(cx).focus() != GridFocus::Meta)
+            && let Some(pick) = self.navigation_pick(area, cx)
         {
+            crate::file_share::copy_at(pick, window, cx);
+        }
+    }
+
+    pub(super) fn copy_at_cursor(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
+        if !self.can_copy_at_cursor(window, cx) {
             return;
         }
         let text = match area {

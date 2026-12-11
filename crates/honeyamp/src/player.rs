@@ -13,6 +13,7 @@
 //! [`StubPlayer`] stands in until a real player is wired in: it plays nothing, knows
 //! no albums and answers every request with [`PlayerError::NotWired`].
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{App, BorrowAppContext, Global, SharedString, WeakEntity};
@@ -110,6 +111,15 @@ pub enum LinkTarget {
     /// The live filter with this text, in the current view: an artist without a group
     /// of their own (a guest), whose albums it shows.
     Filter(String),
+}
+
+/// Original audio or the indexed files from which to build an album ZIP.
+#[derive(Clone, PartialEq, Eq)]
+pub enum ShareItem {
+    /// One track, at the same path playback uses.
+    Track(PathBuf),
+    /// A snapshot of the music, cover and sidecar lyrics for one release.
+    Album(Arc<honeyamp_core::share_archive::ArchivePlan>),
 }
 
 /// Where the listener is in the main window, to come back to when it opens again (in
@@ -244,6 +254,11 @@ pub trait Player: 'static {
     /// The name of what was picked, with its artist after `separator` where available.
     /// `None` when there is none to give.
     fn describe(&mut self, _pick: Pick, _separator: &str, _cx: &mut App) -> Option<String> {
+        None
+    }
+
+    /// Resolves what the file-copy action can share for this selection.
+    fn file_to_share(&mut self, _pick: Pick) -> Option<Result<ShareItem, honeyamp_core::share_archive::ArchiveError>> {
         None
     }
 

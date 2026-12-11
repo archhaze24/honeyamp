@@ -4,6 +4,7 @@
 //! ([`smtc`]).
 
 pub(crate) mod chrome;
+pub(crate) mod file_clipboard;
 pub(crate) mod login;
 mod registry;
 pub(crate) mod smtc;

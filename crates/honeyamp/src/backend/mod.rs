@@ -34,6 +34,7 @@ use honeyamp_core::player::{
     Request, Target, Update, ViewFilter, Waveform,
 };
 use honeyamp_core::queue::{EntryId, Placement};
+use honeyamp_core::share_archive::{ArchiveError, ArchivePlan};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
@@ -41,7 +42,7 @@ use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{
-    BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, named,
+    BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, ShareItem, named,
 };
 use crate::{log, nap, palette};
 use art::{Art, Thumbnail};
@@ -1487,6 +1488,40 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let (album, _) = shared.album_of(&shared.target(pick)?)?;
         shared.view.as_ref()?.catalog.library().album_dir(album)
+    }
+
+    fn file_to_share(&mut self, pick: Pick) -> Option<Result<ShareItem, ArchiveError>> {
+        let shared = self.shared.borrow();
+        let view = shared.view.as_ref()?;
+        let library = view.catalog.library();
+        match pick {
+            Pick::Group { .. } => return None,
+            Pick::QueueTrack { entry, track } => {
+                let path = shared.queue_block(entry)?.tracks.get(track)?.file.clone()?;
+                return Some(Ok(ShareItem::Track(path)));
+            }
+            Pick::QueueAlbum { entry } => {
+                let block = shared.queue_block(entry).filter(|block| block.whole)?;
+                let first = block.tracks.first()?;
+                let track = view.catalog.track_at_file(first.key.parse().ok()?, first.file.as_deref()?)?;
+                let album = library.track(track)?.album;
+                let ids = library.album(album)?.track_ids();
+                if ids.len() != block.tracks.len()
+                    || !ids.zip(&block.tracks).all(|(id, queued)| library.track_path(id) == queued.file)
+                {
+                    return None;
+                }
+                return Some(ArchivePlan::new(library, album).map(Arc::new).map(ShareItem::Album));
+            }
+            _ => {}
+        }
+        match shared.target(pick)? {
+            Target::Album(key) => {
+                Some(ArchivePlan::new(library, view.catalog.album(key)?).map(Arc::new).map(ShareItem::Album))
+            }
+            Target::Track(key) => Some(Ok(ShareItem::Track(library.track_path(view.catalog.track(key)?)?))),
+            _ => None,
+        }
     }
 
     fn describe(&mut self, pick: Pick, separator: &str, _: &mut App) -> Option<String> {

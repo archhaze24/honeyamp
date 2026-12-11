@@ -266,6 +266,8 @@ pub struct QueueTrack {
     pub entry: EntryId,
     /// The track's stable key in its text form.
     pub key: String,
+    /// The indexed source file this entry plays from.
+    pub file: Option<PathBuf>,
     /// The title, or the file name for a track no longer in the library.
     pub title: String,
     /// The track artist.
@@ -298,6 +300,7 @@ impl QueueView {
             let queue_track = QueueTrack {
                 entry,
                 key: track.key.clone(),
+                file: found.and_then(|(id, _)| library.track_path(id)),
                 title: found.map_or_else(
                     || track.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
                     |(_, t)| t.title.clone(),

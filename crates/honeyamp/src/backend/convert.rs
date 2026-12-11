@@ -665,6 +665,7 @@ mod tests {
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {
         CoreTrack {
+            file: None,
             entry: EntryId(entry),
             key: String::new(),
             title: format!("Track {entry}"),

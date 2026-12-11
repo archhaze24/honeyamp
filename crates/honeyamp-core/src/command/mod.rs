@@ -586,6 +586,8 @@ pub enum Command {
     ShowPlayingDetails,
     /// Copies the object named by the keyboard cursor.
     CopySelection,
+    /// Copy the selected track file or album ZIP.
+    CopyFile,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
@@ -754,6 +756,7 @@ impl Command {
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
             Command::ShowPlayingDetails => "show-playing-details",
             Command::CopySelection => "copy-selection",
+            Command::CopyFile => "copy-file",
             Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",

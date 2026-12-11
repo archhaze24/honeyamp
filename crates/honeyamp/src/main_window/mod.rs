@@ -275,6 +275,13 @@ impl MainWindow {
 
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         honeyamp_ui::debug::name_window(window, cx, "main");
+        cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
+        cx.observe_window_activation(window, |_, window, cx| {
+            if !window.is_window_active() {
+                crate::file_share::release_copy_key(None, window, cx);
+            }
+        })
+        .detach();
         let config = &app::state(cx).config;
         let views = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
         let config_path = app::config_path_text(cx);
@@ -857,6 +864,7 @@ impl MainWindow {
             }
             Command::Close => self.close(area, window, cx),
             Command::CopySelection => self.copy_at_cursor(area, window, cx),
+            Command::CopyFile => self.copy_file_at_cursor(area, window, cx),
             Command::ShowPlayingDetails => {
                 if self.player_bar.read(cx).track().is_none() {
                     return Err(DispatchError::NotHere("nothing is playing"));
@@ -1536,6 +1544,17 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
+        if stroke == KeyStroke::plain(Key::Escape)
+            && !context.is_text_input()
+            && !self.about
+            && !self.cache_card.is_open()
+            && !self.playing_details
+            && self.which_key.is_none()
+            && crate::file_share::dismiss_pending(window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if self.playing_details && stroke == KeyStroke::plain(Key::Escape) {
             self.playing_details = false;
             cx.notify();
@@ -1590,6 +1609,11 @@ impl MainWindow {
             Step::Run(resolved) => {
                 cx.stop_propagation();
                 for resolved in resolved {
+                    if resolved.command == Command::CopyFile
+                        && !crate::file_share::claim_copy_key(&event.keystroke.key, window, cx)
+                    {
+                        continue;
+                    }
                     dispatch::post_counted(
                         resolved.command,
                         resolved.count,
@@ -2470,7 +2494,25 @@ impl Render for MainWindow {
                 .justify_center()
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
-        let toast = self.toast_element(now, window, cx);
+        let share = if self.command_open || self.about || self.cache_card.is_open() || self.which_key.is_some() {
+            None
+        } else {
+            crate::file_share::feedback(window, cx)
+        };
+        let toast = if let Some(share) = share {
+            Some(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                    .flex()
+                    .justify_center()
+                    .child(share.into_element()),
+            )
+        } else {
+            self.toast_element(now, window, cx)
+        };
         let cache_card = self.cache_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
@@ -2488,6 +2530,7 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
             .child(Self::phase_marks())
             .child(self.zoom_gestures(cx))
             .child(self.shell.clone())

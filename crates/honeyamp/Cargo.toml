@@ -33,6 +33,7 @@ rayon = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 thiserror = "2"
+tempfile = "3"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 global-hotkey = "0.11"
@@ -53,15 +54,19 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
+    "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Pipes",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 # The Win32 window behind a GPUI window.
@@ -74,8 +79,8 @@ tray-icon = { version = "0.28", default-features = false }
 # AppKit and the MediaPlayer framework: App Nap, frameless panels, where the menu
 # bar icon is, the media keys and Now Playing. The same versions as GPUI's own.
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSGeometry"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-graphics", "NSApplication", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSEvent", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSObject", "NSProcessInfo", "NSString", "NSURL", "NSDictionary", "NSValue", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-graphics", "NSApplication", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSEvent", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes"] }
 objc2-media-player = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "MPRemoteCommandCenter", "MPRemoteCommand", "MPRemoteCommandEvent", "MPNowPlayingInfoCenter", "MPMediaItem"] }
@@ -92,6 +97,9 @@ raw-window-handle = "0.6"
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# Publish native file clipboard offers on Wayland and X11.
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+x11rb = "0.13"
 # The desktop portal for global shortcuts on Wayland; the same version and runtime
 # feature as GPUI's own use of it.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "global_shortcuts"] }
@@ -100,9 +108,6 @@ async-io = "2"
 futures-util = { version = "0.3", default-features = false }
 # MPRIS on the session bus; its zbus is the one GPUI's notifications use.
 mpris-server = "0.11"
-
-[dev-dependencies]
-tempfile = "3"
 
 [build-dependencies]
 # The icon and the manifest in the Windows executable; `build.rs` uses it only when

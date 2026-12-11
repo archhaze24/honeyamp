@@ -13,6 +13,8 @@
 //! - [`power`]: mains power or the battery, and the frame rates that follow.
 //! - [`make_frameless`]: floating windows without the system's frame and shadow.
 
+#[cfg(target_os = "linux")]
+pub(crate) mod linux_file_clipboard;
 pub(crate) mod login;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;

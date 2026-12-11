@@ -1558,7 +1558,8 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
 pub fn window_content(
     popup: &Entity<SearchPopup>,
     gnome_overlay: bool,
-    toast: Option<crate::toast::Toast>,
+    toast: Option<gpui::AnyElement>,
+    controls: Option<gpui::AnyElement>,
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
@@ -1566,7 +1567,8 @@ pub fn window_content(
     let now = clock.now();
     let viewport_height = f32::from(window.viewport_size().height);
     let top = if gnome_overlay { (viewport_height * SCREEN_POSITION).max(MARGIN_TOP) } else { MARGIN_TOP };
-    let mut room = viewport_height - top - MARGIN_BOTTOM;
+    let controls_height = if controls.is_some() { 48.0 } else { 0.0 };
+    let mut room = viewport_height - top - MARGIN_BOTTOM - controls_height;
     if gnome_overlay {
         room = room.min(POPUP_SIZE.1);
     }
@@ -1592,7 +1594,9 @@ pub fn window_content(
         .size_full()
         .pt(px(top + rise))
         .px(px(MARGIN_X))
-        .when(gnome_overlay, |root| root.flex().flex_col().items_center())
+        .flex()
+        .flex_col()
+        .when(gnome_overlay, |root| root.items_center())
         .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
         .child(
             div()
@@ -1600,7 +1604,8 @@ pub fn window_content(
                 .occlude()
                 .relative()
                 .w_full()
-                .when(gnome_overlay, |card| card.max_w(px(POPUP_SIZE.0)).flex_none())
+                .flex_none()
+                .when(gnome_overlay, |card| card.max_w(px(POPUP_SIZE.0)))
                 .h(px(height.value(now).round()))
                 .opacity(shown)
                 .rounded(px(radius::BAR))
@@ -1619,6 +1624,9 @@ pub fn window_content(
                     )
                 }),
         )
+        .children(controls.map(|controls| {
+            div().w_full().h(px(controls_height)).flex_none().flex().items_end().justify_center().child(controls)
+        }))
 }
 
 #[cfg(test)]

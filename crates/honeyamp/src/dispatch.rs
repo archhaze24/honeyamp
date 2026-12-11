@@ -147,6 +147,7 @@ pub fn route(command: &Command) -> Route {
         | Command::GotoPlaying
         | Command::ShowPlayingDetails
         | Command::CopySelection
+        | Command::CopyFile
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
@@ -287,7 +288,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Open
         | Command::Activate
         | Command::PlayFromLine
-        | Command::CopySelection => OverLyrics::Inert,
+        | Command::CopySelection
+        | Command::CopyFile => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
         Command::CommandLine
         | Command::Help(_)

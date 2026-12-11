@@ -130,17 +130,18 @@ impl Catalog {
     pub fn queued(&self, track: &queue::Track) -> Option<(TrackId, &Track)> {
         let key: TrackKey = track.key.parse().ok()?;
         let chosen = self.track(key);
-        let copies = self.other_copies.get(&key).map_or(&[][..], Vec::as_slice);
-        let at_file = (!copies.is_empty())
-            .then(|| {
-                chosen
-                    .into_iter()
-                    .chain(copies.iter().copied())
-                    .find(|&id| self.library.track_path(id).is_some_and(|path| path == track.path))
-            })
-            .flatten();
+        let at_file = self.other_copies.get(&key).and_then(|_| self.track_at_file(key, &track.path));
         let id = at_file.or(chosen)?;
         Some((id, self.library.track(id)?))
+    }
+
+    /// The indexed copy of a track at this exact path.
+    pub fn track_at_file(&self, key: TrackKey, path: &Path) -> Option<TrackId> {
+        let copies = self.other_copies.get(&key).into_iter().flatten().copied();
+        self.track(key)
+            .into_iter()
+            .chain(copies)
+            .find(|&id| self.library.track_path(id).is_some_and(|source| source == path))
     }
 
     /// The chosen copy of every album, in library order.
@@ -378,6 +379,7 @@ mod tests {
         assert_eq!(catalog.queued(&chosen).map(|(id, _)| id), Some(TrackId(0)));
         let other = queue::Track { path: library.track_path(TrackId(2)).expect("a path"), ..chosen.clone() };
         assert_eq!(catalog.queued(&other).map(|(id, _)| id), Some(TrackId(2)), "the other copy, at its file");
+        assert_eq!(catalog.track_at_file(chosen.key.parse().unwrap(), &other.path), Some(TrackId(2)));
         let gone = queue::Track { path: "/gone/01.flac".into(), ..chosen };
         assert_eq!(catalog.queued(&gone).map(|(id, _)| id), Some(TrackId(0)), "the chosen copy");
     }

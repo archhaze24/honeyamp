@@ -75,6 +75,7 @@ impl PopupWindow {
         cx: &mut Context<Self>,
     ) -> Self {
         search_popup::prepare_window(window);
+        cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         honeyamp_ui::debug::name_window(window, cx, "popup");
         // Only the rounded popup and its own shadow show, not the window around them.
         // On macOS the window is still hidden here (see `search_popup::window_candidates`),
@@ -88,8 +89,11 @@ impl PopupWindow {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.was_active = true;
-                } else if this.was_active && this.autohide {
-                    this.hide(window, cx);
+                } else {
+                    crate::file_share::release_copy_key(None, window, cx);
+                    if this.was_active && this.autohide {
+                        this.hide(window, cx);
+                    }
                 }
             }),
             // The current values in the palette follow the player.
@@ -569,6 +573,9 @@ impl PopupWindow {
             return true;
         }
         let command_mode = self.palette.is_some();
+        if !command_mode && stroke == KeyStroke::plain(Key::Escape) && crate::file_share::dismiss_pending(window, cx) {
+            return true;
+        }
         if command_mode {
             let text_empty = self.popup.read(cx).input().read(cx).text().is_empty();
             if stroke == KeyStroke::plain(Key::Backspace) && text_empty {
@@ -588,6 +595,11 @@ impl PopupWindow {
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
+                    if resolved.command == Command::CopyFile
+                        && !crate::file_share::claim_copy_key(&keystroke.key, window, cx)
+                    {
+                        continue;
+                    }
                     self.run_key(resolved.command, window, cx);
                 }
                 true
@@ -621,6 +633,14 @@ impl PopupWindow {
         match command {
             Command::CommandLine => self.enter_command_mode("", window, cx),
             Command::CopySelection => self.copy_selection(cx),
+            Command::CopyFile => {
+                let input = popup.read(cx).input().clone();
+                if !input.update(cx, |input, cx| input.copy_selection(cx))
+                    && let Some(id) = popup.read(cx).selected_id()
+                {
+                    crate::file_share::copy_at(Pick::SearchResult { id }, window, cx);
+                }
+            }
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Move(Direction::Down) => popup.update(cx, |popup, cx| popup.select_next(cx)),
             Command::Move(Direction::Up) => popup.update(cx, |popup, cx| popup.select_previous(cx)),
@@ -662,8 +682,14 @@ impl Render for PopupWindow {
             if !toast.shown.done(now) {
                 honeyamp_ui::debug::animate(window, cx, "toast");
             }
-            Toast::new(toast.text.clone()).shown(toast.shown.value(now))
+            Toast::new(toast.text.clone()).shown(toast.shown.value(now)).into_any_element()
         });
+        let (toast, controls) = match self.palette.is_none().then(|| crate::file_share::feedback(window, cx)).flatten()
+        {
+            Some(crate::file_share::FeedbackElement::Notice(notice)) => (Some(notice), None),
+            Some(crate::file_share::FeedbackElement::Controls(controls)) => (None, Some(controls)),
+            None => (toast, None),
+        };
         let menu = self.context_menu.clone().map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_context_menu(cx);
@@ -672,7 +698,8 @@ impl Render for PopupWindow {
         div()
             .size_full()
             .relative()
-            .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, window, cx))
+            .on_key_up(|event, window, cx| crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx))
+            .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx))
             .children(menu)
     }
 }

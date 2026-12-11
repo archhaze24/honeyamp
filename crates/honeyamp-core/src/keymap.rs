@@ -379,7 +379,7 @@ impl Platform {
             Self::Pc(_) => PC_CTRL_BINDINGS,
         };
         let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
-        let copy = if self == Self::Mac { "<D-c>" } else { "<C-c>" };
+        let (copy, copy_file) = if self == Self::Mac { ("<D-c>", "<D-S-c>") } else { ("<C-c>", "<C-S-c>") };
         let picks = RESULT_PICKS
             .iter()
             .map(move |&(mac, pc, command)| (Context::Search, if self == Self::Mac { mac } else { pc }, command));
@@ -404,7 +404,12 @@ impl Platform {
             })
             .chain(platform_bindings.iter().copied())
             .chain(fullscreen)
-            .chain([(Context::Global, copy, "copy-selection"), (Context::Search, copy, "copy-selection")])
+            .chain([
+                (Context::Global, copy, "copy-selection"),
+                (Context::Global, copy_file, "copy-file"),
+                (Context::Search, copy, "copy-selection"),
+                (Context::Search, copy_file, "copy-file"),
+            ])
             .chain(picks)
     }
 
@@ -807,10 +812,15 @@ mod tests {
         assert_eq!(command(Context::Grid, "<D-3>"), "view 3");
         assert_eq!(command(Context::Grid, "<D-->"), "zoom out");
         assert_eq!(command(Context::Grid, "<C-D-f>"), "toggle-fullscreen");
-        assert_eq!(command(Context::Grid, "<D-c>"), "copy-selection");
-        assert_eq!(command(Context::Search, "<D-c>"), "copy-selection");
+        for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
+            assert_eq!(command(context, "<D-c>"), "copy-selection");
+            assert_eq!(command(context, "<D-S-c>"), "copy-file");
+        }
         assert_eq!(command(Context::CommandLine, "<C-c>"), "close");
         assert_eq!(keymap.lookup(Context::Filter, &keys("<D-c>")), KeyMatch::None);
+        for context in [Context::CommandLine, Context::Filter] {
+            assert_eq!(keymap.lookup(context, &keys("<D-S-c>")), KeyMatch::None);
+        }
         assert_eq!(command(Context::Filter, "<Esc>"), "filter-clear");
         for removed in ["n", "N", "gs", "gf", "gw"] {
             assert_eq!(keymap.lookup(Context::Grid, &keys(removed)), KeyMatch::None);
@@ -847,8 +857,12 @@ mod tests {
             check(Context::Grid, "<C-l>", Command::FocusPanel(Panel::Right));
             check(Context::Grid, "gp", Command::GotoPlaying);
             check(Context::Grid, "<C-q>", Command::Quit);
-            check(Context::Grid, "<C-c>", Command::CopySelection);
-            check(Context::Search, "<C-c>", Command::CopySelection);
+            for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
+                check(context, "<C-c>", Command::CopySelection);
+                check(context, "<C-S-c>", Command::CopyFile);
+                assert_eq!(map.lookup(context, &keys("<A-S-c>")), KeyMatch::None);
+                assert_eq!(map.lookup(context, &keys("<D-S-c>")), KeyMatch::None);
+            }
             check(Context::Grid, &format!("<{app}-q>"), Command::Quit);
             for context in [Context::Grid, Context::Filter, Context::Search, Context::CommandLine] {
                 check(context, &format!("<{app}-S-f>"), Command::Search(None));
@@ -865,11 +879,30 @@ mod tests {
             }
             assert_eq!(map.lookup(Context::CommandLine, &keys("<C-c>")), KeyMatch::None);
             assert_eq!(map.lookup(Context::Filter, &keys("<C-c>")), KeyMatch::None);
+            for context in [Context::CommandLine, Context::Filter] {
+                assert_eq!(map.lookup(context, &keys("<C-S-c>")), KeyMatch::None);
+            }
             assert!(
                 !map.effective_bindings(Context::Grid).any(|(_, cmd)| matches!(cmd, Command::Minimize | Command::Hide))
             );
             assert!(!map.effective_bindings(Context::Grid).any(|(_, cmd)| cmd == &Command::Activate));
             assert!(!map.effective_bindings(Context::Filter).any(|(_, cmd)| cmd == &Command::Quit));
+        }
+    }
+
+    #[test]
+    fn copy_file_shortcuts_can_be_overridden_and_unbound() {
+        for (platform, shortcut) in [(Platform::Mac, "<D-S-c>"), (Platform::Pc(CommandModifier::Alt), "<C-S-c>")] {
+            let mut cfg = raw(Context::Global, &[(shortcut, ""), ("<C-S-x>", "copy-file")]);
+            cfg.search.insert(shortcut.into(), "copy-selection".into());
+            let map = Keymap::from_raw_for(&cfg, platform).unwrap();
+            assert_eq!(map.lookup(Context::Grid, &keys(shortcut)), KeyMatch::None);
+            assert_eq!(map.lookup(Context::Grid, &keys("<C-S-x>")), KeyMatch::Command(&Command::CopyFile));
+            assert_eq!(map.lookup(Context::Search, &keys(shortcut)), KeyMatch::Command(&Command::CopySelection));
+
+            cfg.search.insert(shortcut.into(), String::new());
+            let map = Keymap::from_raw_for(&cfg, platform).unwrap();
+            assert_eq!(map.lookup(Context::Search, &keys(shortcut)), KeyMatch::None);
         }
     }
 
