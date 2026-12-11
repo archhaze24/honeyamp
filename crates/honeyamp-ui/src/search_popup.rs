@@ -320,6 +320,20 @@ impl ListLayout {
             .then(|| self.scroll_to_reveal(flat, scroll, viewport).clamp(bottom - viewport, top))
     }
 
+    fn scroll_after_resize(&self, flat: usize, scroll: f32, old: f32, new: f32) -> f32 {
+        // Follow a visible selection as the share buttons take room below
+        // the results. Leave a row scrolled out of view by hand alone.
+        if new < old
+            && let Some((top, bottom)) = self.row_span(flat)
+            && top >= scroll
+            && bottom <= scroll + old
+            && bottom - top <= new
+        {
+            return scroll.max(bottom - new);
+        }
+        scroll.clamp(0.0, (self.height - new).max(0.0))
+    }
+
     fn scroll_after_refresh(&self, previous: (usize, bool), current: (usize, bool), scroll: f32, viewport: f32) -> f32 {
         // A wheel scroll does not change the selection. A late picture should
         // never pull that list back to the default first row.
@@ -805,8 +819,8 @@ impl SearchPopup {
         // A row's grey subtitle stands on the baseline of its title.
         let subtitle_shift = theme::baseline_shift(window, &frame.font, ROW_TITLE, ROW_SUBTITLE);
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        self.scroll = self.layout.scroll_after_resize(self.selected, self.scroll, self.viewport, height);
         self.viewport = height;
-        self.scroll = self.scroll.clamp(0.0, (self.layout.height - height).max(0.0));
         let scroll = self.scroll;
         let row_width = width - 2.0 * LIST_PAD_X;
         self.quick_picks = if self.results_pending {
@@ -1765,7 +1779,15 @@ pub fn window_content(
                 }),
         )
         .children(controls.map(|controls| {
-            div().w_full().h(px(controls_height)).flex_none().flex().items_end().justify_center().child(controls)
+            div()
+                .w_full()
+                .h(px(controls_height))
+                .opacity(shown)
+                .flex_none()
+                .flex()
+                .items_end()
+                .justify_center()
+                .child(controls)
         }))
 }
 
@@ -2079,6 +2101,16 @@ mod tests {
         assert_eq!(layout.hidden_selection(4, 0.0, ROW_STACKED - 1.0), None);
         assert_eq!(layout.hidden_selection(0, top + ROW, 0.0), None);
         assert_eq!(layout.hidden_selection(5, 0.0, 100.0), None);
+    }
+
+    #[test]
+    fn shrinking_the_list_keeps_a_visible_selection_clear_of_the_footer() {
+        let layout = layout();
+        let bottom = layout.row_span(4).unwrap().1;
+        assert_eq!(layout.scroll_after_resize(4, 0.0, bottom, bottom - 12.0), 12.0);
+        assert_eq!(layout.scroll_after_resize(4, 12.0, bottom - 12.0, bottom - 48.0), 48.0);
+        assert_eq!(layout.scroll_after_resize(4, 0.0, bottom - 1.0, bottom - 48.0), 0.0);
+        assert_eq!(layout.scroll_after_resize(4, 48.0, bottom - 48.0, layout.height), 0.0);
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl MainWindow {
             && !self.about
             && !self.cache_card.is_open()
             && !self.history_card_open()
-            && !self.playing_details
+            && !self.details.open()
             && !self.filter.read(cx).focus_handle(cx).is_focused(window)
     }
 

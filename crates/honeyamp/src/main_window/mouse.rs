@@ -105,8 +105,8 @@ impl MainWindow {
 
     fn can_copy_at_cursor(&self, window: &Window, cx: &App) -> bool {
         !self.about
-            && !self.playing_details
-            && !self.cache_card.is_open()
+            && !self.details.open()
+            && !self.confirming()
             && !self.context_menu.as_ref().is_some_and(ContextMenu::is_open)
             && !self.key_context(window, cx).is_text_input()
     }

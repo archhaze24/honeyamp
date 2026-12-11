@@ -12,6 +12,7 @@ use gpui::{
 use honeyamp_core::{paths, share_archive::ArchiveError};
 use honeyamp_ui::controls::{Button, IconButton, palette};
 use honeyamp_ui::icon::Icon;
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::theme;
 use honeyamp_ui::toast::{Toast, ToastText};
 use tempfile::TempDir;
@@ -413,46 +414,116 @@ impl FeedbackElement {
     }
 }
 
-pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElement> {
-    if !is_feedback_owner(window, cx) {
-        return None;
+// Keep only what was painted. Cancellation and dropping a temporary ZIP
+// must not wait for the outgoing buttons to fade.
+#[derive(Clone, PartialEq)]
+enum Message {
+    Notice(ToastText),
+    Working(&'static str),
+    Ready { label: SharedString, zip: bool },
+}
+
+impl Feedback {
+    fn message(&self) -> Message {
+        match self {
+            Self::Notice(text) => Message::Notice(text.clone()),
+            Self::Working { label, .. } => Message::Working(label),
+            Self::Ready { file, failed } => {
+                let label = match (file.kind, failed) {
+                    (SharedFile::AlbumZip, false) => "Album ZIP ready",
+                    (SharedFile::ArtistZip { .. }, false) => "Artist ZIP ready",
+                    _ => "File clipboard unavailable",
+                };
+                Message::Ready { label: file.with_skipped(label), zip: file.is_zip() }
+            }
+        }
     }
+}
+
+struct Presentation {
+    message: Option<Message>,
+    shown: Tween,
+}
+
+impl Presentation {
+    fn new() -> Self {
+        Self { message: None, shown: Tween::fixed(0.0) }
+    }
+
+    fn update(&mut self, next: Option<Message>, now: Time, clock: &Clock) {
+        // Toast already animates changes between two notices. For buttons,
+        // finish fading the old row before mounting the latest replacement.
+        let notices = matches!((&self.message, &next), (Some(Message::Notice(_)), Some(Message::Notice(_))));
+        let shown = self.shown.value(now);
+        if shown == 0.0 || notices || (clock.reduce_motion() && next.is_some()) {
+            self.message = next.clone();
+        }
+        let opening = next.is_some() && self.message == next;
+        let target = if opening { 1.0 } else { 0.0 };
+        if self.shown.target() != target {
+            let motion = if opening { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
+            let seconds = motion.seconds * (target - shown).abs();
+            self.shown = clock.tween_at(now, shown, target, Motion { seconds, ..motion });
+        }
+    }
+}
+
+pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElement> {
+    let state = window.use_keyed_state("file-share-feedback", cx, |_, _| Presentation::new());
     let share = cx.global::<FileShare>();
     let id = share.id;
-    let (label, actions) = match share.feedback.as_ref()? {
-        Feedback::Notice(text) => return Some(FeedbackElement::Notice(Toast::new(text.clone()).into_any_element())),
-        Feedback::Working { label, .. } => (
-            SharedString::from(*label),
-            div().child(Button::new("cancel-file-share", "Cancel").on_click(move |_, _, cx| dismiss(id, cx))),
+    let next = if is_feedback_owner(window, cx) { share.feedback.as_ref().map(Feedback::message) } else { None };
+    let (message, shown, active) = state.update(cx, |state, cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        state.update(next, now, clock);
+        if !state.shown.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "file share");
+        }
+        (state.message.clone(), state.shown.value(now), state.shown.target() > 0.0)
+    });
+    let (label, actions) = match message? {
+        Message::Notice(text) => {
+            return Some(FeedbackElement::Notice(Toast::new(text).shown(shown).into_any_element()));
+        }
+        Message::Working(label) => (
+            SharedString::from(label),
+            div().child(
+                Button::new("cancel-file-share", "Cancel")
+                    .when(active, |button| button.on_click(move |_, _, cx| dismiss(id, cx))),
+            ),
         ),
-        Feedback::Ready { file, failed } => {
-            let label = match (file.kind, failed) {
-                (SharedFile::AlbumZip, false) => "Album ZIP ready",
-                (SharedFile::ArtistZip { .. }, false) => "Artist ZIP ready",
-                _ => "File clipboard unavailable",
-            };
-            let (copy, show) = if file.is_zip() { ("Copy ZIP", "Show ZIP") } else { ("Copy file", "Show file") };
+        Message::Ready { label, zip } => {
+            let (copy, show) = if zip { ("Copy ZIP", "Show ZIP") } else { ("Copy file", "Show file") };
             (
-                file.with_skipped(label),
+                label,
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.0))
                     .child(
-                        Button::new("share-copy-ready", copy).on_click(move |_, window, cx| copy_ready(id, window, cx)),
+                        Button::new("share-copy-ready", copy)
+                            .when(active, |button| button.on_click(move |_, window, cx| copy_ready(id, window, cx))),
                     )
-                    .child(Button::new("share-reveal-file", show).on_click(move |_, _, cx| show_file(id, cx)))
+                    .child(
+                        Button::new("share-reveal-file", show)
+                            .when(active, |button| button.on_click(move |_, _, cx| show_file(id, cx))),
+                    )
                     .child(
                         IconButton::new("share-dismiss", Icon::Close)
-                            .tooltip("Dismiss")
-                            .on_click(move |_, _, cx| dismiss(id, cx)),
+                            .when(active, |button| button.tooltip("Dismiss").on_click(move |_, _, cx| dismiss(id, cx))),
                     ),
             )
         }
     };
     let palette = palette(window, cx);
+    let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * 8.0 };
     Some(FeedbackElement::Controls(
         div()
+            .id(("file-share", id))
+            .relative()
+            .top(px(lift))
+            .opacity(shown)
             .mx(px(8.0))
             .px(px(12.0))
             .py(px(6.0))
@@ -469,6 +540,7 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
             .text_size(px(theme::text::SMALL.size))
             .child(label)
             .child(actions)
+            .when(!active || shown == 0.0, |row| row.child(div().absolute().inset_0().occlude()))
             .into_any_element(),
     ))
 }
@@ -476,6 +548,46 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_share_shows_only_the_latest_result() {
+        let clock = Clock::new();
+        let mut state = Presentation::new();
+        let working = Some(Message::Working("Preparing"));
+        let done = Some(Message::Notice(ToastText::Note("Copied".into())));
+        state.update(working.clone(), Time(0.0), &clock);
+        let now = Time(0.06);
+        let shown = state.shown.value(now);
+        assert!(shown > 0.0 && shown < 1.0);
+        state.update(Some(Message::Ready { label: "Ready".into(), zip: true }), now, &clock);
+        assert_eq!(state.shown.value(now), shown);
+        assert_eq!(state.shown.target(), 0.0);
+        let hidden = state.shown.end().after(0.001);
+        state.update(done.clone(), now.after(0.01), &clock);
+        assert!(state.message == working);
+        state.update(done.clone(), hidden, &clock);
+        assert!(state.message == done);
+        assert_eq!(state.shown.value(hidden), 0.0);
+        state.update(None, Time(1.0), &clock);
+        assert!(state.message == done);
+        state.update(None, Time(2.0), &clock);
+        assert!(state.message.is_none());
+    }
+
+    #[test]
+    fn reduced_motion_changes_buttons_immediately_and_keeps_dismissal_fade() {
+        let mut clock = Clock::new();
+        clock.set_reduce_motion(true);
+        let mut state = Presentation::new();
+        state.update(Some(Message::Working("Preparing")), Time(0.0), &clock);
+        let ready = Some(Message::Ready { label: "Ready".into(), zip: true });
+        state.update(ready.clone(), Time(1.0), &clock);
+        assert!(state.message == ready);
+        assert_eq!(state.shown.value(Time(1.0)), 1.0);
+        state.update(None, Time(1.0), &clock);
+        let shown = state.shown.value(Time(1.05));
+        assert!(shown > 0.0 && shown < 1.0);
+    }
 
     #[test]
     fn archive_expiry_keeps_recently_copied_files_and_unrelated_entries() {

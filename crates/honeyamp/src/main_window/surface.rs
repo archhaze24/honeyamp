@@ -382,6 +382,12 @@ impl MainWindow {
         {
             self.interrupt_panel_swipe(cx);
         }
+        if !same {
+            self.details.reset_scroll();
+            if shown.is_none() {
+                self.set_details(false, cx);
+            }
+        }
         self.shown_track = shown;
         if same && let Some(now) = &now {
             self.update_now_playing(now, cx);

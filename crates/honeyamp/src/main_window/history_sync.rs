@@ -17,9 +17,10 @@ use crate::player;
 pub(super) struct HistoryCard {
     roots: Vec<PathBuf>,
     selected: usize,
+    labels: [honeyamp_ui::fades::ChangingLabel; 2],
     status: HistorySync,
     scroll: ScrollHandle,
-    shown: Tween,
+    pub(super) shown: Tween,
 }
 
 impl HistoryCard {
@@ -45,27 +46,13 @@ impl MainWindow {
         if status.root.is_none() && roots.is_empty() {
             return;
         }
-        // A command can also come from the popup, or from Shift-Return in the palette.
-        if self.command_open {
-            let (handle, this) = (self.window_handle, cx.entity());
-            cx.defer(move |cx| {
-                handle
-                    .update(cx, |_, window, cx| {
-                        this.update(cx, |this, cx| {
-                            if this.command_open {
-                                this.close_command_line(window, cx);
-                            }
-                        });
-                    })
-                    .ok();
-            });
-        }
+        self.prepare_modal(cx);
         self.cache_card = Default::default();
-        self.playing_details = false;
         self.set_about(false, cx);
         self.history_card = Some(HistoryCard {
             roots,
             selected: 0,
+            labels: Default::default(),
             status,
             scroll: ScrollHandle::new(),
             shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
@@ -91,7 +78,7 @@ impl MainWindow {
         }
     }
 
-    fn finish_history_card(&mut self, confirm: bool, cx: &mut Context<Self>) {
+    pub(super) fn finish_history_card(&mut self, confirm: bool, cx: &mut Context<Self>) {
         let Some(card) = self.history_card.as_mut().filter(|card| card.shown.target() > 0.0) else { return };
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -132,10 +119,10 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let card = self.history_card.as_ref()?;
+        let card = self.history_card.as_mut()?;
         if !card.shown.done(now) {
             honeyamp_ui::debug::animate(window, cx, "history sync card");
-        } else if !self.history_card_open() {
+        } else if card.shown.target() == 0.0 {
             self.history_card = None;
             return None;
         }
@@ -159,6 +146,12 @@ impl MainWindow {
             ),
         };
         let path = honeyamp_core::paths::display(&card.root().join(".honeyamp").join("history"));
+        let clock = Clock::global(cx);
+        card.labels[0].set(path.into(), clock);
+        card.labels[1].set(format!("Folder {} of {}", card.selected + 1, card.roots.len()).into(), clock);
+        if card.labels.iter().any(|label| label.is_animating(now)) {
+            honeyamp_ui::debug::animate(window, cx, "history folder");
+        }
         let height = f32::from(window.viewport_size().height);
         let bottom = (sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0).min((height - 270.0).max(8.0));
         // Keep both the folder buttons and confirmation reachable in a short window.
@@ -168,7 +161,12 @@ impl MainWindow {
             .max_h(px(room.max(38.0)))
             .overflow_y_scroll()
             .track_scroll(&card.scroll)
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(colors.accent_soft).child(path))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.accent_soft)
+                    .child(card.labels[0].element(now)),
+            )
             .when_some(card.status.problem.clone(), |facts, problem| {
                 facts.child(div().pt(px(6.0)).text_color(colors.text).child(problem))
             })
@@ -178,7 +176,7 @@ impl MainWindow {
         if card.choosing() {
             let step = |forward| {
                 cx.listener(move |this, _, _, cx| {
-                    if let Some(card) = &mut this.history_card {
+                    if let Some(card) = this.history_card.as_mut().filter(|c| c.shown.target() > 0.0) {
                         card.step(forward);
                         cx.notify();
                     }
@@ -191,7 +189,7 @@ impl MainWindow {
                     .items_center()
                     .gap(px(10.0))
                     .child(Button::new("history-previous", "←").on_click(step(false)))
-                    .child(format!("Folder {} of {}", card.selected + 1, card.roots.len()))
+                    .child(card.labels[1].element(now))
                     .child(Button::new("history-next", "→").on_click(step(true))),
             );
         }
@@ -219,6 +217,7 @@ mod tests {
         let mut card = HistoryCard {
             roots: vec!["First/Music".into(), "Second/Music".into(), "Third/Music".into()],
             selected: 0,
+            labels: Default::default(),
             status: HistorySync::default(),
             scroll: ScrollHandle::new(),
             shown: Tween::fixed(1.0),

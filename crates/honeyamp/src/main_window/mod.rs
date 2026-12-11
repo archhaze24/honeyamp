@@ -37,6 +37,7 @@
 //! and click comes back to it through the [dispatcher](crate::dispatch).
 
 mod about;
+mod details;
 pub(crate) mod feedback;
 mod gesture;
 mod history_sync;
@@ -164,7 +165,7 @@ pub struct MainWindow {
     filter: Entity<TextInput>,
     command: Entity<TextInput>,
     context_menu: Option<ContextMenu>,
-    playing_details: bool,
+    details: details::Details,
     keys: KeySequencer,
     /// Ends a pending key sequence that is bound itself; replaced by every key.
     key_timer: Option<Task<()>>,
@@ -292,6 +293,7 @@ impl MainWindow {
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.enter = Default::default();
+                this.set_details(false, cx);
                 this.dismiss_menu(cx);
                 this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
                 this.player_bar.update(cx, PlayerBar::cancel_pointer);
@@ -436,7 +438,7 @@ impl MainWindow {
             filter,
             command,
             context_menu: None,
-            playing_details: false,
+            details: Default::default(),
             keys: KeySequencer::new(),
             key_timer: None,
             which_key: None,
@@ -975,8 +977,7 @@ impl MainWindow {
                 if self.player_bar.read(cx).track().is_none() {
                     return Err(DispatchError::NotHere("nothing is playing"));
                 }
-                self.playing_details = !self.playing_details;
-                cx.notify();
+                self.set_details(!self.details.open(), cx);
             }
             Command::PlayAlbum | Command::PlaySelection => {
                 if area != Area::Grid {
@@ -1225,9 +1226,8 @@ impl MainWindow {
     /// place of the grid, the keyboard in a side panel (back to the grid), the view a
     /// link led to, the innermost open panel of the grid, and last the filter.
     fn close(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
-        if self.playing_details {
-            self.playing_details = false;
-            cx.notify();
+        if self.details.open() {
+            self.set_details(false, cx);
         } else if self.screen_shown {
             self.close_screen(window, cx);
         } else if self.end_takeover(window, cx) {
@@ -1679,46 +1679,81 @@ impl MainWindow {
             }
             return true;
         }
-        let Some((stroke, alternate)) = stroke else { return self.about };
+        let Some((stroke, alternate)) = stroke else { return self.about || self.confirming() };
         if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
             self.keys.reset();
-            return true;
-        }
-        if self.about {
-            if !self.about_key(stroke, window, cx) {
-                let keymap = &app::state(cx).config.keymap;
-                let command = std::iter::once(stroke).chain(alternate).find_map(|key| {
-                    use honeyamp_core::keymap::KeyMatch;
-                    match keymap.lookup(KeyContext::Grid, &[key]) {
-                        KeyMatch::Command(command) | KeyMatch::CommandOrPending(command) => Some(command.clone()),
-                        _ => None,
-                    }
-                });
-                if let Some(
-                    command @ (Command::PlayPause
-                    | Command::Play
-                    | Command::Pause
-                    | Command::Next
-                    | Command::Previous
-                    | Command::Volume(_)
-                    | Command::ToggleMute),
-                ) = command
-                {
-                    dispatch::post(Action::Command(command), Origin::Keymap, cx);
-                }
-            }
             return true;
         }
         if self.command_open {
             self.enter.editing(&key.key);
         }
-        if stroke.key == Key::Enter
-            && (self.command_open || self.history_card_open() || self.cache_card.is_open())
+        if (self.command_open || self.confirming())
+            && stroke.key == Key::Enter
             && (self.enter.repeated() || (self.command_open && self.palette_content.reveal_selection(cx)))
         {
             return true;
         }
-        !self.command_open && (self.cache_card_key(stroke, cx) || self.history_card_key(stroke, cx))
+        let handled = if self.about {
+            self.about_key(stroke, window, cx)
+        } else if self.confirming() && !self.command_open {
+            self.cache_card_key(stroke, cx) || self.history_card_key(stroke, cx)
+        } else {
+            return false;
+        };
+        if !handled {
+            let keymap = &app::state(cx).config.keymap;
+            let command = std::iter::once(stroke).chain(alternate).find_map(|key| {
+                use honeyamp_core::keymap::KeyMatch;
+                match keymap.lookup(KeyContext::Grid, &[key]) {
+                    KeyMatch::Command(command) | KeyMatch::CommandOrPending(command) => Some(command.clone()),
+                    _ => None,
+                }
+            });
+            if let Some(
+                command @ (Command::PlayPause
+                | Command::Play
+                | Command::Pause
+                | Command::Next
+                | Command::Previous
+                | Command::Volume(_)
+                | Command::ToggleMute),
+            ) = command
+            {
+                dispatch::post(Action::Command(command), Origin::Keymap, cx);
+            }
+        }
+        true
+    }
+
+    fn confirming(&self) -> bool {
+        self.cache_card.is_open() || self.history_card_open()
+    }
+
+    fn prepare_modal(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_menu(cx);
+        self.title.update(cx, TitleView::close_more);
+        self.keys.reset();
+        self.key_timer = None;
+        self.which_key = None;
+        self.set_details(false, cx);
+        self.interrupt_panel_swipe(cx);
+        self.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
+        self.player_bar.update(cx, PlayerBar::cancel_pointer);
+        self.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
+        if self.command_open {
+            let (handle, this) = (self.window_handle, cx.entity());
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |_, window, cx| {
+                        this.update(cx, |this, cx| {
+                            if this.command_open {
+                                this.close_command_line(window, cx);
+                            }
+                        });
+                    })
+                    .ok();
+            });
+        }
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1747,16 +1782,15 @@ impl MainWindow {
             && !self.about
             && !self.cache_card.is_open()
             && !self.history_card_open()
-            && !self.playing_details
+            && !self.details.open()
             && self.which_key.is_none()
             && crate::file_share::dismiss_pending(window, cx)
         {
             cx.stop_propagation();
             return;
         }
-        if self.playing_details && stroke == KeyStroke::plain(Key::Escape) {
-            self.playing_details = false;
-            cx.notify();
+        if self.details.open() && stroke == KeyStroke::plain(Key::Escape) {
+            self.set_details(false, cx);
             cx.stop_propagation();
             return;
         }
@@ -2250,6 +2284,8 @@ impl MainWindow {
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_details(false, cx);
+        self.cache_card = Default::default();
         self.title.update(cx, TitleView::close_more);
         self.history_card = None;
         let context = if self.command_open {
@@ -2489,10 +2525,8 @@ impl MainWindow {
         self.about = shown;
         // Each time it opens, it opens on the About card.
         if shown {
-            self.title.update(cx, TitleView::close_more);
-            self.keys.reset();
-            self.key_timer = None;
-            self.which_key = None;
+            self.prepare_modal(cx);
+            self.cache_card = Default::default();
             self.history_card = None;
             self.about_state.reset();
         }
@@ -2639,46 +2673,6 @@ impl MainWindow {
         self.grid.read(cx).cover_usage()
     }
 
-    fn playing_details_element(&self, window: &mut Window, cx: &mut App) -> Option<gpui::Stateful<gpui::Div>> {
-        use honeyamp_ui::theme::{self, Frame, text};
-
-        if !self.playing_details {
-            return None;
-        }
-        let frame = Frame::begin(window, cx);
-        let track = self.player_bar.read(cx).track()?;
-        let palette = frame.palette;
-        let size = window.viewport_size();
-        Some(
-            div()
-                .id("full-playing-title")
-                .absolute()
-                .left(px(18.0))
-                .bottom(px(sizes::PLAYER_BAR + 14.0))
-                .w((size.width - px(36.0)).min(px(480.0)).max(px(0.0)))
-                .max_h((size.height - px(sizes::PLAYER_BAR + 62.0)).max(px(0.0)))
-                .overflow_y_scroll()
-                .occlude()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .p(px(14.0))
-                .rounded(px(theme::radius::ROW))
-                .bg(gpui::Rgba { a: 1.0, ..palette.overlay })
-                .border_1()
-                .border_color(palette.white(0.14))
-                .shadow(theme::drop_shadow(6.0, 14.0, -3.0, 0.6))
-                .font_family(frame.font)
-                .text_size(px(text::BODY.size))
-                .line_height(px(text::BODY.line))
-                .child(
-                    div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(palette.text).child(track.title.clone()),
-                )
-                .child(div().text_color(palette.text_2).child(track.artist.clone()))
-                .child(div().text_color(palette.text_3).child(track.album.clone())),
-        )
-    }
-
     fn toast_element(
         &mut self,
         now: honeyamp_ui::motion::Time,
@@ -2746,10 +2740,7 @@ impl Render for MainWindow {
                 .justify_center()
                 .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
         });
-        if self.cache_card.is_open() {
-            self.history_card = None;
-        }
-        let confirming = self.cache_card.is_open() || self.history_card_open();
+        let confirming = self.confirming();
         let share = if self.command_open || self.about || confirming || self.which_key.is_some() {
             None
         } else {
@@ -2769,11 +2760,25 @@ impl Render for MainWindow {
         } else {
             self.toast_element(now, window, cx)
         };
+        let dim = self.cache_card.shown.value(now).max(self.history_card.as_ref().map_or(0.0, |c| c.shown.value(now)));
+        let backdrop = (confirming || dim > 0.0).then(|| {
+            div().absolute().inset_0().bg(honeyamp_ui::controls::palette(window, cx).black(0.24 * dim)).when(
+                confirming,
+                |layer| {
+                    layer.occlude().on_any_mouse_down(cx.listener(|this, _, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        this.close_cache_card(cx);
+                        this.finish_history_card(false, cx);
+                    }))
+                },
+            )
+        });
         let cache_card = self.cache_card_element(now, window, cx);
         let history_card = self.history_card_element(now, window, cx);
         let palette = self.palette_element(now, window, cx);
         let about = self.about_element(now, window, cx);
-        let playing_details = self.playing_details_element(window, cx);
+        let playing_details = self.playing_details_element(now, window, cx);
         let (debug, painted) = self.debug_elements(now, window, cx);
         let context_menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
@@ -2794,15 +2799,16 @@ impl Render for MainWindow {
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(Self::phase_marks())
-            .child(self.zoom_gestures(cx))
+            .when(!self.about && !confirming, |content| content.child(self.zoom_gestures(cx)))
             .child(self.shell.clone())
+            .children(playing_details)
             .children(toast)
+            .children(backdrop)
             .children(cache_card)
             .children(history_card)
             .children(which_key)
             .children(palette)
             .children(about)
-            .children(playing_details)
             .children(debug)
             .child(painted)
             .children(context_menu);

@@ -4,8 +4,8 @@
 //!
 //! `:cache-build` opens the card at once, saying that the library is being looked at;
 //! a second later it says what is missing, how much room it takes, where it goes and
-//! about how long it takes. Return (or its button) starts the build, Esc leaves it; any
-//! other key goes on to the window as usual. Nothing missing, the card does not stay:
+//! about how long it takes. Return (or its button) starts the build, Esc or a click
+//! outside cancels. Playback controls remain available. Nothing missing, the card does not stay:
 //! a toast says so.
 
 use std::rc::Rc;
@@ -135,7 +135,7 @@ pub(super) struct CacheCard {
     /// What the estimate found: `None` while it is being worked out, `Some(None)` when
     /// there is no library cache to build.
     estimate: Option<Option<Arc<CacheEstimate>>>,
-    shown: Tween,
+    pub(super) shown: Tween,
     /// The facts fading in once the estimate is in.
     facts: Tween,
 }
@@ -176,6 +176,9 @@ impl MainWindow {
     /// Opens the card that asks before the cache build, saying that the estimate is
     /// being worked out; [`MainWindow::set_cache_estimate`] fills it in.
     pub(crate) fn ask_cache_build(&mut self, cx: &mut Context<Self>) {
+        self.prepare_modal(cx);
+        self.set_about(false, cx);
+        self.history_card = None;
         let card = &mut self.cache_card;
         card.estimate = None;
         card.facts = Tween::fixed(1.0);
@@ -215,7 +218,7 @@ impl MainWindow {
     }
 
     /// Takes the card away; it fades.
-    fn close_cache_card(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_cache_card(&mut self, cx: &mut Context<Self>) {
         let card = &mut self.cache_card;
         if !card.open {
             return;
@@ -229,7 +232,7 @@ impl MainWindow {
 
     /// Starts the build from the card, and takes the card away.
     fn confirm_cache_build(&mut self, cx: &mut Context<Self>) {
-        if !self.cache_card.ready() {
+        if !self.cache_card.open || !self.cache_card.ready() {
             return;
         }
         self.close_cache_card(cx);
@@ -237,7 +240,7 @@ impl MainWindow {
     }
 
     /// Takes the keys the card answers to while it is up: Return starts the build, Esc
-    /// leaves it. Returns whether the key was taken; any other key is the window's.
+    /// leaves it. Returns whether the key was taken; the window handles playback shortcuts.
     pub(super) fn cache_card_key(&mut self, stroke: KeyStroke, cx: &mut Context<Self>) -> bool {
         if !self.cache_card.open {
             return false;

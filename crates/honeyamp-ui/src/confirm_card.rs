@@ -2,9 +2,8 @@
 //! to go ahead and Esc to leave it.
 //!
 //! It floats where the toast does, in the same glass, a little wider: a title, a few
-//! lines of facts, and two buttons that name their keys. The owner takes the keys
-//! (the card has no focus of its own, so that a key it does not use goes on to the
-//! window as usual), decides when it shows and fades it with [`ConfirmCard::shown`].
+//! lines of facts, and two buttons that name their keys. The window routes input
+//! and drives the transition with [`ConfirmCard::shown`].
 //! While the facts are still being worked out, the card says so and the button that
 //! goes ahead waits. Each line of facts is one line, cut with an ellipsis when it does
 //! not fit, so that the card keeps its height when the facts arrive; they fade in
@@ -15,7 +14,7 @@ use std::rc::Rc;
 use gpui::{App, FontWeight, IntoElement, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    controls::{Kbd, palette},
+    controls::{Kbd, button_surface, palette},
     icon::Icon,
     motion::Clock,
     theme::{self, text},
@@ -112,28 +111,29 @@ impl RenderOnce for ConfirmCard {
         // It rises a few pixels into place, as the toast does, unless motion is reduced.
         let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - opacity) * 8.0 };
         let hover = palette.white(0.14);
-        let button = |id: &'static str, label: SharedString, key: Kbd, enabled: bool, action: Option<CardAction>| {
-            let mut button = div()
-                .id(id)
+        let mut button =
+            |id: &'static str, label: SharedString, key: Kbd, enabled: bool, action: Option<CardAction>| {
+                let rest = palette.white(0.07);
+                let mut button = if enabled && action.is_some() {
+                    button_surface(id, rest, hover, window, cx)
+                } else {
+                    div().id(id).bg(rest)
+                }
                 .h(px(28.0))
                 .px(px(10.0))
                 .flex()
                 .items_center()
                 .gap(px(7.0))
                 .rounded(px(8.0))
-                .bg(palette.white(0.07))
                 .text_color(if enabled { palette.text } else { palette.text_3 })
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(label)
                 .child(key);
-            if enabled && let Some(action) = action {
-                button = button
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover))
-                    .on_click(move |_, window, cx| action(window, cx));
-            }
-            button
-        };
+                if enabled && let Some(action) = action {
+                    button = button.on_click(move |_, window, cx| action(window, cx));
+                }
+                button
+            };
         let mut facts = div().flex().flex_col().gap(px(2.0)).text_color(palette.text_2);
         let facts_shown = self.facts_shown.clamp(0.0, 1.0);
         for (line, quiet) in self.lines {
@@ -143,7 +143,7 @@ impl RenderOnce for ConfirmCard {
             let row = div().truncate().child(line);
             facts = facts.child(if quiet { row.text_color(palette.text_3) } else { row.opacity(facts_shown) });
         }
-        div().pt(px(lift)).opacity(opacity).child(
+        div().relative().top(px(lift)).opacity(opacity).child(
             div()
                 .w(px(540.0))
                 .max_w_full()
