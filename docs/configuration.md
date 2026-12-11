@@ -104,7 +104,7 @@ or `:fullscreen`. Use the same controls to return to the window. After reloading
 full screen to use the new setting. The macOS View menu uses native full screen.
 
 In borderless mode, the window controls sit below the area where macOS reveals its menu bar. On a display
-with a notch, tabs and toolbar actions stay on either side when there is room for both groups.
+with a notch, the toolbar sits below it so the tabs can use the full space up to the filter.
 
 On macOS, the three swipe settings above are on by default. An explicit `false` turns off that gesture.
 For `trackpad_sidebar_swipes`, start near the left edge of the library for Now Playing or the right edge for

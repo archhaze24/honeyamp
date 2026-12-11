@@ -29,12 +29,8 @@ const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
 const TITLE_LIGHTS_WIDTH: f32 = sizes::TRAFFIC_LIGHTS - 4.0;
 /// Keeps the controls out of the system menu bar's reveal area in borderless mode.
 pub(crate) const BORDERLESS_TOP_CLEARANCE: f32 = 30.0;
-/// Where the title slot starts when the left panel is open: above the content.
-const TITLE_LEFT_OPEN: f32 = 360.0;
 const TITLE_EDGE: f32 = sizes::GAP + 6.0;
-const PANEL_BUTTON: f32 = 28.0;
 const TITLE_AFTER_LEFT_BUTTON: f32 = 14.0;
-const CAMERA_PAD: f32 = sizes::GAP;
 /// The space between the panels and the player bar.
 const BAR_GAP: f32 = 2.0;
 
@@ -43,24 +39,12 @@ const BAR_GAP: f32 = 2.0;
 pub struct Notch {
     /// Depth of the unsafe area measured from the top of the window.
     pub top: f32,
-    /// Horizontal coordinate of the left edge.
-    pub left: f32,
-    /// Horizontal coordinate of the right edge.
-    pub right: f32,
 }
 
 impl Notch {
     /// Where controls can start without overlapping the menu bar or camera area.
     pub fn controls_top(self) -> f32 {
         self.top.max(BORDERLESS_TOP_CLEARANCE)
-    }
-
-    /// Widths available to the title view on either side of the camera, after
-    /// reserving the panel buttons, window edges and clearance from the cutout.
-    pub fn title_widths(self, window_width: f32) -> Option<(f32, f32)> {
-        let left = self.left - CAMERA_PAD - TITLE_EDGE - TITLE_LIGHTS_WIDTH - PANEL_BUTTON - TITLE_AFTER_LEFT_BUTTON;
-        let right = window_width - self.right - CAMERA_PAD - TITLE_EDGE - PANEL_BUTTON;
-        (self.left <= self.right && left > 0.0 && right > 0.0).then_some((left, right))
     }
 }
 
@@ -160,7 +144,7 @@ fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>)
 /// AppKit removes the native buttons when entering simple fullscreen.
 fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div {
     let active = window.is_window_active();
-    let button = |label: &'static str, color, glyph: Div, event: ShellEvent| {
+    let button = |label: &'static str, color, glyph: Icon, ink, event: ShellEvent| {
         let shell = shell.clone();
         div()
             .id(label)
@@ -181,23 +165,21 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div
                     .justify_center()
                     .bg(gpui::rgb(if active { color } else { 0x777777 }))
                     .group_hover("traffic-lights", move |style| style.bg(gpui::rgb(color)))
-                    .child(glyph.opacity(0.0).group_hover("traffic-lights", |style| style.opacity(1.0))),
+                    .child(
+                        div()
+                            .child(icon(glyph, 10.0, gpui::rgb(ink)))
+                            .opacity(0.0)
+                            .group_hover("traffic-lights", |style| style.opacity(1.0)),
+                    ),
             )
     };
-    let ink = gpui::rgba(0x000000a6);
-    let corner = || div().absolute().size(px(3.0)).border_color(ink);
-    let restore = div()
-        .relative()
-        .size(px(8.0))
-        .child(corner().left_0().top_0().border_r_1().border_b_1())
-        .child(corner().right_0().bottom_0().border_l_1().border_t_1());
     div()
         .group("traffic-lights")
         .block_mouse_except_scroll()
         .flex()
-        .child(button("Close window", 0xff5f57, div().child(icon(Icon::Close, 9.0, ink)), ShellEvent::CloseRequested))
-        .child(button("Minimize window", 0xfebc2e, div().w(px(7.0)).h(px(1.0)).bg(ink), ShellEvent::MinimizeRequested))
-        .child(button("Exit full screen", 0x28c840, restore, ShellEvent::FullscreenRequested))
+        .child(button("Close window", 0xff5f57, Icon::WindowClose, 0x990000, ShellEvent::CloseRequested))
+        .child(button("Minimize window", 0xfebc2e, Icon::WindowMinimize, 0x985600, ShellEvent::MinimizeRequested))
+        .child(button("Exit full screen", 0x28c840, Icon::WindowFullscreen, 0x036200, ShellEvent::FullscreenRequested))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
@@ -525,13 +507,10 @@ impl Obscured {
     }
 }
 
-type TitleNotchFit = Box<dyn Fn(Notch, f32, &mut Window, &App) -> bool>;
-
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
     notch: Option<Notch>,
-    title_fits_notch: Option<TitleNotchFit>,
     left: Side,
     right: Side,
     backdrop: Backdrop,
@@ -593,7 +572,6 @@ impl Shell {
         Self {
             slots,
             notch: None,
-            title_fits_notch: None,
             left: Side::new(true),
             right: Side::new(true),
             backdrop: Backdrop::new(),
@@ -611,12 +589,6 @@ impl Shell {
             laid_out: false,
             focused: None,
         }
-    }
-
-    /// Lets the title view decide whether its controls fit beside the camera.
-    pub fn with_title_notch_fit(mut self, fits: impl Fn(Notch, f32, &mut Window, &App) -> bool + 'static) -> Self {
-        self.title_fits_notch = Some(Box::new(fits));
-        self
     }
 
     /// Sets the camera cutout for the current fullscreen display.
@@ -1077,23 +1049,12 @@ impl Render for Shell {
 
         // AppKit draws the lights in a regular window. Borderless mode draws its own.
         let borderless = cfg!(target_os = "macos") && window.is_simple_fullscreen();
-        let split = self
-            .notch
-            .is_some_and(|notch| self.title_fits_notch.as_ref().is_some_and(|fits| fits(notch, width, window, cx)));
         let lights = if self.notch.is_some() || (cfg!(target_os = "macos") && (!window.is_fullscreen() || borderless)) {
             TITLE_LIGHTS_WIDTH
         } else {
             0.0
         };
-        let toolbar_end = TITLE_EDGE + lights + PANEL_BUTTON;
-        let title_left = self.left.room.value(now);
-        let title_gap = TITLE_AFTER_LEFT_BUTTON
-            + if split { 0.0 } else { (TITLE_LEFT_OPEN - toolbar_end - TITLE_AFTER_LEFT_BUTTON).max(0.0) * title_left };
         let controls_top = self.controls_top(borderless);
-        // Keep the split title's bounds at the top so it can lay out around the cutout.
-        // Lower its controls as a row, together with the panel toggles and window buttons.
-        let strip_top = if split { 0.0 } else { controls_top };
-        let strip_padding = if split { controls_top } else { 0.0 };
         let body_top = self.panel_swipe_top_inset(window);
         let bar_height = sizes::PLAYER_BAR + sizes::GAP;
 
@@ -1103,8 +1064,8 @@ impl Render for Shell {
         let toggle_left = entity.clone();
         let toggle_right = entity.clone();
         let strip = div()
-            .mt(px(strip_top))
-            .h(px(sizes::TITLE_BAR + strip_padding))
+            .mt(px(controls_top))
+            .h(px(sizes::TITLE_BAR))
             .flex_none()
             .flex()
             .items_center()
@@ -1112,7 +1073,7 @@ impl Render for Shell {
             .when(buttons, |strip| strip.pr(px(WINDOW_BUTTONS + 6.0)))
             .child(drag_area().w(px(lights)).flex_none())
             .child(
-                div().flex().flex_none().pt(px(strip_padding)).child(
+                div().flex().flex_none().child(
                     IconButton::new("toggle-left", Icon::PanelLeft)
                         .active(self.left_visible() || takeover == Some(ShellSide::Left))
                         .tooltip("Left panel")
@@ -1121,10 +1082,10 @@ impl Render for Shell {
                         }),
                 ),
             )
-            .child(drag_area().w(px(title_gap)).flex_none())
+            .child(drag_area().w(px(TITLE_AFTER_LEFT_BUTTON)).flex_none())
             .child(div().flex_1().min_w_0().h_full().child(self.slots.title.clone()))
             .child(
-                div().flex().flex_none().pt(px(strip_padding)).child(
+                div().flex().flex_none().child(
                     IconButton::new("toggle-right", Icon::PanelRight)
                         .active(self.right_visible() || takeover == Some(ShellSide::Right))
                         .tooltip("Right panel")
@@ -1347,16 +1308,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn title_uses_the_actual_width_on_each_side_of_the_camera() {
-        let notch = Notch { top: 38.0, left: 570.0, right: 750.0 };
-        assert_eq!(notch.title_widths(1440.0), Some((426.0, 632.0)));
-        assert_eq!(notch.title_widths(806.0), None);
-        assert_eq!(Notch { left: 72.0, ..notch }.title_widths(1440.0), None);
-    }
-
-    #[test]
-    fn unknown_side_areas_put_the_title_below_the_notch() {
-        assert_eq!(Notch { top: 38.0, left: 0.0, right: 1440.0 }.title_widths(1440.0), None);
+    fn borderless_controls_clear_both_the_camera_and_the_menu_bar() {
+        assert_eq!(Notch { top: 38.0 }.controls_top(), 38.0);
+        assert_eq!(Notch { top: 24.0 }.controls_top(), BORDERLESS_TOP_CLEARANCE);
     }
 
     #[test]

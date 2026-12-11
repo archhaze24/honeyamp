@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::{
     icon::{Icon, icon},
+    motion::{Clock, Motion, Time, Tween},
     theme::{self, Theme, radius, text},
     tint::Palette,
 };
@@ -22,6 +23,42 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 /// whatever view it is placed in.
 pub fn palette(window: &mut Window, cx: &App) -> Palette {
     theme::Frame::sample(window, cx).palette
+}
+
+fn follow(tween: &mut Tween, target: f32, motion: Motion, clock: &Clock, now: Time) {
+    if tween.target() != target {
+        *tween = clock.tween_at(now, tween.value(now), target, motion);
+    }
+}
+
+/// A toolbar button with a fading background and immediate press feedback.
+pub fn button_surface(
+    id: impl Into<ElementId>,
+    rest: Rgba,
+    hover: Rgba,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    let id = id.into();
+    let state = window.use_keyed_state(id.clone(), cx, |_, _| Tween::fixed(0.0));
+    let now = Clock::global(cx).now();
+    let fade = state.read(cx);
+    if !fade.done(now) {
+        crate::debug::animate(window, cx, "button");
+    }
+    div()
+        .id(id)
+        .bg(crate::tint::mix(rest, hover, fade.value(now)))
+        .cursor_pointer()
+        .active(|style| style.opacity(0.8))
+        .on_hover(move |inside, _, cx| {
+            state.update(cx, |fade, cx| {
+                let clock = Clock::global(cx);
+                let motion = Motion { seconds: if *inside { 0.09 } else { 0.14 }, ..Motion::POPUP_SHOW };
+                follow(fade, f32::from(*inside), motion, clock, clock.now());
+                cx.notify();
+            });
+        })
 }
 
 /// How a [`Button`] looks.
@@ -90,8 +127,7 @@ impl RenderOnce for Button {
             ButtonStyle::Primary => (palette.white(1.0), palette.white(0.86), palette.ink),
             ButtonStyle::Secondary => (palette.white(0.14), palette.white(0.24), palette.white(1.0)),
         };
-        div()
-            .id(self.id)
+        button_surface(self.id, background, hover, window, cx)
             .h(px(28.0))
             .px(px(13.0))
             .flex()
@@ -99,14 +135,10 @@ impl RenderOnce for Button {
             .items_center()
             .gap(px(6.0))
             .rounded_full()
-            .bg(background)
             .text_color(foreground)
             .text_size(px(text::SMALL.size))
             .line_height(px(text::SMALL.line))
             .when(self.style == ButtonStyle::Primary, |button| button.font_weight(FontWeight::SEMIBOLD))
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .active(|style| style.opacity(0.8))
             .when_some(self.icon, |button, glyph| button.child(icon(glyph, 11.0, foreground)))
             .child(self.label)
             .when_some(self.shortcut, |button, label| button.child(Kbd::new(label)))
@@ -155,17 +187,13 @@ impl RenderOnce for IconButton {
         // A switched-on button is lit: a bright icon on a pale ground.
         let color = if self.active { palette.text } else { palette.text_3 };
         let hover = palette.white(if self.active { 0.18 } else { 0.09 });
-        div()
-            .id(self.id)
+        button_surface(self.id, palette.white(if self.active { 0.13 } else { 0.0 }), hover, window, cx)
             .size(px(28.0))
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .rounded(px(radius::ROW))
-            .cursor_pointer()
-            .when(self.active, |button| button.bg(palette.white(0.13)))
-            .hover(move |style| style.bg(hover))
             .child(icon(self.icon, 16.0, color))
             .when_some(self.tooltip, |button, text| button.tooltip(move |_, cx| Tooltip::view(text.clone(), cx)))
             .when_some(self.on_click, |button, handler| button.on_click(handler))
@@ -328,6 +356,7 @@ pub struct Tabs {
     labels: Vec<SharedString>,
     current: usize,
     menu_cursor: Option<usize>,
+    on_point: Option<std::rc::Rc<SelectHandler>>,
     on_select: Option<std::rc::Rc<SelectHandler>>,
     fit: Option<Fit>,
 }
@@ -346,6 +375,7 @@ impl Tabs {
             labels: labels.into_iter().map(Into::into).collect(),
             current,
             menu_cursor: None,
+            on_point: None,
             on_select: None,
             fit: None,
         }
@@ -366,9 +396,14 @@ impl Tabs {
         self
     }
 
-    /// Marks the tab under the keyboard cursor in the overflow menu.
-    pub fn menu_cursor(mut self, cursor: Option<usize>) -> Self {
+    /// Shares a single overflow selection between the keyboard and pointer.
+    pub fn menu_cursor(
+        mut self,
+        cursor: Option<usize>,
+        point: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.menu_cursor = cursor;
+        self.on_point = Some(std::rc::Rc::new(Box::new(point)));
         self
     }
 
@@ -405,7 +440,7 @@ fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window
         strikethrough: None,
     };
     let shaped = window.text_system().shape_line(label.clone(), px(text::BODY.size), &[run], None);
-    f32::from(shaped.width) + 2.0 * TAB_PAD
+    f32::from(shaped.width).ceil() + 2.0 * TAB_PAD
 }
 
 fn tab_widths(labels: &[SharedString], window: &mut Window, cx: &App) -> Vec<f32> {
@@ -460,74 +495,133 @@ pub fn tabs_that_fit(widths: &[f32], current: usize, width: f32) -> Vec<usize> {
     kept
 }
 
+struct TabMotion {
+    current: usize,
+    left: Tween,
+    width: Tween,
+    menu: Tween,
+    items: Vec<SharedString>,
+    cursor: Option<usize>,
+}
+
+impl TabMotion {
+    fn select(&mut self, current: usize, left: f32, width: f32, clock: &Clock, now: Time) {
+        if current == self.current {
+            // A reflow should track the layout exactly, even during a resize.
+            if self.left.target() != left || self.width.target() != width {
+                self.left = Tween::fixed(left);
+                self.width = Tween::fixed(width);
+            }
+            return;
+        }
+        self.current = current;
+        let slide = Motion { moves: true, ..Motion::POPUP_SHOW };
+        follow(&mut self.left, left, slide, clock, now);
+        follow(&mut self.width, width, slide, clock, now);
+    }
+}
+
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let current = self.current;
         let on_select = self.on_select;
-        let tab = move |index: usize, label: SharedString, limit: Option<f32>| {
-            let hover = palette.text_2;
-            let tab = div()
-                .id(("tab", index))
-                .px(px(TAB_PAD))
-                .py(px(5.0))
-                .rounded_full()
-                .whitespace_nowrap()
-                .when_some(limit, |tab, width| {
-                    let full = label.clone();
-                    tab.max_w(px(width)).truncate().tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
-                })
-                .cursor_pointer()
-                .child(label);
-            let tab = if index == current {
-                tab.text_color(palette.text).bg(palette.white(0.12)).font_weight(FontWeight::SEMIBOLD)
-            } else if self.menu_cursor == Some(index) {
-                tab.text_color(palette.text).bg(palette.white(0.12))
-            } else {
-                tab.text_color(palette.text_3).hover(move |style| style.text_color(hover))
-            };
-            match on_select.clone() {
-                Some(handler) => tab.on_click(move |_, window, cx| handler(index, window, cx)),
-                None => tab,
+        let mut widths = tab_widths(&self.labels, window, cx);
+        let room = self.fit.as_ref().map_or(f32::INFINITY, |fit| fit.width);
+        let kept = tabs_that_fit(&widths, current, room);
+        let hidden: Vec<_> = (0..widths.len()).filter(|index| !kept.contains(index)).collect();
+        let chip = SharedString::from(format!("More · {}", hidden.len()));
+        let mut clipped = false;
+        if let [index] = kept.as_slice() {
+            let reserved =
+                if hidden.is_empty() { 0.0 } else { tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP };
+            let limit = (room - reserved).max(0.0);
+            clipped = widths[*index] > limit;
+            widths[*index] = widths[*index].min(limit);
+        }
+        let left = kept.iter().take_while(|&&i| i != current).map(|&i| widths[i] + TAB_GAP).sum();
+        let width = widths.get(current).copied().unwrap_or_default();
+        let open = self.fit.as_ref().is_some_and(|fit| fit.menu_open) && !hidden.is_empty();
+        let state = window.use_keyed_state("tabs-motion", cx, |_, _| TabMotion {
+            current,
+            left: Tween::fixed(left),
+            width: Tween::fixed(width),
+            menu: Tween::fixed(0.0),
+            items: Vec::new(),
+            cursor: None,
+        });
+        let now = Clock::global(cx).now();
+        state.update(cx, |state, cx| {
+            let clock = Clock::global(cx);
+            state.select(current, left, width, clock, now);
+            follow(
+                &mut state.menu,
+                f32::from(open),
+                if open { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE },
+                clock,
+                now,
+            );
+            if open {
+                state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
+                state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
+            } else if state.menu.done(now) {
+                state.items.clear();
             }
-        };
+        });
+        let state = state.read(cx);
+        if !state.left.done(now) || !state.width.done(now) || !state.menu.done(now) {
+            crate::debug::animate(window, cx, "tabs");
+        }
         let row = div()
+            .relative()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(TAB_GAP))
             .text_size(px(text::BODY.size))
-            .line_height(px(text::BODY.line));
-        let Some(fit) = self.fit else {
-            return row.children(self.labels.into_iter().enumerate().map(|(index, label)| tab(index, label, None)));
-        };
-        let (kept, hidden) = split_tabs(&self.labels, current, fit.width, window, cx);
-        // The current tab stays even when its full label and More cannot both fit.
-        let limit = if kept.len() == 1 {
-            let reserved = if hidden.is_empty() {
-                0.0
-            } else {
-                let chip = SharedString::from(format!("More · {}", hidden.len()));
-                tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP
-            };
-            let room = (fit.width - reserved).max(0.0);
-            (tab_label_width(&self.labels[kept[0]], FontWeight::SEMIBOLD, window, cx) > room).then_some(room)
-        } else {
-            None
-        };
-        let row = row.children(kept.iter().map(|index| tab(*index, self.labels[*index].clone(), limit)));
-        if hidden.is_empty() {
-            return row;
-        }
+            .line_height(px(text::BODY.line))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(state.left.value(now)))
+                    .top_0()
+                    .bottom_0()
+                    .w(px(state.width.value(now)))
+                    .rounded_full()
+                    .bg(palette.white(0.12)),
+            )
+            .children(kept.iter().map(|&index| {
+                let label = self.labels[index].clone();
+                div()
+                    .id(("tab", index))
+                    .w(px(widths[index]))
+                    .flex_none()
+                    .py(px(5.0))
+                    .text_center()
+                    .whitespace_nowrap()
+                    .when(clipped, |tab| {
+                        let full = label.clone();
+                        tab.px(px(TAB_PAD)).truncate().tooltip(move |_, cx| Tooltip::view(full.clone(), cx))
+                    })
+                    .cursor_pointer()
+                    .text_color(palette.text_3)
+                    .when(index != current, |tab| tab.hover(move |style| style.text_color(palette.text_2)))
+                    .when(index == current, |tab| tab.text_color(palette.text).font_weight(FontWeight::SEMIBOLD))
+                    .when_some(on_select.clone(), |tab, handler| {
+                        tab.on_click(move |_, window, cx| handler(index, window, cx))
+                    })
+                    .child(label)
+            }));
+        let Some(fit) = self.fit.filter(|_| !hidden.is_empty()) else { return row };
         let toggle = fit.on_toggle.clone();
-        let menu = fit.menu_open.then(|| {
+        let menu = (open || !state.menu.done(now)).then(|| {
             let close = fit.on_toggle;
             gpui::deferred(
                 gpui::anchored().offset(gpui::point(px(0.0), px(32.0))).snap_to_window_with_margin(px(8.0)).child(
                     div()
                         .id("tabs-more-menu")
-                        .occlude()
-                        .on_mouse_down_out(move |_, window, cx| close(window, cx))
+                        .opacity(state.menu.value(now))
+                        .when(open, |menu| menu.occlude().on_mouse_down_out(move |_, window, cx| close(window, cx)))
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
@@ -537,7 +631,33 @@ impl RenderOnce for Tabs {
                         .border_1()
                         .border_color(palette.white(0.14))
                         .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
-                        .children(hidden.iter().map(|index| tab(*index, self.labels[*index].clone(), None))),
+                        .children(state.items.iter().enumerate().map(|(slot, label)| {
+                            let row = div()
+                                .id(("more-tab", slot))
+                                .px(px(TAB_PAD))
+                                .py(px(5.0))
+                                .rounded_full()
+                                .whitespace_nowrap()
+                                .text_color(palette.text_3)
+                                .when(state.cursor == Some(slot), |row| {
+                                    row.text_color(palette.text).bg(palette.white(0.12))
+                                })
+                                .child(label.clone());
+                            if !open {
+                                return row;
+                            }
+                            let index = hidden[slot];
+                            row.cursor_pointer()
+                                .when_some(self.on_point.clone(), |row, point| {
+                                    row.on_mouse_move(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        point(index, window, cx);
+                                    })
+                                })
+                                .when_some(on_select.clone(), |row, handler| {
+                                    row.on_click(move |_, window, cx| handler(index, window, cx))
+                                })
+                        })),
                 ),
             )
             .with_priority(1)
@@ -558,7 +678,7 @@ impl RenderOnce for Tabs {
                 .when(!fit.menu_open, |chip| {
                     chip.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| toggle(window, cx))
                 })
-                .child(SharedString::from(format!("More · {}", hidden.len())))
+                .child(chip)
                 .children(menu),
         )
     }
@@ -596,5 +716,35 @@ impl Render for Tooltip {
                 .line_height(px(text::SMALL.line))
                 .child(self.text.clone()),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_reversal_starts_at_the_visible_position_and_size() {
+        let mut clock = Clock::new();
+        let mut tabs = TabMotion {
+            current: 0,
+            left: Tween::fixed(0.0),
+            width: Tween::fixed(64.0),
+            menu: Tween::fixed(0.0),
+            items: Vec::new(),
+            cursor: None,
+        };
+        tabs.select(2, 160.0, 124.0, &clock, Time(0.0));
+        let now = Time(0.06);
+        let at = (tabs.left.value(now), tabs.width.value(now));
+        assert!(at.0 > 0.0 && at.0 < 160.0 && at.1 > 64.0 && at.1 < 124.0);
+        tabs.select(0, 0.0, 64.0, &clock, now);
+        assert_eq!((tabs.left.value(now), tabs.width.value(now)), at);
+        assert_eq!(tabs.left.value(Time(1.0)), 0.0);
+        tabs.select(0, 0.0, 45.0, &clock, Time(1.0));
+        assert_eq!(tabs.width.value(Time(1.0)), 45.0);
+        clock.set_reduce_motion(true);
+        tabs.select(1, 68.0, 94.0, &clock, now);
+        assert_eq!((tabs.left.value(now), tabs.width.value(now)), (68.0, 94.0));
     }
 }

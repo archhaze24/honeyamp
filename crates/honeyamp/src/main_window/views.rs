@@ -19,7 +19,7 @@ use honeyamp_ui::letter_index::LetterIndex;
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::now_playing::{LinkRows, NowPlaying, PanelFades, PanelTrack, WebLink, WebLinkRows};
-use honeyamp_ui::shell::{Notch, content_size, drag_area};
+use honeyamp_ui::shell::drag_area;
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::text_input::TextInput;
 use honeyamp_ui::theme::{self, Frame, Theme, text};
@@ -40,7 +40,6 @@ pub(crate) struct TitleView {
     /// How many tiles the filter matches, and the spelling it corrected the text to.
     count: Option<usize>,
     correction: Option<SharedString>,
-    notch: Option<Notch>,
 }
 
 /// Tabs hidden at the width at which the menu was opened.
@@ -75,28 +74,7 @@ impl TitleView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         // The key hint of the field depends on whether it is focused and empty.
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        Self { filter, views, current: 0, more: None, count: None, correction: None, notch: None }
-    }
-
-    #[cfg(target_os = "macos")]
-    pub(crate) fn set_notch(&mut self, notch: Option<Notch>, cx: &mut Context<Self>) {
-        if self.notch != notch {
-            self.notch = notch;
-            cx.notify();
-        }
-    }
-
-    /// The shell checks both groups before it places the strip at the top.
-    pub(crate) fn fits_notch(&self, notch: Notch, width: f32, window: &mut Window, cx: &App) -> bool {
-        let Some((left, right)) = notch.title_widths(width) else {
-            return false;
-        };
-        let field_room = right - title_actions_width(build_info::Mark::current());
-        if notch_filter_width(field_room).is_none() {
-            return false;
-        }
-
-        Tabs::fits(&self.views, self.current, left, window, cx)
+        Self { filter, views, current: 0, more: None, count: None, correction: None }
     }
 
     /// Replaces the names of the views; the current one keeps its place if it can.
@@ -166,36 +144,21 @@ impl Render for TitleView {
         let cursor = self.more.as_ref().and_then(More::selected);
         let count = self.count.map(|count| SharedString::from(count.to_string()));
         let correction = self.correction.clone();
-        let notch = self.notch;
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);
-            // The shell places the title at the top only when both sides fit.
-            let split = notch
-                .filter(|notch| f32::from(bounds.origin.y) < notch.top)
-                .and_then(|notch| notch.title_widths(f32::from(content_size(window).width)));
-            let top =
-                notch.filter(|_| split.is_some() && window.is_simple_fullscreen()).map_or(0.0, Notch::controls_top);
-            let mark = build_info::Mark::current().filter(|_| split.is_some() || width >= 300.0);
+            let mark = build_info::Mark::current().filter(|_| width >= 300.0);
             let actions_width = title_actions_width(mark);
-            let (field, show_correction, tabs_room) = if let Some((left, right)) = split {
-                let field_room = right - actions_width;
-                let field = notch_filter_width(field_room);
-                let show_correction = field.is_some_and(|field| field_room >= field + TITLE_GAP + FILTER_CORRECTION);
-                (field, show_correction, left)
+            // Keep a focused filter visible even in a narrow window.
+            let field = if width >= 640.0 {
+                Some(200.0)
+            } else if width >= 520.0 || count.is_some() || filter.read(cx).focus_handle(cx).is_focused(window) {
+                Some(140.0)
             } else {
-                // In the fallback strip, keep a focused filter visible even in a narrow window.
-                let field = if width >= 640.0 {
-                    Some(200.0)
-                } else if width >= 520.0 || count.is_some() || filter.read(cx).focus_handle(cx).is_focused(window) {
-                    Some(140.0)
-                } else {
-                    None
-                };
-                let show_correction = width >= 900.0 && correction.is_some();
-                let tabs_room = title_tabs_room(width, actions_width, field, show_correction);
-                (field, show_correction, tabs_room)
+                None
             };
+            let show_correction = width >= 900.0 && correction.is_some();
+            let tabs_room = title_tabs_room(width, actions_width, field, show_correction);
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             let more_open = menu_room == Some(tabs_room) && show_tabs;
             if menu_room.is_some() && !more_open {
@@ -204,8 +167,18 @@ impl Render for TitleView {
             let names = views.clone();
             let picked = entity.clone();
             let toggled = entity.clone();
+            let pointed = entity.clone();
             let tabs = Tabs::new(views, current)
-                .menu_cursor(cursor.filter(|_| more_open))
+                .menu_cursor(cursor.filter(|_| more_open), move |index, _, cx| {
+                    pointed.update(cx, |this, cx| {
+                        if let Some(more) = &mut this.more
+                            && more.selected() != Some(index)
+                        {
+                            more.cursor = more.hidden.iter().position(|&i| i == index);
+                            cx.notify();
+                        }
+                    });
+                })
                 .on_select(move |index, _, cx| {
                     picked.update(cx, TitleView::close_more);
                     if let Some(name) = names.get(index) {
@@ -243,52 +216,37 @@ impl Render for TitleView {
                     },
                 ))
                 .child(
-                    div()
-                        .id("application-menu")
-                        .size(px(HEADER_BUTTON))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(7.0))
-                        .text_color(palette.text_2)
-                        .hover(move |style| style.bg(palette.white(0.1)))
-                        .cursor_pointer()
-                        .tooltip(|_, cx| Tooltip::view("Application menu", cx))
-                        .on_click(move |event, _, cx| {
-                            let mut position = event.position();
-                            if let Some(notch) = notch {
-                                position.y = position.y.max(px(notch.top));
-                            }
-                            entity.update(cx, |_, cx| cx.emit(TitleMenu(position)));
-                        })
-                        .child("⋯"),
+                    honeyamp_ui::controls::button_surface(
+                        "application-menu",
+                        palette.white(0.0),
+                        palette.white(0.1),
+                        window,
+                        cx,
+                    )
+                    .size(px(HEADER_BUTTON))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(7.0))
+                    .text_color(palette.text_2)
+                    .tooltip(|_, cx| Tooltip::view("Application menu", cx))
+                    .on_click(move |event, _, cx| {
+                        let position = event.position();
+                        entity.update(cx, |_, cx| cx.emit(TitleMenu(position)));
+                    })
+                    .child("⋯"),
                 );
             if let Some(mark) = mark {
                 actions = actions.child(build_badge(mark, window, cx));
             }
             let actions = actions.child(div().w(px(0.0)));
-            let row = div().w(bounds.size.width).h(bounds.size.height).pt(px(top)).flex().items_center();
-            if let Some((left, right)) = split {
-                row.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .w(px(left))
-                        .h_full()
-                        .items_center()
-                        .child(tabs)
-                        .child(drag_area().flex_1().min_w_0()),
-                )
-                .child(div().flex_1().min_w_0())
-                .child(actions.w(px(right)).justify_end())
-            } else {
-                row.gap(px(TITLE_GAP))
-                    .when(show_tabs, |row| row.child(tabs))
-                    .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
-                    .child(actions)
-            }
-            .into_any_element()
+            let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
+            row.gap(px(TITLE_GAP))
+                .when(show_tabs, |row| row.child(tabs))
+                .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
+                .child(actions)
+                .into_any_element()
         })
     }
 }
@@ -317,10 +275,6 @@ fn build_badge_width(mark: build_info::Mark) -> f32 {
 
 fn title_actions_width(mark: Option<build_info::Mark>) -> f32 {
     2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP + mark.map_or(0.0, |mark| build_badge_width(mark) + TITLE_GAP)
-}
-
-fn notch_filter_width(room: f32) -> Option<f32> {
-    [200.0, 140.0].into_iter().find(|field| field + TITLE_GAP <= room)
 }
 
 /// The build's warning badge explains itself in its tooltip and opens the About card.
@@ -904,17 +858,11 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_gives_way_before_fixed_controls_beside_the_camera() {
-        let fixed = title_actions_width(Some(build_info::Mark::Source(None)));
-        assert_eq!(fixed, 140.0);
-        assert_eq!(notch_filter_width(352.0 - fixed), Some(200.0));
-        assert_eq!(notch_filter_width(351.0 - fixed), Some(140.0));
-        assert_eq!(notch_filter_width(292.0 - fixed), Some(140.0));
-        assert_eq!(notch_filter_width(291.0 - fixed), None);
-        let fixed = title_actions_width(Some(build_info::Mark::EarlyRelease));
-        assert_eq!(fixed, 146.0);
-        assert_eq!(notch_filter_width(298.0 - fixed), Some(140.0));
-        assert_eq!(notch_filter_width(297.0 - fixed), None);
+    fn full_width_below_the_camera_fits_all_six_library_tabs() {
+        let room =
+            title_tabs_room(1260.0, title_actions_width(Some(build_info::Mark::EarlyRelease)), Some(200.0), false);
+        let widths = [76.0, 68.0, 61.0, 73.0, 128.0, 122.0];
+        assert_eq!(honeyamp_ui::controls::tabs_that_fit(&widths, 0, room).len(), widths.len());
     }
 
     /// Entries `#`, A, B, I, K, L whose first tiles are at these places, in rows of 9.

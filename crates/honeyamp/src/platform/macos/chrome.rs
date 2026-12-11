@@ -36,21 +36,7 @@ pub(crate) fn notch(window: &Window) -> Option<Notch> {
     }
     let window = appkit_window(window)?;
     let screen = notched_screen(&window)?;
-    let top = screen.safeAreaInsets().top as f32;
-    let frame = window.frame();
-    let safe_left = screen.auxiliaryTopLeftArea();
-    let safe_right = screen.auxiliaryTopRightArea();
-    // AppKit gives both rectangles in global screen coordinates. If an auxiliary
-    // rectangle is absent, lay the whole strip below the camera housing.
-    let (left, right) = if safe_left.size.width > 0.0 && safe_right.size.width > 0.0 {
-        (
-            (safe_left.origin.x + safe_left.size.width - frame.origin.x) as f32,
-            (safe_right.origin.x - frame.origin.x) as f32,
-        )
-    } else {
-        (0.0, frame.size.width as f32)
-    };
-    Some(Notch { top, left, right })
+    Some(Notch { top: screen.safeAreaInsets().top as f32 })
 }
 
 /// Turns an open window into a frameless one: no title bar, no rim, no system shadow.

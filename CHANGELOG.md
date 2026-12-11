@@ -27,6 +27,8 @@ cannot open the upgraded file.
 
 ### Fixed
 
+- Tabs stay in place when you open a side panel. In borderless full screen on a Mac with a notch,
+  tabs use the space below the camera. Only tabs that don’t fit move into the **More** menu.
 - When the next album starts, the queue keeps your selected track visible so removing it still removes just that track.
 - With shuffle on, **Up next**, the time left and dimmed tracks follow playback order.
 - Clicks and scrolling outside the About card no longer reach the player behind it.

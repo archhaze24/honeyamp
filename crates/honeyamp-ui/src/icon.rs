@@ -38,6 +38,12 @@ pub enum Icon {
     ArrowDown,
     /// A cross.
     Close,
+    /// Close a borderless window.
+    WindowClose,
+    /// Minimize a borderless window.
+    WindowMinimize,
+    /// Leave borderless full screen.
+    WindowFullscreen,
     /// Something folded open: a chevron pointing down.
     ChevronDown,
     /// Something folded shut: a chevron pointing right.
@@ -65,6 +71,9 @@ impl Icon {
             Icon::ArrowUp => include_bytes!("../assets/icons/lucide/arrow-up.svg"),
             Icon::ArrowDown => include_bytes!("../assets/icons/lucide/arrow-down.svg"),
             Icon::Close => include_bytes!("../assets/icons/lucide/x.svg"),
+            Icon::WindowClose => include_bytes!("../assets/icons/honeyamp/window-close.svg"),
+            Icon::WindowMinimize => include_bytes!("../assets/icons/honeyamp/window-minimize.svg"),
+            Icon::WindowFullscreen => include_bytes!("../assets/icons/honeyamp/window-fullscreen.svg"),
             Icon::ChevronDown => include_bytes!("../assets/icons/lucide/chevron-down.svg"),
             Icon::ChevronRight => include_bytes!("../assets/icons/lucide/chevron-right.svg"),
             Icon::Warning => include_bytes!("../assets/icons/lucide/triangle-alert.svg"),

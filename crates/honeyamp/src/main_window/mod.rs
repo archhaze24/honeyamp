@@ -325,7 +325,6 @@ impl MainWindow {
         });
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
-        let fit_title = title.clone();
         let center = cx.new(|cx| CenterView::new(grid.clone(), cx));
         let shell = cx.new(|cx| {
             let slots = ShellSlots {
@@ -335,9 +334,7 @@ impl MainWindow {
                 right: queue.clone().into(),
                 bottom: player_bar.clone().into(),
             };
-            let mut shell = Shell::new(slots, cx).with_title_notch_fit(move |notch, width, window, cx| {
-                fit_title.read(cx).fits_notch(notch, width, window, cx)
-            });
+            let mut shell = Shell::new(slots, cx);
             // A left panel the window is too narrow for is the full-screen lyrics.
             shell.set_left_in_place(false, cx);
             shell
@@ -2838,7 +2835,6 @@ impl Render for MainWindow {
         #[cfg(target_os = "macos")]
         {
             let notch = crate::platform::macos::chrome::notch(window);
-            self.title.update(cx, |title, cx| title.set_notch(notch, cx));
             self.shell.update(cx, |shell, cx| shell.set_notch(notch, cx));
             self.screen.update(cx, |screen, cx| screen.set_safe_top(notch.map_or(0.0, |notch| notch.top), cx));
             self.update_panel_swipe_zones(window, cx);
