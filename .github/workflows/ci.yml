@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang \
             flac opus-tools lame wavpack
-      - name: Install the reference encoders on macOS
+      - name: Install reference encoders and build test binaries on macOS
         if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -45,19 +45,28 @@ jobs:
           HOMEBREW_CORE_REVISION: 9e0071fca71f307d466b49e932a3a418931b1543
         # Monkey's Audio (`mac`) has no Ubuntu package: its tests run on macOS only.
         run: |
-          core="$(brew --repository homebrew/core)"
-          pinned_core="$RUNNER_TEMP/honeyamp-homebrew-core"
-          git init --quiet "$pinned_core"
-          git -C "$pinned_core" remote add origin https://github.com/Homebrew/homebrew-core.git
-          git -C "$pinned_core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
-          git -C "$pinned_core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
-          mkdir -p "$(dirname "$core")"
-          # Some images ship a preconfigured tap with local modifications.
-          if [ -e "$core" ]; then
-            mv "$core" "$RUNNER_TEMP/honeyamp-homebrew-core-original"
-          fi
-          mv "$pinned_core" "$core"
-          brew install flac opus-tools lame wavpack mac
+          (
+            set -e
+            core="$(brew --repository homebrew/core)"
+            pinned_core="$RUNNER_TEMP/honeyamp-homebrew-core"
+            git init --quiet "$pinned_core"
+            git -C "$pinned_core" remote add origin https://github.com/Homebrew/homebrew-core.git
+            git -C "$pinned_core" fetch --no-tags --depth=1 origin "$HOMEBREW_CORE_REVISION"
+            git -C "$pinned_core" switch --detach --quiet "$HOMEBREW_CORE_REVISION"
+            mkdir -p "$(dirname "$core")"
+            # Some images ship a preconfigured tap with local modifications.
+            if [ -e "$core" ]; then
+              mv "$core" "$RUNNER_TEMP/honeyamp-homebrew-core-original"
+            fi
+            mv "$pinned_core" "$core"
+            brew install flac opus-tools lame wavpack mac
+          ) &
+          encoder_install=$!
+          # Only running the tests needs the encoder executables.
+          build_status=0
+          cargo nextest run --workspace --locked --no-run || build_status=$?
+          wait "$encoder_install"
+          exit "$build_status"
       # On macOS the lints run in their own job, at the same time as the tests.
       - if: runner.os != 'macOS'
         run: cargo fmt --all --check
