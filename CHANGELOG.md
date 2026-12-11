@@ -6,6 +6,22 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
+  **Move up** or **Move down** from the right-click menu.
+- An empty library offers **Add music folder…** or **Rescan**. A filter with no matches offers **Clear filter**.
+
+### Fixed
+
+- The filter stays visible while you type in a narrow window.
+- Search finds more tracks on compilations and handles overlapping word prefixes, partial year ranges, and
+  more spellings in Greek, Japanese, Russian and Latin scripts.
+- Playback continues after a failed seek near the end of a track. Seek and Next work while the player waits
+  for an audio device. A last-second queue edit no longer makes the next track play twice.
+- Idle windows no longer keep newly loaded covers in memory. Debug traces show how much memory the current
+  grid and saved views use for covers.
+
 ## [0.2.0] - 2026-12-11
 
 **Better mouse controls, music sharing, and more audio formats**

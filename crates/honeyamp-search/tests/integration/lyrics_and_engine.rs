@@ -109,6 +109,24 @@ fn lyrics_typed_on_the_wrong_layout() {
 }
 
 #[test]
+fn decomposed_letters_on_the_wrong_layout() {
+    let engine = engine_with_lines(&[(0, "Quiet water")]);
+    let found = lines(&engine, "и\u{306}гшуе");
+    assert_eq!(found.total, 1);
+    assert_eq!(found.hits[0].interpretation, Interpretation::OtherLayout);
+    assert_eq!(&found.hits[0].text[found.hits[0].range.clone()], "Quiet");
+}
+
+#[test]
+fn latin_words_next_to_kana_have_word_boundaries() {
+    let engine = engine_with_lines(&[(0, "daylight"), (1, "このdayは"), (2, "birthday")]);
+    let found = lines(&engine, "day");
+    assert_eq!(found.total, 2);
+    assert_eq!(found.hits[0].time_ms, 1);
+    assert_eq!(&found.hits[0].text[found.hits[0].range.clone()], "day");
+}
+
+#[test]
 fn short_queries_are_kept_out_of_lyrics() {
     let engine = engine();
     assert_eq!(lines(&engine, "p").total, 0);

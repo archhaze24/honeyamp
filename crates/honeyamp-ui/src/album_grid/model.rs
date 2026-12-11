@@ -17,7 +17,7 @@ use std::{
 use gpui::{RenderImage, Rgba, ScrollDelta};
 
 use super::{
-    AlbumKey, GridAlbum, GridEvent, GridFocus, GridStep,
+    AlbumKey, GridAlbum, GridCoverUsage, GridEvent, GridFocus, GridStep,
     layout::{self, GridLayout, GridMetrics, PanelSlot},
     panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
@@ -835,6 +835,30 @@ impl Model {
             covers,
             on_screen,
         }
+    }
+
+    pub fn cover_usage(&self) -> GridCoverUsage {
+        let mut usage = GridCoverUsage::default();
+        let mut active = HashSet::with_capacity(self.covers.len());
+        for image in self.covers.values().map(|cover| &cover.image).chain(self.large_cover.iter().map(|(_, i)| i)) {
+            if active.insert(Arc::as_ptr(image)) {
+                usage.active_bytes += image_bytes(image);
+            }
+        }
+        let mut saved = HashSet::new();
+        for remembered in self.remembered.iter().map(|(_, view)| view).chain(&self.before_filter) {
+            for (_, image) in &remembered.covers {
+                let id = Arc::as_ptr(image);
+                if saved.insert(id) {
+                    let bytes = image_bytes(image);
+                    usage.remembered_bytes += bytes;
+                    if active.contains(&id) {
+                        usage.shared_bytes += bytes;
+                    }
+                }
+            }
+        }
+        usage
     }
 
     /// Keeps the images of the views that are not shown within [`REMEMBERED_BYTES`]. An
@@ -3384,6 +3408,25 @@ mod tests {
         assert!(!model.covers.contains_key(&AlbumKey(40)));
         assert!(model.set_cover(AlbumKey(40), image(), Some(Time(4.0))));
         assert_eq!(model.covers[&AlbumKey(40)].opacity(Time(4.0)), 0.0);
+    }
+
+    #[test]
+    fn cover_usage_counts_distinct_buffers_across_views_and_filters() {
+        let (mut model, _) = albums_view();
+        let shared = image();
+        assert!(model.set_cover(AlbumKey(0), shared.clone(), None));
+        assert!(model.set_cover(AlbumKey(1), shared, None));
+        assert!(model.set_cover(AlbumKey(2), image(), None));
+        model.set_view_albums("second", albums(0..2), Time(1.0));
+        assert!(model.set_cover(AlbumKey(1), image(), None));
+        model.set_filtered_view_albums("second", albums(0..1), 1, true, Time(2.0));
+        assert!(model.set_large_cover(AlbumKey(0), image()));
+        assert_eq!(model.cover_usage(), GridCoverUsage { active_bytes: 8, remembered_bytes: 12, shared_bytes: 4 });
+
+        assert!(model.set_cover(AlbumKey(0), image(), None));
+        assert_eq!(model.cover_usage().shared_bytes, 0, "matching keys can hold different buffers");
+        model.forget_remembered_covers();
+        assert_eq!(model.cover_usage(), GridCoverUsage { active_bytes: 8, ..Default::default() });
     }
 
     #[test]

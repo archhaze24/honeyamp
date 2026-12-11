@@ -243,6 +243,8 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Queue, "d d", "queue-remove"),
     (Context::Queue, "x", "queue-remove"),
     (Context::Queue, "<Del>", "queue-remove"),
+    (Context::Queue, "<S-Up>", "queue-move-up"),
+    (Context::Queue, "<S-Down>", "queue-move-down"),
     (Context::Queue, "<Esc>", "focus grid"),
     // The lyrics: `<` and `>` (the keys of `,` and `.` with Shift) show them earlier and
     // later. Not `+` and `-`: those are the volume everywhere, and `=` (the unshifted `+`)

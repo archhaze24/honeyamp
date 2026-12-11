@@ -460,6 +460,7 @@ pub(crate) fn queue(view: &QueueView) -> (Vec<QueueAlbum>, Option<(u64, usize)>)
                     .tracks
                     .iter()
                     .map(|track| QueueTrack {
+                        id: track.entry.0,
                         number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
                         title: track.title.clone().into(),
                         duration: format::duration(seconds(track.duration)).into(),

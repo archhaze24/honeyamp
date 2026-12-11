@@ -196,14 +196,24 @@ fn composed_at(text: &str, at: usize) -> (char, usize) {
         return (' ', text.len());
     };
     let mut end = at + c.len_utf8();
+    // Half-width kana and their voicing marks need their full-width forms before
+    // composition. Keep the span in bytes of the original, including the mark.
+    if ('ｦ'..='ﾝ').contains(&c) {
+        decompose_compatible(c, |base| c = base);
+    }
     for next in rest {
         if next.is_ascii() {
             break;
         }
-        match compose(c, next) {
+        let mark = match next {
+            'ﾞ' => '\u{3099}',
+            'ﾟ' => '\u{309a}',
+            _ => next,
+        };
+        match compose(c, mark) {
             Some(joined) => c = joined,
             // A mark that does not combine with its base is dropped.
-            None if is_combining_mark(next) => {}
+            None if is_combining_mark(mark) => {}
             None => break,
         }
         end += next.len_utf8();
@@ -211,13 +221,13 @@ fn composed_at(text: &str, at: usize) -> (char, usize) {
     (c, end)
 }
 
-/// Latin letters that have no canonical decomposition.
+/// Latin letters with a non-ASCII base.
 fn special_latin(c: char) -> Option<&'static str> {
     Some(match c {
         'ß' | 'ẞ' => "ss",
-        'æ' | 'Æ' => "ae",
+        'æ' | 'Æ' | 'ǽ' | 'Ǽ' | 'ǣ' | 'Ǣ' => "ae",
         'œ' | 'Œ' => "oe",
-        'ø' | 'Ø' => "o",
+        'ø' | 'Ø' | 'ǿ' | 'Ǿ' => "o",
         'đ' | 'Đ' | 'ð' | 'Ð' => "d",
         'ł' | 'Ł' => "l",
         'þ' | 'Þ' => "th",
@@ -236,6 +246,8 @@ fn fold_wide<O: FoldOut>(c: char, start: usize, end: usize, e: &mut Emitter<'_, 
         'а'..='я' => e.ch(c, start, end),
         'А'..='Я' => e.ch(char::from_u32(c as u32 + 0x20).unwrap_or(c), start, end),
         'ё' | 'Ё' => e.ch('е', start, end),
+        // Final sigma has the same uppercase form as σ.
+        'ς' => e.ch('σ', start, end),
         '\u{0400}'..='\u{052f}' => {
             if c.is_alphabetic() {
                 for lower in c.to_lowercase() {
@@ -304,6 +316,7 @@ mod tests {
         assert_eq!(fold("Écailles de Lune"), "ecailles de lune");
         assert_eq!(fold("Straße"), "strasse");
         assert_eq!(fold("Ørsted Ænima Œuvre"), "orsted aenima oeuvre");
+        assert_eq!(fold("Ǿ ǽ Ǣ"), "o ae ae");
         assert_eq!(fold("Łódź"), "lodz");
     }
 
@@ -385,6 +398,16 @@ mod tests {
         assert_eq!(fold("ＡＢＣ　１２３"), "abc 123");
         assert_eq!(fold("ﬁnal"), "final");
         assert_eq!(fold("Ωmega"), "ωmega");
+        assert_eq!(fold("ΦΩΣ"), fold("φως"));
+    }
+
+    #[test]
+    fn half_width_kana_keep_their_voicing_and_span() {
+        let text = "ｶﾞﾗｽとﾊﾟﾝ";
+        assert_eq!(fold(text), "ガラスとパン");
+        let m = mapped(text);
+        assert_eq!(&text[m.original(0, 1).unwrap()], "ｶﾞ");
+        assert_eq!(&text[m.original(4, 5).unwrap()], "ﾊﾟ");
     }
 
     fn mapped(text: &str) -> Mapped {

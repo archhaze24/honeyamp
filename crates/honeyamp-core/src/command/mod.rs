@@ -539,6 +539,10 @@ pub enum Command {
     QueueRandomAlbum,
     /// Remove the selected queue entry.
     QueueRemove,
+    /// Move the selected upcoming track or album earlier.
+    QueueMoveUp,
+    /// Move the selected upcoming track or album later.
+    QueueMoveDown,
     /// Empty the queue.
     QueueClear,
 
@@ -735,6 +739,8 @@ impl Command {
             Command::PlayFromLine => "play-from-line",
             Command::QueueRandomAlbum => "queue-random-album",
             Command::QueueRemove => "queue-remove",
+            Command::QueueMoveUp => "queue-move-up",
+            Command::QueueMoveDown => "queue-move-down",
             Command::QueueClear => "queue-clear",
             Command::Move(_) => "move",
             Command::Top => "top",
@@ -858,6 +864,8 @@ impl Command {
             Command::QueueAdd => "add to end of queue",
             Command::QueueRandomAlbum => "queue random album",
             Command::QueueRemove => "remove from queue",
+            Command::QueueMoveUp => "move up in queue",
+            Command::QueueMoveDown => "move down in queue",
             Command::QueueClear => "clear queue",
             Command::PlayFromLine => "play from lyric line",
             Command::SeekLine(LineStep::Next) => "next lyric line",

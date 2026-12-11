@@ -153,7 +153,7 @@ to see which revision of the code you are running.
 
 Start honeyamp from the application menu or with `honeyamp`. The first window is empty and says "No library yet".
 
-Open the **⋯** menu in the title bar, choose **Add music folder…** and select your music folder. You can also type
+Click **Add music folder…** and select your music folder. The same button is in the **⋯** menu. You can also type
 `:` in the main window to open the [command palette](commands.md) and enter
 
 ```text

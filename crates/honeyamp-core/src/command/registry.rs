@@ -342,6 +342,12 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::QueueRandomAlbum)
     }),
     spec("queue-remove", &[], Queue, NO_ARGS, "Remove the selected entry from the queue", |_| Ok(Command::QueueRemove)),
+    spec("queue-move-up", &[], Queue, NO_ARGS, "Move the selected track or album up in the queue", |_| {
+        Ok(Command::QueueMoveUp)
+    }),
+    spec("queue-move-down", &[], Queue, NO_ARGS, "Move the selected track or album down in the queue", |_| {
+        Ok(Command::QueueMoveDown)
+    }),
     spec("queue-clear", &[], Queue, NO_ARGS, "Empty the queue", |_| Ok(Command::QueueClear)),
     spec("move", &[], Navigation, DIRECTION_ARG, "Move the selection one step", |a| {
         a.choice(args::DIRECTIONS).map(Command::Move)
@@ -931,7 +937,9 @@ mod tests {
         assert_eq!(unknown.to_string(), "unknown command `nxt`; did you mean `next`?");
         let prefix = parse("queue").expect_err("unknown");
         assert!(
-            matches!(&prefix, ParseError::UnknownCommand { suggestions, .. } if suggestions.len() == 4),
+            matches!(&prefix, ParseError::UnknownCommand { suggestions, .. } if suggestions == &[
+                "queue-add", "queue-random-album", "queue-remove", "queue-move-up", "queue-move-down", "queue-clear"
+            ]),
             "{prefix}"
         );
         assert_eq!(

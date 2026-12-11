@@ -207,6 +207,8 @@ impl MainWindow {
         let letters = filtered.letters;
         // The message of an empty library comes and goes with the albums.
         self.center.update(cx, |center, cx| {
+            center.filtered = self.filtered;
+            center.loaded = !filtered.view.is_empty();
             center.set_letters(letters, cx);
             cx.notify();
         });
@@ -690,6 +692,7 @@ mod tests {
             cover: None,
             tracks: (0..count)
                 .map(|n| honeyamp_ui::queue::QueueTrack {
+                    id: (id << 32) | n as u64,
                     number: n.to_string().into(),
                     title: format!("{id}-{n}").into(),
                     duration: "3:00".into(),

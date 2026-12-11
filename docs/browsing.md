@@ -170,5 +170,13 @@ tracks. Enter or a click unfolds it. An album queued in part always shows its tr
 Enter on a track plays it. `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
 [Playback](playback.md#playing-and-the-queue).
 
+Queue reordering is available in builds after 0.2.0. Turn shuffle off (`:shuffle off`), then drag an upcoming
+track or the header of an entirely upcoming album to the line where you want it to play. Unfold an
+album to drop a track between its songs. Hold near the top or bottom to scroll. Press Esc or drop outside the
+queue to cancel. The playing track and earlier tracks stay in place.
+
+You can also press Shift+↑ or Shift+↓, or right-click and choose **Move up** or **Move down**. A track moves
+by one song even across the edge of a folded album. An album header moves the whole block past the next or previous block.
+
 Right-click a queue entry to play it, show its album, open its folder or remove it. Right-click the queue panel
 background to go to the playing track, add a random album or clear the queue.

@@ -299,7 +299,6 @@ impl MainWindow {
         .detach();
         let config = &app::state(cx).config;
         let views = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
-        let config_path = app::config_path_text(cx);
 
         let grid = cx.new(|cx| AlbumGrid::new(Vec::new(), cx));
         let filter = cx.new(|cx| TextInput::new("Filter", window, cx));
@@ -319,7 +318,7 @@ impl MainWindow {
         let now_playing = cx.new(|cx| NowPlayingView::new(lyrics.clone(), cx));
         let title = cx.new(|cx| TitleView::new(filter.clone(), views, cx));
         let fit_title = title.clone();
-        let center = cx.new(|cx| CenterView::new(grid.clone(), config_path, cx));
+        let center = cx.new(|cx| CenterView::new(grid.clone(), cx));
         let shell = cx.new(|cx| {
             let slots = ShellSlots {
                 title: title.clone().into(),
@@ -343,6 +342,10 @@ impl MainWindow {
         cx.subscribe_in(&grid, window, Self::on_grid_event).detach();
         cx.subscribe_in(&title, window, |this, _, TitleMenu(position), window, cx| {
             this.open_application_menu(*position, window, cx);
+        })
+        .detach();
+        cx.subscribe(&queue, |_, _, movement: &honeyamp_ui::queue::QueueMove, cx| {
+            player::with(cx, |player, _| player.move_queue(movement));
         })
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
@@ -958,6 +961,20 @@ impl MainWindow {
                     }
                 }
             }
+            Command::QueueMoveUp | Command::QueueMoveDown => {
+                if area != Area::Queue {
+                    return Err(DispatchError::NotHere("Select a track or album in the queue first"));
+                }
+                let queue = self.queue.read(cx);
+                if !queue.can_reorder() {
+                    return Err(DispatchError::NotHere("Turn off shuffle to reorder the queue"));
+                }
+                let (entry, track) = queue.cursor().ok_or(DispatchError::NothingSelected)?;
+                let movement = queue
+                    .step_move(entry, track, command == Command::QueueMoveDown)
+                    .ok_or(DispatchError::NotHere("Only upcoming tracks can move within the queue"))?;
+                player::with(cx, |player, _| player.move_queue(&movement));
+            }
             Command::QueueRemove => match area {
                 Area::Queue => self.queue.update(cx, |queue, cx| queue.remove_at_cursor(cx)),
                 _ => return Err(DispatchError::NotHere("removing works in the queue: move there with l or Tab")),
@@ -1204,6 +1221,7 @@ impl MainWindow {
     /// Takes the state the toasts speak of, as the player published it: the toast of
     /// a key it answers shows.
     pub(crate) fn set_watched(&mut self, watched: Watched, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, cx| queue.set_reorder(watched.shuffle == honeyamp_core::queue::Shuffle::Off, cx));
         if let Some(text) = self.feedback.observe(watched, Instant::now()) {
             self.show_feedback(text, cx);
         }
@@ -1769,6 +1787,10 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
         };
+        if stroke == KeyStroke::plain(Key::Escape) && self.queue.update(cx, |queue, cx| queue.cancel_drag(cx)) {
+            cx.stop_propagation();
+            return;
+        }
         #[cfg(target_os = "macos")]
         if stroke == KeyStroke::plain(Key::Escape)
             && (self.panel_swipe_preview.is_some() || self.navigation_swipe_preview.is_some())
@@ -2656,14 +2678,18 @@ fn zoom_by(steps: i32, cx: &mut App) {
 }
 
 impl MainWindow {
-    /// The toast where the which-key panel and the command line float, while there
-    /// is one. It gives way to them: it fades while either is up, and comes back
-    /// when they go if its time is not over yet.
-    fn playing_details_element(&self, window: &mut Window, cx: &App) -> Option<gpui::Stateful<gpui::Div>> {
+    pub(crate) fn grid_cover_usage(&self, cx: &App) -> honeyamp_ui::album_grid::GridCoverUsage {
+        self.grid.read(cx).cover_usage()
+    }
+
+    fn playing_details_element(&self, window: &mut Window, cx: &mut App) -> Option<gpui::Stateful<gpui::Div>> {
         use honeyamp_ui::theme::{self, Frame, text};
 
-        let track = self.playing_details.then(|| self.player_bar.read(cx).track()).flatten()?;
+        if !self.playing_details {
+            return None;
+        }
         let frame = Frame::begin(window, cx);
+        let track = self.player_bar.read(cx).track()?;
         let palette = frame.palette;
         let size = window.viewport_size();
         Some(

@@ -140,6 +140,11 @@ fn take_readout(sample: Option<cpu::Sample>, cx: &mut App) {
     let cpu = cx.default_global::<Profile>().meter.read(sample);
     if debug::trace_until(cx).is_some() {
         let mut memory = vec![("decoded image buffers".to_string(), images.1 as f64 / 1e6)];
+        if let Some(main) = app::main_window(cx).and_then(|window| window.read(cx).ok()) {
+            let grid = main.grid_cover_usage(cx);
+            memory.push(("active grid covers".into(), grid.active_bytes as f64 / 1e6));
+            memory.push(("other grid covers".into(), (grid.remembered_bytes - grid.shared_bytes) as f64 / 1e6));
+        }
         if let Some(cpu) = &cpu {
             let mut values: Vec<(String, f64)> =
                 cpu.groups.iter().map(|load| (load.group.to_string(), f64::from(load.percent))).collect();

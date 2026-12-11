@@ -162,6 +162,13 @@ impl MainWindow {
     /// Shows the work running in the background in the player bar's chip, or takes the
     /// chip away.
     pub(crate) fn set_tasks(&mut self, tasks: &[TaskProgress], cx: &mut Context<Self>) {
+        let scanning = tasks.iter().any(|task| task.kind == TaskKind::Rescan);
+        if self.center.read(cx).scanning != scanning {
+            self.center.update(cx, |center, cx| {
+                center.scanning = scanning;
+                cx.notify();
+            });
+        }
         let chip = chip(tasks);
         self.player_bar.update(cx, |bar, cx| bar.set_task(chip, cx));
     }

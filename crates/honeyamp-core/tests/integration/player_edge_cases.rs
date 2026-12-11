@@ -139,6 +139,56 @@ fn next_album_moves_on_through_a_recently_played_view() {
 }
 
 #[test]
+fn moving_upcoming_entries_updates_buffered_audio_and_the_saved_session() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    audio.advance(&mut h, 350);
+    let playing = h.player.position();
+    let [a, b, c, d, e] = ["Alpha 1", "Alpha 2", "Alpha 3", "Bravo 1", "Bravo 2"].map(|name| h.entry(name));
+    h.player.send(Request::MoveQueue { entries: vec![d, e], anchor: a, after: true });
+    h.sync_playback();
+    assert_eq!(h.player.position(), playing);
+    assert_eq!(*h.state.up_next, [d, e, b, c]);
+    assert!(h.state.queue.albums[1].whole);
+    audio.advance(&mut h, 900);
+    assert_eq!(h.now(), Some("Bravo 1"));
+    h.player.send(Request::MoveQueue { entries: vec![c], anchor: e, after: false });
+    h.sync_playback();
+    assert_eq!(*h.state.up_next, [c, e, b]);
+    assert_eq!(h.player.position(), Some((d, Duration::from_millis(50))));
+    h.player.shutdown();
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("restored queue", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Paused);
+    assert_eq!(h.queue_titles(), ["Alpha 1", "Bravo 1", "Alpha 3", "Bravo 2", "Alpha 2"]);
+    assert!(h.state.queue.albums.iter().all(|block| !block.whole));
+}
+
+#[test]
+fn moving_the_buffered_next_track_at_the_boundary_never_replays_it() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 1_199);
+    let next = h.entry("Alpha 2");
+    let last = h.entry("Alpha 3");
+    h.player.send(Request::MoveQueue { entries: vec![next], anchor: last, after: true });
+    audio.advance(&mut h, 2);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(*h.state.up_next, [last]);
+    audio.advance(&mut h, 1_200);
+    assert_eq!(h.now(), Some("Alpha 3"));
+    audio.advance(&mut h, 1_199);
+    assert_eq!(h.state.playback, Playback::Stopped);
+}
+
+#[test]
 fn play_next_at_a_track_boundary_plays_every_track_once() {
     require_encoders!();
     let fixture = Fixture::new(2_000);

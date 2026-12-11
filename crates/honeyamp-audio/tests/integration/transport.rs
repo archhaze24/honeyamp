@@ -295,8 +295,13 @@ fn a_failed_seek_leaves_playback_alone() {
     engine.seek_to_frame(5);
     let seen = settle(&engine, &events);
     assert!(matches!(seen[..], [Event::SeekFailed { id: TrackId(1), .. }]), "{seen:?}");
-    heard.extend(output.pull_exact(20_000 + 1000));
-    assert!(heard == album.audio[..(album.a + 1000) * 2], "the stream was disturbed by the failed seek");
+    // Go beyond the buffered prefix of the second track, which still needs its decoder.
+    heard.extend(output.pull_to_end());
+    assert_eq!(heard.len() / 2, album.b);
+    assert!(heard == album.slice(0, album.b), "the stream was disturbed by the failed seek");
+    let seen = settle(&engine, &events);
+    assert_eq!(finished(&seen), [1, 2]);
+    assert!(matches!(seen.last(), Some(Event::QueueEnded)));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1127,6 +1132,51 @@ fn engine_without_its_device(album: &Album) -> (Engine, std::sync::mpsc::Receive
     let seen = settle(&engine, &events);
     assert!(matches!(seen[..], [Event::DeviceLost { .. }]), "{seen:?}");
     (engine, events, output, heard)
+}
+
+#[test]
+fn losing_the_current_file_while_the_device_is_gone_ends_its_listen() {
+    require_tools!("flac");
+    let album = Album::new("transport_device_gone_file");
+    let (engine, events, mut output, _) = engine_without_its_device(&album);
+    let at = engine.position().unwrap().time();
+    std::fs::remove_file(&album.files[0]).unwrap();
+    output.set_unavailable(false);
+    engine.resume();
+    let seen = settle(&engine, &events);
+    assert!(
+        matches!(
+            seen[..],
+            [
+                Event::OutputOpened { .. },
+                Event::Resumed,
+                Event::TrackError { id: TrackId(1), .. },
+                Event::TrackSkipped { id: TrackId(1), position },
+                Event::TrackStarted { id: TrackId(2), .. },
+            ] if position == at
+        ),
+        "{seen:?}"
+    );
+    assert!(output.pull_to_end() == album.slice(album.a, album.frames));
+    assert_eq!(finished(&settle(&engine, &events)), [2, 3]);
+}
+
+#[test]
+fn transport_commands_apply_before_the_device_first_opens() {
+    require_tools!("flac");
+    let album = Album::new("transport_no_device_commands");
+    let (engine, events, mut output) = pull_engine(RATE);
+    output.set_unavailable(true);
+    engine.play(album.queue());
+    settle(&engine, &events);
+    engine.next();
+    engine.seek_to_frame(1234);
+    assert!(settle(&engine, &events).is_empty());
+    output.set_unavailable(false);
+    engine.resume();
+    assert_eq!(started(&settle(&engine, &events)), [2]);
+    assert_eq!(position(&engine), (2, 1234));
+    assert!(output.pull_to_end() == album.slice(album.a + 1234, album.frames));
 }
 
 #[test]

@@ -204,6 +204,9 @@ struct Shared {
     /// The file of the track the window shows: the same entry plays another copy after a
     /// drive went away.
     shown_path: Option<std::path::PathBuf>,
+    /// The core reuses a snapshot until a queue or catalog edit. A new window
+    /// still needs its own first copy, even when playback hasn't changed.
+    shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<(LibraryKey, Art)>,
     art_loading: Option<LibraryKey>,
@@ -284,6 +287,7 @@ impl Shared {
             shown_entry: None,
             position: Duration::ZERO,
             shown_path: None,
+            shown_queue: None,
             art: None,
             art_loading: None,
             search: SearchResults::default(),
@@ -832,7 +836,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now);
     media::player_state(&state, cx);
-    // The empty library's hint names the folders the player has now.
+    // Distinguish an empty scan from a library with no folders configured.
     with_window(shared, cx, |window, cx| window.set_library_folders(state.library_folders, cx));
     // The tiles show their tag notes anew when the MusicBrainz ID notes are switched.
     let renotes = {
@@ -863,12 +867,21 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let changed = shared.shown_entry != entry || shared.shown_path != path;
         shared.shown_entry = entry;
         shared.shown_path = path;
-        let peaks =
-            shared.waveform.as_ref().filter(|waveform| Some(waveform.entry) == entry).map(|w| convert::peaks(w));
-        let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| Some(lyrics.entry) == entry);
+        let peaks = shared
+            .waveform
+            .as_ref()
+            .filter(|waveform| changed && Some(waveform.entry) == entry)
+            .map(|w| convert::peaks(w));
+        let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| changed && Some(lyrics.entry) == entry);
         let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l))));
-        let albums = shared.queue_albums(&state.queue);
-        shared.request_thumbs();
+        let albums = if shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
+            None
+        } else {
+            shared.shown_queue = Some(state.queue.clone());
+            let albums = shared.queue_albums(&state.queue);
+            shared.request_thumbs();
+            Some(albums)
+        };
         // The window is fed while music plays, and only then.
         let feeder = (shared.fed != playing_now).then_some(playing_now);
         shared.fed = playing_now;
@@ -894,14 +907,17 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         honeyamp_ui::spectrum::wake(cx);
     }
     let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
-    let (albums, playing) = albums;
     let remaining = convert::remaining(&state.queue, state.position);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
         if let Some(feeder) = feeder {
             window.set_feeder(feeder, cx);
         }
-        window.set_queue(albums, playing, remaining, cx);
+        if let Some((albums, playing)) = albums {
+            window.set_queue(albums, playing, remaining, cx);
+        } else {
+            window.set_queue_remaining(remaining, cx);
+        }
         window.set_lyrics_fetching(state.lyrics_fetching, cx);
         if changed {
             window.set_now_playing(now, cx);
@@ -1263,6 +1279,7 @@ impl Player for LivePlayer {
             shared.window = Some(window);
             shared.shown_entry = None;
             shared.shown_path = None;
+            shared.shown_queue = None;
             // A new window has no feeder yet.
             shared.fed = false;
             let browse = shared.browse.clone();
@@ -1389,6 +1406,14 @@ impl Player for LivePlayer {
             Pick::Album { .. } | Pick::Group { .. } | Pick::AlbumTrack { .. } | Pick::SearchResult { .. } => {}
         }
         Ok(())
+    }
+
+    fn move_queue(&mut self, movement: &honeyamp_ui::queue::QueueMove) {
+        self.shared.borrow().send(Request::MoveQueue {
+            entries: movement.entries.iter().copied().map(EntryId).collect(),
+            anchor: EntryId(movement.anchor),
+            after: movement.after,
+        });
     }
 
     fn queue_menu_entries(&self, block: u64) -> Option<Vec<u64>> {

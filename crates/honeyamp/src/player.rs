@@ -218,6 +218,9 @@ pub trait Player: 'static {
     /// tracks goes with it.
     fn remove(&mut self, pick: Pick, cx: &mut App) -> Result<(), PlayerError>;
 
+    /// Moves upcoming entries by stable identity. Preview players have no editable queue.
+    fn move_queue(&mut self, _movement: &honeyamp_ui::queue::QueueMove) {}
+
     /// The stable identities of the tracks currently in a queue block, in display order.
     fn queue_menu_entries(&self, _block: u64) -> Option<Vec<u64>> {
         None

@@ -84,6 +84,17 @@ actions!(
 /// The key context of the grid; its bindings are limited to it.
 pub const KEY_CONTEXT: &str = "AlbumGrid";
 
+/// Decoded pixel bytes held by the grid. Each set counts a shared buffer once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GridCoverUsage {
+    /// Current grid, including off-screen tiles and the large panel cover.
+    pub active_bytes: usize,
+    /// Saved views and the snapshot from before filtering.
+    pub remembered_bytes: usize,
+    /// Bytes in both sets. Subtract these once when adding the two sizes.
+    pub shared_bytes: usize,
+}
+
 /// Binds the default keys of the grid: `h j k l` and the arrows, `g g` and `G`,
 /// `ctrl-d` and `ctrl-u`, `ctrl-f` and `ctrl-b`, Enter and Escape. An application
 /// with its own keymap calls [`AlbumGrid::step`], [`AlbumGrid::move_track`] and the
@@ -659,6 +670,11 @@ impl AlbumGrid {
     /// The albums whose covers the grid holds.
     pub fn covers(&self) -> impl Iterator<Item = AlbumKey> + '_ {
         self.model.covers.keys().copied()
+    }
+
+    /// Walks the active and saved images for an occasional memory sample.
+    pub fn cover_usage(&self) -> GridCoverUsage {
+        self.model.cover_usage()
     }
 
     /// Lets go of the cover of an album, for albums far from the viewport. Its

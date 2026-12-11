@@ -165,7 +165,7 @@ pub fn route(command: &Command) -> Route {
         | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
-        | Command::QueueRemove => Route::Window,
+        | Command::QueueMoveUp | Command::QueueMoveDown | Command::QueueRemove => Route::Window,
         Command::PlayPause
         | Command::Play
         | Command::Pause
@@ -276,6 +276,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PlaySelection
         | Command::PlayNext
         | Command::QueueAdd
+        | Command::QueueMoveUp
+        | Command::QueueMoveDown
         | Command::QueueRemove => OverLyrics::Leave,
         // The keyboard cursor of the area with the focus.
         Command::Move(_)
@@ -426,7 +428,7 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
         | Command::PlayNext
         | Command::QueueAdd => OverPanel::Leave,
         // The queue's own keys, where the queue is the panel.
-        Command::QueueRemove if panel == Panel::Left => OverPanel::Leave,
+        Command::QueueMoveUp | Command::QueueMoveDown | Command::QueueRemove if panel == Panel::Left => OverPanel::Leave,
         _ => OverPanel::Keep,
     }
 }

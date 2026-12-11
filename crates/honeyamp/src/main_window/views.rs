@@ -11,7 +11,7 @@ use gpui::{
 use honeyamp_core::command::Command;
 use honeyamp_ui::album_grid::{AlbumGrid, MetaPart};
 use honeyamp_ui::command_line::SearchField;
-use honeyamp_ui::controls::{IconButton, Tabs, Tooltip};
+use honeyamp_ui::controls::{Button, IconButton, Tabs, Tooltip};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::images::ImageStore;
 use honeyamp_ui::letter_index::LetterIndex;
@@ -136,7 +136,7 @@ impl Render for TitleView {
                 // In the fallback strip, keep a focused filter visible even in a narrow window.
                 let field = if width >= 640.0 {
                     Some(200.0)
-                } else if width >= 520.0 || (notch.is_some() && filter.read(cx).focus_handle(cx).is_focused(window)) {
+                } else if width >= 520.0 || count.is_some() || filter.read(cx).focus_handle(cx).is_focused(window) {
                     Some(140.0)
                 } else {
                     None
@@ -145,6 +145,7 @@ impl Render for TitleView {
                     width - (DRAG_MIN + 2.0 * TITLE_GAP + actions_width) - field.map_or(0.0, |field| field + TITLE_GAP);
                 (field, width >= 900.0, tabs_room)
             };
+            let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             let names = views.clone();
             let picked = entity.clone();
             let toggled = entity.clone();
@@ -222,7 +223,10 @@ impl Render for TitleView {
                 .child(div().flex_1().min_w_0())
                 .child(actions.w(px(right)).justify_end())
             } else {
-                row.gap(px(TITLE_GAP)).child(tabs).child(drag_area().flex_1().min_w(px(DRAG_MIN))).child(actions)
+                row.gap(px(TITLE_GAP))
+                    .when(show_tabs, |row| row.child(tabs))
+                    .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
+                    .child(actions)
             }
             .into_any_element()
         })
@@ -367,8 +371,9 @@ pub(crate) struct CenterView {
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
-    /// Where the config file is, for the message of an empty library.
-    config_path: SharedString,
+    pub(super) filtered: bool,
+    pub(super) loaded: bool,
+    pub(super) scanning: bool,
     /// How many library folders the config lists.
     folders: usize,
     /// The letter index: each entry with the place of its first tile.
@@ -380,13 +385,15 @@ pub(crate) struct CenterView {
 impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
-    pub(crate) fn new(grid: Entity<AlbumGrid>, config_path: SharedString, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(grid: Entity<AlbumGrid>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             grid,
             index_visible: false,
             index_shown: Tween::fixed(0.0),
-            config_path,
+            filtered: false,
+            loaded: false,
+            scanning: false,
             folders: 0,
             letters: Vec::new(),
             mark: LetterMark::default(),
@@ -432,21 +439,6 @@ impl Render for CenterView {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let empty = self.grid.read(cx).is_empty();
-        let (heading, detail): (SharedString, SharedString) = match self.folders {
-            0 => (
-                "No library yet".into(),
-                format!(
-                    "Type :library-add and a music folder, or list folders under [library] roots in {}",
-                    self.config_path
-                )
-                .into(),
-            ),
-            1 => ("Reading the library".into(), format!("One music folder is listed in {}", self.config_path).into()),
-            folders => (
-                "Reading the library".into(),
-                format!("{folders} music folders are listed in {}", self.config_path).into(),
-            ),
-        };
 
         let starts = self.starts();
         let letter = self.mark.current(&starts);
@@ -494,6 +486,35 @@ impl Render for CenterView {
             )
             .children(index)
             .when(empty, |center| {
+                let (heading, detail, action) =
+                    if self.filtered {
+                        (
+                            "No matches",
+                            "Try a different filter.",
+                            Some(Button::new("reset-filter", "Clear filter").on_click(|_, _, cx| {
+                                dispatch::post(Action::Command(Command::FilterClear), Origin::Window, cx)
+                            })),
+                        )
+                    } else if self.folders == 0 {
+                        (
+                            "No library yet",
+                            "Choose a folder to browse your music.",
+                            Some(
+                                Button::new("add-folder", "Add music folder…")
+                                    .on_click(|_, _, cx| crate::platform::menu::add_music_folder(cx)),
+                            ),
+                        )
+                    } else if self.scanning || !self.loaded {
+                        ("Reading the library", "Looking for music in your folders…", None)
+                    } else {
+                        (
+                            "No music found",
+                            "Check that your music folders are available.",
+                            Some(Button::new("rescan", "Rescan").on_click(|_, _, cx| {
+                                dispatch::post(Action::Command(Command::Rescan), Origin::Window, cx)
+                            })),
+                        )
+                    };
                 center.child(
                     div()
                         .absolute()
@@ -512,7 +533,6 @@ impl Render for CenterView {
                                 .text_color(palette.text_2)
                                 .child(heading),
                         )
-                        // A long config path wraps; each line stays centred.
                         .child(
                             div()
                                 .max_w(px(EMPTY_HINT_WIDTH))
@@ -521,7 +541,7 @@ impl Render for CenterView {
                                 .text_color(palette.text_3)
                                 .child(detail),
                         )
-                        .child(div().text_color(palette.text_4).child("Type : for commands, ? for help")),
+                        .children(action),
                 )
             })
     }

@@ -340,6 +340,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
                     .map(|track| {
                         let (title, seconds) = &album.tracks[*track];
                         QueueTrack {
+                            id: (entry.id << 32) | *track as u64,
                             number: (track + 1).to_string().into(),
                             title: title.clone().into(),
                             duration: format::duration(*seconds).into(),

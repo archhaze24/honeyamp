@@ -121,5 +121,7 @@ fn ranked_results_match_the_reference_corpus() {
             writeln!(actual, "{found:?}").unwrap();
         }
     }
-    assert_eq!(actual.0, 8424237062171973252);
+    // Includes guest tracks whose title or artist begins with "the" or "in"
+    // even when that word occurs in full in the album title.
+    assert_eq!(actual.0, 103251875912347439);
 }

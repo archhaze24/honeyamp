@@ -791,9 +791,9 @@ fn score_variant(
     }
     let masks = hays.masks[rec];
     let count = variant.atoms.len() as u32;
-    // A lone word must match a track in its title, so its contexts need no look; unless
-    // the track's own artist may match it.
-    let contexts = kind != Kind::Track || count > 1 || fields.artist_differs;
+    // A lone word must match a track in its title or its own distinct artist.
+    // An album match must not displace a valid prefix in either one.
+    let regions = if kind == Kind::Track && count == 1 { 1 + usize::from(fields.artist_differs) } else { 3 };
     let by_field = fields.year | fields.genre;
     // A word matches within one region: every word needs a region that has all its letters,
     // or a field that matches it. This is what rejects most items, before anything is
@@ -805,7 +805,7 @@ fn score_variant(
         fits(form, region) && (!(layout || form.needs_initial()) || form.first & inits[region] != 0)
     };
     let somewhere =
-        |form: &Form| may_match(form, 0) || (contexts && form.len() >= 2 && (may_match(form, 1) || may_match(form, 2)));
+        |form: &Form| may_match(form, 0) || (form.len() >= 2 && (1..regions).any(|region| may_match(form, region)));
     if !variant.atoms.iter().enumerate().all(|(at, atom)| by_field & (1 << at) != 0 || atom.forms.iter().any(somewhere))
     {
         return None;
@@ -868,8 +868,8 @@ fn score_variant(
             }
             // A context can only win over a match in the name that is less than a whole
             // word: on a tie the name wins.
-            if contexts && in_name_tier > Tier::Word && form.len() >= 2 {
-                for region in 1..3 {
+            if in_name_tier > Tier::Word && form.len() >= 2 {
+                for region in 1..regions {
                     if !fits(form, region) {
                         continue;
                     }
@@ -996,8 +996,8 @@ fn score_variant(
     // The whole of a field equals the query: the name, a context, the year, a genre.
     let typed = flags & (WAS_CORRECTED | STRUCTURAL) == STRUCTURAL;
     let mut exact_context = || {
-        let allowed = contexts && (kind != Kind::Track || fields.artist_differs);
-        (1..3).find(|&region| allowed && exact_in(hays, rec, region, variant, scratch))
+        let allowed = kind != Kind::Track || fields.artist_differs;
+        (1..regions).find(|&region| allowed && exact_in(hays, rec, region, variant, scratch))
     };
     let exact_place = if !typed {
         None

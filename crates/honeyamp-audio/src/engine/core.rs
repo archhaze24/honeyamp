@@ -722,6 +722,17 @@ impl Core {
         }
     }
 
+    fn start_failed(&mut self, track: Track, resumed: bool, error: DecodeError) {
+        let id = track.id;
+        self.emit(Event::TrackError { id, path: track.path, error });
+        if resumed {
+            // This track was announced on the old device. Close it at the last heard frame.
+            let position = self.current_position();
+            self.shared.timeline().park(None);
+            self.emit(Event::TrackSkipped { id, position });
+        }
+    }
+
     fn start_track(&mut self, queued: Queued) {
         let Queued { track, start, resumed } = queued;
         let opened = match self.preopened.take() {
@@ -734,10 +745,7 @@ impl Core {
         });
         let (mut decoder, mapper) = match prepared {
             Ok(prepared) => prepared,
-            Err(error) => {
-                self.emit(Event::TrackError { id: track.id, path: track.path, error });
-                return;
-            }
+            Err(error) => return self.start_failed(track, resumed, error),
         };
         let info = decoder.info().clone();
         let mut seek_target = None;
@@ -753,10 +761,7 @@ impl Core {
                     // Whatever state the failed seek left behind, a fresh decoder starts clean.
                     match TrackDecoder::open(&track.path) {
                         Ok(fresh) => decoder = fresh,
-                        Err(error) => {
-                            self.emit(Event::TrackError { id: track.id, path: track.path, error });
-                            return;
-                        }
+                        Err(error) => return self.start_failed(track, resumed, error),
                     }
                 }
             }
@@ -773,10 +778,7 @@ impl Core {
         let Some(stream) = self.stream.as_mut() else { return };
         let begin = match stream.begin_track(info.sample_rate, &mut self.resampled) {
             Ok(begin) => begin,
-            Err(error) => {
-                self.emit(Event::TrackError { id: track.id, path: track.path, error });
-                return;
-            }
+            Err(error) => return self.start_failed(track, resumed, error),
         };
         self.shared.timeline().push(Mark {
             start: begin,
@@ -908,11 +910,11 @@ impl Core {
         let position = self.current_position();
         let current = match self.flights.pop_front() {
             Some(front) => front.started.then_some(front.track.id),
-            // Without a stream, the current track waits at the head of the queue.
-            None => match self.upcoming.front() {
-                Some(queued) if queued.resumed => self.upcoming.pop_front().map(|queued| queued.track.id),
-                _ => None,
-            },
+            // A pending start is current too, but only a resumed track was announced.
+            None if self.state != PlaybackState::Stopped => {
+                self.upcoming.pop_front().filter(|queued| queued.resumed).map(|queued| queued.track.id)
+            }
+            None => None,
         };
         if let Some(id) = current {
             self.emit(Event::TrackSkipped { id, position });
@@ -1023,7 +1025,8 @@ impl Core {
             // Without a stream the current track waits at the head of the queue.
             let current = match self.flights.front() {
                 Some(flight) => Some(flight.track.id),
-                None => self.upcoming.front().filter(|queued| queued.resumed).map(|queued| queued.track.id),
+                None if self.state != PlaybackState::Stopped => self.upcoming.front().map(|queued| queued.track.id),
+                None => None,
             };
             if current == Some(id) {
                 return self.seek(Place::Frame(0));
@@ -1059,7 +1062,10 @@ impl Core {
         let Some(front) = self.flights.front() else {
             // No stream: the current track waits at the head of the queue.
             let parked = self.shared.timeline().parked();
-            let Some(queued) = self.upcoming.front_mut().filter(|q| q.resumed) else { return };
+            if self.state == PlaybackState::Stopped {
+                return;
+            }
+            let Some(queued) = self.upcoming.front_mut() else { return };
             match parked {
                 // Where it would be is unknown: it starts there when the output is back.
                 None => queued.start = Some(place),
@@ -1083,9 +1089,9 @@ impl Core {
             Place::Frame(frame) => frame,
             Place::Time(time) => duration_to_frames(time, rate),
         };
-        // The decoder is the current track's only while no later track has been started.
+        // Keep a later track's decoder in place until the seek succeeds.
         let reuse = self.flights.len() == 1 && self.decoding.is_some();
-        let mut decoding = match self.decoding.take().filter(|_| reuse) {
+        let mut decoding = match self.decoding.take_if(|_| reuse) {
             Some(decoding) => decoding,
             None => {
                 let opened = TrackDecoder::open(&path).and_then(|decoder| {

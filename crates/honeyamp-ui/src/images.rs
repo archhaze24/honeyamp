@@ -10,12 +10,7 @@
 //! freed. The [`ImageStore`] is the one place that frees them: see its documentation
 //! for the rules.
 
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-    hash::Hash,
-    sync::Arc,
-};
+use std::{cell::RefCell, collections::HashMap, hash::Hash, sync::Arc};
 
 use gpui::{App, Global, ImageId, RenderImage, Window, WindowId};
 use image::{Frame, RgbaImage, imageops};
@@ -77,8 +72,8 @@ pub fn render_image(width: u32, height: u32, rgba: Vec<u8>) -> Option<Arc<Render
 /// The rule is simple: a texture lives as long as someone other than the store
 /// holds the image's `Arc`. The components of this crate register every image they
 /// are given; when they let go of one (a cover is replaced or released, a track
-/// changes) and nobody else holds it either, its texture is freed the next time a
-/// window of the application is drawn. Nothing else in the application calls
+/// changes) and nobody else holds it either, each window that could have shown
+/// it frees its texture on its next draw. Nothing else in the application calls
 /// `Window::drop_image`.
 ///
 /// For the owner this means:
@@ -115,14 +110,24 @@ impl ImageStore {
     /// Frees, in this window, the textures of the images only the store still
     /// holds. [`crate::theme::Frame::begin`] calls it, so a window that shows any
     /// component of this crate is swept whenever it is drawn.
-    pub fn sweep(window: &mut Window, cx: &App) {
+    pub fn sweep(window: &mut Window, cx: &mut App) {
         let Some(store) = cx.try_global::<ImageStore>() else { return };
-        let live: Vec<WindowId> = cx.windows().iter().map(|handle| handle.window_id()).collect();
         let current = window.window_handle().window_id();
+        if !store.sweeper.borrow_mut().begin(current) {
+            return;
+        }
+        let live: Vec<WindowId> = cx.windows().iter().map(|handle| handle.window_id()).collect();
         let unused = store.sweeper.borrow_mut().sweep(current, &live, |image| Arc::strong_count(image) == 1);
         for image in unused {
             let _ = window.drop_image(image);
         }
+        // All views in this draw share a sweep. Include images first registered
+        // during layout, without requesting an extra frame in an idle window.
+        cx.defer(move |cx| {
+            if let Some(store) = cx.try_global::<ImageStore>() {
+                store.sweeper.borrow_mut().finish(current);
+            }
+        });
     }
 
     /// Number of images registered, freed or not yet.
@@ -140,48 +145,81 @@ impl ImageStore {
     pub fn usage(cx: &App) -> (usize, usize) {
         let Some(store) = cx.try_global::<ImageStore>() else { return (0, 0) };
         let sweeper = store.sweeper.borrow();
-        let bytes = sweeper.images.values().map(|(image, _)| image.as_bytes(0).map_or(0, <[u8]>::len)).sum();
+        let bytes = sweeper.images.values().map(|entry| entry.image.as_bytes(0).map_or(0, <[u8]>::len)).sum();
         (sweeper.len(), bytes)
     }
 }
 
-/// The bookkeeping of [`ImageStore`], independent of GPUI so that it can be tested:
-/// images under a key, and the windows each unused image has been freed in.
+struct Tracked<I, W> {
+    image: I,
+    registered: u64,
+    /// Once unused, wait only for windows that could have drawn the image.
+    pending: Option<Vec<W>>,
+}
+
+/// The bookkeeping of [`ImageStore`], independent of GPUI so that it can be tested.
 struct Sweeper<K, I, W> {
-    images: HashMap<K, (I, HashSet<W>)>,
-    /// Windows that have swept at least once: an unused image is forgotten when all
-    /// of those that are still open have freed it.
-    windows: HashSet<W>,
+    images: HashMap<K, Tracked<I, W>>,
+    /// Last completed draw per window, or None while drawing.
+    windows: HashMap<W, Option<u64>>,
+    completed: u64,
 }
 
 impl<K, I, W> Default for Sweeper<K, I, W> {
     fn default() -> Self {
-        Self { images: HashMap::new(), windows: HashSet::new() }
+        Self { images: HashMap::new(), windows: HashMap::new(), completed: 0 }
     }
 }
 
 impl<K: Hash + Eq, I: Clone, W: Hash + Eq + Copy> Sweeper<K, I, W> {
     fn track(&mut self, key: K, image: I) {
-        self.images.entry(key).or_insert_with(|| (image, HashSet::new()));
+        self.images.entry(key).or_insert(Tracked { image, registered: self.completed, pending: None });
     }
 
     fn len(&self) -> usize {
         self.images.len()
     }
 
+    fn begin(&mut self, window: W) -> bool {
+        self.windows.insert(window, None) != Some(None)
+    }
+
+    fn finish(&mut self, window: W) {
+        self.completed += 1;
+        self.windows.insert(window, Some(self.completed));
+    }
+
     /// The images `window` has to free now. `unused` tells whether an image is held
     /// by nobody but the store; such an image can never be used again.
     fn sweep(&mut self, window: W, live: &[W], unused: impl Fn(&I) -> bool) -> Vec<I> {
-        self.windows.insert(window);
-        self.windows.retain(|known| *known == window || live.contains(known));
+        self.windows.retain(|known, _| *known == window || live.contains(known));
         let mut free = Vec::new();
-        for (image, freed_in) in self.images.values_mut() {
-            if (!freed_in.is_empty() || unused(image)) && freed_in.insert(window) {
-                free.push(image.clone());
+        self.images.retain(|_, entry| {
+            if let Some(pending) = &mut entry.pending {
+                if pending.contains(&window) {
+                    free.push(entry.image.clone());
+                }
+                pending.retain(|other| *other != window && self.windows.contains_key(other));
+                return !pending.is_empty();
             }
-        }
-        let windows = &self.windows;
-        self.images.retain(|_, (_, freed_in)| freed_in.is_empty() || !windows.iter().all(|w| freed_in.contains(w)));
+            if !unused(&entry.image) {
+                return true;
+            }
+            free.push(entry.image.clone());
+            // An idle window may still present its old scene, so leave its atlas
+            // intact. It cannot reference images registered after its last draw.
+            let mut pending = Vec::new();
+            for (&other, &last) in &self.windows {
+                if other != window && last.is_none_or(|draw| draw > entry.registered) {
+                    pending.push(other);
+                }
+            }
+            if pending.is_empty() {
+                return false;
+            }
+            entry.pending = Some(pending);
+            true
+        });
         free
     }
 }
@@ -525,6 +563,34 @@ mod tests {
     }
 
     #[test]
+    fn idle_windows_do_not_pin_new_images() {
+        let mut sweeper: Sweeper<u32, Arc<u32>, u8> = Sweeper::default();
+        let unused = |image: &Arc<u32>| Arc::strong_count(image) == 1;
+        assert!(sweeper.begin(20));
+        assert!(sweeper.sweep(20, &[10, 20], unused).is_empty());
+        // The idle window first got this image during layout.
+        sweeper.track(1, Arc::new(1));
+        assert!(!sweeper.begin(20), "a second view shares the sweep");
+        sweeper.finish(20);
+
+        for id in 2..100 {
+            let cover = Arc::new(id);
+            let weak = Arc::downgrade(&cover);
+            sweeper.track(id, cover);
+            assert!(sweeper.begin(10));
+            let freed = sweeper.sweep(10, &[10, 20], unused);
+            assert_eq!(freed.len(), if id == 2 { 2 } else { 1 });
+            drop(freed);
+            assert!(weak.upgrade().is_none());
+            assert_eq!(sweeper.len(), 1, "only the old scene can still need its image");
+            sweeper.finish(10);
+        }
+        assert!(sweeper.begin(20));
+        assert_eq!(sweeper.sweep(20, &[10, 20], unused), vec![Arc::new(1)]);
+        assert_eq!(sweeper.len(), 0);
+    }
+
+    #[test]
     fn unused_images_are_freed_in_every_window_once() {
         // Images are numbers here; "unused" is decided by the test.
         let mut sweeper: Sweeper<u32, u32, u8> = Sweeper::default();
@@ -540,7 +606,9 @@ mod tests {
 
         // Two windows: each frees the image once; it is forgotten after the second.
         sweeper.track(3, 3);
+        assert!(sweeper.begin(20));
         sweeper.sweep(20, &[10, 20], |_| false);
+        sweeper.finish(20);
         let unused = |image: &u32| *image == 3;
         assert_eq!(sweeper.sweep(10, &[10, 20], unused), vec![3]);
         assert_eq!(sweeper.len(), 2, "window 20 has not freed it yet");
@@ -549,7 +617,11 @@ mod tests {
 
         // A closed window is not waited for.
         sweeper.track(4, 4);
-        assert_eq!(sweeper.sweep(10, &[10], |image| *image == 4), vec![4]);
+        assert!(sweeper.begin(20));
+        sweeper.finish(20);
+        assert_eq!(sweeper.sweep(10, &[10, 20], |image| *image == 4), vec![4]);
+        assert_eq!(sweeper.len(), 2);
+        assert!(sweeper.sweep(10, &[10], |_| false).is_empty());
         assert_eq!(sweeper.len(), 1, "only image 2, still in use, is left");
     }
 

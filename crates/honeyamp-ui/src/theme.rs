@@ -277,7 +277,7 @@ impl Frame {
     /// It also frees the textures of images nothing uses any more
     /// ([`crate::images::ImageStore::sweep`]) and, when the frame-time HUD is on,
     /// counts the frame ([`crate::debug`]).
-    pub fn begin(window: &mut Window, cx: &App) -> Frame {
+    pub fn begin(window: &mut Window, cx: &mut App) -> Frame {
         crate::debug::frame_begins(window, cx);
         crate::images::ImageStore::sweep(window, cx);
         Self::sample(window, cx)

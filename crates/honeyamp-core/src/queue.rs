@@ -668,6 +668,63 @@ impl Queue {
         excess
     }
 
+    /// Move an intact selection relative to a live entry. With shuffle off, rotating the
+    /// list past the cursor also changes playback order without changing any entry IDs.
+    pub(crate) fn move_upcoming(&mut self, entries: &[EntryId], anchor: EntryId, after: bool) -> bool {
+        if self.shuffle != Shuffle::Off {
+            return false;
+        }
+        let Some(&first) = entries.first() else { return false };
+        let (Some(start), Some(anchor)) = (self.index_of(first), self.index_of(anchor)) else { return false };
+        let end = start + entries.len();
+        let to = anchor + usize::from(after);
+        if start < self.split()
+            || (anchor < self.split() && !(after && self.current_index() == Some(anchor)))
+            || (start..=end).contains(&to)
+            || end > self.len()
+            || !self.entries[start..end].iter().map(|entry| entry.id).eq(entries.iter().copied())
+        {
+            return false;
+        }
+
+        // Only groups cut by a selection edge or the insertion point can split.
+        let mut cut = HashSet::new();
+        for edge in [start, end, to] {
+            if edge > 0
+                && let Some(group) = self.group(edge)
+                && self.group(edge - 1) == Some(group)
+            {
+                cut.insert(group.id);
+            }
+        }
+        if to < start {
+            self.entries[to..end].rotate_right(entries.len());
+        } else {
+            self.entries[start..to].rotate_left(entries.len());
+        }
+        if !cut.is_empty() {
+            self.split_groups(&cut);
+        }
+        true
+    }
+
+    /// A rearranged but contiguous album keeps its group. Separate fragments each
+    /// remember the original album size, so they stay incomplete on session restore.
+    fn split_groups(&mut self, cut: &HashSet<u64>) {
+        let mut seen = HashSet::new();
+        for block in self.entries.chunk_by_mut(|a, b| a.group == b.group) {
+            let Some(group) = block[0].group else { continue };
+            if cut.contains(&group.id) && !seen.insert(group.id) {
+                let id = self.next_group;
+                self.next_group += 1;
+                self.broken.extend([group.id, id]);
+                for entry in block {
+                    entry.group = Some(AlbumGroup { id, ..group });
+                }
+            }
+        }
+    }
+
     /// Removes the tracks at the indices in `range`. Returns whether the current track was
     /// among them; if so no track is current, and [`next`](Queue::next) continues with the
     /// track that would have followed it.
@@ -1242,6 +1299,58 @@ mod tests {
         let picks_a: Vec<_> = (0..10).map(|_| a.pick_random_album(&candidates, |k| *k).copied()).collect();
         let picks_b: Vec<_> = (0..10).map(|_| b.pick_random_album(&candidates, |k| *k).copied()).collect();
         assert_eq!(picks_a, picks_b);
+    }
+
+    #[test]
+    fn moves_keep_entry_ids_and_split_only_the_affected_album_copy() {
+        let mut q = queue();
+        q.play_album(album("a", 3), None).expect("plays");
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        q.insert_album(album("b", 2), Placement::End).expect("queued");
+        let [a, b, c, d, e, f, g] = std::array::from_fn(|i| q.entry_id(i).expect("queued"));
+        assert!(q.move_upcoming(&[c], a, true));
+        assert_eq!(q.group(0), q.group(2));
+        assert!(q.is_from_whole_album(0));
+        assert!(q.move_upcoming(&[d, e], g, true));
+        assert_eq!(q.index_of(f), Some(3));
+        assert!(q.move_upcoming(&[b], d, true));
+        assert_eq!(q.current_index(), Some(0));
+        let ids = q.upcoming().filter_map(|i| q.entry_id(i)).collect::<Vec<_>>();
+        assert_eq!(ids, [c, f, g, d, b, e]);
+        assert_ne!(q.group(0), q.group(5));
+        assert_ne!(q.group(4), q.group(6));
+        let restored = Queue::from_snapshot(q.snapshot(), fastrand::Rng::with_seed(3)).expect("restored");
+        for queue in [&q, &restored] {
+            for i in 0..queue.len() {
+                assert_eq!(queue.is_from_whole_album(i), (2..4).contains(&i));
+            }
+        }
+    }
+
+    #[test]
+    fn moves_reject_stale_entries_played_tracks_no_ops_and_shuffle() {
+        let mut q = queue();
+        q.play_album(album("a", 5), Some(1)).expect("plays");
+        let [played, current, a, b, c] = std::array::from_fn(|i| q.entry_id(i).expect("queued"));
+        let stale = EntryId(99);
+        let before = q.snapshot();
+        for entries in [vec![], vec![played], vec![current], vec![a, stale], vec![a, a], vec![a, c], vec![b, a]] {
+            assert!(!q.move_upcoming(&entries, c, true));
+        }
+        assert!(!q.move_upcoming(&[c], stale, false));
+        assert!(!q.move_upcoming(&[c], played, true));
+        assert!(!q.move_upcoming(&[c], current, false));
+        assert!(!q.move_upcoming(&[a, b], b, false));
+        assert!(!q.move_upcoming(&[a, b], c, false));
+        assert_eq!(q.snapshot(), before);
+        q.next(QueueEndPolicy::Stop);
+        assert!(!q.move_upcoming(&[a], c, true));
+        for mode in [Shuffle::Tracks, Shuffle::Albums] {
+            q.set_shuffle(mode);
+            let before = q.snapshot();
+            assert!(!q.move_upcoming(&[c], b, false));
+            assert_eq!(q.snapshot(), before);
+        }
     }
 
     #[test]

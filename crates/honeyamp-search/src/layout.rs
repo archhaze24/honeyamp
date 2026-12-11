@@ -9,6 +9,8 @@
 //! agree with each other; the macOS "Russian" layout puts `ё` on the backslash key and its
 //! punctuation on other digits. The letter keys are the same in all of them.
 
+use unicode_normalization::UnicodeNormalization;
+
 /// The keys that are letters on the Russian layout, as printed on a US keyboard.
 const US_KEYS: &str = "qwertyuiop[]asdfghjkl;'zxcvbnm,.QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>";
 /// What the same keys type on every Russian layout.
@@ -61,9 +63,13 @@ pub fn us_key(c: char, layout: RussianLayout) -> Option<char> {
 /// What the key presses that typed `text` on a Russian layout produce on the US layout.
 /// `None` unless at least one Cyrillic letter was converted.
 pub(crate) fn to_us(text: &str, layout: RussianLayout) -> Option<String> {
+    if text.is_ascii() {
+        return None;
+    }
     let mut letters = false;
+    // A pasted й or ё can be a base and a combining mark. Map the key of the whole letter.
     let out: String = text
-        .chars()
+        .nfc()
         .map(|c| {
             if let Some(us) = us_letter_key(c) {
                 letters = true;

@@ -243,6 +243,35 @@ impl MainWindow {
                     action("Open folder", None, Action::OpenFolder(pick)),
                 ]);
                 let remove = action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick));
+                let track = match target {
+                    QueueMenuTarget::Track { track, .. } => Some(track),
+                    _ => None,
+                };
+                let moves = [("Move up", Command::QueueMoveUp, false), ("Move down", Command::QueueMoveDown, true)]
+                    .map(|(label, command, down)| (label, command, self.queue.read(cx).step_move(entry, track, down)));
+                if moves.iter().any(|(_, _, movement)| movement.is_some()) {
+                    items.push(MenuItem::separator());
+                    for (label, command, movement) in moves {
+                        let disabled = movement.is_none();
+                        let hint = shortcut_hint(cx, KeyContext::Queue, &command);
+                        let queue = self.queue.downgrade();
+                        items.push(
+                            MenuItem::new(label, hint, move |_, cx| {
+                                if let Some(movement) = &movement
+                                    && let Some(queue) = queue.upgrade()
+                                    && queue
+                                        .read(cx)
+                                        .step_move(entry, track, command == Command::QueueMoveDown)
+                                        .as_ref()
+                                        == Some(movement)
+                                {
+                                    player::with(cx, |player, _| player.move_queue(movement));
+                                }
+                            })
+                            .disabled(disabled),
+                        );
+                    }
+                }
                 items.extend(copy_file_menu_item(pick, KeyContext::Queue, cx));
                 items.extend([MenuItem::separator(), remove.destructive()]);
                 (items, Some(pick))

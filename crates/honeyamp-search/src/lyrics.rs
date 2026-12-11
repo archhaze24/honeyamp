@@ -214,6 +214,9 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
     for source in sources {
         seen.clear();
         for (time, text) in source.lines() {
+            if text.len() > MAX_LINE_BYTES {
+                continue;
+            }
             let start = part.folded.len();
             fold_to(text, &mut part.folded);
             let end = part.folded.len();
@@ -221,7 +224,7 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
             // once, at its first time.
             let repeated =
                 seen.iter().any(|&(s, e)| e - s == end - start && part.folded[s..e] == part.folded[start..end]);
-            if end == start || repeated || text.len() > MAX_LINE_BYTES {
+            if end == start || repeated {
                 part.folded.truncate(start);
                 continue;
             }
@@ -246,7 +249,7 @@ fn build_part<T: LyricSource>(sources: &[T]) -> Part {
 /// results can show and highlight the line without the caller keeping the lyrics around.
 pub struct LyricIndex {
     /// Folded lines, each terminated by `\n`.
-    folded: Vec<u8>,
+    folded: String,
     /// Byte offset where each folded line starts, plus one final entry.
     line_start: Vec<u32>,
     line_time: Vec<u32>,
@@ -266,7 +269,7 @@ pub struct LyricIndex {
 impl Default for LyricIndex {
     fn default() -> LyricIndex {
         LyricIndex {
-            folded: Vec::new(),
+            folded: String::new(),
             line_start: vec![0],
             line_time: Vec::new(),
             original: String::new(),
@@ -419,7 +422,7 @@ impl LyricIndex {
             return Err(too_large());
         }
         let mut index = LyricIndex {
-            folded: Vec::with_capacity(folded_len),
+            folded: String::with_capacity(folded_len),
             line_start: Vec::with_capacity(line_count + 1),
             line_time: Vec::with_capacity(line_count),
             original: String::with_capacity(original_len),
@@ -432,7 +435,7 @@ impl LyricIndex {
         };
         let (mut folded_at, mut original_at, mut line, mut chunk_start) = (0u32, 0u32, 0u32, 0u32);
         for part in parts {
-            index.folded.extend_from_slice(part.folded.as_bytes());
+            index.folded.push_str(&part.folded);
             index.original.push_str(&part.original);
             let mut lines = part.lines.iter();
             for (id, popularity, count) in part.tracks {
@@ -496,11 +499,14 @@ impl LyricIndex {
         let len = scan.finder.needle().len();
         let mut best: Option<(u32, usize)> = None;
         let mut found = first;
+        // As in name searches, a character written without spaces marks a boundary
+        // on both sides. A UTF-8 needle always matches at character boundaries.
+        let boundary = |c: char| c == ' ' || (!c.is_ascii() && is_solo(c));
         loop {
-            let starts_word = scan.solo_start || found == start || self.folded[found - 1] == b' ';
+            let starts_word = scan.solo_start || self.folded[start..found].chars().next_back().is_none_or(boundary);
             if starts_word || scan.inside_words {
                 let after = found + len;
-                let ends_word = scan.solo_end || after == end || self.folded[after] == b' ';
+                let ends_word = scan.solo_end || self.folded[after..end].chars().next().is_none_or(boundary);
                 let quality: u32 = match (starts_word, ends_word) {
                     (true, true) if found == start && after == end => 1050,
                     (true, true) => 1000,
@@ -517,7 +523,7 @@ impl LyricIndex {
                 }
             }
             let from = found + 1;
-            match self.folded.get(from..end).and_then(|rest| scan.finder.find(rest)) {
+            match scan.finder.find(&self.folded.as_bytes()[from..end]) {
                 Some(next) => found = from + next,
                 None => break,
             }
@@ -543,7 +549,7 @@ impl LyricIndex {
         let mut line = first_line;
         let mut track = self.track_first.partition_point(|first| *first as usize <= first_line).saturating_sub(1);
         while at < end {
-            let Some(first) = scan.finder.find(&self.folded[at..end]) else { break };
+            let Some(first) = scan.finder.find(&self.folded.as_bytes()[at..end]) else { break };
             let first = at + first;
             // The line containing the match: the last one starting at or before it. Matches
             // of a common word are a few lines apart, so look nearby first.
@@ -560,26 +566,22 @@ impl LyricIndex {
             while self.track_first[track + 1] as usize <= line {
                 track += 1;
             }
-            if allowed.is_some_and(|allowed| !allowed[track]) {
-                continue;
-            }
             // `next - 1` is the line's `\n`.
-            if let Some((quality, place)) = self.best_in_line(scan, start, next - 1, first) {
+            if allowed.is_none_or(|allowed| allowed[track]) {
+                let Some((quality, place)) = self.best_in_line(scan, start, next - 1, first) else { continue };
                 found(Accepted {
                     line: line as u32,
                     at: place as u32,
                     score: quality * scan.weight / 1000,
                     track: track as u32,
                 });
-                if per_track {
-                    // Go on with the first line of the next track.
-                    let next_track = (self.track_first[track + 1] as usize).min(end_line);
-                    if next_track > line {
-                        line = next_track;
-                        at = at.max(self.line_start[line] as usize);
-                    }
+                if !per_track {
+                    continue;
                 }
             }
+            // An excluded track, or one already reported, needs no further scanning.
+            line = (self.track_first[track + 1] as usize).min(end_line);
+            at = self.line_start[line] as usize;
         }
     }
 
@@ -750,7 +752,7 @@ impl LyricIndex {
         let text = &self.original[self.original_start[line] as usize..self.original_start[line + 1] as usize];
         // Characters before the match in the folded line, then back to the original.
         let before = &self.folded[self.line_start[line] as usize..hit.at as usize];
-        let from = std::str::from_utf8(before).map_or(0, |before| before.chars().count());
+        let from = before.chars().count();
         let len = needle.text.chars().count();
         mapped.clear();
         fold_to(text, mapped);
@@ -797,7 +799,7 @@ mod tests {
             TrackLyrics { track: 9, lines: &third[..], popularity: 0.5 },
         ];
         let index = LyricIndex::build(&tracks).unwrap();
-        assert_eq!(index.folded, "paper boats\nwe drift\nтихий свет\n".as_bytes());
+        assert_eq!(index.folded, "paper boats\nwe drift\nтихий свет\n");
         assert_eq!(index.line_time, [1_000, 4_000, 500]);
         assert_eq!(index.original, "Paper boatsWe driftТихий свет");
         assert_eq!(index.track_ids, [7, 9], "a track without lines is not kept");
@@ -805,6 +807,25 @@ mod tests {
         assert_eq!(index.track_popularity, [0, 500]);
         assert_eq!((index.line_count(), index.track_count()), (3, 2));
         assert_eq!(index.chunks, [0, 3]);
+    }
+
+    #[test]
+    fn excluded_tracks_can_span_chunks() {
+        let long: Vec<_> = (0..6).map(|i| (i, format!("light {i} {}", "x".repeat(MAX_LINE_BYTES - 8)))).collect();
+        let short = [(4, "light rain".to_string()), (8, "light snow".to_string())];
+        let tracks = [
+            TrackLyrics { track: 1, lines: &long, popularity: 0.0 },
+            TrackLyrics { track: 2, lines: &short, popularity: 0.0 },
+            TrackLyrics { track: 3, lines: &long, popularity: 0.0 },
+        ];
+        let index = LyricIndex::build(&tracks).unwrap();
+        assert!(index.chunks.len() > 2);
+        let query = Query::parse("light");
+        let allowed = Some(&[2][..]);
+        let found = index.search(&query, &SearchOptions::default(), allowed, &Cancel::new()).unwrap();
+        assert_eq!(found.total, 2);
+        assert!(found.hits.iter().all(|hit| hit.track == 2));
+        assert_eq!(index.matching_tracks(&query, allowed, &Cancel::new()).unwrap(), [(2, 4)]);
     }
 
     #[test]

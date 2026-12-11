@@ -891,6 +891,7 @@ impl Gallery {
                         .tracks
                         .iter()
                         .map(|track| QueueTrack {
+                            id: (place as u64) << 32 | u64::from(track.number),
                             number: track.number.to_string().into(),
                             title: track.title.clone().into(),
                             duration: format::duration(track.duration).into(),

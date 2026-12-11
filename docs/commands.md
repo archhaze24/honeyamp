@@ -57,6 +57,8 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `play-from-line` | | Start playback at the selected lyric line |
 | `queue-random-album` | `random` | Add a random album to the end of the queue |
 | `queue-remove` | | Remove the selected entry from the queue |
+| `queue-move-up` | | Move the selected track or album up in the queue |
+| `queue-move-down` | | Move the selected track or album down in the queue |
 | `queue-clear` | | Empty the queue |
 
 ## Navigation
@@ -215,6 +217,10 @@ culprit worth reporting. While music plays, `playback feed` frames are expected.
 took and what asked for it: start it, then do what stutters. It saves a trace file in the `traces` folder of
 honeyamp's cache (see [Getting started](getting-started.md) for where that is); a message shows the full path. Open
 it in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
+
+In the trace, `memory MB` shows how much memory decoded images use. `active grid covers` measures the memory
+used by the current view's covers. `other grid covers` measures covers kept only for other views or clearing a filter.
+Both are included in `decoded image buffers`.
 
 In Perfetto each window has a row of its frames, and the `UI thread work` row shows what else the app did between
 frames: key presses, clicks, timers, animation wake-ups. The end of the file, readable in any text editor, has two

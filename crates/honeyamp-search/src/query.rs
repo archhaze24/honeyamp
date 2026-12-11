@@ -272,7 +272,11 @@ fn form_of(word: &str) -> Form {
 }
 
 fn forms_of(folded: &str) -> Vec<Form> {
-    folded.split(' ').filter(|word| !word.is_empty()).take(MAX_WORDS).map(form_of).collect()
+    let mut forms: Vec<_> = folded.split(' ').filter(|word| !word.is_empty()).take(MAX_WORDS).map(form_of).collect();
+    // Reserve the most specific prefixes first so that a shorter prefix cannot
+    // take the only word that a longer one matches.
+    forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+    forms
 }
 
 /// The text of an `artist:` or `album:` filter, ready to match.
@@ -608,9 +612,16 @@ fn parse_years(value: &str) -> Option<(u16, u16)> {
     if from.is_empty() && to.is_empty() {
         return None;
     }
-    let from = if from.is_empty() { 0 } else { year_bound(from, false)? };
-    let to = if to.is_empty() { u16::MAX } else { year_bound(to, true)? };
-    Some((from.min(to), from.max(to)))
+    if from.is_empty() {
+        return Some((0, year_bound(to, true)?));
+    }
+    if to.is_empty() {
+        return Some((year_bound(from, false)?, u16::MAX));
+    }
+    // Either endpoint can still be a prefix, including in a reversed range.
+    let first = year_bound(from, false)?.min(year_bound(to, false)?);
+    let last = year_bound(from, true)?.max(year_bound(to, true)?);
+    Some((first, last))
 }
 
 #[cfg(test)]
@@ -738,6 +749,9 @@ mod tests {
         assert_eq!(years("19"), Some((1900, 1999)));
         assert_eq!(years("199"), Some((1990, 1999)));
         assert_eq!(years("1990-2"), Some((1990, 2999)));
+        assert_eq!(years("202-199"), Some((1990, 2029)));
+        assert_eq!(years("2024-199"), Some((1990, 2024)));
+        assert_eq!(years("199-1995"), Some((1990, 1999)));
         assert_eq!(years("-"), None);
         assert_eq!(years(""), None);
         assert_eq!(years("12345"), None);

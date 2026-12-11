@@ -150,6 +150,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 |---|---|---|
 | `<Enter>` | `activate` | Play the track; on a folded album, unfold it |
 | `dd`, `x`, `<Del>` | `queue-remove` | Remove the entry |
+| `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move an upcoming track or album with shuffle off |
 | `<Esc>` | `focus grid` | Back to the grid |
 
 ## The lyrics

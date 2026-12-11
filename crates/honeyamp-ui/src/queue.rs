@@ -9,6 +9,9 @@
 
 use std::{collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
+mod reorder;
+pub use reorder::QueueMove;
+
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
     MouseUpEvent, ObjectFit, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window,
@@ -53,6 +56,8 @@ pub struct QueueAlbum {
 /// A track of an album in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Stable queue entry, distinct for every occurrence of the same song.
+    pub id: u64,
     /// The track number as shown.
     pub number: SharedString,
     /// The title.
@@ -310,6 +315,7 @@ impl Geometry {
 
 /// The queue view: a heading with the time left, and the albums below it.
 pub struct QueueView {
+    reorder: reorder::Reorder,
     albums: Vec<QueueAlbum>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
@@ -360,6 +366,7 @@ impl QueueView {
         // Music starting or stopping moves the marker of the playing track.
         crate::spectrum::observe(cx);
         Self {
+            reorder: reorder::Reorder::default(),
             albums: Vec::new(),
             playing: None,
             remaining: SharedString::default(),
@@ -424,14 +431,26 @@ impl QueueView {
             ImageStore::track_option(cx, album.cover.as_ref());
         }
         let place = self.cursor_stop().map(|(album, stop)| self.geometry.flat(album, stop));
+        let selected =
+            self.cursor().and_then(|(entry, track)| Some(self.albums[self.position_of(entry)?].tracks.get(track?)?.id));
+        self.cancel_drag(cx);
         self.unfolded.retain(|id, _| albums.iter().any(|album| album.id == *id));
         self.albums = albums;
+        if let Some(id) = selected
+            && let Some(cursor) = self
+                .albums
+                .iter()
+                .find_map(|album| album.tracks.iter().position(|track| track.id == id).map(|row| (album.id, Some(row))))
+        {
+            self.cursor = Some(cursor);
+        }
         self.relayout();
         if self.cursor.is_none()
             && let Some((album, stop)) = place.and_then(|place| self.geometry.landing(place))
         {
             self.set_cursor(album, stop);
         }
+        self.reorder.reveal = true;
         cx.notify();
     }
 
@@ -800,6 +819,12 @@ impl QueueView {
             self.scroll = Spring::rest(goal);
         }
         self.viewport = height;
+        if std::mem::take(&mut self.reorder.reveal)
+            && self.focus.is_focused(window)
+            && let Some((album, stop)) = self.cursor_stop()
+        {
+            self.reveal(album, stop, cx);
+        }
         // The highlight of the playing track glides to a new track, and jumps with
         // rows that move.
         let highlight_target = playing
@@ -817,6 +842,7 @@ impl QueueView {
         if self.scroll.settle(now) | self.highlight.settle(now) {
             crate::debug::animate(window, cx, "queue scroll");
         }
+        let line = self.drag_line(bounds, now, window, cx);
         let scroll = self.scroll.value(now).clamp(0.0, self.geometry.max_scroll(height));
         let bars = self.bars.frame(window, cx);
         // A track's grey number and duration stand on the baseline of its title.
@@ -935,7 +961,7 @@ impl QueueView {
                         .border_color(palette.white(if head_cursor { 0.6 } else { 0.0 }))
                         .cursor_pointer()
                         .hover(move |style| style.bg(hover))
-                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(entry, cx)))
+                        .on_click(cx.listener(move |this, _, _, cx| this.click_header(entry, cx)))
                 })
                 // The head of an unfolded album folds it again.
                 .when(foldable && !folded, |element| {
@@ -952,7 +978,7 @@ impl QueueView {
                             .border_color(palette.white(if head_cursor { 0.6 } else { 0.0 }))
                             .cursor_pointer()
                             .hover(move |style| style.bg(hover))
-                            .on_click(cx.listener(move |this, _, _, cx| this.toggle_fold(entry, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| this.click_header(entry, cx))),
                     )
                 })
                 .child(head);
@@ -1009,7 +1035,9 @@ impl QueueView {
                         .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.position_of(entry).is_some_and(|album| row < this.geometry.counts[album]) {
+                            if !this.reorder.dragged
+                                && this.position_of(entry).is_some_and(|album| row < this.geometry.counts[album])
+                            {
                                 cx.emit(QueueEvent::TrackActivated { entry, track: row });
                             }
                         }))
@@ -1038,6 +1066,19 @@ impl QueueView {
             content.push(element.into_any_element());
         }
 
+        if let Some(y) = line {
+            content.push(
+                div()
+                    .absolute()
+                    .left(px(PAD_X))
+                    .top(px(y - scroll - 1.0))
+                    .w(px(block_width))
+                    .h(px(2.0))
+                    .rounded(px(1.0))
+                    .bg(palette.accent)
+                    .into_any_element(),
+            );
+        }
         if let Some(thumb) = scrollbar::thumb(height, self.geometry.total(), scroll) {
             content.push(scrollbar::bar(thumb, palette.white(0.16)).into_any_element());
         }
@@ -1103,6 +1144,10 @@ impl Render for QueueView {
                     .min_h_0()
                     .overflow_hidden()
                     .on_scroll(cx.listener(Self::on_scroll))
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::press_queue))
+                    .on_mouse_move(cx.listener(Self::drag_queue))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::release_queue))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_queue))
                     .child(sized(move |bounds, window, cx| {
                         entity.update(cx, |this, cx| this.build(bounds, window, cx))
                     })),

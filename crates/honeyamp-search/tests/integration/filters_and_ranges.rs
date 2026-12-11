@@ -71,6 +71,17 @@ fn artist_and_album_filters() {
 }
 
 #[test]
+fn longer_filter_words_keep_their_only_matching_prefix() {
+    let engine =
+        engine_of(&[Item::new(Kind::Artist, 0, "Moonlight Moonrise"), Item::new(Kind::Artist, 1, "Moonlight")]);
+    for query in ["artist:\"moon moonlight\"", "artist:\"moonlight moon\""] {
+        let hits = names(&engine, query).artists.hits;
+        assert_eq!(hits.len(), 1, "{query}");
+        assert_eq!(hits[0].id, 0);
+    }
+}
+
+#[test]
 fn filters_combine() {
     let engine = engine();
     assert_eq!(albums(&engine, "year:1997 genre:shoegaze artist:foxes"), ["Paper Lanterns Over Quiet Water"]);

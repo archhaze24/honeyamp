@@ -222,6 +222,24 @@ fn a_guest_artist_finds_the_track() {
 }
 
 #[test]
+fn album_title_cannot_hide_a_guest_or_track_prefix() {
+    let track = |id, title, artist| Item {
+        artist: Some(artist),
+        artist_differs: true,
+        album: Some("Moon"),
+        ..Item::new(Kind::Track, id, title)
+    };
+    let engine =
+        engine_of(&[track(0, "Moonlight", "Amber"), track(1, "Daylight", "Moonrise"), track(2, "Sunrise", "Amber")]);
+    let hits = names(&engine, "moon").tracks.hits;
+    assert_eq!(ids(&hits), [0, 1]);
+    assert_eq!(hits[0].matched_in, MatchedIn { name: true, ..MatchedIn::default() });
+    assert_eq!(hits[1].matched_in, MatchedIn { artist: true, ..MatchedIn::default() });
+    assert!(hits.iter().all(|hit| hit.relevance.tier == Tier::Prefix));
+    assert_eq!(ids(&names(&engine, "moon sunrise").tracks.hits), [2]);
+}
+
+#[test]
 fn all_matches_say_where_they_matched() {
     let engine = engine();
     let all = engine.match_names(&Query::parse("lantern"), &Cancel::new()).expect("not cancelled");

@@ -193,6 +193,16 @@ pub enum Request {
     /// Remove these queue entries. When the current one is among them, playback moves on
     /// to the next track.
     Remove(Vec<EntryId>),
+    /// Move consecutive upcoming entries without changing the current track. Ignore
+    /// stale moves and moves while shuffle is on.
+    MoveQueue {
+        /// Entry IDs in their current queue order.
+        entries: Vec<EntryId>,
+        /// The entry beside the insertion point.
+        anchor: EntryId,
+        /// Insert after the anchor if true, before it otherwise.
+        after: bool,
+    },
     /// Rescan the whole library.
     Rescan,
     /// Use a changed config (after `reload-config`): library folders, playback settings
