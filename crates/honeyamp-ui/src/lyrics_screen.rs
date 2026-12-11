@@ -538,8 +538,8 @@ impl LyricsScreen {
         }
     }
 
-    fn line_hints(&self, palette: crate::tint::Palette, style: LyricsStyle, right: f32, cx: &App) -> Option<gpui::Div> {
-        if self.links_active() || self.lyrics.read(cx).is_empty() || self.line_shortcuts.iter().all(Option::is_none) {
+    fn line_hints(&self, palette: crate::tint::Palette, top: f32, bottom: f32, cx: &App) -> Option<gpui::Div> {
+        if self.lyrics.read(cx).is_empty() || self.line_shortcuts.iter().all(Option::is_none) {
             return None;
         }
         let hint = |key: &Option<SharedString>, arrow| {
@@ -547,21 +547,22 @@ impl LyricsScreen {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.0))
-                    .child(icon(arrow, 12.0, palette.text_3))
-                    .child(Kbd::new(key.clone()).bare())
+                    .gap(px(6.0))
+                    .child(icon(arrow, 18.0, palette.text_2))
+                    .child(Kbd::new(key.clone()))
             })
         };
         Some(
             div()
-                .absolute()
-                .right(px(right))
-                .top(px(style.pad_top))
-                .bottom(px(style.pad_bottom))
+                .h_full()
+                .flex_none()
+                .pt(px(top))
+                .pb(px(bottom))
                 .flex()
                 .flex_col()
                 .items_end()
                 .justify_between()
+                .when(self.links_active(), |hints| hints.opacity(0.0))
                 .child(div().children(hint(&self.line_shortcuts[1], Icon::ArrowUp)))
                 .child(div().children(hint(&self.line_shortcuts[0], Icon::ArrowDown))),
         )
@@ -1069,13 +1070,19 @@ impl Render for LyricsScreen {
                 let style = LyricsStyle::stacked();
                 let inset = (pad - style.pad_x).max(0.0);
                 let lyrics_column = div()
+                    .flex()
                     .flex_1()
                     .min_h_0()
-                    .relative()
                     .mt(px(HEADER_BELOW))
                     .mx(px(inset))
-                    .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full()))
-                    .children(self.line_hints(palette, style, 2.0, cx));
+                    .children(self.line_hints(palette, style.pad_top + 6.0, style.pad_bottom + 6.0, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.stacked_lyrics.clone().cached(StyleRefinement::default().size_full())),
+                    );
                 div()
                     .flex_1()
                     .min_h_0()
@@ -1096,23 +1103,28 @@ impl Render for LyricsScreen {
                     .child(lyrics_column)
             }
             Shape::Wide => {
+                let style = LyricsStyle::full_screen();
+                let hints = self
+                    .line_hints(palette, style.pad_top + 42.0, style.pad_bottom + 56.0, cx)
+                    .unwrap_or_else(div)
+                    .flex_none()
+                    .min_w(px(64.0));
                 let side =
-                    div().w(px(COVER + 84.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
+                    div().w(px(COVER + 20.0 + pad)).flex_none().h_full().relative().child(self.side(pad, &frame));
                 let right = if with_up_next { 20.0 } else { 110.0 };
                 let lyrics_column = div()
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .relative()
                     .pr(px(right))
-                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()))
-                    .children(self.line_hints(palette, LyricsStyle::full_screen(), right - 10.0, cx));
+                    .child(self.lyrics.clone().cached(StyleRefinement::default().size_full()));
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
                     .opacity(shown)
                     .child(side)
+                    .child(hints)
                     .child(lyrics_column)
                     .when(with_up_next, |content| content.child(self.up_next_column(&frame)))
             }

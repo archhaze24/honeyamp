@@ -467,7 +467,7 @@ impl PopupWindow {
         }));
         self.keys.reset();
         self.key_timer = None;
-        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
+        self.context_menu = Some(ContextMenu::new(position, items, cx).with_title(title, kind));
         cx.notify();
     }
 

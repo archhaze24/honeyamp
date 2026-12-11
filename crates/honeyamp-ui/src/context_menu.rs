@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::{
     controls::palette,
+    motion::{Clock, Easing, Motion, Tween},
     theme::{self, radius, text},
     tint::Palette,
 };
@@ -20,6 +21,7 @@ const ROOM_BELOW: Pixels = px(260.0);
 const TITLE_HEIGHT: Pixels = px(44.0);
 const SECTION_GAP: Pixels = px(4.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
+const SHOW: Motion = Motion { seconds: 0.11, easing: Easing::OutCubic, moves: false };
 
 type Select = Rc<dyn Fn(&mut Window, &mut App)>;
 type Dismiss = Rc<dyn Fn(&(), &mut Window, &mut App)>;
@@ -130,12 +132,20 @@ pub struct ContextMenu {
     items: Vec<MenuItem>,
     dismiss: Option<Dismiss>,
     outside_press: Rc<Cell<Option<MouseButton>>>,
+    shown: Tween,
 }
 
 impl ContextMenu {
     /// Places the menu at a pointer position in window coordinates.
-    pub fn new(position: Point<Pixels>, items: Vec<MenuItem>) -> Self {
-        Self { position, title: None, items, dismiss: None, outside_press: Rc::default() }
+    pub fn new(position: Point<Pixels>, items: Vec<MenuItem>, cx: &App) -> Self {
+        Self {
+            position,
+            title: None,
+            items,
+            dismiss: None,
+            outside_press: Rc::default(),
+            shown: Clock::global(cx).tween(0.68, 1.0, SHOW),
+        }
     }
 
     /// Names the clicked target above the scrolling list of actions.
@@ -154,6 +164,12 @@ impl ContextMenu {
 impl RenderOnce for ContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let opacity = if clock.reduce_motion() { 1.0 } else { self.shown.value(now) };
+        if opacity < 1.0 {
+            crate::debug::animate(window, cx, "context menu");
+        }
         let edge = EDGE + window.client_inset().unwrap_or_default();
         let viewport = window.viewport_size();
         let right = (viewport.width - edge).max(edge);
@@ -189,6 +205,7 @@ impl RenderOnce for ContextMenu {
             .left(left)
             .when(down, |menu| menu.top(y + GAP))
             .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
+            .opacity(opacity)
             .occlude()
             .w(width)
             .max_h(height)
