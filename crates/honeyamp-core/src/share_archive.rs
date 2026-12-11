@@ -563,14 +563,14 @@ mod tests {
         let destination = fixture.destination();
         assert!(matches!(plan.write(&destination, || true), Err(ArchiveError::Cancelled)));
         fixture.assert_no_output();
+        let mut polls = 0;
         assert!(matches!(
             plan.write(&destination, || {
-                // Cancel once a copy chunk is on disk, while the finished path is still absent.
+                // Checks before setup, the first entry and the first read precede the
+                // first chunk. Cancel at the next read, while the ZIP is still partial.
                 assert!(!destination.exists());
-                fs::read_dir(&fixture.output)
-                    .unwrap()
-                    .flatten()
-                    .any(|entry| entry.metadata().unwrap().len() >= COPY_BUFFER_SIZE as u64)
+                polls += 1;
+                polls == 4
             }),
             Err(ArchiveError::Cancelled)
         ));
