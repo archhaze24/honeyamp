@@ -28,6 +28,14 @@ impl Mark {
         mark(DEV, env!("CARGO_PKG_VERSION_MAJOR"))
     }
 
+    /// The short label in the title strip.
+    pub(crate) fn badge_label(self) -> &'static str {
+        match self {
+            Mark::Source(_) => "dev",
+            Mark::EarlyRelease => "early",
+        }
+    }
+
     /// How the mark is named next to the version: `dev build a3b75ad`, `dev build`
     /// or `development release`.
     pub(crate) fn label(self) -> String {
@@ -68,6 +76,8 @@ mod tests {
         assert_eq!(mark("", "1"), None);
         assert_eq!(mark("a3b75ad", "1"), Some(Mark::Source(Some("a3b75ad"))));
         assert_eq!(mark("dev", "0"), Some(Mark::Source(None)));
+        assert_eq!(Mark::EarlyRelease.badge_label(), "early");
+        assert_eq!(Mark::Source(Some("a3b75ad")).badge_label(), "dev");
         assert_eq!(Mark::Source(Some("a3b75ad")).label(), "dev build a3b75ad");
     }
 }

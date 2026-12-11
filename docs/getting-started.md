@@ -142,9 +142,10 @@ The program is `target\release\honeyamp.exe`; it needs nothing next to it.
 
 ### Development builds
 
-Until version 1.0, honeyamp shows a small `dev` badge at the right end of the title bar: things will still change.
-A build from source (the steps above, and Nix) is a development build and always shows the badge. Built from a git
-clone, it names its commit on the About card (`:about`) and in `honeyamp --version`, as in `0.1.0-dev+a3b75ad`.
+Official releases before 1.0 show `early` in the title bar because honeyamp is still in early development.
+Copies compiled from this repository, including the Nix installation above, show `dev` at any version.
+If the build includes a short Git commit ID, hover over the badge, open About with `:about`, or run `honeyamp --version`
+to see which revision of the code you are running.
 
 ## First start
 

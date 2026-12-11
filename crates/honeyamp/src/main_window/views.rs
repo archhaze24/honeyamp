@@ -68,7 +68,7 @@ impl TitleView {
         let Some((left, right)) = notch.title_widths(width) else {
             return false;
         };
-        let field_room = right - title_actions_width(build_info::Mark::current().is_some());
+        let field_room = right - title_actions_width(build_info::Mark::current());
         if notch_filter_width(field_room).is_none() {
             return false;
         }
@@ -126,7 +126,7 @@ impl Render for TitleView {
             let top =
                 notch.filter(|_| split.is_some() && window.is_simple_fullscreen()).map_or(0.0, Notch::controls_top);
             let mark = build_info::Mark::current().filter(|_| split.is_some() || width >= 300.0);
-            let actions_width = title_actions_width(mark.is_some());
+            let actions_width = title_actions_width(mark);
             let (field, show_correction, tabs_room) = if let Some((left, right)) = split {
                 let field_room = right - actions_width;
                 let field = notch_filter_width(field_room);
@@ -204,7 +204,7 @@ impl Render for TitleView {
                         .child("⋯"),
                 );
             if let Some(mark) = mark {
-                actions = actions.child(dev_badge(mark, window, cx));
+                actions = actions.child(build_badge(mark, window, cx));
             }
             let actions = actions.child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).pt(px(top)).flex().items_center();
@@ -234,29 +234,32 @@ impl Render for TitleView {
 const TITLE_GAP: f32 = 12.0;
 const DRAG_MIN: f32 = 8.0;
 const HEADER_BUTTON: f32 = 28.0;
-/// The width of the `dev` badge in the title strip.
-const DEV_BADGE_WIDTH: f32 = 48.0;
 /// The widest the filter correction and the gap beside it get in SearchField.
 const FILTER_CORRECTION: f32 = 230.0;
 
-fn title_actions_width(mark: bool) -> f32 {
-    2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP + if mark { DEV_BADGE_WIDTH + TITLE_GAP } else { 0.0 }
+fn build_badge_width(mark: build_info::Mark) -> f32 {
+    match mark {
+        build_info::Mark::Source(_) => 48.0,
+        build_info::Mark::EarlyRelease => 54.0,
+    }
+}
+
+fn title_actions_width(mark: Option<build_info::Mark>) -> f32 {
+    2.0 * HEADER_BUTTON + 2.0 * TITLE_GAP + mark.map_or(0.0, |mark| build_badge_width(mark) + TITLE_GAP)
 }
 
 fn notch_filter_width(room: f32) -> Option<f32> {
     [200.0, 140.0].into_iter().find(|field| field + TITLE_GAP <= room)
 }
 
-/// The mark of a development build or of a release from before 1.0: a small pill in
-/// the accent with a warning sign and `dev`, which explains itself in its tooltip and
-/// opens the About card.
-fn dev_badge(mark: build_info::Mark, window: &mut Window, cx: &App) -> impl IntoElement {
+/// The build's warning badge explains itself in its tooltip and opens the About card.
+fn build_badge(mark: build_info::Mark, window: &mut Window, cx: &App) -> impl IntoElement {
     let palette = honeyamp_ui::controls::palette(window, cx);
     let tooltip = SharedString::from(mark.explanation());
     let hover = Rgba { a: 0.2, ..palette.accent_soft };
-    mark_pill("dev", &palette)
+    mark_pill(mark.badge_label(), &palette)
         .id("dev-badge")
-        .w(px(DEV_BADGE_WIDTH))
+        .w(px(build_badge_width(mark)))
         .justify_center()
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
@@ -789,12 +792,16 @@ mod tests {
 
     #[test]
     fn the_filter_gives_way_before_fixed_controls_beside_the_camera() {
-        let fixed = title_actions_width(true);
+        let fixed = title_actions_width(Some(build_info::Mark::Source(None)));
         assert_eq!(fixed, 140.0);
         assert_eq!(notch_filter_width(352.0 - fixed), Some(200.0));
         assert_eq!(notch_filter_width(351.0 - fixed), Some(140.0));
         assert_eq!(notch_filter_width(292.0 - fixed), Some(140.0));
         assert_eq!(notch_filter_width(291.0 - fixed), None);
+        let fixed = title_actions_width(Some(build_info::Mark::EarlyRelease));
+        assert_eq!(fixed, 146.0);
+        assert_eq!(notch_filter_width(298.0 - fixed), Some(140.0));
+        assert_eq!(notch_filter_width(297.0 - fixed), None);
     }
 
     /// Entries `#`, A, B, I, K, L whose first tiles are at these places, in rows of 9.
