@@ -10,9 +10,9 @@
 //! - On macOS it waits on a `kqueue` for file system events (`EVFILT_FS`), which the
 //!   kernel sends when a volume is mounted or unmounted, the same events Disk
 //!   Arbitration and the Finder learn of.
-//! - On Windows it looks at the drive letters in use twice a second, a call that only
-//!   reads a mask, and calls back when they change, and every [`FALLBACK_INTERVAL`]
-//!   for what keeps the letters (a network share reconnected).
+//! - On Windows it listens for volume broadcasts on a hidden window, or checks the
+//!   drive letters twice a second if the window cannot receive notifications. It also
+//!   calls back every [`FALLBACK_INTERVAL`] for changes such as a network share reconnecting.
 //! - Elsewhere it calls back every [`FALLBACK_INTERVAL`], so that a caller still finds
 //!   out, a little later.
 //!
@@ -73,7 +73,7 @@ pub fn watch_mounts(on_change: impl FnMut() + Send + 'static) -> io::Result<Moun
 /// Waits out the rest of a burst: `wait(timeout)` waits at most `timeout` for the next
 /// change and says whether one came (`Some(true)`), the time ran out (`Some(false)`) or
 /// the watch was stopped (`None`). Returns `false` when stopped.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn settle(mut wait: impl FnMut(Duration) -> Option<bool>) -> bool {
     let started = std::time::Instant::now();
     loop {
@@ -323,6 +323,9 @@ mod imp {
     }
 }
 
+#[cfg(windows)]
+mod windows;
+
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod imp {
     use std::io;
@@ -332,33 +335,60 @@ mod imp {
     use super::FALLBACK_INTERVAL;
 
     /// A flag set when the watch stops, with the means to wake the thread.
-    type Flag = Arc<(Mutex<bool>, Condvar)>;
+    struct Signal {
+        stopped: Mutex<bool>,
+        wake: Condvar,
+        #[cfg(windows)]
+        event: Option<std::os::windows::io::OwnedHandle>,
+    }
 
-    pub(super) struct Waiter(Flag);
+    pub(super) struct Waiter(Arc<Signal>);
 
     /// Stops a [`Waiter`].
-    pub(super) struct Stop(Flag);
+    pub(super) struct Stop(Arc<Signal>);
 
     pub(super) fn open() -> io::Result<(Waiter, Stop)> {
-        let flag: Flag = Arc::new((Mutex::new(false), Condvar::new()));
-        Ok((Waiter(flag.clone()), Stop(flag)))
+        let signal = Arc::new(Signal {
+            stopped: Mutex::new(false),
+            wake: Condvar::new(),
+            #[cfg(windows)]
+            event: super::windows::stop_event(),
+        });
+        Ok((Waiter(signal.clone()), Stop(signal)))
     }
 
     impl Stop {
         pub(super) fn signal(self) {
-            let (stopped, wake) = &*self.0;
-            *stopped.lock().unwrap_or_else(PoisonError::into_inner) = true;
-            wake.notify_all();
+            *self.0.stopped.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            self.0.wake.notify_all();
+            #[cfg(windows)]
+            if let Some(event) = &self.0.event {
+                super::windows::signal_stop(event);
+            }
         }
     }
 
     impl Waiter {
         pub(super) fn run(self, mut on_change: impl FnMut()) {
-            let (stopped, wake) = &*self.0;
+            let Signal { stopped, wake, .. } = &*self.0;
+            #[cfg(windows)]
+            if let Some(event) = &self.0.event
+                && let Some(window) = super::windows::Notifications::open()
+            {
+                while let Some(changed) = window.wait(event, FALLBACK_INTERVAL) {
+                    if changed && !super::settle(|timeout| window.wait(event, timeout)) {
+                        break;
+                    }
+                    if *stopped.lock().unwrap_or_else(PoisonError::into_inner) {
+                        return;
+                    }
+                    on_change();
+                }
+            }
             let mut drives = drive_letters();
             let mut since_call = Duration::ZERO;
             let mut guard = stopped.lock().unwrap_or_else(PoisonError::into_inner);
-            loop {
+            while !*guard {
                 let (next, _) = wake.wait_timeout(guard, LOOK_INTERVAL).unwrap_or_else(PoisonError::into_inner);
                 guard = next;
                 if *guard {
@@ -412,7 +442,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn a_burst_is_reported_once_it_is_quiet_or_too_long() {
         // Two more changes, then quiet: reported.

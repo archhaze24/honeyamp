@@ -5,8 +5,8 @@
 //! It also keeps track of which library folders can be reached: each catalog it hands
 //! out prefers the copies in folders that can ([`Catalog::with_available_roots`]). The
 //! folders are looked at when the library is opened or rescanned and whenever the system
-//! mounts or unmounts a drive ([`honeyamp_library::mounts`]), which it tells without
-//! being asked: nothing is polled.
+//! mounts or unmounts a drive ([`honeyamp_library::mounts`]). The mount watcher also
+//! checks periodically on platforms where notifications may miss a change.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -514,6 +514,54 @@ mod tests {
 
         let (thread, jobs) = thread_busy_for(Duration::from_millis(20));
         assert!(thread.stop(&jobs, Duration::from_secs(5)), "ended in time");
+    }
+
+    #[test]
+    fn a_mount_change_rescans_only_the_root_that_came_back() {
+        let fixture = tempfile::tempdir().expect("fixture");
+        let preferred = fixture.path().join("preferred");
+        let fallback = fixture.path().join("fallback");
+        let disconnected = fixture.path().join("disconnected");
+        let roots = vec![preferred.clone(), fallback.clone()];
+        for root in &roots {
+            std::fs::create_dir(root).expect("create root");
+        }
+        let cache_dir = fixture.path().join("cache");
+        let (mut store, _) = LibraryStore::open(&cache_dir).expect("store");
+        store.set_roots(roots.clone()).expect("roots");
+        store.rescan(&ScanOptions::default(), &|_| {});
+
+        let (own_jobs, jobs) = mpsc::channel();
+        let (send_message, messages) = mpsc::channel();
+        let send = |message| send_message.send(message).expect("library message");
+        let (player, _input) = mpsc::channel();
+        let setup = LibrarySetup {
+            cache_dir,
+            roots,
+            rescan: false,
+            watch: false,
+            search: Arc::new(SearchShared::new(Some(1)).expect("search")),
+            stopping: Arc::new(AtomicBool::new(false)),
+        };
+        let available = available_roots(store.library()).into();
+        let mut worker = Worker { store, watcher: None, mounts: None, available, setup, own_jobs, player };
+
+        worker.check_availability(&send);
+        assert!(matches!(messages.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+        std::fs::rename(&preferred, &disconnected).expect("remove preferred root");
+        worker.check_availability(&send);
+        assert!(matches!(messages.try_recv(), Ok(LibraryMessage::Availability(catalog))
+            if catalog.available_roots() == [false, true]));
+        assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+        std::fs::rename(&disconnected, &preferred).expect("return preferred root");
+        worker.check_availability(&send);
+        assert!(matches!(messages.try_recv(), Ok(LibraryMessage::Availability(catalog))
+            if catalog.available_roots() == [true, true]));
+        assert!(matches!(jobs.try_recv(), Ok(LibraryJob::Rescan(Some(dirs))) if dirs == [preferred]));
+        assert!(matches!(jobs.try_recv(), Err(mpsc::TryRecvError::Empty)));
     }
 
     #[test]
