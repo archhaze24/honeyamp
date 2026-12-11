@@ -69,26 +69,43 @@ fn load(shard: &Directory, name: &str) -> io::Result<Event> {
     Ok(record.event)
 }
 
+enum Open {
+    Existing,
+    Initialize { allow_empty: bool },
+}
+
 // Keep all three handles open until the operation finishes. On Windows this
 // prevents directories being renamed while their children are opened by path.
-fn journal(root: &Path, create: bool) -> io::Result<(Directory, Directory, Directory)> {
+fn journal(root: &Path, mode: Open) -> io::Result<(Directory, Directory, Directory)> {
     if root.components().any(|c| c == Component::ParentDir) {
         return Err(invalid("expected a resolved music folder"));
     }
     let root = Directory::root(root)?;
+    // Check the same pinned directory that would receive the journal. An empty
+    // mount point can still be writable while the music drive is unplugged.
+    let create = match mode {
+        Open::Existing => false,
+        Open::Initialize { allow_empty: true } => true,
+        Open::Initialize { allow_empty: false } => {
+            let mut names = root.names()?;
+            names.find(|entry| !matches!(entry.as_deref(), Ok("." | ".." | ".honeyamp"))).transpose()?.is_some()
+        }
+    };
     let app = root.child(".honeyamp", create)?;
     let history = app.child("history", create)?;
     Ok((root, app, history))
 }
 
-pub(super) fn prepare(root: &Path) -> io::Result<()> {
-    let (_root, _app, history) = journal(root, true)?;
+pub(super) fn prepare(root: &Path, allow_empty: bool) -> io::Result<()> {
+    let (_root, _app, history) = journal(root, Open::Initialize { allow_empty })?;
     history.check_writable()
 }
 
 pub(super) fn publish(root: &Path, event: &Event) -> io::Result<()> {
     validate(event)?;
-    let (_root, _app, history) = journal(root, true)?;
+    // Only prepare may initialize a journal. The drive can disappear between
+    // that check and any individual publication in the batch.
+    let (_root, _app, history) = journal(root, Open::Existing)?;
     let shard = history.child(&event.id[..2], true)?;
     let name = format!("{}.json", event.id);
     let bytes = serde_json::to_vec(&Record { version: VERSION, event: event.clone() })?;
@@ -124,7 +141,7 @@ pub(super) fn read(
     if cancelled() {
         return Ok(());
     }
-    let (_root, _app, history) = match journal(root, false) {
+    let (_root, _app, history) = match journal(root, Open::Existing) {
         Err(error) if error.kind() == ErrorKind::NotFound && root.is_dir() => {
             seen.clear();
             return Ok(());
@@ -382,7 +399,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let first = event(1);
-        prepare(root).unwrap();
+        prepare(root, true).unwrap();
         assert_eq!(fs::read_dir(root.join(".honeyamp/history")).unwrap().count(), 0);
         publish(root, &first).unwrap();
         publish(root, &first).unwrap();
@@ -416,6 +433,7 @@ mod tests {
         let root = temp.path();
         let first = event(1);
         let mut seen = HashSet::new();
+        prepare(root, true).unwrap();
         publish(root, &first).unwrap();
         assert!(read(root, &mut seen, || false, |_| Err(io::Error::other("commit failed"))).is_err());
         assert!(seen.is_empty());
@@ -492,7 +510,7 @@ mod tests {
     fn missing_roots_and_invalid_events_create_nothing() {
         let temp = tempfile::tempdir().unwrap();
         let absent = temp.path().join("offline");
-        assert!(prepare(&absent).is_err());
+        assert!(prepare(&absent, true).is_err());
         assert!(publish(&absent, &event(1)).is_err());
         assert!(read(&absent, &mut HashSet::new(), || false, |_| Ok(())).is_err());
         assert!(!absent.exists());
@@ -516,11 +534,11 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let history = temp.path().join(".honeyamp/history");
-        prepare(temp.path()).unwrap();
+        prepare(temp.path(), true).unwrap();
         fs::set_permissions(&history, fs::Permissions::from_mode(0o500)).unwrap();
         // A privileged process can still write in a read-only directory.
         let writable = fs::create_dir(history.join("probe")).is_ok();
-        let result = prepare(temp.path());
+        let result = prepare(temp.path(), false);
         fs::set_permissions(&history, fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(result.is_ok(), writable);
     }
@@ -532,6 +550,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         let first = event(1);
+        prepare(outside.path(), true).unwrap();
         publish(outside.path(), &first).unwrap();
         for relative in [
             ".honeyamp",

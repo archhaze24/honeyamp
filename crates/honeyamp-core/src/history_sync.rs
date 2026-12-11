@@ -40,7 +40,12 @@ pub(crate) struct Worker {
 }
 
 impl Worker {
-    pub fn start(root: String, path: PathBuf, update: impl Fn(Report) + Send + 'static) -> io::Result<Self> {
+    pub fn start(
+        root: String,
+        path: PathBuf,
+        mut allow_empty: bool,
+        update: impl Fn(Report) + Send + 'static,
+    ) -> io::Result<Self> {
         let (wake, requests) = mpsc::sync_channel(1);
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker = Self { root: root.clone(), wake, cancelled: cancelled.clone() };
@@ -49,7 +54,7 @@ impl Worker {
             let mut seen = HashSet::new();
             while !cancelled() {
                 let mut imported = 0;
-                let result = exchange(&path, &root, &mut seen, cancelled, &mut imported);
+                let result = exchange(&path, &root, &mut allow_empty, &mut seen, cancelled, &mut imported);
                 let (status, wait, problem) = match result {
                     Ok(true) => ("Syncing…", Duration::from_millis(250), None),
                     Ok(false) => ("On", SCAN_INTERVAL, None),
@@ -76,10 +81,22 @@ impl Drop for Worker {
     }
 }
 
+/// An explicitly chosen new root can be empty. A root that used to hold
+/// music might instead be the bare mount point of a disconnected drive.
+pub(crate) fn can_initialize_empty(library: &honeyamp_library::Library, root: &Path) -> bool {
+    !library
+        .albums
+        .iter()
+        .map(|album| album.root)
+        .chain(library.unreadable.iter().map(|file| file.root))
+        .any(|index| library.roots.get(index as usize).is_some_and(|path| path == root))
+}
+
 /// Work in batches. A malformed record or a read-only folder need not block valid imports.
 fn exchange(
     path: &Path,
     root: &str,
+    allow_empty: &mut bool,
     seen: &mut HashSet<String>,
     cancelled: impl Fn() -> bool,
     imported: &mut usize,
@@ -89,9 +106,10 @@ fn exchange(
     if cancelled() {
         return Ok(false);
     }
-    let mut problem = journal::prepare(folder).err();
+    let mut problem = journal::prepare(folder, *allow_empty).err();
     let mut more = false;
     if problem.is_none() {
+        *allow_empty = false;
         let pending = store.pending_plays(root, journal::BATCH).map_err(io::Error::other)?;
         more = pending.len() == journal::BATCH;
         for event in pending {
@@ -119,4 +137,49 @@ fn exchange(
     }
     result?;
     Ok(more || read == journal::BATCH)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, time::UNIX_EPOCH};
+
+    use super::*;
+    use crate::history::Play;
+
+    #[test]
+    fn a_writable_mount_point_never_consumes_pending_plays() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("data.sqlite");
+        let store = UserStore::open(&path).unwrap();
+        let folder = temp.path().join("music");
+        let drive = temp.path().join("drive");
+        let root = folder.to_str().unwrap();
+        let sync = |allow_empty: &mut bool| exchange(&path, root, allow_empty, &mut HashSet::new(), || false, &mut 0);
+
+        fs::create_dir(&folder).unwrap();
+        let mut allow_empty = true;
+        sync(&mut allow_empty).unwrap();
+        assert!(!allow_empty);
+        fs::rename(&folder, &drive).unwrap();
+        fs::create_dir(&folder).unwrap();
+        let play = Play {
+            track_key: "h:12345678901234567890123456789012".into(),
+            album_key: "mb:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0".into(),
+            started_at: UNIX_EPOCH + Duration::from_secs(123),
+            heard: Duration::from_secs(35),
+        };
+        store.record_synced_play(&play, root).unwrap();
+        let pending = store.pending_plays(root, 1).unwrap();
+        assert_eq!(sync(&mut allow_empty).unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert!(journal::publish(&folder, &pending[0]).is_err());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(store.pending_plays(root, 1).unwrap(), pending);
+
+        fs::remove_dir(&folder).unwrap();
+        fs::rename(&drive, &folder).unwrap();
+        sync(&mut allow_empty).unwrap();
+        assert!(store.pending_plays(root, 1).unwrap().is_empty());
+        let id = &pending[0].id;
+        assert!(folder.join(".honeyamp/history").join(&id[..2]).join(format!("{id}.json")).is_file());
+    }
 }

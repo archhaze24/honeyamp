@@ -6,6 +6,7 @@
 //! and neither does pausing. Positions come from the engine's reports and from polling;
 //! the result does not depend on how often it is polled.
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use crate::history::{Play, PlayCountRule};
@@ -49,6 +50,16 @@ impl Listen {
             heard: Duration::ZERO,
             mark: None,
             counted: false,
+        }
+    }
+
+    /// A rescan can supply stable IDs before this play reaches the counting threshold.
+    pub(crate) fn move_keys(&mut self, tracks: &HashMap<String, String>, albums: &HashMap<String, String>) {
+        if let Some(key) = tracks.get(&self.track_key) {
+            self.track_key.clone_from(key);
+        }
+        if let Some(key) = albums.get(&self.album_key) {
+            self.album_key.clone_from(key);
         }
     }
 
@@ -117,6 +128,25 @@ mod tests {
 
     fn listen(length: u64) -> Listen {
         Listen::new("t".into(), "a".into(), Some(secs(length)), Duration::ZERO)
+    }
+
+    #[test]
+    fn retagging_preserves_heard_time_and_counts_once_under_the_new_keys() {
+        let rule = PlayCountRule::default();
+        let mut listen = listen(200);
+        listen.reached(secs(70));
+        assert_eq!(listen.take_play(&rule), None);
+        let tracks = HashMap::from([("t".into(), "new track".into())]);
+        let albums = HashMap::from([("a".into(), "new album".into())]);
+        listen.move_keys(&tracks, &albums);
+        listen.reached(secs(110));
+        let play = listen.take_play(&rule).unwrap();
+        assert_eq!(play.track_key, "new track");
+        assert_eq!(play.album_key, "new album");
+        assert_eq!(play.heard, secs(110));
+        listen.move_keys(&tracks, &albums);
+        listen.finished();
+        assert_eq!(listen.take_play(&rule), None);
     }
 
     #[test]

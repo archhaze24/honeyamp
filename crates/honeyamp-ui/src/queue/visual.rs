@@ -1,8 +1,10 @@
 //! Queue ranges use display order. Headers select blocks, tracks select songs
 //! regardless of the fold state of the intervening blocks.
 use super::*;
+use crate::album_grid::mark_modifiers;
+pub(super) use crate::album_grid::toggle_modifier;
 use crate::motion::Tween;
-use gpui::{ClickEvent, Modifiers};
+use gpui::ClickEvent;
 use std::collections::{BTreeSet, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -382,10 +384,6 @@ impl Visual {
     }
 }
 
-pub(super) fn toggle_modifier(modifiers: Modifiers) -> bool {
-    if cfg!(target_os = "macos") { modifiers.platform } else { modifiers.control }
-}
-
 impl QueueView {
     /// Whether there are marks or a live range.
     pub fn visual_active(&self) -> bool {
@@ -597,10 +595,7 @@ impl QueueView {
         if self.reorder.dragged {
             return true;
         }
-        let modifiers = match event {
-            ClickEvent::Mouse(click) => click.up.modifiers,
-            _ => Modifiers::default(),
-        };
+        let modifiers = mark_modifiers(event);
         if !modifiers.shift && !toggle_modifier(modifiers) {
             self.clear_visual(cx);
             return false;
@@ -630,6 +625,7 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Modifiers;
 
     fn album(ids: &[u64]) -> QueueAlbum {
         QueueAlbum {

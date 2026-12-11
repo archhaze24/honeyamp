@@ -27,6 +27,7 @@ mod panel;
 mod visual;
 use visual::Scope;
 pub use visual::{VisualChanged, VisualCount, VisualSelection};
+pub(crate) use visual::{mark_modifiers, toggle_modifier};
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
@@ -507,7 +508,9 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
-        self.clear_visual(cx);
+        if self.visual.prepare_tiles(&self.model.albums, &albums, None) {
+            cx.emit(VisualChanged);
+        }
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -533,8 +536,8 @@ impl AlbumGrid {
         filtered: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.visual.generation.replace(generation) != Some(generation) {
-            self.clear_visual(cx);
+        if self.visual.prepare_tiles(&self.model.albums, &albums, Some(generation)) {
+            cx.emit(VisualChanged);
         }
         if albums.is_empty() {
             self.swipe.clear();

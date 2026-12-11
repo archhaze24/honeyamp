@@ -773,7 +773,8 @@ impl MainWindow {
     /// Lights the side panel that has the keyboard.
     fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.area(window, cx);
-        if area != Area::Grid || self.filter.read(cx).focus_handle(cx).is_focused(window) {
+        let filtering = self.filter.read(cx).focus_handle(cx).is_focused(window);
+        if !keep_grid_marks(area, self.screen_shown, filtering) {
             self.grid.update(cx, |grid, cx| {
                 grid.clear_visual(cx);
             });
@@ -2891,6 +2892,12 @@ fn is_chord(stroke: KeyStroke) -> bool {
     }
 }
 
+// Explicit full-screen lyrics use the grid as their fallback area. Esc must
+// close the screen without first acting on a hidden selection.
+fn keep_grid_marks(area: Area, screen_shown: bool, filtering: bool) -> bool {
+    area == Area::Grid && !screen_shown && !filtering
+}
+
 /// What of the side panels is on screen, for [`focus_home`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PanelsShown {
@@ -2921,6 +2928,15 @@ fn focus_home(last: Area, shown: PanelsShown) -> Area {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visual_marks_leave_with_the_grid_even_when_lyrics_use_its_area() {
+        assert!(keep_grid_marks(Area::Grid, false, false));
+        assert!(!keep_grid_marks(Area::Grid, true, false));
+        assert!(!keep_grid_marks(Area::Grid, false, true));
+        assert!(!keep_grid_marks(Area::Queue, false, false));
+        assert!(!keep_grid_marks(Area::Lyrics, false, false));
+    }
 
     #[test]
     fn seek_line_goes_by_the_lines_and_the_gaps() {

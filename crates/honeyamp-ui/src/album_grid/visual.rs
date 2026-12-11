@@ -1,6 +1,18 @@
 //! Marks keep insertion order. Only an uncommitted range follows the cursor.
 use super::*;
 
+// A modifier released before the button must not turn a mark into playback.
+pub(crate) fn mark_modifiers(event: &ClickEvent) -> gpui::Modifiers {
+    match event {
+        ClickEvent::Mouse(click) => click.down.modifiers,
+        _ => gpui::Modifiers::default(),
+    }
+}
+
+pub(crate) fn toggle_modifier(modifiers: gpui::Modifiers) -> bool {
+    if cfg!(target_os = "macos") { modifiers.platform } else { modifiers.control }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Scope {
     Tiles,
@@ -155,7 +167,7 @@ pub enum VisualSelection {
 #[derive(Default)]
 pub(super) struct Visual {
     pub groups: bool,
-    pub generation: Option<u64>,
+    generation: Option<u64>,
     selection: Option<Selection>,
     // A few weighted ranges, independent of the number of selected albums.
     previous: Vec<(Selection, f32)>,
@@ -163,6 +175,22 @@ pub(super) struct Visual {
 }
 
 impl Visual {
+    /// A filter can reorder tiles without changing the catalog generation.
+    /// Drop even the outgoing highlights before a different tile takes their place.
+    pub fn prepare_tiles(&mut self, old: &[GridAlbum], new: &[GridAlbum], generation: Option<u64>) -> bool {
+        let changed = self.generation != generation;
+        self.generation = generation;
+        if self.selection.is_none() && self.previous.is_empty() {
+            return false;
+        }
+        if !changed && old.iter().map(|a| a.key).eq(new.iter().map(|a| a.key)) {
+            return false;
+        }
+        self.previous.clear();
+        self.fade = None;
+        self.selection.take().is_some()
+    }
+
     fn change(&mut self, selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
         if self.selection == selection {
             return;
@@ -365,14 +393,9 @@ impl AlbumGrid {
         index: usize,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (single, range) = match event {
-            ClickEvent::Mouse(click) => {
-                let m = click.up.modifiers;
-                (if cfg!(target_os = "macos") { m.platform } else { m.control }, m.shift)
-            }
-            _ => (false, false),
-        };
-        if (!single && !range) || (scope == Scope::Tiles && self.visual.groups) {
+        let modifiers = mark_modifiers(event);
+        let range = modifiers.shift;
+        if (!toggle_modifier(modifiers) && !range) || (scope == Scope::Tiles && self.visual.groups) {
             self.clear_visual(cx);
             return false;
         }
@@ -435,6 +458,46 @@ impl AlbumGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visual_marks_follow_the_modifiers_at_mouse_down() {
+        let mut click = gpui::MouseClickEvent::default();
+        click.down.modifiers.shift = true;
+        assert!(mark_modifiers(&ClickEvent::Mouse(click.clone())).shift);
+        click.down.modifiers = gpui::Modifiers {
+            platform: cfg!(target_os = "macos"),
+            control: !cfg!(target_os = "macos"),
+            ..Default::default()
+        };
+        assert!(toggle_modifier(mark_modifiers(&ClickEvent::Mouse(click))));
+    }
+
+    #[test]
+    fn visual_marks_survive_a_repaint_but_never_move_to_another_album() {
+        let tile = |id| GridAlbum {
+            key: AlbumKey(id),
+            title: SharedString::default(),
+            artist: SharedString::default(),
+            colors: fallback_colors(0),
+            collage: Vec::new(),
+            notes: Vec::new(),
+        };
+        let old = [tile(1), tile(2)];
+        let mut new = old.clone();
+        new[0].colors = fallback_colors(1);
+        let mut selection = Selection::new(Scope::Tiles);
+        selection.toggle(0);
+        let mut visual = Visual { generation: Some(5), selection: Some(selection.clone()), ..Default::default() };
+        assert!(!visual.prepare_tiles(&old, &new, Some(5)));
+        assert_eq!(visual.selection, Some(selection.clone()));
+        new.swap(0, 1);
+        assert!(visual.prepare_tiles(&old, &new, Some(5)));
+        assert_eq!(visual.alpha(Scope::Tiles, 0, Time(0.0)), 0.0);
+        visual.selection = Some(selection);
+        assert!(visual.prepare_tiles(&new, &new, Some(6)));
+        assert!(visual.selection.is_none());
+    }
+
     #[test]
     fn rapid_reversal_keeps_the_current_opacity() {
         let mut visual = Visual::default();

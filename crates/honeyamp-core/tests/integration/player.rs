@@ -25,7 +25,7 @@ use honeyamp_core::net::{ArtistWish, Http, HttpError, HttpResponse};
 use honeyamp_core::player::{
     LyricsSource, OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, SectionKind, Target, UiSettings,
 };
-use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
+use honeyamp_core::queue::{Cursor, Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::{BrowseState, UserStore, WindowFrame};
 
 #[test]
@@ -85,6 +85,27 @@ fn plays_an_album_and_counts_every_track() {
     let store = UserStore::open(&fixture.user_store).expect("the store");
     assert_eq!(store.album_play_count(&amber.to_string()).expect("count"), 3);
     assert_eq!(store.track_play_counts().expect("counts").len(), 3);
+}
+
+#[test]
+fn a_missing_last_file_reported_early_does_not_stop_the_next_album() {
+    require_encoders!();
+    let fixture = Fixture::new(800);
+    let mut config = fixture.config();
+    config.playback.queue_end = QueueEndPolicy::NextAlbum;
+    let (mut options, mut audio) = fixture.manual_options(config);
+    // The engine tries the final file before the penultimate track starts.
+    options.engine.buffer = Duration::from_secs(3);
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    fs::remove_file(fixture.flac_root.join("Tin Foxes/1999 - Amber Fields/1-03. Alpha 3.flac")).expect("removed");
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 800);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    audio.advance(&mut h, 800);
+    h.sync_playback();
+    assert_eq!(h.events.iter().filter(|e| matches!(e, PlayerEvent::TrackFailed { .. })).count(), 1);
+    assert_eq!(h.now(), Some("Bravo 1"));
 }
 
 #[test]
@@ -441,6 +462,51 @@ fn seeking_over_a_track_does_not_count_it() {
     // Played through, the same track counts.
     h.player.send(Request::Play(Target::Track(h.track("Charlie 2"))));
     h.wait("a play", |h| h.plays_counted() == 1);
+}
+
+#[test]
+fn the_session_keeps_a_seek_while_paused_after_a_save() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 500);
+    h.player.command(Command::Pause).expect("pause");
+    h.sync_playback();
+    h.player.send(Request::SaveSession);
+    h.player.command(Command::Seek(Change::To(1_200))).expect("seek");
+    h.sync_playback();
+    assert_eq!(h.state.position, Duration::from_millis(1_200));
+    h.player.shutdown();
+
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("session restored", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Paused);
+    assert_eq!(h.state.position, Duration::from_millis(1_200));
+}
+
+#[test]
+fn the_session_keeps_the_audible_track_during_a_delayed_shuffled_transition() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let mut config = fixture.config();
+    config.playback.output_delay = OutputDelaySetting::Fixed(250);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    h.player.command(Command::Shuffle(Some(Shuffle::Tracks))).expect("shuffle");
+    h.player.send(Request::Play(Target::Track(h.track("Alpha 3"))));
+    audio.advance(&mut h, 1_000);
+    audio.advance(&mut h, 1_100);
+    assert_eq!(h.now(), Some("Alpha 3"));
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 3"), Duration::from_millis(1_850))));
+    h.player.shutdown();
+
+    let mut store = UserStore::open(&fixture.user_store).expect("store");
+    let session = store.load_session().expect("load").expect("session");
+    assert_eq!(session.queue.shuffle, Shuffle::Tracks);
+    assert_eq!(session.queue.order[0], 2);
+    assert_eq!(session.queue.cursor, Cursor::At(0));
+    assert_eq!(session.position, Duration::from_millis(1_850));
 }
 
 #[test]

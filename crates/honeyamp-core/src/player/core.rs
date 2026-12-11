@@ -34,7 +34,7 @@ use crate::net::lrclib::Query as LyricsQuery;
 use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
-use crate::queue::{Advance, Back, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Selection, Track};
+use crate::queue::{Advance, Back, Cursor, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Selection, Track};
 use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING, lyrics_source_setting};
 
 use super::cache_build::{self, CacheBuild, CacheSetup};
@@ -255,9 +255,6 @@ struct Core {
     current_gain: Option<(EntryId, f32)>,
     /// Whether the engine started any track since the last start.
     heard_since_start: bool,
-    /// The last entry the engine reported on since the last start: at the end of its
-    /// queue, the engine has been through the queue up to this one.
-    last_reported: Option<EntryId>,
     /// How many starts the engine was given, in the top bits of the ids of the tracks
     /// handed to it ([`START_SHIFT`]): a track start the engine reports from a start
     /// that a later one overtook is told apart from the same entry started again.
@@ -396,7 +393,6 @@ impl Core {
             start_position: None,
             current_gain: None,
             heard_since_start: false,
-            last_reported: None,
             start_generation: 0,
             failed: HashSet::new(),
             volume,
@@ -546,7 +542,7 @@ impl Core {
                 self.error("History sync requires a folder with a Unicode name".into());
                 return;
             };
-            if let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == folder) {
+            if !save && let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == folder) {
                 let _ = worker.wake.try_send(());
                 return;
             }
@@ -555,7 +551,8 @@ impl Core {
                 return;
             };
             let input = self.input.clone();
-            match Worker::start(folder.into(), path.to_path_buf(), move |report| {
+            let allow_empty = save && crate::history_sync::can_initialize_empty(self.catalog.library(), root);
+            match Worker::start(folder.into(), path.to_path_buf(), allow_empty, move |report| {
                 let _ = input.send(Input::HistorySynced(revision, report));
             }) {
                 Ok(worker) => Some(worker),
@@ -1132,7 +1129,6 @@ impl Core {
         self.pending_start = None;
         self.awaiting_start = entry;
         self.failed.clear();
-        self.last_reported = None;
         self.heard_since_start = false;
         self.start_paused = paused;
         // A paused start may legitimately wait for an output; a playing one must begin.
@@ -1203,11 +1199,11 @@ impl Core {
     // Engine events.
 
     fn engine_event(&mut self, event: Event) {
-        if let Event::TrackStarted { id, .. } = &event
+        if let Event::TrackStarted { id, .. } | Event::TrackError { id, .. } = &event
             && id.0 >> START_SHIFT != self.start_generation
         {
-            // A start that a later one overtook (the engine reports in order, but the
-            // core may have moved on meanwhile): the track it started is not playing.
+            // A later start overtook this one. Its starts and failures no longer
+            // describe the queue the engine was given.
             return;
         }
         self.state_dirty = true;
@@ -1234,16 +1230,16 @@ impl Core {
                 // The engine opens files ahead of time, so the error can come before the
                 // start of the track it plays first; either way the file is broken.
                 self.failed.insert(entry);
-                if self.awaiting_start.is_none_or(|awaited| awaited == entry) {
+                if self.awaiting_start == Some(entry) {
                     // The engine goes on with the track after it.
-                    if self.awaiting_start.take().is_some() {
-                        self.start_deadline = None;
-                    }
-                    self.last_reported = Some(entry);
+                    self.awaiting_start = None;
+                    self.start_deadline = None;
                 }
                 self.send(Update::Event(PlayerEvent::TrackFailed { path, error: error.to_string() }));
             }
             Event::Seeked { id, position } => {
+                // While paused there is no position tick to schedule a session save.
+                self.session_dirty = true;
                 if let Some(listening) = self.listening.as_mut().filter(|l| l.entry == entry_of(&id)) {
                     listening.listen.landed(position);
                 }
@@ -1275,7 +1271,6 @@ impl Core {
         self.awaiting_start = None;
         self.start_deadline = None;
         self.heard_since_start = true;
-        self.last_reported = Some(entry);
         let shown = self.shown_entry().filter(|&shown| shown != entry);
         let Some(index) = self.queue.index_of(entry) else {
             // Removed from the queue while the engine was getting to it.
@@ -1405,22 +1400,17 @@ impl Core {
         }
         self.engine_active = false;
         self.start_deadline = None;
-        // The engine has been through every track it reported on, also those whose files
-        // failed: the queue goes on after the last of them. What it did not get to (queued
-        // just as it ended) plays now.
-        let last = self.last_reported.take();
-        while last.is_some() && self.queue.current_index().and_then(|index| self.queue.entry_id(index)) != last {
-            if matches!(self.queue.next(QueueEndPolicy::Stop), Advance::End(_)) {
-                break;
+        // A trailing file can fail before the last playable track even starts. Skip
+        // failed entries in play order, stopping at anything queued just as playback ended.
+        let end = loop {
+            match self.queue.next(self.config.playback.queue_end) {
+                Advance::Play(i) if self.queue.entry_id(i).is_some_and(|e| self.failed.contains(&e)) => continue,
+                Advance::Play(_) => {
+                    self.start_current(Duration::ZERO, false);
+                    return;
+                }
+                Advance::End(end) => break end,
             }
-        }
-        let end = match self.queue.next(self.config.playback.queue_end) {
-            Advance::Play(_) => {
-                // Queued after the engine had its last word.
-                self.start_current(Duration::ZERO, false);
-                return;
-            }
-            Advance::End(end) => end,
         };
         // When nothing played since the last start, every file failed: going on would only
         // run through the library failing.
@@ -2343,6 +2333,9 @@ impl Core {
             moves.tracks.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();
         let albums: HashMap<String, String> =
             moves.albums.iter().map(|(old, new)| (old.to_string(), new.to_string())).collect();
+        for listening in self.listening.iter_mut().chain(&mut self.carried) {
+            listening.listen.move_keys(&tracks, &albums);
+        }
         self.queue.retain_tracks(|track| {
             if let Some(new) = tracks.get(&track.key) {
                 track.key = new.clone();
@@ -2503,7 +2496,17 @@ impl Core {
         if !self.session_dirty || self.restore_pending {
             return;
         }
-        let session = Session { queue: self.queue.snapshot(), position: self.position().unwrap_or_default() };
+        let mut queue = self.queue.snapshot();
+        let position = self.position();
+        // During the output delay the engine can be one track ahead of what is heard.
+        // Save the position with its own entry, preserving the shuffled play order.
+        if position.is_some()
+            && let Some(shown) = self.shown_index().filter(|&i| Some(i) != self.queue.current_index())
+            && let Some(at) = queue.order.iter().position(|&i| i == shown)
+        {
+            queue.cursor = Cursor::At(at);
+        }
+        let session = Session { queue, position: position.unwrap_or_default() };
         self.session_dirty = false;
         if let Err(error) = self.data.write(Write::Session(session)) {
             self.error(format!("the session was not saved: {error}"));

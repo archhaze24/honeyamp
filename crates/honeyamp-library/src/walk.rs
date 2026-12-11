@@ -110,7 +110,7 @@ impl WalkOutput {
 pub(crate) enum RootState {
     /// The folder exists and has entries.
     Available,
-    /// The folder exists and holds nothing at all, not even hidden files.
+    /// The folder has no entries other than Honeyamp's own journal.
     Empty,
     /// The folder is missing or cannot be listed.
     Unavailable(String),
@@ -119,10 +119,17 @@ pub(crate) enum RootState {
 /// Looks at a root without walking it.
 pub(crate) fn probe_root(root: &Path) -> RootState {
     match fs::read_dir(root) {
-        Ok(mut entries) => match entries.next() {
-            Some(_) => RootState::Available,
-            None => RootState::Empty,
-        },
+        Ok(entries) => {
+            // A journal left on the bare mount point cannot vouch for the drive.
+            for entry in entries {
+                match entry {
+                    Ok(entry) if entry.file_name() == ".honeyamp" => {}
+                    Ok(_) => return RootState::Available,
+                    Err(error) => return RootState::Unavailable(error.to_string()),
+                }
+            }
+            RootState::Empty
+        }
         Err(error) => RootState::Unavailable(error.to_string()),
     }
 }
@@ -569,6 +576,8 @@ mod tests {
     #[test]
     fn root_states() {
         let temp = tempfile::tempdir().expect("temp dir");
+        assert_eq!(probe_root(temp.path()), RootState::Empty);
+        touch(&temp.path().join(".honeyamp/history/ab/play.json"));
         assert_eq!(probe_root(temp.path()), RootState::Empty);
         touch(&temp.path().join(".stfolder/marker"));
         assert_eq!(probe_root(temp.path()), RootState::Available);
