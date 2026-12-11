@@ -21,6 +21,7 @@ use honeyamp_core::command::{Command, Facet};
 use honeyamp_core::config::Config;
 use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::queue::Placement;
+use honeyamp_core::share_archive::{ArchivePlan, ArtistArchivePlan};
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 use honeyamp_ui::search_popup::SearchSection;
@@ -113,13 +114,22 @@ pub enum LinkTarget {
     Filter(String),
 }
 
-/// Original audio or the indexed files from which to build an album ZIP.
+/// Indexed files from which to build a ZIP.
+#[derive(Clone, PartialEq, Eq)]
+pub enum ShareArchive {
+    /// The indexed music, cover and sidecar lyrics for one release.
+    Album(Arc<ArchivePlan>),
+    /// The artist's credited releases in the library.
+    Artist(Arc<ArtistArchivePlan>),
+}
+
+/// Original audio or a plan for a ZIP.
 #[derive(Clone, PartialEq, Eq)]
 pub enum ShareItem {
     /// One track, at the same path playback uses.
     Track(PathBuf),
-    /// A snapshot of the music, cover and sidecar lyrics for one release.
-    Album(Arc<honeyamp_core::share_archive::ArchivePlan>),
+    /// A snapshot of the archive inputs.
+    Archive(ShareArchive),
 }
 
 /// Where the listener is in the main window, to come back to when it opens again (in

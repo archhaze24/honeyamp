@@ -12,7 +12,7 @@ use honeyamp_ui::queue::QueueMenuTarget;
 use super::{MainWindow, feedback, key_sheet};
 use crate::app;
 use crate::dispatch::{self, Action, Origin};
-use crate::player::{self, Pick, ShareItem};
+use crate::player::{self, Pick, ShareArchive, ShareItem};
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
     let keymap = &app::state(cx).config.keymap;
@@ -39,7 +39,8 @@ pub(crate) fn copy_file_menu_item(pick: Pick, context: KeyContext, cx: &mut App)
     let item = player::with(cx, |player, _| player.file_to_share(pick))?.ok()?;
     let label = match &item {
         ShareItem::Track(_) => "Copy audio file",
-        ShareItem::Album(_) => "Copy album as ZIP",
+        ShareItem::Archive(ShareArchive::Album(_)) => "Copy album as ZIP",
+        ShareItem::Archive(ShareArchive::Artist(_)) => "Copy artist as ZIP",
     };
     let hint = shortcut_hint(cx, context, &Command::CopyFile);
     Some(MenuItem::new(label, hint, move |window, cx| {
@@ -286,9 +287,9 @@ impl MainWindow {
                 ),
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
-            let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };
-            items.extend(copy_file_menu_item(pick, copy_context, cx));
         }
+        let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };
+        items.extend(copy_file_menu_item(pick, copy_context, cx));
         let copy = player::clipboard_text(pick, &title, cx);
         let menu = ContextMenu::new(position, items).with_title(title, kind);
         self.context_menu = Some(Self::copyable_menu(menu, copy, cx));

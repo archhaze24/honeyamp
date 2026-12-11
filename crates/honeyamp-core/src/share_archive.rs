@@ -1,16 +1,19 @@
-//! Share a release as a ZIP containing its indexed source files.
+//! Share releases as a ZIP containing their indexed source files.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
-use honeyamp_library::{AlbumId, AlbumKind, Library, TrackId};
+use honeyamp_library::{AlbumId, AlbumKind, ArtistKey, Library, TrackId};
 use tempfile::NamedTempFile;
 use unicode_normalization::UnicodeNormalization;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
+
+use crate::catalog::Catalog;
 
 const COPY_BUFFER_SIZE: usize = 128 * 1024;
 const FOLDER_NAME_LIMIT: usize = 120;
@@ -21,6 +24,10 @@ const STEM_LIMIT: usize = 255 - EXTENSION_LIMIT - 1;
 pub enum ArchiveError {
     #[error("the album is no longer in the library")]
     UnknownAlbum,
+    #[error("the artist is no longer in the library")]
+    UnknownArtist,
+    #[error("the artist has no available albums to share")]
+    NoArtistReleases,
     #[error("loose tracks cannot be shared as an album")]
     LooseTracks,
     #[error("the album has no indexed tracks")]
@@ -94,8 +101,7 @@ impl ArchivePlan {
                 return Err(ArchiveError::InvalidPath(source));
             }
             if sources.insert(source.clone()) {
-                let name = names.assign(file_name);
-                entries.push(Entry { source, name: format!("{folder_name}/{name}") });
+                entries.push(Entry { source, name: names.assign(file_name) });
             }
             Ok(())
         };
@@ -133,11 +139,12 @@ impl ArchivePlan {
     /// between files, between copy chunks and before publishing the finished file.
     pub fn write(&self, destination: &Path, mut cancelled: impl FnMut() -> bool) -> Result<(), ArchiveError> {
         check_cancelled(&mut cancelled)?;
-        let output_error = |source| ArchiveError::Output { path: destination.to_owned(), source };
-        let parent = destination.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let mut temporary = NamedTempFile::new_in(parent).map_err(output_error)?;
-        let mut zip = ZipWriter::new(temporary.as_file_mut());
-        let mut buffer = vec![0; COPY_BUFFER_SIZE];
+        write_zip(destination, &mut cancelled, |writer, cancelled| {
+            writer.write_release(self, &self.folder_name, None, cancelled)
+        })
+    }
+
+    fn open_directory(&self) -> Result<(PathBuf, SourceDirectory), ArchiveError> {
         // The configured library root can itself be a link. Open the indexed paths
         // below it without following any new redirects inside the release.
         let root =
@@ -147,23 +154,239 @@ impl ArchivePlan {
         let resolved = root.join(relative);
         let directory = open_album_directory(&resolved)
             .map_err(|source| ArchiveError::Source { path: self.directory.clone(), source })?;
-        for entry in &self.entries {
+        Ok((resolved, directory))
+    }
+
+    fn preflight(&self, cancelled: &mut impl FnMut() -> bool) -> Result<Vec<SourceVersion>, ArchiveError> {
+        let (resolved, directory) = self.open_directory()?;
+        self.entries
+            .iter()
+            .map(|entry| {
+                check_cancelled(cancelled)?;
+                let (file, metadata) = entry.open(&resolved, &directory)?;
+                SourceVersion::read(&file, &metadata).map_err(|error| entry.source_error(error))
+            })
+            .collect()
+    }
+}
+
+/// An owned snapshot of the indexed releases credited to an artist and their physical copies.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ArtistArchivePlan {
+    name: String,
+    releases: Vec<Vec<ArchivePlan>>,
+}
+
+/// The result of writing an artist ZIP.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ArtistArchiveReport {
+    /// Full releases for which no complete physical copy could be opened.
+    pub skipped_releases: usize,
+}
+
+impl ArtistArchivePlan {
+    /// Records album credits and indexed file paths without accessing the disk.
+    pub fn new(catalog: &Catalog, artist: ArtistKey) -> Result<Self, ArchiveError> {
+        let library = catalog.library();
+        let artist =
+            library.artist_by_key(artist).and_then(|id| library.artist(id)).ok_or(ArchiveError::UnknownArtist)?;
+        let mut copies: BTreeMap<_, Vec<_>> = artist
+            .albums
+            .iter()
+            .filter_map(|&id| library.album(id))
+            .filter(|album| album.kind == AlbumKind::Album)
+            .map(|album| (album.key, Vec::new()))
+            .collect();
+        if copies.is_empty() {
+            return Err(ArchiveError::NoArtistReleases);
+        }
+        // Credits determine membership by release key. Physical copies of that release can
+        // have different tags, but still compete for selection in Catalog's order.
+        for (index, album) in library.albums.iter().enumerate().filter(|(_, album)| album.kind == AlbumKind::Album) {
+            if let Some(candidates) = copies.get_mut(&album.key) {
+                let id = AlbumId(u32::try_from(index).expect("album index fits in AlbumId"));
+                let available = catalog.available_roots().get(album.root as usize).copied().unwrap_or(true);
+                candidates.push((!available, album.root, album.dir.as_str(), id));
+            }
+        }
+        let releases = copies
+            .into_values()
+            .map(|mut copies| {
+                // Match Catalog's preference, and retain fallback copies for worker-side preflight.
+                copies.sort_unstable();
+                copies.into_iter().filter_map(|(_, _, _, id)| ArchivePlan::new(library, id).ok()).collect()
+            })
+            .collect();
+        Ok(Self { name: portable_component(artist.name.trim(), FOLDER_NAME_LIMIT, "Artist"), releases })
+    }
+
+    /// Suggested basename for the finished ZIP.
+    pub fn file_name(&self) -> String {
+        format!("{}.zip", self.name)
+    }
+
+    /// Selects the first complete copy of each release and writes a new ZIP on a worker thread.
+    ///
+    /// Unavailable releases are counted once. A source change while writing aborts the ZIP.
+    pub fn write(
+        &self,
+        destination: &Path,
+        mut cancelled: impl FnMut() -> bool,
+    ) -> Result<ArtistArchiveReport, ArchiveError> {
+        let mut prepared = Vec::new();
+        let mut used_folders = HashSet::new();
+        for copies in &self.releases {
             check_cancelled(&mut cancelled)?;
-            let source_error = |source| ArchiveError::Source { path: entry.source.clone(), source };
-            let name = entry.source.file_name().ok_or_else(|| ArchiveError::InvalidPath(entry.source.clone()))?;
-            let mut file = directory.open_file(&resolved.join(name)).map_err(source_error)?;
-            let metadata = file.metadata().map_err(source_error)?;
-            if !metadata.is_file() {
-                return Err(source_error(io::Error::other("expected a regular file")));
+            for release in copies {
+                check_cancelled(&mut cancelled)?;
+                match release.preflight(&mut cancelled) {
+                    Ok(sources) => {
+                        let folder =
+                            available_component(&release.folder_name, FOLDER_NAME_LIMIT, "Album", &mut used_folders);
+                        prepared.push((release, folder, sources));
+                        break;
+                    }
+                    Err(ArchiveError::Cancelled) => return Err(ArchiveError::Cancelled),
+                    Err(_) => {}
+                }
+            }
+        }
+        check_cancelled(&mut cancelled)?;
+        if prepared.is_empty() {
+            return Err(ArchiveError::NoArtistReleases);
+        }
+        write_zip(destination, &mut cancelled, |writer, cancelled| {
+            for (release, folder, sources) in &prepared {
+                check_cancelled(cancelled)?;
+                writer.write_release(release, folder, Some(sources), cancelled)?;
+            }
+            Ok(())
+        })?;
+        Ok(ArtistArchiveReport { skipped_releases: self.releases.len() - prepared.len() })
+    }
+}
+
+impl Entry {
+    fn source_error(&self, source: io::Error) -> ArchiveError {
+        ArchiveError::Source { path: self.source.clone(), source }
+    }
+
+    fn open(&self, resolved: &Path, directory: &SourceDirectory) -> Result<(File, Metadata), ArchiveError> {
+        let name = self.source.file_name().ok_or_else(|| ArchiveError::InvalidPath(self.source.clone()))?;
+        let file = directory.open_file(&resolved.join(name)).map_err(|error| self.source_error(error))?;
+        let metadata = file.metadata().map_err(|error| self.source_error(error))?;
+        if !metadata.is_file() {
+            return Err(self.source_error(io::Error::other("expected a regular file")));
+        }
+        Ok((file, metadata))
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct SourceVersion {
+    len: u64,
+    modified: Option<SystemTime>,
+    identity: (u64, u64),
+    #[cfg(unix)]
+    changed: (i64, i64),
+}
+
+impl SourceVersion {
+    #[cfg(unix)]
+    fn read(_file: &File, metadata: &Metadata) -> io::Result<Self> {
+        use std::os::unix::fs::MetadataExt;
+
+        Ok(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            identity: (metadata.dev(), metadata.ino()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        })
+    }
+
+    #[cfg(windows)]
+    fn read(file: &File, metadata: &Metadata) -> io::Result<Self> {
+        use std::os::windows::io::AsRawHandle;
+
+        use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+
+        // SAFETY: the all-zero struct is valid and file keeps the handle open for the call.
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: the handle and writable output struct are live.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+        Ok(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            identity: (u64::from(info.dwVolumeSerialNumber), index),
+        })
+    }
+
+    fn check(&self, file: &File, metadata: &Metadata) -> io::Result<()> {
+        if *self == Self::read(file, metadata)? {
+            Ok(())
+        } else {
+            Err(io::Error::other("file changed while creating the archive"))
+        }
+    }
+}
+
+fn write_zip<C: FnMut() -> bool>(
+    destination: &Path,
+    cancelled: &mut C,
+    write: impl FnOnce(&mut ArchiveWriter<'_>, &mut C) -> Result<(), ArchiveError>,
+) -> Result<(), ArchiveError> {
+    let output_error = |source| ArchiveError::Output { path: destination.to_owned(), source };
+    let parent = destination.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let mut temporary = NamedTempFile::new_in(parent).map_err(output_error)?;
+    {
+        let mut writer = ArchiveWriter {
+            zip: ZipWriter::new(temporary.as_file_mut()),
+            buffer: vec![0; COPY_BUFFER_SIZE],
+            destination,
+        };
+        write(&mut writer, cancelled)?;
+        check_cancelled(cancelled)?;
+        writer.zip.finish()?;
+    }
+    check_cancelled(cancelled)?;
+    temporary.persist_noclobber(destination).map_err(|error| output_error(error.error))?;
+    Ok(())
+}
+
+struct ArchiveWriter<'a> {
+    zip: ZipWriter<&'a mut File>,
+    buffer: Vec<u8>,
+    destination: &'a Path,
+}
+
+impl ArchiveWriter<'_> {
+    fn write_release(
+        &mut self,
+        release: &ArchivePlan,
+        folder: &str,
+        versions: Option<&[SourceVersion]>,
+        cancelled: &mut impl FnMut() -> bool,
+    ) -> Result<(), ArchiveError> {
+        let (resolved, directory) = release.open_directory()?;
+        for (index, entry) in release.entries.iter().enumerate() {
+            check_cancelled(cancelled)?;
+            let source_error = |source| entry.source_error(source);
+            let (mut file, metadata) = entry.open(&resolved, &directory)?;
+            let version = versions.map(|versions| &versions[index]);
+            if let Some(version) = version {
+                version.check(&file, &metadata).map_err(source_error)?;
             }
             let options = SimpleFileOptions::default()
                 .compression_method(CompressionMethod::Stored)
                 .large_file(metadata.len() >= u64::from(u32::MAX));
-            zip.start_file(&entry.name, options)?;
+            self.zip.start_file(format!("{folder}/{}", entry.name), options)?;
             let mut remaining = metadata.len();
             loop {
-                check_cancelled(&mut cancelled)?;
-                let count = match file.read(&mut buffer) {
+                check_cancelled(cancelled)?;
+                let count = match file.read(&mut self.buffer) {
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                     result => result.map_err(source_error)?,
                 };
@@ -173,17 +396,18 @@ impl ArchivePlan {
                 remaining = remaining
                     .checked_sub(count as u64)
                     .ok_or_else(|| source_error(io::Error::other("file changed while reading it")))?;
-                zip.write_all(&buffer[..count]).map_err(output_error)?;
+                self.zip
+                    .write_all(&self.buffer[..count])
+                    .map_err(|source| ArchiveError::Output { path: self.destination.to_owned(), source })?;
             }
             let after = file.metadata().map_err(source_error)?;
             if remaining != 0 || after.len() != metadata.len() || after.modified().ok() != metadata.modified().ok() {
                 return Err(source_error(io::Error::other("file changed while reading it")));
             }
+            if let Some(version) = version {
+                version.check(&file, &after).map_err(source_error)?;
+            }
         }
-        check_cancelled(&mut cancelled)?;
-        zip.finish()?;
-        check_cancelled(&mut cancelled)?;
-        temporary.persist_noclobber(destination).map_err(|error| output_error(error.error))?;
         Ok(())
     }
 }
@@ -243,21 +467,24 @@ impl ArchiveNames {
             .filter(|extension| !extension.is_empty())
             .map_or_else(String::new, |extension| format!(".{}", portable_component(extension, EXTENSION_LIMIT, "_")));
         // Audio in different formats and its matched lyrics should keep a common stem.
-        let common_stem = self.stems.entry(stem.clone()).or_insert_with(|| available_stem(&stem, &mut self.used_stems));
+        let common_stem = self
+            .stems
+            .entry(stem.clone())
+            .or_insert_with(|| available_component(&stem, STEM_LIMIT, "File", &mut self.used_stems));
         let mut name = format!("{common_stem}{extension}");
         // Two files with equivalent Unicode names or extension spellings still need distinct entries.
         while !self.used_names.insert(extraction_key(&name)) {
-            let alternate = available_stem(&stem, &mut self.used_stems);
+            let alternate = available_component(&stem, STEM_LIMIT, "File", &mut self.used_stems);
             name = format!("{alternate}{extension}");
         }
         name
     }
 }
 
-fn available_stem(original: &str, used: &mut HashSet<String>) -> String {
+fn available_component(original: &str, limit: usize, fallback: &str, used: &mut HashSet<String>) -> String {
     for number in 1.. {
         let suffix = if number == 1 { String::new() } else { format!(" ({number})") };
-        let stem = portable_component(original, STEM_LIMIT - suffix.len(), "File");
+        let stem = portable_component(original, limit - suffix.len(), fallback);
         let name = format!("{stem}{suffix}");
         if used.insert(extraction_key(&name)) {
             return name;
@@ -376,8 +603,9 @@ fn open_without_reparse(path: &Path, directory: bool) -> io::Result<File> {
 mod tests {
     use std::collections::BTreeMap;
     use std::fs;
+    use std::sync::Arc;
 
-    use honeyamp_library::{EmbeddedPicture, LibraryStore, ScanOptions, Sidecar};
+    use honeyamp_library::{AlbumKey, EmbeddedPicture, LibraryStore, ScanOptions, Sidecar};
     use tempfile::TempDir;
     use zip::ZipArchive;
 
@@ -446,6 +674,182 @@ mod tests {
             assert!(contents.insert(name, bytes).is_none());
         }
         contents
+    }
+
+    #[test]
+    fn artist_archive_includes_joint_releases_and_excludes_loose_tracks_and_guests() {
+        let fixture = Fixture::new();
+        let catalog = testlib::library(&[
+            AlbumSpec::new("Solo", "Artist", 2024).tracks(&["One"]),
+            AlbumSpec::new("Joint", "Artist & Partner", 2024).artists(&["Artist", "Partner"]).tracks(&["One"]),
+            AlbumSpec::new("Guest", "Other", 2024).guest(0, "Artist").guest(0, "Only Guest").tracks(&["One"]),
+            AlbumSpec::new("", "Artist", 2024).tracks(&["One"]),
+        ]);
+        let mut library = (**catalog.library()).clone();
+        library.roots[0] = fixture.root.join("artists");
+        library.albums[3].kind = AlbumKind::NonAlbumTracks;
+        let catalog = Catalog::new(Arc::new(library));
+        let library = catalog.library();
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        assert_eq!(plan.file_name(), "Artist.zip");
+        assert!(matches!(
+            ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Only Guest")),
+            Err(ArchiveError::NoArtistReleases)
+        ));
+        assert!(matches!(
+            ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Unknown")),
+            Err(ArchiveError::UnknownArtist)
+        ));
+        // The metadata snapshot works before any album directories exist.
+        for id in (0..4).map(TrackId) {
+            let path = library.track_path(id).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, [id.0 as u8]).unwrap();
+        }
+        let destination = fixture.destination();
+        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 0);
+        assert_eq!(
+            archived_files(&destination),
+            BTreeMap::from([
+                ("Artist - Solo/01.flac".into(), vec![0]),
+                ("Artist & Partner - Joint/01.flac".into(), vec![1])
+            ]),
+        );
+    }
+
+    #[test]
+    fn artist_archive_tries_complete_copies_in_catalog_order_and_skips_whole_releases() {
+        let fixture = Fixture::new();
+        let complete = AlbumSpec::new("Album", "Artist", 2024);
+        let missing = AlbumSpec::new("Missing", "Artist", 2024);
+        let catalog = testlib::library(&[complete.clone(), complete.clone(), complete, missing.clone(), missing]);
+        let mut library = (**catalog.library()).clone();
+        library.roots = vec![fixture.root.join("first"), fixture.root.join("second")];
+        library.albums[1].root = 1;
+        library.albums[3].root = 1;
+        // Copies can differ in their tags while retaining the same stable release key.
+        library.albums[1].artists.clear();
+        library.artists[0].albums.retain(|&id| id != AlbumId(1));
+        // Same-root copies are ordered by directory, independent of their album IDs.
+        library.albums[0].dir = "z".into();
+        library.albums[2].dir = "a".into();
+        for id in (0..9).map(TrackId) {
+            let path = library.track_path(id).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, [id.0 as u8]).unwrap();
+        }
+        fs::remove_file(library.track_path(TrackId(7)).unwrap()).unwrap();
+        let library = Arc::new(library);
+        let catalog = Catalog::new(library.clone());
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        let destination = fixture.destination();
+        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 1);
+        assert_eq!(archived_files(&destination)["Artist - Album/01.flac"], [4]);
+
+        fs::remove_file(&destination).unwrap();
+        fs::remove_file(library.track_path(TrackId(5)).unwrap()).unwrap();
+        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 1);
+        assert_eq!(
+            archived_files(&destination),
+            BTreeMap::from([("Artist - Album/01.flac".into(), vec![0]), ("Artist - Album/02.flac".into(), vec![1])]),
+        );
+
+        fs::remove_file(&destination).unwrap();
+        let catalog = Catalog::with_available_roots(library.clone(), Arc::from([false, true]));
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 1);
+        assert_eq!(archived_files(&destination)["Artist - Album/01.flac"], [2]);
+
+        fs::remove_file(&destination).unwrap();
+        for id in [TrackId(1), TrackId(3)] {
+            fs::remove_file(library.track_path(id).unwrap()).unwrap();
+        }
+        assert!(matches!(plan.write(&destination, || false), Err(ArchiveError::NoArtistReleases)));
+        fixture.assert_no_output();
+    }
+
+    #[test]
+    fn artist_archive_separates_same_named_releases_in_a_shared_directory() {
+        let fixture = Fixture::new();
+        let spec = AlbumSpec::new("Album", "Artist", 2024).tracks(&["One"]).cover();
+        let catalog = testlib::library(&[spec.clone(), spec]);
+        let mut library = (**catalog.library()).clone();
+        library.roots[0] = fixture.root.join("shared");
+        library.albums[1].key = AlbumKey::from_names("Artist", "Album Second Edition");
+        library.albums[1].dir = library.albums[0].dir.clone();
+        library.tracks[0].file_name = "one.flac".into();
+        library.tracks[0].lyrics = Some(Sidecar { file_name: "one.lrc".into(), stamp: Default::default() });
+        library.tracks[1].file_name = "two.opus".into();
+        let directory = library.album_dir(AlbumId(0)).unwrap();
+        fs::create_dir_all(&directory).unwrap();
+        for (name, bytes) in [
+            ("one.flac", b"first audio".as_slice()),
+            ("one.lrc", b"\xef\xbb\xbf[00:00.01] First\r\n"),
+            ("two.opus", b"second audio"),
+            ("cover.jpg", b"local cover"),
+            ("unmatched.lrc", b"unrelated"),
+        ] {
+            fs::write(directory.join(name), bytes).unwrap();
+        }
+        let catalog = Catalog::new(Arc::new(library));
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        let destination = fixture.destination();
+        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 0);
+        let files = archived_files(&destination);
+        assert_eq!(files.len(), 5);
+        let folder_of =
+            |name| files.keys().filter_map(|path| path.split_once('/')).find(|(_, file)| *file == name).unwrap().0;
+        let first = folder_of("one.flac");
+        let second = folder_of("two.opus");
+        assert_eq!(HashSet::from([first, second]), HashSet::from(["Artist - Album", "Artist - Album (2)"]));
+        assert_eq!(files[&format!("{first}/one.flac")], b"first audio");
+        assert_eq!(files[&format!("{first}/one.lrc")], b"\xef\xbb\xbf[00:00.01] First\r\n");
+        assert_eq!(files[&format!("{first}/cover.jpg")], b"local cover");
+        assert_eq!(files[&format!("{second}/two.opus")], b"second audio");
+        assert_eq!(files[&format!("{second}/cover.jpg")], b"local cover");
+    }
+
+    #[test]
+    fn artist_archive_discards_partial_output_on_cancel_or_source_change_after_preflight() {
+        let fixture = Fixture::new();
+        let catalog = Catalog::new(Arc::new(fixture.library.clone()));
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        let destination = fixture.destination();
+        let first = fixture.library.track_path(TrackId(0)).unwrap();
+        let second = fixture.library.track_path(TrackId(1)).unwrap();
+        fs::write(first, vec![7; COPY_BUFFER_SIZE * 3]).unwrap();
+        assert!(matches!(plan.write(&destination, || true), Err(ArchiveError::Cancelled)));
+        fixture.assert_no_output();
+
+        let mut polls = 0;
+        let mut after_first_chunk = || {
+            assert!(!destination.exists());
+            if fs::read_dir(&fixture.output).unwrap().next().is_some() {
+                // Once the temp file exists, the worker checks before the release, file and
+                // first chunk. The fourth check happens after bytes have entered the ZIP.
+                polls += 1;
+            }
+            polls == 4
+        };
+        assert!(matches!(plan.write(&destination, &mut after_first_chunk), Err(ArchiveError::Cancelled)));
+        fixture.assert_no_output();
+
+        polls = 0;
+        let changed_after_preflight = || {
+            assert!(!destination.exists());
+            if fs::read_dir(&fixture.output).unwrap().next().is_some() {
+                polls += 1;
+                if polls == 4 {
+                    fs::write(&second, b"changed after preflight").unwrap();
+                }
+            }
+            false
+        };
+        assert!(matches!(
+            plan.write(&destination, changed_after_preflight),
+            Err(ArchiveError::Source { path, .. }) if path == second
+        ));
+        fixture.assert_no_output();
     }
 
     #[test]

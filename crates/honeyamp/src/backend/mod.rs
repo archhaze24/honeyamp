@@ -34,7 +34,7 @@ use honeyamp_core::player::{
     Request, Target, Update, ViewFilter, Waveform,
 };
 use honeyamp_core::queue::{EntryId, Placement};
-use honeyamp_core::share_archive::{ArchiveError, ArchivePlan};
+use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan};
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
@@ -42,7 +42,8 @@ use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{
-    BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, ShareItem, named,
+    BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, ShareArchive,
+    ShareItem, named,
 };
 use crate::{log, nap, palette};
 use art::{Art, Thumbnail};
@@ -1494,8 +1495,10 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let view = shared.view.as_ref()?;
         let library = view.catalog.library();
+        let album_archive = |album| {
+            ArchivePlan::new(library, album).map(|plan| ShareItem::Archive(ShareArchive::Album(Arc::new(plan))))
+        };
         match pick {
-            Pick::Group { .. } => return None,
             Pick::QueueTrack { entry, track } => {
                 let path = shared.queue_block(entry)?.tracks.get(track)?.file.clone()?;
                 return Some(Ok(ShareItem::Track(path)));
@@ -1511,15 +1514,17 @@ impl Player for LivePlayer {
                 {
                     return None;
                 }
-                return Some(ArchivePlan::new(library, album).map(Arc::new).map(ShareItem::Album));
+                return Some(album_archive(album));
             }
             _ => {}
         }
         match shared.target(pick)? {
-            Target::Album(key) => {
-                Some(ArchivePlan::new(library, view.catalog.album(key)?).map(Arc::new).map(ShareItem::Album))
-            }
+            Target::Album(key) if !matches!(pick, Pick::Group { .. }) => Some(album_archive(view.catalog.album(key)?)),
             Target::Track(key) => Some(Ok(ShareItem::Track(library.track_path(view.catalog.track(key)?)?))),
+            Target::Artist(artist) => Some(
+                ArtistArchivePlan::new(&view.catalog, artist)
+                    .map(|plan| ShareItem::Archive(ShareArchive::Artist(Arc::new(plan)))),
+            ),
             _ => None,
         }
     }
