@@ -226,6 +226,9 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-6>", "view 6"),
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
+    (Context::Grid, "o", "open-folder"),
+    (Context::Album, "o", "open-folder"),
+    (Context::Queue, "o", "open-folder"),
     (Context::Grid, "p", "play-album"),
     (Context::Grid, "<S-Enter>", "play-selection"),
     (Context::Grid, "i", "play-next"),
@@ -382,6 +385,7 @@ impl Platform {
         };
         let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
         let (copy, copy_file) = if self == Self::Mac { ("<D-c>", "<D-S-c>") } else { ("<C-c>", "<C-S-c>") };
+        let folder = if self == Self::Mac { "<D-S-o>" } else { "<C-S-o>" };
         let picks = RESULT_PICKS
             .iter()
             .map(move |&(mac, pc, command)| (Context::Search, if self == Self::Mac { mac } else { pc }, command));
@@ -407,6 +411,10 @@ impl Platform {
             .chain(platform_bindings.iter().copied())
             .chain(fullscreen)
             .chain([
+                (Context::Grid, folder, "open-folder"),
+                (Context::Album, folder, "open-folder"),
+                (Context::Queue, folder, "open-folder"),
+                (Context::Search, folder, "open-folder"),
                 (Context::Global, copy, "copy-selection"),
                 (Context::Global, copy_file, "copy-file"),
                 (Context::Search, copy, "copy-selection"),
@@ -817,6 +825,12 @@ mod tests {
         for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
             assert_eq!(command(context, "<D-c>"), "copy-selection");
             assert_eq!(command(context, "<D-S-c>"), "copy-file");
+            assert_eq!(command(context, "<D-S-o>"), "open-folder");
+            if context != Context::Search {
+                assert_eq!(command(context, "o"), "open-folder");
+            } else {
+                assert_eq!(keymap.lookup(context, &keys("o")), KeyMatch::None);
+            }
         }
         assert_eq!(command(Context::CommandLine, "<C-c>"), "close");
         assert_eq!(keymap.lookup(Context::Filter, &keys("<D-c>")), KeyMatch::None);
@@ -862,6 +876,7 @@ mod tests {
             for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
                 check(context, "<C-c>", Command::CopySelection);
                 check(context, "<C-S-c>", Command::CopyFile);
+                check(context, "<C-S-o>", Command::OpenFolder);
                 assert_eq!(map.lookup(context, &keys("<A-S-c>")), KeyMatch::None);
                 assert_eq!(map.lookup(context, &keys("<D-S-c>")), KeyMatch::None);
             }

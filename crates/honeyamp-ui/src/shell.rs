@@ -28,7 +28,7 @@ use crate::{
 const TRAFFIC_LIGHTS_AT: Point<f32> = Point { x: 18.0, y: 15.0 };
 const TITLE_LIGHTS_WIDTH: f32 = sizes::TRAFFIC_LIGHTS - 4.0;
 /// Keeps the controls out of the system menu bar's reveal area in borderless mode.
-pub(crate) const BORDERLESS_TOP_CLEARANCE: f32 = 30.0;
+pub const BORDERLESS_TOP_CLEARANCE: f32 = 30.0;
 const TITLE_EDGE: f32 = sizes::GAP + 6.0;
 const TITLE_AFTER_LEFT_BUTTON: f32 = 14.0;
 /// The space between the panels and the player bar.
@@ -142,7 +142,7 @@ fn window_buttons(window: &Window, palette: Palette, shell: gpui::Entity<Shell>)
 }
 
 /// AppKit removes the native buttons when entering simple fullscreen.
-fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div {
+fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> impl IntoElement {
     let active = window.is_window_active();
     let button = |label: &'static str, color, glyph: Icon, ink, event: ShellEvent| {
         let shell = shell.clone();
@@ -174,6 +174,8 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> Div
             )
     };
     div()
+        .id("borderless-buttons")
+        .on_hover(|_, window, _| window.refresh())
         .group("traffic-lights")
         .block_mouse_except_scroll()
         .flex()
@@ -511,6 +513,7 @@ impl Obscured {
 pub struct Shell {
     slots: ShellSlots,
     notch: Option<Notch>,
+    native_buttons: bool,
     left: Side,
     right: Side,
     backdrop: Backdrop,
@@ -572,6 +575,7 @@ impl Shell {
         Self {
             slots,
             notch: None,
+            native_buttons: false,
             left: Side::new(true),
             right: Side::new(true),
             backdrop: Backdrop::new(),
@@ -591,9 +595,10 @@ impl Shell {
         }
     }
 
-    /// Sets the camera cutout for the current fullscreen display.
-    pub fn set_notch(&mut self, notch: Option<Notch>, cx: &mut Context<Self>) {
-        if self.notch != notch {
+    /// Reserve the same space whether AppKit or the fallback draws the controls.
+    pub fn set_window_chrome(&mut self, notch: Option<Notch>, native_buttons: bool, cx: &mut Context<Self>) {
+        if self.notch != notch || self.native_buttons != native_buttons {
+            self.native_buttons = native_buttons;
             self.notch = notch;
             cx.notify();
         }
@@ -1291,7 +1296,7 @@ impl Render for Shell {
             .when(buttons, |root| {
                 root.child(div().absolute().top_0().right_0().child(window_buttons(window, palette, entity.clone())))
             })
-            .when(borderless, |root| {
+            .when(borderless && !self.native_buttons, |root| {
                 root.child(
                     div()
                         .absolute()

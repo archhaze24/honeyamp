@@ -233,7 +233,7 @@ impl QueueView {
             if let Some((gap, _)) = self.destination(event.position, Clock::global(cx).now())
                 && let Some(movement) = self.request_move(source, gap)
             {
-                self.request_reorder(movement, cx);
+                self.place(movement, false, cx);
             }
             cx.notify();
         }

@@ -561,6 +561,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("copy-selection", &[], App, NO_ARGS, "Copy the item under the keyboard cursor", |_| {
         Ok(Command::CopySelection)
     }),
+    spec("open-folder", &[], App, NO_ARGS, "Open the folder containing the selected album or track", |_| {
+        Ok(Command::OpenFolder)
+    }),
     spec("copy-file", &[], App, NO_ARGS, "Copy a track file, album ZIP, or artist ZIP to the clipboard", |_| {
         Ok(Command::CopyFile)
     }),
@@ -846,6 +849,8 @@ mod tests {
         assert_eq!(ok("focus RIGHT"), Command::FocusPanel(Panel::Right));
         assert_eq!(ok("scroll-to-cursor"), Command::RevealCursor);
         assert_eq!(ok("play-selection"), Command::PlaySelection);
+        assert_eq!(ok("open-folder"), Command::OpenFolder);
+        assert!(matches!(parse("open-folder album"), Err(ParseError::UnexpectedArgument { .. })));
         assert_eq!(ok("copy-file"), Command::CopyFile);
         assert!(matches!(parse("copy-file album"), Err(ParseError::UnexpectedArgument { .. })));
         assert_eq!(ok("play-from-line"), Command::PlayFromLine);

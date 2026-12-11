@@ -31,6 +31,12 @@ use crate::{
     tint::{ColorFade, CoverColors, Palette, placeholder},
 };
 
+/// Paint the moving item last. Hit testing scans the painted order in reverse.
+fn paint_order(range: Range<usize>, lifted: Option<usize>) -> impl Iterator<Item = usize> {
+    let last = lifted.filter(|i| range.contains(i));
+    range.filter(move |&i| Some(i) != last).chain(last)
+}
+
 /// An album in the queue.
 #[derive(Clone)]
 pub struct QueueAlbum {
@@ -953,7 +959,10 @@ impl QueueView {
         }
         let blocks =
             if self.reflow.is_some() { 0..self.albums.len() } else { self.geometry.visible_blocks(scroll, height) };
-        for block in blocks {
+        let lifted = self.lifted(now);
+        let lifted_block = lifted.filter(|(_, album, _)| *album).and_then(|(id, _, _)| self.position_of(id));
+        let backing = Rgba { a: lifted.map_or(0.0, |(_, _, alpha)| alpha), ..palette.overlay };
+        for block in paint_order(blocks, lifted_block) {
             let album = &self.albums[block];
             let folded = self.geometry.folded[block];
             let layout = self.block_frame(block, now);
@@ -1051,10 +1060,11 @@ impl QueueView {
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.on_block_hover(entry, *hovered, cx)))
                 .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                 .when(current, |element| element.bg(palette.white(0.055)))
+                .when(lifted_block == Some(block), |element| element.bg(backing).occlude())
                 .when(folded && !collapsing, |element| {
                     element
                         .cursor_pointer()
-                        .hover(move |style| style.bg(hover))
+                        .when(lifted_block != Some(block), |element| element.hover(move |style| style.bg(hover)))
                         .on_click(cx.listener(move |this, _, _, cx| this.click_header(entry, cx)))
                 })
                 // The head of an unfolded album folds it again.
@@ -1083,7 +1093,10 @@ impl QueueView {
             } else {
                 self.geometry.visible_rows(block, scroll, height)
             };
-            for row in rows {
+            let lifted_row = lifted
+                .filter(|(_, album, _)| !album)
+                .and_then(|(id, _, _)| rows.clone().find(|&r| album.tracks[r].id == id));
+            for row in paint_order(rows, lifted_row) {
                 let (y, alpha) = self.row_frame(block, row, now);
                 let edge = ((layout.height - y - ROW * 0.65) / (ROW * 0.35)).clamp(0.0, 1.0);
                 let alpha = alpha * edge;
@@ -1139,7 +1152,8 @@ impl QueueView {
                         .font_features(tabular())
                         .cursor_pointer()
                         .when(is_playing && self.reflow.is_some(), |row| row.bg(palette.white(0.12)))
-                        .when(!is_playing, |row| row.hover(move |style| style.bg(hover)))
+                        .when(lifted_row == Some(row), |row| row.bg(backing).occlude())
+                        .when(!is_playing && lifted_row != Some(row), |row| row.hover(move |style| style.bg(hover)))
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !this.reorder.dragged
@@ -1178,7 +1192,10 @@ impl QueueView {
             let closed = header && self.geometry.folded[album];
             let inset = if closed { 0.0 } else { 4.0 };
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
-            let offset = self.block_frame(album, now).top - self.geometry.tops[album];
+            let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
+            if let Some(row) = self.geometry.track_of(album, stop) {
+                offset += self.row_frame(album, row, now).0 - (BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW);
+            }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
             let (top, size) = self.cursor_ring.get_or_insert_with(|| (Spring::rest(y), Spring::rest(h)));
             // Block motion already carries the cursor. A second spring over

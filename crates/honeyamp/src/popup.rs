@@ -31,7 +31,7 @@ use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::{
     self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent, SearchShortcutHint, SearchShortcutHints,
 };
-use honeyamp_ui::toast::Toast;
+use honeyamp_ui::toast::{Toast, ToastText};
 
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
@@ -94,7 +94,7 @@ impl PopupWindow {
                 } else {
                     this.enter = Default::default();
                     this.dismiss_context_menu(cx);
-                    crate::file_share::release_copy_key(None, window, cx);
+                    crate::file_share::release_file_key(None, window, cx);
                     if this.was_active && this.autohide {
                         this.hide(window, cx);
                     }
@@ -462,6 +462,7 @@ impl PopupWindow {
                     .map(|_| (facet, label))
             })
         });
+        let has_folder = player::with(cx, |player, _| player.folder_for(pick).is_some());
         let action = |label, command: Command, action: Action| {
             let hint = mouse::shortcut_hint(cx, KeyContext::Search, &command);
             let host = cx.entity().downgrade();
@@ -484,6 +485,9 @@ impl PopupWindow {
             let label = format!("Show {}", label.to_lowercase());
             action(label.into(), Command::ShowInWindow(Some(facet)), show_action(id, Some(facet)))
         }));
+        if has_folder {
+            items.push(action("Open folder".into(), Command::OpenFolder, Action::OpenFolder(pick)));
+        }
         items.extend(mouse::copy_file_menu_item(pick, KeyContext::Search, cx));
         self.keys.reset();
         self.key_timer = None;
@@ -614,8 +618,8 @@ impl PopupWindow {
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
-                    if resolved.command == Command::CopyFile
-                        && !crate::file_share::claim_copy_key(&keystroke.key, window, cx)
+                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder)
+                        && !crate::file_share::claim_file_key(&keystroke.key, window, cx)
                     {
                         continue;
                     }
@@ -652,6 +656,23 @@ impl PopupWindow {
         match command {
             Command::CommandLine => self.enter_command_mode("", window, cx),
             Command::CopySelection => self.copy_selection(cx),
+            Command::OpenFolder => {
+                if !popup.update(cx, |popup, cx| popup.reveal_selection(cx))
+                    && let Some(id) = popup.read(cx).selected_id()
+                {
+                    let pick = Pick::SearchResult { id };
+                    match dispatch::open_folder(pick, cx) {
+                        Ok(_) => self.hide(window, cx),
+                        Err(error) => ToastSlot::show(
+                            self,
+                            |this| &mut this.toast,
+                            ToastText::Note(sentence(&error.to_string()).into()),
+                            STATE_TIME,
+                            cx,
+                        ),
+                    }
+                }
+            }
             Command::CopyFile => {
                 let input = popup.read(cx).input().clone();
                 if !input.update(cx, |input, cx| input.copy_selection(cx))
@@ -725,7 +746,7 @@ impl Render for PopupWindow {
                 if event.keystroke.key == "enter" {
                     this.enter.release();
                 }
-                crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx);
+                crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx))
             .children(menu)

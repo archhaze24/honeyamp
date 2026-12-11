@@ -21,6 +21,8 @@ const EDGE: Pixels = px(8.0);
 const GAP: Pixels = px(4.0);
 const WIDTH: Pixels = px(264.0);
 const ROOM_BELOW: Pixels = px(260.0);
+const ACTION_HEIGHT: Pixels = px(29.0);
+const INSET: Pixels = px(5.0);
 const TITLE_HEIGHT: Pixels = px(44.0);
 const SECTION_GAP: Pixels = px(4.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
@@ -70,6 +72,13 @@ impl MenuItem {
         Self(Entry::Separator)
     }
 
+    fn height(&self) -> Pixels {
+        match self.0 {
+            Entry::Action { .. } => ACTION_HEIGHT,
+            Entry::Separator => SECTION_GAP * 2.0 + px(1.0),
+        }
+    }
+
     fn row(
         self,
         index: usize,
@@ -102,7 +111,7 @@ impl MenuItem {
             .items_center()
             .justify_between()
             .gap(px(16.0))
-            .h(px(29.0))
+            .h(ACTION_HEIGHT)
             .px(px(8.0))
             .rounded(px(radius::KEY))
             .child(div().min_w_0().truncate().text_color(label_color).child(label))
@@ -169,7 +178,7 @@ pub struct ContextMenu {
     outside_press: Rc<Cell<Option<MouseButton>>>,
     first_frame: Rc<OnceCell<Time>>,
     navigation: Navigation,
-    closing: Option<Tween>,
+    closing: Option<(Tween, f32)>,
 }
 
 impl ContextMenu {
@@ -235,17 +244,15 @@ impl ContextMenu {
     pub fn close(&mut self, cx: &App) {
         let clock = Clock::global(cx);
         let now = clock.now();
-        let from = self.first_frame.get().map_or(0.0, |&start| clock.tween_at(start, 0.4, 1.0, SHOW).value(now));
-        self.closing = Some(if clock.reduce_motion() {
-            Tween::fixed(0.0)
-        } else {
-            clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE)
-        });
+        let start = self.first_frame.get().copied().unwrap_or(now);
+        let from = clock.tween_at(start, 0.4, 1.0, SHOW).value(now);
+        let extent = if clock.reduce_motion() { 1.0 } else { clock.tween_at(start, 0.0, 1.0, SHOW).value(now) };
+        self.closing = Some((clock.tween_at(now, from, 0.0, Motion::POPUP_HIDE), extent));
     }
 
     /// Drop the callbacks once the last visible frame has passed.
     pub fn frame(slot: &mut Option<Self>, now: Time) -> Option<Self> {
-        if slot.as_ref().and_then(|menu| menu.closing).is_some_and(|fade| fade.done(now)) {
+        if slot.as_ref().and_then(|menu| menu.closing).is_some_and(|(fade, _)| fade.done(now)) {
             *slot = None;
         }
         slot.clone()
@@ -260,12 +267,12 @@ impl RenderOnce for ContextMenu {
         // The interaction that opened the menu may have waited for a draw.
         let start = *self.first_frame.get_or_init(|| now);
         let closing = self.closing.is_some();
-        let opacity = if let Some(fade) = self.closing {
-            fade.value(now)
-        } else if clock.reduce_motion() {
-            1.0
+        // Freeze the reveal on early dismissal instead of expanding a fading menu.
+        let (opacity, extent) = if let Some((fade, extent)) = self.closing {
+            (fade.value(now), extent)
         } else {
-            clock.tween_at(start, 0.4, 1.0, SHOW).value(now)
+            let progress = clock.tween_at(start, 0.0, 1.0, SHOW).value(now);
+            (0.4 + 0.6 * progress, if clock.reduce_motion() { 1.0 } else { progress })
         };
         if opacity < 1.0 {
             crate::debug::animate(window, cx, "context menu");
@@ -277,7 +284,8 @@ impl RenderOnce for ContextMenu {
         let width = (right - edge).min(WIDTH);
         let x = self.position.x.clamp(edge, right);
         let y = self.position.y.clamp(edge, bottom);
-        let left = if x + GAP + width <= right { x + GAP } else { (x - GAP - width).max(edge) };
+        let opens_right = x + GAP + width <= right;
+        let left = if opens_right { x + GAP } else { (x - GAP - width).max(edge) };
         let below = bottom - y - GAP;
         let above = y - GAP - edge;
         // The pointer chooses the side. Adding a title or changing the menu items
@@ -285,6 +293,20 @@ impl RenderOnce for ContextMenu {
         let down = below >= ROOM_BELOW || below >= above;
         let height = (if down { below } else { above }).max(px(0.0));
         let title_height = if self.title.is_some() { TITLE_HEIGHT + SECTION_GAP } else { px(0.0) };
+        let actions = self.items.iter().fold(px(0.0), |sum, item| sum + item.height());
+        let height = height.min(actions + title_height + INSET * 2.0);
+        // Stay inside the horizontal padding, even when opening to the left.
+        let shown_width = width - px(12.0).min(width) * (1.0 - extent);
+        let shown_height = height * (0.32 + 0.68 * extent);
+        let reveal = |top: Pixels, row: Pixels| {
+            if extent >= 1.0 {
+                return 1.0;
+            }
+            let distance = if down { top } else { height - top - row };
+            // Fade each label in as its centre clears the leading edge.
+            ((f32::from(shown_height - distance) / f32::from(row) - 0.5) * 2.0).clamp(0.0, 1.0)
+        };
+        let mut row_top = INSET + title_height + self.navigation.scroll.offset().y;
         let outside_press = self.outside_press;
         let dismiss = self.dismiss;
         let end_press = |outside_press: Rc<Cell<Option<MouseButton>>>, dismiss: Option<Dismiss>| {
@@ -299,34 +321,24 @@ impl RenderOnce for ContextMenu {
                 }
             }
         };
-        let mut menu = div()
-            .id("context-menu")
+        // Lay out every row at its final size and position. Only the frame and
+        // clipping rectangle grow, so text never wraps or slides under the pointer.
+        let content = div()
             .absolute()
-            .left(left)
-            .when(down, |menu| menu.top(y + GAP))
-            .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
-            .opacity(opacity)
-            .when(!closing, |menu| menu.occlude())
+            .left(if opens_right { px(0.0) } else { shown_width - width })
+            .top(if down { px(0.0) } else { shown_height - height })
             .w(width)
-            .max_h(height)
+            .h(height)
             .flex()
             .flex_col()
             .gap(SECTION_GAP)
-            .p(px(4.0))
-            .bg(Rgba { a: 1.0, ..palette.overlay })
-            .rounded(px(radius::ROW))
-            .border_1()
-            .border_color(palette.white(0.16))
-            .shadow(theme::drop_shadow(6.0, 14.0, -3.0, 0.6))
+            .p(INSET)
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
-            .when(!closing, |menu| menu.on_any_mouse_down(|_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            }))
             .when_some(self.title, |menu, (title, kind)| {
                 menu.child(
                     div()
+                        .opacity(reveal(INSET, TITLE_HEIGHT))
                         .h(TITLE_HEIGHT)
                         .flex_none()
                         .px(px(8.0))
@@ -371,7 +383,7 @@ impl RenderOnce for ContextMenu {
             .child(
                 div()
                     .id("context-menu-actions")
-                    .max_h((height - title_height - px(10.0)).max(px(0.0)))
+                    .max_h((height - title_height - INSET * 2.0).max(px(0.0)))
                     .when(!closing, |list| list.overflow_y_scroll().track_scroll(&self.navigation.scroll))
                     .when(closing, |list| list.overflow_hidden())
                     .flex()
@@ -380,10 +392,36 @@ impl RenderOnce for ContextMenu {
                         self.items
                             .into_iter()
                             .enumerate()
-                            .map(|(index, item)| item.row(index, palette, width * 0.45, dismiss.clone(), &self.navigation, closing)),
+                            .map(|(index, item)| {
+                                let row = item.height();
+                                let alpha = reveal(row_top, row);
+                                row_top += row;
+                                div().flex_none().opacity(alpha).child(item.row(index, palette, width * 0.45, dismiss.clone(), &self.navigation, closing))
+                            }),
                     ),
             );
 
+        let mut menu = div()
+            .id("context-menu")
+            .absolute()
+            .left(if opens_right { left } else { left + width - shown_width })
+            .when(down, |menu| menu.top(y + GAP))
+            .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
+            .opacity(opacity)
+            .w(shown_width)
+            .h(shown_height)
+            .overflow_hidden()
+            .bg(Rgba { a: 1.0, ..palette.overlay })
+            .rounded(px(radius::ROW))
+            .shadow(theme::drop_shadow(6.0, 14.0, -3.0, 0.6))
+            .when(!closing, |menu| {
+                menu.occlude().on_any_mouse_down(|_, window, cx| {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+            })
+            .child(content)
+            .child(div().absolute().inset_0().rounded(px(radius::ROW)).border_1().border_color(palette.white(0.16)));
         if closing {
             return deferred(div().absolute().inset_0().child(menu)).with_priority(2);
         }

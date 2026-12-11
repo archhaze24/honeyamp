@@ -130,6 +130,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `open` | Open the album or group; on a track, play the album from it; on a link, follow it |
+| `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album’s folder in the file manager |
 | `p` | `play-album` | Play the whole selected album |
 | `<S-Enter>` | `play-selection` | Play the album, or all albums of a group |
 | `i` | `play-next` | Play the album next |
@@ -141,6 +142,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Play the album from this track |
+| `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the track’s folder |
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
 | `i` | `play-next` | Play this track next |
 | `a` | `queue-add` | Add this track to the end of the queue |
@@ -152,6 +154,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Play the track; on a folded album, unfold it |
+| `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album or track’s folder |
 | `dd`, `x`, `<Del>` | `queue-remove` | Remove the entry |
 | `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move an upcoming track or album with shuffle off |
 | `<Esc>` | `focus grid` | Back to the grid |
@@ -240,6 +243,7 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 | `<S-Enter>` | `queue-add` | Add it to the end of the queue |
 | `<C-Enter>` | `play-next` | Play it next |
 | `<D-Enter>` (also `<A-Enter>` on macOS) | `play-from-line` | Play a lyric line's track from the line |
+| ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the folder for the selected album, track or lyric line |
 | `<D-o>` | `open-in-window` | Show the result in the main window |
 | `<D-1>` to `<D-4>` | `open-in-window album` … `genre` | Show its album, artist, year or genre in the main window |
 | `<A-1>` to `<A-9>` (macOS), `<C-1>` to `<C-9>` (Windows and Linux) | `pick-result 1` … `9` | Play the result in that row |

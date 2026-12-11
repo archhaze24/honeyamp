@@ -3,7 +3,9 @@
 use std::cell::RefCell;
 
 use gpui::{AnyWindowHandle, App, AsyncApp, Global, Pixels, Point, Subscription, Window};
+use honeyamp_core::command::Command;
 use honeyamp_core::config::FullscreenMode;
+use honeyamp_ui::shell::{BORDERLESS_TOP_CLEARANCE, Notch};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -12,10 +14,11 @@ use objc2_app_kit::{
     NSWindowDidBecomeKeyNotification, NSWindowDidExitFullScreenNotification, NSWindowStyleMask,
     NSWindowTitleVisibility,
 };
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSObject, NSPoint};
 
 use super::chrome::{appkit_window, has_notch};
 use crate::app;
+use crate::dispatch::{self, Action, Origin};
 use crate::platform::window_state;
 
 pub(crate) enum ExitAction {
@@ -33,6 +36,7 @@ impl Global for MainWindowChrome {}
 
 impl Drop for MainWindowChrome {
     fn drop(&mut self) {
+        self.borderless.get_mut().buttons.take();
         self.green.restore_action();
         // SAFETY: this is the observer registered by install, and both run on the main thread.
         unsafe { NSNotificationCenter::defaultCenter().removeObserver(&self.green) };
@@ -42,6 +46,7 @@ impl Drop for MainWindowChrome {
 #[derive(Default)]
 struct Borderless {
     saved: Option<WindowedChrome>,
+    buttons: Option<WindowButtons>,
     pending: bool,
     after_exit: Option<ExitAction>,
 }
@@ -124,6 +129,9 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
     // Close needs titled AppKit chrome, but reopening should restore the mode in use at close.
     let closing_frame = if remember_borderless { window_state::current_frame(window, cx) } else { None };
 
+    // Remove our subviews before AppKit rebuilds the native title bar.
+    let old = chrome.borderless.borrow_mut().buttons.take();
+    drop(old);
     window.toggle_simple_fullscreen();
     // GPUI 1.30.2 queues the entire style, frame and responder change on the
     // same serial AppKit main queue. This runs after it even without a resize or draw.
@@ -139,6 +147,10 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
                     (saved, state.after_exit.take())
                 };
                 if is_borderless {
+                    if let Some(native) = appkit_window(window) {
+                        let buttons = WindowButtons::install(&native, &chrome.green);
+                        chrome.borderless.borrow_mut().buttons = buttons;
+                    }
                     window.refresh();
                     if !was_borderless && after_exit.is_some() {
                         // A close or minimize arrived before the entry task completed.
@@ -172,6 +184,76 @@ fn change_borderless(window: &Window, cx: &App, chrome: &MainWindowChrome, actio
             .ok();
         })
         .detach();
+}
+
+/// Standard AppKit controls above the Metal view. Never move the original
+/// title-bar buttons: AppKit may recreate them on either style change.
+struct WindowButtons([Retained<NSButton>; 3]);
+
+impl WindowButtons {
+    fn install(native: &NSWindow, target: &GreenButton) -> Option<Self> {
+        let content = native.contentView()?;
+        let style = NSWindowStyleMask::Titled
+            | NSWindowStyleMask::Closable
+            | NSWindowStyleMask::Miniaturizable
+            | NSWindowStyleMask::Resizable;
+        let make = |kind| NSWindow::standardWindowButton_forStyleMask(kind, style, native.mtm());
+        let buttons = Self([
+            make(NSWindowButton::CloseButton)?,
+            make(NSWindowButton::MiniaturizeButton)?,
+            make(NSWindowButton::ZoomButton)?,
+        ]);
+        for button in &buttons.0 {
+            let size = button.frame().size;
+            if size.width <= 0.0 || size.height <= 0.0 {
+                return None;
+            }
+            // SAFETY: the target implements this selector for an NSButton sender.
+            unsafe {
+                button.setTarget(Some(target));
+                button.setAction(Some(sel!(honeyampBorderlessButtonPressed:)));
+            }
+            content.addSubview(button);
+            button.setEnabled(true);
+            if button.window().is_none() || button.isHidden() || !button.isEnabled() {
+                return None;
+            }
+        }
+        Some(buttons)
+    }
+}
+
+impl Drop for WindowButtons {
+    fn drop(&mut self) {
+        for button in &self.0 {
+            button.removeFromSuperview();
+        }
+    }
+}
+
+/// Keep the native controls centred on the same row as the sidebar toggles,
+/// including after a display change. No AppKit writes on unchanged frames.
+pub(crate) fn layout_buttons(window: &Window, cx: &App, notch: Option<Notch>) -> bool {
+    if !window.is_simple_fullscreen() {
+        return false;
+    }
+    let Some(chrome) = main_chrome(window, cx) else { return false };
+    let state = chrome.borderless.borrow();
+    let Some(buttons) = &state.buttons else { return false };
+    let Some(content) = appkit_window(window).and_then(|native| native.contentView()) else { return false };
+    let top = notch.map_or(BORDERLESS_TOP_CLEARANCE, Notch::controls_top);
+    let centre = f64::from(top + honeyamp_ui::theme::size::TITLE_BAR / 2.0);
+    let y = if content.isFlipped() { centre } else { content.bounds().size.height - centre };
+    let Some(position) = chrome.green.ivars().traffic_lights else { return false };
+    for (index, button) in buttons.0.iter().enumerate() {
+        let frame = button.frame();
+        let x = f64::from(f32::from(position.x)) + 6.0 + index as f64 * 20.0;
+        let origin = NSPoint::new(x - frame.size.width / 2.0, y - frame.size.height / 2.0);
+        if frame.origin != origin {
+            button.setFrameOrigin(origin);
+        }
+    }
+    true
 }
 
 struct WindowedChrome {
@@ -224,6 +306,20 @@ define_class!(
     struct GreenButton;
 
     impl GreenButton {
+        #[unsafe(method(honeyampBorderlessButtonPressed:))]
+        fn borderless_pressed(&self, sender: &NSButton) {
+            let state = self.ivars();
+            state.window.update(&mut state.app.clone(), |_, window, cx| {
+                let Some(chrome) = main_chrome(window, cx) else { return };
+                let transition = chrome.borderless.borrow();
+                let Some(buttons) = &transition.buttons else { return };
+                let Some(index) = buttons.0.iter().position(|button| std::ptr::eq(&**button, sender)) else { return };
+                let command = [Command::CloseWindow, Command::Minimize, Command::ToggleFullscreen][index].clone();
+                drop(transition);
+                dispatch::post(Action::Command(command), Origin::Window, cx);
+            }).ok();
+        }
+
         #[unsafe(method(honeyampGreenButtonPressed:))]
         fn pressed(&self, sender: &NSButton) {
             let app = NSApplication::sharedApplication(self.mtm());

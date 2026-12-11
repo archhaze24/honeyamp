@@ -299,7 +299,7 @@ impl MainWindow {
                 this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
                 this.player_bar.update(cx, PlayerBar::cancel_pointer);
                 this.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
-                crate::file_share::release_copy_key(None, window, cx);
+                crate::file_share::release_file_key(None, window, cx);
             }
             #[cfg(target_os = "macos")]
             this.update_panel_swipe_zones(window, cx);
@@ -922,6 +922,10 @@ impl MainWindow {
             }
             Command::Close => self.close(area, window, cx),
             Command::CopySelection => self.copy_at_cursor(area, window, cx),
+            Command::OpenFolder => {
+                let pick = self.navigation_pick(area, cx).ok_or(DispatchError::NothingSelected)?;
+                return dispatch::open_folder(pick, cx);
+            }
             Command::CopyFile => self.copy_file_at_cursor(area, window, cx),
             Command::ShowPlayingDetails => {
                 if self.player_bar.read(cx).track().is_none() {
@@ -1936,10 +1940,10 @@ impl MainWindow {
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    if resolved.command == Command::CopyFile
+                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder)
                         && (event.is_held
                             || cfg!(target_os = "linux")
-                                && !crate::file_share::claim_copy_key(&event.keystroke.key, window, cx))
+                                && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
                     {
                         continue;
                     }
@@ -2835,7 +2839,8 @@ impl Render for MainWindow {
         #[cfg(target_os = "macos")]
         {
             let notch = crate::platform::macos::chrome::notch(window);
-            self.shell.update(cx, |shell, cx| shell.set_notch(notch, cx));
+            let buttons = crate::platform::macos::fullscreen::layout_buttons(window, cx, notch);
+            self.shell.update(cx, |shell, cx| shell.set_window_chrome(notch, buttons, cx));
             self.screen.update(cx, |screen, cx| screen.set_safe_top(notch.map_or(0.0, |notch| notch.top), cx));
             self.update_panel_swipe_zones(window, cx);
         }
@@ -2905,7 +2910,7 @@ impl Render for MainWindow {
                 if event.keystroke.key == "enter" {
                     this.enter.release();
                 }
-                crate::file_share::release_copy_key(Some(&event.keystroke.key), window, cx);
+                crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(Self::phase_marks())
             .child(self.zoom_gestures(cx))

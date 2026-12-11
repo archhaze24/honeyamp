@@ -191,6 +191,9 @@ impl MainWindow {
     pub fn set_filtered(&mut self, filtered: Filtered, cx: &mut Context<Self>) {
         let new_text = filtered.text != self.filter_shown;
         self.filter_shown = filtered.text.clone();
+        let switching = !self.tiles_view.is_empty()
+            && !filtered.view.is_empty()
+            && !filtered.view.eq_ignore_ascii_case(&self.tiles_view);
         self.tiles_view.clone_from(&filtered.view);
         self.filtered = filtered.count.is_some();
         self.view_groups = filtered.groups;
@@ -207,6 +210,9 @@ impl MainWindow {
         let letters = filtered.letters;
         // The message of an empty library comes and goes with the albums.
         self.center.update(cx, |center, cx| {
+            if switching {
+                center.view_changed(cx);
+            }
             center.filtered = self.filtered;
             center.loaded = !filtered.view.is_empty();
             center.set_letters(letters, cx);

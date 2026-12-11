@@ -392,6 +392,7 @@ pub(crate) struct CenterView {
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
+    view_shown: Tween,
     pub(super) filtered: bool,
     pub(super) loaded: bool,
     pub(super) scanning: bool,
@@ -412,12 +413,22 @@ impl CenterView {
             grid,
             index_visible: false,
             index_shown: Tween::fixed(0.0),
+            view_shown: Tween::fixed(1.0),
             filtered: false,
             loaded: false,
             scanning: false,
             folders: 0,
             letters: Vec::new(),
             mark: LetterMark::default(),
+        }
+    }
+
+    /// Keep a burst of switches on one fade so the grid never pulses with key repeat.
+    pub(super) fn view_changed(&mut self, cx: &App) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if self.view_shown.done(now) && !clock.reduce_motion() {
+            self.view_shown = clock.tween_at(now, 0.82, 1.0, Motion { seconds: 0.14, ..Motion::FADE });
         }
     }
 
@@ -476,6 +487,9 @@ impl Render for CenterView {
         if !self.index_shown.done(frame.now) {
             honeyamp_ui::debug::animate(window, cx, "letter index");
         }
+        if !self.view_shown.done(frame.now) {
+            honeyamp_ui::debug::animate(window, cx, "view switch");
+        }
         let index = index_visible.then(|| {
             div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
                 LetterIndex::new(self.letters.iter().map(|(letter, _)| letter.clone()))
@@ -503,6 +517,7 @@ impl Render for CenterView {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .opacity(self.view_shown.value(frame.now))
                     .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
             )
             .children(index)

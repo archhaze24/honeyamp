@@ -12,6 +12,7 @@ cannot open the upgraded file.
 
 ### Added
 
+- Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
 - With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
 - An empty library offers **Add music folder…** or **Rescan**. A filter with no matches offers **Clear filter**.

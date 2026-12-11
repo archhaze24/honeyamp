@@ -1535,8 +1535,36 @@ impl Player for LivePlayer {
 
     fn folder_for(&mut self, pick: Pick) -> Option<PathBuf> {
         let shared = self.shared.borrow();
-        let (album, _) = shared.album_of(&shared.target(pick)?)?;
-        shared.view.as_ref()?.catalog.library().album_dir(album)
+        let catalog = &shared.view.as_ref()?.catalog;
+        let library = catalog.library();
+        // Queue occurrences retain the exact file, even when two library
+        // roots contain copies with the same tags and recording key.
+        let track = match pick {
+            Pick::QueueTrack { entry, track } => shared.queue_block(entry)?.tracks.get(track)?,
+            Pick::QueueAlbum { entry } => shared.queue_block(entry)?.tracks.first()?,
+            Pick::Group { .. } => return None,
+            Pick::Album { album } => return library.album_dir(shared.album(album)?.1),
+            Pick::AlbumTrack { album, track } => {
+                let id = library.album(shared.album(album)?.1)?.track_ids().nth(track)?;
+                return Some(library.track_path(id)?.parent()?.to_owned());
+            }
+            Pick::SearchResult { .. } => {
+                return match shared.target(pick)? {
+                    Target::Album(key) => library.album_dir(catalog.album(key)?),
+                    Target::Track(key) | Target::LyricLine { track: key, .. } => {
+                        Some(library.track_path(catalog.track(key)?)?.parent()?.to_owned())
+                    }
+                    _ => None,
+                };
+            }
+        };
+        let path = track.file.as_deref()?;
+        if matches!(pick, Pick::QueueAlbum { .. }) {
+            let id = catalog.track_at_file(track.key.parse().ok()?, path)?;
+            library.album_dir(library.track(id)?.album)
+        } else {
+            Some(path.parent()?.to_owned())
+        }
     }
 
     fn file_to_share(&mut self, pick: Pick) -> Option<Result<ShareItem, ArchiveError>> {

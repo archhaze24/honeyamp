@@ -117,7 +117,7 @@ pub(crate) fn install(cx: &mut App) {
     .detach();
 }
 
-pub(crate) fn claim_copy_key(key: &str, window: &Window, cx: &mut App) -> bool {
+pub(crate) fn claim_file_key(key: &str, window: &Window, cx: &mut App) -> bool {
     let handle = window.window_handle();
     let share = cx.global_mut::<FileShare>();
     if share.held_key.as_ref().is_some_and(|(owner, pressed)| *owner == handle && key.eq_ignore_ascii_case(pressed)) {
@@ -127,7 +127,7 @@ pub(crate) fn claim_copy_key(key: &str, window: &Window, cx: &mut App) -> bool {
     true
 }
 
-pub(crate) fn release_copy_key(key: Option<&str>, window: &Window, cx: &mut App) {
+pub(crate) fn release_file_key(key: Option<&str>, window: &Window, cx: &mut App) {
     let handle = window.window_handle();
     if cx
         .global::<FileShare>()

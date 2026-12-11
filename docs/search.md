@@ -31,6 +31,7 @@ covers instead.
 | Ctrl+Enter | Ctrl+Enter | Play it next |
 | Command+Enter or Option+Enter | Alt+Enter | Play a track from the selected lyric line |
 | Command+O | Alt+O | Show the result in the main window |
+| Command+Shift+O | Ctrl+Shift+O | Open the folder for an album, track or lyric line in your file manager |
 | Command+1 to 4 | Alt+1 to 4 | Show its album, artist, year or genre in the main window |
 | Option+1 to 9 | Ctrl+1 to 9 | Play a numbered result. Count from 1 at the first fully visible result, skipping headings |
 | Option+Shift+1 to 9 | Ctrl+Shift+1 to 9 | Add the numbered result to the queue |
@@ -42,7 +43,7 @@ Hold Option on macOS or Ctrl on Windows and Linux to see the row numbers. On Win
 a lyric line. The footer shows the shortcuts for the selected result. Right-click a result for its available
 actions, with the current shortcuts shown on the right.
 
-If you scroll the highlighted result out of sight, any shortcut using Enter brings it back first.
+If you scroll the highlighted result out of sight, Enter shortcuts and **Open folder** bring it back first.
 Press the shortcut again to act on it. Clicking a result or using its number still works immediately.
 
 Click the title at the top of a result's menu to copy it. Use ⌘C on macOS or Ctrl+C on Windows and Linux to copy
@@ -64,7 +65,8 @@ of the artist's albums for an artist.
 A `:` typed as the first character turns the popup into the [command palette](commands.md). You can also press
 Command+Shift+P on macOS or Alt+Shift+P by default on Windows and Linux, even with text in the field. The palette
 shows suggestions with their descriptions, shortcuts and current setting values. Tab or the arrows move through
-the suggestions, and Enter runs the selected command.
+the suggestions, and Enter runs the selected command. `open-folder` uses the main window’s selection.
+To open a search result’s folder, use the shortcut in the results list.
 
 - Commands that change playback, the volume, the queue or a setting (`next`, `volume 40`, `shuffle albums`,
   `lyrics-offset +0.2`, `launch-at-login on`…) run in place, and the popup closes. Shift+Enter runs the command and

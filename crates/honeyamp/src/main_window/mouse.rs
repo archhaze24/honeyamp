@@ -254,7 +254,7 @@ impl MainWindow {
                         Some(Command::GotoCursor(Facet::Album)),
                         Action::ShowInWindow(pick, Some(Facet::Album)),
                     ),
-                    action("Open folder", None, Action::OpenFolder(pick)),
+                    action("Open folder", Some(Command::OpenFolder), Action::OpenFolder(pick)),
                 ]);
                 let remove = action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick));
                 let track = match target {
@@ -363,7 +363,7 @@ impl MainWindow {
                     Some(Command::GotoCursor(Facet::Artist)),
                     Action::ShowInWindow(pick, Some(Facet::Artist)),
                 ),
-                action("Open folder", None, Action::OpenFolder(pick)),
+                action("Open folder", Some(Command::OpenFolder), Action::OpenFolder(pick)),
             ]);
         }
         let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };

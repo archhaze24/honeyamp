@@ -31,7 +31,8 @@ impl Reflow {
 #[derive(Clone, Copy)]
 pub(super) struct Moved {
     first: u64,
-    multiple: bool,
+    album: bool,
+    slide: bool,
 }
 
 pub(super) struct Reflow {
@@ -58,7 +59,10 @@ impl QueueView {
         let Some(flow) = &mut self.reflow else { return };
         let mut origins = HashMap::new();
         for album in &self.albums {
-            if flow.moved.is_some_and(|m| m.multiple && m.first == album.id) {
+            if let Some(m) = flow.moved.filter(|m| m.album && m.first == album.id) {
+                if m.slide {
+                    origins.insert(m.first, album.id);
+                }
                 continue;
             }
             for track in album.tracks.iter().take(2) {
@@ -91,10 +95,18 @@ impl QueueView {
         }
     }
 
-    /// Remember the occurrence being placed, so neighbours slide and the placed item
-    /// does not travel through them. All three input paths share this handoff.
+    /// A step carries the selection over its neighbour. A drag can span many
+    /// screens, so only the neighbours slide and the dropped item fades in.
     pub fn request_reorder(&mut self, movement: QueueMove, cx: &mut Context<Self>) {
-        self.moving = movement.entries.first().map(|&first| Moved { first, multiple: movement.entries.len() > 1 });
+        self.place(movement, true, cx);
+    }
+
+    pub(super) fn place(&mut self, movement: QueueMove, slide: bool, cx: &mut Context<Self>) {
+        self.moving = movement.entries.first().map(|&first| {
+            let album =
+                self.position_of(first).is_some_and(|block| self.albums[block].tracks.len() == movement.entries.len());
+            Moved { first, album, slide }
+        });
         cx.emit(movement);
     }
 
@@ -119,13 +131,21 @@ impl QueueView {
         let album = &self.albums[block];
         let id = album.tracks[row].id;
         let t = flow.phase.value(now);
-        if flow.moved.is_some_and(|m| m.first == id) {
+        if flow.moved.is_some_and(|m| !m.slide && m.first == id) {
             return (target, appear(t));
         }
         let Some(old) = flow.rows.get(&id).filter(|old| old.block == album.id) else {
             return (target, 1.0);
         };
         (interpolate(old.y, target, t), interpolate(old.alpha, 1.0, t))
+    }
+
+    pub(super) fn lifted(&self, now: Time) -> Option<(u64, bool, f32)> {
+        let flow = self.reflow.as_ref()?;
+        let moved = flow.moved.filter(|m| m.slide)?;
+        let phase = flow.phase.value(now);
+        // Keep the backing opaque until the rows have crossed.
+        Some((moved.first, moved.album, ((1.0 - phase) * 10.0).min(1.0)))
     }
 
     pub(super) fn painted_total(&self, now: Time) -> f32 {
@@ -183,6 +203,13 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn step_moves_paint_the_selection_over_its_neighbours() {
+        assert_eq!(paint_order(1..5, Some(2)).collect::<Vec<_>>(), [1, 3, 4, 2]);
+        assert_eq!(paint_order(1..4, Some(0)).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(paint_order(0..3, None).collect::<Vec<_>>(), [0, 1, 2]);
+    }
+
     #[test]
     fn folding_can_reverse_from_the_current_height() {
         let mut clock = Clock::new();

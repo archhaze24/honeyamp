@@ -148,6 +148,7 @@ pub fn route(command: &Command) -> Route {
         | Command::GotoPlaying
         | Command::ShowPlayingDetails
         | Command::CopySelection
+        | Command::OpenFolder
         | Command::CopyFile
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
@@ -292,6 +293,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Activate
         | Command::PlayFromLine
         | Command::CopySelection
+        | Command::OpenFolder
         | Command::CopyFile => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
         Command::CommandLine
@@ -521,6 +523,18 @@ pub enum DispatchError {
 /// What became of an action: done, with a note for the user, or not done.
 pub type Outcome = Result<Option<String>, DispatchError>;
 
+/// Open only a concrete album or track. Some synthetic groups use their
+/// first album for navigation, which would open an unrelated folder here.
+pub(crate) fn open_folder(pick: Pick, cx: &mut App) -> Outcome {
+    if matches!(pick, Pick::Group { .. }) {
+        return Err(DispatchError::NotHere("select an album or track to open its folder"));
+    }
+    let folder = player::with(cx, |player, _| player.folder_for(pick))
+        .ok_or(DispatchError::NotHere("select a track or album in your library, or rescan if the folder moved"))?;
+    cx.open_with_system(&folder);
+    Ok(None)
+}
+
 /// Carries out an action. Call it outside of any window update; inside one, [`post`]
 /// the action instead.
 pub fn dispatch(action: Action, origin: Origin, cx: &mut App) -> Outcome {
@@ -568,12 +582,7 @@ pub(crate) fn dispatch_with_activation(
         Action::Remove(pick) => {
             player::with(cx, |player, cx| player.remove(pick, cx)).map(|()| None).map_err(Into::into)
         }
-        Action::OpenFolder(pick) => {
-            let folder = player::with(cx, |player, _| player.folder_for(pick))
-                .ok_or(DispatchError::NotHere("the folder for this music is unavailable"))?;
-            cx.open_with_system(&folder);
-            Ok(None)
-        }
+        Action::OpenFolder(pick) => open_folder(pick, cx),
         Action::Command(command) => {
             // The lyrics menu closes after a click. Report timing and visual changes
             // the same way as for the keyboard.
@@ -773,6 +782,7 @@ mod tests {
             Command::PlayNext,
             Command::QueueAdd,
             Command::QueueRemove,
+            Command::OpenFolder,
             Command::Filter(Some("kino".into())),
             Command::FilterClear,
             Command::FocusPrevious,
