@@ -179,6 +179,15 @@ lowest row of them, `h`, `l` or the arrows left and right to the first link. The
 them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the
 page, and Esc takes the cursor back to the lyrics; another Esc leaves the full screen.
 
+## Copying titles and lyrics
+
+Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy the item under the keyboard cursor. You can also right-click
+an item and click the title at the top of its menu. In full-screen lyrics, right-click the line you want to copy and
+click its title. Albums and tracks copy as `Title - Artist`, and a lyric line copies as plain text.
+
+In search the shortcut copies selected query text first. With no text selected, it copies the highlighted result.
+The filter and command fields use the shortcut for text only.
+
 ## The filter field
 
 | Key | Command | What it does |

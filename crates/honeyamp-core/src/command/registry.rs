@@ -552,6 +552,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("show-playing-details", &[], App, NO_ARGS, "Show the full track title, artist and album", |_| {
         Ok(Command::ShowPlayingDetails)
     }),
+    spec("copy-selection", &[], App, NO_ARGS, "Copy the item under the keyboard cursor", |_| {
+        Ok(Command::CopySelection)
+    }),
     spec(
         "open-in-window",
         &["show-in-window"],

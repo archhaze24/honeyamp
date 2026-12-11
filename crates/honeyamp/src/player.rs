@@ -241,9 +241,9 @@ pub trait Player: 'static {
         None
     }
 
-    /// The name of what was picked, for a toast: `Album — Artist`, `Track — Artist`.
+    /// The name of what was picked, with its artist after `separator` where available.
     /// `None` when there is none to give.
-    fn describe(&mut self, _pick: Pick, _cx: &mut App) -> Option<String> {
+    fn describe(&mut self, _pick: Pick, _separator: &str, _cx: &mut App) -> Option<String> {
         None
     }
 
@@ -305,6 +305,18 @@ pub trait Player: 'static {
     fn task(&mut self, _kind: TaskKind, _cx: &mut App) -> Option<TaskProgress> {
         None
     }
+}
+
+pub(crate) fn named(title: &str, artist: &str, separator: &str) -> String {
+    if artist.is_empty() { title.to_owned() } else { format!("{title}{separator}{artist}") }
+}
+
+/// A clipboard label from the model, with the displayed title as a fallback.
+pub(crate) fn clipboard_text(pick: Pick, title: &str, cx: &mut App) -> String {
+    if matches!(pick, Pick::Group { .. }) {
+        return title.to_owned();
+    }
+    with(cx, |player, cx| player.describe(pick, " - ", cx)).unwrap_or_else(|| title.to_owned())
 }
 
 /// Takes what building the caches would take ([`Player::estimate_caches`]).

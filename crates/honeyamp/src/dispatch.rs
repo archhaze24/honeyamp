@@ -146,6 +146,7 @@ pub fn route(command: &Command) -> Route {
         | Command::FocusPrevious
         | Command::GotoPlaying
         | Command::ShowPlayingDetails
+        | Command::CopySelection
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
@@ -285,7 +286,8 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::GotoCursor(_)
         | Command::Open
         | Command::Activate
-        | Command::PlayFromLine => OverLyrics::Inert,
+        | Command::PlayFromLine
+        | Command::CopySelection => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
         Command::CommandLine
         | Command::Help(_)
@@ -551,7 +553,7 @@ pub(crate) fn dispatch_with_activation(
             player::with(cx, |player, cx| player.enqueue(pick, placement, cx))?;
             // The queue may be hidden, or what was added far down in it.
             if origin.in_main_window() {
-                let name = player::with(cx, |player, cx| player.describe(pick, cx));
+                let name = player::with(cx, |player, cx| player.describe(pick, " — ", cx));
                 with_main_window(cx, |main, cx| main.show_feedback(queued(placement, name), cx));
             }
             Ok(None)
@@ -836,7 +838,7 @@ mod tests {
             assert_eq!(rule(text), OverLyrics::Keep, "{text}");
         }
         // The cursor keys have no cursor to move there.
-        for text in ["move down", "top", "half-page up", "activate", "open", "play-from-line"] {
+        for text in ["move down", "top", "half-page up", "activate", "open", "play-from-line", "copy-selection"] {
             assert_eq!(rule(text), OverLyrics::Inert, "{text}");
         }
         // The popup and the menu bar panel show results and follow links in the window.

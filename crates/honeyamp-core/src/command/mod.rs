@@ -584,6 +584,8 @@ pub enum Command {
     GotoPlaying,
     /// Show the full track title, artist and album of the current track.
     ShowPlayingDetails,
+    /// Copies the object named by the keyboard cursor.
+    CopySelection,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
@@ -751,6 +753,7 @@ impl Command {
             Command::FocusPrevious => "focus-previous",
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
             Command::ShowPlayingDetails => "show-playing-details",
+            Command::CopySelection => "copy-selection",
             Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",
             Command::ToggleFormatInfo => "toggle-format-info",

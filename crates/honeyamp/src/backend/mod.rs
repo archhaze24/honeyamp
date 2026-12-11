@@ -40,7 +40,9 @@ use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
-use crate::player::{BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use crate::player::{
+    BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, named,
+};
 use crate::{log, nap, palette};
 use art::{Art, Thumbnail};
 use honeyamp_core::browse::UnitKey;
@@ -334,7 +336,7 @@ impl Shared {
             ui: state.ui,
             lyrics_offset,
             queue_tracks: state.queue.track_count,
-            last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist))),
+            last_queued: state.queue.albums.last().map(|block| (block.id.0, named(&block.title, &block.artist, " — "))),
             output: state.output.clone(),
             cache_build: self.tasks.get(&TaskKind::CacheBuild).map(|(_, progress)| progress.clone()),
         })
@@ -662,11 +664,6 @@ fn note_filter(shared: &Shared, cx: &App) -> convert::NoteFilter {
         without_loudness: app::state(cx).config.playback.gain == honeyamp_core::gain::GainSetting::Off,
         without_musicbrainz: shared.state.as_ref().is_some_and(|state| !state.ui.musicbrainz_warnings),
     }
-}
-
-/// A name with the artist after it, `Loveless — My Bloody Valentine`, or the name alone.
-fn named(name: &str, artist: &str) -> String {
-    if artist.is_empty() { name.to_string() } else { format!("{name} — {artist}") }
 }
 
 /// Runs `f` on the main window, if it is open.
@@ -1492,8 +1489,19 @@ impl Player for LivePlayer {
         shared.view.as_ref()?.catalog.library().album_dir(album)
     }
 
-    fn describe(&mut self, pick: Pick, _: &mut App) -> Option<String> {
+    fn describe(&mut self, pick: Pick, separator: &str, _: &mut App) -> Option<String> {
         let shared = self.shared.borrow();
+        match pick {
+            Pick::QueueAlbum { entry } => {
+                let album = shared.queue_block(entry)?;
+                return Some(named(&album.title, &album.artist, separator));
+            }
+            Pick::QueueTrack { entry, track } => {
+                let track = shared.queue_block(entry)?.tracks.get(track)?;
+                return Some(named(&track.title, &track.artist, separator));
+            }
+            _ => {}
+        }
         let library = shared.view.as_ref()?.catalog.library().clone();
         let target = shared.target(pick)?;
         match &target {
@@ -1503,8 +1511,8 @@ impl Player for LivePlayer {
             Target::Year(year) => Some(year.to_string()),
             Target::Genre(genre) => Some(genre.clone()),
             Target::Album(_) | Target::Track(_) | Target::LyricLine { .. } => match shared.album_of(&target)? {
-                (_, Some((_, track))) => Some(named(&track.title, &track.artist)),
-                (album, None) => library.album(album).map(|album| named(&album.title, &album.artist)),
+                (_, Some((_, track))) => Some(named(&track.title, &track.artist, separator)),
+                (album, None) => library.album(album).map(|album| named(&album.title, &album.artist, separator)),
             },
         }
     }

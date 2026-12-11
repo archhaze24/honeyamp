@@ -1,18 +1,18 @@
 //! Pointer menus use the clicked target and the same actions as the keyboard.
 
-use gpui::{App, Context, Entity, Pixels, Point, SharedString};
-use honeyamp_core::command::{Change, Command, Facet};
+use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
+use honeyamp_core::command::{Area, Change, Command, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::album_grid::{GridEvent, GridMenuTarget, TrackMark};
+use honeyamp_ui::album_grid::{GridEvent, GridFocus, GridMenuTarget, TrackMark};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::lyrics::LyricsView;
 use honeyamp_ui::queue::QueueMenuTarget;
 
-use super::{MainWindow, key_sheet};
+use super::{MainWindow, feedback, key_sheet};
 use crate::app;
 use crate::dispatch::{self, Action, Origin};
-use crate::player::Pick;
+use crate::player::{self, Pick};
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
     let keymap = &app::state(cx).config.keymap;
@@ -36,6 +36,47 @@ pub(crate) fn menu_action(
 }
 
 impl MainWindow {
+    fn copyable_menu(menu: ContextMenu, text: String, cx: &Context<Self>) -> ContextMenu {
+        let host = cx.entity().downgrade();
+        menu.with_title_copy(text, move |_, cx| {
+            host.update(cx, |main, cx| main.show_copied(cx)).ok();
+        })
+    }
+
+    fn show_copied(&mut self, cx: &mut Context<Self>) {
+        self.show_toast(feedback::copied(), feedback::STATE_TIME, cx);
+    }
+
+    pub(super) fn copy_at_cursor(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
+        if self.about
+            || self.playing_details
+            || self.cache_card.is_open()
+            || self.context_menu.is_some()
+            || self.key_context(window, cx).is_text_input()
+        {
+            return;
+        }
+        let text = match area {
+            Area::Lyrics => {
+                let lyrics = self.lyrics.read(cx);
+                if !lyrics.focus_handle(cx).is_focused(window) {
+                    return;
+                }
+                lyrics.cursor().and_then(|index| lyrics.menu_line(index)).map(|line| line.text.to_string())
+            }
+            Area::Grid if self.grid.read(cx).focus() == GridFocus::Meta => None,
+            Area::Grid | Area::Queue => match self.navigation_pick(area, cx) {
+                Some(Pick::Group { group }) => self.grid.read(cx).menu_title(group).map(|title| title.to_string()),
+                Some(pick) => player::with(cx, |player, cx| player.describe(pick, " - ", cx)),
+                None => None,
+            },
+        };
+        if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.show_copied(cx);
+        }
+    }
+
     pub(super) fn dismiss_menu(&mut self, cx: &mut Context<Self>) -> bool {
         if self.context_menu.take().is_none() {
             return false;
@@ -77,21 +118,25 @@ impl MainWindow {
                 .and_then(|(album, _)| album.tracks.get(track))
                 .map(|track| (track.title.clone(), "Track")),
         };
-        let items = match target {
-            QueueMenuTarget::Panel => vec![
-                action(
-                    "Go to playing track",
-                    Some(Command::GotoQueueCurrent),
-                    Action::Command(Command::GotoQueueCurrent),
-                ),
-                action(
-                    "Add a random album",
-                    Some(Command::QueueRandomAlbum),
-                    Action::Command(Command::QueueRandomAlbum),
-                ),
-                MenuItem::separator(),
-                action("Clear queue", Some(Command::QueueClear), Action::Command(Command::QueueClear)).destructive(),
-            ],
+        let (items, pick) = match target {
+            QueueMenuTarget::Panel => (
+                vec![
+                    action(
+                        "Go to playing track",
+                        Some(Command::GotoQueueCurrent),
+                        Action::Command(Command::GotoQueueCurrent),
+                    ),
+                    action(
+                        "Add a random album",
+                        Some(Command::QueueRandomAlbum),
+                        Action::Command(Command::QueueRandomAlbum),
+                    ),
+                    MenuItem::separator(),
+                    action("Clear queue", Some(Command::QueueClear), Action::Command(Command::QueueClear))
+                        .destructive(),
+                ],
+                None,
+            ),
             QueueMenuTarget::Album(_) | QueueMenuTarget::Track { .. } => {
                 let (pick, label, play) = match target {
                     QueueMenuTarget::Album(entry) => (Pick::QueueAlbum { entry }, "Play album", None),
@@ -125,11 +170,15 @@ impl MainWindow {
                     MenuItem::separator(),
                     action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick)).destructive(),
                 ]);
-                items
+                (items, Some(pick))
             }
         };
         let Some((title, kind)) = title else { return };
-        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
+        let menu = ContextMenu::new(position, items).with_title(title.clone(), kind);
+        self.context_menu = Some(match pick {
+            Some(pick) => Self::copyable_menu(menu, player::clipboard_text(pick, &title, cx), cx),
+            None => menu,
+        });
         cx.notify();
     }
 
@@ -199,7 +248,9 @@ impl MainWindow {
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
         }
-        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
+        let copy = player::clipboard_text(pick, &title, cx);
+        let menu = ContextMenu::new(position, items).with_title(title, kind);
+        self.context_menu = Some(Self::copyable_menu(menu, copy, cx));
         cx.notify();
     }
 
@@ -241,8 +292,12 @@ impl MainWindow {
         if self.screen_shown {
             items.push(action("Next visual", Command::LyricsVisual(None)));
         }
-        let menu = ContextMenu::new(position, items).with_title(title.unwrap_or_else(|| "Lyrics".into()), "Lyrics");
-        self.context_menu = Some(menu);
+        let menu =
+            ContextMenu::new(position, items).with_title(title.clone().unwrap_or_else(|| "Lyrics".into()), "Lyrics");
+        self.context_menu = Some(match title {
+            Some(title) => Self::copyable_menu(menu, title.to_string(), cx),
+            None => menu,
+        });
         cx.notify();
     }
 }

@@ -6,8 +6,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, ClickEvent, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba, SharedString, Window,
-    deferred, div, prelude::*, px,
+    AnyElement, App, ClickEvent, ClipboardItem, FontWeight, MouseButton, MouseUpEvent, Pixels, Point, Rgba,
+    SharedString, Window, deferred, div, prelude::*, px,
 };
 
 use crate::{
@@ -132,6 +132,7 @@ impl MenuItem {
 pub struct ContextMenu {
     position: Point<Pixels>,
     title: Option<(SharedString, &'static str)>,
+    title_copy: Option<(String, Select)>,
     items: Vec<MenuItem>,
     dismiss: Option<Dismiss>,
     outside_press: Rc<Cell<Option<MouseButton>>>,
@@ -141,12 +142,28 @@ pub struct ContextMenu {
 impl ContextMenu {
     /// Places the menu at a pointer position in window coordinates.
     pub fn new(position: Point<Pixels>, items: Vec<MenuItem>) -> Self {
-        Self { position, title: None, items, dismiss: None, outside_press: Rc::default(), first_frame: Rc::default() }
+        Self {
+            position,
+            title: None,
+            title_copy: None,
+            items,
+            dismiss: None,
+            outside_press: Rc::default(),
+            first_frame: Rc::default(),
+        }
     }
 
     /// Names the clicked target above the scrolling list of actions.
     pub fn with_title(mut self, title: impl Into<SharedString>, kind: &'static str) -> Self {
         self.title = Some((title.into(), kind));
+        self
+    }
+
+    /// Copies `text` when the primary title is clicked, then dismisses the menu.
+    pub fn with_title_copy(mut self, text: String, on_copied: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        if !text.trim().is_empty() {
+            self.title_copy = Some((text, Rc::new(on_copied)));
+        }
         self
     }
 
@@ -231,7 +248,31 @@ impl RenderOnce for ContextMenu {
                         .pt(px(3.0))
                         .border_b_1()
                         .border_color(palette.white(0.12))
-                        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(palette.text).child(title))
+                        .child(
+                            div()
+                                .id("context-menu-title")
+                                .truncate()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(palette.text)
+                                .child(title)
+                                .when_some(self.title_copy, |title, (text, copied)| {
+                                    let dismiss = dismiss.clone();
+                                    title
+                                        .cursor_pointer()
+                                        .hover(move |style| style.text_color(palette.accent_soft))
+                                        .on_click(move |event, window, cx| {
+                                            if matches!(event, ClickEvent::Mouse(click) if click.up.button == MouseButton::Left) {
+                                                window.prevent_default();
+                                                cx.stop_propagation();
+                                                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                                                if let Some(dismiss) = &dismiss {
+                                                    dismiss(&(), window, cx);
+                                                }
+                                                copied(window, cx);
+                                            }
+                                        })
+                                }),
+                        )
                         .child(
                             div()
                                 .truncate()

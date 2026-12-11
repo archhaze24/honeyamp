@@ -525,9 +525,17 @@ impl TextInput {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        self.copy_selection(cx);
+    }
+
+    /// Copies selected text. Returns whether text editing owns the copy, including
+    /// while an input method is composing text at the caret.
+    pub fn copy_selection(&self, cx: &mut App) -> bool {
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
+            return true;
         }
+        self.marked_range.is_some()
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {

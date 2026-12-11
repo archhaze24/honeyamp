@@ -79,7 +79,7 @@ use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::log;
 use crate::palette::{self, Palette, Taken};
 use crate::player::{self, BrowsePlace, LinkTarget, Pick};
-use feedback::{Feedback, NOTE_TIME, STATE_TIME};
+use feedback::{Feedback, NOTE_TIME, STATE_TIME, ToastSlot};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
 pub use surface::{Feeder, Filtered, FrameFeed, LinkTags, NowPlaying};
 use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu, TitleView};
@@ -127,14 +127,6 @@ struct WhichKeyPanel {
     shown: Tween,
     /// Whether it is fading out, the sequence over.
     closing: bool,
-}
-
-/// The toast at the bottom of the window: what it says, and its fade.
-struct ToastSlot {
-    text: ToastText,
-    shown: Tween,
-    /// Fades it out when its time is up; replaced with every new toast.
-    _timer: Task<()>,
 }
 
 /// The root view of the main window.
@@ -843,6 +835,7 @@ impl MainWindow {
                 self.show_cursor(area, cx);
             }
             Command::Close => self.close(area, window, cx),
+            Command::CopySelection => self.copy_at_cursor(area, window, cx),
             Command::ShowPlayingDetails => {
                 if self.player_bar.read(cx).track().is_none() {
                     return Err(DispatchError::NotHere("nothing is playing"));
@@ -1164,25 +1157,7 @@ impl MainWindow {
     /// Shows a toast for `time`, in place of the one shown: it fades in (or stays, if
     /// one is up), and out when its time is up.
     fn show_toast(&mut self, text: ToastText, time: Duration, cx: &mut Context<Self>) {
-        let clock = Clock::global(cx);
-        let now = clock.now();
-        let from = self.toast.as_ref().map_or(0.0, |toast| toast.shown.value(now));
-        let shown = clock.tween_at(now, from, 1.0, Motion::FADE);
-        let timer = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(time).await;
-            this.update(cx, |this, cx| {
-                let _work = honeyamp_ui::debug::ui_work(cx, "timer: toast fade");
-                let clock = Clock::global(cx);
-                let now = clock.now();
-                if let Some(toast) = &mut this.toast {
-                    toast.shown = clock.tween_at(now, toast.shown.value(now), 0.0, Motion::FADE);
-                    cx.notify();
-                }
-            })
-            .ok();
-        });
-        self.toast = Some(ToastSlot { text, shown, _timer: timer });
-        cx.notify();
+        ToastSlot::show(self, |this| &mut this.toast, text, time, cx);
     }
 
     /// Takes up a changed config: the views and the library folders.
@@ -2368,7 +2343,7 @@ impl MainWindow {
             self.toast_room = clock.tween_at(now, self.toast_room.value(now), room, Motion::FADE);
         }
         // A toast that has faded out goes.
-        if self.toast.as_ref().is_some_and(|toast| toast.shown.target() == 0.0 && toast.shown.done(now)) {
+        if self.toast.as_ref().is_some_and(|toast| toast.gone(now)) {
             self.toast = None;
         }
         let toast = self.toast.as_ref()?;

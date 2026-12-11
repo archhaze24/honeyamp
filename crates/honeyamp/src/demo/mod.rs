@@ -23,7 +23,7 @@ use honeyamp_ui::search_popup::{SearchMeta, SearchRow, SearchSection};
 use crate::app::Backend;
 use crate::covers::{Cover, CoverProvider, CoverSink};
 use crate::main_window::{Filtered, LinkTags, MainWindow, NowPlaying};
-use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults};
+use crate::player::{Pick, Player, PlayerCommand, PlayerError, SearchResults, named};
 use data::{Album, Art};
 
 /// How often the simulated position advances.
@@ -482,6 +482,28 @@ impl Player for DemoPlayer {
             self.start(0, track, cx);
         }
         Ok(())
+    }
+
+    fn describe(&mut self, pick: Pick, separator: &str, _: &mut App) -> Option<String> {
+        let state = self.state.borrow();
+        let queued = |entry| state.queue.iter().find(|queued| queued.id == entry);
+        let (album, track) = match pick {
+            Pick::Album { album } => (data::index(album)?, None),
+            Pick::AlbumTrack { album, track } => (data::index(album)?, Some(track)),
+            Pick::SearchResult { id } => state.decode(id)?,
+            Pick::QueueAlbum { entry } => (queued(entry)?.album, None),
+            Pick::QueueTrack { entry, track } => {
+                let queued = queued(entry)?;
+                (queued.album, Some(*queued.tracks.get(track)?))
+            }
+            Pick::Group { .. } => return None,
+        };
+        let album = state.albums.get(album)?;
+        let title = match track {
+            Some(track) => &album.tracks.get(track)?.0,
+            None => &album.title,
+        };
+        Some(named(title, &album.artist, separator))
     }
 
     fn enqueue(&mut self, pick: Pick, placement: Placement, cx: &mut App) -> Result<(), PlayerError> {

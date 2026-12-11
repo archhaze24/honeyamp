@@ -127,6 +127,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `help [COMMAND]` | | Find shortcuts in the window, list commands in a terminal, or see how to run a specific command |
 | `show-window` | | Bring the main window to the front |
 | `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
+| `copy-selection` | | Copy the item under the keyboard cursor or the highlighted search result. In search, selected query text takes priority |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a search result by its row number in the popup. Count from 1 across all sections |
 | `close-window` | | Close the main window and keep the music playing |

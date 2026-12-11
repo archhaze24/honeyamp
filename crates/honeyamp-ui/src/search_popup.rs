@@ -1555,7 +1555,13 @@ pub fn popup_shadow() -> Vec<gpui::BoxShadow> {
 ///
 /// The popup fades in as it rises a few pixels into place, and fades out when hidden;
 /// its height follows its results smoothly instead of jumping as they change.
-pub fn window_content(popup: &Entity<SearchPopup>, gnome_overlay: bool, window: &Window, cx: &App) -> gpui::Div {
+pub fn window_content(
+    popup: &Entity<SearchPopup>,
+    gnome_overlay: bool,
+    toast: Option<crate::toast::Toast>,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
     let clock = Clock::global(cx);
     let now = clock.now();
     let viewport_height = f32::from(window.viewport_size().height);
@@ -1592,13 +1598,26 @@ pub fn window_content(popup: &Entity<SearchPopup>, gnome_overlay: bool, window: 
             div()
                 // The popup itself takes its own clicks.
                 .occlude()
+                .relative()
                 .w_full()
                 .when(gnome_overlay, |card| card.max_w(px(POPUP_SIZE.0)).flex_none())
                 .h(px(height.value(now).round()))
                 .opacity(shown)
                 .rounded(px(radius::BAR))
                 .shadow(popup_shadow())
-                .child(popup.clone()),
+                .child(popup.clone())
+                .when_some(toast, |card, toast| {
+                    card.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(FOOTER + 8.0))
+                            .flex()
+                            .justify_center()
+                            .child(toast),
+                    )
+                }),
         )
 }
 

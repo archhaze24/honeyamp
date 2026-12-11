@@ -18,8 +18,8 @@
 //! the window first, and Backspace over the `:` brings the search back.
 
 use gpui::{
-    App, AppContext, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Pixels, Point, Subscription, Task, Window,
-    WindowHandle, div, prelude::*,
+    App, AppContext, ClipboardItem, Context, Entity, Focusable, Keystroke, KeystrokeEvent, Pixels, Point, Subscription,
+    Task, Window, WindowHandle, div, prelude::*,
 };
 use honeyamp_core::command::{Command, Direction, Facet};
 use honeyamp_core::keymap::Context as KeyContext;
@@ -27,14 +27,16 @@ use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::command_palette::PaletteHint;
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
+use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::{
     self, RelatedHint, SearchChoice, SearchPopup, SearchPopupEvent, SearchShortcutHint, SearchShortcutHints,
 };
+use honeyamp_ui::toast::Toast;
 
 use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
-use crate::main_window::feedback::sentence;
+use crate::main_window::feedback::{STATE_TIME, ToastSlot, copied, sentence};
 use crate::palette::{self, Palette, Taken};
 use crate::player::{self, Pick, SearchResults};
 use crate::{log, platform};
@@ -59,6 +61,7 @@ pub struct PopupWindow {
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
     context_menu: Option<ContextMenu>,
+    toast: Option<ToastSlot>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -108,6 +111,7 @@ impl PopupWindow {
             hide_task: None,
             palette: None,
             context_menu: None,
+            toast: None,
             _subscriptions: subscriptions,
         };
         this.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
@@ -467,8 +471,42 @@ impl PopupWindow {
         }));
         self.keys.reset();
         self.key_timer = None;
-        self.context_menu = Some(ContextMenu::new(position, items).with_title(title, kind));
+        let mut menu = ContextMenu::new(position, items).with_title(title, kind);
+        if let Some(text) = self.result_copy_text(id, cx) {
+            let host = cx.entity().downgrade();
+            menu = menu.with_title_copy(text, move |_, cx| {
+                host.update(cx, |popup, cx| popup.show_copied(cx)).ok();
+            });
+        }
+        self.context_menu = Some(menu);
         cx.notify();
+    }
+
+    fn result_copy_text(&self, id: u64, cx: &mut App) -> Option<String> {
+        let row = self.popup.read(cx).result(id)?;
+        let title = row.title.clone();
+        let plain_title = row.round || matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
+        Some(if plain_title {
+            title.to_string()
+        } else {
+            player::clipboard_text(Pick::SearchResult { id }, &title, cx)
+        })
+    }
+
+    fn show_copied(&mut self, cx: &mut Context<Self>) {
+        ToastSlot::show(self, |this| &mut this.toast, copied(), STATE_TIME, cx);
+    }
+
+    fn copy_selection(&mut self, cx: &mut Context<Self>) {
+        let input = self.popup.read(cx).input().clone();
+        if input.update(cx, |input, cx| input.copy_selection(cx)) {
+            return;
+        }
+        let Some(id) = self.popup.read(cx).selected_id() else { return };
+        if let Some(text) = self.result_copy_text(id, cx).filter(|text| !text.trim().is_empty()) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            self.show_copied(cx);
+        }
     }
 
     fn dismiss_context_menu(&mut self, cx: &mut Context<Self>) {
@@ -582,6 +620,7 @@ impl PopupWindow {
         let popup = self.popup.clone();
         match command {
             Command::CommandLine => self.enter_command_mode("", window, cx),
+            Command::CopySelection => self.copy_selection(cx),
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
             Command::Move(Direction::Down) => popup.update(cx, |popup, cx| popup.select_next(cx)),
             Command::Move(Direction::Up) => popup.update(cx, |popup, cx| popup.select_previous(cx)),
@@ -615,6 +654,16 @@ impl PopupWindow {
 
 impl Render for PopupWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Clock::global(cx).now();
+        if self.toast.as_ref().is_some_and(|toast| toast.gone(now)) {
+            self.toast = None;
+        }
+        let toast = self.toast.as_ref().map(|toast| {
+            if !toast.shown.done(now) {
+                honeyamp_ui::debug::animate(window, cx, "toast");
+            }
+            Toast::new(toast.text.clone()).shown(toast.shown.value(now))
+        });
         let menu = self.context_menu.clone().map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_context_menu(cx);
@@ -623,7 +672,7 @@ impl Render for PopupWindow {
         div()
             .size_full()
             .relative()
-            .child(search_popup::window_content(&self.popup, self.gnome_overlay, window, cx))
+            .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, window, cx))
             .children(menu)
     }
 }

@@ -13,10 +13,12 @@
 
 use std::time::{Duration, Instant};
 
+use gpui::{Context, Task};
 use honeyamp_core::command::{Command, FilterOrder, PowerSetting};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::player::{OutputDelayInfo, UiSettings};
 use honeyamp_core::queue::{Placement, Shuffle};
+use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::toast::ToastText;
 
 /// How long a toast about a change stays before it fades.
@@ -29,6 +31,52 @@ const ANSWER_WAIT: Duration = Duration::from_millis(250);
 /// How long after its key a change still answers it: later changes of the same part
 /// (another track's lyric offset, say) are not the key's doing.
 const ARMED_FOR: Duration = Duration::from_secs(1);
+
+/// A window's toast, with its fade and the timer that begins hiding it.
+pub(crate) struct ToastSlot {
+    pub(crate) text: ToastText,
+    pub(crate) shown: Tween,
+    _timer: Task<()>,
+}
+
+impl ToastSlot {
+    pub(crate) fn show<V: 'static>(
+        view: &mut V,
+        slot: fn(&mut V) -> &mut Option<Self>,
+        text: ToastText,
+        time: Duration,
+        cx: &mut Context<V>,
+    ) {
+        let open = slot(view);
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let from = open.as_ref().map_or(0.0, |toast| toast.shown.value(now));
+        let shown = clock.tween_at(now, from, 1.0, Motion::FADE);
+        let timer = cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(time).await;
+            view.update(cx, |view, cx| {
+                let _work = honeyamp_ui::debug::ui_work(cx, "timer: toast fade");
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                if let Some(toast) = slot(view) {
+                    toast.shown = clock.tween_at(now, toast.shown.value(now), 0.0, Motion::FADE);
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        *open = Some(ToastSlot { text, shown, _timer: timer });
+        cx.notify();
+    }
+
+    pub(crate) fn gone(&self, now: Time) -> bool {
+        self.shown.target() == 0.0 && self.shown.done(now)
+    }
+}
+
+pub(crate) fn copied() -> ToastText {
+    ToastText::Note("Copied to clipboard".into())
+}
 
 /// A part of the player's state that a key changes without a visible sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

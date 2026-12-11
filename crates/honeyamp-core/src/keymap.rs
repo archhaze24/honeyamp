@@ -379,6 +379,7 @@ impl Platform {
             Self::Pc(_) => PC_CTRL_BINDINGS,
         };
         let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
+        let copy = if self == Self::Mac { "<D-c>" } else { "<C-c>" };
         let picks = RESULT_PICKS
             .iter()
             .map(move |&(mac, pc, command)| (Context::Search, if self == Self::Mac { mac } else { pc }, command));
@@ -403,6 +404,7 @@ impl Platform {
             })
             .chain(platform_bindings.iter().copied())
             .chain(fullscreen)
+            .chain([(Context::Global, copy, "copy-selection"), (Context::Search, copy, "copy-selection")])
             .chain(picks)
     }
 
@@ -805,6 +807,10 @@ mod tests {
         assert_eq!(command(Context::Grid, "<D-3>"), "view 3");
         assert_eq!(command(Context::Grid, "<D-->"), "zoom out");
         assert_eq!(command(Context::Grid, "<C-D-f>"), "toggle-fullscreen");
+        assert_eq!(command(Context::Grid, "<D-c>"), "copy-selection");
+        assert_eq!(command(Context::Search, "<D-c>"), "copy-selection");
+        assert_eq!(command(Context::CommandLine, "<C-c>"), "close");
+        assert_eq!(keymap.lookup(Context::Filter, &keys("<D-c>")), KeyMatch::None);
         assert_eq!(command(Context::Filter, "<Esc>"), "filter-clear");
         for removed in ["n", "N", "gs", "gf", "gw"] {
             assert_eq!(keymap.lookup(Context::Grid, &keys(removed)), KeyMatch::None);
@@ -841,6 +847,8 @@ mod tests {
             check(Context::Grid, "<C-l>", Command::FocusPanel(Panel::Right));
             check(Context::Grid, "gp", Command::GotoPlaying);
             check(Context::Grid, "<C-q>", Command::Quit);
+            check(Context::Grid, "<C-c>", Command::CopySelection);
+            check(Context::Search, "<C-c>", Command::CopySelection);
             check(Context::Grid, &format!("<{app}-q>"), Command::Quit);
             for context in [Context::Grid, Context::Filter, Context::Search, Context::CommandLine] {
                 check(context, &format!("<{app}-S-f>"), Command::Search(None));
@@ -856,6 +864,7 @@ mod tests {
                 check(Context::Search, &format!("<C-S-{row}>"), Command::PickResult { row, queue: true });
             }
             assert_eq!(map.lookup(Context::CommandLine, &keys("<C-c>")), KeyMatch::None);
+            assert_eq!(map.lookup(Context::Filter, &keys("<C-c>")), KeyMatch::None);
             assert!(
                 !map.effective_bindings(Context::Grid).any(|(_, cmd)| matches!(cmd, Command::Minimize | Command::Hide))
             );
