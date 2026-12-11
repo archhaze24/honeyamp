@@ -177,8 +177,10 @@ pub struct GridAlbum {
 pub enum GridMenuTarget {
     /// A top-level tile. Its owner knows whether it represents an album or a group.
     Tile(AlbumKey),
-    /// An album in a panel or in the row of an open group.
+    /// An album header or cover in an open album panel.
     Album(AlbumKey),
+    /// An album tile in an open group's strip.
+    AlbumStrip(AlbumKey),
     /// A track in an open album.
     Track {
         /// The album.
@@ -1975,7 +1977,7 @@ impl AlbumGrid {
         for index in albums {
             let album = &group.details.albums[index];
             let key = album.key;
-            let menu = GridMenuTarget::Album(key);
+            let menu = GridMenuTarget::AlbumStrip(key);
             let left = geometry.cell_left(index);
             let top = geometry.row_top(geometry.row_of(index));
             let mut cover = div()

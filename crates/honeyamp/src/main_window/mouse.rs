@@ -12,7 +12,7 @@ use honeyamp_ui::queue::QueueMenuTarget;
 use super::{MainWindow, feedback, key_sheet};
 use crate::app;
 use crate::dispatch::{self, Action, Origin};
-use crate::player::{self, Pick};
+use crate::player::{self, Pick, ShareItem};
 
 pub(crate) fn shortcut_hint(cx: &App, context: KeyContext, command: &Command) -> Option<SharedString> {
     let keymap = &app::state(cx).config.keymap;
@@ -33,6 +33,22 @@ pub(crate) fn menu_action(
 ) -> MenuItem {
     let hint = shortcut.and_then(|command| shortcut_hint(cx, context, &command));
     MenuItem::new(label.to_owned(), hint, move |_, cx| dispatch::post(action.clone(), origin, cx))
+}
+
+pub(crate) fn copy_file_menu_item(pick: Pick, context: KeyContext, cx: &mut App) -> Option<MenuItem> {
+    let item = player::with(cx, |player, _| player.file_to_share(pick))?.ok()?;
+    let label = match &item {
+        ShareItem::Track(_) => "Copy audio file",
+        ShareItem::Album(_) => "Copy album as ZIP",
+    };
+    let hint = shortcut_hint(cx, context, &Command::CopyFile);
+    Some(MenuItem::new(label, hint, move |window, cx| {
+        // A queue or album track index can name a different file after an update.
+        let current = player::with(cx, |player, _| player.file_to_share(pick)).and_then(Result::ok);
+        if current.as_ref() == Some(&item) {
+            crate::file_share::copy_at(pick, window, cx);
+        }
+    }))
 }
 
 impl MainWindow {
@@ -189,9 +205,10 @@ impl MainWindow {
                         Action::ShowInWindow(pick, Some(Facet::Album)),
                     ),
                     action("Open folder", None, Action::OpenFolder(pick)),
-                    MenuItem::separator(),
-                    action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick)).destructive(),
                 ]);
+                let remove = action("Remove from queue", Some(Command::QueueRemove), Action::Remove(pick));
+                items.extend(copy_file_menu_item(pick, KeyContext::Queue, cx));
+                items.extend([MenuItem::separator(), remove.destructive()]);
                 (items, Some(pick))
             }
         };
@@ -210,7 +227,7 @@ impl MainWindow {
                 pick @ Pick::Group { .. } => (pick, KeyContext::Grid, "Play group", Command::PlaySelection),
                 pick => (pick, KeyContext::Grid, "Play album", Command::PlayAlbum),
             },
-            GridMenuTarget::Album(album) => {
+            GridMenuTarget::Album(album) | GridMenuTarget::AlbumStrip(album) => {
                 (Pick::Album { album }, KeyContext::Album, "Play album", Command::PlayAlbum)
             }
             GridMenuTarget::Track { album, track } => {
@@ -226,7 +243,7 @@ impl MainWindow {
                 if group { "Group" } else { "Album" },
                 (grid.open_album() != Some(album)).then_some(GridEvent::OpenRequested(album)),
             ),
-            GridMenuTarget::Album(album) => (
+            GridMenuTarget::Album(album) | GridMenuTarget::AlbumStrip(album) => (
                 grid.menu_title(album),
                 "Album",
                 grid.open_album()
@@ -269,6 +286,8 @@ impl MainWindow {
                 ),
                 action("Open folder", None, Action::OpenFolder(pick)),
             ]);
+            let copy_context = if matches!(target, GridMenuTarget::AlbumStrip(_)) { KeyContext::Grid } else { context };
+            items.extend(copy_file_menu_item(pick, copy_context, cx));
         }
         let copy = player::clipboard_text(pick, &title, cx);
         let menu = ContextMenu::new(position, items).with_title(title, kind);

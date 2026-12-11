@@ -37,6 +37,7 @@ use crate::app::{self, APP_ID};
 use crate::dispatch::{self, Action, Origin};
 use crate::keyseq::{self, KeySequencer, SEQUENCE_TIMEOUT, Step};
 use crate::main_window::feedback::{STATE_TIME, ToastSlot, copied, sentence};
+use crate::main_window::mouse;
 use crate::palette::{self, Palette, Taken};
 use crate::player::{self, Pick, SearchResults};
 use crate::{log, platform};
@@ -452,7 +453,7 @@ impl PopupWindow {
             })
         });
         let action = |label, command: Command, action: Action| {
-            let hint = crate::main_window::mouse::shortcut_hint(cx, KeyContext::Search, &command);
+            let hint = mouse::shortcut_hint(cx, KeyContext::Search, &command);
             let host = cx.entity().downgrade();
             MenuItem::new(label, hint, move |window, cx| {
                 dispatch::post(action.clone(), Origin::Window, cx);
@@ -473,6 +474,7 @@ impl PopupWindow {
             let label = format!("Show {}", label.to_lowercase());
             action(label.into(), Command::ShowInWindow(Some(facet)), show_action(id, Some(facet)))
         }));
+        items.extend(mouse::copy_file_menu_item(pick, KeyContext::Search, cx));
         self.keys.reset();
         self.key_timer = None;
         let mut menu = ContextMenu::new(position, items).with_title(title, kind);

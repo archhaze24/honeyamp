@@ -192,6 +192,7 @@ The filter and command fields use the shortcut for text only.
 
 Press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux to copy the original audio file for the selected track.
 Select an album and use the same shortcut to prepare a ZIP with its music, local cover and local lyrics.
+You can also right-click a track and choose **Copy audio file**, or right-click an album and choose **Copy album as ZIP**.
 You can keep browsing while the ZIP is made. Choose **Cancel** or press Esc to stop.
 If an album’s files or its release folder are symbolic links inside the library, use the folder with the originals.
 
