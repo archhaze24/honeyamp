@@ -9,7 +9,7 @@ use honeyamp_ui::{
     motion::{Clock, Motion},
     scrollbar,
     theme::{self, Frame},
-    tint::mix,
+    tint::{Palette, mix},
 };
 
 use super::{
@@ -17,16 +17,11 @@ use super::{
     rows::{Field, Item, PLUGINS, section_title},
 };
 
-const GOLD: u32 = 0xf4b84a;
 const INK: u32 = 0xfbf7f4;
 const DIM: u32 = 0xb8b5b1;
 
 fn white(a: f32) -> Rgba {
     Rgba { a, ..rgb(0xffffff) }
-}
-
-fn gold(a: f32) -> Rgba {
-    Rgba { a, ..rgb(GOLD) }
 }
 
 fn row() -> Div {
@@ -112,7 +107,7 @@ fn help() -> Div {
                         .border_1()
                         .border_color(white(0.12))
                         .bg(white(0.05))
-                        .text_color(rgb(0xfff4db))
+                        .text_color(rgb(INK))
                         .child(key)
                 }))
                 .child(tr(label)),
@@ -123,6 +118,9 @@ fn help() -> Div {
 
 struct View<'a> {
     state: &'a Settings,
+    window: &'a Window,
+    font: gpui::Font,
+    palette: Palette,
     entity: Entity<MainWindow>,
     narrow: bool,
     viewport: (f32, f32),
@@ -167,8 +165,8 @@ impl View<'_> {
             .rounded(px(8.0))
             .text_size(px(12.0))
             .gap(px(5.0))
-            .bg(mix(white(0.055), if primary { rgb(GOLD) } else { white(0.115) }, amount))
-            .when(primary, |button| button.text_color(mix(rgb(INK), rgb(0x211708), amount)))
+            .bg(mix(white(0.055), if primary { self.palette.accent } else { white(0.115) }, amount))
+            .when(primary, |button| button.text_color(mix(rgb(INK), self.palette.ink, amount)))
             .border_1()
             .border_color(white(0.09))
             .when(focused, |button| button.child(self.state.motion.marker()))
@@ -184,7 +182,7 @@ impl View<'_> {
             .h(px(35.0))
             .flex_none()
             .rounded(px(8.0))
-            .bg(mix(Rgba { a: 0.15, ..rgb(0) }, gold(0.045), amount))
+            .bg(mix(Rgba { a: 0.15, ..rgb(0) }, self.palette.accent_wash(0.045), amount))
             .border_1()
             .border_color(white(0.09))
             .text_size(px(12.0))
@@ -250,7 +248,7 @@ impl View<'_> {
             let active = section == state.section && state.query.trim().is_empty();
             let focused = section == state.section && self.focused(Focus::Sidebar);
             let amount = state.motion.value(format!("section-{section}"), active);
-            let color = mix(rgb(0xd4d0cb), rgb(GOLD), amount);
+            let color = mix(rgb(0xd4d0cb), self.palette.accent_soft, amount);
             div()
                 .when(matches!(section, "modified" | "lrclib"), |item| {
                     item.child(div().my(px(6.0)).h(px(1.0)).bg(white(0.09)))
@@ -265,12 +263,12 @@ impl View<'_> {
                         .border_1()
                         .border_color(white(0.0))
                         .text_color(color)
-                        .bg(gold(0.13 * amount))
+                        .bg(self.palette.accent_wash(0.13 * amount))
                         .when(focused, |button| button.child(state.motion.marker()))
                         .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(section_title(section)))
                         .when(section == "modified", |button| {
-                            button.child(small().text_color(rgb(GOLD)).child(count.to_string()))
+                            button.child(small().text_color(self.palette.accent_soft).child(count.to_string()))
                         }),
                 )
         });
@@ -306,11 +304,11 @@ impl View<'_> {
                     .w(px(34.0))
                     .h(px(20.0))
                     .rounded_full()
-                    .bg(mix(rgb(0x555459), rgb(GOLD), on))
+                    .bg(mix(rgb(0x555459), self.palette.accent, on))
                     .child(
                         div().absolute().top(px(2.0)).left(px(2.0 + 14.0 * on)).size(px(16.0)).rounded_full().bg(mix(
                             rgb(0xffffff),
-                            rgb(0x241c10),
+                            self.palette.ink,
                             on,
                         )),
                     ),
@@ -324,20 +322,33 @@ impl View<'_> {
             return row().child(button.child(field.name));
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
-        let width = if self.narrow {
+        let label: gpui::SharedString = field.display(&field.value).into();
+        let run = gpui::TextRun {
+            len: label.len(),
+            font: self.font.clone(),
+            color: rgb(INK).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let text_width =
+            f32::from(self.window.text_system().shape_line(label.clone(), px(12.0), &[run], None).width).ceil();
+        let limit = if self.narrow {
             102.0
         } else if choice {
             138.0
-        } else if active {
-            192.0
         } else {
             115.0
         };
+        let natural = (text_width + if choice { 41.0 } else { 23.0 }).min(limit);
+        let target = if active { if self.narrow { 102.0 } else { 192.0 } } else { natural };
+        let width = state.motion.dimension(format!("width-{}", field.key), target);
         if active {
             return row()
                 .relative()
                 .w(px(width))
-                .h(px(34.0))
+                .h(px(33.0))
+                .overflow_hidden()
                 .px(px(8.0))
                 .bg(white(0.05))
                 .rounded(px(8.0))
@@ -360,8 +371,10 @@ impl View<'_> {
             })
             .child(
                 button
-                    .max_w(px(width))
-                    .child(div().min_w_0().truncate().child(field.display(&field.value)))
+                    .w(px(width))
+                    .px(px((10.0 - (natural - width).max(0.0) * 0.5).max(3.0)))
+                    .overflow_hidden()
+                    .child(div().min_w_0().truncate().child(label))
                     .when(choice, |button| button.child(icon(Icon::ChevronDown, 13.0, rgb(DIM)))),
             )
     }
@@ -403,7 +416,8 @@ impl View<'_> {
         let last = !state.visible.get(index + 1).is_some_and(same_group);
         let plugin = matches!(item, Item::Permission(_));
         let detail = plugin && PLUGINS.contains(&state.section) && state.query.trim().is_empty();
-        let modified = state.motion.value(format!("modified-{}", field.key), field.modified() && !detail);
+        let modified =
+            state.motion.dimension(format!("modified-{}", field.key), f32::from(field.resettable() && !detail));
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
         let name = if detail {
             tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" })
@@ -416,26 +430,38 @@ impl View<'_> {
             .gap(px(3.0))
             .when(!link_button, |label| {
                 label.child(row().child(bold().min_w_0().child(name)).when(modified > 0.0, |line| {
-                    line.child(div().ml(px(7.0)).size(px(6.0)).rounded_full().bg(gold(modified)))
+                    line.child(
+                        div()
+                            .ml(px(7.0 * modified))
+                            .size(px(6.0 * modified))
+                            .rounded_full()
+                            .bg(self.palette.accent_wash(modified)),
+                    )
                 }))
             })
             .child(small().child(if detail { tr("settings-bundled") } else { field.info }));
         if item == Item::Folders {
             label = label.child(small().truncate().child(field.display(&field.value)));
         }
-        if field.resettable() && !detail {
-            label = label.child(small().opacity(modified).text_color(rgb(GOLD)).text_size(px(11.0)).child(format!(
-                "{} · {}",
-                tr("settings-default"),
-                field.display(&field.default)
-            )));
+        if modified > 0.0 {
+            label = label.child(
+                small()
+                    .mt(px(-3.0 * (1.0 - modified)))
+                    .h(px(17.0 * modified))
+                    .overflow_hidden()
+                    .truncate()
+                    .opacity(modified)
+                    .text_color(self.palette.accent_soft)
+                    .text_size(px(11.0))
+                    .child(format!("{} · {}", tr("settings-default"), field.display(&field.default))),
+            );
         }
         if plugin {
             label = label.child(
                 row().child(
                     self.click("settings-permission", index, Event::Activate(index))
                         .rounded(px(5.0))
-                        .text_color(rgb(GOLD))
+                        .text_color(self.palette.accent_soft)
                         .text_size(px(12.0))
                         .child(format!("{} ›", tr("settings-permissions"))),
                 ),
@@ -463,14 +489,17 @@ impl View<'_> {
                 })
             })
             .child(label)
-            .when(field.resettable() && !detail, |line| {
+            .when(modified > 0.0, |line| {
                 line.child(
                     self.click("settings-reset", index, Event::Reset(index))
                         .opacity(modified)
-                        .size(px(27.0))
+                        .ml(px(-7.0 * (1.0 - modified)))
+                        .w(px(27.0 * modified))
+                        .h(px(27.0))
+                        .overflow_hidden()
                         .rounded(px(6.0))
                         .justify_center()
-                        .text_color(rgb(GOLD))
+                        .text_color(self.palette.accent_soft)
                         .text_size(px(17.0))
                         .child("↶"),
                 )
@@ -519,7 +548,7 @@ impl View<'_> {
             .when(!searching && state.section != "appearance", |header| header.mb(px(12.0)));
         let offline = state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked());
         let changed = state.visible.iter().any(|item| state.rows.get(*item).is_some_and(Field::resettable));
-        div().flex_1().min_w_0().min_h_0().bg(white(0.012)).child(
+        div().flex_1().min_w_0().min_h_0().overflow_hidden().bg(white(0.012)).child(
             div()
                 .id("settings-content")
                 .size_full()
@@ -527,8 +556,8 @@ impl View<'_> {
                 .track_scroll(&state.scroll)
                 .p(px(if self.narrow { 12.0 } else { 17.0 }))
                 .relative()
-                .top(px(9.0 * (1.0 - progress)))
-                .opacity(progress)
+                .top(px(15.0 * (1.0 - progress)))
+                .opacity(0.78 + 0.22 * progress)
                 .child(title)
                 .children(state.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
                 .when(state.visible.is_empty(), |list| {
@@ -582,7 +611,7 @@ impl View<'_> {
                 .bg(white(0.08 * amount))
                 .when(focused, |button| button.child(state.motion.marker()))
                 .child(div().flex_1().min_w_0().truncate().child(text))
-                .when(Some(index) == menu.selected, |button| button.text_color(rgb(GOLD)).child("✓"))
+                .when(Some(index) == menu.selected, |button| button.text_color(self.palette.accent_soft).child("✓"))
         });
         let entity = self.entity.clone();
         let thumb =
@@ -694,7 +723,7 @@ impl View<'_> {
                         .rounded(px(8.0))
                         .border_1()
                         .border_color(white(0.13))
-                        .bg(mix(white(0.05), gold(0.075), amount))
+                        .bg(mix(white(0.05), self.palette.accent_wash(0.075), amount))
                         .when(focused, |field| field.child(state.motion.marker()))
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             entity.update(cx, |this, cx| this.settings_event(Event::Dialog(index), window, cx));
@@ -744,7 +773,7 @@ impl View<'_> {
                             .flex_none()
                             .max_h(px((self.viewport.1 * 0.2).clamp(18.0, 85.0)))
                             .overflow_y_scroll()
-                            .text_color(rgb(GOLD))
+                            .text_color(self.palette.accent_soft)
                             .child(error),
                     )
                 })
@@ -788,7 +817,7 @@ impl MainWindow {
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
         let progress = state
             .changed
-            .map_or(1.0, |time| clock.tween_at(time, 0.4, 1.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
+            .map_or(1.0, |time| clock.tween_at(time, 0.0, 1.0, Motion { seconds: 0.36, ..Motion::REFLOW }).value(now));
         let closing = state
             .closing
             .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
@@ -812,7 +841,15 @@ impl MainWindow {
         let viewport = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
         let width = (viewport.0 - 20.0).clamp(1.0, 865.0);
         let height = (viewport.1 - 20.0).clamp(1.0, 650.0);
-        let view = View { state, entity: cx.entity(), narrow: width < 590.0, viewport };
+        let view = View {
+            state,
+            window,
+            font: gpui::font(frame.font.clone()),
+            palette: frame.palette,
+            entity: cx.entity(),
+            narrow: width < 590.0,
+            viewport,
+        };
         let header = row()
             .relative()
             .flex_none()
@@ -852,7 +889,13 @@ impl MainWindow {
             .child(body)
             .when_some(state.error.clone().filter(|_| state.dialog.is_none()), |card, error| {
                 card.child(
-                    small().flex_none().px(px(12.0)).py(px(6.0)).text_center().text_color(rgb(GOLD)).child(error),
+                    small()
+                        .flex_none()
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .text_center()
+                        .text_color(view.palette.accent_soft)
+                        .child(error),
                 )
             })
             .child(help());

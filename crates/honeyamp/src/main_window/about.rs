@@ -297,8 +297,6 @@ const FLIGHT_REACH: (f32, f32) = (122.0, 30.0);
 /// visible steps. Its shadow lifts instead, softer and fainter as if the icon rose,
 /// which is drawn smoothly.
 const LIFT_TIME: f32 = 5.6;
-/// How long the glow flares as a card opens, settling into its breath, in seconds.
-const FLARE_TIME: f32 = 1.3;
 /// How fast the recent loudness follows the music, in seconds: a beat louder than it
 /// pulses the glow.
 const BEAT_SETTLE: f32 = 0.35;
@@ -343,6 +341,20 @@ impl Ambience {
         let angle = (self.t / FLIGHT + share) * std::f32::consts::TAU - behind;
         let (reach_x, reach_y) = FLIGHT_REACH;
         (reach_x * angle.sin(), reach_y * (2.0 * angle).sin(), angle.cos() > 0.0)
+    }
+}
+
+/// The opening glow peaks at a quarter second. Even the first frame at zero
+/// needs another frame, so only return None once the glow has settled.
+pub(super) fn opening_flare(since: f32, reduce_motion: bool) -> Option<f32> {
+    const PEAK: f32 = 0.25;
+    const END: f32 = 1.3;
+    if reduce_motion || since >= END {
+        None
+    } else if since < PEAK {
+        Some(Easing::OutCubic.apply(since / PEAK))
+    } else {
+        Some(1.0 - Easing::InOutCubic.apply((since - PEAK) / (END - PEAK)))
     }
 }
 
@@ -550,15 +562,7 @@ impl MainWindow {
                 state.phase += step;
             }
             let opened = *state.opened.get_or_insert(now);
-            let since = now.since(opened);
-            let flaring = !reduce && since < FLARE_TIME;
-            let flare = if !flaring {
-                0.0
-            } else if since < 0.25 {
-                Easing::OutCubic.apply(since / 0.25)
-            } else {
-                1.0 - Easing::InOutCubic.apply((since - 0.25) / (FLARE_TIME - 0.25))
-            };
+            let flare = opening_flare(now.since(opened), reduce);
             let beat = if alive {
                 let loud =
                     beat(&honeyamp_ui::spectrum::levels(window, cx, "about glow", honeyamp_ui::power::Pace::Visual));
@@ -572,14 +576,14 @@ impl MainWindow {
                 state.beat_shown = 0.0;
                 0.0
             };
-            if flaring {
+            if flare.is_some() {
                 honeyamp_ui::debug::animate(window, cx, "about ambience");
             } else if alive {
                 // Endless and only for the look, like the visuals behind the lyrics: the
                 // power tier and a window in the background hold it to fewer frames.
                 honeyamp_ui::debug::animate_at(window, cx, "about ambience", honeyamp_ui::power::Pace::Visual);
             }
-            Ambience { t: state.phase, beat, flare }
+            Ambience { t: state.phase, beat, flare: flare.unwrap_or_default() }
         };
         // The list of the Thanks card gliding to the row chosen.
         if let Some(glide) = &mut self.about_state.glide {

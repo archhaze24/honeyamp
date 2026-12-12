@@ -7,7 +7,7 @@ use gpui::{
     BorderStyle, Bounds, Canvas, Context, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad,
     rgb, size,
 };
-use honeyamp_ui::motion::{Clock, Easing, Spring, Time, lerp};
+use honeyamp_ui::motion::{Clock, Motion, Spring, Time, lerp};
 
 use super::MainWindow;
 
@@ -15,6 +15,7 @@ use super::MainWindow;
 pub(super) struct PopupMotion(Rc<RefCell<State>>);
 
 struct Change {
+    motion: Motion,
     seen: bool,
     from: f32,
     to: f32,
@@ -23,7 +24,11 @@ struct Change {
 
 impl Change {
     fn value(&self, now: Time) -> f32 {
-        lerp(self.from, self.to, Easing::OutCubic.apply((now.since(self.start) / 0.18).clamp(0.0, 1.0)))
+        lerp(
+            self.from,
+            self.to,
+            self.motion.easing.apply((now.since(self.start) / self.motion.seconds).clamp(0.0, 1.0)),
+        )
     }
 }
 
@@ -41,14 +46,18 @@ struct State {
 
 impl State {
     fn value(&mut self, key: String, active: bool) -> f32 {
-        let target = f32::from(active);
-        let change = self.values.entry(key).or_insert(Change { seen: true, from: target, to: target, start: self.now });
+        self.animate(key, f32::from(active), Motion::FADE)
+    }
+
+    fn animate(&mut self, key: String, target: f32, motion: Motion) -> f32 {
+        let change =
+            self.values.entry(key).or_insert(Change { motion, seen: true, from: target, to: target, start: self.now });
         change.seen = true;
         if self.reduced {
             change.from = target;
             change.to = target;
         } else if change.to != target {
-            *change = Change { seen: true, from: change.value(self.now), to: target, start: self.now };
+            *change = Change { motion, seen: true, from: change.value(self.now), to: target, start: self.now };
         }
         let value = change.value(self.now);
         self.moving |= (value - target).abs() > 0.0001;
@@ -101,6 +110,10 @@ impl PopupMotion {
 
     pub(super) fn value(&self, key: impl Into<String>, active: bool) -> f32 {
         self.0.borrow_mut().value(key.into(), active)
+    }
+
+    pub(super) fn dimension(&self, key: String, target: f32) -> f32 {
+        self.0.borrow_mut().animate(key, target, Motion::SIDEBAR)
     }
 
     pub(super) fn marker(&self) -> Canvas<()> {

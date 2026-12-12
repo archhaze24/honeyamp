@@ -17,7 +17,7 @@ use honeyamp_ui::{
 };
 
 use super::{Control, MainWindow, Page, Picker, Welcome};
-use crate::main_window::about::about_icon;
+use crate::main_window::about::{about_icon, opening_flare};
 
 const GOLD: u32 = 0xf4b84a;
 const INK: u32 = 0xfbf7f4;
@@ -144,7 +144,7 @@ impl Card<'_> {
             })
     }
 
-    fn logo(&self, side: f32) -> Div {
+    fn logo(&self, side: f32, flare: f32) -> Div {
         row()
             .relative()
             .flex_none()
@@ -152,9 +152,9 @@ impl Card<'_> {
             .justify_center()
             .when(side > 40.0, |logo| {
                 logo.child(div().absolute().size(px(side * 0.79)).rounded(px(side * 0.19)).shadow(theme::glow(
-                    warm(0.34),
-                    side * 0.23,
-                    1.0,
+                    warm(0.34 + 0.36 * flare),
+                    side * (0.23 + 0.07 * flare),
+                    1.0 + side * 0.10 * flare,
                 )))
             })
             .when_some(self.image.clone(), |logo, image| logo.child(img(image).size(px(side))))
@@ -229,7 +229,7 @@ impl Card<'_> {
                         .flex_1()
                         .gap(px(6.0))
                         .text_size(px(if self.narrow { 13.0 } else { 15.0 }))
-                        .child(self.logo(if self.narrow { 29.0 } else { 37.0 }))
+                        .child(self.logo(if self.narrow { 29.0 } else { 37.0 }, 0.0))
                         .child("honeyamp"),
                 )
             })
@@ -238,10 +238,10 @@ impl Card<'_> {
             .when(brand, |header| header.child(row().flex_1().justify_end().child(self.language())))
     }
 
-    fn start(&self) -> Div {
+    fn start(&self, flare: f32) -> Div {
         column()
             .items_center()
-            .child(self.logo(120.0))
+            .child(self.logo(120.0, flare))
             .child(self.title("welcome-title", 34.0).text_center().mt(px(9.0)).mb(px(26.0)))
             .child(self.language())
     }
@@ -402,7 +402,7 @@ impl Card<'_> {
         }
         column()
             .items_center()
-            .child(self.logo(72.0))
+            .child(self.logo(72.0, 0.0))
             .child(self.title("welcome-ready", 28.0).text_center().mt(px(2.0)).mb(px(7.0)))
             .child(div().text_center().text_color(rgb(DIM)).mb(px(15.0)).child(tr("welcome-try")))
             .child(keys)
@@ -566,8 +566,22 @@ impl MainWindow {
         };
         let progress = clock.tween_at(entered, 0.0, 1.0, Motion { seconds: 0.2, ..Motion::REFLOW }).value(frame.now);
         state.motion.opacity(if state.picker.is_some() { menu } else { shown });
-        if state.closing.is_some() || shown < 1.0 || progress < 1.0 {
+        let flare = if state.page == Page::Start && opened == entered {
+            opening_flare(frame.now.since(opened), clock.reduce_motion())
+        } else {
+            None
+        };
+        let breathing = state.page == Page::Start && !clock.reduce_motion() && !honeyamp_ui::power::still(cx);
+        let breath = if breathing {
+            let phase = frame.now.since(entered) * std::f32::consts::TAU / 8.0;
+            0.13 * (1.0 - phase.cos())
+        } else {
+            0.0
+        };
+        if state.closing.is_some() || shown < 1.0 || progress < 1.0 || flare.is_some() {
             honeyamp_ui::debug::animate(window, cx, "setup");
+        } else if breathing {
+            honeyamp_ui::debug::animate_at(window, cx, "setup glow", honeyamp_ui::power::Pace::Visual);
         }
         let slide = if opened == entered {
             0.0
@@ -587,7 +601,7 @@ impl MainWindow {
             shadow.extend(theme::glow(warm(0.10), 19.0, 0.0));
         }
         let body = match state.page {
-            Page::Start => card.start(),
+            Page::Start => card.start(breath + (1.0 - breath) * flare.unwrap_or_default()),
             Page::Library => card.library(),
             Page::Network => card.network(),
             Page::Ready => card.ready(),
