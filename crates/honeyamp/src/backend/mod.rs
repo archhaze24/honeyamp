@@ -244,6 +244,8 @@ struct Shared {
     tasks: BTreeMap<TaskKind, (Instant, TaskProgress)>,
     /// Who waits for an estimate of the caches.
     estimates: Vec<EstimateDone>,
+    /// Discard in-flight results for folders or online settings no longer in use.
+    estimate_stale: bool,
     /// The artist pictures the player answered: the file in its cache, or `None` for an
     /// artist without one. Asked for once per artist and run.
     artist_pictures: HashMap<ArtistKey, Option<PathBuf>>,
@@ -308,6 +310,7 @@ impl Shared {
             filter_query: String::new(),
             tasks: BTreeMap::new(),
             estimates: Vec::new(),
+            estimate_stale: false,
             artist_pictures: HashMap::new(),
             artist_pictures_loading: HashSet::new(),
             full_power_told: None,
@@ -706,6 +709,10 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
         Event::Update(Update::Event(event)) => show_event(shared, event, cx),
         Event::Update(Update::Task(progress)) => show_task(shared, progress, cx),
         Event::Update(Update::CacheEstimate(estimate)) => {
+            if std::mem::take(&mut shared.borrow_mut().estimate_stale) {
+                shared.borrow().send(Request::EstimateCaches);
+                return;
+            }
             let waiting = std::mem::take(&mut shared.borrow_mut().estimates);
             for done in waiting {
                 done(Some(estimate.clone()), cx);
@@ -844,6 +851,19 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let playing_now = state.playback == Playback::Playing;
     nap::set_playing(playing_now);
     media::player_state(&state, cx);
+    // A confirmation is only valid for the folders and online work the listener saw.
+    let (folders, online) = shared.borrow().state.as_ref().map_or((false, false), |old| {
+        (
+            old.library_roots != state.library_roots,
+            old.ui.network != state.ui.network || old.ui.artist_pictures != state.ui.artist_pictures,
+        )
+    });
+    if folders || online {
+        let mut player = shared.borrow_mut();
+        player.estimate_stale = !player.estimates.is_empty();
+        drop(player);
+        with_window(shared, cx, |window, cx| window.dismiss_stale_confirmations(folders, cx));
+    }
     // Distinguish an empty scan from a library with no folders configured.
     with_window(shared, cx, |window, cx| window.set_library_folders(state.library_folders, cx));
     // The tiles show their tag notes anew when the MusicBrainz ID notes are switched.

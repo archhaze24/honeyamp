@@ -85,7 +85,17 @@ pub struct CacheEstimate {
     pub dir: PathBuf,
 }
 
+fn counted(n: usize, noun: &str) -> String {
+    let suffix = if n == 1 { "" } else { "s" };
+    format!("{} {noun}{suffix}", task::count(n as u64))
+}
+
 impl CacheEstimate {
+    /// Counts for the completion notice and terminal output.
+    pub fn totals(&self) -> String {
+        format!("{} and {}", counted(self.tracks, "track"), counted(self.covers, "cover"))
+    }
+
     /// Whether everything is cached already.
     pub fn is_complete(&self) -> bool {
         self.tracks_missing == 0 && self.covers_missing == 0 && self.pictures_missing == 0 && self.lyrics_missing == 0
@@ -132,12 +142,7 @@ impl CacheEstimate {
             return "There is no music in the library to build caches for.".to_string();
         }
         if self.is_complete() {
-            return format!(
-                "Every cache is built already: {} tracks and {} covers, in {}.",
-                task::count(self.tracks as u64),
-                task::count(self.covers as u64),
-                crate::paths::display(&self.dir)
-            );
+            return format!("Cache complete · {} in {}.", self.totals(), crate::paths::display(&self.dir));
         }
         let local = if self.tracks_missing + self.covers_missing == 0 {
             "All waveforms and covers are cached.".to_string()
@@ -191,16 +196,16 @@ impl BuildReport {
         }
         let mut made = Vec::new();
         if self.waveforms > 0 {
-            made.push(format!("{} waveforms", task::count(self.waveforms as u64)));
+            made.push(counted(self.waveforms, "waveform"));
         }
         if self.covers > 0 {
-            made.push(format!("{} covers", task::count(self.covers as u64)));
+            made.push(counted(self.covers, "cover"));
         }
         if self.pictures > 0 {
-            made.push(format!("{} artist pictures", task::count(self.pictures as u64)));
+            made.push(counted(self.pictures, "artist picture"));
         }
         if self.lyrics > 0 {
-            made.push(format!("synced lyrics for {} tracks", task::count(self.lyrics as u64)));
+            made.push(format!("synced lyrics for {}", counted(self.lyrics, "track")));
         }
         let made = if made.is_empty() { "nothing new".to_string() } else { made.join(" and ") };
         let failed = match self.failed {
@@ -210,7 +215,7 @@ impl BuildReport {
         };
         let mut message = format!("caches built: {made} in {}{failed}", task::rough_duration(self.elapsed));
         if self.network_failed > 0 {
-            message.push_str(&format!(" · {} online lookups failed", task::count(self.network_failed as u64)));
+            message.push_str(&format!(" · {} failed", counted(self.network_failed, "online lookup")));
         }
         if self.network_stopped {
             message.push_str(" · network switched off before the lookups finished");
@@ -724,6 +729,12 @@ mod tests {
         assert_eq!(
             report.message(),
             "caches built: 9,120 waveforms and 40 covers in 25 min; 2 files could not be read"
+        );
+        let single =
+            BuildReport { waveforms: 1, lyrics: 1, network_failed: 1, elapsed: report.elapsed, ..Default::default() };
+        assert_eq!(
+            single.message(),
+            "caches built: 1 waveform and synced lyrics for 1 track in 25 min · 1 online lookup failed"
         );
         let stopped = BuildReport { stopped_at: Some(0.426), ..report.clone() };
         assert_eq!(stopped.message(), "the cache build stopped at 42%; cache-build goes on from there");

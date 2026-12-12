@@ -1857,6 +1857,13 @@ impl MainWindow {
         true
     }
 
+    pub(crate) fn dismiss_stale_confirmations(&mut self, folders_changed: bool, cx: &mut Context<Self>) {
+        self.close_cache_card(cx);
+        if folders_changed {
+            self.finish_history_card(false, cx);
+        }
+    }
+
     fn confirming(&self) -> bool {
         self.cache_card.is_open() || self.history_card_open()
     }

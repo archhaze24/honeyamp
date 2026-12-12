@@ -201,11 +201,7 @@ impl MainWindow {
             let text = if complete.tracks == 0 {
                 "There is no music in the library to build caches for".to_string()
             } else {
-                format!(
-                    "Every cache is built already: {} tracks and {} covers",
-                    task::count(complete.tracks as u64),
-                    task::count(complete.covers as u64)
-                )
+                format!("Cache complete · {}", complete.totals())
             };
             self.close_cache_card(cx);
             self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
@@ -330,7 +326,7 @@ fn card_lines(estimate: Option<&Option<Arc<CacheEstimate>>>) -> [SharedString; 4
 }
 
 /// The note under the facts.
-const CARD_NOTE: &str = "Music comes first · :cache-build stop stops it · the next build goes on from there";
+const CARD_NOTE: &str = "Click the progress indicator to stop · The next build resumes from there";
 
 #[cfg(test)]
 mod tests {
