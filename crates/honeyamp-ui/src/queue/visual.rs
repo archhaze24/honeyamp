@@ -148,7 +148,7 @@ impl Span {
         self.entries(old).eq(next.entries(new)).then_some(next)
     }
 
-    fn movement(self, albums: &[QueueAlbum], down: bool, playing: Option<(usize, usize)>) -> Option<QueueMove> {
+    fn movement(self, albums: &[QueueAlbum], down: bool) -> Option<QueueMove> {
         let edge = if down { self.anchor.max(self.end) } else { self.anchor.min(self.end) };
         let next = edge.step(albums, if down { 1 } else { -1 });
         if next == edge {
@@ -156,13 +156,6 @@ impl Span {
         }
         let adjacent = &albums[next.block].tracks;
         let row = next.row.unwrap_or_else(|| if down { adjacent.len() - 1 } else { 0 });
-        let first = if down { self.anchor.min(self.end) } else { next };
-        // Without shuffle the entire span is upcoming if its first song is.
-        let start = (first.block, first.row.unwrap_or(0));
-        if playing.is_some_and(|current| start <= current) {
-            return None;
-        }
-        albums[start.0].tracks[start.1].upcoming?;
         Some(QueueMove { entries: self.entries(albums).collect(), anchor: adjacent[row].id, after: down })
     }
 }
@@ -510,11 +503,7 @@ impl QueueView {
         if !self.can_reorder() {
             return None;
         }
-        let current = match self.playing {
-            Some((id, row)) => Some((self.position_of(id)?, row)),
-            None => None,
-        };
-        self.visual.contiguous(&self.albums)?.movement(&self.albums, down, current)
+        self.visual.contiguous(&self.albums)?.movement(&self.albums, down)
     }
 
     /// Pin the moving occurrences before the list changes. The cursor may have
@@ -692,12 +681,8 @@ mod tests {
         assert!(span.contains(1, Some(2)));
         assert!(span.contains(2, None));
         assert!(!span.contains(3, None));
-        assert_eq!(
-            span.movement(&albums, true, Some((0, 0))),
-            Some(QueueMove { entries: vec![3, 4, 5, 6], anchor: 8, after: true })
-        );
-        assert_eq!(span.movement(&albums, false, None).unwrap().anchor, 1);
-        assert!(span.movement(&albums, false, Some((0, 0))).is_none());
+        assert_eq!(span.movement(&albums, true), Some(QueueMove { entries: vec![3, 4, 5, 6], anchor: 8, after: true }));
+        assert_eq!(span.movement(&albums, false).unwrap().anchor, 1);
     }
 
     #[test]
@@ -719,13 +704,8 @@ mod tests {
         assert_eq!(visual.label.as_deref(), Some("Range · 4 tracks selected"));
         assert!(visual.pins(0) && visual.pins(1) && visual.pins(2) && !visual.pins(3));
         assert!(!Block::for_cursor(1, true, visual.pins(1), None).folded);
-        assert_eq!(
-            span.movement(&albums, true, Some((0, 0))),
-            Some(QueueMove { entries: vec![2, 3, 4, 5], anchor: 6, after: true })
-        );
-        assert!(span.movement(&albums, true, Some((0, 1))).is_none());
-        assert!(span.movement(&albums, false, Some((0, 0))).is_none());
-        assert_eq!(span.movement(&albums, false, None).unwrap().anchor, 1);
+        assert_eq!(span.movement(&albums, true), Some(QueueMove { entries: vec![2, 3, 4, 5], anchor: 6, after: true }));
+        assert_eq!(span.movement(&albums, false).unwrap().anchor, 1);
     }
 
     #[test]
@@ -782,7 +762,7 @@ mod tests {
         visual.span = Some(Span::extend(track(0, 1), track(1, 1), &albums));
         visual.update_label(&albums);
         assert_eq!(visual.label.as_deref(), Some("Range · 5 tracks selected"));
-        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true, None).unwrap().anchor, 6);
+        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true).unwrap().anchor, 6);
         visual.span.as_mut().unwrap().end = track(0, 2);
         assert_eq!(visual.resolved(&albums).entries(&albums).collect::<Vec<_>>(), [1, 2, 3, 5]);
         assert!(visual.contiguous(&albums).is_none());
@@ -806,12 +786,12 @@ mod tests {
         assert_eq!(visual.label.as_deref(), Some("Range · 2 albums selected"));
         visual.commit(&albums);
         assert_eq!(visual.marks.entries(&albums).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
-        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true, None).unwrap().anchor, 7);
+        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true).unwrap().anchor, 7);
         visual.marks.toggle(track(0, 0), &albums);
         visual.update_label(&albums);
         assert_eq!(visual.label.as_deref(), Some("4 tracks selected"));
         assert!(visual.pins(0));
-        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true, None).unwrap().anchor, 6);
+        assert_eq!(visual.contiguous(&albums).unwrap().movement(&albums, true).unwrap().anchor, 6);
         let regrouped = [album(&[8, 2]), album(&[3]), album(&[4, 5]), album(&[6, 7])];
         visual.relocate(&albums, &regrouped);
         assert_eq!(visual.marks.entries(&regrouped).collect::<Vec<_>>(), [2, 3, 4, 5]);

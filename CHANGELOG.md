@@ -19,10 +19,10 @@ cannot open the upgraded file.
   Run [`:network off`](docs/configuration.md#network) before playback to stay offline.
 - [Two-finger swipes](docs/configuration.md#appearance) for side panels, library views and tracks on Windows precision touchpads and, when enabled, Wayland.
 - Mark albums or tracks with `v` and add ranges with `V`. Numbers on covers show your order. Play and Play next keep it, even with shuffle on.
-  In the queue, remove any selection or move a continuous block of upcoming tracks.
+  In the queue, remove any selection or move a continuous block of tracks.
 - Click the speaker to mute or unmute. Hover over the waveform to see how far you’d skip forward or back.
 - Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
-- With shuffle off, drag upcoming tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
+- With shuffle off, drag tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
 - An empty library offers **Add music folder…** or **Rescan**. A filter with no matches offers **Clear filter**.
 - Use `:history-sync` to [share new plays](docs/playback.md#sync-listening-history) through a music folder

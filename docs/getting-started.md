@@ -2,9 +2,6 @@
 
 ## Install
 
-**Upgrading from 0.2.0?** Quit honeyamp and back up [`user-data.sqlite`](#where-honeyamp-keeps-its-files)
-before running a newer build. Version 0.2.0 cannot open the upgraded database.
-
 ### macOS
 
 macOS 12 or later, on Apple silicon or Intel. With [Homebrew](https://brew.sh):

@@ -14,8 +14,8 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, AnyView, App, Div, FontWeight, IntoElement, MouseButton, ObjectFit, RenderImage, SharedString,
-    StyleRefinement, Window, div, img, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, AnyView, App, Div, FontWeight, IntoElement, MouseButton, RenderImage, SharedString, StyleRefinement,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::{
@@ -209,6 +209,8 @@ impl PanelTrack {
 /// whole one of the main screen, or the cover's colour while they are missing.
 #[derive(Clone, Debug)]
 pub struct PanelCover {
+    /// A track without art has a mark. An empty player has just the fill.
+    marked: bool,
     /// The cover of the side panel.
     pub hero: Option<Arc<RenderImage>>,
     /// The whole cover.
@@ -219,7 +221,12 @@ pub struct PanelCover {
 
 impl PanelCover {
     fn of(track: &PanelTrack) -> Self {
-        Self { hero: track.cover.clone(), full: track.full.clone(), color: track.colors.primary }
+        Self {
+            marked: !track.artists.is_empty() || !track.album.is_empty(),
+            hero: track.cover.clone(),
+            full: track.full.clone(),
+            color: track.colors.primary,
+        }
     }
 
     /// The same images (the album's cover for its next track), or no images and the
@@ -233,7 +240,7 @@ impl PanelCover {
         let missing = self.hero.is_none() && self.full.is_none();
         same_image(&self.hero, &other.hero)
             && same_image(&self.full, &other.full)
-            && (!missing || self.color == other.color)
+            && (!missing || (self.color == other.color && self.marked == other.marked))
     }
 }
 
@@ -748,7 +755,7 @@ impl RenderOnce for NowPlaying {
                     let hero = div().w(px(side)).h(px(HERO)).min_h(px(100.0)).flex_shrink(6.0);
                     let hero = hero.child(sized(move |bounds, _, _| {
                         let height = f32::from(bounds.size.height);
-                        let cover_side = panel_cover(side, height);
+                        let cover_height = panel_cover(side, height);
                         let mut hero = div().w(px(side)).h(px(height)).relative();
                         // The side panel's cover dissolves towards its bottom, so the cover
                         // under a new one shows through that part: it fades out over the
@@ -758,7 +765,7 @@ impl RenderOnce for NowPlaying {
                         let count = fades.covers.len();
                         for (index, (cover, opacity)) in fades.covers.iter().enumerate() {
                             let opacity = if index + 1 < count { opacity * under } else { *opacity };
-                            hero = hero.child(hero_cover(cover, cover_side, (side - cover_side) / 2.0, opacity));
+                            hero = hero.child(hero_cover(cover, side, cover_height, opacity));
                         }
                         hero.child(text.absolute().left(px(20.0)).right(px(20.0)).bottom_0()).into_any_element()
                     }));
@@ -824,7 +831,7 @@ impl RenderOnce for NowPlaying {
     }
 }
 
-/// Keep the same overlap between the fading cover and the title as the panel shrinks.
+/// Keep the fade aligned with the title. Crop the top instead of shrinking the artwork horizontally.
 fn panel_cover(width: f32, height: f32) -> f32 {
     (width - (HERO - height)).clamp(0.0, width)
 }
@@ -832,25 +839,41 @@ fn panel_cover(width: f32, height: f32) -> f32 {
 /// The dissolving cover of a side panel, at `opacity`: the cover itself, or a wash of
 /// its colour fading down while it is missing. The panel clips to a rectangle, so the
 /// cover rounds its own top corners.
-fn hero_cover(cover: &PanelCover, side: f32, left: f32, opacity: f32) -> AnyElement {
+fn hero_cover(cover: &PanelCover, side: f32, height: f32, opacity: f32) -> AnyElement {
     let corner = px(radius::CARD - 1.0);
     match &cover.hero {
-        Some(image) => img(image.clone())
-            .absolute()
-            .top_0()
-            .left(px(left))
-            .size(px(side))
-            .object_fit(ObjectFit::Cover)
-            .rounded_t(corner)
-            .opacity(opacity)
-            .into_any_element(),
+        Some(image) => {
+            let image = image.clone();
+            // The texture has its own fade at the bottom. Round the visible
+            // corners of the crop, not the hidden corners of the square.
+            let art = canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    let mut square = bounds;
+                    square.origin.y += bounds.size.height - bounds.size.width;
+                    square.size.height = bounds.size.width;
+                    let radii = gpui::Corners { top_left: corner, top_right: corner, ..Default::default() };
+                    let _ = window.paint_image(bounds, square, radii, image, 0, false);
+                },
+            );
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(px(side))
+                .h(px(height))
+                .opacity(opacity)
+                .child(art.size_full())
+                .into_any_element()
+        }
         None => {
             let tint = placeholder(cover.color);
             div()
                 .absolute()
                 .top_0()
-                .left(px(left))
-                .size(px(side))
+                .left_0()
+                .w(px(side))
+                .h(px(height))
                 .rounded_t(corner)
                 .opacity(opacity)
                 .bg(linear_gradient(
@@ -860,8 +883,7 @@ fn hero_cover(cover: &PanelCover, side: f32, left: f32, opacity: f32) -> AnyElem
                 ))
                 .flex()
                 .justify_center()
-                .pt(px(side * 0.21))
-                .child(fades::cover_mark(side))
+                .when(cover.marked, |layer| layer.pt(px(height * 0.21)).child(fades::cover_mark(height)))
                 .into_any_element()
         }
     }
@@ -881,8 +903,13 @@ fn full_covers(covers: &[(PanelCover, f32)], side: f32) -> Div {
         .shadow(theme::drop_shadow(24.0, 60.0, -20.0, 0.8))
         .opacity(presence);
     for (cover, opacity) in covers {
-        let picture = CoverPicture::new(cover.full.clone(), cover.color);
-        place = place.child(cover_layer(&picture, side, corner, opacity / presence.max(1e-3)));
+        let alpha = opacity / presence.max(1e-3);
+        let layer = if cover.full.is_none() && !cover.marked {
+            div().absolute().inset_0().rounded(corner).opacity(alpha).bg(placeholder(cover.color))
+        } else {
+            cover_layer(&CoverPicture::new(cover.full.clone(), cover.color), side, corner, alpha)
+        };
+        place = place.child(layer);
     }
     place
 }
@@ -1011,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn a_short_side_panel_keeps_the_whole_cover_above_the_artist() {
+    fn a_short_side_panel_keeps_the_fade_aligned_with_the_title() {
         let width = size::LEFT_PANEL - 2.0;
         assert_eq!(panel_cover(width, HERO), width);
         for height in [110.0, 180.0, 240.0] {

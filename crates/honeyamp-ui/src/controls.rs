@@ -551,6 +551,7 @@ struct TabMotion {
     left: Tween,
     width: Tween,
     menu: Tween,
+    extent: f32,
     items: Vec<SharedString>,
     cursor: Option<usize>,
 }
@@ -598,6 +599,7 @@ impl RenderOnce for Tabs {
             left: Tween::fixed(left),
             width: Tween::fixed(width),
             menu: Tween::fixed(0.0),
+            extent: 0.0,
             items: Vec::new(),
             cursor: None,
         });
@@ -608,11 +610,12 @@ impl RenderOnce for Tabs {
             follow(
                 &mut state.menu,
                 f32::from(open),
-                if open { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE },
+                if open { crate::context_menu::SHOW } else { Motion::POPUP_HIDE },
                 clock,
                 now,
             );
             if open {
+                state.extent = if clock.reduce_motion() { 1.0 } else { state.menu.value(now) };
                 state.items = hidden.iter().map(|&i| self.labels[i].clone()).collect();
                 state.cursor = hidden.iter().position(|&i| Some(i) == self.menu_cursor);
             } else if state.menu.done(now) {
@@ -666,48 +669,74 @@ impl RenderOnce for Tabs {
         let state = tabs.read(cx);
         let menu = (open || !state.menu.done(now)).then(|| {
             let close = fit.on_toggle;
+            let progress = state.menu.value(now);
+            let extent = state.extent;
+            let width = px(14.0
+                + state
+                    .items
+                    .iter()
+                    .map(|label| tab_label_width(label, FontWeight::NORMAL, window, cx))
+                    .fold(0.0, f32::max));
+            let row_height = text::BODY.line + 10.0;
+            let height = px(12.0 + (row_height + 2.0) * state.items.len() as f32);
+            let (shown_width, shown_height) = crate::context_menu::revealed_size(width, height, extent);
+            let rows = state.items.iter().enumerate().map(|(slot, label)| {
+                let top = 7.0 + slot as f32 * (row_height + 2.0);
+                let alpha = ((f32::from(shown_height) - top) / row_height * 2.0 - 1.0).clamp(0.0, 1.0);
+                let row = div()
+                    .id(("more-tab", slot))
+                    .flex_none()
+                    .opacity(alpha)
+                    .px(px(TAB_PAD))
+                    .py(px(5.0))
+                    .rounded_full()
+                    .whitespace_nowrap()
+                    .text_color(palette.text_3)
+                    .when(state.cursor == Some(slot), |row| row.text_color(palette.text).bg(palette.white(0.12)))
+                    .child(label.clone());
+                if !open {
+                    return row;
+                }
+                let index = hidden[slot];
+                row.cursor_pointer()
+                    .when_some(self.on_point.clone(), |row, point| {
+                        row.on_mouse_move(move |_, window, cx| {
+                            cx.stop_propagation();
+                            point(index, window, cx);
+                        })
+                    })
+                    .when_some(on_select.clone(), |row, handler| {
+                        row.on_click(move |_, window, cx| handler(index, window, cx))
+                    })
+            });
             gpui::deferred(
                 gpui::anchored().offset(gpui::point(px(0.0), px(32.0))).snap_to_window_with_margin(px(8.0)).child(
-                    div()
-                        .id("tabs-more-menu")
-                        .opacity(state.menu.value(now))
-                        .when(open, |menu| menu.occlude().on_mouse_down_out(move |_, window, cx| close(window, cx)))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .p(px(6.0))
-                        .rounded(px(14.0))
-                        .bg(Rgba { a: 0.97, ..palette.overlay })
-                        .border_1()
-                        .border_color(palette.white(0.14))
-                        .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
-                        .children(state.items.iter().enumerate().map(|(slot, label)| {
-                            let row = div()
-                                .id(("more-tab", slot))
-                                .px(px(TAB_PAD))
-                                .py(px(5.0))
-                                .rounded_full()
-                                .whitespace_nowrap()
-                                .text_color(palette.text_3)
-                                .when(state.cursor == Some(slot), |row| {
-                                    row.text_color(palette.text).bg(palette.white(0.12))
-                                })
-                                .child(label.clone());
-                            if !open {
-                                return row;
-                            }
-                            let index = hidden[slot];
-                            row.cursor_pointer()
-                                .when_some(self.on_point.clone(), |row, point| {
-                                    row.on_mouse_move(move |_, window, cx| {
-                                        cx.stop_propagation();
-                                        point(index, window, cx);
-                                    })
-                                })
-                                .when_some(on_select.clone(), |row, handler| {
-                                    row.on_click(move |_, window, cx| handler(index, window, cx))
-                                })
-                        })),
+                    div().w(width).h(height).child(
+                        div()
+                            .id("tabs-more-menu")
+                            .w(shown_width)
+                            .h(shown_height)
+                            .overflow_hidden()
+                            .opacity(progress)
+                            .when(open, |menu| menu.occlude().on_mouse_down_out(move |_, window, cx| close(window, cx)))
+                            .rounded(px(14.0))
+                            .bg(Rgba { a: 0.97, ..palette.overlay })
+                            .border_1()
+                            .border_color(palette.white(0.14))
+                            .shadow(theme::drop_shadow(12.0, 30.0, -8.0, 0.75))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .w(width - px(2.0))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .p(px(6.0))
+                                    .children(rows),
+                            ),
+                    ),
                 ),
             )
             .with_priority(1)
@@ -809,6 +838,7 @@ mod tests {
             left: Tween::fixed(0.0),
             width: Tween::fixed(64.0),
             menu: Tween::fixed(0.0),
+            extent: 0.0,
             items: Vec::new(),
             cursor: None,
         };

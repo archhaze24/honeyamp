@@ -47,10 +47,7 @@ lists the problems known now.
 ## Install
 
 Musepack, lyrics from audio tags and untimed `.lrc` files require an [unreleased build](CHANGELOG.md#unreleased).
-To try them before the next release, build from the current source as described below.
-
-**Upgrading from 0.2.0?** Quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
-before running a newer build. Version 0.2.0 cannot open the upgraded database.
+To try them before the next release, build from source.
 
 **macOS** 12 or later, with [Homebrew](https://brew.sh):
 
@@ -61,14 +58,16 @@ brew install --cask archhaze24/tap/honeyamp
 To update, quit honeyamp, run `brew update` and `brew upgrade --cask honeyamp`, then reopen it.
 
 **Linux** on x86_64 or arm64 (experimental): the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
-[latest release](https://github.com/archhaze24/honeyamp/releases/latest). With Nix flakes:
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest). Check your architecture with `uname -m`
+(`aarch64` means arm64), then follow the [Linux installation steps](docs/getting-started.md#linux). With Nix flakes:
 
 ```sh
 nix run github:archhaze24/honeyamp
 ```
 
-**Windows** 10 or 11 on x86_64 (experimental), with [Scoop](https://scoop.sh), or the `.zip` from the latest
-release:
+**Windows** 10 or 11 on x86_64 (experimental), with [Scoop](https://scoop.sh), or the `.zip` from the
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest). Check **Settings → System → About → System type**
+for an x64 processor. Unzip the download and run `honeyamp.exe`, or use Scoop in PowerShell:
 
 ```powershell
 scoop bucket add archhaze24 https://github.com/archhaze24/scoop-bucket
@@ -77,18 +76,9 @@ scoop install honeyamp
 
 To update, quit honeyamp, run `scoop update` and `scoop update honeyamp`, then reopen it.
 
-**From source**, with [Rust](https://rustup.rs) and CMake. Before building the macOS bundle, run
-`cargo install --locked cargo-about --version 0.9.3`.
-
-```sh
-git clone https://github.com/archhaze24/honeyamp
-cd honeyamp
-sh packaging/macos/bundle.sh          # macOS: builds target/release/honeyamp.app
-cargo build --release -p honeyamp     # Linux and Windows: builds target/release/honeyamp(.exe)
-```
-
-[Getting started](docs/getting-started.md) has the full steps: the app without Homebrew, installing each Linux
-package, Nix without flakes, the development packages Linux needs to build, and the Windows zip.
+**From source**, start with Git and follow the build instructions for
+[macOS](docs/getting-started.md#building-on-macos), [Linux](docs/getting-started.md#building-on-linux)
+or [Windows](docs/getting-started.md#building-on-windows).
 
 ## First steps
 

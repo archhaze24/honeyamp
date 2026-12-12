@@ -167,6 +167,7 @@ impl Render for TitleView {
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
             // In a narrow window the tabs and filter take turns in the same space.
             // Keep the search, menu and panel buttons steady through the swap.
+            let field = if show_tabs { field } else { field.map(|w| (w + tabs_room + TITLE_GAP).max(0.0)) };
             let layout = (show_tabs, field.is_some());
             let state = window.use_keyed_state("title-layout", cx, |_, _| (layout, Tween::fixed(1.0)));
             let reveal = state.update(cx, |(previous, opacity), cx| {
@@ -174,7 +175,11 @@ impl Render for TitleView {
                 let now = clock.now();
                 if *previous != layout {
                     *previous = layout;
-                    opacity.reveal_view(clock, now);
+                    if clock.reduce_motion() {
+                        *opacity = Tween::fixed(1.0);
+                    } else if opacity.done(now) {
+                        *opacity = clock.tween_at(now, 0.0, 1.0, Motion::FADE);
+                    }
                 }
                 if !opacity.done(now) {
                     honeyamp_ui::debug::animate(window, cx, "title layout");
@@ -454,6 +459,7 @@ pub(crate) struct CenterView {
     /// Whether the letter index shows, and its fade.
     index_visible: bool,
     index_shown: Tween,
+    index_generation: usize,
     view_shown: Tween,
     empty: Option<EmptyAction>,
     empty_shown: Tween,
@@ -479,6 +485,7 @@ impl CenterView {
             selection: selection::SelectionBar::new(),
             index_visible: false,
             index_shown: Tween::fixed(0.0),
+            index_generation: 0,
             view_shown: Tween::fixed(1.0),
             empty: None,
             empty_shown: Tween::fixed(1.0),
@@ -510,7 +517,12 @@ impl CenterView {
     /// Keep a burst of switches on one fade so the grid never pulses with key repeat.
     pub(super) fn view_changed(&mut self, cx: &App) {
         let clock = Clock::global(cx);
-        self.view_shown.reveal_view(clock, clock.now());
+        let now = clock.now();
+        self.view_shown.reveal_view(clock, now);
+        // The next range event comes after the first frame of the new view.
+        // Start its highlights at the restored row, with fresh slot animations.
+        self.mark = LetterMark { top: self.grid.read(cx).top_tiles(now), picked: None };
+        self.index_generation += 1;
     }
 
     /// Says how many library folders the config lists, for the message shown while
@@ -583,7 +595,8 @@ impl Render for CenterView {
             honeyamp_ui::debug::animate(window, cx, "view switch");
         }
         let index = index_visible.then(|| {
-            div().flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
+            let rail = div().id(("letter-index", self.index_generation));
+            rail.flex_none().pt(px(4.0)).pb(px(theme::size::GAP)).opacity(index_shown).child(
                 LetterIndex::new(self.letters.iter().map(|(letter, _)| letter.clone()))
                     .current(letter)
                     .height(f32::from(window.viewport_size().height) - 200.0)

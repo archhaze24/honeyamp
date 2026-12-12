@@ -257,7 +257,7 @@ pub trait Player: 'static {
         Err(PlayerError::NotWired { what: "the queue".into() })
     }
 
-    /// Moves upcoming entries by stable identity. Preview players have no editable queue.
+    /// Moves queue entries by stable identity. Preview players have no editable queue.
     fn move_queue(&mut self, _movement: &honeyamp_ui::queue::QueueMove) {}
 
     /// Change the listening history folder after confirmation.

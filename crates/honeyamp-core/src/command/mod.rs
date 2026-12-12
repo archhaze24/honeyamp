@@ -564,9 +564,9 @@ pub enum Command {
     QueueRandomAlbum,
     /// Remove the selected queue entry.
     QueueRemove,
-    /// Move the selected upcoming track or album earlier.
+    /// Move the selected track or album earlier.
     QueueMoveUp,
-    /// Move the selected upcoming track or album later.
+    /// Move the selected track or album later.
     QueueMoveDown,
     /// Empty the queue.
     QueueClear,

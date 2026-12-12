@@ -1,7 +1,4 @@
-use std::ops::Range;
-
 use gpui::{App, ElementId, HighlightStyle, IntoElement, RenderOnce, SharedString, StyledText, Window};
-use unicode_segmentation::UnicodeSegmentation;
 
 use crate::motion::{Clock, Motion, Time, Tween};
 
@@ -20,7 +17,7 @@ impl LiveLabel {
     }
 
     /// Virtualized rows are already present when scrolled into view.
-    /// Animate edits only, so scrolling never makes the text flicker.
+    /// Skip the entrance so scrolling never makes the text flicker.
     pub(crate) fn row(id: impl Into<ElementId>, text: SharedString) -> Self {
         Self { id: id.into(), text, fade_in: false }
     }
@@ -47,12 +44,12 @@ impl RenderOnce for LiveLabel {
     }
 }
 
-/// A live label whose changing characters settle to full opacity. A burst of
-/// updates always shows the latest value and never blanks out the counter.
+/// Only animate the arrival of a previously empty label. Once visible,
+/// keep every character at the same brightness across live updates.
 #[derive(Debug, Default)]
 pub struct ChangingLabel {
     text: Option<SharedString>,
-    change: Option<(Vec<Range<usize>>, Tween)>,
+    entrance: Option<Tween>,
 }
 
 impl ChangingLabel {
@@ -60,69 +57,40 @@ impl ChangingLabel {
         self.text.as_deref().unwrap_or_default()
     }
 
-    /// Shows the first value immediately. Repeating it leaves any fade alone.
+    /// The first value is visible immediately unless an empty label preceded it.
     pub fn set(&mut self, text: SharedString, clock: &Clock) {
-        if clock.reduce_motion() {
-            self.change = None;
-            self.text = Some(text);
+        if clock.reduce_motion() || text.is_empty() {
+            self.snap(text);
             return;
         }
-        if self.text.as_ref() == Some(&text) {
-            return;
+        if self.text.as_ref().is_some_and(|s| s.is_empty()) {
+            self.entrance = Some(clock.tween(0.3, 0.0, Motion::FADE));
         }
-        self.change = self.text.as_ref().and_then(|old| {
-            let ranges = changes(old, &text);
-            let fade = Motion { seconds: 0.12, ..Motion::FADE };
-            (!ranges.is_empty()).then(|| (ranges, clock.tween(0.3, 0.0, fade)))
-        });
         self.text = Some(text);
     }
 
-    /// Set a live reading, such as a clock, without pulsing on every tick.
+    /// Skip any entrance in progress.
     pub fn snap(&mut self, text: SharedString) {
         self.text = Some(text);
-        self.change = None;
+        self.entrance = None;
     }
 
     /// Whether the label needs another frame.
     pub fn is_animating(&self, now: Time) -> bool {
-        self.change.as_ref().is_some_and(|(_, fade)| !fade.done(now))
+        self.entrance.is_some_and(|fade| !fade.done(now))
     }
 
-    /// The whole line, shaped once so unchanged digits keep their places.
+    /// Shape the current value as one line.
     pub fn element(&self, now: Time) -> StyledText {
         let line = StyledText::new(self.text.clone().unwrap_or_default());
-        if let Some((ranges, fade)) = &self.change
+        if let Some(fade) = self.entrance
             && !fade.done(now)
         {
             let style = HighlightStyle { fade_out: Some(fade.value(now)), ..Default::default() };
-            return line.with_highlights(ranges.iter().cloned().map(|range| (range, style)));
+            return line.with_highlights([(0..self.text().len(), style)]);
         }
         line
     }
-}
-
-// Keep a shared suffix steady across a change in the width of a count.
-fn changes(old: &str, new: &str) -> Vec<Range<usize>> {
-    let suffix: usize = new
-        .grapheme_indices(true)
-        .rev()
-        .zip(old.grapheme_indices(true).rev())
-        .take_while(|((_, a), (_, b))| a == b)
-        .map(|((_, a), _)| a.len())
-        .sum();
-    let mut previous = old[..old.len() - suffix].grapheme_indices(true);
-    let mut ranges: Vec<Range<usize>> = Vec::new();
-    for (i, glyph) in new[..new.len() - suffix].grapheme_indices(true) {
-        if previous.next().is_some_and(|(_, before)| before == glyph) {
-            continue;
-        }
-        match ranges.last_mut() {
-            Some(last) if last.end == i => last.end += glyph.len(),
-            _ => ranges.push(i..i + glyph.len()),
-        }
-    }
-    ranges
 }
 
 #[cfg(test)]
@@ -130,30 +98,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_changed_graphemes_settle() {
-        let changed = |old: &str, new: &str| changes(old, new).into_iter().map(|r| &new[r]).collect::<String>();
-        assert_eq!(changed("9% · 2 min", "10% · 2 min"), "10");
-        assert_eq!(changed("13% · 2 min", "14% · 1 min"), "41");
-        assert_eq!(changed("e", "e\u{301}"), "e\u{301}");
-    }
-
-    #[test]
-    fn a_burst_always_shows_the_latest_text_and_reduced_motion_stops_the_fade() {
-        let mut clock = Clock::new();
+    fn updates_never_pulse_or_restart_an_entrance() {
+        let clock = Clock::new();
         let mut label = ChangingLabel::default();
-        label.set("1".into(), &clock);
-        assert!(!label.is_animating(clock.now()));
-        for i in 2..50 {
-            label.set(i.to_string().into(), &clock);
+        for text in ["9%", "10%", "100%", "Muted", "9%"] {
+            label.set(text.into(), &clock);
+            assert_eq!(label.text(), text);
+            assert!(!label.is_animating(clock.now()));
         }
-        assert_eq!(label.text.as_deref(), Some("49"));
-        let change = label.change.clone();
-        label.set("49".into(), &clock);
-        assert_eq!(label.change, change);
-        assert!(label.is_animating(clock.now()));
-        assert!(!label.is_animating(clock.now().after(0.13)));
-        clock.set_reduce_motion(true);
-        label.set("49".into(), &clock);
-        assert!(!label.is_animating(clock.now()));
+        label.snap("".into());
+        label.set("1".into(), &clock);
+        let entrance = label.entrance;
+        assert!(entrance.is_some());
+        label.set("2".into(), &clock);
+        assert_eq!(label.entrance, entrance);
     }
 }

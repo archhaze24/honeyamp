@@ -708,6 +708,11 @@ impl AlbumGrid {
         self.model.albums.is_empty()
     }
 
+    /// The tiles marking the current initial, even before the next range event.
+    pub fn top_tiles(&self, now: Time) -> Range<usize> {
+        self.model.top_tiles(now)
+    }
+
     /// The place of the selected tile.
     pub fn selected(&self) -> usize {
         self.model.selected

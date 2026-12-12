@@ -738,7 +738,7 @@ impl Queue {
 
     /// Move an intact selection relative to a live entry. With shuffle off, rotating the
     /// list past the cursor also changes playback order without changing any entry IDs.
-    pub(crate) fn move_upcoming(&mut self, entries: &[EntryId], anchor: EntryId, after: bool) -> bool {
+    pub(crate) fn move_entries(&mut self, entries: &[EntryId], anchor: EntryId, after: bool) -> bool {
         if self.shuffle != Shuffle::Off {
             return false;
         }
@@ -746,15 +746,16 @@ impl Queue {
         let (Some(start), Some(anchor)) = (self.index_of(first), self.index_of(anchor)) else { return false };
         let end = start + entries.len();
         let to = anchor + usize::from(after);
-        if start < self.split()
-            || (anchor < self.split() && !(after && self.current_index() == Some(anchor)))
-            || (start..=end).contains(&to)
+        if (start..=end).contains(&to)
             || end > self.len()
             || !self.entries[start..end].iter().map(|entry| entry.id).eq(entries.iter().copied())
         {
             return false;
         }
 
+        // Follow the playing occurrence, even when another copy of the
+        // same track crosses it. A stopped queue keeps its numeric gap.
+        let current = self.current_index().and_then(|i| self.entry_id(i));
         // Only groups cut by a selection edge or the insertion point can split.
         let mut cut = HashSet::new();
         for edge in [start, end, to] {
@@ -769,6 +770,9 @@ impl Queue {
             self.entries[to..end].rotate_right(entries.len());
         } else {
             self.entries[start..to].rotate_left(entries.len());
+        }
+        if let Some(position) = current.and_then(|id| self.index_of(id)) {
+            self.cursor = Cursor::At(position);
         }
         if !cut.is_empty() {
             self.split_groups(&cut);
@@ -1611,12 +1615,12 @@ mod tests {
         q.insert_album(album("b", 2), Placement::End).expect("queued");
         q.insert_album(album("b", 2), Placement::End).expect("queued");
         let [a, b, c, d, e, f, g] = std::array::from_fn(|i| q.entry_id(i).expect("queued"));
-        assert!(q.move_upcoming(&[c], a, true));
+        assert!(q.move_entries(&[c], a, true));
         assert_eq!(q.group(0), q.group(2));
         assert!(q.is_from_whole_album(0));
-        assert!(q.move_upcoming(&[d, e], g, true));
+        assert!(q.move_entries(&[d, e], g, true));
         assert_eq!(q.index_of(f), Some(3));
-        assert!(q.move_upcoming(&[b], d, true));
+        assert!(q.move_entries(&[b], d, true));
         assert_eq!(q.current_index(), Some(0));
         let ids = q.upcoming().filter_map(|i| q.entry_id(i)).collect::<Vec<_>>();
         assert_eq!(ids, [c, f, g, d, b, e]);
@@ -1631,27 +1635,44 @@ mod tests {
     }
 
     #[test]
-    fn moves_reject_stale_entries_played_tracks_no_ops_and_shuffle() {
+    fn moving_duplicate_tracks_across_the_cursor_keeps_the_playing_occurrence() {
+        let mut q = queue();
+        q.play_album(vec![album("a", 1)[0].clone(); 5], Some(2)).expect("plays");
+        let [a, b, playing, d, e] = std::array::from_fn(|i| q.entry_id(i).unwrap());
+        for (block, anchor, after, expected) in [
+            (vec![a], d, true, vec![b, playing, d, a, e]),
+            (vec![a, e], playing, false, vec![b, a, e, playing, d]),
+            (vec![playing, d], b, false, vec![playing, d, b, a, e]),
+            (vec![playing], e, true, vec![d, b, a, e, playing]),
+        ] {
+            assert!(q.move_entries(&block, anchor, after));
+            let position = q.current_index().unwrap();
+            assert_eq!(q.entry_id(position), Some(playing));
+            assert_eq!((0..q.len()).map(|i| q.entry_id(i).unwrap()).collect::<Vec<_>>(), expected);
+            assert!(q.upcoming().map(|i| q.entry_id(i).unwrap()).eq(expected[position + 1..].iter().copied()));
+        }
+    }
+
+    #[test]
+    fn moves_reject_stale_entries_no_ops_and_shuffle() {
         let mut q = queue();
         q.play_album(album("a", 5), Some(1)).expect("plays");
-        let [played, current, a, b, c] = std::array::from_fn(|i| q.entry_id(i).expect("queued"));
+        let [_, _, a, b, c] = std::array::from_fn(|i| q.entry_id(i).expect("queued"));
         let stale = EntryId(99);
         let before = q.snapshot();
-        for entries in [vec![], vec![played], vec![current], vec![a, stale], vec![a, a], vec![a, c], vec![b, a]] {
-            assert!(!q.move_upcoming(&entries, c, true));
+        for entries in [vec![], vec![a, stale], vec![a, a], vec![a, c], vec![b, a]] {
+            assert!(!q.move_entries(&entries, c, true));
         }
-        assert!(!q.move_upcoming(&[c], stale, false));
-        assert!(!q.move_upcoming(&[c], played, true));
-        assert!(!q.move_upcoming(&[c], current, false));
-        assert!(!q.move_upcoming(&[a, b], b, false));
-        assert!(!q.move_upcoming(&[a, b], c, false));
+        assert!(!q.move_entries(&[c], stale, false));
+        assert!(!q.move_entries(&[a, b], b, false));
+        assert!(!q.move_entries(&[a, b], c, false));
         assert_eq!(q.snapshot(), before);
         q.next(QueueEndPolicy::Stop);
-        assert!(!q.move_upcoming(&[a], c, true));
+        assert!(q.move_entries(&[a], c, true));
         for mode in [Shuffle::Tracks, Shuffle::Albums] {
             q.set_shuffle(mode);
             let before = q.snapshot();
-            assert!(!q.move_upcoming(&[c], b, false));
+            assert!(!q.move_entries(&[c], b, false));
             assert_eq!(q.snapshot(), before);
         }
     }

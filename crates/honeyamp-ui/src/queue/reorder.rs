@@ -155,19 +155,12 @@ impl QueueView {
         true
     }
 
-    fn upcoming(&self, album: usize, row: usize) -> bool {
-        self.reorder.enabled
-            && self.playing.is_none_or(|(entry, track)| {
-                self.position_of(entry).is_some_and(|current| (album, row) > (current, track))
-            })
-    }
-
     fn movement(&self, source: Selection, gap: Gap) -> Option<(&[QueueTrack], u64, bool)> {
         let tracks = &self.albums.get(source.album)?.tracks;
         let start = source.row.unwrap_or(0);
         let end = source.row.map_or(tracks.len(), |row| row + 1);
         let destination = &self.albums.get(gap.album)?.tracks;
-        if !self.upcoming(source.album, start) || !self.upcoming(gap.album, gap.row) {
+        if !self.can_reorder() {
             return None;
         }
         // Both representations of a gap between adjacent albums mean the same thing.
@@ -229,7 +222,7 @@ impl QueueView {
             return;
         }
         if let Some(source) = hit
-            && self.upcoming(source.album, source.row.unwrap_or(0))
+            && self.can_reorder()
         {
             self.reorder.press = Some((event.position, source));
         }

@@ -216,20 +216,20 @@ Shift-click the first header or track to set the starting point.
 Enter plays from the topmost marked track (the first song of a marked album), even with shuffle on. It keeps the queue.
 `x`, `dd` or Delete removes all marked entries, even if the cursor is elsewhere. Removing the playing track
 advances to the next surviving song. Shift+↑ or Shift+↓ moves the selection only
-if it forms one continuous block of upcoming tracks and shuffle is off.
+if it forms one continuous block of tracks and shuffle is off.
 Dragging is disabled while items are marked. Right-click a marked item for the
 same actions, or outside the selection to act on a single item. Playing or removing clears the marks.
 Moving keeps them, so you can move the same block again. Esc clears the marks.
 If you remove the track under the cursor, the cursor moves to the next surviving track, or the previous one at the end.
 Removing whole albums works the same way with album headers.
 
-Queue reordering is available in builds after 0.2.0. Turn shuffle off (`:shuffle off`), then drag an upcoming
-track or the header of an entirely upcoming album to the line where you want it to play. Unfold an
+Turn shuffle off (`:shuffle off`), then drag any track or album header to the insertion line. Unfold an
 album to drop a track between its songs. Hold near the top or bottom to scroll. Press Esc or drop outside the
-queue to cancel. The playing track and earlier tracks stay in place.
+queue to cancel. Moving the playing track keeps your place in the song. Playback continues in the new order.
+Move a song above the playing track to skip it, or move an earlier song below it to hear it again.
 
 You can also press Shift+↑ or Shift+↓, or right-click and choose **Move up** or **Move down**. A track moves
-by one song even across the edge of a folded album. An album header moves the whole album past the next or previous group of tracks. A mixed selection moves by one song.
+by one song even across the edge of a folded album. One or more marked album headers move past the next or previous group of tracks. A mixed selection moves by one song.
 
 Right-click a queue entry to play it, show its album, open its folder or remove it. Right-click the queue panel
 background to go to the playing track, add a random album or clear the queue.

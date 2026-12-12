@@ -1365,14 +1365,16 @@ impl Core {
         if self.queue.current_index() != Some(index) {
             // Tracks the engine went past because their files failed count as played;
             // any other track still to come before it stays to come.
-            let failed_before = self.queue.upcoming_before(index).is_some_and(|before| {
+            let before = self.queue.upcoming_before(index);
+            let failed_before = before.as_ref().is_some_and(|before| {
                 before.iter().all(|&i| self.queue.entry_id(i).is_some_and(|e| self.failed.contains(&e)))
             });
             let next = self.queue.upcoming().next().and_then(|i| self.queue.entry_id(i));
             if failed_before {
                 self.queue.move_cursor_to(index);
             } else if let Some(first) = next
-                && self.queue.move_upcoming(&[entry], first, false)
+                && before.is_some()
+                && self.queue.move_entries(&[entry], first, false)
             {
                 // The engine kept this track across a last-moment queue edit. Reflect
                 // the actual transition so it cannot play again after the pending ones.
@@ -1625,7 +1627,7 @@ impl Core {
             Request::Remove(entries) => self.remove(&entries),
             Request::HistorySync(root) => self.set_history_sync(root, true),
             Request::MoveQueue { entries, anchor, after } => {
-                if self.queue.move_upcoming(&entries, anchor, after) {
+                if self.queue.move_entries(&entries, anchor, after) {
                     self.sync_engine();
                 }
             }

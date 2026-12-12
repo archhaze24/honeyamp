@@ -638,7 +638,6 @@ impl SearchPopup {
         if self.has_pending_results() == pending {
             return;
         }
-        self.highlight = None;
         self.quick_picks.fill(None);
         if pending {
             self.pending = Some(cx.spawn(async move |this, cx| {
@@ -652,7 +651,8 @@ impl SearchPopup {
             }));
         } else {
             self.pending = None;
-            // Reset the viewport only once the new rows replace the old ones.
+            // Reset the viewport and highlight only when the replacement arrives.
+            self.highlight = None;
             self.scroll = 0.0;
             self.selected = 0;
             self.moved = false;
@@ -965,7 +965,7 @@ impl SearchPopup {
                 Entry::Row { section, row, flat } => {
                     let data = &self.sections[section].rows[row];
                     let id = data.id;
-                    let selected = !pending && flat == self.selected;
+                    let selected = flat == self.selected;
                     if selected {
                         highlight = Some(RowHighlight::follow(
                             self.highlight,
@@ -1079,7 +1079,8 @@ impl SearchPopup {
                     let slot = self.quick_picks.iter().position(|&pick| pick == Some(id));
                     let row_play = slot.and_then(|i| row_shortcut(&self.shortcuts.row_play, i, self.held));
                     let row_enqueue = slot.and_then(|i| row_shortcut(&self.shortcuts.row_enqueue, i, self.held));
-                    let selected_play = self.shortcuts.play.as_ref().filter(|_| selected && row_enqueue.is_none());
+                    let selected_play =
+                        self.shortcuts.play.as_ref().filter(|_| !pending && selected && row_enqueue.is_none());
                     let badge = |hint: &SearchShortcutHint, label: &'static str| {
                         div()
                             .id((label, id))

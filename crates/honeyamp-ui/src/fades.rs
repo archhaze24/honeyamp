@@ -9,16 +9,13 @@
 //! - [`Swap`]: a new text replaces the old one in two steps: the old one fades out,
 //!   then the new one fades in. The two are never on screen together. The same text
 //!   again changes nothing.
-//! - [`ChangingLabel`]: live counters update immediately. Only the changed
-//!   characters fade up to full opacity.
+//! - [`ChangingLabel`]: live readings update immediately without dimming.
 //!
 //! Each is plain state that a view keeps and samples once per frame.
 
 use std::sync::Arc;
 
-mod digits;
 mod label;
-pub use digits::changing_digits;
 pub use label::ChangingLabel;
 pub(crate) use label::LiveLabel;
 

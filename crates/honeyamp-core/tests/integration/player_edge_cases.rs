@@ -405,3 +405,27 @@ fn library_folders_are_added_and_removed_in_the_config_file() {
     h.player.command(Command::LibraryRemove(opus.clone())).expect("a player command");
     h.wait("no folder left", |h| h.state.library_folders == 0);
 }
+
+#[test]
+fn moving_the_playing_track_preserves_audio_and_uses_the_new_order() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 350);
+    let playing = h.player.position();
+    let [a, b, c] = ["Alpha 1", "Alpha 2", "Alpha 3"].map(|name| h.entry(name));
+    h.player.send(Request::MoveQueue { entries: vec![a], anchor: b, after: true });
+    h.sync_playback();
+    assert_eq!(h.player.position(), playing);
+    assert_eq!(*h.state.up_next, [c]);
+    h.player.send(Request::MoveQueue { entries: vec![b], anchor: c, after: true });
+    h.sync_playback();
+    assert_eq!(h.player.position(), playing);
+    assert_eq!(*h.state.up_next, [c, b]);
+    audio.advance(&mut h, 900);
+    assert_eq!(h.now(), Some("Alpha 3"));
+    audio.advance(&mut h, 1_200);
+    assert_eq!(h.now(), Some("Alpha 2"));
+}

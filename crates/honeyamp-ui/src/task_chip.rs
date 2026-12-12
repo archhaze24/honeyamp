@@ -225,7 +225,7 @@ mod tests {
         assert!(slot.progress.value(now) >= before && slot.progress.value(now) < 0.75);
         assert!(slot.is_animating(now));
         assert!(!slot.label.is_animating(now));
-        assert!(slot.detail.is_animating(now));
+        assert!(!slot.detail.is_animating(now), "only the progress bar moves");
         let progress = slot.progress;
         slot.set(Some(task(1, 0.75)), &clock);
         assert_eq!(slot.progress, progress);

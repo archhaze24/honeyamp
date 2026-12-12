@@ -1161,7 +1161,7 @@ impl MainWindow {
                 let (entry, track) = queue.cursor().ok_or(DispatchError::NothingSelected)?;
                 let movement = queue
                     .step_move(entry, track, command == Command::QueueMoveDown)
-                    .ok_or(DispatchError::NotHere("Only upcoming tracks can move within the queue"))?;
+                    .ok_or(DispatchError::NotHere("Already at the edge of the queue"))?;
                 self.queue.update(cx, |queue, cx| queue.request_reorder(movement, cx));
             }
             Command::QueueRemove => match area {
@@ -1345,7 +1345,7 @@ impl MainWindow {
                 }
                 let movement = queue
                     .visual_move(command == Command::QueueMoveDown)
-                    .ok_or(DispatchError::NotHere("Only upcoming tracks can move within the queue"))?;
+                    .ok_or(DispatchError::NotHere("Already at the edge of the queue"))?;
                 self.queue.update(cx, |queue, cx| queue.move_visual(movement, cx));
                 return Ok(None);
             }

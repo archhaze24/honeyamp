@@ -213,7 +213,7 @@ pub enum Request {
     Remove(Vec<EntryId>),
     /// Begin exchanging new plays in a confirmed music folder, or stop exchanging them.
     HistorySync(Option<PathBuf>),
-    /// Move consecutive upcoming entries without changing the current track. Ignore
+    /// Move consecutive entries without changing the current track. Ignore
     /// stale moves and moves while shuffle is on.
     MoveQueue {
         /// Entry IDs in their current queue order.

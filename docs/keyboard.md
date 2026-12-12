@@ -177,8 +177,8 @@ For example, the first `dd` reveals a hidden row. A second `dd` removes it.
 `v` and `V` first reveal a hidden cursor even if you have marks. Clear marks with Esc before copying or opening a folder.
 
 Shift+Up or Shift+Down moves a track past one track, even inside a folded album. An album moves past the next or previous block, which can be a single track.
-With marks, Shift+Up and Shift+Down move the marked block even if the cursor is elsewhere. The marks must be adjacent,
-after the current track, with shuffle off. The block stays marked after each move.
+With shuffle off, Shift+Up and Shift+Down move adjacent marks together, even across the playing track.
+The block stays marked after each move.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -187,7 +187,7 @@ after the current track, with shuffle off. The block stays marked after each mov
 | `<Enter>` | `activate` | With no marks, play the track or toggle a foldable album header |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album or track’s folder |
 | `dd`, `x`, `<Del>` | `queue-remove` | Remove all marked entries, or the entry under the cursor if none are marked |
-| `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move an upcoming track or album with shuffle off |
+| `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move a track or album with shuffle off |
 | `<Esc>` | `close` | Clear all marks, otherwise return to the grid |
 
 ## The lyrics

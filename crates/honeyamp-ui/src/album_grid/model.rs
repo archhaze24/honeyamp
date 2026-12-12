@@ -2441,6 +2441,29 @@ impl Model {
         if self.covers.get(&album.key).is_some_and(|cover| cover.opacity(now) >= 1.0) { &[] } else { &album.collage }
     }
 
+    pub fn top_tiles(&self, now: Time) -> Range<usize> {
+        let Some(layout) = self.layout(now) else { return 0..0 };
+        let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+        self.top_tiles_at(&layout, scroll)
+    }
+
+    fn top_tiles_at(&self, layout: &GridLayout, scroll: f32) -> Range<usize> {
+        let top_row = layout.top_row(scroll);
+        // Once the covers have passed, the open panel can fill several screens.
+        // Keep its own initial until the next row is close to the top.
+        layout
+            .panels
+            .iter()
+            .find_map(|slot| {
+                let panel = self.panels.get(slot.panel)?;
+                let line = scroll + self.metrics.pad_top;
+                let past_cover = line > layout.row_top(slot.row, false) + layout.cover / 2.0;
+                let remaining = layout.panel_top(slot.row, false) + slot.height_now - line;
+                (!panel.closing && past_cover && remaining > layout.cover / 2.0).then_some(panel.album..panel.album + 1)
+            })
+            .unwrap_or_else(|| layout.albums_in(top_row..top_row + 1))
+    }
+
     /// Report after installing the first viewport's cached pictures. A fade can
     /// also finish without any change to the viewport.
     pub fn report_range(&mut self, frame: &Prepared, now: Time) {
@@ -2644,20 +2667,7 @@ impl Model {
                 Some((rows.start * geometry.cols).min(geometry.count)..(rows.end * geometry.cols).min(geometry.count))
             })
             .unwrap_or(0..0);
-        let top_row = layout.top_row(scroll);
-        // Once the covers have passed, the open panel can fill several screens.
-        // Keep its own initial until the next row is close to the top.
-        let top = layout
-            .panels
-            .iter()
-            .find_map(|slot| {
-                let panel = self.panels.get(slot.panel)?;
-                let line = scroll + self.metrics.pad_top;
-                let past_cover = line > layout.row_top(slot.row, false) + layout.cover / 2.0;
-                let remaining = layout.panel_top(slot.row, false) + slot.height_now - line;
-                (!panel.closing && past_cover && remaining > layout.cover / 2.0).then_some(panel.album..panel.album + 1)
-            })
-            .unwrap_or_else(|| layout.albums_in(top_row..top_row + 1));
+        let top = self.top_tiles_at(&layout, scroll);
         let ranges = (layout.albums_in(visible.clone()), layout.albums_in(nearby), strip_nearby, top);
         self.outgoing.retain(|key, picture| {
             let index = self.index[key];
@@ -3897,9 +3907,12 @@ mod tests {
         model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
         let albums_scroll = model.scroll.target();
         assert!(albums_scroll > 0.0);
+        let albums_top = model.top_tiles(Time(3.0));
+        assert!(albums_top.start > 0);
 
         // A view seen for the first time starts at its first tile, at the top.
         model.set_view_albums("Artists", groups(), Time(3.0));
+        assert_eq!(model.top_tiles(Time(3.0)).start, 0);
         assert_eq!(model.selected_key(), Some(AlbumKey(1000)));
         assert_eq!(model.scroll.target(), 0.0);
         model.prepare(Time(3.1), WIDTH, HEIGHT, 0.0, &clock);
@@ -3910,6 +3923,7 @@ mod tests {
 
         // Moving in one view moved nothing in the other. The name is not case sensitive.
         model.set_view_albums("ALBUMS", albums(0..50), Time(5.0));
+        assert_eq!(model.top_tiles(Time(5.0)), albums_top, "before the first range event");
         assert_eq!(model.selected_key(), Some(AlbumKey(40)));
         assert!((model.scroll.target() - albums_scroll).abs() < 1e-3);
         model.prepare(Time(5.1), WIDTH, HEIGHT, 0.0, &clock);

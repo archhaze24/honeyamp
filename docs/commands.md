@@ -65,8 +65,8 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 | `play-from-line` | | Start playback at the selected lyric line |
 | `queue-random-album` | `random` | Add a random album to the end of the queue |
 | `queue-remove` | | Remove all marked entries, or the entry under the cursor if none are marked |
-| `queue-move-up` | | Move the selected track, album or continuous block of upcoming tracks up in the queue |
-| `queue-move-down` | | Move the selected track, album or continuous block of upcoming tracks down in the queue |
+| `queue-move-up` | | Move the selected track, album or continuous block of tracks up in the queue |
+| `queue-move-down` | | Move the selected track, album or continuous block of tracks down in the queue |
 | `queue-clear` | | Empty the queue |
 
 ## Navigation

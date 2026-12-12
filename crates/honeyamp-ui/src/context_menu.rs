@@ -25,7 +25,12 @@ const INSET: Pixels = px(5.0);
 const TITLE_HEIGHT: Pixels = px(44.0);
 const SECTION_GAP: Pixels = px(4.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
-const SHOW: Motion = Motion { seconds: 0.15, easing: Easing::OutCubic, moves: false };
+pub(crate) const SHOW: Motion = Motion { seconds: 0.15, easing: Easing::OutCubic, moves: false };
+
+/// Grow a menu from its anchor without scaling the labels.
+pub(crate) fn revealed_size(width: Pixels, height: Pixels, extent: f32) -> (Pixels, Pixels) {
+    (width - px(12.0).min(width) * (1.0 - extent), height * (0.32 + 0.68 * extent))
+}
 
 /// Prefer the clicked corner. If neither side fits, slide along the
 /// pointer's side before making any actions scroll out of sight.
@@ -345,8 +350,7 @@ impl RenderOnce for ContextMenu {
         let actions = self.items.iter().fold(px(0.0), |sum, item| sum + item.height());
         let (down, top, height) = vertical_placement(y, edge, bottom, actions + title_height + INSET * 2.0);
         // Stay inside the horizontal padding, even when opening to the left.
-        let shown_width = width - px(12.0).min(width) * (1.0 - extent);
-        let shown_height = height * (0.32 + 0.68 * extent);
+        let (shown_width, shown_height) = revealed_size(width, height, extent);
         let reveal = |top: Pixels, row: Pixels| {
             if extent >= 1.0 {
                 return 1.0;
