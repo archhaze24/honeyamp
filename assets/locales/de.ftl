@@ -863,3 +863,32 @@ error-window = Hauptfenster kann nicht geöffnet werden
 error-config = Einstellungen konnten nicht neu geladen werden
 error-login = Autostart konnte nicht geändert werden
 card-percent = { $value } %
+
+player-undo-empty = Nichts zum Rückgängigmachen
+player-queue-restored = Warteschlange wiederhergestellt
+player-cache-active = Caches werden bereits erstellt
+player-cache-pictures-off = Interpretenbilder sind aus. Mit :artist-pictures einschalten
+player-cache-offline = Netzwerk einschalten, um Interpretenbilder oder Liedtexte abzurufen
+player-cache-idle = Derzeit werden keine Caches erstellt
+player-cache-start-error = Cache-Erstellung konnte nicht gestartet werden. { $error }
+player-cache-estimate-start-error = Cache-Schätzung konnte nicht gestartet werden. Später erneut versuchen. ({ $error })
+player-lyrics-stopped = Titel abspielen, um den Liedtext abzurufen
+player-lyrics-existing = Dieser Titel hat bereits einen eigenen Liedtext
+player-lyrics-fetch = Liedtext für diesen Titel wird bei LRCLIB gesucht
+player-lyrics-offline = Netzwerk aus. Liedtexte werden nicht abgerufen
+player-lyrics-complete = Alle Titel auf „{ $title }“ haben bereits Liedtexte
+player-lyrics-album = { $count ->
+    [one] LRCLIB sucht den Liedtext für { $text } Titel auf „{ $title }“
+   *[other] LRCLIB sucht Liedtexte für { $text } Titel auf „{ $title }“
+    }
+player-lyrics-source-stopped = Titel abspielen, um die Quelle für den Liedtext zu wählen
+player-lyrics-no-local = Kein lokaler Liedtext für diesen Titel verfügbar
+player-lyrics-local = Lokaler Liedtext für diesen Titel ausgewählt
+player-lyrics-auto = Liedtext für diesen Titel wird automatisch ausgewählt
+player-lyrics-source-error = Quelle für den Liedtext konnte nicht gespeichert werden. { $error }
+player-lyrics-offset-error = Liedtextversatz konnte nicht gespeichert werden. { $error }
+player-lyrics-none = Keine synchronisierten Liedtexte für „{ $title }“ bei LRCLIB
+player-lyrics-found = { $count ->
+    [one] Liedtext von LRCLIB für { $found } von { $text } Titel auf „{ $title }“
+   *[other] Liedtexte von LRCLIB für { $found } von { $text } Titeln auf „{ $title }“
+    }

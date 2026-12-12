@@ -897,3 +897,36 @@ error-window = Не удалось открыть главное окно
 error-config = Не удалось перечитать настройки
 error-login = Не удалось изменить автозапуск
 card-percent = { $value } %
+
+player-undo-empty = Нечего отменять
+player-queue-restored = Очередь восстановлена
+player-cache-active = Кэш уже создаётся
+player-cache-pictures-off = Фото исполнителей отключены. Включите их командой :artist-pictures
+player-cache-offline = Включите сеть, чтобы загружать фото исполнителей и тексты песен
+player-cache-idle = Сейчас кэш не создаётся
+player-cache-start-error = Не удалось начать создание кэша. { $error }
+player-cache-estimate-start-error = Не удалось запустить оценку кэша. Повторите попытку позже. ({ $error })
+player-lyrics-stopped = Включите трек, чтобы загрузить текст
+player-lyrics-existing = У трека уже есть свой текст
+player-lyrics-fetch = Ищем текст трека в LRCLIB
+player-lyrics-offline = Сеть отключена. Загрузка текстов недоступна
+player-lyrics-complete = У всех треков альбома «{ $title }» уже есть тексты
+player-lyrics-album = { $count ->
+    [one] Ищем тексты в LRCLIB · «{ $title }» · { $text } трек
+    [few] Ищем тексты в LRCLIB · «{ $title }» · { $text } трека
+    [many] Ищем тексты в LRCLIB · «{ $title }» · { $text } треков
+   *[other] Ищем тексты в LRCLIB · «{ $title }» · { $text } трека
+    }
+player-lyrics-source-stopped = Включите трек, чтобы выбрать источник текста
+player-lyrics-no-local = У этого трека нет локального текста
+player-lyrics-local = Для этого трека выбран локальный текст
+player-lyrics-auto = Текст этого трека выбирается автоматически
+player-lyrics-source-error = Не удалось сохранить источник текста. { $error }
+player-lyrics-offset-error = Не удалось сохранить сдвиг текста. { $error }
+player-lyrics-none = В LRCLIB нет текстов с таймкодами для треков альбома «{ $title }»
+player-lyrics-found = { $count ->
+    [one] Тексты из LRCLIB · «{ $title }» · { $found } из { $text } трека
+    [few] Тексты из LRCLIB · «{ $title }» · { $found } из { $text } треков
+    [many] Тексты из LRCLIB · «{ $title }» · { $found } из { $text } треков
+   *[other] Тексты из LRCLIB · «{ $title }» · { $found } из { $text } трека
+    }

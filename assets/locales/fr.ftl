@@ -866,3 +866,32 @@ error-window = Impossible d’ouvrir la fenêtre principale
 error-config = Impossible de recharger les réglages
 error-login = Impossible de modifier le lancement à la connexion
 card-percent = { $value } %
+
+player-undo-empty = Rien à annuler
+player-queue-restored = File d’attente restaurée
+player-cache-active = Création des caches déjà en cours
+player-cache-pictures-off = Photos d’artistes désactivées. Activez-les avec :artist-pictures
+player-cache-offline = Activez le réseau pour télécharger les photos d’artistes ou les paroles
+player-cache-idle = Aucune création de cache en cours
+player-cache-start-error = Impossible de lancer la création des caches. { $error }
+player-cache-estimate-start-error = Impossible de lancer l’estimation des caches. Réessayez plus tard. ({ $error })
+player-lyrics-stopped = Lancez un morceau pour télécharger ses paroles
+player-lyrics-existing = Ce morceau a déjà ses propres paroles
+player-lyrics-fetch = Recherche des paroles de ce morceau sur LRCLIB
+player-lyrics-offline = Réseau désactivé. Les paroles ne sont pas téléchargées
+player-lyrics-complete = Tous les morceaux de « { $title } » ont déjà des paroles
+player-lyrics-album = { $count ->
+    [one] Recherche sur LRCLIB des paroles de { $text } morceau de « { $title } »
+   *[other] Recherche sur LRCLIB des paroles de { $text } morceaux de « { $title } »
+    }
+player-lyrics-source-stopped = Lancez un morceau pour choisir la source des paroles
+player-lyrics-no-local = Aucune parole locale disponible pour ce morceau
+player-lyrics-local = Paroles locales sélectionnées pour ce morceau
+player-lyrics-auto = Sélection automatique des paroles pour ce morceau
+player-lyrics-source-error = Impossible d’enregistrer la source des paroles. { $error }
+player-lyrics-offset-error = Impossible d’enregistrer le décalage des paroles. { $error }
+player-lyrics-none = Aucune parole synchronisée sur LRCLIB pour « { $title } »
+player-lyrics-found = { $count ->
+    [one] Paroles de LRCLIB pour « { $title } » · { $found } sur { $text } morceau
+   *[other] Paroles de LRCLIB pour « { $title } » · { $found } sur { $text } morceaux
+    }

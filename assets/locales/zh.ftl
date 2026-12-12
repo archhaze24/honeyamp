@@ -844,3 +844,30 @@ error-window = 无法打开主窗口
 error-config = 无法重新加载设置
 error-login = 无法更改登录时启动设置
 card-percent = { $value }%
+
+player-undo-empty = 没有可撤销的更改
+player-queue-restored = 队列已恢复
+player-cache-active = 正在构建缓存
+player-cache-pictures-off = 艺人图片已关闭。请使用 :artist-pictures 开启
+player-cache-offline = 请开启网络以获取艺人图片或歌词
+player-cache-idle = 当前没有缓存构建任务
+player-cache-start-error = 无法开始构建缓存。{ $error }
+player-cache-estimate-start-error = 无法开始估算缓存。请稍后重试。（{ $error }）
+player-lyrics-stopped = 请先播放曲目再获取歌词
+player-lyrics-existing = 这首曲目已有自己的歌词
+player-lyrics-fetch = 正在 LRCLIB 查找这首曲目的歌词
+player-lyrics-offline = 网络已关闭，无法获取歌词
+player-lyrics-complete = 《{ $title }》中的所有曲目都已有歌词
+player-lyrics-album = { $count ->
+   *[other] 正在 LRCLIB 查找《{ $title }》中 { $text } 首曲目的歌词
+    }
+player-lyrics-source-stopped = 请先播放曲目再选择歌词来源
+player-lyrics-no-local = 这首曲目没有可用的本地歌词
+player-lyrics-local = 这首曲目使用本地歌词
+player-lyrics-auto = 自动为这首曲目选择歌词
+player-lyrics-source-error = 无法保存歌词来源。{ $error }
+player-lyrics-offset-error = 无法保存歌词偏移量。{ $error }
+player-lyrics-none = LRCLIB 上没有《{ $title }》的同步歌词
+player-lyrics-found = { $count ->
+   *[other] 已从 LRCLIB 获取《{ $title }》中 { $found } 首曲目的歌词，共 { $text } 首
+    }

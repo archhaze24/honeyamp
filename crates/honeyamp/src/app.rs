@@ -709,7 +709,12 @@ pub(crate) fn refresh_language(cx: &mut App) {
     }
     menu::rebuild(cx);
     if let Some(popup) = state(cx).popup {
-        popup.update(cx, |view, _, cx| view.refresh_language(cx)).ok();
+        popup
+            .update(cx, |view, window, cx| {
+                window.set_window_title(honeyamp_i18n::tr("ui-search-window"));
+                view.refresh_language(cx);
+            })
+            .ok();
     }
     cx.refresh_windows();
 }

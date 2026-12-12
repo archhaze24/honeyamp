@@ -844,3 +844,30 @@ error-window = 기본 창을 열 수 없음
 error-config = 설정을 다시 불러올 수 없음
 error-login = 로그인 시 실행 설정을 변경할 수 없음
 card-percent = { $value }%
+
+player-undo-empty = 실행 취소할 변경 사항이 없습니다
+player-queue-restored = 대기열을 복원했습니다
+player-cache-active = 이미 캐시를 만들고 있습니다
+player-cache-pictures-off = 아티스트 사진이 꺼져 있습니다. :artist-pictures 명령으로 켜세요
+player-cache-offline = 아티스트 사진이나 가사를 받으려면 네트워크를 켜세요
+player-cache-idle = 현재 만드는 캐시가 없습니다
+player-cache-start-error = 캐시 생성을 시작할 수 없습니다. { $error }
+player-cache-estimate-start-error = 캐시 추정을 시작할 수 없습니다. 나중에 다시 시도하세요. ({ $error })
+player-lyrics-stopped = 가사를 받으려면 곡을 재생하세요
+player-lyrics-existing = 이 곡에는 이미 가사가 있습니다
+player-lyrics-fetch = LRCLIB에서 이 곡의 가사를 찾는 중
+player-lyrics-offline = 네트워크가 꺼져 있어 가사를 받을 수 없습니다
+player-lyrics-complete = ‘{ $title }’의 모든 곡에 이미 가사가 있습니다
+player-lyrics-album = { $count ->
+   *[other] LRCLIB에서 ‘{ $title }’의 { $text }곡에 대한 가사를 찾는 중
+    }
+player-lyrics-source-stopped = 가사 출처를 선택하려면 곡을 재생하세요
+player-lyrics-no-local = 이 곡에 사용할 로컬 가사가 없습니다
+player-lyrics-local = 이 곡에 로컬 가사를 사용합니다
+player-lyrics-auto = 이 곡의 가사를 자동으로 선택합니다
+player-lyrics-source-error = 가사 출처를 저장하지 못했습니다. { $error }
+player-lyrics-offset-error = 가사 시간 조정을 저장하지 못했습니다. { $error }
+player-lyrics-none = LRCLIB에 ‘{ $title }’의 동기화 가사가 없습니다
+player-lyrics-found = { $count ->
+   *[other] LRCLIB에서 ‘{ $title }’의 { $text }곡 중 { $found }곡의 가사를 받았습니다
+    }

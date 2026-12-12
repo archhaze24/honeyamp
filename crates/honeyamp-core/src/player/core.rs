@@ -1002,21 +1002,21 @@ impl Core {
     /// `lyrics-fetch`: asks LRCLIB again for the playing track, whatever the cache holds.
     fn fetch_current_lyrics(&mut self) {
         let Some(index) = self.shown_index() else {
-            self.notice("nothing is playing to fetch lyrics for".to_string());
+            self.notice(tr("player-lyrics-stopped").into());
             return;
         };
         let Some((id, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track)) else { return };
         let key = track.key;
         if !needs_synced_lyrics(self.lyrics.as_ref(), self.catalog.library(), id) {
-            self.notice("this track has lyrics of its own".to_string());
+            self.notice(tr("player-lyrics-existing").into());
             return;
         }
         let Some(query) = self.lyrics_query(id) else { return };
         let Some(online) = self.online_lyrics.as_mut() else { return };
         if online.refetch(key, query) {
-            self.notice("asking LRCLIB for the lyrics of this track".to_string());
+            self.notice(tr("player-lyrics-fetch").into());
         } else {
-            self.notice("the network is off: lyrics are not fetched".to_string());
+            self.notice(tr("player-lyrics-offline").into());
         }
     }
 
@@ -1033,12 +1033,12 @@ impl Core {
             .collect();
         let Some(online) = self.online_lyrics.as_mut() else { return };
         match online.fetch_album(title.clone(), tracks) {
-            None => self.notice("the network is off: lyrics are not fetched".to_string()),
-            Some(0) => self.notice(format!("every track of {title} has lyrics already")),
-            Some(count) => {
-                let tracks = if count == 1 { "1 track".to_string() } else { format!("{count} tracks") };
-                self.notice(format!("asking LRCLIB for the lyrics of {tracks} of {title}"));
-            }
+            None => self.notice(tr("player-lyrics-offline").into()),
+            Some(0) => self.notice(honeyamp_i18n::format("player-lyrics-complete", &[("title", title.into())])),
+            Some(count) => self.notice(honeyamp_i18n::format(
+                "player-lyrics-album",
+                &[("title", title.into()), ("count", count.into()), ("text", crate::task::count(count as u64).into())],
+            )),
         }
     }
 
@@ -1745,7 +1745,7 @@ impl Core {
 
     fn undo(&mut self) {
         let Some(mut undo) = self.undo.take() else {
-            self.notice("Nothing to undo".into());
+            self.notice(tr("player-undo-empty").into());
             return;
         };
         // Mere edits must not rewind the song, even if it has advanced since.
@@ -1768,7 +1768,7 @@ impl Core {
             self.queue_changed();
             self.publish_lyrics();
         }
-        self.notice("Queue restored".into());
+        self.notice(tr("player-queue-restored").into());
     }
 
     fn job(&self, job: LibraryJob) {
@@ -1801,24 +1801,27 @@ impl Core {
             CacheBuildAction::Ask => {}
             CacheBuildAction::Start | CacheBuildAction::Pictures | CacheBuildAction::Lyrics => {
                 if self.cache_build.is_some() {
-                    self.notice("the caches are being built already".to_string());
+                    self.notice(tr("player-cache-active").into());
                 } else if action == CacheBuildAction::Pictures && !self.ui.artist_pictures {
-                    self.notice("artist pictures are off: switch them on with artist-pictures".to_string());
+                    self.notice(tr("player-cache-pictures-off").into());
                 } else if action != CacheBuildAction::Start && !self.gate.as_ref().is_some_and(Gate::is_on) {
-                    self.notice("switch the network on to fetch artist pictures or lyrics".to_string());
+                    self.notice(tr("player-cache-offline").into());
                 } else if self.catalog.albums().is_empty() {
-                    self.notice("there is no library to build caches for".to_string());
+                    self.notice(tr("card-empty").into());
                 } else {
                     match CacheBuild::start(self.cache_setup(), action) {
                         Ok(build) => self.cache_build = Some(build),
-                        Err(error) => self.error(format!("the cache build cannot start: {error}")),
+                        Err(error) => self.error(honeyamp_i18n::format(
+                            "player-cache-start-error",
+                            &[("error", error.to_string().into())],
+                        )),
                     }
                 }
             }
             CacheBuildAction::Stop => match &self.cache_build {
                 // It reports when it has stopped.
                 Some(build) => build.stop(),
-                None => self.notice("no cache build is running".to_string()),
+                None => self.notice(tr("player-cache-idle").into()),
             },
         }
     }
@@ -1832,8 +1835,9 @@ impl Core {
             publish(cache_build::estimate_update(|| cache_build::estimate(&setup)));
         });
         if let Err(error) = spawned {
-            self.send(Update::CacheEstimate(Err(format!(
-                "Could not start the cache estimate. Try again later. ({error})"
+            self.send(Update::CacheEstimate(Err(honeyamp_i18n::format(
+                "player-cache-estimate-start-error",
+                &[("error", error.to_string().into())],
             ))));
         }
     }
@@ -2332,7 +2336,7 @@ impl Core {
 
     fn lyrics_source(&mut self, choice: LyricsChoice) {
         let Some(track) = self.shown_index().and_then(|index| self.queue.track(index)) else {
-            self.notice("play a track to choose its lyrics source".into());
+            self.notice(tr("player-lyrics-source-stopped").into());
             return;
         };
         if choice == LyricsChoice::Local {
@@ -2344,21 +2348,21 @@ impl Core {
                     .flatten()
             });
             if local.is_none() {
-                self.notice("no local lyrics available for this track".into());
+                self.notice(tr("player-lyrics-no-local").into());
                 return;
             }
         }
         if self.lyrics_local_only != (choice == LyricsChoice::Local) {
             let key = lyrics_source_setting(&track.key);
             if let Err(error) = self.data.write(Write::Setting { key, value: choice.name().into() }) {
-                self.error(format!("the lyrics source was not saved: {error}"));
+                self.error(honeyamp_i18n::format("player-lyrics-source-error", &[("error", error.to_string().into())]));
                 return;
             }
             self.publish_lyrics();
         }
         self.notice(match choice {
-            LyricsChoice::Local => "using local lyrics for this track".into(),
-            LyricsChoice::Auto => "choosing lyrics automatically for this track".into(),
+            LyricsChoice::Local => tr("player-lyrics-local").into(),
+            LyricsChoice::Auto => tr("player-lyrics-auto").into(),
         });
     }
 
@@ -2370,7 +2374,9 @@ impl Core {
         let offset = change.apply(self.data.lyric_offset(&key)).clamp(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS);
         match self.data.write(Write::LyricOffset { track: key, offset_ms: offset }) {
             Ok(()) => self.publish_lyrics(),
-            Err(error) => self.error(format!("the lyric offset was not saved: {error}")),
+            Err(error) => {
+                self.error(honeyamp_i18n::format("player-lyrics-offset-error", &[("error", error.to_string().into())]))
+            }
         }
     }
 

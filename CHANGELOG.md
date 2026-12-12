@@ -6,6 +6,33 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- honeyamp follows your system language. Type `:language` followed by a space to choose from 13 languages, including Pirate.
+  Switch back with `:language system`. Commands and shortcuts stay the same.
+- Resize the entire interface with `:ui-scale 125`. Choose 75–150% or use `:ui-scale 100` to reset. Grid zoom still changes cover size separately.
+- Press `b` in full-screen lyrics to show the spectrum alongside any background. Set the number of bars with `:lyrics-bars 24` (12–48, default 36).
+- Type `?mute` in the search window to find the mute shortcut. Use `?` followed by any key or action to look up other shortcuts.
+- Install honeyamp on Linux from a [Flatpak bundle](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#linux). Choose your music folder in the app.
+
+### Changed
+
+- Keep your selection as you switch library views, filter albums or search. Press `v` on an artist, genre or year to include all its albums once.
+  Press `v` on a track from a selected album to leave it out. Press Shift+Space to review the list.
+- On macOS, open the downloaded `.dmg` and drag honeyamp to Applications. The disk image replaces the ZIP archive.
+- Press Ctrl+H to focus the left sidebar. The arrow keys now reach the track title and album as well as the artist.
+- Play, pause and mute icons now animate when you switch between them.
+
+### Fixed
+
+- Esc closes a nested album first, then takes you back from the artist, genre or year to the original album.
+- Pressing `gp` inside the playing album moves the cursor to its cover and leaves the track list open.
+- Switching tracks within the same queued album from the grid keeps the queue open. The highlight follows the title during rapid track changes.
+- Cover art stays visible when you scroll through albums selected from a group.
+- Album covers stay inside the grid as it rearranges after you swipe open a sidebar.
+- The search window title updates when you change languages. Undo, lyrics and cache notifications now use the selected language.
+- After a scan, honeyamp looks for the playing track’s lyrics and builds its waveform while the rest of the library loads.
+
 ## [0.3.0] - 2026-12-12
 
 **Visual selection, queue editing, undo, listening history sync, and a ton of UI and UX polish**

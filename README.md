@@ -54,7 +54,11 @@ brew install --cask archhaze24/tap/honeyamp
 
 To update, quit honeyamp, run `brew update` and `brew upgrade --cask honeyamp`, then reopen it.
 
-**Linux** on x86_64 or arm64 (experimental): the `.deb` (Debian, Ubuntu), the `.rpm` (Fedora) or the `.tar.gz` from the
+For manual installation, download the macOS package for your Mac (arm64 for Apple silicon, x86_64 for Intel)
+from [Releases](https://github.com/archhaze24/honeyamp/releases). Unzip the 0.3.0 archive or open the
+[disk image](docs/getting-started.md#macos) for 0.4.0 and later. Drag `honeyamp.app` to Applications.
+
+**Linux** on x86_64 or arm64 (experimental): choose `.flatpak` (starting with 0.4.0), `.deb` (Debian, Ubuntu), `.rpm` (Fedora) or `.tar.gz` from the
 [latest release](https://github.com/archhaze24/honeyamp/releases/latest). Check your architecture with `uname -m`
 (`aarch64` means arm64), then follow the [Linux installation steps](docs/getting-started.md#linux). With Nix flakes:
 
@@ -80,7 +84,7 @@ or [Windows](docs/getting-started.md#building-on-windows).
 ## First steps
 
 1. Start honeyamp. The window is empty.
-2. Type `:library-add ~/Music` (your music folder) and Enter. Your albums appear when the scan is done.
+2. Click **Add music folder…** and choose your music folder. Outside Flatpak, you can also type `:library-add ~/Music` and press Enter.
 3. Move with the arrow keys or `h` `j` `k` `l`, Enter opens an album, Shift+Enter plays it, Space pauses.
 4. `/` filters the view as you type. Option+Space on macOS and Ctrl+Alt+Space on Windows and Linux search from anywhere.
 5. `?` shows every key.

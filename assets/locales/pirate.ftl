@@ -863,3 +863,32 @@ error-window = Mainsail stuck
 error-config = Can’t reread articles
 error-login = Can’t change login orders
 card-percent = { $value }%
+
+player-undo-empty = Naught to undo
+player-queue-restored = Deck restored
+player-cache-active = Stocking stores already
+player-cache-pictures-off = Faces off · :artist-pictures
+player-cache-offline = Set sail for faces or verses
+player-cache-idle = No stores being stocked
+player-cache-start-error = Can’t stock stores · { $error }
+player-cache-estimate-start-error = Can’t size stores. Retry later · { $error }
+player-lyrics-stopped = Play a shanty first
+player-lyrics-existing = Own verses aboard
+player-lyrics-fetch = Hailing LRCLIB for verses
+player-lyrics-offline = Ashore · no verse hunt
+player-lyrics-complete = { $title } · all verses aboard
+player-lyrics-album = { $count ->
+    [one] Hailing LRCLIB · { $title } · { $text } shanty
+   *[other] Hailing LRCLIB · { $title } · { $text } shanties
+    }
+player-lyrics-source-stopped = Play a shanty first
+player-lyrics-no-local = No verses aboard
+player-lyrics-local = Ship’s verses
+player-lyrics-auto = Auto verses
+player-lyrics-source-error = Verse source unsaved · { $error }
+player-lyrics-offset-error = Verse shift unsaved · { $error }
+player-lyrics-none = LRCLIB · no timed verses for { $title }
+player-lyrics-found = { $count ->
+    [one] LRCLIB · { $title } · { $found } of { $text } shanty
+   *[other] LRCLIB · { $title } · { $found } of { $text } shanties
+    }

@@ -866,3 +866,32 @@ error-window = No se pudo abrir la ventana principal
 error-config = No se pudo recargar la configuración
 error-login = No se pudo cambiar el inicio automático
 card-percent = { $value } %
+
+player-undo-empty = Nada que deshacer
+player-queue-restored = Cola restaurada
+player-cache-active = Ya se están generando las cachés
+player-cache-pictures-off = Las fotos de artistas están desactivadas. Actívalas con :artist-pictures
+player-cache-offline = Activa la red para descargar fotos de artistas o letras
+player-cache-idle = No se está generando ninguna caché
+player-cache-start-error = No se pudo iniciar la generación de cachés. { $error }
+player-cache-estimate-start-error = No se pudo iniciar la estimación de cachés. Inténtalo más tarde. ({ $error })
+player-lyrics-stopped = Reproduce una pista para descargar su letra
+player-lyrics-existing = Esta pista ya tiene su propia letra
+player-lyrics-fetch = Buscando la letra de esta pista en LRCLIB
+player-lyrics-offline = Red desactivada. No se descargan letras
+player-lyrics-complete = Todas las pistas de «{ $title }» ya tienen letra
+player-lyrics-album = { $count ->
+    [one] Buscando en LRCLIB la letra de { $text } pista de «{ $title }»
+   *[other] Buscando en LRCLIB las letras de { $text } pistas de «{ $title }»
+    }
+player-lyrics-source-stopped = Reproduce una pista para elegir la fuente de la letra
+player-lyrics-no-local = No hay letra local para esta pista
+player-lyrics-local = Se usa la letra local para esta pista
+player-lyrics-auto = La letra de esta pista se elige automáticamente
+player-lyrics-source-error = No se pudo guardar la fuente de la letra. { $error }
+player-lyrics-offset-error = No se pudo guardar el desfase de la letra. { $error }
+player-lyrics-none = LRCLIB no tiene letras sincronizadas para «{ $title }»
+player-lyrics-found = { $count ->
+    [one] Letra de LRCLIB para { $found } de { $text } pista de «{ $title }»
+   *[other] Letras de LRCLIB para { $found } de { $text } pistas de «{ $title }»
+    }

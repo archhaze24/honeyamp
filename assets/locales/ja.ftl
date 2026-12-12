@@ -844,3 +844,30 @@ error-window = メインウィンドウを開けません
 error-config = 設定を再読み込みできません
 error-login = ログイン時の起動設定を変更できません
 card-percent = { $value }%
+
+player-undo-empty = 取り消せる変更はありません
+player-queue-restored = キューを復元しました
+player-cache-active = キャッシュはすでに作成中です
+player-cache-pictures-off = アーティスト画像はオフです。:artist-pictures でオンにしてください
+player-cache-offline = アーティスト画像や歌詞を取得するにはネットワークをオンにしてください
+player-cache-idle = 作成中のキャッシュはありません
+player-cache-start-error = キャッシュの作成を開始できませんでした。{ $error }
+player-cache-estimate-start-error = キャッシュの見積もりを開始できませんでした。後でもう一度お試しください。（{ $error }）
+player-lyrics-stopped = 歌詞を取得するには曲を再生してください
+player-lyrics-existing = この曲にはすでに歌詞があります
+player-lyrics-fetch = LRCLIB でこの曲の歌詞を検索中
+player-lyrics-offline = ネットワークがオフのため歌詞を取得できません
+player-lyrics-complete = 「{ $title }」の全曲にすでに歌詞があります
+player-lyrics-album = { $count ->
+   *[other] LRCLIB で「{ $title }」の { $text } 曲分の歌詞を検索中
+    }
+player-lyrics-source-stopped = 歌詞の取得元を選ぶには曲を再生してください
+player-lyrics-no-local = この曲にはローカル歌詞がありません
+player-lyrics-local = この曲にはローカル歌詞を使用します
+player-lyrics-auto = この曲の歌詞を自動で選択します
+player-lyrics-source-error = 歌詞の取得元を保存できませんでした。{ $error }
+player-lyrics-offset-error = 歌詞の表示タイミングを保存できませんでした。{ $error }
+player-lyrics-none = LRCLIB に「{ $title }」の同期歌詞はありません
+player-lyrics-found = { $count ->
+   *[other] LRCLIB から「{ $title }」の { $text } 曲中 { $found } 曲の歌詞を取得しました
+    }

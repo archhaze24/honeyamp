@@ -863,3 +863,32 @@ error-window = Cannot open the main window
 error-config = Could not reload settings
 error-login = Could not change launch at login
 card-percent = { $value }%
+
+player-undo-empty = Nothing to undo
+player-queue-restored = Queue restored
+player-cache-active = the caches are being built already
+player-cache-pictures-off = artist pictures are off: switch them on with artist-pictures
+player-cache-offline = switch the network on to fetch artist pictures or lyrics
+player-cache-idle = no cache build is running
+player-cache-start-error = the cache build cannot start: { $error }
+player-cache-estimate-start-error = Could not start the cache estimate. Try again later. ({ $error })
+player-lyrics-stopped = nothing is playing to fetch lyrics for
+player-lyrics-existing = this track has lyrics of its own
+player-lyrics-fetch = asking LRCLIB for the lyrics of this track
+player-lyrics-offline = the network is off: lyrics are not fetched
+player-lyrics-complete = every track of { $title } has lyrics already
+player-lyrics-album = { $count ->
+    [one] asking LRCLIB for the lyrics of { $text } track of { $title }
+   *[other] asking LRCLIB for the lyrics of { $text } tracks of { $title }
+    }
+player-lyrics-source-stopped = play a track to choose its lyrics source
+player-lyrics-no-local = no local lyrics available for this track
+player-lyrics-local = using local lyrics for this track
+player-lyrics-auto = choosing lyrics automatically for this track
+player-lyrics-source-error = the lyrics source was not saved: { $error }
+player-lyrics-offset-error = the lyric offset was not saved: { $error }
+player-lyrics-none = LRCLIB has no synced lyrics for the tracks of { $title }
+player-lyrics-found = { $count ->
+    [one] Lyrics from LRCLIB for { $found } of { $text } track of { $title }
+   *[other] Lyrics from LRCLIB for { $found } of { $text } tracks of { $title }
+    }

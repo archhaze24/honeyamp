@@ -860,3 +860,32 @@ error-window = Ana pencere açılamadı
 error-config = Ayarlar yeniden yüklenemedi
 error-login = Oturum açılışında başlatma değiştirilemedi
 card-percent = %{ $value }
+
+player-undo-empty = Geri alınacak değişiklik yok
+player-queue-restored = Çalma sırası geri yüklendi
+player-cache-active = Önbellekler zaten oluşturuluyor
+player-cache-pictures-off = Sanatçı resimleri kapalı. :artist-pictures ile açın
+player-cache-offline = Sanatçı resimlerini veya şarkı sözlerini indirmek için ağı açın
+player-cache-idle = Şu anda önbellek oluşturulmuyor
+player-cache-start-error = Önbellek oluşturma başlatılamadı. { $error }
+player-cache-estimate-start-error = Önbellek tahmini başlatılamadı. Daha sonra tekrar deneyin. ({ $error })
+player-lyrics-stopped = Şarkı sözlerini indirmek için bir parça çalın
+player-lyrics-existing = Bu parçanın kendi sözleri var
+player-lyrics-fetch = Bu parçanın sözleri LRCLIB’de aranıyor
+player-lyrics-offline = Ağ kapalı. Şarkı sözleri indirilmiyor
+player-lyrics-complete = “{ $title }” albümündeki tüm parçaların sözleri var
+player-lyrics-album = { $count ->
+    [one] “{ $title }” albümünden { $text } parçanın sözleri LRCLIB’de aranıyor
+   *[other] “{ $title }” albümünden { $text } parçanın sözleri LRCLIB’de aranıyor
+    }
+player-lyrics-source-stopped = Şarkı sözlerinin kaynağını seçmek için bir parça çalın
+player-lyrics-no-local = Bu parça için yerel şarkı sözü yok
+player-lyrics-local = Bu parça için yerel şarkı sözleri kullanılıyor
+player-lyrics-auto = Bu parçanın sözleri otomatik seçiliyor
+player-lyrics-source-error = Şarkı sözlerinin kaynağı kaydedilemedi. { $error }
+player-lyrics-offset-error = Şarkı sözlerinin zaman ayarı kaydedilemedi. { $error }
+player-lyrics-none = LRCLIB’de “{ $title }” albümü için eşzamanlı şarkı sözü yok
+player-lyrics-found = { $count ->
+    [one] LRCLIB · “{ $title }” · { $text } parçadan { $found } tanesinin sözleri bulundu
+   *[other] LRCLIB · “{ $title }” · { $text } parçadan { $found } tanesinin sözleri bulundu
+    }

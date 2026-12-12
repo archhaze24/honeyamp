@@ -203,7 +203,7 @@ The block stays marked after each move.
 | `<Enter>` | `activate` | Play from this synced line in the left panel |
 | `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier. Also works in the grid and an open album |
 | `<BS>` (Backspace) | `lyrics-offset 0` | Reset the offset |
-| `b` | `lyrics-bars` | Show or hide the spectrum independently of the background |
+| `b` | `lyrics-bars` | In full-screen lyrics, show or hide the audio spectrum without changing the background |
 | `v` | `lyrics-visual next` | Cycle through full-screen lyrics visuals, including off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
 | `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |
@@ -214,11 +214,11 @@ Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go 
 arrow key or `h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
 With plain lyrics, the cursor starts on the first line or near the middle of the visible text if you’ve scrolled.
 Above the lyrics (`k` on the first line goes up to them), the cursor walks the links of the playing track (its
-artists, album and year) and then the buttons of your [`[[links]]`](configuration.md#links): left and right go
+title, artists, album and year) and then the buttons of your [`[[links]]`](configuration.md#links): left and right go
 through all of them, up and down between the rows as they are on screen (the links of the track, then each row of
 buttons, which wrap when the panel is narrow), and Enter follows a link or opens the button's page.
 
-Full-screen lyrics have no cursor. In a narrow window, and for a track without lyrics, the artists,
+In full screen, the cursor skips lyric lines. In a narrow window, and for a track without lyrics, the artists,
 the album and its year are links there, with the buttons under them: `K` or the arrow up takes the cursor to the
 lowest row of them, `h`, `l` or the arrows left and right to the first link. Then `h` `l` (or Tab, Shift+Tab) walk
 them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the

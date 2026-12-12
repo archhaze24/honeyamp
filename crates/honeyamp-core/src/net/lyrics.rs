@@ -421,8 +421,16 @@ impl OnlineLyrics {
         }
         let batch = self.batches.remove(&batch_id)?;
         Some(match batch.found {
-            0 => format!("LRCLIB has no synced lyrics for the tracks of {}", batch.album),
-            found => format!("Lyrics from LRCLIB for {found} of {} tracks of {}", batch.total, batch.album),
+            0 => honeyamp_i18n::format("player-lyrics-none", &[("title", batch.album.into())]),
+            found => honeyamp_i18n::format(
+                "player-lyrics-found",
+                &[
+                    ("title", batch.album.into()),
+                    ("found", crate::task::count(found as u64).into()),
+                    ("count", batch.total.into()),
+                    ("text", crate::task::count(batch.total as u64).into()),
+                ],
+            ),
         })
     }
 

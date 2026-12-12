@@ -9,6 +9,18 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Development build target
+        type: choice
+        default: all
+        options:
+          - all
+          - windows-x86_64
+          - macos-arm64
+          - macos-x86_64
+          - linux-x86_64
+          - linux-aarch64
 
 permissions:
   contents: read
@@ -26,8 +38,31 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      macos: ${{ steps.targets.outputs.macos }}
+      linux: ${{ steps.targets.outputs.linux }}
     steps:
       - uses: actions/checkout@v7
+
+      # Filter before expanding either matrix so unused runners never start.
+      - name: Select build targets
+        id: targets
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          # Both Mac builds use Intel runners, with arm64 cross-compiled.
+          jq -nr --arg target "$PLATFORM" '
+            def select_arch($os):
+              map(select($target == "all" or $target == ($os + "-" + .arch)));
+            ([
+              {arch:"arm64", os:"macos-15-intel", target:"aarch64-apple-darwin"},
+              {arch:"x86_64", os:"macos-15-intel", target:""}
+            ] | select_arch("macos")) as $mac |
+            ([
+              {arch:"x86_64", os:"ubuntu-22.04"},
+              {arch:"aarch64", os:"ubuntu-22.04-arm"}
+            ] | select_arch("linux")) as $linux |
+            "macos=\($mac | tojson)", "linux=\($linux | tojson)"
+          ' >> "$GITHUB_OUTPUT"
 
       - name: Read the version and compare it with the tag
         id: version
@@ -47,16 +82,20 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "honeyamp $version"
 
-      # Fails the run (manual runs included) when CHANGELOG.md has no notes for this version.
+      # Dev builds can use Unreleased until the version gets its own section.
       - name: Check the release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && ! grep -Fq "## [$VERSION]" CHANGELOG.md; then
+            VERSION="$VERSION-dev"
+          fi
           bash .github/scripts/release-notes.sh "v$VERSION" > release-notes.md
           cat release-notes.md
 
   artwork:
     name: Render Finder background
+    if: github.event_name == 'push' || inputs.platform == 'all' || startsWith(inputs.platform, 'macos-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -75,15 +114,13 @@ jobs:
   macos:
     name: macOS ${{ matrix.arch }}
     needs: [version, artwork]
+    if: needs.version.outputs.macos != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Apple Silicon runners are often not available: both build on Intel, arm64 cross-compiled.
-          - { arch: arm64, os: macos-15-intel, target: aarch64-apple-darwin }
-          - { arch: x86_64, os: macos-15-intel, target: "" }
+        include: ${{ fromJSON(needs.version.outputs.macos) }}
     env:
       # The oldest macOS the app runs on, as in Info.plist; also for the C code (libopus, SQLite).
       MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -155,15 +192,14 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }}
     needs: version
+    if: needs.version.outputs.linux != '[]'
     # The packages need the glibc they were built with or newer: 22.04 has 2.35.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x86_64, os: ubuntu-22.04 }
-          - { arch: aarch64, os: ubuntu-22.04-arm }
+        include: ${{ fromJSON(needs.version.outputs.linux) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -209,6 +245,7 @@ jobs:
   windows:
     name: Windows x86_64
     needs: version
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows-x86_64'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -253,6 +290,7 @@ jobs:
   assets:
     name: checksums, cask and Scoop manifest
     needs: [version, macos, linux, windows]
+    if: github.event_name == 'push' || inputs.platform == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -844,3 +844,30 @@ error-window = Tidak dapat membuka jendela utama
 error-config = Tidak dapat memuat ulang pengaturan
 error-login = Tidak dapat mengubah pengaturan mulai otomatis
 card-percent = { $value }%
+
+player-undo-empty = Tidak ada perubahan untuk diurungkan
+player-queue-restored = Antrean dipulihkan
+player-cache-active = Pembuatan cache sudah berjalan
+player-cache-pictures-off = Foto artis nonaktif. Aktifkan dengan :artist-pictures
+player-cache-offline = Aktifkan jaringan untuk mengunduh foto artis atau lirik
+player-cache-idle = Tidak ada pembuatan cache yang berjalan
+player-cache-start-error = Tidak dapat memulai pembuatan cache. { $error }
+player-cache-estimate-start-error = Tidak dapat memulai estimasi cache. Coba lagi nanti. ({ $error })
+player-lyrics-stopped = Putar lagu untuk mengunduh liriknya
+player-lyrics-existing = Lagu ini sudah memiliki lirik sendiri
+player-lyrics-fetch = Mencari lirik lagu ini di LRCLIB
+player-lyrics-offline = Jaringan nonaktif. Lirik tidak diunduh
+player-lyrics-complete = Semua lagu di “{ $title }” sudah memiliki lirik
+player-lyrics-album = { $count ->
+   *[other] Mencari lirik { $text } lagu dari “{ $title }” di LRCLIB
+    }
+player-lyrics-source-stopped = Putar lagu untuk memilih sumber liriknya
+player-lyrics-no-local = Tidak ada lirik lokal untuk lagu ini
+player-lyrics-local = Menggunakan lirik lokal untuk lagu ini
+player-lyrics-auto = Memilih lirik secara otomatis untuk lagu ini
+player-lyrics-source-error = Gagal menyimpan sumber lirik. { $error }
+player-lyrics-offset-error = Gagal menyimpan penyesuaian waktu lirik. { $error }
+player-lyrics-none = LRCLIB tidak memiliki lirik tersinkron untuk “{ $title }”
+player-lyrics-found = { $count ->
+   *[other] Lirik dari LRCLIB untuk { $found } dari { $text } lagu di “{ $title }”
+    }

@@ -866,3 +866,32 @@ error-window = Não foi possível abrir a janela principal
 error-config = Não foi possível recarregar as configurações
 error-login = Não foi possível alterar a inicialização automática
 card-percent = { $value }%
+
+player-undo-empty = Nada para desfazer
+player-queue-restored = Fila restaurada
+player-cache-active = A geração de caches já está em andamento
+player-cache-pictures-off = As fotos de artistas estão desativadas. Ative-as com :artist-pictures
+player-cache-offline = Ative a rede para baixar fotos de artistas ou letras
+player-cache-idle = Nenhum cache está sendo gerado
+player-cache-start-error = Não foi possível iniciar a geração de caches. { $error }
+player-cache-estimate-start-error = Não foi possível iniciar a estimativa de caches. Tente novamente mais tarde. ({ $error })
+player-lyrics-stopped = Reproduza uma faixa para baixar a letra
+player-lyrics-existing = Esta faixa já tem letra própria
+player-lyrics-fetch = Buscando a letra desta faixa no LRCLIB
+player-lyrics-offline = Rede desativada. As letras não serão baixadas
+player-lyrics-complete = Todas as faixas de “{ $title }” já têm letra
+player-lyrics-album = { $count ->
+    [one] Buscando no LRCLIB a letra de { $text } faixa de “{ $title }”
+   *[other] Buscando no LRCLIB as letras de { $text } faixas de “{ $title }”
+    }
+player-lyrics-source-stopped = Reproduza uma faixa para escolher a fonte da letra
+player-lyrics-no-local = Não há letra local para esta faixa
+player-lyrics-local = Letra local selecionada para esta faixa
+player-lyrics-auto = Seleção automática da letra desta faixa
+player-lyrics-source-error = Não foi possível salvar a fonte da letra. { $error }
+player-lyrics-offset-error = Não foi possível salvar o ajuste de tempo da letra. { $error }
+player-lyrics-none = Não há letras sincronizadas para “{ $title }” no LRCLIB
+player-lyrics-found = { $count ->
+    [one] Letra do LRCLIB para { $found } de { $text } faixa de “{ $title }”
+   *[other] Letras do LRCLIB para { $found } de { $text } faixas de “{ $title }”
+    }

@@ -866,3 +866,32 @@ error-window = Impossibile aprire la finestra principale
 error-config = Impossibile ricaricare le impostazioni
 error-login = Impossibile modificare l’avvio automatico
 card-percent = { $value }%
+
+player-undo-empty = Nessuna modifica da annullare
+player-queue-restored = Coda ripristinata
+player-cache-active = Creazione delle cache già in corso
+player-cache-pictures-off = Immagini degli artisti disattivate. Attivale con :artist-pictures
+player-cache-offline = Attiva la rete per scaricare immagini degli artisti o testi
+player-cache-idle = Nessuna creazione di cache in corso
+player-cache-start-error = Impossibile avviare la creazione delle cache. { $error }
+player-cache-estimate-start-error = Impossibile avviare la stima delle cache. Riprova più tardi. ({ $error })
+player-lyrics-stopped = Riproduci un brano per scaricarne il testo
+player-lyrics-existing = Questo brano ha già un testo proprio
+player-lyrics-fetch = Ricerca del testo di questo brano su LRCLIB
+player-lyrics-offline = Rete disattivata. I testi non vengono scaricati
+player-lyrics-complete = Tutti i brani di «{ $title }» hanno già un testo
+player-lyrics-album = { $count ->
+    [one] Ricerca su LRCLIB del testo di { $text } brano di «{ $title }»
+   *[other] Ricerca su LRCLIB dei testi di { $text } brani di «{ $title }»
+    }
+player-lyrics-source-stopped = Riproduci un brano per scegliere la fonte del testo
+player-lyrics-no-local = Nessun testo locale disponibile per questo brano
+player-lyrics-local = Testo locale selezionato per questo brano
+player-lyrics-auto = Selezione automatica del testo per questo brano
+player-lyrics-source-error = Impossibile salvare la fonte del testo. { $error }
+player-lyrics-offset-error = Impossibile salvare lo sfasamento del testo. { $error }
+player-lyrics-none = LRCLIB non ha testi sincronizzati per «{ $title }»
+player-lyrics-found = { $count ->
+    [one] Testo da LRCLIB per «{ $title }» · { $found } su { $text } brano
+   *[other] Testi da LRCLIB per «{ $title }» · { $found } su { $text } brani
+    }
