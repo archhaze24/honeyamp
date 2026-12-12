@@ -523,7 +523,7 @@ pub(crate) enum Input {
     Shutdown,
     /// Makes the player thread panic, to test what follows.
     #[cfg(test)]
-    Panic,
+    Panic(Sender<Sender<library::LibraryJob>>),
 }
 
 /// The publishing callback, shared by the player's threads.
@@ -851,8 +851,10 @@ mod tests {
         options.search_threads = Some(1);
         let (player, updates) = Player::with_channel(options).expect("starts");
         assert!(player.is_running());
+        let (probe, jobs) = mpsc::channel();
+        player.input.send(Input::Panic(probe)).expect("sent");
+        let jobs = jobs.recv_timeout(Duration::from_secs(10)).expect("player reached the panic");
         let panicked = Instant::now();
-        player.input.send(Input::Panic).expect("sent");
         let reported = std::iter::from_fn(|| updates.recv_timeout(Duration::from_secs(5)).ok())
             .any(|update| matches!(update, Update::Event(PlayerEvent::Error(text)) if text.contains("internal error")));
         assert!(reported, "the panic is reported");
@@ -860,8 +862,9 @@ mod tests {
             assert!(panicked.elapsed() < Duration::from_secs(10), "the player thread ends");
             thread::sleep(Duration::from_millis(10));
         }
-        // It ended without waiting out the library thread: that one was told to stop.
-        assert!(panicked.elapsed() < Duration::from_secs(2), "{:?}", panicked.elapsed());
+        // The library owns the only receiver. Check its lifetime directly,
+        // independently of the time taken to create and flush both databases.
+        assert!(jobs.send(library::LibraryJob::Shutdown).is_err(), "library still accepts work");
         assert!(dir.path().join("user.sqlite").exists());
     }
 }

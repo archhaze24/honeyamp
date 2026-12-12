@@ -549,7 +549,10 @@ impl Core {
                         self.notice(report.message());
                     }
                     #[cfg(test)]
-                    Input::Panic => panic!("a test asked for it"),
+                    Input::Panic(probe) => {
+                        let _ = probe.send(self.jobs.clone());
+                        panic!("a test asked for it");
+                    }
                 }
             }
             self.tick();
