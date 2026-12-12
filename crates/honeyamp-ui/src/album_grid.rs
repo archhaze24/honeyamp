@@ -1890,8 +1890,7 @@ impl AlbumGrid {
                                 .font_weight(FontWeight::BOLD)
                                 .text_size(px(text::HEADING.size))
                                 .line_height(px(text::HEADING.line))
-                                .truncate()
-                                .child(title),
+                                .child(marquee::marquee(("panel-title", id_base), title)),
                         )
                         .child(actions),
                 )
@@ -2082,8 +2081,7 @@ impl AlbumGrid {
                         .font_weight(FontWeight::BOLD)
                         .text_size(px(text::HEADING.size))
                         .line_height(px(text::HEADING.line))
-                        .truncate()
-                        .child(tile.title.clone()),
+                        .child(marquee::marquee(("group-name", panel.key.0), tile.title.clone())),
                 )
                 .child(
                     div()
@@ -2092,8 +2090,7 @@ impl AlbumGrid {
                         .text_size(px(12.5))
                         .line_height(px(panel::META - 3.0))
                         .text_color(white(ink::META))
-                        .truncate()
-                        .child(group.details.meta.clone()),
+                        .child(marquee::marquee(("group-meta", panel.key.0), group.details.meta.clone())),
                 )
                 .into_any_element(),
         );
@@ -2356,7 +2353,11 @@ fn track_line(
     } else {
         number.relative().top(px(dim_shift)).child(track.number.clone())
     };
-    let mut title = div().flex_1().min_w_0().truncate().child(track.title.clone());
+    let mut title = div().flex_1().min_w_0().h(px(text::BODY.line)).child(marquee::marquee_when(
+        "panel-track-title",
+        track.title.clone(),
+        cursor,
+    ));
     if playing || track.mark != TrackMark::None {
         title = title.font_weight(FontWeight::SEMIBOLD);
     }

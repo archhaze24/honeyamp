@@ -1114,7 +1114,7 @@ impl QueueView {
             // so does any title the pointer rests on.
             let title_moves = cursor.is_some_and(|(album, _)| album == block);
             let title = div().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD);
-            let title = title.child(marquee_when(("queue-title", block), album.title.clone(), title_moves));
+            let title = title.child(marquee_when(("queue-title", entry), album.title.clone(), title_moves));
             let chevron = foldable.then(|| {
                 let angle = std::f32::consts::FRAC_PI_2 * (1.0 - layout.fold);
                 icon(Icon::ChevronRight, 14.0, palette.text_3)
@@ -1140,8 +1140,8 @@ impl QueueView {
                                 .text_size(px(text::SMALL.size))
                                 .line_height(px(text::SMALL.line))
                                 .text_color(palette.text_2)
-                                .truncate()
-                                .child(album.artist.clone()),
+                                .h(px(text::SMALL.line))
+                                .child(marquee_when(("queue-artist", entry), album.artist.clone(), title_moves)),
                         )
                         .child(
                             div()
