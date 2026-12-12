@@ -181,6 +181,7 @@ pub enum TextInputEvent {
 struct Snapshot {
     content: SharedString,
     selection: Range<usize>,
+    reversed: bool,
 }
 
 /// A single-line editable text field.
@@ -221,6 +222,7 @@ impl TextInput {
         let focus_handle = cx.focus_handle();
         cx.on_focus(&focus_handle, window, |this, window, cx| this.restart_blink(window, cx)).detach();
         cx.on_blur(&focus_handle, window, |this, _, cx| {
+            this.is_selecting = false;
             this.blink = None;
             cx.notify();
         })
@@ -255,7 +257,8 @@ impl TextInput {
 
     /// Replaces the whole text and puts the caret at the end. The history is cleared.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.content = single_line(text).into();
+        self.content = single_line(text).into_owned().into();
+        self.is_selecting = false;
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
         self.marked_range = None;
@@ -279,7 +282,7 @@ impl TextInput {
 
     /// Inserts text at the caret (replacing the selection), as typing would.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace_text_in_range(None, &single_line(text), window, cx);
+        self.replace_text_in_range(None, text, window, cx);
     }
 
     /// Shows the rest of a completion after the text, dimmed. Tab takes it. It is
@@ -327,13 +330,17 @@ impl TextInput {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { content: self.content.clone(), selection: self.selected_range.clone() }
+        Snapshot {
+            content: self.content.clone(),
+            selection: self.selected_range.clone(),
+            reversed: self.selection_reversed,
+        }
     }
 
     fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
         self.content = snapshot.content;
         self.selected_range = snapshot.selection;
-        self.selection_reversed = false;
+        self.selection_reversed = snapshot.reversed;
         self.marked_range = None;
         self.typing = false;
         window.notify_text_input_changed(&self.focus_handle);
@@ -505,7 +512,14 @@ impl TextInput {
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: text selection drag");
         if self.is_selecting {
-            self.select_to(self.index_for_mouse_position(event.position), window, cx);
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.is_selecting = false;
+                return;
+            }
+            let index = self.index_for_mouse_position(event.position);
+            if index != self.cursor_offset() {
+                self.select_to(index, window, cx);
+            }
         }
     }
 
@@ -515,7 +529,7 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &single_line(&text), window, cx);
+            self.replace_text_in_range(None, &text, window, cx);
         }
     }
 
@@ -722,9 +736,25 @@ fn valid_range(content: &str, range: Range<usize>) -> Range<usize> {
     start.min(end)..start.max(end)
 }
 
-/// A single-line field cannot hold line breaks: pasted text gets spaces.
-fn single_line(text: &str) -> String {
-    text.replace("\r\n", " ").replace(['\n', '\r'], " ")
+/// Clipboard, direct keyboard input and composition all feed the same single-line field.
+fn single_line(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains("\r\n") {
+        return composition_line(&text.replace("\r\n", " ")).into_owned().into();
+    }
+    composition_line(text)
+}
+
+/// Marked text must keep the IME's UTF-16 offsets until the final commit,
+/// including both positions of a CRLF pair.
+fn composition_line(text: &str) -> std::borrow::Cow<'_, str> {
+    let breaks = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+    if text.contains(breaks) { text.replace(breaks, " ").into() } else { text.into() }
+}
+
+/// Keep the caret visible without leaving unused space after a deletion or resize.
+fn field_scroll(previous: Pixels, caret: Pixels, width: Pixels, visible: Pixels) -> Pixels {
+    let visible = visible.max(px(0.0));
+    previous.min(caret).max(caret - visible).min(width - visible).max(px(0.0))
 }
 
 impl EntityInputHandler for TextInput {
@@ -752,6 +782,8 @@ impl EntityInputHandler for TextInput {
     fn set_selected_text_range(&mut self, range_utf16: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.selected_range = self.range_from_utf16(&range_utf16);
         self.selection_reversed = false;
+        self.typing = false;
+        self.restart_blink(window, cx);
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
     }
@@ -778,6 +810,7 @@ impl EntityInputHandler for TextInput {
         cx: &mut Context<Self>,
     ) {
         let _work = crate::debug::ui_work(cx, "input: text commit");
+        let new_text = single_line(new_text);
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -793,7 +826,7 @@ impl EntityInputHandler for TextInput {
             let typed = range.is_empty() && new_text.chars().count() == 1 && !new_text.contains(char::is_whitespace);
             self.record_edit(typed);
         }
-        self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
+        self.content = (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..]).into();
         self.selected_range = range.start + new_text.len()..range.start + new_text.len();
         self.selection_reversed = false;
         self.marked_range.take();
@@ -812,6 +845,7 @@ impl EntityInputHandler for TextInput {
         cx: &mut Context<Self>,
     ) {
         let _work = crate::debug::ui_work(cx, "input: text composition");
+        let new_text = composition_line(new_text);
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -821,7 +855,7 @@ impl EntityInputHandler for TextInput {
         if self.marked_range.is_none() {
             self.record_edit(false);
         }
-        self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
+        self.content = (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..]).into();
         if !new_text.is_empty() {
             self.marked_range = Some(range.start..range.start + new_text.len());
         } else {
@@ -943,7 +977,6 @@ impl Element for TextElement {
         let content = input.content.clone();
         let selected_range = input.selected_range.clone();
         let cursor = input.cursor_offset();
-        let mut scroll_x = input.scroll_x;
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
@@ -993,15 +1026,7 @@ impl Element for TextElement {
 
         // Keep the caret inside the field when the text is wider than it.
         let cursor_pos = if content.is_empty() { px(0.) } else { line.x_for_index(cursor) };
-        let visible_width = bounds.size.width - caret_width;
-        if cursor_pos < scroll_x {
-            scroll_x = cursor_pos;
-        } else if cursor_pos > scroll_x + visible_width {
-            scroll_x = cursor_pos - visible_width;
-        }
-        if text_width <= visible_width {
-            scroll_x = px(0.);
-        }
+        let scroll_x = field_scroll(input.scroll_x, cursor_pos, text_width, bounds.size.width - caret_width);
 
         // The caret is a little shorter than the line, as in a native field.
         let caret_height = font_size * 1.25;
@@ -1140,6 +1165,19 @@ mod tests {
     #[test]
     fn pasted_line_breaks_become_spaces() {
         assert_eq!(single_line("one\r\ntwo\nthree\rfour"), "one two three four");
+        assert_eq!(composition_line("🎵\r\n猫"), "🎵  猫");
+        assert_eq!(single_line("東京\u{2028}abc\u{85}猫\u{2029}🎵"), "東京 abc 猫 🎵");
+    }
+
+    #[test]
+    fn horizontal_scroll_uses_the_space_freed_by_deleting_or_resizing() {
+        let scroll = |old, caret, width, visible| field_scroll(px(old), px(caret), px(width), px(visible));
+        assert_eq!(scroll(300., 410., 410., 250.), px(160.));
+        assert_eq!(scroll(160., 390., 410., 350.), px(60.));
+        assert_eq!(scroll(60., 390., 410., 500.), px(0.));
+        assert_eq!(scroll(60., 20., 410., 200.), px(20.));
+        assert_eq!(scroll(20., 70., 410., 200.), px(20.));
+        assert_eq!(scroll(0., 0., 0., -1.), px(0.));
     }
 
     #[test]
