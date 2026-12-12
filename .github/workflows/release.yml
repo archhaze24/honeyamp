@@ -55,9 +55,26 @@ jobs:
           bash .github/scripts/release-notes.sh "v$VERSION" > release-notes.md
           cat release-notes.md
 
+  artwork:
+    name: Render Finder background
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render both pixel densities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends librsvg2-bin
+          sh assets/dmg/build.sh "$RUNNER_TEMP/artwork"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg-artwork
+          path: ${{ runner.temp }}/artwork/*.png
+          if-no-files-found: error
+
   macos:
     name: macOS ${{ matrix.arch }}
-    needs: version
+    needs: [version, artwork]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -110,17 +127,23 @@ jobs:
             "$app/Contents/MacOS/honeyamp" --version
           fi
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg-artwork
+          path: ${{ runner.temp }}/artwork
+
+      - name: Install dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmg-tools"
+          "$RUNNER_TEMP/dmg-tools/bin/python" -m pip install 'dmgbuild==2.0.0'
       - name: Build and verify the disk image
         env:
           VERSION: ${{ needs.version.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           mkdir dist
-          brew install librsvg
-          python3 -m venv "$RUNNER_TEMP/dmg-tools"
-          "$RUNNER_TEMP/dmg-tools/bin/python" -m pip install 'dmgbuild==2.0.0'
           export PATH="$RUNNER_TEMP/dmg-tools/bin:$PATH"
-          sh packaging/macos/dmg.sh "dist/honeyamp-$VERSION-macos-$ARCH.dmg"
+          sh packaging/macos/dmg.sh "dist/honeyamp-$VERSION-macos-$ARCH.dmg" "$RUNNER_TEMP/artwork"
           ls -l dist
 
       - uses: actions/upload-artifact@v7
@@ -237,6 +260,8 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          # Only platform packages, never the intermediate Finder artwork.
+          pattern: '*64'
           path: dist
           merge-multiple: true
 
