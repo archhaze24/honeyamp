@@ -119,7 +119,7 @@ impl MainWindow {
             left: sidebars.then(|| zone(ShellSide::Left, shell.left_visible(), sizes::LEFT_PANEL)).flatten(),
             right: sidebars.then(|| zone(ShellSide::Right, shell.right_visible(), sizes::RIGHT_PANEL)).flatten(),
             skip_top: f64::from(shell.panel_swipe_top_inset(window)),
-            skip_bottom: f64::from(sizes::PLAYER_BAR + sizes::GAP),
+            skip_bottom: f64::from(sizes::PLAYER_BAR + sizes::GAP + self.share_room.value(Clock::global(cx).now())),
             views: self.navigation_swipe_allowed(SwipeSurface::Views, cx),
             player_track: self.navigation_swipe_allowed(SwipeSurface::PlayerTrack, cx),
             fullscreen_track: self.navigation_swipe_allowed(SwipeSurface::FullscreenTrack, cx),

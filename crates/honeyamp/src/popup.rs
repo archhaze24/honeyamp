@@ -744,12 +744,12 @@ impl Render for PopupWindow {
             }
             Toast::new(toast.text.clone()).shown(toast.shown.value(now)).into_any_element()
         });
-        let (toast, controls) = match self.palette.is_none().then(|| crate::file_share::feedback(window, cx)).flatten()
-        {
-            Some(crate::file_share::FeedbackElement::Notice(notice)) => (Some(notice), None),
-            Some(crate::file_share::FeedbackElement::Controls(controls)) => (None, Some(controls)),
-            None => (toast, None),
-        };
+        let (toast, controls) =
+            match self.palette.is_none().then(|| crate::file_share::feedback(true, window, cx)).flatten() {
+                Some(crate::file_share::FeedbackElement::Notice(notice)) => (Some(notice), None),
+                Some(crate::file_share::FeedbackElement::Controls(controls)) => (None, Some(controls)),
+                None => (toast, None),
+            };
         let menu = ContextMenu::frame(&mut self.context_menu, now).map(|menu| {
             menu.on_dismiss(cx.listener(|this, (), _, cx| {
                 this.dismiss_context_menu(cx);

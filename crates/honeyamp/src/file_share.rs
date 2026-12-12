@@ -530,6 +530,11 @@ fn is_feedback_owner(window: &Window, cx: &App) -> bool {
     cx.global::<FileShare>().owner == Some(window.window_handle())
 }
 
+/// Reserve space for persistent actions even while a modal hides the row.
+pub(crate) fn ready_in(window: &Window, cx: &App) -> bool {
+    is_feedback_owner(window, cx) && matches!(cx.global::<FileShare>().feedback, Some(Feedback::Ready { .. }))
+}
+
 pub(crate) fn dismiss_pending(window: &Window, cx: &mut App) -> bool {
     let share = cx.global::<FileShare>();
     if !matches!(share.feedback, Some(Feedback::Working { .. } | Feedback::Ready { .. }))
@@ -616,11 +621,15 @@ impl Presentation {
     }
 }
 
-pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElement> {
+pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Option<FeedbackElement> {
     let state = window.use_keyed_state("file-share-feedback", cx, |_, _| Presentation::new());
     let share = cx.global::<FileShare>();
     let id = share.id;
-    let next = if is_feedback_owner(window, cx) { share.message.clone() } else { None };
+    let next = share
+        .message
+        .as_ref()
+        .filter(|message| is_feedback_owner(window, cx) && (controls || matches!(message, Message::Notice(_))))
+        .cloned();
     let (message, shown, active) = state.update(cx, |state, cx| {
         let clock = Clock::global(cx);
         let now = clock.now();

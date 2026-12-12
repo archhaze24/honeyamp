@@ -249,6 +249,7 @@ pub struct MainWindow {
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
     toast_room: Tween,
+    share_room: Tween,
     /// The keys waiting for their toasts, and the task that looks again when one has
     /// waited long enough for the player's answer.
     feedback: Feedback,
@@ -526,6 +527,7 @@ impl MainWindow {
             cache_card: tasks::CacheCard::default(),
             history_card: None,
             toast_room: Tween::fixed(1.0),
+            share_room: Tween::fixed(0.0),
             feedback: Feedback::default(),
             feedback_timer: None,
             palette_return: None,
@@ -1916,6 +1918,9 @@ impl MainWindow {
             && !self.history_card_open()
             && !self.details.open()
             && self.keys.panel.is_none()
+            && !self.screen_shown
+            && !self.queue.read(cx).visual_active()
+            && self.grid.read(cx).visual_count().is_none()
             && crate::file_share::dismiss_pending(window, cx)
         {
             cx.stop_propagation();
@@ -2858,7 +2863,7 @@ impl MainWindow {
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0 + self.share_room.value(now)))
                 .px(px(16.0))
                 .flex()
                 .justify_center()
@@ -2876,8 +2881,22 @@ impl Render for MainWindow {
             self.shell.update(cx, |shell, cx| shell.set_window_chrome(notch, buttons, cx));
             self.screen.update(cx, |screen, cx| screen.set_safe_top(notch.map_or(0.0, |notch| notch.top), cx));
         }
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        // A ready file can stay here indefinitely. Leave the selected row and
+        // Visual actions reachable while browsing or choosing another file.
+        let ready = crate::file_share::ready_in(window, cx) && !self.screen_shown;
+        let target = if ready { 66.0 } else { 0.0 };
+        if self.share_room.target() != target {
+            let motion = if ready { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
+            self.share_room = clock.tween_at(now, self.share_room.value(now), target, Motion { moves: true, ..motion });
+        }
+        if !self.share_room.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "file actions");
+        }
+        let room = self.share_room.value(now).round();
+        self.shell.update(cx, |shell, cx| shell.set_action_height(room, cx));
         self.update_panel_swipe_zones(window, cx);
-        let now = Clock::global(cx).now();
         // A which-key panel that has faded out goes.
         if self.keys.panel.as_ref().is_some_and(|panel| panel.closing && panel.shown.done(now)) {
             self.keys.panel = None;
@@ -2902,22 +2921,19 @@ impl Render for MainWindow {
         let share = if self.command_open || self.about || confirming || self.keys.panel.is_some() {
             None
         } else {
-            crate::file_share::feedback(window, cx)
+            crate::file_share::feedback(!self.screen_shown, window, cx)
         };
-        let toast = if let Some(share) = share {
-            Some(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
-                    .flex()
-                    .justify_center()
-                    .child(share.into_element()),
-            )
-        } else {
-            self.toast_element(now, window, cx)
-        };
+        let toast = (share.is_none() || ready).then(|| self.toast_element(now, window, cx)).flatten();
+        let share = share.map(|share| {
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                .flex()
+                .justify_center()
+                .child(share.into_element())
+        });
         let dim = self.cache_card.shown.value(now).max(self.history_card.as_ref().map_or(0.0, |c| c.shown.value(now)));
         let backdrop = (confirming || dim > 0.0).then(|| {
             div().absolute().inset_0().bg(honeyamp_ui::controls::palette(window, cx).black(0.24 * dim)).when(
@@ -2963,6 +2979,7 @@ impl Render for MainWindow {
             .when(!self.about && !confirming, |content| content.child(self.zoom_gestures(cx)))
             .child(self.shell.clone())
             .children(playing_details)
+            .children(share)
             .children(toast)
             .children(backdrop)
             .children(cache_card)

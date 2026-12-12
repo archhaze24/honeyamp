@@ -535,6 +535,7 @@ impl Obscured {
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
+    action_height: f32,
     notch: Option<Notch>,
     native_buttons: bool,
     left: Side,
@@ -609,6 +610,7 @@ impl Shell {
             obscured: Obscured::default(),
             overlay: None,
             overlay_shown: Tween::fixed(0.0),
+            action_height: 0.0,
             takeover: None,
             left_fade: Tween::fixed(0.0),
             queue_slide: Tween::fixed(0.0),
@@ -618,6 +620,14 @@ impl Shell {
             panel_swipe: None,
             laid_out: false,
             focused: None,
+        }
+    }
+
+    /// Keep persistent actions above the player clear of scrollable panels.
+    pub fn set_action_height(&mut self, height: f32, cx: &mut Context<Self>) {
+        if self.action_height != height {
+            self.action_height = height;
+            cx.notify();
         }
     }
 
@@ -1309,7 +1319,16 @@ impl Render for Shell {
             .line_height(px(theme::text::BODY.line))
             .child(self.backdrop.ground(now, palette.ground))
             .when(!obscured, |root| {
-                root.child(div().absolute().inset_0().flex().flex_col().child(strip).child(body).child(bar))
+                root.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .flex_col()
+                        .child(strip)
+                        .child(body.mb(px(self.action_height)))
+                        .child(bar),
+                )
             })
             .when_some(overlay, |root, overlay| {
                 root.child(
