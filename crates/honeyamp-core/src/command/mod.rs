@@ -570,6 +570,8 @@ pub enum Command {
     QueueMoveDown,
     /// Empty the queue.
     QueueClear,
+    /// Restore the queue before the last edit or explicit play request.
+    Undo,
 
     // Navigation.
     /// Move the selection one step.
@@ -779,6 +781,7 @@ impl Command {
             Command::QueueMoveUp => "queue-move-up",
             Command::QueueMoveDown => "queue-move-down",
             Command::QueueClear => "queue-clear",
+            Command::Undo => "undo",
             Command::Move(_) => "move",
             Command::Top => "top",
             Command::Bottom => "bottom",
@@ -909,6 +912,7 @@ impl Command {
             Command::QueueMoveUp => "move up in queue",
             Command::QueueMoveDown => "move down in queue",
             Command::QueueClear => "clear queue",
+            Command::Undo => "undo queue change",
             Command::PlayFromLine => "play from lyric line",
             Command::SeekLine(LineStep::Next) => "next lyric line",
             Command::SeekLine(LineStep::Previous) => "previous lyric line",

@@ -63,6 +63,7 @@ work while typing in the filter, command palette or search popup.
 | `r` | `queue-random-album` | Add a random album to the queue |
 | `<leader>x` | `stop` | Stop |
 | `<leader>c` | `queue-clear` | Empty the queue |
+| `u`, ⌘Z (macOS), Ctrl+Z (Windows and Linux) | `undo` | [Undo the last queue edit or song choice](browsing.md#the-queue) |
 
 ### Moving
 
@@ -170,7 +171,7 @@ With any marks, even off screen, Enter starts at the topmost marked track. The r
 including unmarked tracks.
 
 With nothing marked, removing an album header removes its whole block, even when unfolded.
-Removing the current track skips to the next remaining track or stops at the end. There is no undo. Your music files stay on disk.
+Removing the current track skips to the next remaining track or stops at the end. Your music files stay on disk.
 If you scroll the cursor out of view with nothing marked, Enter, remove, move, mark, copy and open-folder commands
 first scroll back to the same row. Release and press again to act. Holding a key never repeats removal.
 For example, the first `dd` reveals a hidden row. A second `dd` removes it.
@@ -184,7 +185,8 @@ The block stays marked after each move.
 |---|---|---|
 | `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
 | `V` | `visual-range` | Start or finish adding a range |
-| `<Enter>` | `activate` | With no marks, play the track or toggle a foldable album header |
+| `<Enter>` | `activate` | With no marks, play the track or toggle the album under the cursor |
+| `h`, `<Left>` | `move left` | Fold the album from its header or any track |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album or track’s folder |
 | `dd`, `x`, `<Del>` | `queue-remove` | Remove all marked entries, or the entry under the cursor if none are marked |
 | `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move a track or album with shuffle off |

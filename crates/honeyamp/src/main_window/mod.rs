@@ -65,7 +65,7 @@ use honeyamp_ui::lyrics::{LyricsEvent, LyricsStyle, LyricsView};
 use honeyamp_ui::lyrics_screen::{LyricsScreen, LyricsScreenBack};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Tween};
 use honeyamp_ui::player_bar::{PlayerBar, PlayerBarEvent, PlayerBarLink};
-use honeyamp_ui::queue::{QueueEvent, QueueView};
+use honeyamp_ui::queue::{QueueEvent, QueueLink, QueueView};
 use honeyamp_ui::shell::{self, Shell, ShellEvent, ShellSide, ShellSlots};
 use honeyamp_ui::text_input::{TextInput, TextInputEvent};
 use honeyamp_ui::theme::size as sizes;
@@ -386,6 +386,7 @@ impl MainWindow {
             cx.notify();
         })
         .detach();
+        shell.update(cx, |shell, cx| shell.connect_cover(&player_bar, &screen, cx));
         cx.subscribe(&queue, |_, _, movement: &honeyamp_ui::queue::QueueMove, cx| {
             player::with(cx, |player, _| player.move_queue(movement));
         })
@@ -405,6 +406,16 @@ impl MainWindow {
                     return;
                 }
                 QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
+                QueueEvent::Link { entry, link } => {
+                    let album = Pick::QueueAlbum { entry };
+                    let (pick, facet) = match link {
+                        QueueLink::Album => (album, Facet::Album),
+                        QueueLink::Artist => (album, Facet::Artist),
+                        QueueLink::Year => (album, Facet::Year),
+                        QueueLink::Track(track) => (Pick::QueueTrack { entry, track }, Facet::Album),
+                    };
+                    Action::ShowInWindow(pick, Some(facet))
+                }
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
                 QueueEvent::RemoveRequested { entry, track: Some(track) } => {
                     Action::Remove(Pick::QueueTrack { entry, track })
@@ -879,6 +890,8 @@ impl MainWindow {
     /// What the user asked for in the player bar or on the full-screen lyrics.
     fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         let command = match event {
+            PlayerBarEvent::ShowTrack => Command::GotoPlayingIn(Facet::Album),
+            PlayerBarEvent::ShowScreen => Command::ToggleLyricsFullscreen,
             PlayerBarEvent::ToggleMute => Command::ToggleMute,
             PlayerBarEvent::PlayPause => Command::PlayPause,
             PlayerBarEvent::Previous => Command::Previous,
@@ -1681,6 +1694,8 @@ impl MainWindow {
             Area::Queue => {
                 if vertical != 0 {
                     self.queue.update(cx, |queue, cx| queue.move_cursor(vertical, cx));
+                } else if direction == Direction::Left {
+                    self.queue.update(cx, |queue, cx| queue.fold_cursor(cx));
                 }
             }
             Area::Lyrics if self.on_links(window, cx) => match direction {

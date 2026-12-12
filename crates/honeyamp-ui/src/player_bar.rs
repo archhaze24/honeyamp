@@ -22,12 +22,11 @@ use crate::{
     format,
     icon::{Icon, icon},
     images::ImageStore,
-    marquee::marquee,
     motion::{Clock, Easing, Motion, SwipeFeedback, Tween},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
-    shell::Obscured,
+    shell::{CoverFlight, Obscured},
     sized::sized,
     spectrum::Spectrum,
     task_chip::{CHIP_WIDTH, ChipSlot, TaskChip},
@@ -77,6 +76,10 @@ const NO_GAIN_TIP: &str = "No loudness tags: this track plays at its own volume"
 /// What the user asked for in the player bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlayerBarEvent {
+    /// Open the full-screen lyrics.
+    ShowScreen,
+    /// Reveal the current track in its album.
+    ShowTrack,
     /// Toggle between playing and paused.
     PlayPause,
     /// Go to the previous track.
@@ -103,6 +106,7 @@ pub struct PlayerBar {
     /// The cover: a new one fades in over the old one; the same cover of the next
     /// track of the album stays as it is.
     cover: Layers<CoverPicture>,
+    pub(crate) flight: CoverFlight,
     /// The title with the mark of a track without loudness tags, and the line under
     /// it: each changes in two steps (out, then in), and only when it differs.
     title: Swap<Option<(SharedString, bool)>>,
@@ -201,6 +205,7 @@ impl PlayerBar {
             track: None,
             swipe: SwipeFeedback::default(),
             cover: Layers::new(),
+            flight: CoverFlight::default(),
             title: Swap::new(None),
             line: Swap::new(Vec::new()),
             codec: ChangingLabel::default(),
@@ -273,6 +278,7 @@ impl PlayerBar {
         self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
         if self.track.is_none() {
             self.swipe.clear();
+            self.flight.bar.set(None);
         }
         let clock = Clock::global(cx);
         match &self.track {
@@ -412,10 +418,25 @@ impl PlayerBar {
     }
 
     /// The title of a track at `opacity`, with the mark of a track without loudness
-    /// tags: it scrolls when it does not fit. `key` names the scrolling state, which
-    /// stays with the title while it fades out.
-    fn title_text(title: &SharedString, no_gain: bool, key: usize, opacity: f32, palette: &Palette) -> AnyElement {
+    /// tags. Only the current title takes clicks while the previous title fades.
+    fn title_text(
+        title: &SharedString,
+        no_gain: bool,
+        key: usize,
+        current: bool,
+        opacity: f32,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let entity = cx.entity();
+        let on_link = current.then(|| {
+            Rc::new(move |_: u64, _: &mut Window, cx: &mut App| {
+                entity.update(cx, |_, cx| cx.emit(PlayerBarEvent::ShowTrack));
+            }) as LinkHandler
+        });
+        let parts = [MetaPart::link(title.clone(), 0)];
         div()
+            .id(("bar-title", key))
             .absolute()
             .inset_0()
             .opacity(opacity)
@@ -423,14 +444,13 @@ impl PlayerBar {
             .items_center()
             .gap(px(6.0))
             .child(
-                div()
+                link_row("title-link", crate::now_playing::LinkLine::Bar, &parts, 0, None, on_link, palette)
                     .flex_1()
                     .min_w_0()
                     .h(px(text::TITLE.line))
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(text::TITLE.size))
-                    .line_height(px(text::TITLE.line))
-                    .child(marquee(("bar-title", key), title.clone())),
+                    .line_height(px(text::TITLE.line)),
             )
             .when(no_gain, |row| row.child(no_gain_mark(palette.text_3)))
             .into_any_element()
@@ -594,16 +614,27 @@ impl PlayerBar {
         if !pictures.is_empty() {
             // The shadow is drawn once around the pictures, so that it does not darken
             // while one cover fades in over another.
+            let flying = self.flight.progress.get().is_some();
             let mut covers = div()
+                .id("bar-cover")
                 .size(px(64.0))
                 .flex_none()
                 .relative()
                 .left(swipe)
                 .rounded(px(radius::COVER))
-                .shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8))
                 .opacity(presence);
-            for (picture, opacity) in pictures {
-                covers = covers.child(cover_layer(picture, 64.0, px(radius::COVER), opacity / presence.max(1e-3)));
+            if self.track.is_some() {
+                let bar = self.flight.bar.clone();
+                covers = covers
+                    .cursor_pointer()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ShowScreen)))
+                    .child(canvas(move |bounds, _, _| bar.set(Some(bounds)), |_, (), _, _| {}).absolute().inset_0());
+            }
+            if !flying {
+                covers = covers.shadow(theme::drop_shadow(8.0, 20.0, -8.0, 0.8));
+                for (picture, opacity) in pictures {
+                    covers = covers.child(cover_layer(picture, 64.0, px(radius::COVER), opacity / presence.max(1e-3)));
+                }
             }
             now_playing = now_playing.child(covers);
         }
@@ -611,7 +642,15 @@ impl PlayerBar {
             let mut titles = div().h(px(text::TITLE.line)).relative();
             for title in self.title.frame(now) {
                 if let Some((text, no_gain)) = title.value {
-                    titles = titles.child(Self::title_text(text, *no_gain, title.key, title.opacity, &palette));
+                    titles = titles.child(Self::title_text(
+                        text,
+                        *no_gain,
+                        title.key,
+                        title.current,
+                        title.opacity,
+                        &palette,
+                        cx,
+                    ));
                 }
             }
             let mut lines = div().h(px(text::SMALL.line)).relative();

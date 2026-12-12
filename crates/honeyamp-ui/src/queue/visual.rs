@@ -398,13 +398,13 @@ impl QueueView {
             return None;
         }
         let (block, stop) = self.cursor_stop()?;
-        Some(Stop { block, row: self.geometry.track_of(block, stop) })
+        Some(Stop { block, row: Geometry::track_of(stop) })
     }
 
     fn keyboard_stop(&self) -> Option<Stop> {
         self.visual_cursor().or_else(|| {
             let (block, stop) = self.playing_stop().or_else(|| self.geometry.unflat(0))?;
-            Some(Stop { block, row: self.geometry.track_of(block, stop) })
+            Some(Stop { block, row: Geometry::track_of(stop) })
         })
     }
 
@@ -570,9 +570,6 @@ impl QueueView {
     fn focus_visual(&mut self, at: Stop, cx: &mut Context<Self>) {
         self.cancel_drag(cx);
         self.visual.update_label(&self.albums);
-        if at.row.is_none() {
-            self.geometry.heads[at.block] = true;
-        }
         if let Some(stop) = self.geometry.cursor_stop(at.block, at.row) {
             self.focus_stop(at.block, stop, cx);
         }

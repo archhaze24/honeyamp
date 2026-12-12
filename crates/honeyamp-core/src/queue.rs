@@ -17,6 +17,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -214,12 +215,12 @@ pub struct EntryId(pub u64);
 #[derive(Clone, Debug)]
 struct Entry {
     id: EntryId,
-    track: Track,
+    track: Arc<Track>,
     group: Option<AlbumGroup>,
 }
 
 /// The play queue. See the [module documentation](self).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Queue {
     entries: Vec<Entry>,
     /// The play order: a permutation of the indices of `entries`, the identity when shuffle
@@ -264,7 +265,7 @@ impl Queue {
     fn new_entry(&mut self, track: Track, group: Option<AlbumGroup>) -> Entry {
         let id = EntryId(self.next_entry);
         self.next_entry += 1;
-        Entry { id, track, group }
+        Entry { id, track: Arc::new(track), group }
     }
 
     /// The id of the entry at an index.
@@ -294,12 +295,12 @@ impl Queue {
 
     /// The track at an index.
     pub fn track(&self, index: usize) -> Option<&Track> {
-        self.entries.get(index).map(|entry| &entry.track)
+        self.entries.get(index).map(|entry| entry.track.as_ref())
     }
 
     /// The tracks in list order.
     pub fn tracks(&self) -> impl ExactSizeIterator<Item = &Track> {
-        self.entries.iter().map(|entry| &entry.track)
+        self.entries.iter().map(|entry| entry.track.as_ref())
     }
 
     /// The index of the current track.
@@ -965,11 +966,21 @@ impl Queue {
                 .entries
                 .iter()
                 .zip(&saved.entries)
-                .all(|(entry, old)| entry.group == old.group && entry.track == old.track)
+                .all(|(entry, old)| entry.group == old.group && *entry.track == old.track)
     }
 
     pub(crate) fn cursor(&self) -> Cursor {
         self.cursor
+    }
+
+    /// Undo must never recycle IDs that a window or the audio engine may still hold.
+    pub(crate) fn restore_edit(&mut self, mut saved: Self) {
+        saved.next_entry = self.next_entry.max(saved.next_entry);
+        saved.next_group = self.next_group.max(saved.next_group);
+        if saved.shuffle != self.shuffle {
+            saved.set_shuffle(self.shuffle);
+        }
+        *self = saved;
     }
 
     /// The queue's state for saving.
@@ -978,7 +989,7 @@ impl Queue {
             entries: self
                 .entries
                 .iter()
-                .map(|entry| SnapshotEntry { track: entry.track.clone(), group: entry.group })
+                .map(|entry| SnapshotEntry { track: (*entry.track).clone(), group: entry.group })
                 .collect(),
             order: self.order.clone(),
             cursor: self.cursor,
@@ -1045,7 +1056,7 @@ impl Queue {
             .entries
             .into_iter()
             .zip(0..)
-            .map(|(entry, id)| Entry { id: EntryId(id), track: entry.track, group: entry.group })
+            .map(|(entry, id)| Entry { id: EntryId(id), track: Arc::new(entry.track), group: entry.group })
             .collect();
         Ok(Queue {
             next_entry: entries.len() as u64,
@@ -1066,7 +1077,7 @@ impl Queue {
     pub fn retain_tracks(&mut self, mut update: impl FnMut(&mut Track) -> bool) -> bool {
         let mut gone = HashSet::new();
         for entry in &mut self.entries {
-            if !update(&mut entry.track) {
+            if !update(Arc::make_mut(&mut entry.track)) {
                 gone.insert(entry.id);
             }
         }

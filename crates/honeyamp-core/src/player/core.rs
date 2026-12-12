@@ -199,6 +199,15 @@ struct DecidedGain {
     loudness: honeyamp_audio::loudness::Loudness,
 }
 
+/// One session-local step. Track paths and keys are shared with the live
+/// queue until a library update changes them.
+struct Undo {
+    queue: Queue,
+    position: Duration,
+    playback: Playback,
+    restart: bool,
+}
+
 struct Core {
     config: Config,
     config_file: Option<PathBuf>,
@@ -220,6 +229,7 @@ struct Core {
     /// Whether the latency reported by the device in use was logged.
     latency_logged: bool,
     queue: Queue,
+    undo: Option<Undo>,
     data: UserData,
     history_worker: Option<Worker>,
     history_revision: u64,
@@ -372,6 +382,7 @@ impl Core {
             reported_latency: None,
             latency_logged: false,
             queue: Queue::new(),
+            undo: None,
             data,
             history_worker: None,
             history_revision: 0,
@@ -1592,6 +1603,20 @@ impl Core {
             Request::SearchPicked { query, target } => return self.search_picked(&query, &target),
             other => other,
         };
+        let undo = matches!(
+            &request,
+            Request::Play(_)
+                | Request::PlayFromLine(_)
+                | Request::JumpTo(_)
+                | Request::Selection(..)
+                | Request::Enqueue(..)
+                | Request::Remove(_)
+                | Request::MoveQueue { .. }
+                | Request::Command(Command::QueueRandomAlbum | Command::QueueClear)
+                | Request::Counted(Command::QueueRandomAlbum | Command::QueueClear, _)
+        )
+        .then(|| self.before_edit());
+        let generation = self.start_generation;
         self.state_dirty = true;
         // Only the volume keeps saying that it paused the track: anything else the listener
         // asks for next (playing on, another track) is the newer reason for what is heard.
@@ -1643,6 +1668,56 @@ impl Core {
             Request::FetchAlbumLyrics(album) => self.fetch_album_lyrics(album),
             Request::FullPower(full) => self.full_power.store(full, std::sync::atomic::Ordering::Relaxed),
         }
+        if let Some(mut undo) = undo {
+            undo.restart =
+                generation != self.start_generation || (undo.playback != Playback::Stopped && !self.engine_active);
+            // Invalid picks and stale drag events must not consume a good step.
+            if undo.restart
+                || self.queue.len() != undo.queue.len()
+                || (0..self.queue.len()).any(|i| self.queue.entry_id(i) != undo.queue.entry_id(i))
+            {
+                self.undo = Some(undo);
+            }
+        }
+    }
+
+    fn before_edit(&self) -> Undo {
+        let mut queue = self.queue.clone();
+        // What is audible can trail the engine cursor by the output latency.
+        if self.pending_start.is_some()
+            && let Some(index) = self.shown_index()
+        {
+            queue.move_cursor_to(index);
+        }
+        Undo { queue, position: self.position().unwrap_or_default(), playback: self.playback(), restart: false }
+    }
+
+    fn undo(&mut self) {
+        let Some(mut undo) = self.undo.take() else {
+            self.notice("Nothing to undo".into());
+            return;
+        };
+        // Mere edits must not rewind the song, even if it has advanced since.
+        let keep = !undo.restart
+            && self
+                .queue
+                .current_index()
+                .and_then(|i| self.queue.entry_id(i))
+                .and_then(|id| undo.queue.index_of(id))
+                .is_some_and(|index| undo.queue.move_cursor_to(index));
+        self.queue.restore_edit(undo.queue);
+        if keep {
+            self.sync_engine();
+        } else if undo.playback != Playback::Stopped && self.queue.current_index().is_some() {
+            self.carried = None;
+            self.start_current(undo.position, undo.playback == Playback::Paused);
+        } else {
+            self.stop_engine();
+            self.waveforms.cancel();
+            self.queue_changed();
+            self.publish_lyrics();
+        }
+        self.notice("Queue restored".into());
     }
 
     fn job(&self, job: LibraryJob) {
@@ -1767,6 +1842,7 @@ impl Core {
                     self.sync_engine();
                 }
             }
+            Command::Undo => self.undo(),
             Command::QueueClear => {
                 self.queue.clear();
                 self.stop_engine();
@@ -2493,7 +2569,7 @@ impl Core {
         for listening in self.listening.iter_mut().chain(&mut self.carried) {
             listening.listen.move_keys(&tracks, &albums);
         }
-        self.queue.retain_tracks(|track| {
+        let rename = |track: &mut crate::queue::Track| {
             if let Some(new) = tracks.get(&track.key) {
                 track.key = new.clone();
             }
@@ -2501,7 +2577,11 @@ impl Core {
                 track.album_key = new.clone();
             }
             true
-        });
+        };
+        self.queue.retain_tracks(rename);
+        if let Some(undo) = &mut self.undo {
+            undo.queue.retain_tracks(rename);
+        }
         for (old, new) in &moves.albums {
             if let Some(time) = self.last_played.remove(old) {
                 let kept = self.last_played.entry(*new).or_insert(time);
@@ -2529,6 +2609,9 @@ impl Core {
         let current_path = self.queue.current().map(|track| track.path.clone());
         let before = self.queue.len();
         let catalog = self.catalog.clone();
+        if let Some(undo) = &mut self.undo {
+            undo.queue.retain_tracks(|track| remap(&catalog, track));
+        }
         let current_removed = self.queue.retain_tracks(|track| remap(&catalog, track));
         let dropped = before - self.queue.len();
         if dropped > 0 {

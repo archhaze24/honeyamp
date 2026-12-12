@@ -29,6 +29,67 @@ fn notices<'a>(h: &'a Harness, needle: &'a str) -> impl Iterator<Item = &'a Stri
 }
 
 #[test]
+fn undo_restores_the_previous_song_and_pause_after_a_replacement() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 450);
+    h.player.command(Command::Pause).unwrap();
+    h.sync_playback();
+    let position = h.player.position();
+    let order = h.state.up_next.clone();
+    assert_eq!(position, Some((h.entry("Alpha 1"), Duration::from_millis(450))));
+    h.player.send(Request::Play(Target::Album(h.album("Blue Harbor"))));
+    audio.advance(&mut h, 200);
+    assert_eq!(h.now(), Some("Bravo 1"));
+    let discarded = h.entry("Bravo 1");
+    h.player.command(Command::ToggleMute).unwrap();
+    h.player.command(Command::Next).unwrap();
+    h.sync_playback();
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.now(), Some("Alpha 1"));
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert!(h.state.muted);
+    assert_eq!(h.player.position(), position);
+    assert_eq!(h.state.up_next, order);
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.player.position(), position);
+    assert_eq!(notices(&h, "Nothing to undo").count(), 1);
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    h.sync_playback();
+    assert_ne!(h.entry("Bravo 1"), discarded);
+}
+
+#[test]
+fn undo_of_an_edit_keeps_live_progress_and_ignores_invalid_moves() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 350);
+    let [a, b, c] = ["Alpha 1", "Alpha 2", "Alpha 3"].map(|name| h.entry(name));
+    h.player.send(Request::MoveQueue { entries: vec![a], anchor: b, after: true });
+    h.player.send(Request::MoveQueue { entries: vec![a], anchor: a, after: true });
+    audio.advance(&mut h, 400);
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.player.position(), Some((a, Duration::from_millis(750))));
+    assert_eq!(*h.state.up_next, [b, c]);
+    h.player.command(Command::QueueClear).unwrap();
+    h.sync_playback();
+    assert_eq!(h.now(), None);
+    h.player.command(Command::Undo).unwrap();
+    audio.advance(&mut h, 50);
+    assert_eq!(h.player.position(), Some((a, Duration::from_millis(800))));
+    assert_eq!(*h.state.up_next, [b, c]);
+}
+
+#[test]
 fn queueing_right_after_playing_starts_playback() {
     require_encoders!();
     let fixture = Fixture::new(1_200);

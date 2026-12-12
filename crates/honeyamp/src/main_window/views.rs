@@ -916,8 +916,20 @@ impl Render for NowPlayingView {
         if self.link_cursor >= total {
             self.link_cursor = total.saturating_sub(1);
         }
+        let panel = NowPlaying::new(track);
+        let panel = if self.shown.is_some() {
+            panel.on_title(|_, cx| {
+                dispatch::post(
+                    Action::Command(Command::GotoPlayingIn(honeyamp_core::command::Facet::Album)),
+                    Origin::Window,
+                    cx,
+                )
+            })
+        } else {
+            panel
+        };
         div().track_focus(&self.focus).size_full().child(
-            NowPlaying::new(track)
+            panel
                 .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
                 .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))

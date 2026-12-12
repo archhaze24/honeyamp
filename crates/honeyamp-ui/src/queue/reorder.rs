@@ -214,16 +214,14 @@ impl QueueView {
             self.geometry.hit(y + self.reorder.scroll)
         };
         let marking = event.modifiers.shift || visual::toggle_modifier(event.modifiers);
-        if marking || self.visual_active() {
+        if marking || self.visual_active() || !self.can_reorder() {
             if hit.is_none() && !marking {
                 self.clear_visual(cx);
             }
             self.reorder.selection_press = Some(event.position);
             return;
         }
-        if let Some(source) = hit
-            && self.can_reorder()
-        {
+        if let Some(source) = hit {
             self.reorder.press = Some((event.position, source));
         }
     }
@@ -327,10 +325,7 @@ mod tests {
 
     #[test]
     fn drag_hit_testing_distinguishes_headers_tracks_and_padding() {
-        let geometry = Geometry::new(vec![
-            Block { tracks: 3, folded: false, foldable: true },
-            Block { tracks: 8, folded: true, foldable: true },
-        ]);
+        let geometry = Geometry::new(vec![Block { tracks: 3, folded: false }, Block { tracks: 8, folded: true }]);
         let first = geometry.track_top(0, 0);
         assert_eq!(geometry.hit(first - 1.0).unwrap().row, None);
         assert_eq!(geometry.hit(first + ROW).unwrap().row, Some(1));

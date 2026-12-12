@@ -244,9 +244,8 @@ mod tests {
     use super::*;
     #[test]
     fn reflow_candidates_include_every_visible_frame_during_an_anchored_fold() {
-        let geometry = |fold| {
-            Geometry::new((0..1000).map(|i| Block { tracks: 12, foldable: true, folded: i != 500 || fold }).collect())
-        };
+        let geometry =
+            |fold| Geometry::new((0..1000).map(|i| Block { tracks: 12, folded: i != 500 || fold }).collect());
         let before = geometry(false);
         let after = geometry(true);
         let albums: Vec<_> = (0..1000)

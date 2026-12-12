@@ -350,6 +350,7 @@ static COMMANDS: &[CommandSpec] = &[
         Ok(Command::QueueMoveDown)
     }),
     spec("queue-clear", &[], Queue, NO_ARGS, "Empty the queue", |_| Ok(Command::QueueClear)),
+    spec("undo", &[], Queue, NO_ARGS, "Undo the last queue change or song choice", |_| Ok(Command::Undo)),
     spec("move", &[], Navigation, DIRECTION_ARG, "Move the selection one step", |a| {
         a.choice(args::DIRECTIONS).map(Command::Move)
     }),

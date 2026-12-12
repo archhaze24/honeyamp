@@ -49,6 +49,7 @@ pub const LINK_PAD: f32 = 4.0;
 
 /// Called with the owner's id of a link ([`MetaPart::link`]) that was clicked.
 pub type LinkHandler = Rc<dyn Fn(u64, &mut Window, &mut App)>;
+type TitleHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Called with the address of a [`WebLink`] that was clicked.
 pub type WebLinkHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -364,6 +365,7 @@ pub struct NowPlaying {
     credit: Option<SharedString>,
     link_cursor: Option<usize>,
     on_link: Option<LinkHandler>,
+    on_title: Option<TitleHandler>,
     web_links: Vec<WebLink>,
     on_web_link: Option<WebLinkHandler>,
     web_link_rows: Option<WebLinkRows>,
@@ -380,6 +382,7 @@ impl NowPlaying {
             credit: None,
             link_cursor: None,
             on_link: None,
+            on_title: None,
             web_links: Vec::new(),
             on_web_link: None,
             web_link_rows: None,
@@ -436,6 +439,12 @@ impl NowPlaying {
     /// [web links](Self::web_links).
     pub fn link_cursor(mut self, cursor: Option<usize>) -> Self {
         self.link_cursor = cursor;
+        self
+    }
+
+    /// Open the playing track in the library when its title is clicked.
+    pub fn on_title(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_title = Some(Rc::new(handler));
         self
     }
 
@@ -751,7 +760,7 @@ impl RenderOnce for NowPlaying {
                     let side = cover_side(shape, width, height, None, scale);
                     // Let the cover give way to the lyrics after the format and
                     // wrapped buttons have taken their actual height.
-                    let text = track_text(&fades, shape, &display, links, &palette);
+                    let text = track_text(&fades, shape, &display, links, self.on_title.clone(), &palette);
                     let hero = div().w(px(side)).h(px(HERO)).min_h(px(100.0)).flex_shrink(6.0);
                     let hero = hero.child(sized(move |bounds, _, _| {
                         let height = f32::from(bounds.size.height);
@@ -782,11 +791,14 @@ impl RenderOnce for NowPlaying {
                     let image = self.track.full.as_ref();
                     let side = cover_side(shape, width, height, image, scale);
                     let covers = full_covers(&fades.covers, side);
-                    let texts = div()
-                        .flex_1()
-                        .min_w_0()
-                        .h(px(side))
-                        .child(track_text(&fades, shape, &display, links, &palette));
+                    let texts = div().flex_1().min_w_0().h(px(side)).child(track_text(
+                        &fades,
+                        shape,
+                        &display,
+                        links,
+                        self.on_title.clone(),
+                        &palette,
+                    ));
                     root.flex()
                         .flex_col()
                         .px(px(MARGIN))
@@ -803,12 +815,14 @@ impl RenderOnce for NowPlaying {
                     let covers = full_covers(&fades.covers, side);
                     let (title, line) = type_of(shape);
                     let text_height = title.line + 2.0 * (line.line + 1.0) + 8.0;
-                    let texts = div()
-                        .w(px(side))
-                        .h(px(text_height))
-                        .flex_none()
-                        .mt(px(18.0))
-                        .child(track_text(&fades, shape, &display, links, &palette));
+                    let texts = div().w(px(side)).h(px(text_height)).flex_none().mt(px(18.0)).child(track_text(
+                        &fades,
+                        shape,
+                        &display,
+                        links,
+                        self.on_title.clone(),
+                        &palette,
+                    ));
                     root.flex()
                         .items_center()
                         .gap(px(40.0))
@@ -923,6 +937,7 @@ fn track_text(
     shape: Shape,
     display: &SharedString,
     links: (Option<usize>, Option<LinkHandler>),
+    on_title: Option<TitleHandler>,
     palette: &Palette,
 ) -> Div {
     let (title, line) = type_of(shape);
@@ -936,9 +951,19 @@ fn track_text(
         .line_height(px(title.line))
         .text_color(palette.text);
     for text in &fades.titles {
-        titles = titles.child(
-            div().absolute().inset_0().opacity(text.opacity).child(marquee(("title", text.key), text.value.clone())),
-        );
+        let title =
+            div().absolute().inset_0().opacity(text.opacity).child(marquee(("title", text.key), text.value.clone()));
+        titles = if let Some(handler) = on_title.clone().filter(|_| text.current) {
+            let link = title
+                .id("playing-title")
+                .cursor_pointer()
+                .rounded(px(5.0))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(move |_, window, cx| handler(window, cx));
+            titles.child(crate::controls::HoverTint::new(link, palette.white(0.0), palette.white(0.1)))
+        } else {
+            titles.child(title)
+        };
     }
     let artist_links = fades
         .artists

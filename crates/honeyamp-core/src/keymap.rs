@@ -198,6 +198,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<leader> f", "search-popup"),
     (Context::Global, "<leader> x", "stop"),
     (Context::Global, "<leader> c", "queue-clear"),
+    (Context::Global, "u", "undo"),
     (Context::Global, "<leader> o", "open-config"),
     (Context::Global, "<leader> r", "reload-config"),
     (Context::Global, "<leader> R", "rescan-library"),
@@ -422,6 +423,7 @@ impl Platform {
                 (Context::Search, folder, "open-folder"),
                 (Context::Global, copy, "copy-selection"),
                 (Context::Global, copy_file, "copy-file"),
+                (Context::Global, if self == Self::Mac { "<D-z>" } else { "<C-z>" }, "undo"),
                 (Context::Search, copy, "copy-selection"),
                 (Context::Search, copy_file, "copy-file"),
             ])
@@ -944,6 +946,26 @@ mod tests {
         assert_eq!(map.lookup(Context::Grid, &keys("<C-w>")), KeyMatch::Command(&Command::Next));
         assert_eq!(map.lookup(Context::Grid, &keys("<A-w>")), KeyMatch::Command(&Command::Stop));
         assert_eq!(map.lookup(Context::Grid, &keys("<A-x> j")), KeyMatch::Command(&Command::Previous));
+    }
+
+    #[test]
+    fn undo_uses_the_system_shortcut_outside_text_fields() {
+        for (platform, shortcut) in [
+            (Platform::Mac, "<D-z>"),
+            (Platform::Pc(CommandModifier::Alt), "<C-z>"),
+            (Platform::Pc(CommandModifier::Ctrl), "<C-z>"),
+        ] {
+            let map = Keymap::defaults_for(platform, leader());
+            for binding in ["u", shortcut] {
+                for area in [Context::Grid, Context::Queue, Context::Album, Context::Lyrics, Context::LyricsFullscreen]
+                {
+                    assert_eq!(map.lookup(area, &keys(binding)), KeyMatch::Command(&Command::Undo));
+                }
+                for area in [Context::Search, Context::Filter, Context::CommandLine] {
+                    assert_eq!(map.lookup(area, &keys(binding)), KeyMatch::None);
+                }
+            }
+        }
     }
 
     #[test]

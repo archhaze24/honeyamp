@@ -464,7 +464,19 @@ impl Gallery {
             }
         })
         .detach();
-        cx.subscribe(&player, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
+        shell.update(cx, |shell, cx| shell.connect_cover(&player, &screen, cx));
+        cx.subscribe_in(&player, window, |this, _, event: &PlayerBarEvent, window, cx| match event {
+            PlayerBarEvent::ShowScreen => this.set_lyrics_screen(true, window, cx),
+            PlayerBarEvent::ShowTrack => {
+                if let Some(&index) = this.queued.first() {
+                    this.grid.update(cx, |grid, cx| grid.select(index, cx));
+                    this.open_album(index, cx);
+                    this.grid.update(cx, |grid, cx| grid.put_track_cursor(this.playing_track, cx));
+                }
+            }
+            other => this.on_player_event(*other, cx),
+        })
+        .detach();
         cx.subscribe(&screen, |this, _, event: &PlayerBarEvent, cx| this.on_player_event(*event, cx)).detach();
         cx.subscribe_in(&screen, window, |this, _, _: &LyricsScreenBack, window, cx| {
             this.set_lyrics_screen(false, window, cx);
@@ -1024,6 +1036,7 @@ impl Gallery {
 
     fn on_player_event(&mut self, event: PlayerBarEvent, cx: &mut Context<Self>) {
         match event {
+            PlayerBarEvent::ShowTrack | PlayerBarEvent::ShowScreen => {}
             PlayerBarEvent::PlayPause => self.set_playing(!self.playing, cx),
             PlayerBarEvent::Previous => self.previous_track(cx),
             PlayerBarEvent::Next => self.next_track(cx),

@@ -197,11 +197,25 @@ Right-click a synced lyric line to seek to it, adjust lyric timing or switch ful
 
 ## The queue
 
-With the keyboard in an empty queue, press Enter or click **Browse library** to return to the grid.
+Press `gq` to open the queue at the playing track. Ctrl+L moves focus to the queue.
+If the queue is empty, press Enter or click **Browse library** to return to the grid.
 
-The queue panel lists the albums that will play, each with its tracks. An album queued whole is folded into one row
-(its cover, title, artist, number of tracks and length), except the album that is playing, which always shows its
-tracks. With nothing marked, Enter or a click on its header unfolds it. Repeat to fold it. An album queued in part always shows its tracks.
+Whole albums start folded. The playing album and albums with only some tracks queued start open.
+Click the arrow or the space
+beside the album details to show or hide the tracks. With nothing marked, Enter on a header does the same.
+Press ← or `h` on a track to fold its album. Albums with individually marked tracks stay open.
+A folded playing album shows the current song. Click its title to find that track in the library.
+
+Click an album cover, title, artist or year in the queue to open it in the library. Click the playing song's
+title in the queue header, left panel or bottom bar to find its row in the album. Click the cover in the
+bottom bar to open full-screen lyrics.
+
+**Undo one action.** Outside text fields, press `u`, ⌘Z on macOS or Ctrl+Z on Windows and Linux.
+You can also run `:undo` from the command palette. The queue's right-click menu has no Undo item.
+If you started another album by mistake or picked a different song, the previous queue returns at the
+position you left, paused if it was paused. Undoing an addition, move, removal or clear restores the queue
+without rewinding a song that kept playing. Volume, pause, seeking and skipping tracks leave this step
+available. Quitting discards it.
 
 With nothing marked, Enter on a track plays it and `dd`, `x` or Delete removes the entry under the cursor; `,c` clears the queue. More in
 [Playback](playback.md#playing-and-the-queue).

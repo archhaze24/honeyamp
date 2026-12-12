@@ -12,6 +12,8 @@ cannot open the upgraded file.
 
 ### Added
 
+- Press `u` to restore the previous queue and playback position after an accidental song choice.
+- Fold the playing album with ← and click its track title to find the song in the library.
 - [Copy a track](docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.
 - Play Musepack files (`.mpc`). The first scan after updating rereads tags once and corrects channel counts for multichannel WavPack.
 - Read and search [lyrics](docs/library.md#lyrics) in audio tags and plain-text `.lrc` files. By default,

@@ -184,6 +184,7 @@ pub fn route(command: &Command) -> Route {
         | Command::PreviousAlbum
         | Command::QueueRandomAlbum
         | Command::QueueClear
+        | Command::Undo
         // The player keeps the order of the filter's units with its settings.
         | Command::FilterOrder(_)
         // The player owns the library and scans it.
@@ -376,6 +377,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::PreviousAlbum
         | Command::QueueRandomAlbum
         | Command::QueueClear
+        | Command::Undo
         | Command::FilterOrder(_)
         | Command::Rescan
         | Command::LyricsOffset(_)
@@ -960,6 +962,7 @@ mod tests {
             Command::Shuffle(None),
             Command::QueueRandomAlbum,
             Command::QueueClear,
+            Command::Undo,
             Command::LyricsOffset(Change::To(0)),
             Command::View("Albums".into()),
             Command::NextView,

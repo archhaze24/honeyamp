@@ -532,6 +532,38 @@ impl Obscured {
     }
 }
 
+/// The bar records its cover in window coordinates. During the overlay fade
+/// the lyrics screen paints the only copy, using the shell's exact frame time.
+#[derive(Clone, Default)]
+pub(crate) struct CoverFlight {
+    pub bar: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    pub progress: Rc<Cell<Option<f32>>>,
+}
+
+impl CoverFlight {
+    fn motion(from: f32, target: f32) -> Motion {
+        Motion { seconds: 0.36 * (target - from).abs(), ..Motion::SIDEBAR_FADE }
+    }
+
+    fn enabled(&self, width: f32, reduced: bool) -> bool {
+        !reduced && !crate::lyrics_screen::is_stacked(width) && self.bar.get().is_some()
+    }
+
+    pub fn place(&self, window: &Window) -> Option<(gpui::Bounds<Pixels>, f32)> {
+        let progress = self.progress.get()?;
+        let mut bar = self.bar.get()?;
+        if let Some(tiling) = resize_tiling(window) {
+            if !tiling.left {
+                bar.origin.x -= RESIZE_MARGIN;
+            }
+            if !tiling.top {
+                bar.origin.y -= RESIZE_MARGIN;
+            }
+        }
+        Some((bar, progress))
+    }
+}
+
 /// The main window layout.
 pub struct Shell {
     slots: ShellSlots,
@@ -548,6 +580,7 @@ pub struct Shell {
     /// A view laid over the whole window (full-screen lyrics), with its fade.
     overlay: Option<AnyView>,
     overlay_shown: Tween,
+    shared_cover: Option<(AnyView, CoverFlight)>,
     /// The side panel shown in place of the content because the window is too narrow
     /// for it beside the content. Keyboard focus follows this state immediately.
     takeover: Option<ShellSide>,
@@ -610,6 +643,7 @@ impl Shell {
             obscured: Obscured::default(),
             overlay: None,
             overlay_shown: Tween::fixed(0.0),
+            shared_cover: None,
             action_height: 0.0,
             takeover: None,
             left_fade: Tween::fixed(0.0),
@@ -970,6 +1004,18 @@ impl Shell {
         cx.notify();
     }
 
+    /// Share the bar's cover with the full-screen lyrics as the overlay fades.
+    pub fn connect_cover(
+        &mut self,
+        bar: &gpui::Entity<crate::player_bar::PlayerBar>,
+        screen: &gpui::Entity<crate::lyrics_screen::LyricsScreen>,
+        cx: &mut Context<Self>,
+    ) {
+        let flight = bar.read(cx).flight.clone();
+        screen.update(cx, |screen, _| screen.flight = flight.clone());
+        self.shared_cover = Some((screen.clone().into(), flight));
+    }
+
     /// Lays a view over the whole window, or removes it with `None`. It fades in
     /// and out.
     pub fn set_overlay(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
@@ -985,7 +1031,13 @@ impl Shell {
             Tween::fixed(target)
         } else {
             self.panel_swipe = None;
-            clock.tween_at(now, self.overlay_shown.value(now), target, Motion::FADE)
+            let from = self.overlay_shown.value(now);
+            let flying = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
+                view.as_ref().or(self.overlay.as_ref()) == Some(screen)
+                    && flight.enabled(self.window_width, clock.reduce_motion())
+            });
+            let motion = if flying { CoverFlight::motion(from, target) } else { Motion::FADE };
+            clock.tween_at(now, from, target, motion)
         };
         if view.is_some() {
             self.overlay = view;
@@ -1300,6 +1352,21 @@ impl Render for Shell {
                 body.child(panel_room(ShellSide::Right, right, right_swipe, self.right.shown.value(now)))
             });
 
+        let overlay_shown = self.overlay_shown.value(now);
+        let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
+        let flying = self.shared_cover.as_ref().is_some_and(|(screen, flight)| {
+            let active =
+                overlay.as_ref() == Some(screen) && overlay_shown < 1.0 && flight.enabled(width, reduce_motion);
+            flight.progress.set(active.then_some(overlay_shown));
+            active
+        });
+        // A cached bar would keep painting the small cover while it travels.
+        let bottom = self.slots.bottom.clone();
+        let bottom = if flying {
+            bottom.into_any_element()
+        } else {
+            bottom.cached(StyleRefinement::default().size_full()).into_any_element()
+        };
         let bar = div().flex_none().h(px(bar_height)).px(px(sizes::GAP)).pb(px(sizes::GAP)).child(
             div()
                 .size_full()
@@ -1307,11 +1374,9 @@ impl Render for Shell {
                 .bg(palette.glass_dense)
                 .border_1()
                 .border_color(palette.line)
-                .child(self.slots.bottom.clone().cached(StyleRefinement::default().size_full())),
+                .child(bottom),
         );
 
-        let overlay_shown = self.overlay_shown.value(now);
-        let overlay = self.overlay.clone().filter(|_| lyrics_swipe.is_none() && overlay_shown > 0.0);
         div()
             .size_full()
             .relative()
@@ -1338,9 +1403,10 @@ impl Render for Shell {
                         .absolute()
                         .inset_0()
                         .occlude()
-                        .opacity(overlay_shown)
-                        .child(self.backdrop.ground(now, palette.ground))
-                        .child(div().absolute().inset_0().child(overlay)),
+                        .child(self.backdrop.ground(now, palette.ground).opacity(overlay_shown))
+                        .child(
+                            div().absolute().inset_0().opacity(if flying { 1.0 } else { overlay_shown }).child(overlay),
+                        ),
                 )
             })
             .when_some(lyrics_swipe, |root, (lyrics, exposure, chrome)| {
@@ -1395,6 +1461,31 @@ impl Render for Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_flight_needs_a_measured_bar_cover_and_room_to_move() {
+        let flight = CoverFlight::default();
+        let wide = crate::lyrics_screen::STACK_BELOW;
+        assert!(!flight.enabled(wide, false));
+        flight.bar.set(Some(gpui::Bounds::new(point(px(28.0), px(770.0)), size(px(64.0), px(64.0)))));
+        assert!(flight.enabled(wide, false));
+        assert!(!flight.enabled(wide - 1.0, false));
+        assert!(!flight.enabled(wide, true));
+    }
+
+    #[test]
+    fn reversing_the_cover_flight_retraces_only_the_distance_travelled() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let motion = CoverFlight::motion(0.0, 1.0);
+        let opening = clock.tween_at(start, 0.0, 1.0, motion);
+        let turn = start.after(motion.seconds / 2.0);
+        let from = opening.value(turn);
+        let closing = clock.tween_at(turn, from, 0.0, CoverFlight::motion(from, 0.0));
+        assert_eq!(closing.value(turn), from);
+        assert!(closing.value(turn.after(motion.seconds / 4.0)) < from);
+        assert!(closing.done(turn.after(motion.seconds / 2.0)));
+    }
 
     #[test]
     fn borderless_controls_clear_both_the_camera_and_the_menu_bar() {

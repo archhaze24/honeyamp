@@ -339,6 +339,7 @@ pub struct LyricsScreen {
     swipe: SwipeFeedback,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
+    pub(crate) flight: shell::CoverFlight,
     /// The title, the artist and the album line: each that differs fades out, then in.
     title: Swap<SharedString>,
     artist: Swap<SharedString>,
@@ -428,6 +429,7 @@ impl LyricsScreen {
             track: None,
             swipe: SwipeFeedback::content(44.0),
             cover,
+            flight: shell::CoverFlight::default(),
             title: Swap::new(SharedString::new_static(NOTHING)),
             artist: Swap::new(SharedString::default()),
             album: Swap::new(SharedString::default()),
@@ -1124,6 +1126,12 @@ impl Render for LyricsScreen {
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
         let swipe = if shape == Shape::Stacked { swipe * 0.75 } else { swipe };
         cover_now.origin.x += swipe;
+        let progress = if let Some((bar, progress)) = self.flight.place(window) {
+            cover_now = between(bar, cover_now, progress);
+            progress
+        } else {
+            1.0
+        };
         if settling {
             crate::debug::animate(window, cx, "full-screen lyrics swipe");
         }
@@ -1338,11 +1346,11 @@ impl Render for LyricsScreen {
             }
         };
 
-        div()
-            .key_context(Self::KEY_CONTEXT)
-            .track_focus(&self.focus)
-            .size_full()
-            .relative()
+        // Keep the moving picture opaque while the rest of the overlay fades.
+        let screen = div()
+            .absolute()
+            .inset_0()
+            .opacity(progress)
             .flex()
             .flex_col()
             .pt(self.safe_top)
@@ -1361,7 +1369,6 @@ impl Render for LyricsScreen {
             .child(content)
             .child(row)
             .children(swipe_region)
-            .child(self.cover_element(cover_now, now))
             // The screen covers the window's title strip: its top edge moves the window
             // as the strip does, up to the window buttons where the window draws them
             // (over them it would take their clicks). The header's links start below it.
@@ -1402,7 +1409,14 @@ impl Render for LyricsScreen {
                             .child("back")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
                     ),
-            )
+            );
+        div()
+            .key_context(Self::KEY_CONTEXT)
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .child(screen)
+            .child(self.cover_element(cover_now, now))
     }
 }
 

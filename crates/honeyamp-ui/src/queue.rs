@@ -1,13 +1,17 @@
 //! The queue: the albums that will play, each with its tracks.
 //!
-//! An album queued whole is folded to one row (its cover, title, artist, track count
-//! and length) unless it is the one playing, which always shows its tracks; a click or
-//! Enter unfolds it. Albums queued in part always show their tracks.
+//! Whole albums start folded unless they are playing. A click or Enter on
+//! any album header toggles its tracks.
 //!
 //! The list is virtualized like the grid: block and row positions are sums of fixed
 //! heights, and only what intersects the viewport becomes elements.
 
-use std::{collections::HashMap, ops::Range, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+    sync::Arc,
+    time::Duration,
+};
 
 mod cover_window;
 mod reflow;
@@ -22,7 +26,7 @@ use gpui::{
 };
 
 use crate::{
-    controls::{Button, hover_surface},
+    controls::{Button, HoverTint, hover_surface},
     fades::{ChangingLabel, Swap},
     icon::{Icon, icon},
     images::ImageStore,
@@ -96,6 +100,30 @@ pub enum QueueMenuTarget {
     },
 }
 
+/// Destination of a link in an album header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueueLink {
+    /// Album cover or title.
+    Album,
+    /// Album artist.
+    Artist,
+    /// Release year.
+    Year,
+    /// Playing track in a folded album, by row.
+    Track(usize),
+}
+
+/// Keep the separator with the plain text so the year is the only link.
+fn split_year(detail: &str) -> (Option<&str>, &str) {
+    if let Some((year, _)) = detail.split_once(" · ")
+        && year.parse::<u16>().is_ok()
+    {
+        (Some(year), &detail[year.len()..])
+    } else {
+        (None, detail)
+    }
+}
+
 /// Actions and requests from the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
@@ -108,6 +136,13 @@ pub enum QueueEvent {
     },
     /// Return from an empty queue to the library.
     BrowseLibrary,
+    /// Follow an album header link.
+    Link {
+        /// The album's queue entry.
+        entry: u64,
+        /// What was clicked.
+        link: QueueLink,
+    },
     /// A track was clicked, or chosen with [`QueueView::activate_cursor`]: play it.
     TrackActivated {
         /// The [`QueueAlbum::id`] of the entry.
@@ -120,7 +155,7 @@ pub enum QueueEvent {
         /// The [`QueueAlbum::id`] of the entry.
         entry: u64,
         /// Index of the track in the entry's tracks, or `None` for the whole entry
-        /// (the cursor is on a folded album).
+        /// (the cursor is on an album header).
         track: Option<usize>,
     },
     /// Open a pointer menu.
@@ -159,9 +194,7 @@ const HOVER_ATTENTION: f32 = 0.3;
 /// Where blocks and rows are, from the track counts of the albums and which of them
 /// are folded.
 ///
-/// The cursor stops on the head of an album that can fold (one queued whole that is
-/// not playing) and on every track shown: the stops of a block are its head, if it
-/// has a stop there, then its tracks unless it is folded.
+/// Each header is a cursor stop, followed by one stop per visible track.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Geometry {
     /// Top of each block, and one more entry for the end of the content.
@@ -169,8 +202,6 @@ struct Geometry {
     /// Track rows shown per block: zero for a folded album.
     counts: Vec<usize>,
     folded: Vec<bool>,
-    /// Whether the head of the block is a stop: the album can fold and unfold.
-    heads: Vec<bool>,
 }
 
 /// A block of the queue for [`Geometry::new`].
@@ -178,19 +209,12 @@ struct Geometry {
 struct Block {
     tracks: usize,
     folded: bool,
-    /// Whether its head is a stop, normally because the album can fold.
-    foldable: bool,
 }
 
 impl Block {
-    /// Starting playback on a selected header keeps the header selected. Leaving
-    /// a selected track behind keeps it visible when its album becomes foldable.
-    fn for_cursor(tracks: usize, foldable: bool, unfolded: bool, cursor: Option<Option<usize>>) -> Self {
-        Self {
-            tracks,
-            folded: foldable && !unfolded && !matches!(cursor, Some(Some(_))),
-            foldable: foldable || cursor == Some(None),
-        }
+    /// Keep a focused track visible when playback moves on or albums regroup.
+    fn for_cursor(tracks: usize, closed: bool, pinned: bool, cursor: Option<usize>) -> Self {
+        Self { tracks, folded: closed && !pinned && cursor.is_none() }
     }
 }
 
@@ -200,33 +224,26 @@ impl Geometry {
         let mut top = PAD_TOP;
         let counts: Vec<usize> = blocks.iter().map(|block| if block.folded { 0 } else { block.tracks }).collect();
         let folded: Vec<bool> = blocks.iter().map(|block| block.folded).collect();
-        let heads: Vec<bool> = blocks.iter().map(|block| block.foldable || block.folded).collect();
         for (count, folded) in counts.iter().zip(&folded) {
             tops.push(top);
             top += Self::block_height(*count, *folded) + BLOCK_GAP;
         }
         tops.push(if counts.is_empty() { top } else { top - BLOCK_GAP + PAD_BOTTOM });
-        Self { tops, counts, folded, heads }
+        Self { tops, counts, folded }
     }
 
-    /// The stop of the head of a block, if it has one, and the first stop of its
-    /// tracks.
-    fn first_track_stop(&self, album: usize) -> usize {
-        usize::from(self.heads[album])
-    }
-
-    /// The track a stop of a block stands for, or `None` for its head.
-    fn track_of(&self, album: usize, stop: usize) -> Option<usize> {
-        stop.checked_sub(self.first_track_stop(album))
+    /// Stop zero is always the album header.
+    fn track_of(stop: usize) -> Option<usize> {
+        stop.checked_sub(1)
     }
 
     /// The visible stop for a cursor, using the head while its track is folded away.
     fn cursor_stop(&self, album: usize, track: Option<usize>) -> Option<usize> {
-        let last = self.stops(album).checked_sub(1)?;
-        Some(track.map_or(0, |track| (self.first_track_stop(album) + track).min(last)))
+        let last = *self.counts.get(album)?;
+        Some(track.map_or(0, |track| track.saturating_add(1).min(last)))
     }
 
-    /// Resolve the track again because a header stop may have appeared or gone.
+    /// Resolve the track again because its album may have folded.
     fn anchored_scroll(&self, album: usize, track: Option<usize>, offset: f32, viewport: f32) -> Option<f32> {
         let stop = self.cursor_stop(album, track)?;
         Some((self.stop_top(album, stop) - offset).clamp(0.0, self.max_scroll(viewport)))
@@ -250,7 +267,7 @@ impl Geometry {
 
     /// Top of a stop in content coordinates: a track row, or the head of a block.
     fn stop_top(&self, album: usize, stop: usize) -> f32 {
-        match self.track_of(album, stop) {
+        match Geometry::track_of(stop) {
             Some(track) => self.track_top(album, track),
             None => self.tops[album],
         }
@@ -263,7 +280,7 @@ impl Geometry {
 
     /// Height of a stop.
     fn stop_height(&self, album: usize, stop: usize) -> f32 {
-        match self.track_of(album, stop) {
+        match Geometry::track_of(stop) {
             Some(_) => ROW,
             None if self.folded[album] => FOLDED,
             None => BLOCK_TOP + COVER,
@@ -352,7 +369,7 @@ impl Geometry {
 
     /// The stops of a block.
     fn stops(&self, album: usize) -> usize {
-        self.first_track_stop(album) + self.counts[album]
+        1 + self.counts[album]
     }
 
     /// The place of a stop counted across all blocks.
@@ -423,7 +440,7 @@ pub struct QueueView {
     cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
     cover_window: Option<Range<usize>>,
-    covered: std::collections::HashSet<usize>,
+    covered: HashSet<usize>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
@@ -437,6 +454,8 @@ pub struct QueueView {
     /// attention (the pointer over them, a click, the cursor in them): each folds
     /// again by itself [`AUTO_FOLD`] after that.
     unfolded: HashMap<u64, Time>,
+    /// Manual folds of blocks that would otherwise stay open.
+    closed: HashSet<u64>,
     /// The album the pointer is over, and whether it has stayed there long enough
     /// ([`HOVER_ATTENTION`]) to count as attention.
     hovered: Option<(u64, bool)>,
@@ -450,7 +469,7 @@ pub struct QueueView {
     focus: FocusHandle,
     keyboard_focus: bool,
     /// The album entry and track under the keyboard cursor, with no track at its head.
-    /// A track survives changes in whether the head and the track rows are shown.
+    /// A track survives automatic folds while keyboard focus is elsewhere.
     cursor: Option<(u64, Option<usize>)>,
     /// The top of the playing track's highlight in content coordinates: it glides
     /// to the next track instead of jumping.
@@ -497,6 +516,7 @@ impl QueueView {
             browse_shortcut: None,
             showing_marks: false,
             unfolded: HashMap::new(),
+            closed: HashSet::new(),
             hovered: None,
             hover_timer: None,
             fold_timer: None,
@@ -519,8 +539,8 @@ impl QueueView {
         self.bars.is_drawn()
     }
 
-    /// Whether the album at `index` can fold: it is queued whole and does not play.
-    fn is_foldable(&self, index: usize) -> bool {
+    /// Whether the album at `index` starts folded: it is queued whole and does not play.
+    fn starts_folded(&self, index: usize) -> bool {
         let album = &self.albums[index];
         album.whole && self.playing.is_none_or(|(entry, _)| entry != album.id)
     }
@@ -530,13 +550,23 @@ impl QueueView {
         let blocks = (0..self.albums.len())
             .map(|index| {
                 let album = &self.albums[index];
-                let cursor = selection.filter(|(entry, _)| *entry == album.id).map(|(_, track)| track);
-                let foldable = self.is_foldable(index);
-                let unfolded = self.unfolded.contains_key(&album.id);
+                let cursor = selection.filter(|(entry, _)| *entry == album.id).and_then(|(_, track)| track);
+                let automatic = self.starts_folded(index);
+                let closed = if automatic {
+                    // Once playback leaves a whole album, return to automatic
+                    // folding so its next play starts with the tracks visible.
+                    self.closed.remove(&album.id);
+                    !self.unfolded.contains_key(&album.id)
+                } else {
+                    self.closed.contains(&album.id)
+                };
                 let pinned = self.visual.pins(index);
-                let block = Block::for_cursor(album.tracks.len(), foldable, unfolded || pinned, cursor);
-                if foldable && !unfolded && !pinned && !block.folded {
-                    self.unfolded.insert(album.id, Clock::global(cx).now());
+                let block = Block::for_cursor(album.tracks.len(), closed, pinned, cursor);
+                if closed && !block.folded {
+                    self.closed.remove(&album.id);
+                    if automatic && !pinned {
+                        self.unfolded.insert(album.id, Clock::global(cx).now());
+                    }
                 }
                 block
             })
@@ -567,7 +597,8 @@ impl QueueView {
             self.cancel_drag(cx);
             self.reorder.begin_frame(self.reorder.scroll);
             self.visual.relocate(&self.albums, &albums);
-            let present: std::collections::HashSet<_> = albums.iter().map(|album| album.id).collect();
+            let present: HashSet<_> = albums.iter().map(|album| album.id).collect();
+            self.closed.retain(|id| present.contains(id));
             self.unfolded.retain(|id, _| present.contains(id));
         }
         self.covered.clear();
@@ -579,7 +610,7 @@ impl QueueView {
         }
         let mut place = None;
         if changed && let Some((block, stop)) = self.cursor_stop() {
-            let row = self.geometry.track_of(block, stop);
+            let row = Geometry::track_of(stop);
             self.cursor = visual::cursor_after_change(&self.albums, &albums, block, row);
             if self.cursor.is_none() {
                 // A wholesale replacement has no common occurrence to follow.
@@ -635,7 +666,7 @@ impl QueueView {
     /// of an album that folds. The cursor shows while the queue has the keyboard.
     pub fn cursor(&self) -> Option<(u64, Option<usize>)> {
         let (album, stop) = self.cursor_stop()?;
-        Some((self.albums[album].id, self.geometry.track_of(album, stop)))
+        Some((self.albums[album].id, Geometry::track_of(stop)))
     }
 
     fn cursor_stop(&self) -> Option<(usize, usize)> {
@@ -644,26 +675,15 @@ impl QueueView {
         Some((album, self.geometry.cursor_stop(album, track)?))
     }
 
-    fn set_cursor(&mut self, album: usize, stop: usize) -> usize {
-        let next = (self.albums[album].id, self.geometry.track_of(album, stop));
-        // A selected header survived playback starting on its album. Once we
-        // leave it, the playing album has only its usual track stops again.
-        if let Some((entry, None)) = self.cursor
-            && self.cursor != Some(next)
-            && let Some(previous) = self.position_of(entry)
-            && !self.is_foldable(previous)
-        {
-            self.geometry.heads[previous] = false;
-        }
-        self.cursor = Some(next);
-        self.geometry.cursor_stop(album, next.1).unwrap_or(stop)
+    fn set_cursor(&mut self, album: usize, stop: usize) {
+        self.cursor = Some((self.albums[album].id, Geometry::track_of(stop)));
     }
 
-    /// The stop of the playing track, as `(block, stop)`.
+    /// The playing track or its folded header, as `(block, stop)`.
     fn playing_stop(&self) -> Option<(usize, usize)> {
         let (entry, track) = self.playing?;
         let album = self.position_of(entry)?;
-        Some((album, self.geometry.first_track_stop(album) + track))
+        Some((album, self.geometry.cursor_stop(album, Some(track))?))
     }
 
     /// Moves the cursor by `delta` stops across the albums (negative: up), stopping
@@ -684,7 +704,7 @@ impl QueueView {
 
     fn focus_stop(&mut self, album: usize, stop: usize, cx: &mut Context<Self>) {
         let left = self.cursor.map(|(entry, _)| entry).filter(|entry| *entry != self.albums[album].id);
-        let stop = self.set_cursor(album, stop);
+        self.set_cursor(album, stop);
         // An unfolded album the cursor leaves has its time to fold counted from now.
         if let Some(entry) = left {
             self.attend(entry, cx);
@@ -693,11 +713,11 @@ impl QueueView {
         cx.notify();
     }
 
-    /// Puts the cursor on the playing track and scrolls it into view.
+    /// Scroll to the playing track or its folded header and put the cursor there.
     pub fn cursor_to_playing(&mut self, cx: &mut Context<Self>) {
         self.clear_visual(cx);
         let Some((album, stop)) = self.playing_stop() else { return };
-        let stop = self.set_cursor(album, stop);
+        self.set_cursor(album, stop);
         // A jump: the playing track goes to the middle, not to an edge.
         if self.viewport > 0.0
             && let Some(goal) = self.geometry.scroll_for_jump(album, stop, self.scroll.target(), self.viewport)
@@ -820,7 +840,7 @@ impl QueueView {
     fn anchor(&self) -> Option<(u64, Option<usize>, f32)> {
         let (album, stop) = self.cursor_stop().filter(|_| self.keyboard_focus).or_else(|| self.playing_stop())?;
         let offset = self.geometry.stop_top(album, stop) - self.scroll.target();
-        Some((self.albums[album].id, self.geometry.track_of(album, stop), offset))
+        Some((self.albums[album].id, Geometry::track_of(stop), offset))
     }
 
     /// Scrolls so that the anchored stop is where it was on screen.
@@ -878,16 +898,32 @@ impl QueueView {
         }
     }
 
-    /// Shows the tracks of an album queued whole, or folds it back to one row. The
-    /// playing album always shows its tracks.
+    /// Fold the cursor's album without reopening an already folded block.
+    pub fn fold_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some((album, _)) = self.cursor_stop()
+            && !self.geometry.folded[album]
+        {
+            self.toggle_fold(self.albums[album].id, cx);
+        }
+    }
+
+    /// Show or hide the tracks under this header.
     pub fn toggle_fold(&mut self, entry: u64, cx: &mut Context<Self>) {
         let Some(album) = self.position_of(entry) else { return };
-        if !self.is_foldable(album) || self.visual.pins(album) {
+        if self.visual.pins(album) {
             return;
         }
         self.capture(cx);
-        if self.unfolded.remove(&entry).is_none() {
-            self.unfolded.insert(entry, Clock::global(cx).now());
+        if self.geometry.folded[album] {
+            self.closed.remove(&entry);
+            if self.albums[album].whole {
+                self.unfolded.insert(entry, Clock::global(cx).now());
+            }
+        } else {
+            self.unfolded.remove(&entry);
+            if !self.starts_folded(album) {
+                self.closed.insert(entry);
+            }
         }
         // A manual fold or unfold acts on the header. Keep the keyboard there
         // if it was in this block, so it cannot act on a hidden old track.
@@ -903,7 +939,7 @@ impl QueueView {
     /// The album, and whether it is open if its header can fold.
     pub fn menu_album(&self, entry: u64) -> Option<(&QueueAlbum, Option<bool>)> {
         let index = self.position_of(entry)?;
-        Some((&self.albums[index], self.is_foldable(index).then(|| !self.geometry.folded[index])))
+        Some((&self.albums[index], (!self.visual.pins(index)).then(|| !self.geometry.folded[index])))
     }
 
     /// Asks for what is under the cursor to leave the queue
@@ -938,7 +974,7 @@ impl QueueView {
     }
 
     /// Marks the playing track as `(entry id, track)` and brings it into view.
-    /// Tracks before it are shown as played; the playing album shows its tracks.
+    /// Tracks before it are shown as played.
     pub fn set_playing(&mut self, playing: Option<(u64, usize)>, cx: &mut Context<Self>) {
         if self.playing == playing {
             return;
@@ -1144,8 +1180,32 @@ impl QueueView {
                 cx,
             )
             .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7));
-            // A folded album says how much it holds instead of listing it.
-            let count = (layout.fold > 0.0).then(|| {
+            let link = |id: &'static str, link: QueueLink, label: gpui::Div| {
+                let target =
+                    label.id((id, entry)).cursor_pointer().on_click(cx.listener(move |this, event, window, cx| {
+                        // Let the list finish a drag. A click belongs only to the
+                        // link, even when a modifier turns it into a selection.
+                        if this.reorder.dragged {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        this.reorder.cancel();
+                        if !this.visual_click(entry, None, event, window, cx) {
+                            cx.emit(QueueEvent::Link { entry, link });
+                        }
+                    }));
+                HoverTint::new(target, palette.white(0.0), palette.white(0.12))
+            };
+            let cover = cover.child(link(
+                "queue-cover-link",
+                QueueLink::Album,
+                div().absolute().inset_0().rounded(px(radius::COVER_SMALL)),
+            ));
+            // Fade from album details to the current track halfway through a fold.
+            let summary = playing
+                .filter(|(index, _)| *index == block && layout.fold > 0.5)
+                .and_then(|(_, track)| album.tracks.get(track).map(|row| (track, row)));
+            let count = (!current && layout.fold > 0.0).then(|| {
                 let tracks = match album.tracks.len() {
                     1 => "1 track".to_string(),
                     count => format!("{count} tracks"),
@@ -1168,13 +1228,51 @@ impl QueueView {
                 }
                 line
             });
-            let foldable = self.is_foldable(block);
-            let first_track = self.geometry.first_track_stop(block);
+            let foldable = !self.visual.pins(block);
             // The title of the album the cursor is in scrolls when it does not fit, and
             // so does any title the pointer rests on.
             let title_moves = cursor.is_some_and(|(album, _)| album == block);
-            let title = div().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD);
-            let title = title.child(marquee_when(("queue-title", entry), album.title.clone(), title_moves));
+            // Measure short names at their natural width so the rest of the
+            // header can still toggle the album. Long names keep their marquee.
+            let pill = || div().min_w_0().px(px(3.0)).mx(px(-3.0)).rounded(px(5.0));
+            let name = |id, destination, text: SharedString| {
+                let label =
+                    pill().whitespace_nowrap().child(
+                        div().relative().overflow_hidden().child(div().opacity(0.0).child(text.clone())).child(
+                            div().absolute().inset_0().child(marquee_when("queue-link-label", text, title_moves)),
+                        ),
+                    );
+                link(id, destination, label)
+            };
+            let title = div().flex().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD).child(name(
+                "queue-title",
+                QueueLink::Album,
+                album.title.clone(),
+            ));
+            let line = div()
+                .text_size(px(11.0))
+                .line_height(px(15.0))
+                .text_color(palette.text_3)
+                .font_features(tabular())
+                .flex()
+                .overflow_hidden()
+                .when(current, |line| line.opacity((2.0 * layout.fold - 1.0).abs()));
+            let line = if let Some((row, track)) = summary {
+                self.bars.drew();
+                line.items_center()
+                    .gap(px(4.0))
+                    .text_color(palette.text)
+                    .child(playing_bars::marker(bars, 12.0, marker_color))
+                    .child(name("queue-playing", QueueLink::Track(row), track.title.clone()))
+            } else {
+                let (year, detail) = split_year(&album.detail);
+                let detail = crate::fades::LiveLabel::row(("queue-detail", entry), detail.to_owned().into());
+                line.children(count)
+                    .when_some(year, |line, year| {
+                        line.child(link("queue-year", QueueLink::Year, pill().flex_none().child(year.to_owned())))
+                    })
+                    .child(div().min_w_0().truncate().child(detail))
+            };
             let chevron = foldable.then(|| {
                 let angle = std::f32::consts::FRAC_PI_2 * (1.0 - layout.fold);
                 icon(Icon::ChevronRight, 14.0, palette.text_3)
@@ -1201,22 +1299,10 @@ impl QueueView {
                                 .line_height(px(text::SMALL.line))
                                 .text_color(palette.text_2)
                                 .h(px(text::SMALL.line))
-                                .child(marquee_when(("queue-artist", entry), album.artist.clone(), title_moves)),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.0))
-                                .line_height(px(15.0))
-                                .text_color(palette.text_3)
-                                .font_features(tabular())
                                 .flex()
-                                .overflow_hidden()
-                                .children(count)
-                                .child(div().min_w_0().truncate().child(crate::fades::LiveLabel::row(
-                                    ("queue-detail", entry),
-                                    album.detail.clone(),
-                                ))),
-                        ),
+                                .child(name("queue-artist", QueueLink::Artist, album.artist.clone())),
+                        )
+                        .child(line),
                 )
                 .children(chevron);
 
@@ -1289,7 +1375,7 @@ impl QueueView {
                     self.reorder.record(top + y..top + (y + ROW).min(layout.height), block, Some(row));
                 }
                 let target = QueueMenuTarget::Track { entry, track: row };
-                let track_cursor = cursor == Some((block, first_track + row));
+                let track_cursor = cursor == Some((block, 1 + row));
                 let is_playing = playing == Some((block, row));
                 let selected = self.visual.alpha(block, Some(row), now, window, cx);
                 let past = playing.is_some() && !is_playing && track.upcoming.is_none();
@@ -1385,12 +1471,12 @@ impl QueueView {
         self.visual.painted_cursor = None;
         let fading = self.cursor_ring.as_ref().is_some_and(|ring| ring.shown.value(now) > 0.0);
         if let Some((album, stop)) = cursor.or_else(|| fading.then(|| self.cursor_stop()).flatten()) {
-            let header = self.geometry.track_of(album, stop).is_none();
+            let header = Geometry::track_of(stop).is_none();
             let closed = header && self.geometry.folded[album];
             let inset = if closed { 0.0 } else { 4.0 };
             let y = self.geometry.stop_top(album, stop) + if header && !closed { BLOCK_TOP - 5.0 } else { 0.0 };
             let mut offset = self.block_frame(album, now).top - self.geometry.tops[album];
-            if let Some(row) = self.geometry.track_of(album, stop) {
+            if let Some(row) = Geometry::track_of(stop) {
                 offset += self.row_frame(album, row, now).0 - (BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW);
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
@@ -1609,7 +1695,16 @@ mod tests {
     use super::*;
 
     fn open(counts: &[usize]) -> Geometry {
-        Geometry::new(counts.iter().map(|count| Block { tracks: *count, folded: false, foldable: false }).collect())
+        Geometry::new(counts.iter().map(|count| Block { tracks: *count, folded: false }).collect())
+    }
+
+    #[test]
+    fn only_a_leading_year_is_linked_in_the_detail_line() {
+        assert_eq!(split_year("2001 · 1:04:02"), (Some("2001"), " · 1:04:02"));
+        assert_eq!(split_year("1998 · Rock · 38:05"), (Some("1998"), " · Rock · 38:05"));
+        assert_eq!(split_year("38:05"), (None, "38:05"));
+        assert_eq!(split_year("Rock · 38:05"), (None, "Rock · 38:05"));
+        assert_eq!(split_year(""), (None, ""));
     }
 
     #[test]
@@ -1641,51 +1736,38 @@ mod tests {
         assert_eq!(geometry.tops[0], PAD_TOP);
         assert_eq!(geometry.tops[1], PAD_TOP + first + BLOCK_GAP);
         assert_eq!(geometry.total(), geometry.tops[1] + Geometry::block_height(9, false) + PAD_BOTTOM);
-        assert_eq!(geometry.stop_top(1, 2), geometry.tops[1] + BLOCK_TOP + BLOCK_HEAD + 2.0 * ROW);
+        assert_eq!(geometry.stop_top(1, 3), geometry.tops[1] + BLOCK_TOP + BLOCK_HEAD + 2.0 * ROW);
         assert_eq!(open(&[]).max_scroll(500.0), 0.0);
         assert_eq!(Geometry::default().total(), 0.0);
     }
 
     #[test]
     fn the_cursor_runs_across_albums() {
-        let geometry = open(&[3, 0, 2]);
-        assert_eq!(geometry.total_stops(), 5);
-        assert_eq!(geometry.flat(2, 1), 4);
-        assert_eq!(geometry.unflat(2), Some((0, 2)));
-        // The empty album is skipped.
-        assert_eq!(geometry.unflat(3), Some((2, 0)));
-        assert_eq!(geometry.unflat(5), None);
+        let geometry = open(&[3, 2]);
+        assert_eq!(geometry.total_stops(), 7);
+        assert_eq!(geometry.flat(1, 1), 5);
+        assert_eq!(geometry.unflat(3), Some((0, 3)));
+        assert_eq!(geometry.unflat(4), Some((1, 0)));
+        assert_eq!(geometry.unflat(7), None);
     }
 
     #[test]
-    fn a_removed_entry_leaves_the_cursor_on_its_neighbour() {
-        // Three albums of 3, 2 and 2 tracks; the cursor on the first track of the
-        // second (place 3).
+    fn a_replaced_queue_uses_the_same_place_or_the_last_visible_stop() {
         let before = open(&[3, 2, 2]);
         let place = before.flat(1, 0);
-        assert_eq!(place, 3);
-        // The second album removed: the cursor is on the album that took its place.
+        assert_eq!(place, 4);
         assert_eq!(open(&[3, 2]).landing(place), Some((1, 0)));
-        // The last track of the second album removed, the album regrouped under another
-        // id: the next track, the first of the third album.
-        assert_eq!(open(&[3, 1, 2]).landing(before.flat(1, 1)), Some((2, 0)));
-        // Its first track removed instead: the track after it, now first.
-        assert_eq!(open(&[3, 1, 2]).landing(before.flat(1, 0)), Some((1, 0)));
-        // The last entry removed: the stop before it.
-        let last = before.flat(2, 1);
-        assert_eq!(open(&[3, 2, 1]).landing(last), Some((2, 0)));
-        assert_eq!(open(&[3, 2]).landing(last), Some((1, 1)));
+        let last = before.flat(2, 2);
+        assert_eq!(open(&[3, 2, 1]).landing(last), Some((2, 1)));
+        assert_eq!(open(&[3, 2]).landing(last), Some((1, 2)));
         // A folded album removed: the head of the next one, whatever its shape.
         let folded = Geometry::new(vec![
-            Block { tracks: 3, folded: false, foldable: false },
-            Block { tracks: 5, folded: true, foldable: true },
-            Block { tracks: 4, folded: true, foldable: true },
+            Block { tracks: 3, folded: false },
+            Block { tracks: 5, folded: true },
+            Block { tracks: 4, folded: true },
         ]);
         let head = folded.flat(1, 0);
-        let after = Geometry::new(vec![
-            Block { tracks: 3, folded: false, foldable: false },
-            Block { tracks: 4, folded: true, foldable: true },
-        ]);
+        let after = Geometry::new(vec![Block { tracks: 3, folded: false }, Block { tracks: 4, folded: true }]);
         assert_eq!(after.landing(head), Some((1, 0)));
         // Nothing left: no cursor.
         assert_eq!(open(&[]).landing(place), None);
@@ -1693,15 +1775,12 @@ mod tests {
 
     #[test]
     fn a_folded_album_is_one_row_and_one_stop() {
-        let geometry = Geometry::new(vec![
-            Block { tracks: 12, folded: true, foldable: true },
-            Block { tracks: 3, folded: false, foldable: false },
-        ]);
+        let geometry = Geometry::new(vec![Block { tracks: 12, folded: true }, Block { tracks: 3, folded: false }]);
         assert_eq!(geometry.height_of(0), FOLDED);
         assert_eq!(geometry.tops[1], PAD_TOP + FOLDED + BLOCK_GAP);
-        assert_eq!(geometry.total_stops(), 4);
+        assert_eq!(geometry.total_stops(), 5);
         assert_eq!(geometry.unflat(0), Some((0, 0)));
-        assert_eq!(geometry.track_of(0, 0), None, "the folded album's head");
+        assert_eq!(Geometry::track_of(0), None, "the folded album's head");
         assert_eq!(geometry.unflat(1), Some((1, 0)));
         assert_eq!(geometry.flat(1, 2), 3);
         assert!(geometry.visible_rows(0, 0.0, 500.0).is_empty(), "no track rows are built for it");
@@ -1709,52 +1788,43 @@ mod tests {
 
     #[test]
     fn an_unfolded_album_keeps_its_head_as_a_stop_to_fold_it_again() {
-        let geometry = Geometry::new(vec![
-            Block { tracks: 4, folded: false, foldable: true },
-            Block { tracks: 3, folded: false, foldable: false },
-        ]);
-        assert_eq!(geometry.total_stops(), 1 + 4 + 3);
-        assert_eq!(geometry.track_of(0, 0), None);
-        assert_eq!(geometry.track_of(0, 1), Some(0));
+        let geometry = Geometry::new(vec![Block { tracks: 4, folded: false }, Block { tracks: 3, folded: false }]);
+        assert_eq!(geometry.total_stops(), 1 + 4 + 1 + 3);
+        assert_eq!(Geometry::track_of(0), None);
+        assert_eq!(Geometry::track_of(1), Some(0));
         assert_eq!(geometry.stop_top(0, 0), geometry.tops[0]);
         assert_eq!(geometry.stop_top(0, 1), geometry.track_top(0, 0));
-        assert_eq!(geometry.unflat(5), Some((1, 0)), "the playing album has no head stop");
-        assert_eq!(geometry.track_of(1, 0), Some(0));
+        assert_eq!(geometry.unflat(5), Some((1, 0)));
+        assert_eq!(geometry.unflat(6), Some((1, 1)));
     }
 
     #[test]
     fn a_track_cursor_is_kept_when_the_same_album_changes_shape() {
         let track = Some(2);
-        let folded = Geometry::new(vec![Block { tracks: 4, folded: true, foldable: true }]);
-        let expanded = Geometry::new(vec![Block { tracks: 4, folded: false, foldable: true }]);
-        let playing = open(&[4]);
+        let folded = Geometry::new(vec![Block { tracks: 4, folded: true }]);
+        let expanded = Geometry::new(vec![Block { tracks: 4, folded: false }]);
 
         assert_eq!(folded.cursor_stop(0, track), Some(0));
         assert_eq!(expanded.cursor_stop(0, track), Some(3));
-        assert_eq!(playing.cursor_stop(0, track), Some(2));
     }
 
     #[test]
     fn playback_leaving_a_selected_track_does_not_turn_it_into_an_album_action() {
         let track = Some(9);
         let before = open(&[13]);
-        let after = Geometry::new(vec![Block::for_cursor(13, true, false, Some(track))]);
+        let after = Geometry::new(vec![Block::for_cursor(13, true, false, track)]);
         let stop = after.cursor_stop(0, track).expect("selected stop");
-        assert_eq!(after.track_of(0, stop), track);
-        assert_eq!(after.stop_top(0, stop), before.stop_top(0, 9));
+        assert_eq!(Geometry::track_of(stop), track);
+        assert_eq!(after.stop_top(0, stop), before.stop_top(0, 10));
         assert!(Block::for_cursor(13, true, false, None).folded);
     }
 
     #[test]
     fn playback_changes_above_the_selected_track_preserve_its_viewport_offset() {
-        let before = Geometry::new(vec![
-            Block::for_cursor(13, false, false, None),
-            Block::for_cursor(20, true, true, Some(Some(8))),
-        ]);
-        let after = Geometry::new(vec![
-            Block::for_cursor(13, true, false, None),
-            Block::for_cursor(20, false, true, Some(Some(8))),
-        ]);
+        let before =
+            Geometry::new(vec![Block::for_cursor(13, false, false, None), Block::for_cursor(20, true, false, Some(8))]);
+        let after =
+            Geometry::new(vec![Block::for_cursor(13, true, false, None), Block::for_cursor(20, false, false, Some(8))]);
         let offset = before.stop_top(1, 9) - 600.0;
         let goal = after.anchored_scroll(1, Some(8), offset, 300.0).expect("same track");
         assert!(goal < 600.0);
@@ -1763,21 +1833,33 @@ mod tests {
 
     #[test]
     fn playback_entering_a_selected_album_preserves_its_header_and_track_stops() {
-        let after = Geometry::new(vec![Block::for_cursor(8, false, false, Some(None))]);
-        assert!(!after.folded[0]);
-        assert_eq!(after.track_of(0, 0), None);
-        assert_eq!(after.track_of(0, 1), Some(0));
-        assert_eq!(after.track_of(0, 8), Some(7));
-        let without_cursor = Geometry::new(vec![Block::for_cursor(8, false, false, None)]);
-        assert_eq!(without_cursor.track_of(0, 0), Some(0));
+        let before = Geometry::new(vec![Block::for_cursor(8, true, false, None)]);
+        let after = Geometry::new(vec![Block::for_cursor(8, false, false, None)]);
+        assert_eq!(before.cursor_stop(0, None), Some(0));
+        assert_eq!(after.cursor_stop(0, None), Some(0));
+        assert_eq!(before.stops(0), 1);
+        assert_eq!(after.stops(0), 9);
+        assert_eq!(Geometry::track_of(8), Some(7));
+    }
+
+    #[test]
+    fn folding_the_playing_album_reveals_its_header_even_for_a_late_track() {
+        let geometry = Geometry::new(vec![
+            Block { tracks: 25, folded: false },
+            Block { tracks: 50, folded: true },
+            Block { tracks: 25, folded: false },
+        ]);
+        let stop = geometry.cursor_stop(1, Some(49)).unwrap();
+        assert_eq!(stop, 0);
+        let scroll = geometry.scroll_to_reveal(1, stop, 0.0, 300.0).unwrap();
+        assert!(geometry.stop_visible(1, 0, scroll, 300.0));
+        let jump = geometry.scroll_for_jump(1, stop, 0.0, 300.0).unwrap();
+        assert!(geometry.stop_visible(1, 0, jump, 300.0));
     }
 
     #[test]
     fn a_keyboard_action_needs_a_visible_header_or_track() {
-        let geometry = Geometry::new(vec![
-            Block { tracks: 10, folded: false, foldable: false },
-            Block { tracks: 5, folded: true, foldable: true },
-        ]);
+        let geometry = Geometry::new(vec![Block { tracks: 10, folded: false }, Block { tracks: 5, folded: true }]);
         for (album, stop) in [(0, 4), (1, 0)] {
             let top = geometry.stop_top(album, stop);
             let height = geometry.stop_height(album, stop);
@@ -1791,7 +1873,7 @@ mod tests {
 
     #[test]
     fn shrinking_keeps_a_visible_stop_but_does_not_jump_to_a_hidden_one() {
-        let geometry = Geometry::new(vec![Block { tracks: 50, folded: false, foldable: false }]);
+        let geometry = Geometry::new(vec![Block { tracks: 50, folded: false }]);
         let stop = Some((0, 12));
         let scroll = geometry.resized_scroll(stop, 0.0, 600.0, 220.0);
         assert!(geometry.stop_visible(0, 12, scroll, 220.0));

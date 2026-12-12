@@ -572,7 +572,10 @@ impl Render for TrayPanel {
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
                 PlayerBarEvent::Previous => post(Command::Previous, cx),
                 PlayerBarEvent::Next => post(Command::Next, cx),
-                PlayerBarEvent::Seek(_) | PlayerBarEvent::Volume(_) => {}
+                PlayerBarEvent::Seek(_)
+                | PlayerBarEvent::Volume(_)
+                | PlayerBarEvent::ShowTrack
+                | PlayerBarEvent::ShowScreen => {}
             },
             window,
             cx,
