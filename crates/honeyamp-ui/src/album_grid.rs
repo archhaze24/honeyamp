@@ -26,7 +26,7 @@ mod model;
 mod panel;
 mod visual;
 use visual::Scope;
-pub use visual::{VisualChanged, VisualCount};
+pub use visual::{GroupMembers, VisualChanged, VisualCount};
 pub(crate) use visual::{mark_modifiers, toggle_modifier};
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
@@ -1677,7 +1677,7 @@ impl AlbumGrid {
                 }
             }))
             .child(art)
-            .children(self.visual.cover(Scope::Tiles, index, side, frame))
+            .children(self.visual.cover(Scope::Tiles, index, key, side, frame))
             .children(notes)
             .child(
                 div()
@@ -2369,7 +2369,7 @@ impl AlbumGrid {
                         }
                     }))
                     .child(cover)
-                    .children(self.visual.cover(scope, index, side, frame))
+                    .children(self.visual.cover(scope, index, album.key, side, frame))
                     .child(
                         div()
                             .mt(px(8.0))

@@ -878,7 +878,6 @@ impl Render for PopupWindow {
             }))
         });
         div()
-            .opacity(app::language_opacity(window, cx))
             .size_full()
             .relative()
             .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {

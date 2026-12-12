@@ -182,59 +182,42 @@ const FOLDED: f32 = BLOCK_TOP + 52.0 + BLOCK_TOP;
 const COVER: f32 = 52.0;
 const ROW: f32 = 25.0;
 
-// A single skip glides one row. If another arrives before the first settles,
-// start inside the new row rather than chasing a growing backlog of skips.
-fn follow_track(highlight: &mut Spring, target: f32, now: Time, clock: &Clock) {
-    let distance = highlight.value(now) - target;
-    if !highlight.settled(now) || distance.abs() > ROW {
-        let limit = ROW * 0.2;
-        highlight.snap(target + distance.clamp(-limit, limit));
+// Adjacent skips preserve position and velocity. A distant mouse click
+// crossfades the two rows instead of sweeping over unrelated tracks.
+fn follow_track(highlight: &mut Spring, target: f32, now: Time, clock: &Clock) -> bool {
+    if (highlight.target() - target).abs() > ROW + 0.1 {
+        highlight.snap(target);
+        return true;
     }
-    clock.spring_to_at(now, highlight, target, Spring::RING);
+    let stiffness = if highlight.settled(now) { Spring::RING } else { 60.0 };
+    clock.spring_to_at(now, highlight, target, stiffness);
+    false
 }
 
-// Only the destination can light up, even when skipping over several rows.
-// During a reflow the background is attached directly to the playing row.
-fn playing_emphasis(highlight: &Spring, now: Time, reflow: bool) -> f32 {
-    if reflow {
-        return 1.0;
-    }
-    let remaining = (highlight.target() - highlight.value(now)).abs();
-    (1.0 - remaining / ROW).clamp(0.0, 1.0)
-}
-
-/// Ramp both weights over time. Consecutive skips can place the highlight
-/// inside its destination on the first frame, before the title should be bold.
 #[derive(Clone, Copy)]
-struct TitleFade {
-    previous: Option<(u64, usize)>,
-    outgoing: f32,
-    incoming: Tween,
+struct RowFade {
+    active: bool,
+    tween: Tween,
 }
 
-impl TitleFade {
-    fn new() -> Self {
-        Self { previous: None, outgoing: 0.0, incoming: Tween::fixed(1.0) }
+impl RowFade {
+    fn new(active: bool) -> Self {
+        Self { active, tween: Tween::fixed(f32::from(active)) }
     }
 
-    fn change(&mut self, previous: Option<(u64, usize)>, clock: &Clock, now: Time) {
-        self.outgoing = self.incoming.value(now);
-        self.previous = previous;
-        self.incoming = if previous.is_none() || clock.reduce_motion() {
-            Tween::fixed(1.0)
-        } else {
-            clock.tween_at(now, 0.0, 1.0, Motion { seconds: 0.15, ..Motion::PLAYING_TITLE })
-        };
-    }
-
-    fn amount(&self, row: (u64, usize), current: bool, coverage: f32, now: Time) -> f32 {
-        if current {
-            self.incoming.value(now).min(coverage)
-        } else if self.previous == Some(row) {
-            self.outgoing * (1.0 - self.incoming.value(now))
-        } else {
-            0.0
+    fn update(&mut self, active: bool, clock: &Clock, now: Time) -> f32 {
+        if clock.reduce_motion() {
+            *self = Self::new(active);
+        } else if active != self.active {
+            self.active = active;
+            self.tween = clock.tween_at(
+                now,
+                self.tween.value(now),
+                f32::from(active),
+                Motion { seconds: 0.18, ..Motion::PLAYING_TITLE },
+            );
         }
+        self.tween.value(now)
     }
 }
 
@@ -533,7 +516,7 @@ pub struct QueueView {
     /// The top of the playing track's highlight in content coordinates: it glides
     /// to the next track instead of jumping.
     highlight: Spring,
-    title_fade: TitleFade,
+    crossfade: bool,
     /// Whether the highlight glides to where the playing track is now (it changed)
     /// rather than jumping there (the rows moved).
     highlight_glides: bool,
@@ -593,7 +576,7 @@ impl QueueView {
             keyboard_focus: false,
             cursor: None,
             highlight: Spring::rest(0.0),
-            title_fade: TitleFade::new(),
+            crossfade: false,
             highlight_glides: false,
             bars: PlayingBars::default(),
             playing_accent: None,
@@ -1057,8 +1040,6 @@ impl QueueView {
             self.capture(cx);
         }
         let anchor = self.anchor().filter(|_| self.keyboard_focus && self.cursor.is_some());
-        let clock = Clock::global(cx);
-        self.title_fade.change(self.playing.filter(|_| playing.is_some()), clock, clock.now());
         self.playing = playing;
         self.relayout(cx);
         // An unfolded album that stopped playing may fold by itself again.
@@ -1173,16 +1154,14 @@ impl QueueView {
             && target != self.highlight.target()
         {
             if std::mem::take(&mut self.highlight_glides) {
-                follow_track(&mut self.highlight, target, now, Clock::global(cx));
+                self.crossfade = follow_track(&mut self.highlight, target, now, Clock::global(cx));
             } else {
+                self.crossfade = false;
                 self.highlight.snap(target);
             }
         }
         if self.scroll.settle(now) | self.highlight.settle(now) {
             crate::debug::animate(window, cx, "queue scroll");
-        }
-        if !self.title_fade.incoming.done(now) {
-            crate::debug::animate(window, cx, "queue title");
         }
         self.tick_reflow(now, window, cx);
         self.visual.tick();
@@ -1202,8 +1181,8 @@ impl QueueView {
         let cursor = self.cursor_stop().filter(|_| self.focus.is_focused(window));
         let mut content: Vec<AnyElement> = Vec::new();
         self.reorder.begin_frame(scroll);
-        let emphasis = playing_emphasis(&self.highlight, now, self.reflow.is_some());
-        if highlight_target.is_some() && self.reflow.is_none() {
+        let fade_background = self.crossfade || self.reflow.is_some();
+        if highlight_target.is_some() && !fade_background {
             content.push(
                 div()
                     .absolute()
@@ -1453,9 +1432,20 @@ impl QueueView {
                 let is_playing = playing == Some((block, row));
                 let selected = self.visual.alpha(block, Some(row), now, window, cx);
                 let past = playing.is_some() && !is_playing && track.upcoming.is_none();
-                let dim = if past { palette.text_4 } else { palette.text_3 };
-                let strength = self.title_fade.amount((entry, row), is_playing, emphasis, now);
-                let title_color = mix(if past { palette.text_4 } else { palette.text_2 }, palette.text, strength);
+                let fades = window.use_keyed_state(("queue-emphasis", track.id), cx, |_, _| {
+                    (RowFade::new(is_playing), RowFade::new(past))
+                });
+                let (strength, played, moving) = fades.update(cx, |(title, history), cx| {
+                    let clock = Clock::global(cx);
+                    let strength = title.update(is_playing, clock, now);
+                    let played = history.update(past, clock, now);
+                    (strength, played, !title.tween.done(now) || !history.tween.done(now))
+                });
+                if moving {
+                    crate::debug::animate(window, cx, "queue title");
+                }
+                let dim = mix(palette.text_3, palette.text_4, played);
+                let title_color = mix(mix(palette.text_2, palette.text_4, played), palette.text, strength);
                 // Reinforce the same glyphs without changing their advances.
                 // A different face would shift the end of long titles during a fade.
                 let number = div()
@@ -1490,7 +1480,6 @@ impl QueueView {
                         .line_height(px(TRACK_TITLE.line))
                         .font_features(tabular())
                         .cursor_pointer()
-                        .when(is_playing && self.reflow.is_some(), |row| row.bg(palette.white(0.12)))
                         .when(selected > 0.0, |row| {
                             // Inset the paint, keeping the full row clickable.
                             row.child(
@@ -1505,7 +1494,14 @@ impl QueueView {
                             )
                         })
                         .when(lifted_row(row), |row| row.bg(backing).occlude())
-                        .when(!is_playing && !lifted_row(row) && selected == 0.0, |row| highlight(row, amount))
+                        .when(!lifted_row(row) && selected == 0.0, |row| {
+                            let hover = amount * (1.0 - strength);
+                            if fade_background {
+                                row.bg(palette.white(0.12 * strength + 0.06 * hover))
+                            } else {
+                                highlight(row, hover)
+                            }
+                        })
                         .on_mouse_up(MouseButton::Right, cx.listener(Self::open_menu(target)))
                         .on_click(cx.listener(move |this, event, window, cx| {
                             if this.position_of(entry).is_some_and(|album| row < this.geometry.counts[album])
@@ -1778,51 +1774,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn title_weight_ramps_on_single_and_repeated_skips() {
+    fn title_reverses_without_resetting_even_on_rapid_clicks() {
         let mut clock = Clock::new();
-        let mut fade = TitleFade::new();
+        let mut fade = RowFade::new(false);
         let start = Time(0.0);
-        fade.change(Some((1, 0)), &clock, start);
-        assert_eq!(fade.amount((1, 0), false, 0.0, start), 1.0);
-        assert_eq!(fade.amount((1, 1), true, 1.0, start), 0.0);
-        let half = start.after(0.075);
-        assert!((fade.amount((1, 1), true, 1.0, half) - 0.5).abs() < 0.01);
-        assert_eq!(fade.amount((1, 1), true, 0.2, half), 0.2);
-        assert_eq!(fade.amount((1, 1), true, 1.0, start.after(0.2)), 1.0);
-        for i in 1..8 {
-            let time = start.after(i as f32 * 0.033);
-            assert!(fade.amount((1, i), true, 1.0, time) < 0.1);
-            fade.change(Some((1, i)), &clock, time);
-        }
+        assert_eq!(fade.update(true, &clock, start), 0.0);
+        let mid = start.after(0.09);
+        let value = fade.update(true, &clock, mid);
+        assert!((value - 0.5).abs() < 0.01);
+        assert_eq!(fade.update(false, &clock, mid), value);
+        assert_eq!(fade.update(false, &clock, mid.after(0.2)), 0.0);
         clock.set_reduce_motion(true);
-        fade.change(Some((1, 8)), &clock, start);
-        assert_eq!(fade.amount((1, 9), true, 1.0, start), 1.0);
+        assert_eq!(fade.update(true, &clock, mid), 1.0);
     }
 
     #[test]
-    fn held_skip_keys_do_not_light_up_titles_ahead_of_the_highlight() {
-        let mut clock = Clock::new();
-        for direction in [-1.0, 1.0] {
-            let mut highlight = Spring::rest(10.0 * ROW);
-            let mut now = Time(0.0);
-            for step in 0..8 {
-                let target = highlight.target() + direction * ROW;
-                follow_track(&mut highlight, target, now, &clock);
-                if step == 0 {
-                    assert_eq!(playing_emphasis(&highlight, now, false), 0.0);
-                } else {
-                    assert!((target - highlight.value(now)).abs() <= ROW * 0.2);
-                    assert!(playing_emphasis(&highlight, now, false) >= 0.75);
-                }
-                now = now.after(0.033);
-            }
-            assert_eq!(playing_emphasis(&highlight, now, true), 1.0);
-            assert!(playing_emphasis(&highlight, now.after(0.25), false) > 0.99);
-        }
-        clock.set_reduce_motion(true);
+    fn held_skips_keep_moving_and_distant_clicks_crossfade() {
+        let clock = Clock::new();
         let mut highlight = Spring::rest(0.0);
-        follow_track(&mut highlight, ROW, Time(0.0), &clock);
-        assert_eq!(playing_emphasis(&highlight, Time(0.0), false), 1.0);
+        let mut now = Time(0.0);
+        for i in 1..10 {
+            let before = highlight.value(now);
+            let target = ROW * i as f32;
+            assert!(!follow_track(&mut highlight, target, now, &clock));
+            assert!((highlight.value(now) - before).abs() < 0.001);
+            now = now.after(0.033);
+            assert!((highlight.value(now) - target).abs() < ROW);
+        }
+        assert!(follow_track(&mut highlight, ROW, now, &clock));
+        assert_eq!(highlight.value(now), ROW);
     }
 
     fn open(counts: &[usize]) -> Geometry {

@@ -326,9 +326,9 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
     }
     let mut levels = meter.levels();
     if pace == Pace::LyricsBars && meter.playing {
-        // Follow transients without changing the slower meter in the player bar.
-        for (level, target) in levels.bands.iter_mut().zip(meter.to) {
-            *level = (lerp(*level, target, 0.65) * 1.12).min(1.0);
+        // Use the interpolated envelope. Raw FFT targets jump between analyses.
+        for level in &mut levels.bands {
+            *level = (*level * 1.12).min(1.0);
         }
     }
     levels

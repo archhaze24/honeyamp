@@ -161,10 +161,11 @@ fn translated_views(names: &[SharedString]) -> Vec<SharedString> {
 }
 
 impl Render for TitleView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.filter.clone();
         let names = self.views.clone();
         let views = translated_views(&names);
+        let language = crate::app::language_opacity(window, cx);
         let current = self.current;
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
@@ -296,7 +297,7 @@ impl Render for TitleView {
             let actions = actions.child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
             row.gap(px(TITLE_GAP))
-                .when(show_tabs, |row| row.child(div().flex_none().opacity(reveal).child(tabs)))
+                .when(show_tabs, |row| row.child(div().flex_none().opacity(reveal * language).child(tabs)))
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
                 .child(actions)
                 .into_any_element()

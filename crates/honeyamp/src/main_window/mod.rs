@@ -1587,6 +1587,10 @@ impl MainWindow {
         self.refresh_web_links(cx);
     }
 
+    pub(crate) fn set_visual_groups(&self, members: honeyamp_ui::album_grid::GroupMembers, cx: &mut Context<Self>) {
+        self.grid.update(cx, |grid, _| grid.set_visual_groups(members));
+    }
+
     /// The group tile of the current view that holds the playing album (an artist, a
     /// genre…), `None` in a view of albums: it changes with the view.
     pub(crate) fn set_playing_group(&mut self, group: Option<AlbumKey>, cx: &mut Context<Self>) {
@@ -3270,7 +3274,6 @@ impl Render for MainWindow {
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
         let content = div()
-            .opacity(crate::app::language_opacity(window, cx))
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))

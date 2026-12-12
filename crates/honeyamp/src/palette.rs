@@ -333,7 +333,9 @@ impl Palette {
                 // Nothing fits the name: say so, without guesses of another matcher
                 // than the palette's own (which found nothing).
                 let error = match command::find(name) {
-                    None if self.suggestions.is_empty() => format!("unknown command `{name}`"),
+                    None if self.suggestions.is_empty() => {
+                        honeyamp_i18n::format("key-unknown", &[("name", name.into())])
+                    }
                     _ => error.to_string(),
                 };
                 Err(error)
@@ -521,7 +523,9 @@ fn rates_changed(fps: FrameRates) -> String {
 /// albums`), `current` when that is the value now. `None` for what changes no state,
 /// and before the player has published any.
 fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) -> Option<String> {
-    let on_off = |on: bool| if on { "on" } else { "off" }.to_string();
+    use crate::main_window::feedback;
+    use honeyamp_i18n::tr;
+    let on_off = |on: bool| tr(if on { "card-on" } else { "card-off" }).to_string();
     if suggestion.kind == SuggestionKind::Argument {
         let current = match command::parse(&suggestion.line).ok()? {
             Command::LaunchAtLogin(Switch::On) => login.is_set(),
@@ -542,7 +546,7 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
             Command::ArtistPictures(Switch::Off) => !live?.ui.artist_pictures,
             _ => false,
         };
-        return current.then(|| "current".to_string());
+        return current.then(|| "✓".to_string());
     }
     let name = suggestion.line.split_whitespace().next()?;
     // Not the player's: kept by the system.
@@ -551,17 +555,17 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
     }
     let live = live?;
     Some(match command::find(name)?.name {
-        "volume" if live.muted => "muted".to_string(),
+        "volume" if live.muted => tr("card-muted").to_string(),
         "volume" => format!("{}%", live.volume),
         "mute" => on_off(live.muted),
-        "shuffle" => live.shuffle.name().to_string(),
+        "shuffle" => feedback::shuffle_label(live.shuffle).to_string(),
         "lyrics-source" => match live.lyrics_local {
-            Some(true) => "local".to_string(),
-            Some(false) => "auto".to_string(),
+            Some(true) => tr("card-local").to_string(),
+            Some(false) => tr("card-auto").to_string(),
             None => honeyamp_i18n::tr("app-no-local").to_string(),
         },
         "lyrics-offset" => match live.lyrics_offset {
-            Some(offset) => format!("{} this track", seconds(offset)),
+            Some(offset) => format!("{} · {}", seconds(offset), tr("app-track")),
             None => honeyamp_i18n::tr("app-no-sync").to_string(),
         },
         "output-delay" => output_delay(&live.output, false),
@@ -572,15 +576,19 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "toggle-waveform" => on_off(live.ui.waveform),
         "toggle-spectrum" => on_off(live.ui.spectrum),
         "toggle-format-info" => on_off(live.ui.format_info),
-        "lyrics-visual" => live.ui.lyrics_visual.name().to_string(),
-        "filter-order" => live.ui.filter_order.name().to_string(),
-        "power-mode" => live.ui.power.name().to_string(),
+        "lyrics-visual" => feedback::lyrics_visual_label(live.ui.lyrics_visual).to_string(),
+        "filter-order" => feedback::filter_order_label(live.ui.filter_order).to_string(),
+        "power-mode" => feedback::power_label(live.ui.power).to_string(),
         "fps" => rates_changed(live.ui.fps),
         "network" => on_off(live.ui.network),
         "musicbrainz-warnings" => on_off(live.ui.musicbrainz_warnings),
         "artist-pictures" => on_off(live.ui.artist_pictures),
         "history-sync" => live.history_sync.status.clone(),
-        "build-caches" => format!("running · {}", crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)),
+        "build-caches" => format!(
+            "{} · {}",
+            honeyamp_i18n::tr("card-building"),
+            crate::main_window::tasks::progress_text(live.cache_build.as_ref()?)
+        ),
         _ => return None,
     })
 }
@@ -984,8 +992,11 @@ mod tests {
         assert_eq!(state_shown("lyrics-source", "lyrics-source", &live).as_deref(), Some("no local lyrics"));
         for (local, current, other) in [(true, "local", "auto"), (false, "auto", "local")] {
             live.lyrics_local = Some(local);
-            assert_eq!(state_shown("lyrics-source", "lyrics-source", &live).as_deref(), Some(current));
-            assert_eq!(state_shown("lyrics-source ", current, &live).as_deref(), Some("current"));
+            assert_eq!(
+                state_shown("lyrics-source", "lyrics-source", &live).as_deref(),
+                Some(if local { "Local" } else { "auto" })
+            );
+            assert_eq!(state_shown("lyrics-source ", current, &live).as_deref(), Some("✓"));
             assert_eq!(state_shown("lyrics-source ", other, &live), None);
         }
     }
@@ -1000,17 +1011,17 @@ mod tests {
         live.ui.lyrics_visual = LyricsVisual::Glow;
         assert_eq!(state_shown("volume", "volume", &live).as_deref(), Some("45%"));
         assert_eq!(state_shown("shuffle", "shuffle", &live).as_deref(), Some("albums"));
-        assert_eq!(state_shown("lyrics-offset", "lyrics-offset", &live).as_deref(), Some("+0.2 s this track"));
+        assert_eq!(state_shown("lyrics-offset", "lyrics-offset", &live).as_deref(), Some("+0.2 s · Track"));
         assert_eq!(state_shown("zoom", "zoom", &live).as_deref(), Some("110%"));
         assert_eq!(state_shown("toggle-waveform", "toggle-waveform", &live).as_deref(), Some("on"));
         assert_eq!(state_shown("lyrics-visual", "lyrics-visual", &live).as_deref(), Some("glow"));
         assert_eq!(state_shown("launch-at-login", "launch-at-login", &live).as_deref(), Some("off"));
         // An argument that is the value now.
-        assert_eq!(state_shown("shuffle ", "albums", &live).as_deref(), Some("current"));
+        assert_eq!(state_shown("shuffle ", "albums", &live).as_deref(), Some("✓"));
         assert_eq!(state_shown("shuffle ", "tracks", &live), None);
         // Muted, the volume says so.
         let muted = Watched { muted: true, ..live.clone() };
-        assert_eq!(state_shown("volume", "volume", &muted).as_deref(), Some("muted"));
+        assert_eq!(state_shown("volume", "volume", &muted).as_deref(), Some("Muted"));
         // The cache build, while it runs.
         assert_eq!(state_shown("build-caches", "build-caches", &live), None);
         let mut progress = honeyamp_core::task::TaskProgress::started(honeyamp_core::task::TaskKind::CacheBuild);
@@ -1019,7 +1030,7 @@ mod tests {
         let building = Watched { cache_build: Some(progress), ..live.clone() };
         assert_eq!(
             state_shown("build-caches", "build-caches", &building).as_deref(),
-            Some("running · 42% · 12 min left")
+            Some("Building caches · 42% · 12 min left")
         );
         // Commands without a state show nothing.
         assert_eq!(state_shown("next", "next", &live), None);

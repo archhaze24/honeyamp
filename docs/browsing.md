@@ -93,11 +93,16 @@ On Windows and Linux, Ctrl+scroll works too.
 
 Press `v` to mark the album under the cursor. Move freely with the arrows or
 `h`, `j`, `k`, `l` and press `v` again on each album you want. Marking the same
-album twice removes it from the selection. In a grouped view, open a group and
-move down to its albums first.
+album twice removes it from the selection.
 
-With marks active, click an album once or press Enter to open it. Press `v` on a track to add it or,
-if you marked the whole album, to leave that track out. Esc closes the album and
+Press `v` on an artist, genre, year or other group to mark all its albums.
+Albums already marked keep their place. If the entire group is marked, pressing
+`v` removes all its albums, including any shared with other groups.
+Open the group to mark individual albums.
+
+Click an album once or press Enter to open it, even with nothing marked.
+Press `v` on a track to add or remove it. If you marked the whole album,
+pressing `v` on a track leaves that track out. Esc closes the album and
 keeps your picks. Open another album to keep adding tracks. Marking a partly
 selected cover with `v` puts the whole album at the position of its first pick.
 
@@ -127,7 +132,7 @@ Marks stay in play order when you switch tabs, leave a group, edit the filter or
 open a search result. In search, press ⌘+O on macOS or Alt+O on Windows and Linux
 to show the result in the grid. Press `v` there to change its mark.
 Esc closes the list, backs out of open albums and groups and clears the filter
-before clearing the marks. Click × to clear them in one step.
+before clearing the marks. Click × on the selection bar to clear them in one step.
 Playing or queuing the selection leaves the cursor in place and clears the marks.
 
 ## Links

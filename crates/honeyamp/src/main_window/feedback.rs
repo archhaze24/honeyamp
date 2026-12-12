@@ -22,6 +22,39 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::toast::ToastText;
 
+pub(crate) fn shuffle_label(value: Shuffle) -> &'static str {
+    match value {
+        Shuffle::Off => tr("card-off"),
+        Shuffle::Tracks => tr("card-tracks"),
+        Shuffle::Albums => tr("card-albums"),
+    }
+}
+
+pub(crate) fn lyrics_visual_label(value: LyricsVisual) -> &'static str {
+    match value {
+        LyricsVisual::Off => tr("card-off"),
+        LyricsVisual::Glow => tr("card-glow"),
+        LyricsVisual::Aurora => tr("card-aurora"),
+        LyricsVisual::Halo => tr("card-halo"),
+        LyricsVisual::Drift => tr("card-drift"),
+    }
+}
+
+pub(crate) fn filter_order_label(value: FilterOrder) -> &'static str {
+    match value {
+        FilterOrder::Relevance => tr("card-relevance"),
+        FilterOrder::View => tr("card-view-order"),
+    }
+}
+
+pub(crate) fn power_label(value: PowerSetting) -> &'static str {
+    match value {
+        PowerSetting::Auto => tr("card-auto"),
+        PowerSetting::Full => tr("card-full"),
+        PowerSetting::Saver => tr("card-saver"),
+    }
+}
+
 /// How long a toast about a change stays before it fades.
 pub(crate) const STATE_TIME: Duration = Duration::from_millis(1400);
 /// How long a note or an error stays: they are sentences to read.
@@ -198,14 +231,7 @@ impl Topic {
     pub(crate) fn message(self, state: &Watched) -> Option<ToastText> {
         let on_off = |on: bool| if on { tr("card-on") } else { tr("card-off") };
         Some(match self {
-            Topic::Shuffle => value(
-                tr("card-shuffle"),
-                match state.shuffle {
-                    Shuffle::Off => tr("card-off"),
-                    Shuffle::Tracks => tr("card-tracks"),
-                    Shuffle::Albums => tr("card-albums"),
-                },
-            ),
+            Topic::Shuffle => value(tr("card-shuffle"), shuffle_label(state.shuffle)),
             // Said with the level, so the silence that follows is not taken for a fault.
             Topic::Volume if state.paused_at_zero_volume && state.volume == 0 => {
                 value(tr("card-volume"), tr("card-paused"))
@@ -221,37 +247,15 @@ impl Topic {
             Topic::UiScale => {
                 value(tr("card-scale"), honeyamp_i18n::format("card-percent", &[("value", state.ui.ui_scale.into())]))
             }
-            Topic::LyricsVisual => value(
-                tr("card-visual"),
-                match state.ui.lyrics_visual {
-                    LyricsVisual::Off => tr("card-off"),
-                    LyricsVisual::Glow => tr("card-glow"),
-                    LyricsVisual::Aurora => tr("card-aurora"),
-                    LyricsVisual::Halo => tr("card-halo"),
-                    LyricsVisual::Drift => tr("card-drift"),
-                },
-            ),
+            Topic::LyricsVisual => value(tr("card-visual"), lyrics_visual_label(state.ui.lyrics_visual)),
             Topic::Waveform => value(tr("card-waveform"), on_off(state.ui.waveform)),
             Topic::Spectrum => value(tr("card-spectrum"), on_off(state.ui.spectrum)),
             Topic::FormatInfo => value(tr("card-format"), on_off(state.ui.format_info)),
             Topic::Zoom => {
                 value(tr("card-zoom"), honeyamp_i18n::format("card-percent", &[("value", state.ui.zoom.into())]))
             }
-            Topic::FilterOrder => value(
-                tr("card-filter-order"),
-                match state.ui.filter_order {
-                    FilterOrder::Relevance => tr("card-relevance"),
-                    FilterOrder::View => tr("card-view-order"),
-                },
-            ),
-            Topic::Power => value(
-                tr("card-power"),
-                match state.ui.power {
-                    PowerSetting::Auto => tr("card-auto"),
-                    PowerSetting::Full => tr("card-full"),
-                    PowerSetting::Saver => tr("card-saver"),
-                },
-            ),
+            Topic::FilterOrder => value(tr("card-filter-order"), filter_order_label(state.ui.filter_order)),
+            Topic::Power => value(tr("card-power"), power_label(state.ui.power)),
             Topic::Fps => value(tr("card-fps"), crate::platform::power::rates_text(state.ui.fps)),
             Topic::Network => {
                 value(tr("card-network"), if state.ui.network { tr("card-network-on") } else { tr("card-off") })

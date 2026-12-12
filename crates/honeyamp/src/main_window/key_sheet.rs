@@ -362,7 +362,7 @@ pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStrok
             key: stroke_text(&next.key).into(),
             label: match next.command {
                 Some(command) => command.label().into(),
-                None => SharedString::from(format!("{} keys", next.longer)),
+                None => SharedString::from(format!("×{}", next.longer)),
             },
             more: next.command.is_none() && next.longer > 0,
             group: next.command.map_or(honeyamp_i18n::tr("app-ctx-other"), group_of).into(),

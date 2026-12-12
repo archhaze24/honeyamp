@@ -943,6 +943,7 @@ fn track_text(
     let (title, line) = type_of(shape);
     let (cursor, on_link) = links;
     let mut titles = div()
+        .mx(px(-LINK_PAD))
         .h(px(title.line))
         .relative()
         .font_family(display.clone())
@@ -955,14 +956,24 @@ fn track_text(
         let title = div()
             .absolute()
             .left_0()
-            .top_0()
-            .h_full()
+            .top(px(-2.0))
+            .h(px(title.line + 4.0))
+            .px(px(LINK_PAD))
+            .py(px(2.0))
             .max_w_full()
             .whitespace_nowrap()
             .overflow_hidden()
             .opacity(text.opacity)
             .child(div().opacity(0.0).child(text.value.clone()))
-            .child(div().absolute().inset_0().child(marquee(("title", text.key), text.value.clone())));
+            .child(
+                div()
+                    .absolute()
+                    .left(px(LINK_PAD))
+                    .right(px(LINK_PAD))
+                    .top(px(2.0))
+                    .bottom(px(2.0))
+                    .child(marquee(("title", text.key), text.value.clone())),
+            );
         titles = if let Some(handler) = on_title.clone().filter(|_| text.current) {
             let link = title
                 .id("playing-title")

@@ -691,7 +691,7 @@ pub(crate) fn language_opacity(window: &mut gpui::Window, cx: &mut App) -> f32 {
         let clock = Clock::global(cx);
         if *previous != language {
             *previous = language;
-            *fade = clock.tween(0.55, 1.0, Motion::FADE);
+            *fade = clock.tween(0.8, 1.0, Motion::FADE);
         }
         let now = clock.now();
         if !clock.reduce_motion() && !fade.done(now) {

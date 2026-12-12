@@ -278,10 +278,10 @@ impl SelectionBar {
             let context = if model.in_tracks() { Context::Album } else { Context::Grid };
             let play = if model.in_tracks() { Command::PlayAlbum } else { Command::PlaySelection };
             let actions = [
-                ("selection-play", honeyamp_i18n::tr("app-play"), play, Some(Icon::Play)),
-                ("selection-next", honeyamp_i18n::tr("app-play-next"), Command::PlayNext, Some(Icon::Next)),
-                ("selection-add", honeyamp_i18n::tr("app-enqueue"), Command::QueueAdd, None),
-                ("selection-cancel", honeyamp_i18n::tr("app-cancel"), Command::Close, Some(Icon::Close)),
+                ("selection-play", honeyamp_i18n::tr("app-play"), play, Icon::Play),
+                ("selection-next", honeyamp_i18n::tr("app-play-next"), Command::PlayNext, Icon::Next),
+                ("selection-add", honeyamp_i18n::tr("app-enqueue"), Command::QueueAdd, Icon::Add),
+                ("selection-cancel", honeyamp_i18n::tr("app-cancel"), Command::Close, Icon::Close),
             ]
             .map(|(id, label, command, glyph)| {
                 let hint = if command == Command::Close { None } else { shortcut_hint(cx, context, &command) };
@@ -289,22 +289,24 @@ impl SelectionBar {
             });
             // Reserve room for all shortcuts together. Long custom sequences
             // remain available in the tooltips at every width.
+            let measure = |label: SharedString, size| {
+                let run = gpui::TextRun {
+                    len: label.len(),
+                    font: font.clone(),
+                    color: palette.text_3.into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                f32::from(window.text_system().shape_line(label, px(size), &[run], None).width).ceil()
+            };
             let hint_room: f32 = actions
                 .iter()
                 .filter_map(|(_, _, _, _, hint)| hint.as_ref())
-                .map(|hint| {
-                    let run = gpui::TextRun {
-                        len: hint.len(),
-                        font: font.clone(),
-                        color: palette.text_3.into(),
-                        background_color: None,
-                        underline: None,
-                        strikethrough: None,
-                    };
-                    let line = window.text_system().shape_line(hint.clone(), px(text::TINY.size), &[run], None);
-                    6.0 + f32::from(line.width).ceil()
-                })
+                .map(|hint| 6.0 + measure(hint.clone(), text::TINY.size))
                 .sum();
+            let buttons: f32 =
+                actions.iter().take(3).map(|(_, label, ..)| 22.0 + measure((*label).into(), text::SMALL.size)).sum();
             let back = if expanded {
                 Some(honeyamp_i18n::tr("app-close-list"))
             } else if model.in_tracks() {
@@ -314,13 +316,32 @@ impl SelectionBar {
             };
             let back = back
                 .and_then(|action| shortcut_hint(cx, context, &Command::Close).map(|key| format!("{key}  {action}")));
-            let back_room = if back.is_some() && width >= 390.0 { 108.0 } else { 0.0 };
-            let order_key = shortcut_hint(cx, context, &Command::SelectionOrder);
-            let order_room = if order_key.is_some() && !expanded { 94.0 } else { 0.0 };
-            let compact = width - back_room - order_room < 450.0;
-            let hints = width - back_room - order_room >= 560.0 + hint_room;
-            let reserved =
-                if compact { 272.0 } else { 455.0 } + if hints { hint_room } else { 0.0 } + back_room + order_room;
+            // Preserve the count first. Translated action labels and the range
+            // prefix can be considerably wider than their English equivalents.
+            let count_room = measure(summary_text(selection, false).into(), text::SMALL.size) + 18.0;
+            let order_key = shortcut_hint(cx, context, &Command::SelectionOrder).filter(|_| !expanded);
+            let order_room = order_key.as_ref().map_or(0.0, |key| measure(key.clone(), text::SMALL.size) + 24.0);
+            let back_room = back.as_ref().map_or(0.0, |hint| measure(hint.clone().into(), text::SMALL.size) + 12.0);
+            let mut reserved = 77.0 + count_room;
+            let compact = width < reserved + buttons + order_room + back_room;
+            reserved += if compact { 96.0 } else { buttons };
+            let order_key = order_key.filter(|_| width >= reserved + order_room);
+            if order_key.is_some() {
+                reserved += order_room;
+            }
+            let back = back.filter(|_| width >= reserved + back_room);
+            if back.is_some() {
+                reserved += back_room;
+            }
+            let hints = !compact && width >= reserved + hint_room + 80.0;
+            if hints {
+                reserved += hint_room;
+            }
+            let extra = (measure(summary_text(selection, true).into(), text::SMALL.size) + 18.0 - count_room).max(0.0);
+            let wide = width >= reserved + extra;
+            if wide {
+                reserved += extra;
+            }
             let covers = (((width - reserved) / 28.0) as usize).min(6);
             let first = first_visible(selection.count, -f32::from(scroll.offset().y));
             let end = if list_height > 0.0 { first + MAX_ROWS + 1 } else { 0 };
@@ -335,7 +356,8 @@ impl SelectionBar {
                 let action = if selected { honeyamp_i18n::tr("app-exclude") } else { honeyamp_i18n::tr("app-include") };
                 shortcut_hint(cx, context, &Command::Visual).map(|key| format!("{key}  {action}"))
             } else {
-                shortcut_hint(cx, context, &Command::Open).map(|key| format!("{key}  Open album"))
+                let action = honeyamp_i18n::tr(if model.on_group_tile() { "app-open-group" } else { "app-open-album" });
+                shortcut_hint(cx, context, &Command::Open).map(|key| format!("{key}  {action}"))
             };
             let mut tooltip =
                 if expanded { honeyamp_i18n::tr("app-hide-order") } else { honeyamp_i18n::tr("app-show-order") }
@@ -368,14 +390,12 @@ impl SelectionBar {
                     }
                 })
                 .child(icon(disclosure, 14.0, palette.accent_soft))
-                .when_some(order_key.filter(|_| !expanded), |strip, key| {
+                .when_some(order_key, |strip, key| {
                     strip.child(div().flex_none().max_w(px(112.0)).overflow_hidden().child(Kbd::new(key)))
                 })
                 .children(preview.iter().take(covers).map(|(key, _, _)| cover(grid.read(cx), *key, &palette)))
-                .child(summary(selection, outgoing, width >= reserved + 70.0))
-                .when_some(back.filter(|_| back_room > 0.0), |strip, hint| {
-                    strip.child(div().flex_none().text_color(palette.text_2).child(hint))
-                })
+                .child(summary(selection, outgoing, wide))
+                .when_some(back, |strip, hint| strip.child(div().flex_none().text_color(palette.text_2).child(hint)))
                 .when_some(hint.filter(|_| width >= reserved + 350.0), |strip, hint| {
                     strip.child(div().text_color(palette.text_2).truncate().child(hint))
                 });
@@ -395,7 +415,7 @@ impl SelectionBar {
                     SharedString::from(hint.as_ref().map_or_else(|| label.to_owned(), |key| format!("{label}  {key}")));
                 let grid = grid.clone();
                 let close = command == Command::Close;
-                let rest = if glyph == Some(Icon::Play) { 0.12 } else { 0.0 };
+                let rest = if glyph == Icon::Play { 0.12 } else { 0.0 };
                 let color = if close { palette.text_2 } else { palette.text };
                 let button = button_surface(id, palette.white(rest), palette.white(rest + 0.1), window, cx)
                     .h(px(28.0))
@@ -419,14 +439,8 @@ impl SelectionBar {
                             }
                         }
                     });
-                let button = if compact || close {
-                    match glyph {
-                        Some(glyph) => button.child(icon(glyph, 14.0, color)),
-                        None => button.text_size(px(18.0)).child("+"),
-                    }
-                } else {
-                    button.child(label)
-                };
+                let button =
+                    if compact || close { button.child(icon(glyph, 14.0, color)) } else { button.child(label) };
                 row = row
                     .child(button.when_some(hint.filter(|_| hints), |button, key| button.child(Kbd::new(key).bare())));
             }
@@ -618,41 +632,19 @@ fn cover(grid: &AlbumGrid, key: AlbumKey, palette: &Palette) -> Div {
     }
 }
 
+fn summary_text(selection: VisualCount, wide: bool) -> String {
+    let items = selection.label();
+    if selection.extending || wide {
+        let id = if selection.extending { "ui-range" } else { "ui-selected" };
+        honeyamp_i18n::format(id, &[("items", items.into())])
+    } else {
+        items
+    }
+}
+
 fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: bool) -> Div {
-    // Tabular digits let the words stay put unless their position or spelling changes.
-    let fixed = outgoing.is_none_or(|(old, _)| {
-        old.extending == current.extending
-            && (old.track_count == 0 || old.track_count == old.count)
-            && (current.track_count == 0 || current.track_count == current.count)
-            && old.tracks == current.tracks
-            && (old.count == 1) == (current.count == 1)
-            && old.count.checked_ilog10() == current.count.checked_ilog10()
-    });
-    let label = |selection: VisualCount, opacity: f32, incoming: bool| {
-        if selection.track_count > 0 && selection.track_count < selection.count {
-            let suffix = if selection.extending { " · Range" } else { "" };
-            return div().truncate().opacity(opacity).child(format!("{}{suffix}", selection.label()));
-        }
-        let unit = if selection.tracks { "track" } else { "album" };
-        let plural = if selection.count == 1 { "" } else { "s" };
-        let selected = if selection.extending {
-            " · Range"
-        } else if wide {
-            " selected"
-        } else {
-            ""
-        };
-        let digits = div().flex_none().opacity(opacity).child(selection.count.to_string());
-        div().flex().gap(px(3.0)).child(digits).when(incoming || !fixed, |row| {
-            row.child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .opacity(if fixed { 1.0 } else { opacity })
-                    .child(format!("{unit}{plural}{selected}")),
-            )
-        })
-    };
+    let label =
+        |selection: VisualCount, opacity: f32| div().truncate().opacity(opacity).child(summary_text(selection, wide));
     div()
         .relative()
         .flex_1()
@@ -660,8 +652,8 @@ fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: boo
         .overflow_hidden()
         .font_weight(FontWeight::SEMIBOLD)
         .font_features(tabular())
-        .when_some(outgoing, |row, (old, alpha)| row.child(label(old, alpha, false).absolute().inset_0()))
-        .child(label(current, outgoing.map_or(1.0, |(_, alpha)| 1.0 - alpha), true))
+        .when_some(outgoing, |row, (old, alpha)| row.child(label(old, alpha).absolute().inset_0()))
+        .child(label(current, outgoing.map_or(1.0, |(_, alpha)| 1.0 - alpha)))
 }
 
 #[cfg(test)]

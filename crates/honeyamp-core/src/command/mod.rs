@@ -891,7 +891,9 @@ impl Command {
     /// ```
     pub fn label(&self) -> String {
         let key = match self {
-            Command::View(name) => return honeyamp_i18n::format("key-view", &[("name", name.as_str().into())]),
+            Command::View(name) => {
+                return honeyamp_i18n::format("key-view", &[("name", honeyamp_i18n::view_name(name).into())]);
+            }
             Command::Focus(Area::Grid) => "key-focus-grid",
             Command::Focus(Area::Queue) => "key-focus-queue",
             Command::Focus(Area::Lyrics) => "key-focus-lyrics",

@@ -793,6 +793,22 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
     };
     let (shown, playing_group) = shown;
     with_window(shared, cx, |window, cx| {
+        let members = match view.units() {
+            Units::Groups(groups) => groups
+                .iter()
+                .map(|group| {
+                    let albums = group
+                        .albums
+                        .iter()
+                        .filter_map(|id| view.catalog.library().album(*id))
+                        .map(|album| (grid_key(&album.key), convert::album_title(album).into()))
+                        .collect();
+                    (convert::group_key(&group.key), albums)
+                })
+                .collect(),
+            Units::Albums(_) => HashMap::new(),
+        };
+        window.set_visual_groups(members, cx);
         window.set_playing_group(playing_group, cx);
         if let Some(shown) = shown {
             window.set_filtered(shown, cx);

@@ -40,6 +40,8 @@ pub enum Icon {
     ArrowDown,
     /// A cross.
     Close,
+    /// Add to the queue.
+    Add,
     /// Close a borderless window.
     WindowClose,
     /// Minimize a borderless window.
@@ -74,6 +76,7 @@ impl Icon {
             Icon::ArrowUp => include_bytes!("../assets/icons/lucide/arrow-up.svg"),
             Icon::ArrowDown => include_bytes!("../assets/icons/lucide/arrow-down.svg"),
             Icon::Close => include_bytes!("../assets/icons/lucide/x.svg"),
+            Icon::Add => include_bytes!("../assets/icons/honeyamp/add.svg"),
             Icon::WindowClose => include_bytes!("../assets/icons/honeyamp/window-close.svg"),
             Icon::WindowMinimize => include_bytes!("../assets/icons/honeyamp/window-minimize.svg"),
             Icon::WindowFullscreen => include_bytes!("../assets/icons/honeyamp/window-fullscreen.svg"),
