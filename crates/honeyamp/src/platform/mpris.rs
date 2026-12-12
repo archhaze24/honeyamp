@@ -1,7 +1,8 @@
 //! MPRIS: the player on the session bus, for the media keys, the desktop's media
 //! widgets and tools such as `playerctl`.
 //!
-//! The player takes the bus name `org.mpris.MediaPlayer2.honeyamp` and offers the
+//! The player takes the bus name `org.mpris.MediaPlayer2.honeyamp` (with the full
+//! app ID instead of the short name inside Flatpak) and offers the
 //! root and the player interfaces: play, pause, stop, next, previous, seek and set
 //! position, with the track's metadata (`xesam:` fields, the length and the cover as
 //! a `file://` URL) and the playback status. The service runs on the main thread's
@@ -19,9 +20,12 @@ use crate::app::APP_ID;
 use crate::log;
 use crate::platform::remote::{RemoteCommand, Snapshot, Status, Track};
 
-/// The last part of the bus name: `org.mpris.MediaPlayer2.honeyamp`. One instance
-/// runs per user, so no instance suffix is needed.
-const BUS_NAME_SUFFIX: &str = "honeyamp";
+/// Flatpak's session bus proxy allows MPRIS ownership under the application ID.
+/// Keep the native name stable for existing media controllers and scripts.
+fn bus_name_suffix(flatpak_id: Option<&str>) -> &'static str {
+    if flatpak_id == Some(APP_ID) { APP_ID } else { "honeyamp" }
+}
+
 /// The object path under which tracks are named; the queue entry follows.
 const TRACK_PATH: &str = "/io/github/archhaze24/honeyamp/track";
 
@@ -46,7 +50,8 @@ impl Mpris {
         let mpris = Mpris { shared: Rc::new(RefCell::new(Shared { player: None, latest: Snapshot::default() })) };
         let shared = mpris.shared.clone();
         cx.spawn(async move |cx| {
-            let built = Player::builder(BUS_NAME_SUFFIX)
+            let name = bus_name_suffix(std::env::var("FLATPAK_ID").ok().as_deref());
+            let built = Player::builder(name)
                 .identity("honeyamp")
                 .desktop_entry(APP_ID)
                 .can_quit(true)
@@ -216,6 +221,13 @@ fn file_url(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_our_flatpak_uses_the_app_id_on_the_bus() {
+        assert_eq!(bus_name_suffix(Some(APP_ID)), APP_ID);
+        assert_eq!(bus_name_suffix(None), "honeyamp");
+        assert_eq!(bus_name_suffix(Some("org.example.Other")), "honeyamp");
+    }
 
     #[test]
     fn cover_paths_become_file_urls() {
