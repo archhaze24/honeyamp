@@ -502,18 +502,26 @@ pub(crate) struct QueueTime {
 }
 
 impl QueueTime {
-    pub(crate) fn remaining(&self, position: Duration, shuffle: Shuffle) -> SharedString {
-        let mode = match shuffle {
-            Shuffle::Off => "",
-            Shuffle::Tracks => "Shuffle tracks",
-            Shuffle::Albums => "Shuffle albums",
-        };
-        if self.empty {
-            return mode.into();
-        }
+    // Position ticks and unrelated state updates (volume, pause, ...)
+    // must use exactly the same boundary for each displayed second.
+    pub(crate) fn remaining_seconds(&self, position: Duration) -> u64 {
         let left = self.current.saturating_sub(position) + self.future;
-        let separator = if mode.is_empty() { "" } else { " · " };
-        format!("{mode}{separator}{} left", format::duration(seconds(left))).into()
+        left.as_secs() + u64::from(left.subsec_millis() >= 500)
+    }
+
+    pub(crate) fn remaining(&self, position: Duration) -> SharedString {
+        if self.empty {
+            return SharedString::default();
+        }
+        format!("{} left", format::duration_seconds(self.remaining_seconds(position))).into()
+    }
+}
+
+pub(crate) fn shuffle_mode(shuffle: Shuffle) -> &'static str {
+    match shuffle {
+        Shuffle::Off => "",
+        Shuffle::Tracks => "Shuffle tracks",
+        Shuffle::Albums => "Shuffle albums",
     }
 }
 
@@ -739,17 +747,35 @@ mod tests {
         assert_eq!(albums[0].detail.as_ref(), "1999 · 5:00");
         assert_eq!(playing, Some((1, 1)));
         // 150 s of the current track and the 60 s after it.
-        assert_eq!(time.remaining(Duration::from_secs(50), Shuffle::Off).as_ref(), "3:30 left");
+        assert_eq!(time.remaining(Duration::from_secs(50)).as_ref(), "3:30 left");
         let empty = queue(&QueueView::default(), &[]).2;
-        assert_eq!(empty.remaining(Duration::ZERO, Shuffle::Off).as_ref(), "");
+        assert_eq!(empty.remaining(Duration::ZERO).as_ref(), "");
         let (albums, _, shuffled) = queue(&view, &[EntryId(1)]);
         assert_eq!(albums[0].tracks[0].upcoming, Some(0));
         assert_eq!(albums[1].tracks[0].upcoming, None);
-        assert_eq!(shuffled.remaining(Duration::from_secs(50), Shuffle::Tracks).as_ref(), "Shuffle tracks · 4:10 left");
-        assert_eq!(
-            shuffled.remaining(Duration::from_secs(220), Shuffle::Albums).as_ref(),
-            "Shuffle albums · 1:40 left"
-        );
+        assert_eq!(shuffled.remaining(Duration::from_secs(50)).as_ref(), "4:10 left");
+        assert_eq!(shuffled.remaining(Duration::from_secs(220)).as_ref(), "1:40 left");
+        assert_eq!(shuffle_mode(Shuffle::Tracks), "Shuffle tracks");
+        assert_eq!(shuffle_mode(Shuffle::Albums), "Shuffle albums");
+        assert_eq!(shuffle_mode(Shuffle::Off), "");
+    }
+
+    #[test]
+    fn queue_clock_ticks_on_remaining_time_even_in_a_long_queue() {
+        let time = QueueTime {
+            current: Duration::from_millis(60_300),
+            future: Duration::from_secs(5_000 * 3600),
+            empty: false,
+        };
+        for (elapsed, label) in [
+            (0, "5000:01:00 left"),
+            (800, "5000:01:00 left"),
+            (801, "5000:00:59 left"),
+            (1000, "5000:00:59 left"),
+            (1801, "5000:00:58 left"),
+        ] {
+            assert_eq!(time.remaining(Duration::from_millis(elapsed)).as_ref(), label);
+        }
     }
 
     #[test]

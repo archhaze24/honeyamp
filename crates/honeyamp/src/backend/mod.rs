@@ -931,9 +931,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         // Music started or stopped: the spectra on screen follow it, or settle.
         honeyamp_ui::spectrum::wake(cx);
     }
-    let remaining = shared.borrow().queue_time.remaining(state.position, state.shuffle);
+    let remaining = shared.borrow().queue_time.remaining(state.position);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
+        window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);
         } else {
@@ -982,12 +983,10 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
         if shared.shown_entry != Some(entry) {
             return;
         }
-        let new_second = shared.position.as_secs() != position.as_secs();
+        let time = &shared.queue_time;
+        let new_second = time.remaining_seconds(shared.position) != time.remaining_seconds(position);
         shared.position = position;
-        // The time left changes once a second; nothing else needs the queue.
-        new_second
-            .then(|| shared.state.as_ref().map(|state| shared.queue_time.remaining(position, state.shuffle)))
-            .flatten()
+        new_second.then(|| shared.queue_time.remaining(position))
     };
     with_window(shared, cx, |window, cx| {
         window.follow_position(convert::seconds(position), cx);

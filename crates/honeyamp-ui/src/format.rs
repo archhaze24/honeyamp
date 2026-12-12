@@ -22,6 +22,11 @@ pub(crate) fn label(text: SharedString) -> SharedString {
 /// ```
 pub fn duration(seconds: f32) -> String {
     let total = if seconds.is_finite() { seconds.max(0.0).round() as u64 } else { 0 };
+    duration_seconds(total)
+}
+
+/// Format whole seconds without losing precision on very long queues.
+pub fn duration_seconds(total: u64) -> String {
     let (hours, minutes, seconds) = (total / 3600, total % 3600 / 60, total % 60);
     if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }

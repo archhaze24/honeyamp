@@ -318,6 +318,10 @@ impl MainWindow {
         self.queue.update(cx, |queue, cx| queue.set_cover(entry, cover, cx));
     }
 
+    pub(crate) fn set_queue_mode(&mut self, mode: &'static str, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, cx| queue.set_mode(mode, cx));
+    }
+
     /// Changes only the text at the right of the queue's heading, such as `59:19 left`:
     /// cheap enough to follow the position.
     pub fn set_queue_remaining(&mut self, remaining: impl Into<SharedString>, cx: &mut Context<Self>) {

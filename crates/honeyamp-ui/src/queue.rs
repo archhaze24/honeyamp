@@ -23,7 +23,7 @@ use gpui::{
 
 use crate::{
     controls::{Button, hover_surface},
-    fades::ChangingLabel,
+    fades::{ChangingLabel, Swap},
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
@@ -427,6 +427,7 @@ pub struct QueueView {
     playing: Option<(u64, usize)>,
     remaining: SharedString,
     heading: ChangingLabel,
+    mode: Swap<&'static str>,
     empty_shown: Tween,
     browse_shown: Tween,
     browse_shortcut: Option<SharedString>,
@@ -490,6 +491,7 @@ impl QueueView {
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
+            mode: Swap::new(""),
             empty_shown: Tween::fixed(0.0),
             browse_shown: Tween::fixed(0.0),
             browse_shortcut: None,
@@ -962,6 +964,14 @@ impl QueueView {
             self.reveal(album, stop, cx);
         }
         cx.notify();
+    }
+
+    /// Fade the play order separately so the clock never pulses with it.
+    pub fn set_mode(&mut self, mode: &'static str, cx: &mut Context<Self>) {
+        if *self.mode.current() != mode {
+            self.mode.set(mode, PartialEq::eq, Clock::global(cx));
+            cx.notify();
+        }
     }
 
     /// Sets the text at the right of the heading, such as `59:19 left`.
@@ -1467,7 +1477,7 @@ impl Render for QueueView {
             self.heading.snap(self.remaining.clone());
         }
         self.showing_marks = self.visual_active();
-        if self.heading.is_animating(frame.now) {
+        if self.heading.is_animating(frame.now) || (!self.showing_marks && self.mode.is_animating(frame.now)) {
             crate::debug::animate(window, cx, "queue heading");
         }
         let empty = self.is_empty();
@@ -1521,6 +1531,21 @@ impl Render for QueueView {
                             .line_height(px(18.0))
                             .text_color(palette.text_3)
                             .font_features(tabular())
+                            .flex()
+                            .items_center()
+                            .when(!self.showing_marks, |row| {
+                                row.children(
+                                    self.mode.frame(frame.now).into_iter().filter(|label| !label.value.is_empty()).map(
+                                        |label| {
+                                            div()
+                                                .flex()
+                                                .opacity(label.opacity)
+                                                .child(*label.value)
+                                                .when(!self.remaining.is_empty(), |mode| mode.child(" · "))
+                                        },
+                                    ),
+                                )
+                            })
                             .child(self.heading.element(frame.now)),
                     ),
             )
