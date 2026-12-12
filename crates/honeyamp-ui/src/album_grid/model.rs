@@ -1467,6 +1467,14 @@ impl Model {
         if (0.0..=layout.clear_height()).contains(&center) {
             return false;
         }
+        // In a short window the panel header identifies the selected
+        // album even when most of its cover has scrolled above the grid.
+        if self.focus() == GridFocus::Tiles && self.open_index() == Some(self.selected) {
+            let header = layout.panel_top(layout.row_of(self.selected), true) + panel::PAD - current;
+            if header >= 0.0 && header + panel::TITLE <= layout.clear_height() {
+                return false;
+            }
+        }
         let Some(goal) = self.jump_goal(&layout, current) else { return false };
         self.spring_scroll_to(goal, clock, now);
         self.pulse = Pulse::AfterScroll;
@@ -2182,7 +2190,7 @@ impl Model {
 
     /// Where to scroll when the panel under `row` opens: keep the row where it is
     /// on screen while panels above it close, then bring the whole panel into view,
-    /// but never push the album's own row out at the top.
+    /// keeping the row visible as far as the panel's first track allows.
     pub fn scroll_for_open_row(layout: &GridLayout, row: usize, scroll: f32) -> f32 {
         let metrics = layout.metrics;
         let row_top = layout.row_top(row, true);
@@ -2191,9 +2199,10 @@ impl Model {
         if panel_bottom > goal + layout.clear_height() {
             goal = panel_bottom - layout.clear_height();
         }
-        if row_top - metrics.pad_top < goal {
-            goal = row_top - metrics.pad_top;
-        }
+        let header = panel::PAD + panel::TITLE + panel::META + panel::REASONS + panel::LIST_GAP + panel::LINE;
+        let needed = (header + metrics.pad_top).min(layout.clear_height());
+        let preview = layout.panel_top(row, true) + needed - layout.clear_height();
+        goal = goal.min((row_top - metrics.pad_top).max(preview));
         goal.clamp(0.0, layout.max_scroll(true))
     }
 
@@ -3452,6 +3461,25 @@ mod tests {
         assert_eq!(model.ring.0.value(Time(5.0)), 0.0);
         assert_eq!(model.ring.1.value(Time(5.0)), 0.0);
         assert_eq!(model.ring_shown(Time(6.0)), 1.0);
+    }
+
+    #[test]
+    fn short_window_opens_on_the_panel_and_returns_to_the_tile() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..15));
+        model.prepare(Time(0.0), 500.0, 250.0, 0.0, &clock);
+        model.open(AlbumKey(0), details(8), &clock, Time(0.2));
+        let layout = model.layout(Time(1.0)).unwrap();
+        let top = layout.panel_top(0, true) - model.scroll.target();
+        assert!(
+            top >= 0.0
+                && top + panel::PAD + panel::TITLE + panel::META + panel::LIST_GAP + panel::LINE
+                    <= layout.clear_height(),
+            "panel at {top}"
+        );
+        assert!(!model.reveal_hidden_cursor(&clock, Time(1.1)));
+        model.close(&clock, Time(1.2));
+        assert_eq!(model.scroll.target(), 0.0);
     }
 
     #[test]
