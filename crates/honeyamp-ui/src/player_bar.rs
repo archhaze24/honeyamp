@@ -29,7 +29,7 @@ use crate::{
     shell::Obscured,
     sized::sized,
     spectrum::Spectrum,
-    task_chip::{ChipSlot, TaskChip},
+    task_chip::{CHIP_WIDTH, ChipSlot, TaskChip},
     theme::{self, Frame, Theme, radius, tabular, text},
     tint::{CoverColors, Palette},
     waveform::{Waveform, WaveformEvent},
@@ -121,6 +121,8 @@ pub struct PlayerBar {
     spectrum_shown: bool,
     /// Whether the codec and the sample rate are shown.
     format_shown: bool,
+    spectrum_reveal: Option<fades::Reveal>,
+    format_reveal: Option<fades::Reveal>,
     /// The status of long-running work, while there is some.
     task: ChipSlot,
     obscured: Obscured,
@@ -212,6 +214,8 @@ impl PlayerBar {
             spectrum_enabled: true,
             spectrum_shown: false,
             format_shown: false,
+            spectrum_reveal: None,
+            format_reveal: None,
             task: ChipSlot::default(),
             obscured: Obscured::default(),
         }
@@ -470,23 +474,31 @@ impl PlayerBar {
 
         let now = frame.now;
 
-        // The speaker stays available even when the slider no longer fits.
-        let show_spectrum = self.spectrum_enabled && width >= 1180.0 && power::shows_spectrum(cx);
-        let show_format = self.format_shown && width >= 1040.0;
-        let show_slider = width >= 860.0;
+        let clock = Clock::global(cx);
+        let spectrum_on = self.spectrum_enabled && power::shows_spectrum(cx);
+        let format_on = self.format_shown && self.track.is_some();
+        let spectrum = self.spectrum_reveal.get_or_insert_with(|| fades::Reveal::new(spectrum_on));
+        let format = self.format_reveal.get_or_insert_with(|| fades::Reveal::new(format_on));
+        spectrum.set(spectrum_on, clock);
+        format.set(format_on, clock);
+        let spectrum_room = span(width, 1110.0, 1180.0) * spectrum.room(now);
+        let format_room = span(width, 920.0, 1040.0) * format.room(now);
+        let spectrum_alpha = span(width, 1150.0, 1180.0) * spectrum.opacity(now);
+        let format_alpha = span(width, 1010.0, 1040.0) * format.opacity(now);
+        if spectrum.is_animating(now) || format.is_animating(now) {
+            crate::debug::animate(window, cx, "player bar extras");
+        }
+        self.spectrum_shown = spectrum_alpha > 0.0;
+        let slider_room = span(width, 780.0, 860.0);
+        let slider_alpha = span(width, 824.0, 860.0);
+        let show_slider = slider_alpha > 0.0;
         if !show_slider {
             self.volume_drag = false;
         }
-        let show_title = width >= 620.0;
+        let now_playing_width = metadata_width(width);
+        let title_opacity = span(now_playing_width, 142.0, 194.0);
+        let show_title = title_opacity > 0.0;
         let show_skip = width >= 440.0;
-        self.spectrum_shown = show_spectrum;
-        let now_playing_width = if width >= 1100.0 {
-            272.0
-        } else if show_title {
-            210.0
-        } else {
-            78.0
-        };
 
         let duration = self.track.as_ref().map_or(0.0, |track| track.duration);
         let pointer_at = self.waveform.read(cx).pointer_position();
@@ -573,7 +585,9 @@ impl PlayerBar {
             for (line, current, opacity) in shown {
                 lines = lines.child(Self::line_text(&line, current, opacity, &palette, cx));
             }
-            now_playing = now_playing.child(div().relative().left(swipe).flex_1().min_w_0().child(titles).child(lines));
+            now_playing = now_playing.child(
+                div().relative().left(swipe).flex_1().min_w_0().opacity(title_opacity).child(titles).child(lines),
+            );
         }
 
         // ---- transport and seek bar --------------------------------------------
@@ -592,46 +606,83 @@ impl PlayerBar {
         if show_skip {
             transport = transport.child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx));
         }
+        let room = self.task.room(now);
+        let side = span(width, 740.0, 920.0);
+        let below = room * (1.0 - span(width, 920.0, 1000.0));
         let waveform = div()
             .flex_1()
-            .min_w(px(80.0))
+            .min_w(px(40.0))
             .mx(seek_gap)
-            .h(px(56.0))
+            .h(px(56.0 - 24.0 * below))
             .child(self.waveform.clone().cached(StyleRefinement::default().size_full()));
 
         // ---- work in the background, spectrum, format, volume --------------------
-        let mut aux = div().flex().flex_none().items_center().gap(px(AUX_GAP)).pl(px(14.0)).pr(px(18.0));
+        let mut aux = div().flex().flex_none().items_center().pl(px(14.0)).pr(px(18.0));
         if self.task.is_animating(now) {
             crate::debug::animate(window, cx, "task chip");
         }
-        // The chip brings its own gap, which opens and closes with it; the volume after
-        // it keeps the group's width from jumping as it does.
-        if show_slider && let Some(chip) = self.task.element(now, &palette) {
-            aux = aux.child(div().flex_none().mr(px(-14.0)).child(chip));
-        }
-        if show_spectrum {
-            aux = aux.child(
+        // Keep the command to stop a build accessible at the minimum width.
+        // On resize, first slide the chip sideways below the seek bar, then
+        // lift it into the space reserved on the right.
+        let mut seek = div().flex_1().min_w(px(CHIP_WIDTH)).relative().h(px(76.0)).child(
+            div()
+                .absolute()
+                .left_0()
+                .right(px(room * side * (CHIP_WIDTH + AUX_GAP)))
+                .top(px(10.0 * (1.0 - below)))
+                .flex()
+                .items_center()
+                .child(
+                    time_chip(elapsed.into(), elapsed_color)
+                        .ml(seek_gap)
+                        .min_w(elapsed_width + time_pad * 2.0)
+                        .justify_end(),
+                )
+                .child(waveform)
+                .child(time_chip(total, palette.text_2).mr(px(8.0))),
+        );
+        if let Some(chip) = self.task.element(now, &palette) {
+            let align = (1.0 + side) * 0.5;
+            seek = seek.child(
                 div()
-                    .w(px(SPECTRUM_WIDTH))
-                    .h(px(SPECTRUM_HEIGHT))
-                    .flex_none()
-                    .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
+                    .absolute()
+                    .left(gpui::relative(align))
+                    .ml(px(-align * CHIP_WIDTH))
+                    .top(px(18.0 + 18.0 * below))
+                    .child(chip),
             );
         }
-        if show_format && self.track.is_some() {
+        if spectrum_room > 0.0 {
+            aux = aux.child(
+                div()
+                    .w(px((SPECTRUM_WIDTH + AUX_GAP) * spectrum_room))
+                    .h(px(SPECTRUM_HEIGHT))
+                    .overflow_hidden()
+                    .opacity(spectrum_alpha)
+                    .flex_none()
+                    .child(
+                        div()
+                            .w(px(SPECTRUM_WIDTH))
+                            .h_full()
+                            .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
+                    ),
+            );
+        }
+        if format_room > 0.0 {
             if self.codec.is_animating(now) || self.detail.is_animating(now) {
                 crate::debug::animate(window, cx, "player bar format");
             }
             aux = aux.child(
-                div()
-                    .flex_none()
-                    .w(px(118.0))
-                    .text_size(px(10.0))
-                    .line_height(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .font_features(tabular())
-                    .child(div().truncate().text_color(palette.text_2).child(self.codec.element(now)))
-                    .child(div().truncate().text_color(palette.text_3).child(self.detail.element(now))),
+                div().flex_none().w(px((118.0 + AUX_GAP) * format_room)).overflow_hidden().opacity(format_alpha).child(
+                    div()
+                        .w(px(118.0))
+                        .text_size(px(10.0))
+                        .line_height(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_features(tabular())
+                        .child(div().truncate().text_color(palette.text_2).child(self.codec.element(now)))
+                        .child(div().truncate().text_color(palette.text_3).child(self.detail.element(now))),
+                ),
             );
         }
         if !self.muted.done(now) || (show_slider && !self.level.done(now)) {
@@ -671,9 +722,12 @@ impl PlayerBar {
                     });
                 },
             )
-            .w(px(58.0))
+            .w(px(59.0 * slider_room - 1.0))
             .h(px(20.0));
-            volume_control = volume_control.child(div().cursor_pointer().opacity(1.0 - 0.6 * mute).child(slider));
+            volume_control =
+                volume_control.child(div().cursor_pointer().opacity((1.0 - 0.6 * mute) * slider_alpha).child(slider));
+        } else {
+            volume_control = volume_control.pr(px(59.0 * slider_room));
         }
 
         div()
@@ -687,14 +741,7 @@ impl PlayerBar {
             .line_height(px(text::BODY.line))
             .child(now_playing)
             .child(transport.ml(px(18.0)))
-            .child(
-                time_chip(elapsed.into(), elapsed_color)
-                    .ml(seek_gap)
-                    .min_w(elapsed_width + time_pad * 2.0)
-                    .justify_end(),
-            )
-            .child(waveform)
-            .child(time_chip(total, palette.text_2).mr(px(8.0)))
+            .child(seek)
             .child(aux.child(volume_control))
             .into_any_element()
     }
@@ -705,6 +752,14 @@ impl Render for PlayerBar {
         let entity: Entity<Self> = cx.entity();
         sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
     }
+}
+
+fn span(width: f32, start: f32, end: f32) -> f32 {
+    ((width - start) / (end - start)).clamp(0.0, 1.0)
+}
+
+fn metadata_width(width: f32) -> f32 {
+    78.0 + 132.0 * span(width, 530.0, 700.0) + 62.0 * span(width, 1040.0, 1110.0)
 }
 
 fn mute_glyph(mute: f32) -> (Icon, f32) {
@@ -763,6 +818,16 @@ pub fn transport_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widening_the_bar_never_pushes_transport_faster_than_the_window_edge() {
+        assert_eq!(metadata_width(530.0), 78.0);
+        assert_eq!(metadata_width(1200.0), 272.0);
+        for width in 500..1250 {
+            let width = width as f32;
+            assert!((0.0..=1.0).contains(&(metadata_width(width + 1.0) - metadata_width(width))));
+        }
+    }
 
     #[test]
     fn speaker_changes_shape_only_at_zero_opacity() {

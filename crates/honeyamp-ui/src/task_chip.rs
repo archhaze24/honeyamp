@@ -1,7 +1,7 @@
 //! The status of long-running work (a rescan, building the caches): a small chip that
 //! says what runs and how far it is, with a thin progress line along its bottom.
 //!
-//! The chip lives in the player bar, at the left of its right-hand group. It opens its
+//! The chip lives in the player bar, beside or below the seek bar. It opens its
 //! room and fades in when work starts, and closes and fades out when the work is over:
 //! nothing in the bar jumps aside. With reduced motion the room opens at once and only
 //! the fade remains. A chip whose work can be stopped stops it on a click; its tooltip
@@ -23,8 +23,6 @@ use crate::{
 
 /// The width of the chip when shown: fixed, so that changing numbers never move it.
 pub const CHIP_WIDTH: f32 = 156.0;
-/// The space between the chip and what follows it.
-const CHIP_GAP: f32 = 14.0;
 const PROGRESS: Motion = Motion { moves: true, ..Motion::FADE };
 
 /// What to do when the chip is clicked.
@@ -115,22 +113,19 @@ impl ChipSlot {
             || self.detail.is_animating(now)
     }
 
-    /// The chip at `now`, or `None` once it has gone; it takes `CHIP_WIDTH` and the gap
-    /// after it, scaled by its room.
+    /// Room to reserve beside or below the seek bar.
+    pub(crate) fn room(&self, now: Time) -> f32 {
+        self.reveal.room(now)
+    }
+
+    /// The bar reserves the room before the chip fades in.
     pub fn element(&mut self, now: Time, palette: &Palette) -> Option<AnyElement> {
         if self.chip.is_some() && self.reveal.is_closed(now) {
             *self = Self::default();
         }
         let chip = self.chip.as_ref()?;
-        let (room, opacity) = (self.reveal.room(now), self.reveal.opacity(now));
-        Some(
-            div()
-                .flex_none()
-                .overflow_hidden()
-                .w(px((CHIP_WIDTH + CHIP_GAP) * room))
-                .child(chip_element(self, chip, now, opacity, palette))
-                .into_any_element(),
-        )
+        let opacity = self.reveal.opacity(now);
+        (opacity > 0.0).then(|| chip_element(self, chip, now, opacity, palette))
     }
 }
 
