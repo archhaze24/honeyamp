@@ -244,24 +244,21 @@ impl Marks {
         if self.items.is_empty() {
             return Self::default();
         }
-        let mut ids: HashSet<_> = self.entries(old).collect();
+        let ids: HashSet<_> = self.entries(old).collect();
         let headers: HashSet<_> = self.items.iter().filter(|at| at.row.is_none()).map(|at| old[at.block].id).collect();
         let mut found = Self::default();
         for (block, album) in new.iter().enumerate() {
             if headers.contains(&album.id) && album.tracks.iter().all(|track| ids.contains(&track.id)) {
                 found.add(Stop { block, row: None }, new);
-                for track in &album.tracks {
-                    ids.remove(&track.id);
-                }
             } else {
                 for (row, track) in album.tracks.iter().enumerate() {
-                    if ids.remove(&track.id) {
+                    if ids.contains(&track.id) {
                         found.add(Stop { block, row: Some(row) }, new);
                     }
                 }
             }
         }
-        if ids.is_empty() { found } else { Self::default() }
+        found
     }
 }
 
@@ -346,8 +343,16 @@ impl Visual {
     }
 
     pub(super) fn relocate(&mut self, old: &[QueueAlbum], new: &[QueueAlbum]) {
+        if let Some(span) = self.span {
+            if let Some(moved) = span.relocate(old, new) {
+                self.span = Some(moved);
+            } else {
+                // Inserting from search can split a live range. Freeze its old
+                // membership before matching survivors by occurrence ID.
+                self.commit(old);
+            }
+        }
         self.marks = self.marks.relocate(old, new);
-        self.span = self.span.and_then(|span| span.relocate(old, new));
         self.update_label(new);
         self.highlights.clear();
     }
@@ -733,6 +738,36 @@ mod tests {
         assert!(span.relocate(&albums, &[album(&[1, 2, 4])]).is_none());
         assert!(span.relocate(&albums, &[album(&[2, 8, 3, 4])]).is_none());
         assert!(span.relocate(&albums, &[album(&[1, 2, 3, 8])]).is_none());
+    }
+
+    #[test]
+    fn inserting_from_search_preserves_the_original_songs_as_separate_marks() {
+        let old = [album(&[1, 2, 3]), album(&[4, 5])];
+        let inserted = [album(&[1]), album(&[6, 7]), album(&[2, 3]), album(&[4, 5])];
+        for (start, end) in [(track(0, 0), track(0, 2)), (track(0, 2), track(0, 0)), (header(0), header(0))] {
+            let mut visual = Visual { span: Some(Span::extend(start, end, &old)), ..Default::default() };
+            visual.marks.toggle(track(1, 1), &old);
+            visual.relocate(&old, &inserted);
+            assert!(visual.span.is_none());
+            assert_eq!(visual.label.as_deref(), Some("4 tracks selected"));
+            assert_eq!(visual.marks.entries(&inserted).collect::<Vec<_>>(), [1, 2, 3, 5]);
+            assert!(visual.contiguous(&inserted).is_none());
+        }
+    }
+
+    #[test]
+    fn unrelated_edits_keep_the_range_live_and_losing_an_endpoint_keeps_its_survivors() {
+        let old = [album(&[1, 2, 3])];
+        let appended = [album(&[1, 2, 3]), album(&[4, 5])];
+        let mut visual = Visual { span: Some(Span::extend(track(0, 1), track(0, 2), &old)), ..Default::default() };
+        visual.relocate(&old, &appended);
+        assert!(visual.span.is_some());
+        let shorter = [album(&[1, 3]), album(&[4, 5])];
+        visual.relocate(&appended, &shorter);
+        assert!(visual.span.is_none());
+        assert_eq!(visual.marks.entries(&shorter).collect::<Vec<_>>(), [3]);
+        visual.relocate(&shorter, &[album(&[6, 7])]);
+        assert!(visual.label.is_none());
     }
 
     #[test]
