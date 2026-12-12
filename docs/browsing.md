@@ -80,9 +80,14 @@ again after a month. MusicBrainz is asked at most once a second.
 `:artist-pictures on`. honeyamp remembers the choice across restarts; `appearance.artist_pictures` in the
 [config](configuration.md#appearance) only sets it until you first switch.
 
-On macOS, pinch on the trackpad to zoom. On Windows and Linux, pinch on a supported trackpad or use Ctrl+scroll.
-The [app modifier](keyboard.md) with `=` or `-` changes zoom in 10% steps, from 50% to 200%, and with `0` resets
-it to 100%. Ctrl with those keys also works on Windows and Linux. Zoom scales the whole interface.
+### Grid zoom
+
+Zoom changes the size of covers in the library grid. Text and controls keep their size. The grid fits whole
+columns across the window, so it may take several steps to see a change.
+
+Hold Command on macOS or Ctrl on Windows and Linux. Press `=` to enlarge covers, `-` to shrink them
+or `0` to reset to 100%. The range is 50% to 200%. You can also pinch on a supported trackpad.
+On Windows and Linux, Ctrl+scroll works too.
 
 ## Selecting several albums or tracks
 

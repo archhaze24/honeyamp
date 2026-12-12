@@ -1027,8 +1027,9 @@ impl Model {
         for group in self.panels.iter_mut().filter_map(Panel::group_mut) {
             group.aim = metrics.cover;
         }
-        // The selection stays in view whatever the new sizes.
-        self.reveal_pending = true;
+        // A group can change its own column count even if the outer grid
+        // does not. Never pull a hidden cursor back after manual scrolling.
+        self.reveal_pending |= self.selection_on_screen && self.focus() != GridFocus::Tiles;
     }
 
     pub fn set_playing(&mut self, key: Option<AlbumKey>, group: Option<AlbumKey>) -> bool {
@@ -2330,6 +2331,23 @@ impl Model {
         let cols = self.metrics.columns_for(width);
         let reflowed = !first_layout && cols != self.cols;
         let resized = !first_layout && (width, height) != self.viewport;
+        // Keep the row being browsed when a zoom, resize or panel toggle
+        // changes the grid width while the cursor is elsewhere.
+        let browsing = if (reflowed || width != self.viewport.0)
+            && self.restored_row.is_none()
+            && !self.reveal_pending
+            && !self.selection_on_screen
+            && !self.albums.is_empty()
+        {
+            self.layout(now).map(|layout| {
+                let scroll = self.scroll.value(now).clamp(0.0, layout.max_scroll(false));
+                let row = layout.top_row(scroll);
+                let offset = layout.row_top(row, false) - scroll;
+                ((row * layout.cols).min(self.albums.len() - 1), offset)
+            })
+        } else {
+            None
+        };
         if reflowed {
             self.remember_places(now, clock);
         }
@@ -2342,7 +2360,11 @@ impl Model {
             self.panels.retain(|panel| !panel.closing);
         }
         let restored = self.restored_row.take();
-        if reflowed || self.reveal_pending {
+        if let Some((album, offset)) = browsing {
+            let layout = self.layout_for(now, width, height, cols);
+            let goal = layout.row_top(layout.row_of(album), false) - offset.max(-layout.cover * 0.5);
+            self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
+        } else if reflowed || self.reveal_pending {
             // Put the selection in view at once and let the new arrangement fade in.
             self.reveal_pending = false;
             self.ring = (Spring::rest(0.0), Spring::rest(0.0));
@@ -2354,8 +2376,8 @@ impl Model {
             if let Some(open) = self.open_index() {
                 goal = Self::scroll_for_open_row(&layout, layout.row_of(open), goal);
             }
-            // A jump made before this layout places the view by its own rule.
-            if std::mem::take(&mut self.land_pending) {
+            // A focused track or group album may lie far below the parent tile.
+            if std::mem::take(&mut self.land_pending) || self.focus() != GridFocus::Tiles {
                 goal = self.jump_goal(&layout, goal).unwrap_or(goal);
             }
             // A place come back to shows as it was left.
@@ -2849,6 +2871,42 @@ mod tests {
         let scrolled = model.scroll.target();
         model.prepare(Time(1.1), WIDTH, 500.0, 0.0, &clock);
         assert!((model.scroll.target() - scrolled).abs() < 1.0 || model.scroll.target() <= scrolled);
+    }
+
+    #[test]
+    fn changing_cover_size_keeps_the_browsed_row_when_the_cursor_is_off_screen() {
+        let (mut model, clock) = grid();
+        model.scroll_to(25, &clock, Time(0.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(!model.selection_on_screen);
+        let before = model.scroll.target();
+        model.set_metrics(GridMetrics { cover: 145.0, ..model.metrics });
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.scroll.target(), before, "column count unchanged");
+
+        model.set_metrics(GridMetrics { cover: 210.0, ..model.metrics });
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert_eq!(model.cols, 3);
+        let layout = model.layout(Time(3.0)).unwrap();
+        assert_eq!(layout.top_row(model.scroll.target()), layout.row_of(25));
+        assert_eq!(model.selected, 0);
+
+        model.prepare(Time(4.0), 520.0, HEIGHT, 0.0, &clock);
+        let layout = model.layout(Time(4.0)).unwrap();
+        assert_eq!(layout.top_row(model.scroll.target()), layout.row_of(24));
+    }
+
+    #[test]
+    fn zoom_keeps_a_visible_cursor_deep_in_a_group_on_screen() {
+        let (mut model, clock) = grid();
+        model.open_group(AlbumKey(0), group(100..200), &clock, Time(0.0));
+        model.prepare(Time(1.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.select_in_group(74, &clock, Time(1.0)));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.selection_on_screen);
+        model.set_metrics(GridMetrics { cover: 220.0, ..model.metrics });
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.selection_on_screen);
     }
 
     #[test]

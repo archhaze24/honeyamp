@@ -382,7 +382,7 @@ impl Facet {
     }
 }
 
-/// A change of the interface's zoom level.
+/// A change of the library grid's zoom level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zoom {
     /// One step larger.
@@ -653,7 +653,7 @@ pub enum Command {
     Power(Option<PowerSetting>),
     /// Set the frame rate of an animation, or, when `None`, show the rates of all.
     Fps(Option<(Animation, FrameRate)>),
-    /// Make the interface larger or smaller.
+    /// Resize covers in the library grid.
     Zoom(Zoom),
     /// Switch to the browse view with this name, or with this number (`1` is the first)
     /// when no view has the name.

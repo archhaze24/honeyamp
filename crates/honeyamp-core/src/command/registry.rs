@@ -486,7 +486,7 @@ static COMMANDS: &[CommandSpec] = &[
             }
         }
     }),
-    spec("zoom", &[], Layout, ZOOM_ARG, "Make the interface larger or smaller, or reset it to 100 %", |a| {
+    spec("zoom", &[], Layout, ZOOM_ARG, "Resize library covers or reset grid zoom to 100 %", |a| {
         a.choice(args::ZOOMS).map(Command::Zoom)
     }),
     spec("view", &[], Layout, VIEW_ARG, "Switch to a library view by name or number", |a| {

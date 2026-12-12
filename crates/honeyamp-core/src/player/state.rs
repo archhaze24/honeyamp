@@ -101,7 +101,7 @@ pub struct UiSettings {
     /// Whether the spectrum visualiser is shown. Until it is toggled, the config's
     /// `appearance.spectrum`.
     pub spectrum: bool,
-    /// The zoom level of the interface in percent, from [`UiSettings::MIN_ZOOM`] to
+    /// The zoom level of the library grid in percent, from [`UiSettings::MIN_ZOOM`] to
     /// [`UiSettings::MAX_ZOOM`] in steps of [`UiSettings::ZOOM_STEP`].
     pub zoom: u16,
     /// How often what moves with the music draws. Until `power` changes it, the

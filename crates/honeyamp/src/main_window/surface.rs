@@ -28,7 +28,7 @@ use crate::platform::panel_swipe::SwipeSurface;
 /// The cover size the grid aims for at 100 % zoom, and the smallest and largest it
 /// takes at any zoom.
 const COVER_AT_100: f32 = 150.0;
-const COVER_RANGE: (f32, f32) = (96.0, 300.0);
+const COVER_RANGE: (f32, f32) = (75.0, 300.0);
 
 /// The cover size the grid aims for at a zoom level in percent.
 fn zoomed_cover(zoom: u16) -> f32 {
@@ -738,6 +738,9 @@ mod tests {
     #[test]
     fn zoom_scales_the_covers_within_reason() {
         assert_eq!(zoomed_cover(100), COVER_AT_100);
+        for level in (UiSettings::MIN_ZOOM..UiSettings::MAX_ZOOM).step_by(UiSettings::ZOOM_STEP as usize) {
+            assert!(zoomed_cover(level) < zoomed_cover(level + UiSettings::ZOOM_STEP));
+        }
         assert!(zoomed_cover(120) > zoomed_cover(110));
         assert_eq!(zoomed_cover(10), COVER_RANGE.0);
         assert_eq!(zoomed_cover(1000), COVER_RANGE.1);

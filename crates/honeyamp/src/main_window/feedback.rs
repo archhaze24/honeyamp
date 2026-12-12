@@ -201,7 +201,7 @@ impl Topic {
             Topic::Waveform => value("Waveform", on_off(state.ui.waveform)),
             Topic::Spectrum => value("Spectrum", on_off(state.ui.spectrum)),
             Topic::FormatInfo => value("Format info", on_off(state.ui.format_info)),
-            Topic::Zoom => value("Zoom", format!("{}%", state.ui.zoom)),
+            Topic::Zoom => value("Grid zoom", format!("{}%", state.ui.zoom)),
             Topic::FilterOrder => value(
                 "Filter order",
                 match state.ui.filter_order {
@@ -540,7 +540,7 @@ mod tests {
         let mut feedback = Feedback::default();
         feedback.arm(Topic::Zoom, start);
         assert_eq!(feedback.observe(state(), start + ms(1)), None, "nothing to compare with");
-        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Zoom 100%"));
+        assert_eq!(text(feedback.tick(start + ANSWER_WAIT)).as_deref(), Some("Grid zoom 100%"));
     }
 
     #[test]
@@ -602,7 +602,7 @@ mod tests {
         assert_eq!(says(Topic::Waveform).as_deref(), Some("Waveform off"));
         assert_eq!(says(Topic::Spectrum).as_deref(), Some("Spectrum on"));
         assert_eq!(says(Topic::FormatInfo).as_deref(), Some("Format info on"));
-        assert_eq!(says(Topic::Zoom).as_deref(), Some("Zoom 120%"));
+        assert_eq!(says(Topic::Zoom).as_deref(), Some("Grid zoom 120%"));
         assert_eq!(says(Topic::FilterOrder).as_deref(), Some("Filter order as in the view"));
         assert_eq!(says(Topic::Power).as_deref(), Some("Power auto"));
         assert_eq!(
