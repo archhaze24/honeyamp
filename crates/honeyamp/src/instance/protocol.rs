@@ -10,6 +10,7 @@
 //! quit
 //! cmd <command text>
 //! cmd-show <command text>
+//! api <JSON request>
 //! ```
 //!
 //! where `cmd-show` brings the main window forward (opening it) before the command.
@@ -42,6 +43,8 @@ pub enum Request {
     /// command as [`Request::Command`] does: a command of the window works even
     /// while it is closed.
     ShowAndCommand(String),
+    /// A single JSON request. The reply carries a JSON result or error.
+    Api(String),
 }
 
 /// The answer to a [`Request`].
@@ -65,6 +68,9 @@ pub enum ProtocolError {
     /// `cmd` or `cmd-show` without a command after it.
     #[error("`cmd` needs a command after it")]
     MissingCommand,
+    /// Missing or multiline JSON payload.
+    #[error("expected one JSON request after `api`")]
+    InvalidApi,
     /// The activation token is missing or cannot fit on a request line.
     #[error("invalid activation token")]
     InvalidActivationToken,
@@ -105,6 +111,8 @@ impl Request {
             "cmd" | "cmd-show" if rest.is_empty() => Err(ProtocolError::MissingCommand),
             "cmd" => Ok(Request::Command(rest.to_string())),
             "cmd-show" => Ok(Request::ShowAndCommand(rest.to_string())),
+            "api" if rest.is_empty() || line.contains(['\n', '\r']) => Err(ProtocolError::InvalidApi),
+            "api" => Ok(Request::Api(rest.to_string())),
             other => Err(ProtocolError::UnknownRequest(other.to_string())),
         }
     }
@@ -124,6 +132,8 @@ impl fmt::Display for Request {
             Request::Quit => f.write_str("quit"),
             Request::Command(text) => write!(f, "cmd {}", text.replace(['\n', '\r'], " ")),
             Request::ShowAndCommand(text) => write!(f, "cmd-show {}", text.replace(['\n', '\r'], " ")),
+            Request::Api(text) if text.contains(['\n', '\r']) => f.write_str("api"),
+            Request::Api(text) => write!(f, "api {text}"),
         }
     }
 }
@@ -170,11 +180,23 @@ mod tests {
             Request::Command("view Recently added".into()),
             Request::ShowAndCommand("goto-playing".into()),
             Request::ShowAndCommand("view Recently added".into()),
+            Request::Api(r#"{"api":1,"id":1,"method":"player.state","params":{}}"#.into()),
         ] {
             assert_eq!(Request::decode(&request.to_string()), Ok(request));
         }
         assert_eq!(Request::ShowAndCommand("gp\nnow".into()).to_string(), "cmd-show gp now");
         assert_eq!(Request::decode("cmd-show"), Err(ProtocolError::MissingCommand));
+    }
+
+    #[test]
+    fn api_payloads_cannot_add_requests() {
+        for text in ["{}\nquit", "{}\rcmd next", ""] {
+            let line = Request::Api(text.into()).to_string();
+            assert!(!line.contains(['\n', '\r']));
+            assert_eq!(Request::decode(&line), Err(ProtocolError::InvalidApi));
+        }
+        assert_eq!(Request::decode("api\nquit"), Err(ProtocolError::InvalidApi));
+        assert_eq!(Request::decode("api {}\rquit"), Err(ProtocolError::InvalidApi));
     }
 
     #[test]

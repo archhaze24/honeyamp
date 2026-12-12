@@ -60,6 +60,12 @@ fn fig(cli: &clap::Command, formats: &str) -> String {
         let mut child = describe(cmd);
         match cmd.get_name() {
             "cmd" => child["subcommands"] = json!(player),
+            "api" => {
+                child["args"] = json!([
+                    {"name":"method","suggestions":crate::api::METHODS},
+                    {"name":"params","isOptional":true}
+                ])
+            }
             "completions" => {
                 child["args"] = json!({"name":"format","suggestions":formats.split_whitespace().collect::<Vec<_>>()})
             }
@@ -94,6 +100,7 @@ impl Shell {
         template
             .replace("@commands@", &commands)
             .replace("@player@", &player)
+            .replace("@methods@", &crate::api::METHODS.join(" "))
             .replace("@shells@", &shells)
             .replace("@options@", &self.options(&cli))
             .replace("@cmd_options@", &self.options(cmd))
@@ -144,6 +151,7 @@ const CANDIDATES: &str = r#"    local word context=root
         root) candidates=(@commands@ @options@) ;;
         help) candidates=(@commands@) ;;
         cmd) candidates=(@player@ @cmd_options@) ;;
+        api) candidates=(@methods@) ;;
         completions) candidates=(@shells@) ;;
         *) return 1 ;;
     esac
@@ -178,6 +186,7 @@ complete -c honeyamp -n '__honeyamp_at root; or __honeyamp_at help' -a '@command
 complete -c honeyamp -n '__honeyamp_at root' @options@
 complete -c honeyamp -n '__honeyamp_at cmd' @cmd_options@
 complete -c honeyamp -n '__honeyamp_at cmd' -a '@player@'
+complete -c honeyamp -n '__honeyamp_at api' -a '@methods@'
 complete -c honeyamp -n '__honeyamp_at completions' -a '@shells@'
 "#;
 
@@ -186,6 +195,9 @@ complete -c honeyamp -n '__honeyamp_at completions' -a '@shells@'
 fn fig_includes_described_player_commands_and_options() {
     let root: serde_json::Value = serde_json::from_str(&Shell::Fig.script()).unwrap();
     assert_eq!(root["name"], "honeyamp");
+    let api = root["subcommands"].as_array().unwrap().iter().find(|v| v["name"] == "api").unwrap();
+    assert_eq!(api["args"][0]["suggestions"], serde_json::json!(crate::api::METHODS));
+    assert_eq!(api["args"][1]["isOptional"], true);
     let cmd = root["subcommands"].as_array().unwrap().iter().find(|v| v["name"] == "cmd").unwrap();
     assert!(cmd["options"].as_array().unwrap().iter().any(|v| v["name"] == serde_json::json!(["-w", "--show-window"])));
     for (spec, item) in command::commands().iter().zip(cmd["subcommands"].as_array().unwrap()) {

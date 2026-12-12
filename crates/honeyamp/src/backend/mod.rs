@@ -880,6 +880,7 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
 }
 
 fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut App) {
+    crate::api::record(&state, cx);
     let (first, language_changed) = crate::main_window::setup::sync(&state, cx);
     if first {
         with_window(shared, cx, MainWindow::show_initial_setup);
@@ -1910,6 +1911,23 @@ impl Player for LivePlayer {
 
     fn task(&mut self, kind: TaskKind, _: &mut App) -> Option<TaskProgress> {
         self.shared.borrow().tasks.get(&kind).map(|(_, progress)| progress.clone())
+    }
+
+    fn snapshot(&self) -> Option<crate::player::Snapshot> {
+        let shared = self.shared.borrow();
+        let state = shared.state.clone()?;
+        let catalog = shared.view.as_ref()?.catalog.clone();
+        let position = shared
+            .core
+            .as_ref()?
+            .position()
+            .filter(|(entry, _)| state.now_playing.as_ref().is_some_and(|track| track.entry == *entry))
+            .map_or(shared.position, |(_, position)| position);
+        Some(crate::player::Snapshot { state, catalog, position })
+    }
+
+    fn play_tracks(&mut self, tracks: Vec<honeyamp_core::library::TrackKey>) {
+        self.shared.borrow().send(Request::PlayTracks(tracks));
     }
 
     fn permissions_changed(&mut self) {

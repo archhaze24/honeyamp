@@ -217,6 +217,14 @@ pub enum PlayerError {
 /// the main window or the popup is being updated: they only answer or start work, and
 /// must not update those windows synchronously.
 pub trait Player: 'static {
+    /// An immutable view for off-thread queries.
+    fn snapshot(&self) -> Option<Snapshot> {
+        None
+    }
+
+    /// Replace the queue with a validated local playlist.
+    fn play_tracks(&mut self, _tracks: Vec<honeyamp_core::library::TrackKey>) {}
+
     /// The main window has opened (at start, or again after it was closed): the
     /// player keeps the handle and shows its current state there through the
     /// methods of [`MainWindow`].
@@ -449,6 +457,13 @@ impl Global for PlayerSlot {}
 /// Makes `player` the app's player.
 pub(crate) fn install(player: Box<dyn Player>, cx: &mut App) {
     cx.set_global(PlayerSlot(player));
+}
+
+/// Shared state at the time of a query. Serialization happens outside the UI thread.
+pub struct Snapshot {
+    pub(crate) state: Arc<honeyamp_core::player::PlayerState>,
+    pub(crate) catalog: Arc<honeyamp_core::catalog::Catalog>,
+    pub(crate) position: std::time::Duration,
 }
 
 /// Runs `f` with the app's player. The player must have been [installed](install).

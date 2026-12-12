@@ -2,13 +2,15 @@
 
 mod completions;
 
+use std::io::Read;
 use std::path::Path;
 
 use clap::{Parser, Subcommand};
 use honeyamp_core::command::{self, Command, ParseError};
+use serde_json::{Value, json};
 
 use crate::app::StartOptions;
-use crate::instance::Request;
+use crate::instance::{MAX_REQUEST, Request};
 
 const ABOUT: &str = "honeyamp, an album-centric, keyboard-first music player";
 
@@ -29,6 +31,7 @@ Examples:
   honeyamp cmd -w goto-playing
                             show the window at the playing album
   honeyamp commands         list every command `cmd` accepts
+  honeyamp api player.state print the running player's state as JSON
 
 Global hotkeys:
   Option+Space on macOS and Ctrl+Alt+Space on Windows and Linux show the search \
@@ -110,6 +113,15 @@ enum CliCommand {
     },
     /// List the commands that `cmd`, the `:` command line and key bindings accept
     Commands,
+    /// Call the running player's JSON API. Use `honeyamp api -` to read one full
+    /// request from standard input. The request must fit in 64 KiB including framing
+    Api {
+        /// Method name, such as player.state, or - for standard input
+        method: String,
+        /// JSON object containing the method parameters (default {})
+        #[arg(allow_hyphen_values = true)]
+        params: Option<String>,
+    },
     /// Print a shell completion script or a Fig JSON spec for Lig
     Completions {
         #[arg(value_enum, value_name = "FORMAT")]
@@ -151,6 +163,45 @@ pub enum CliError {
     /// The merge path cannot be represented in the command protocol.
     #[error("the merge file path cannot be sent to the running player")]
     InvalidMergePath,
+    /// A JSON API error envelope for standard output.
+    #[error("{0}")]
+    Api(Value),
+}
+
+pub(crate) fn api_error(id: &Value, code: &str, message: impl ToString) -> Value {
+    let id = if id.is_u64() || id.as_str().is_some_and(|s| s.len() <= 128) { id } else { &Value::Null };
+    json!({"api": 1, "id": id, "error": {"code": code, "message": message.to_string()}})
+}
+
+fn api_request(method: &str, params: Option<&str>, stdin: impl Read) -> Result<Request, CliError> {
+    let too_large = |id: &Value| CliError::Api(api_error(id, "request_too_large", "The API request exceeds 64 KiB."));
+    let request = if method == "-" {
+        let invalid = |message: String| CliError::Api(api_error(&Value::Null, "invalid_request", message));
+        if params.is_some() {
+            return Err(invalid("Use api - without parameters.".into()));
+        }
+        let mut bytes = Vec::new();
+        stdin.take(MAX_REQUEST + 1).read_to_end(&mut bytes).map_err(|error| invalid(error.to_string()))?;
+        if bytes.len() as u64 > MAX_REQUEST {
+            return Err(too_large(&Value::Null));
+        }
+        serde_json::from_slice::<Value>(&bytes).map_err(|error| invalid(error.to_string()))?
+    } else {
+        let params = params.unwrap_or("{}");
+        if (method.len() + params.len()) as u64 > MAX_REQUEST {
+            return Err(too_large(&json!(1)));
+        }
+        let params = serde_json::from_str::<Value>(params)
+            .ok()
+            .filter(Value::is_object)
+            .ok_or_else(|| CliError::Api(api_error(&json!(1), "invalid_params", "Expected a JSON object.")))?;
+        json!({"api": 1, "id": 1, "method": method, "params": params})
+    };
+    let text = request.to_string();
+    if (text.len() + "api \n".len()) as u64 > MAX_REQUEST {
+        return Err(too_large(&request["id"]));
+    }
+    Ok(Request::Api(text))
 }
 
 impl Cli {
@@ -196,6 +247,9 @@ impl Cli {
                 if show_window { Invocation::Send(Request::ShowAndCommand(text)) } else { send(text) }
             }
             Some(CliCommand::Commands) => Invocation::Print(command::help_text()),
+            Some(CliCommand::Api { method, params }) => {
+                Invocation::Send(api_request(&method, params.as_deref(), std::io::stdin())?)
+            }
             Some(CliCommand::Completions { shell }) => Invocation::Print(shell.script()),
             Some(CliCommand::DefaultConfig) => Invocation::Print(honeyamp_core::config::default_config_text()),
         })
@@ -213,6 +267,45 @@ mod tests {
 
     fn command(text: &str) -> Invocation {
         Invocation::Send(Request::Command(text.into()))
+    }
+
+    #[test]
+    fn api_builds_a_compact_request_and_checks_params_locally() {
+        for (args, params) in [
+            (vec!["api", "player.state"], json!({})),
+            (vec!["api", "player.state", "{\n \"text\": \"a\\nb\" }"], json!({"text":"a\nb"})),
+        ] {
+            let Invocation::Send(Request::Api(text)) = invocation(&args) else { panic!("expected API request") };
+            assert!(!text.contains(['\n', '\r']));
+            assert_eq!(
+                serde_json::from_str::<Value>(&text).unwrap(),
+                json!({"api":1, "id":1, "method":"player.state", "params":params})
+            );
+        }
+        for bad in ["null", "[]", "not JSON", "-10", "{} {}"] {
+            let cli = Cli::try_parse_from(["honeyamp", "api", "player.state", bad]).unwrap();
+            let Err(CliError::Api(error)) = cli.invocation() else { panic!("expected API error") };
+            assert_eq!(error["id"], 1);
+            assert_eq!(error["error"]["code"], "invalid_params");
+        }
+    }
+
+    #[test]
+    fn api_stdin_consumes_exactly_one_bounded_json_value() {
+        assert!(Cli::try_parse_from(["honeyamp", "api", "-"]).is_ok());
+        let body = json!({"api":1,"id":"custom","method":"player.state","params":{"query":"a\nb"}});
+        let input = format!("{body:#}\n");
+        assert_eq!(api_request("-", None, input.as_bytes()).unwrap(), Request::Api(body.to_string()));
+        for bad in ["", "{}\n{}", "{"] {
+            assert!(api_request("-", None, bad.as_bytes()).is_err());
+        }
+        assert!(api_request("-", Some("{}"), std::io::empty()).is_err());
+        let mut oversized = std::io::repeat(b' ').take(MAX_REQUEST * 2);
+        let Err(CliError::Api(error)) = api_request("-", None, &mut oversized) else { panic!("expected size error") };
+        assert_eq!(error["error"]["code"], "request_too_large");
+        assert_eq!(oversized.limit(), MAX_REQUEST - 1);
+        let wire_overflow = format!("\"{}\"", "x".repeat(MAX_REQUEST as usize - 2));
+        assert!(api_request("-", None, wire_overflow.as_bytes()).is_err());
     }
 
     #[test]
@@ -325,6 +418,9 @@ mod tests {
             };
             for spec in command::commands() {
                 assert!(script.contains(spec.name), "{shell} is missing {}", spec.name);
+            }
+            for method in crate::api::METHODS {
+                assert!(script.contains(method), "{shell} is missing {method}");
             }
         }
         assert!(Cli::try_parse_from(["honeyamp", "completions"]).is_err());

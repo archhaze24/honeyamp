@@ -44,7 +44,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 #[cfg(unix)]
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Maximum wire size including the terminating newline.
-const MAX_REQUEST: u64 = 64 * 1024;
+pub(crate) const MAX_REQUEST: u64 = 64 * 1024;
 const REQUEST_TOO_LONG: &str = "Command not run. Shorten it so the entire request fits in 64 KiB.";
 const REPLY_TOO_LONG: &str =
     "Reply exceeds 1 MiB. The command may have run. Retry only if the expected change is missing in the player.";
@@ -397,6 +397,23 @@ mod tests {
             Claim::Primary(primary) => primary,
             Claim::Running => panic!("expected to become the instance"),
         }
+    }
+
+    #[test]
+    fn api_reaches_the_running_instance_as_one_request() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let endpoint = Endpoint::in_dir(dir.path());
+        let _guard = primary(&endpoint)
+            .serve(|request| match request {
+                Request::Api(text) => Reply::Ok(Some(text)),
+                _ => Reply::Error("unexpected command".into()),
+            })
+            .unwrap();
+        let body = r#"{"api":1,"id":"line\nbreak","method":"player.state"}"#;
+        assert_eq!(endpoint.send(&Request::Api(body.into())).unwrap(), Reply::Ok(Some(body.into())));
+        let fits = "x".repeat(MAX_REQUEST as usize - "api \n".len());
+        assert_eq!(endpoint.send(&Request::Api(fits.clone())).unwrap(), Reply::Ok(Some(fits.clone())));
+        assert_eq!(endpoint.send(&Request::Api(format!("{fits}x"))).unwrap(), Reply::Error(REQUEST_TOO_LONG.into()));
     }
 
     #[test]

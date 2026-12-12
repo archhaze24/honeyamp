@@ -313,6 +313,7 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             },
         },
         AppEvent::Remote { request: Request::Command(text), reply } => answer_command(text, reply, cx),
+        AppEvent::Remote { request: Request::Api(text), reply } => crate::api::answer(&text, reply, cx),
         AppEvent::Remote { request, reply } => {
             // The client may have given up waiting; nothing to do about that.
             let _ = reply.send(answer_remote(request, cx));
@@ -362,6 +363,7 @@ fn answer_command(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
 fn answer_remote(request: Request, cx: &mut App) -> Reply {
     let mut activation_token = None;
     let action = match request {
+        Request::Api(_) => unreachable!("API requests have a separate reply channel"),
         Request::Show => Action::Command(Command::ShowWindow),
         Request::TogglePopup => Action::Command(Command::ToggleSearchPopup),
         Request::TogglePopupWithToken(token) => {
