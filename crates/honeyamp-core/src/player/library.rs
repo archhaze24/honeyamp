@@ -226,10 +226,12 @@ pub(crate) fn run(
     send(LibraryMessage::Lyrics(lyrics.clone()));
 
     if worker.setup.rescan && !worker.stopping() {
+        // Install watches before walking. A root that returns during
+        // another root's tag reads must trigger a follow-up scan.
+        worker.start_watching(&send);
         if let Some(fresh) = worker.rescan_with(None, &lyrics, &send) {
             lyrics = fresh;
         }
-        worker.start_watching(&send);
     }
     // The watcher holds a sender of `jobs`, so the channel stays open: the player ends
     // this loop with `Shutdown`.
@@ -250,11 +252,11 @@ pub(crate) fn run(
                 }
                 LibraryJob::SetRoots(roots) => match worker.store.set_roots(roots) {
                     Ok(()) => {
+                        worker.watcher = None;
+                        worker.start_watching(&send);
                         if let Some(fresh) = worker.rescan_with(None, &lyrics, &send) {
                             lyrics = fresh;
                         }
-                        worker.watcher = None;
-                        worker.start_watching(&send);
                     }
                     Err(error) => send(LibraryMessage::Notice(format!("the library folders cannot be used: {error}"))),
                 },

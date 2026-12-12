@@ -229,6 +229,23 @@ pub(crate) fn recheck_roots(
     }
 }
 
+/// Only probe roots with failed reads. A successful walk followed by a
+/// missing or empty mount point is not evidence of broken audio files.
+pub(crate) fn disconnected(roots: &[PathBuf], records: &[FileRecord], problems: &mut Vec<Problem>) -> HashSet<u32> {
+    let mut failed: HashSet<_> = records.iter().filter(|record| record.content.is_err()).map(|r| r.root).collect();
+    failed.retain(|&index| {
+        let root = &roots[index as usize];
+        let reason = match probe_root(root) {
+            RootState::Available => return false,
+            RootState::Empty => "the folder is empty".to_string(),
+            RootState::Unavailable(reason) => reason,
+        };
+        problems.push(Problem { path: root.clone(), kind: ProblemKind::RootUnavailable(reason) });
+        true
+    });
+    failed
+}
+
 /// Whether a folder lies in one that could not be listed completely.
 fn is_protected(failed: &[(u32, String)], root: u32, dir: &str) -> bool {
     failed.iter().any(|(failed_root, failed_dir)| *failed_root == root && is_within(dir, failed_dir))

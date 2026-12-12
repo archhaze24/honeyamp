@@ -410,11 +410,41 @@ impl LibraryStore {
             let (files, covers) = remap_roots(&stored_roots, &roots, files, covers);
             stats.load_time = phase.elapsed();
 
-            let plan = scan::plan(files, covers, walked.dirs, &walked.failed, &scope, &uses, options.force);
+            let mut plan = scan::plan(files, covers, walked.dirs, &walked.failed, &scope, &uses, options.force);
             let phase = Instant::now();
             stats.files_read = plan.jobs.len();
+            let mut read = scan::read_jobs(&roots, plan.jobs, options.settle_window, progress);
+            let lost = scan::disconnected(&roots, &read, &mut problems);
+            if !lost.is_empty() {
+                // Fetch the old records only on disconnect. Keeping a second
+                // copy throughout a forced scan can double tag memory.
+                let saved = match self.database().and_then(|db| db.load().map_err(Error::Database)) {
+                    Ok(saved) => saved,
+                    Err(error) => {
+                        cache_errors.push(error.to_string());
+                        self.database_behind = true;
+                        stats.total_time = started.elapsed();
+                        return ScanOutcome {
+                            library: previous.clone(),
+                            previous,
+                            changes: Changes::default(),
+                            problems,
+                            incomplete_albums,
+                            cache_errors,
+                            stats,
+                        };
+                    }
+                };
+                let (old, covers) = remap_roots(&saved.roots, &roots, saved.files, saved.covers);
+                read.retain(|r| !lost.contains(&r.root));
+                plan.removed.retain(|(root, _, _)| !lost.contains(root));
+                plan.updated.retain(|r| !lost.contains(&r.root));
+                plan.unchanged.retain(|r| !lost.contains(&r.root));
+                plan.unchanged.extend(old.into_iter().filter(|r| lost.contains(&r.root)));
+                plan.covers.retain(|(root, _), _| !lost.contains(root));
+                plan.covers.extend(covers.into_iter().filter(|((root, _), _)| lost.contains(root)));
+            }
             stats.files_removed = plan.removed.len();
-            let read = scan::read_jobs(&roots, plan.jobs, options.settle_window, progress);
             stats.read_time = phase.elapsed();
 
             progress(ScanProgress::Saving);

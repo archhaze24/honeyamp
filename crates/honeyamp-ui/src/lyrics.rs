@@ -465,6 +465,9 @@ pub struct LyricsView {
     /// The playback position last told and when, to count down an instrumental gap
     /// between feeds.
     position: (f32, Time),
+    playing: bool,
+    /// Dots on screen without a frame scheduled. A seek or feed can move them.
+    resting_gap: Option<f32>,
 }
 
 /// The lines of the track before, frozen where they were when the track changed.
@@ -529,6 +532,8 @@ impl LyricsView {
             outgoing: None,
             change: Tween::fixed(1.0),
             position: (0.0, Time(0.0)),
+            playing: false,
+            resting_gap: None,
         }
     }
 
@@ -536,6 +541,17 @@ impl LyricsView {
     /// line), whose dots count down to the next line.
     pub fn in_gap(&self) -> bool {
         self.current.and_then(|index| self.lines.get(index)).is_some_and(is_gap)
+    }
+
+    /// Pauses or resumes the countdown between position updates.
+    pub fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
+        if self.playing != playing {
+            self.playing = playing;
+            self.position.1 = Clock::global(cx).now();
+            if self.in_gap() {
+                cx.notify();
+            }
+        }
     }
 
     /// The line under the keyboard cursor. The cursor appears with the first move
@@ -657,12 +673,15 @@ impl LyricsView {
             && let Some(position) = position
         {
             self.lines = lines;
+            if self.in_gap() {
+                cx.notify();
+            }
             self.set_position(position, cx);
             return;
         }
         let clock = Clock::global(cx);
         let now = clock.now();
-        let gap_progress = self.gap_progress(now);
+        let gap_progress = self.gap(now).progress;
         let scroll = self.scroll.value(now) + self.manual.value(now);
         let holding = self.is_plain()
             && position.is_some()
@@ -731,14 +750,12 @@ impl LyricsView {
 
     /// How far the current line, taken as a gap, has counted down to the next line at
     /// `now`, from 0 to 1.
-    fn gap_progress(&self, now: Time) -> f32 {
-        let Some(current) = self.current.filter(|current| *current < self.lines.len()) else { return 0.0 };
+    fn gap(&self, now: Time) -> Gap {
+        let Some(current) = self.current.filter(|current| *current < self.lines.len()) else { return Gap::default() };
         let start = self.lines[current].time;
         let end = self.lines.get(current + 1).map_or(start + LAST_GAP, |next| next.time);
-        // Between feeds the position runs on with the clock, a little way at most.
         let (position, at) = self.position;
-        let estimate = position + now.since(at).min(POSITION_RUN_ON);
-        if end > start { ((estimate - start) / (end - start)).clamp(0.0, 1.0) } else { 1.0 }
+        Gap::at(start, end, position, now.since(at), self.playing)
     }
 
     /// Whether there are lyrics to show.
@@ -768,7 +785,7 @@ impl LyricsView {
         self.lines.iter().map(|line| (line.time, !is_gap(line))).collect()
     }
 
-    /// Follows the playback position. Costs nothing unless the line changes.
+    /// Follows playback, redrawing when the line changes or resting dots move.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
         if self.is_plain() {
             return;
@@ -780,6 +797,9 @@ impl LyricsView {
         }
         let current = self.timing.current(&self.lines, position);
         if current == self.current {
+            if self.resting_gap.is_some_and(|shown| self.in_gap() && self.gap(now).progress != shown) {
+                cx.notify();
+            }
             return;
         }
         pass_emphasis(&mut self.emphasis, self.current, current, clock, now);
@@ -1062,11 +1082,16 @@ impl LyricsView {
         // A gap that is the current line counts down to the next line: it moves while
         // it is on screen, and only then. Its dots light up over seconds, so a few frames
         // a second are enough; in the saver tier they follow the playback feed alone.
-        let gap = self.current.filter(|current| self.in_gap() && placed.iter().any(|line| line.index == *current));
-        if gap.is_some() && !crate::power::still(cx) {
-            crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
+        let gap = self.gap(now);
+        self.resting_gap = None;
+        if self.in_gap() && placed.iter().any(|line| Some(line.index) == self.current) {
+            if gap.moving && !crate::power::still(cx) {
+                crate::debug::animate_at(window, cx, "lyrics gap", crate::power::Pace::Gap);
+            } else {
+                self.resting_gap = Some(gap.progress);
+            }
         }
-        let gap_progress = self.gap_progress(now);
+        let gap_progress = gap.progress;
         for placed in placed {
             let index = placed.index;
             if self.is_plain() && is_gap(&self.lines[index]) {
@@ -1491,6 +1516,21 @@ const INTRO: f32 = 2.0;
 const LAST_GAP: f32 = 8.0;
 const POSITION_RUN_ON: f32 = 0.3;
 
+#[derive(Default)]
+struct Gap {
+    progress: f32,
+    moving: bool,
+}
+
+impl Gap {
+    fn at(start: f32, end: f32, position: f32, elapsed: f32, playing: bool) -> Self {
+        // Extrapolate only while playing and only briefly between feeds.
+        let estimate = if playing { position + elapsed.min(POSITION_RUN_ON) } else { position };
+        let progress = if end > start { ((estimate - start) / (end - start)).clamp(0.0, 1.0) } else { 1.0 };
+        Self { progress, moving: playing && elapsed < POSITION_RUN_ON && progress < 1.0 }
+    }
+}
+
 fn shown_text(line: &LyricLine) -> SharedString {
     if line.text.trim().is_empty() { PAUSE_MARK.into() } else { line.text.clone() }
 }
@@ -1721,6 +1761,30 @@ mod tests {
             let (gone, come) = swap_halves(step as f32 / 100.0);
             assert!(gone >= 1.0 || come <= 0.0, "old lines still there as new ones come at {step}: {gone} {come}");
         }
+    }
+
+    #[test]
+    fn a_paused_gap_follows_seeks_without_asking_for_frames() {
+        let paused = Gap::at(0.0, 12.0, 3.0, 10.0, false);
+        assert_eq!(paused.progress, 0.25);
+        assert!(!paused.moving);
+        let sought = Gap::at(0.0, 12.0, 6.0, 0.1, false);
+        assert_eq!(sought.progress, 0.5);
+        assert!(!sought.moving);
+        let resumed = Gap::at(0.0, 12.0, 6.0, 0.1, true);
+        assert!(resumed.moving && resumed.progress > sought.progress);
+    }
+
+    #[test]
+    fn a_gap_rests_after_the_last_dot_or_a_stalled_feed() {
+        let end = 20.0 + LAST_GAP;
+        let complete = Gap::at(20.0, end, end, 0.0, true);
+        assert_eq!(complete.progress, 1.0);
+        assert!(!complete.moving);
+        let stalled = Gap::at(20.0, end, 21.0, POSITION_RUN_ON, true);
+        assert!(!stalled.moving);
+        assert_eq!(stalled.progress, Gap::at(20.0, end, 21.0, 10.0, true).progress);
+        assert!(Gap::at(20.0, end, 22.0, 0.0, true).moving);
     }
 
     #[test]

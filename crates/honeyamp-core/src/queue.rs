@@ -14,7 +14,7 @@
 //! method that takes or returns a track's place uses indices. The play order is internal
 //! apart from [`Queue::upcoming`] and the [`QueueSnapshot`] kept for session restore.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -160,7 +160,7 @@ pub enum Cursor {
 pub struct AlbumGroup {
     /// Tells apart albums queued separately, even the same album queued twice.
     pub id: u64,
-    /// How many tracks the album had when it was queued.
+    /// The original number of tracks minus any removed after playback.
     pub size: usize,
 }
 
@@ -491,12 +491,16 @@ impl Queue {
             self.cursor = Cursor::At(position);
             return Advance::Play(index);
         }
+        self.finish(policy, self.order.last().copied())
+    }
+
+    fn finish(&mut self, policy: QueueEndPolicy, last: Option<usize>) -> Advance {
         self.cursor = Cursor::Gap(self.order.len());
         Advance::End(match policy {
             QueueEndPolicy::Stop => QueueEnd::Stop,
-            QueueEndPolicy::NextAlbum => QueueEnd::NextAlbumAfter(
-                self.order.last().and_then(|&index| self.track(index)).map(|track| track.album_key.clone()),
-            ),
+            QueueEndPolicy::NextAlbum => {
+                QueueEnd::NextAlbumAfter(last.and_then(|index| self.track(index)).map(|track| track.album_key.clone()))
+            }
             QueueEndPolicy::RandomAlbum => QueueEnd::RandomAlbum,
         })
     }
@@ -576,10 +580,14 @@ impl Queue {
             Some(index) if self.jump_to(index).is_ok() => Advance::Play(index),
             // No album after this one: the queue ends here, whatever tracks of this album
             // are still to come.
-            _ => {
-                self.cursor = Cursor::Gap(self.order.len());
-                self.next(policy)
-            }
+            _ => self.finish(policy, Some(current)),
+        }
+    }
+
+    fn jump_back_to(&mut self, target: usize) -> Back {
+        match self.jump_to(target) {
+            Ok(()) => Back::Play(target),
+            Err(_) => Back::Nothing,
         }
     }
 
@@ -592,6 +600,10 @@ impl Queue {
     pub fn previous_album(&mut self, played: Duration, restart_after: Duration) -> Back {
         let position = match self.cursor {
             Cursor::At(position) => position,
+            Cursor::Gap(position) if position > 0 && self.shuffle == Shuffle::Tracks => {
+                let target = self.block_start_in_list(self.order[position - 1]);
+                return self.jump_back_to(target);
+            }
             Cursor::Gap(position) if position > 0 => {
                 let start = self.block_start_in_order(position - 1);
                 self.cursor = Cursor::At(start);
@@ -611,10 +623,7 @@ impl Queue {
                 if target == current {
                     return Back::Restart;
                 }
-                match self.jump_to(target) {
-                    Ok(()) => Back::Play(target),
-                    Err(_) => Back::Nothing,
-                }
+                self.jump_back_to(target)
             }
             Shuffle::Off | Shuffle::Albums => {
                 let start = self.block_start_in_order(position);
@@ -768,7 +777,7 @@ impl Queue {
     }
 
     /// A rearranged but contiguous album keeps its group. Separate fragments each
-    /// remember the original album size, so they stay incomplete on session restore.
+    /// remember the unsplit group size, so they stay incomplete on session restore.
     fn split_groups(&mut self, cut: &HashSet<u64>) {
         let mut seen = HashSet::new();
         for block in self.entries.chunk_by_mut(|a, b| a.group == b.group) {
@@ -833,6 +842,7 @@ impl Queue {
         // The current track counts as played. Only losing an upcoming track
         // breaks its album, even when the current track also disappears.
         let current_removed = current.is_some_and(|index| matches!(changes[index], Change::Removed(_)));
+        let mut removed_played = HashMap::<u64, usize>::new();
         let mut played = 0;
         let mut position = 0;
         self.order.retain_mut(|index| {
@@ -847,11 +857,22 @@ impl Queue {
                 Change::Removed(group) => {
                     if upcoming {
                         self.broken.extend(group);
+                    } else if let Some(id) = group {
+                        *removed_played.entry(id).or_default() += 1;
                     }
                     false
                 }
             }
         });
+        // A snapshot recognises broken albums by their missing tracks. Discount only
+        // played removals so any missing upcoming tracks still count after restore.
+        if !removed_played.is_empty() {
+            for group in self.entries.iter_mut().filter_map(|entry| entry.group.as_mut()) {
+                if let Some(count) = removed_played.get(&group.id) {
+                    group.size -= count;
+                }
+            }
+        }
         self.cursor = match self.cursor {
             Cursor::At(_) if !current_removed => Cursor::At(played - 1),
             _ => Cursor::Gap(played),
@@ -986,7 +1007,7 @@ impl Queue {
             }
             _ => {}
         }
-        let mut known_groups: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+        let mut known_groups = HashMap::<u64, usize>::new();
         let mut groups: Vec<AlbumGroup> = Vec::new();
         for group in snapshot.entries.iter().filter_map(|entry| entry.group) {
             match known_groups.get(&group.id) {
@@ -1000,7 +1021,7 @@ impl Queue {
                 }
             }
         }
-        let mut members: std::collections::HashMap<u64, usize> = std::collections::HashMap::new();
+        let mut members = HashMap::<u64, usize>::new();
         for group in snapshot.entries.iter().filter_map(|entry| entry.group) {
             *members.entry(group.id).or_default() += 1;
         }
@@ -1010,8 +1031,7 @@ impl Queue {
             if count > group.size {
                 return Err(QueueError::InvalidSnapshot("an album group has more tracks than its size"));
             }
-            // A snapshot does not say whether the missing tracks were played: incomplete
-            // groups count as no longer whole.
+            // Removing played tracks already reduced the expected size.
             if count < group.size {
                 broken.insert(group.id);
             }
@@ -1284,6 +1304,31 @@ mod tests {
         assert_eq!(q.previous_album(RESTART + SECOND, RESTART), Back::Restart);
         q.jump_to(10).expect("in range");
         assert!(matches!(q.next_album(QueueEndPolicy::Stop), Advance::End(QueueEnd::Stop)), "`c` is the last");
+    }
+
+    #[test]
+    fn previous_album_after_track_shuffle_ends_starts_the_last_heard_album_in_list_order() {
+        let mut q = queue();
+        q.play_album(album("a", 2), None).unwrap();
+        q.insert_album(album("b", 1), Placement::End).unwrap();
+        q.set_shuffle(Shuffle::Tracks);
+        q.jump_to(2).unwrap();
+        assert_eq!(play_out(&mut q), ["b-1", "a-2"]);
+        assert_eq!(q.previous_album(Duration::ZERO, RESTART), Back::Play(0));
+        assert_eq!(current_key(&q), Some("a-1"));
+    }
+
+    #[test]
+    fn skipping_the_last_list_album_continues_after_it_even_when_tracks_are_shuffled() {
+        let mut q = queue();
+        q.insert_album(album("a", 1), Placement::End).unwrap();
+        q.insert_album(album("b", 1), Placement::End).unwrap();
+        q.set_shuffle(Shuffle::Tracks);
+        q.jump_to(1).unwrap();
+        assert_eq!(current_key(&q), Some("b-1"));
+        assert_eq!(q.upcoming().collect::<Vec<_>>(), [0]);
+        assert_eq!(q.next_album(QueueEndPolicy::NextAlbum), Advance::End(QueueEnd::NextAlbumAfter(Some("b".into()))));
+        assert_eq!(q.current(), None);
     }
 
     #[test]
@@ -1689,6 +1734,23 @@ mod tests {
         // A track still to come makes the album incomplete.
         q.remove(1..2).expect("in range");
         assert!(!q.is_from_whole_album(0));
+    }
+
+    #[test]
+    fn restoring_after_cleanup_keeps_album_gain_until_an_upcoming_track_is_removed() {
+        let mut q = queue();
+        q.play_album(album("a", 5), Some(1)).unwrap();
+        q.remove(0..1).unwrap();
+        let snapshot = q.snapshot();
+        q.next(QueueEndPolicy::Stop);
+        assert!(q.matches_contents(&snapshot));
+        let mut q = Queue::from_snapshot(snapshot, fastrand::Rng::with_seed(3)).unwrap();
+        assert_eq!(q.gain_mode(0, GainSetting::Auto), Some(GainMode::Album));
+        q.next(QueueEndPolicy::Stop);
+        q.remove(3..4).unwrap();
+        q.remove(0..1).unwrap();
+        let restored = Queue::from_snapshot(q.snapshot(), fastrand::Rng::with_seed(3)).unwrap();
+        assert_eq!(restored.gain_mode(0, GainSetting::Auto), Some(GainMode::Track));
     }
 
     #[test]

@@ -332,7 +332,7 @@ fn gather(
     shared.delivered.notify_all();
 }
 
-/// Watches again every root that was replaced or appeared, and asks for a rescan of it.
+/// Repairs watches on roots that appeared, were replaced or could not be watched.
 fn check_roots(
     shared: &Shared,
     roots: &[PathBuf],
@@ -342,26 +342,44 @@ fn check_roots(
     max_dirs: usize,
 ) {
     for (root, known) in roots.iter().zip(identities.iter_mut()) {
-        let current = identity(root);
-        if current == *known {
-            continue;
-        }
-        *known = current;
-        let mut watcher = lock(&shared.watcher);
-        let Some(watcher) = watcher.as_mut() else { return };
-        // The old watch may be gone already; that is what is being repaired.
-        let _ = watcher.unwatch(root);
-        if current == RootIdentity::Missing {
-            continue;
-        }
-        let result = watcher.watch(root, RecursiveMode::Recursive);
-        let mut unwatched = lock(&shared.unwatched);
-        unwatched.retain(|(path, _)| path != root);
-        match result {
-            Ok(()) => pending.add_dir(root.clone(), now, max_dirs),
-            Err(error) => unwatched.push((root.clone(), error.to_string())),
+        let rescan = check_root(root, known, &shared.unwatched, |current| {
+            let mut watcher = lock(&shared.watcher);
+            let Some(watcher) = watcher.as_mut() else { return Ok(()) };
+            // A failed recursive watch may have installed only some of its watches.
+            let _ = watcher.unwatch(root);
+            if current == RootIdentity::Missing {
+                return Err("the folder is missing or inaccessible".to_string());
+            }
+            watcher.watch(root, RecursiveMode::Recursive).map_err(|error| error.to_string())
+        });
+        if rescan {
+            pending.add_dir(root.clone(), now, max_dirs);
         }
     }
+}
+
+/// Rescan a returning root even if watching fails, then once more when the watch
+/// succeeds to pick up any changes made in the meantime.
+fn check_root(
+    root: &Path,
+    known: &mut RootIdentity,
+    unwatched: &Mutex<Vec<(PathBuf, String)>>,
+    rewatch: impl FnOnce(RootIdentity) -> Result<(), String>,
+) -> bool {
+    let current = identity(root);
+    let changed = current != *known;
+    if !changed && (current == RootIdentity::Missing || !lock(unwatched).iter().any(|(path, _)| path == root)) {
+        return false;
+    }
+    *known = current;
+    let result = rewatch(current);
+    let mut unwatched = lock(unwatched);
+    unwatched.retain(|(path, _)| path != root);
+    if let Err(error) = result {
+        unwatched.push((root.to_path_buf(), error));
+        return changed && current != RootIdentity::Missing;
+    }
+    current != RootIdentity::Missing
 }
 
 /// Hands batches to the callback, one at a time, catching its panics.
@@ -647,6 +665,21 @@ mod tests {
         // would never end otherwise.
         drop(watcher);
         assert!(receiver.iter().count() < 20);
+    }
+
+    #[test]
+    fn a_failed_watch_retries_without_rescanning_on_each_failure() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+        let mut known = RootIdentity::Missing;
+        let unwatched = Mutex::new(Vec::new());
+        let fail = |_| Err("watch limit reached".to_string());
+        assert!(check_root(root, &mut known, &unwatched, fail));
+        assert!(!check_root(root, &mut known, &unwatched, fail));
+        assert_eq!(lock(&unwatched).len(), 1);
+        assert!(check_root(root, &mut known, &unwatched, |_| Ok(())));
+        assert!(lock(&unwatched).is_empty());
+        assert!(!check_root(root, &mut known, &unwatched, |_| panic!("already watched")));
     }
 
     #[test]

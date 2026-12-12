@@ -1190,6 +1190,41 @@ fn files_written_just_now_are_read_again_later() {
 }
 
 #[test]
+fn disconnect_during_tag_reading_keeps_the_last_index_and_retries_new_files() {
+    require_tools!("opusenc");
+    let fixture = Fixture::new();
+    fixture.opus_album("Quiet Water", "Quiet Water", RELEASE_1, 2);
+    let mut store = fixture.store();
+    store.set_roots([fixture.root.clone(), fixture.other_root.clone()]).unwrap();
+    let before = rescan(&mut store);
+    assert_eq!(before.library.tracks.len(), 2);
+
+    fixture.opus_album("Shelter", "Shelter", RELEASE_2, 1);
+    fs::copy(fixture.root.join("Shelter/1-01. Track 1.opus"), fixture.other_root.join("new.opus")).unwrap();
+    let parked = fixture.root.with_extension("parked");
+    let partial = store.rescan(&ScanOptions { force: true, ..options() }, &|progress| {
+        if matches!(progress, honeyamp_library::ScanProgress::Reading { done: 0, .. }) {
+            fs::rename(&fixture.root, &parked).unwrap();
+        }
+    });
+    assert_eq!(partial.library.tracks.len(), 3, "the other root still updates");
+    assert!(partial.library.unreadable.is_empty());
+    assert!(
+        partial
+            .problems
+            .iter()
+            .any(|problem| problem.path == fixture.root && matches!(problem.kind, ProblemKind::RootUnavailable(_)))
+    );
+    drop(store);
+    let (mut store, _) = LibraryStore::open(&fixture.cache).unwrap();
+    assert_eq!(store.library().tracks.len(), 3);
+    fs::rename(parked, &fixture.root).unwrap();
+    let restored = rescan(&mut store);
+    assert_eq!(restored.library.tracks.len(), 4);
+    assert_eq!(restored.stats.files_read, 1);
+}
+
+#[test]
 fn progress_is_reported() {
     require_tools!("opusenc");
     let fixture = Fixture::new();
