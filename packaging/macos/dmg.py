@@ -6,7 +6,8 @@ format = "UDZO"
 files = ["target/release/honeyamp.app"]
 symlinks = {"Applications": "/Applications"}
 background = os.environ["HONEYAMP_DMG_BACKGROUND"]
-window_rect = ((160, 180), (680, 370))
+# Allow room for the title and path bars around the 680 x 370 artwork.
+window_rect = ((160, 180), (680, 430))
 icon_size = 116
 text_size = 14
 icon_locations = {"honeyamp.app": (163, 165), "Applications": (517, 165)}

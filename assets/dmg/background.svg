@@ -1,21 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="370" viewBox="0 0 680 370">
   <defs>
-    <linearGradient id="graphite" x1="0" y1="0" x2="0.35" y2="1">
-      <stop stop-color="#212123"/>
-      <stop offset="1" stop-color="#141416"/>
+    <linearGradient id="base" x1="0" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#cbe4fb"/>
+      <stop offset="1" stop-color="#8aaee0"/>
     </linearGradient>
-    <radialGradient id="light" cx="18%" cy="52%" r="57%">
-      <stop stop-color="#303033" stop-opacity=".87"/>
-      <stop offset="1" stop-color="#303033" stop-opacity="0"/>
+    <radialGradient id="light" cx="18%" cy="52%" r="36%">
+      <stop stop-color="#eafcff" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#eafcff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sky" cx="54%" cy="44%" r="40%">
+      <stop stop-color="#719bda" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#719bda" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
   <g id="background">
-    <rect width="680" height="370" fill="url(#graphite)"/>
+    <rect width="680" height="370" fill="url(#base)"/>
     <rect width="680" height="370" fill="url(#light)"/>
+    <rect width="680" height="370" fill="url(#sky)"/>
   </g>
 
-  <g id="waves" fill="none" stroke="#f4f4fa" stroke-opacity=".075">
+  <g id="waves" fill="none" stroke="#ffffff" stroke-opacity=".42">
     <path d="M-10 319 Q145 249 315 316 T700 289"/>
     <path d="M-10 324 Q145 259 315 321 T700 297"/>
     <path d="M-10 329 Q145 269 315 326 T700 305"/>
@@ -27,9 +32,9 @@
     <path d="M-10 359 Q145 329 315 356 T700 353"/>
   </g>
 
-  <g id="flight" fill="none" stroke="#a9a9ae" stroke-linecap="round" stroke-linejoin="round">
+  <g id="flight" transform="translate(0 6)" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
     <path d="M259 162 C285 162 290 147 312 149 C341 151 332 177 320 171 C307 163 330 138 415 158"
-          stroke-width="3" stroke-dasharray=".1 8"/>
-    <path d="M409 149 L421 159 406 165" stroke-width="2.8"/>
+          stroke-width="3.6" stroke-dasharray=".1 8"/>
+    <path d="M409 149 L421 159 406 165" stroke-width="3.2"/>
   </g>
 </svg>

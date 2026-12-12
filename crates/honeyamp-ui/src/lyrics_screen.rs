@@ -1162,6 +1162,9 @@ impl Render for LyricsScreen {
         let (swipe, settling) = self.swipe.sample(now, Clock::global(cx));
         let swipe = if shape == Shape::Stacked { swipe * 0.75 } else { swipe };
         cover_now.origin.x += swipe;
+        // The spectrum fades with the metadata at its final position. Only the
+        // cover travels from the player bar.
+        let bars = spectrum_place(shape, cover_now, viewport.height - px(ROW_HEIGHT));
         let progress = if let Some((bar, progress)) = self.flight.place(window) {
             cover_now = between(bar, cover_now, progress);
             progress
@@ -1189,7 +1192,6 @@ impl Render for LyricsScreen {
             self.link_cursor = (total > 0).then(|| cursor.min(total - 1));
         }
         let presence = self.cover.presence(now);
-        let bars = spectrum_place(shape, cover_now, viewport.height - px(ROW_HEIGHT));
         self.visual.update(cx, |visual, _| {
             visual.set_cover((presence > 0.0).then_some(cover_now));
         });
@@ -1405,20 +1407,18 @@ impl Render for LyricsScreen {
             // screen has just laid it out.
             .child(self.visual.clone())
             .child(self.cover_shadow(cover_now, now))
-            .when_some(
-                bars.zip(self.bars.clone()).filter(|_| progress >= 1.0 && shown >= 1.0 && !crate::power::still(cx)),
-                |root, (area, bars)| {
-                    root.child(
-                        div()
-                            .absolute()
-                            .left(area.left())
-                            .top(area.top())
-                            .w(area.size.width)
-                            .h(area.size.height)
-                            .child(bars),
-                    )
-                },
-            )
+            .when_some(bars.zip(self.bars.clone()).filter(|_| !crate::power::still(cx)), |root, (area, bars)| {
+                root.child(
+                    div()
+                        .absolute()
+                        .left(area.left())
+                        .top(area.top())
+                        .w(area.size.width)
+                        .h(area.size.height)
+                        .opacity(shown)
+                        .child(bars),
+                )
+            })
             .child(content)
             .child(row)
             .children(swipe_region)
