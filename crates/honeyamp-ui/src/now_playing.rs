@@ -98,29 +98,36 @@ impl WebLinkRows {
 /// the track, then each row of buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkRows {
-    track: usize,
+    track: [usize; 3],
     web: Vec<usize>,
 }
 
 impl LinkRows {
     /// `track` links of the track, then buttons in the rows `web`.
     pub fn new(track: usize, web: Vec<usize>) -> Self {
-        Self { track, web }
+        Self { track: [track, 0, 0], web }
+    }
+
+    /// The sidebar puts the title, artists and album details on separate lines.
+    pub fn sidebar(artists: usize, album: usize, web: Vec<usize>) -> Self {
+        Self { track: [1, artists, album], web }
     }
 
     /// How many places the cursor has.
     pub fn total(&self) -> usize {
-        self.track + self.web.len()
+        self.track.iter().sum::<usize>() + self.web.len()
     }
 
     /// The rows from the top, each the range of the cursor's places in it.
     pub fn rows(&self) -> Vec<std::ops::Range<usize>> {
         let mut rows = Vec::new();
-        if self.track > 0 {
-            rows.push(0..self.track);
+        let mut start = 0;
+        for count in self.track.into_iter().filter(|&count| count > 0) {
+            rows.push(start..start + count);
+            start += count;
         }
         for (index, row) in self.web.iter().enumerate() {
-            let at = self.track + index;
+            let at = start + index;
             let same_row = index > 0 && self.web[index - 1] == *row;
             match rows.last_mut() {
                 Some(last) if same_row => last.end = at + 1,
@@ -745,7 +752,8 @@ impl RenderOnce for NowPlaying {
             // The cursor reaches them after the links of the track.
             let track_links =
                 self.track.artists.iter().chain(&self.track.album).filter(|part| part.link.is_some()).count();
-            let web_cursor = self.link_cursor.and_then(|cursor| cursor.checked_sub(track_links));
+            let title = usize::from(self.on_title.is_some());
+            let web_cursor = self.link_cursor.and_then(|cursor| cursor.checked_sub(title + track_links));
             let web_links = |width: Option<f32>| {
                 (!self.web_links.is_empty()).then(|| {
                     let rows = self.web_link_rows.clone();
@@ -942,6 +950,8 @@ fn track_text(
 ) -> Div {
     let (title, line) = type_of(shape);
     let (cursor, on_link) = links;
+    let title_selected = on_title.is_some() && cursor == Some(0);
+    let cursor = cursor.and_then(|i| i.checked_sub(usize::from(on_title.is_some())));
     let mut titles = div()
         .mx(px(-LINK_PAD))
         .h(px(title.line))
@@ -981,7 +991,11 @@ fn track_text(
                 .rounded(px(5.0))
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .on_click(move |_, window, cx| handler(window, cx));
-            titles.child(crate::controls::HoverTint::new(link, palette.white(0.0), palette.white(0.1)))
+            if title_selected {
+                titles.child(link.bg(palette.white(0.2)))
+            } else {
+                titles.child(crate::controls::HoverTint::new(link, palette.white(0.0), palette.white(0.1)))
+            }
         } else {
             titles.child(title)
         };
@@ -1025,6 +1039,19 @@ mod tests {
         assert_eq!(Shape::of(size::LEFT_PANEL, 900.0), Shape::Panel);
         assert_eq!(Shape::of(720.0, 900.0), Shape::Header);
         assert_eq!(Shape::of(730.0, 520.0), Shape::Columns);
+    }
+
+    #[test]
+    fn sidebar_cursor_follows_the_visible_lines_and_skips_empty_ones() {
+        let rows = LinkRows::sidebar(2, 2, vec![0, 0, 1]);
+        assert_eq!(rows.rows(), [0..1, 1..3, 3..5, 5..7, 7..8]);
+        assert_eq!(rows.up(3), Some(1));
+        assert_eq!(rows.down(2), Some(3));
+        assert_eq!(rows.last_row(), 7);
+        let no_artist = LinkRows::sidebar(0, 2, vec![]);
+        assert_eq!(no_artist.down(0), Some(1));
+        assert_eq!(no_artist.up(2), Some(0));
+        assert_eq!(no_artist.total(), 3);
     }
 
     #[test]

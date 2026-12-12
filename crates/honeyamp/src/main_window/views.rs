@@ -884,7 +884,10 @@ impl NowPlayingView {
     /// The links the cursor walks: those of the track, then the buttons under it, in
     /// the rows they stand in on screen.
     fn link_rows(&self, cx: &App) -> LinkRows {
-        LinkRows::new(self.links().len(), self.web_rows.rows(self.web_links(cx).len()))
+        let Some(shown) = &self.shown else { return LinkRows::new(0, Vec::new()) };
+        let artists = shown.artists.iter().filter(|part| part.link.is_some()).count();
+        let album = shown.album.iter().filter(|part| part.link.is_some()).count();
+        LinkRows::sidebar(artists, album, self.web_rows.rows(self.web_links(cx).len()))
     }
 
     /// Whether the shown track has links or buttons for the cursor.
@@ -942,12 +945,26 @@ impl NowPlayingView {
         }
     }
 
+    fn open_playing_album(cx: &mut App) {
+        dispatch::post(
+            Action::Command(Command::GotoPlayingIn(honeyamp_core::command::Facet::Album)),
+            Origin::Window,
+            cx,
+        )
+    }
+
     /// Follows the link under the cursor, or opens the page of the button under it.
     pub(crate) fn activate_link(&mut self, cx: &mut Context<Self>) {
+        if self.shown.is_none() {
+            return;
+        }
+        let Some(index) = self.link_cursor.checked_sub(1) else {
+            return Self::open_playing_album(cx);
+        };
         let links = self.links();
-        if let Some(link) = links.get(self.link_cursor).copied() {
+        if let Some(link) = links.get(index).copied() {
             cx.emit(NowPlayingEvent::Link(link));
-        } else if let Some(button) = self.web_links(cx).get(self.link_cursor - links.len()) {
+        } else if let Some(button) = self.web_links(cx).get(index - links.len()) {
             cx.open_url(&button.url);
         }
     }
@@ -978,22 +995,12 @@ impl Render for NowPlayingView {
         let entity = cx.entity();
         let web_links = self.web_links(cx);
         // A button gone with a reloaded config leaves the cursor on the last one left.
-        let total = self.links().len() + web_links.len();
+        let total = usize::from(self.shown.is_some()) + self.links().len() + web_links.len();
         if self.link_cursor >= total {
             self.link_cursor = total.saturating_sub(1);
         }
         let panel = NowPlaying::new(track);
-        let panel = if self.shown.is_some() {
-            panel.on_title(|_, cx| {
-                dispatch::post(
-                    Action::Command(Command::GotoPlayingIn(honeyamp_core::command::Facet::Album)),
-                    Origin::Window,
-                    cx,
-                )
-            })
-        } else {
-            panel
-        };
+        let panel = if self.shown.is_some() { panel.on_title(|_, cx| Self::open_playing_album(cx)) } else { panel };
         div().track_focus(&self.focus).size_full().child(
             panel
                 .fades(fades)
