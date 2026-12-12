@@ -30,6 +30,7 @@ pub(super) struct SelectionBar {
     /// The open list has its own cursor so browsing never extends a grid range.
     cursor: Option<usize>,
     list_height: Tween,
+    shift: Option<(usize, Option<usize>, Tween)>,
     scroll: ScrollHandle,
 }
 
@@ -41,6 +42,7 @@ impl SelectionBar {
             shown: Tween::fixed(0.0),
             cursor: None,
             list_height: Tween::fixed(0.0),
+            shift: None,
             scroll: ScrollHandle::default(),
         }
     }
@@ -71,6 +73,38 @@ impl SelectionBar {
         self.cursor = Some(next);
         self.scroll.set_offset(gpui::point(px(0.0), px(-offset)));
         cx.notify();
+        true
+    }
+
+    pub(super) fn edit(
+        &mut self,
+        grid: &Entity<AlbumGrid>,
+        delta: Option<isize>,
+        cx: &mut gpui::Context<CenterView>,
+    ) -> bool {
+        let Some(at) = self.cursor else { return false };
+        let Some(selection) = grid.read(cx).visual_count() else { return false };
+        let count = selection.count;
+        // A wheel scroll can leave the keyboard cursor outside the viewport.
+        // Show the target before allowing a destructive edit.
+        let offset = -f32::from(self.scroll.offset().y);
+        if (move_in_list(at, 0, count, offset).1 - offset).abs() > 0.5 {
+            return self.move_cursor(0, count, cx);
+        }
+        let to = delta.map(|d| at.saturating_add_signed(d).min(count - 1));
+        if to == Some(at) || at >= count {
+            return true;
+        }
+        grid.update(cx, |grid, cx| grid.edit_visual_order(at, to, cx));
+        let remaining = count - usize::from(to.is_none());
+        if remaining == 0 {
+            self.collapse(cx);
+        } else {
+            let clock = Clock::global(cx);
+            self.shift =
+                Some((at, to, clock.tween(1.0, 0.0, Motion { seconds: 0.13, moves: true, ..Motion::POPUP_SHOW })));
+            self.move_cursor(delta.unwrap_or(0), remaining, cx);
+        }
         true
     }
 
@@ -111,7 +145,11 @@ impl SelectionBar {
         let cursor = self.cursor;
         let expanded = cursor.is_some();
         let rows = current.filter(|_| expanded).map_or(0, |count| count.count.min(MAX_ROWS));
-        let height = ROW * rows as f32;
+        let height = ROW * (rows + usize::from(rows > 0)) as f32;
+        if self.shift.is_some_and(|(_, _, animation)| animation.done(now)) || !expanded {
+            self.shift = None;
+        }
+        let shift = self.shift.map(|(at, to, animation)| (at, to, animation.value(now)));
         if self.list_height.target() != height {
             let motion = if rows > 0 { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
             self.list_height =
@@ -123,7 +161,7 @@ impl SelectionBar {
         }
         let selection = current.or(self.last)?;
         let outgoing = self.change_count(selection, now, Clock::global(cx));
-        if !self.shown.done(now) || !self.list_height.done(now) || outgoing.is_some() {
+        if !self.shown.done(now) || !self.list_height.done(now) || outgoing.is_some() || shift.is_some() {
             honeyamp_ui::debug::animate(window, cx, "selection bar");
         }
         let shown = self.shown.value(now);
@@ -176,9 +214,12 @@ impl SelectionBar {
             let back = back
                 .and_then(|action| shortcut_hint(cx, context, &Command::Close).map(|key| format!("{key}  {action}")));
             let back_room = if back.is_some() && width >= 390.0 { 108.0 } else { 0.0 };
-            let compact = width - back_room < 450.0;
-            let hints = width - back_room >= 560.0 + hint_room;
-            let reserved = if compact { 272.0 } else { 455.0 } + if hints { hint_room } else { 0.0 } + back_room;
+            let order_key = shortcut_hint(cx, context, &Command::SelectionOrder);
+            let order_room = if order_key.is_some() && !expanded { 94.0 } else { 0.0 };
+            let compact = width - back_room - order_room < 450.0;
+            let hints = width - back_room - order_room >= 560.0 + hint_room;
+            let reserved =
+                if compact { 272.0 } else { 455.0 } + if hints { hint_room } else { 0.0 } + back_room + order_room;
             let covers = (((width - reserved) / 28.0) as usize).min(6);
             let first = first_visible(selection.count, -f32::from(scroll.offset().y));
             let end = if list_height > 0.0 { first + MAX_ROWS + 1 } else { 0 };
@@ -202,6 +243,7 @@ impl SelectionBar {
             if let Some(hint) = &hint {
                 tooltip.push_str(&format!("  ·  {hint}"));
             }
+            let toggle_center = center.clone();
             let strip = button_surface("selection-order", palette.white(0.0), palette.white(0.08), window, cx)
                 .flex_1()
                 .min_w_0()
@@ -215,7 +257,7 @@ impl SelectionBar {
                 .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
                 .on_click(move |_, window, cx| {
                     if current.is_some() {
-                        center.update(cx, |view, cx| {
+                        toggle_center.update(cx, |view, cx| {
                             if view.toggle_selection_order(cx) {
                                 window.focus(&view.grid.read(cx).focus_handle(cx), cx);
                             }
@@ -223,6 +265,9 @@ impl SelectionBar {
                     }
                 })
                 .child(icon(disclosure, 14.0, palette.accent_soft))
+                .when_some(order_key.filter(|_| !expanded), |strip, key| {
+                    strip.child(div().flex_none().max_w(px(112.0)).overflow_hidden().child(Kbd::new(key)))
+                })
                 .children(preview.iter().take(covers).map(|(key, _, _)| cover(grid.read(cx), *key, &palette)))
                 .child(summary(selection, outgoing, width >= reserved + 70.0))
                 .when_some(back.filter(|_| back_room > 0.0), |strip, hint| {
@@ -232,17 +277,13 @@ impl SelectionBar {
                     strip.child(div().text_color(palette.text_2).truncate().child(hint))
                 });
             let mut row = div()
-                .w(bounds.size.width)
-                .h(px(HEIGHT))
+                .w_full()
+                .h(px(HEIGHT - 2.0))
                 .flex()
                 .items_center()
                 .gap(px(4.0))
                 .pl(px(if compact { 8.0 } else { 12.0 }))
                 .pr(px(5.0))
-                .rounded(px(radius::COVER))
-                .border_1()
-                .border_color(palette.line)
-                .bg(palette.glass_dense)
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
                 .child(strip);
@@ -286,22 +327,55 @@ impl SelectionBar {
                 row = row
                     .child(button.when_some(hint.filter(|_| hints), |button, key| button.child(Kbd::new(key).bare())));
             }
-            let mut panel = div().w(bounds.size.width).flex().flex_col().child(row.flex_none());
+            let mut panel = div()
+                .w(bounds.size.width)
+                .flex()
+                .flex_col()
+                .rounded(px(radius::COVER))
+                .border_1()
+                .border_color(palette.line)
+                .bg(palette.glass_dense)
+                .overflow_hidden()
+                .child(row.flex_none());
             if list_height > 0.0 {
-                let rows = preview.into_iter().enumerate().take(end).skip(first).map(|(i, (key, track, title))| {
+                let mut visible = preview.into_iter().enumerate().take(end).skip(first).collect::<Vec<_>>();
+                if let Some((_, Some(to), _)) = shift {
+                    visible.sort_by_key(|(i, _)| *i == to);
+                }
+                let rows = visible.into_iter().map(|(i, (key, track, title))| {
+                    let displacement = match shift {
+                        Some((at, Some(to), amount)) if i == to => (at as f32 - to as f32) * amount,
+                        Some((at, Some(to), amount)) if i == at => (to as f32 - at as f32) * amount,
+                        Some((at, None, amount)) if i >= at => amount,
+                        _ => 0.0,
+                    };
+                    let center = center.clone();
                     div()
+                        .id(("order-entry", i))
                         .absolute()
-                        .top(px(i as f32 * ROW))
-                        .h(px(ROW))
-                        .w_full()
-                        .px(px(10.0))
+                        .top(px((i as f32 + displacement) * ROW + 1.0))
+                        .h(px(ROW - 2.0))
+                        .left(px(5.0))
+                        .right(px(5.0))
+                        .rounded(px(radius::ROW))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(palette.white(0.08)))
+                        .on_click(move |_, _, cx| {
+                            center.update(cx, |view, cx| {
+                                if let Some(at) = view.selection.cursor {
+                                    view.move_selection_order(i as isize - at as isize, cx);
+                                }
+                            });
+                        })
+                        .px(px(8.0))
                         .flex()
                         .items_center()
                         .gap(px(8.0))
                         .when(cursor == Some(i), |row| {
-                            row.bg(palette.accent_wash(0.18)).text_color(palette.accent_soft)
+                            row.bg(honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground))
+                                .text_color(palette.accent_soft)
                         })
-                        .child(div().w(px(42.0)).font_features(tabular()).child((i + 1).to_string()))
+                        .child(div().min_w(px(18.0)).font_features(tabular()).child((i + 1).to_string()))
                         .child(cover(grid.read(cx), key, &palette))
                         .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
                         .child(if track.is_some() { "Track" } else { "Album" })
@@ -311,14 +385,67 @@ impl SelectionBar {
                         .id("selection-list")
                         .overflow_y_scroll()
                         .track_scroll(&scroll)
-                        .h(px(list_height))
+                        .h(px((list_height - ROW).max(0.0)))
+                        .flex_none()
                         .w_full()
-                        .bg(palette.glass_dense)
-                        .rounded(px(radius::ROW))
                         .text_size(px(text::SMALL.size))
                         .text_color(palette.text_2)
                         .child(div().relative().h(px(selection.count as f32 * ROW)).w_full().children(rows)),
                 );
+                let mut footer = div()
+                    .flex()
+                    .flex_none()
+                    .h(px(ROW))
+                    .items_center()
+                    .justify_center()
+                    .gap(px(4.0))
+                    .text_size(px(text::TINY.size))
+                    .text_color(palette.text_2);
+                for (id, label, key, delta) in [
+                    ("order-up", "Move up", if cfg!(target_os = "macos") { "⇧↑" } else { "Shift+↑" }, Some(-1)),
+                    ("order-down", "Move down", if cfg!(target_os = "macos") { "⇧↓" } else { "Shift+↓" }, Some(1)),
+                    ("order-remove", "Remove", "x", None),
+                ] {
+                    let center = center.clone();
+                    let enabled = cursor.is_some_and(|at| match delta {
+                        Some(-1) => at > 0,
+                        Some(_) => at + 1 < selection.count,
+                        None => true,
+                    });
+                    let label = if width < 360.0 {
+                        match delta {
+                            Some(-1) => "Up",
+                            Some(_) => "Down",
+                            None => "Remove",
+                        }
+                    } else {
+                        label
+                    };
+                    let content = div().flex().items_center().gap(px(5.0)).child(label).child(Kbd::new(key).bare());
+                    let surface = div()
+                        .flex_none()
+                        .px(px(5.0))
+                        .h(px(25.0))
+                        .flex()
+                        .items_center()
+                        .rounded(px(radius::ROW))
+                        .child(content);
+                    footer = if enabled {
+                        footer.child(
+                            button_surface(id, palette.white(0.0), palette.white(0.09), window, cx)
+                                .rounded(px(radius::ROW))
+                                .child(surface)
+                                .on_click(move |_, _, cx| {
+                                    center.update(cx, |view, cx| {
+                                        view.edit_selection_order(delta, cx);
+                                    });
+                                }),
+                        )
+                    } else {
+                        footer.child(surface.opacity(0.42))
+                    };
+                }
+                panel = panel.child(footer.opacity((list_height / ROW).min(1.0)));
             }
             panel.into_any_element()
         });
@@ -340,7 +467,7 @@ fn first_visible(count: usize, offset: f32) -> usize {
 fn cover(grid: &AlbumGrid, key: AlbumKey, palette: &Palette) -> Div {
     let tile = div().size(px(24.0)).flex_none().rounded(px(radius::KEY)).overflow_hidden().bg(palette.white(0.1));
     match grid.visual_cover(key) {
-        Some(image) => tile.child(img(image).size_full().object_fit(ObjectFit::Cover)),
+        Some(image) => tile.child(img(image).size_full().rounded(px(radius::KEY)).object_fit(ObjectFit::Cover)),
         None => tile.flex().items_center().justify_center().text_color(palette.text_3).child("♪"),
     }
 }

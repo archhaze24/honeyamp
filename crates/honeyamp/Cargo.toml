@@ -31,6 +31,7 @@ png = "0.18"
 rayon = "1"
 # The list of testers on the Thanks card; the same versions as the core's config.
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 toml = "1"
 thiserror = "2"
 tempfile = "3"

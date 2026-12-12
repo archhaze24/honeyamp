@@ -18,7 +18,7 @@ honeyamp [OPTIONS] [COMMAND]
 | `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
 | `cmd [-w] <COMMAND>…` | Run any command of the `:` command line, with its arguments; `-w` shows the window first |
 | `commands` | List every command `cmd` accepts |
-| `completions <SHELL>` | Print a Tab completion script for Bash, Zsh or Fish |
+| `completions <FORMAT>` | Print a Bash, Zsh or Fish completion script, or a Fig JSON spec for Lig |
 | `default-config` | Print a config file with every setting at its default, explained |
 | `quit` | Quit the running player |
 | `help` | Print help; `honeyamp help <command>` for one command |
@@ -44,7 +44,7 @@ With `honeyamp` on your `PATH`, add the line for your shell to its startup file.
 
 | Shell | File | Line to add |
 |---|---|---|
-| Bash | `~/.bashrc` | `source <(honeyamp completions bash)` |
+| Bash | `~/.bashrc` | `eval "$(honeyamp completions bash)"` |
 | Zsh | `~/.zshrc`, after `compinit` | `source <(honeyamp completions zsh)` |
 | Fish | `~/.config/fish/config.fish` | `honeyamp completions fish \| source` |
 
@@ -52,6 +52,21 @@ If Zsh completion is off, add `autoload -Uz compinit && compinit` before the lin
 Open a new terminal or run the line in your current shell. Type `honeyamp cmd -w goto-p` and press Tab
 to complete `goto-playing`. The shell also completes top-level commands and options. You can try it
 with the player closed.
+
+### Lig
+
+For a popup with command descriptions in [Lig](https://github.com/KevenGoncalves/lig), generate a JSON file in Fig format.
+Only Lig and honeyamp are needed. On macOS and Linux, run these commands after installation and each honeyamp upgrade.
+They replace `honeyamp.json`. If `lig specs path` shows a different user specs folder, use it in both paths below.
+
+```sh
+mkdir -p ~/.config/lig/specs
+honeyamp completions fig > ~/.config/lig/specs/honeyamp.json
+lig complete "honeyamp cmd -w goto-p"
+```
+
+Look for `goto-playing` and its description. In a terminal with Lig enabled, type `honeyamp cmd shuffle` and a space
+to see the available modes.
 
 ## Running commands
 

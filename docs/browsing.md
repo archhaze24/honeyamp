@@ -109,7 +109,7 @@ With the mouse, ⌘-click on macOS or Ctrl-click on Windows and Linux toggles on
 item. Shift-click adds a range from the cursor. If the cursor is still on the
 cover, Shift-click the first track, then Shift-click the last.
 
-Numbers on marked covers show the order in which you picked them. Marking alone leaves the queue unchanged. A range adds new items in display
+Numbers on marked covers show the play order. Marking alone leaves the queue unchanged. A range adds new items in display
 order, even if you selected it backwards. For example, mark track 8, then select
 tracks 5 through 3 to play 8, 3, 4, 5.
 
@@ -119,7 +119,8 @@ tracks 5 through 3 to play 8, 3, 4, 5.
 - Right-click a marked item for the same actions. Right-clicking elsewhere in the grid clears the marks. Space still pauses or resumes playback.
 
 Press Shift+Space or click the covers below the grid to see the full playing order.
-Scroll with ↑ and ↓ or `k` and `j`. Esc closes the list,
+Click a row or use ↑ and ↓ or `k` and `j`. Shift+↑ and Shift+↓ move that item. Press `x` to remove it
+from the selection. These edits leave the current queue alone. Esc closes the list,
 then the open album, then clears the marks. Click × to clear them in one step.
 Playing or queuing the selection leaves the cursor in place and clears the marks.
 Changing views, leaving the group or editing the filter also clears them.

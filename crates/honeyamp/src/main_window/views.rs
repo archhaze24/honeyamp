@@ -490,6 +490,10 @@ impl CenterView {
         self.selection.move_cursor(delta, selection.count, cx)
     }
 
+    pub(super) fn edit_selection_order(&mut self, delta: Option<isize>, cx: &mut Context<Self>) -> bool {
+        self.selection.edit(&self.grid, delta, cx)
+    }
+
     pub(super) fn collapse_selection(&mut self, cx: &mut Context<Self>) -> bool {
         self.selection.collapse(cx)
     }

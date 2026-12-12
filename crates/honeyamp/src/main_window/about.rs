@@ -901,7 +901,7 @@ fn about_card(
                 .text_size(px(13.0))
                 .line_height(px(18.0))
                 .text_color(palette.text_2)
-                .child("Probably the most opinionated music player ever created."),
+                .child("Probably the most opinionated, nerdy and beautiful music player ever created."),
         )
         .child(
             div()

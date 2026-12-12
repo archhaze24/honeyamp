@@ -130,12 +130,13 @@ trying to open, play, queue, mark or copy the item first scrolls back to it. Rel
 The same applies to opening the folder and fetching lyrics for an album (`:lyrics-fetch album`).
 `v` and `V` first reveal a hidden cursor even if you have marks.
 
-With items marked, Enter opens an album. Shift+Enter and `p` play the selection in marking order.
+With items marked, Enter opens an album. Shift+Enter and `p` play the selection in the order shown in the list.
 Press Shift+Space (`selection-order`) in the grid or an open album to review the order.
-Use the arrows or `j` and `k` to move through the list. Shift+Space or Esc closes it and keeps your marks.
+Use the arrows or `j` and `k` to move through the list. Shift+↑ and Shift+↓ move the highlighted item.
+`x` removes it from the selection. Shift+Space or Esc closes the list and keeps your edits.
 Space still pauses or resumes playback.
-`i` plays it next in that order. `a` appends it, shuffling tracks if track shuffle is on.
-Esc closes the selection list or open album first. Clear marks before opening a folder or copying a single item.
+`i` plays the whole selection next in that order. `a` appends it, shuffling tracks if track shuffle is on.
+Clear marks before opening a folder or copying a single item.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -152,7 +153,7 @@ Esc closes the selection list or open album first. Clear marks before opening a 
 ## An open album's tracks
 
 The [grid rules for a hidden cursor](#the-grid) apply here too. With marks, Enter closes the album. Shift+Enter and `p` play
-the entire selection in marking order. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
+the entire selection in the order shown by Shift+Space. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
 
 | Key | Command | What it does |
 |---|---|---|

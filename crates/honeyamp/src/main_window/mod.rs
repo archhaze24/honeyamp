@@ -2135,6 +2135,27 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
+        if matches!(context, KeyContext::Grid | KeyContext::Album) && !self.keys.sequence.is_pending() {
+            let shift = Modifiers { shift: true, ..Modifiers::NONE };
+            let edit = if stroke == KeyStroke::plain(Key::Char('x')) {
+                Some(None)
+            } else if stroke == KeyStroke::new(shift, Key::Up) {
+                Some(Some(-1))
+            } else if stroke == KeyStroke::new(shift, Key::Down) {
+                Some(Some(1))
+            } else {
+                None
+            };
+            if let Some(delta) = edit
+                && self.center.update(cx, |center, cx| center.edit_selection_order(delta, cx))
+            {
+                if delta.is_none() {
+                    self.awaiting_key_up = Some(key.key.clone());
+                }
+                cx.stop_propagation();
+                return;
+            }
+        }
         // The links of the header of the full-screen lyrics take the keys that walk them.
         if context == KeyContext::LyricsFullscreen
             && !self.about

@@ -179,6 +179,20 @@ impl Selection {
         }
     }
 
+    fn edit_order(&mut self, at: usize, destination: Option<usize>) -> bool {
+        if at >= self.count() || destination.is_some_and(|to| at == to || to >= self.count()) {
+            return false;
+        }
+        let mut order: Vec<_> = self.rows().collect();
+        let item = order.remove(at);
+        if let Some(to) = destination {
+            order.insert(to, item);
+        }
+        self.range = None;
+        self.set_order(order);
+        true
+    }
+
     fn toggle(&mut self, at: usize) {
         self.commit();
         let row = (self.scope, at);
@@ -500,6 +514,15 @@ impl AlbumGrid {
         true
     }
 
+    /// Move one marked item to its final index, or unmark it with `None`.
+    pub fn edit_visual_order(&mut self, at: usize, destination: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(mut selection) = self.visual.selection.clone()
+            && selection.edit_order(at, destination)
+        {
+            self.visual.change((selection.count() > 0).then_some(selection), cx);
+        }
+    }
+
     /// Leave Visual mode without moving the cursor.
     pub fn clear_visual(&mut self, cx: &mut Context<Self>) -> bool {
         let active = self.visual.selection.is_some();
@@ -672,6 +695,26 @@ impl AlbumGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editing_play_order_freezes_a_range_and_updates_ranks() {
+        let mut s = Selection::new(Scope::Tiles);
+        s.toggle(5);
+        s.range = Some(Span { scope: Scope::Tiles, anchor: 3, end: 1 });
+        assert!(!s.edit_order(0, Some(0)));
+        assert!(s.range.is_some());
+        assert!(s.edit_order(1, Some(0)));
+        assert!(s.range.is_none());
+        assert_eq!(s.indices().collect::<Vec<_>>(), [1, 5, 2, 3]);
+        assert!(s.edit_order(1, None));
+        assert_eq!(s.marks.rank((Scope::Tiles, 2)), Some(2));
+        assert_eq!(s.marks.rank((Scope::Tiles, 5)), None);
+        assert!(!s.edit_order(3, None));
+        for _ in 0..3 {
+            assert!(s.edit_order(0, None));
+        }
+        assert_eq!(s.count(), 0);
+    }
 
     #[test]
     fn visual_marks_follow_the_modifiers_at_mouse_down() {

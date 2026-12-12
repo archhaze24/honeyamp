@@ -14,7 +14,8 @@ cannot open the upgraded file.
 
 - Press `u` to restore the previous queue and playback position after an accidental song choice.
 - Search from the title bar opens inside the player. The global shortcut still opens a separate window.
-- Review marked albums and tracks with Shift+Space. Use the arrows to check their order before playing.
+- Open the list of marked albums and tracks with Shift+Space. Reorder them with Shift+↑ and Shift+↓ or remove one with `x`.
+- Generate a [Fig spec for Lig](docs/cli.md#lig) with `honeyamp completions fig` for command descriptions as you type.
 - Run `honeyamp completions bash`, `zsh` or `fish` to generate [shell completions](docs/cli.md#tab-completion).
 - Fold the playing album with ← and click its track title to find the song in the library.
 - [Copy a track](docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.

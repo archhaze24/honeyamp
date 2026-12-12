@@ -10,6 +10,66 @@ pub(super) enum Shell {
     Bash,
     Zsh,
     Fish,
+    Fig,
+}
+
+fn fig(cli: &clap::Command, formats: &str) -> String {
+    use serde_json::json;
+
+    let describe = |cmd: &clap::Command| {
+        let options = cmd
+            .get_arguments()
+            .filter(|arg| !arg.is_positional())
+            .map(|arg| {
+                let names = arg
+                    .get_short()
+                    .map(|s| format!("-{s}"))
+                    .into_iter()
+                    .chain(arg.get_long().map(|s| format!("--{s}")))
+                    .collect::<Vec<_>>();
+                json!({"name": names, "description": arg.get_help().map(|text| text.to_string()).unwrap_or_default()})
+            })
+            .collect::<Vec<_>>();
+        json!({"name": cmd.get_name(), "description": cmd.get_about().map(|text| text.to_string()).unwrap_or_default(), "options": options})
+    };
+    let mut root = describe(cli);
+    let player = command::commands()
+        .iter()
+        .map(|spec| {
+            let args = spec
+                .args
+                .iter()
+                .map(|arg| {
+                    let mut item = json!({"name": arg.name, "isOptional": arg.optional});
+                    let choices = arg
+                        .forms
+                        .split('|')
+                        .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+                        .collect::<Vec<_>>();
+                    if !choices.is_empty() {
+                        item["suggestions"] = json!(choices);
+                    }
+                    item
+                })
+                .collect::<Vec<_>>();
+            json!({"name": spec.name, "description": spec.description, "args": args})
+        })
+        .collect::<Vec<_>>();
+    let mut children = Vec::new();
+    for cmd in cli.get_subcommands() {
+        let mut child = describe(cmd);
+        match cmd.get_name() {
+            "cmd" => child["subcommands"] = json!(player),
+            "completions" => {
+                child["args"] = json!({"name":"format","suggestions":formats.split_whitespace().collect::<Vec<_>>()})
+            }
+            "volume-up" | "volume-down" => child["args"] = json!({"name":"step","isOptional":true}),
+            _ => {}
+        }
+        children.push(child);
+    }
+    root["subcommands"] = json!(children);
+    serde_json::to_string_pretty(&root).expect("JSON value")
 }
 
 impl Shell {
@@ -29,6 +89,7 @@ impl Shell {
             Self::Bash => format!("{BASH_START}{CANDIDATES}{BASH_END}"),
             Self::Zsh => format!("{ZSH_START}{CANDIDATES}{ZSH_END}"),
             Self::Fish => FISH.to_string(),
+            Self::Fig => return fig(&cli, &shells),
         };
         template
             .replace("@commands@", &commands)
@@ -120,6 +181,20 @@ complete -c honeyamp -n '__honeyamp_at cmd' -a '@player@'
 complete -c honeyamp -n '__honeyamp_at completions' -a '@shells@'
 "#;
 
+#[cfg(test)]
+#[test]
+fn fig_includes_described_player_commands_and_options() {
+    let root: serde_json::Value = serde_json::from_str(&Shell::Fig.script()).unwrap();
+    assert_eq!(root["name"], "honeyamp");
+    let cmd = root["subcommands"].as_array().unwrap().iter().find(|v| v["name"] == "cmd").unwrap();
+    assert!(cmd["options"].as_array().unwrap().iter().any(|v| v["name"] == serde_json::json!(["-w", "--show-window"])));
+    for (spec, item) in command::commands().iter().zip(cmd["subcommands"].as_array().unwrap()) {
+        assert_eq!(item["name"], spec.name);
+        assert_eq!(item["description"], spec.description);
+    }
+    assert_eq!(cmd["subcommands"].as_array().unwrap().len(), command::commands().len());
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -131,7 +206,7 @@ mod tests {
                 Shell::Bash,
                 "--norc",
                 r#"
-                source <(printf '%s' "$SCRIPT")
+                eval "$SCRIPT" || exit 1
                 COMP_WORDS=(honeyamp --demo cmd -w goto-p)
                 COMP_CWORD=4
                 _honeyamp

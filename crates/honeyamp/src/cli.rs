@@ -110,9 +110,9 @@ enum CliCommand {
     },
     /// List the commands that `cmd`, the `:` command line and key bindings accept
     Commands,
-    /// Print a shell script that completes honeyamp commands on Tab
+    /// Print a shell completion script or a Fig JSON spec for Lig
     Completions {
-        #[arg(value_enum)]
+        #[arg(value_enum, value_name = "FORMAT")]
         shell: completions::Shell,
     },
     /// Print a config file with every setting at its default, to start from
