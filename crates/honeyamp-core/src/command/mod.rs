@@ -619,6 +619,10 @@ pub enum Command {
     CopySelection,
     /// Copy a track file or an album or artist ZIP.
     CopyFile,
+    /// Copy the selected track without changing its tags.
+    CopyOriginal,
+    /// Open the menu on the item at the keyboard cursor.
+    ContextMenu,
     /// Open the selected album or track's folder in the system file manager.
     OpenFolder,
     /// Toggle the mark on the album or track under the cursor.
@@ -803,6 +807,8 @@ impl Command {
             Command::ShowPlayingDetails => "show-playing-details",
             Command::CopySelection => "copy-selection",
             Command::CopyFile => "copy-file",
+            Command::CopyOriginal => "copy-original",
+            Command::ContextMenu => "context-menu",
             Command::Visual => "visual",
             Command::VisualRange => "visual-range",
             Command::OpenFolder => "open-folder",

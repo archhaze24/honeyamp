@@ -94,7 +94,12 @@ On Windows and Linux, Ctrl+scroll works too.
 Press `v` to mark the album under the cursor. Move freely with the arrows or
 `h`, `j`, `k`, `l` and press `v` again on each album you want. Marking the same
 album twice removes it from the selection. In a grouped view, open a group and
-move down to its albums first. To choose tracks, move into one open album’s track list.
+move down to its albums first.
+
+With marks active, press Enter to open an album. Press `v` on a track to add it or,
+if you marked the whole album, to leave that track out. Esc closes the album and
+keeps your picks. Open another album to keep adding tracks. Marking a partly
+selected cover with `v` puts the whole album at the position of its first pick.
 
 Press `V` (Shift+V) to start a range. While **Range** is visible, moving the cursor
 includes everything between the starting point and the cursor. Press `V` again
@@ -110,11 +115,13 @@ tracks 5 through 3 to play 8, 3, 4, 5.
 
 - Press `a` to add the selection to the end of the queue or `i` to play it next.
   With track shuffle on, `a` shuffles the new tracks. Play and Play next keep your order without turning shuffle off.
-- Press Enter, Shift+Enter or `p` to replace the queue and play just the selection.
+- Press Shift+Enter or `p` to replace the queue and play just the selection.
 - Right-click a marked item for the same actions. Right-clicking elsewhere in the grid clears the marks. Space still pauses or resumes playback.
 
-Marked tracks have a filled background. The bar below the grid counts all marks. Even with one mark, Enter plays it. Playing or queuing the selection clears it and leaves the cursor in place. Press Esc to clear all marks.
-Leaving the grid, group or track list where you started, changing views or editing the filter also clears the selection.
+Click the covers below the grid to see the full playing order. Esc closes the list,
+then the open album, then clears the marks. Click × to clear them in one step.
+Playing or queuing the selection leaves the cursor in place and clears the marks.
+Changing views, leaving the group or editing the filter also clears them.
 
 ## Links
 

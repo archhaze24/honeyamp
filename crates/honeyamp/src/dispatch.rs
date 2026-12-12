@@ -152,6 +152,8 @@ pub fn route(command: &Command) -> Route {
         | Command::VisualRange
         | Command::OpenFolder
         | Command::CopyFile
+        | Command::CopyOriginal
+        | Command::ContextMenu
         | Command::GotoPlayingIn(_)
         | Command::GotoCursor(_)
         | Command::GotoQueueCurrent
@@ -341,14 +343,16 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::Visual
         | Command::VisualRange
         | Command::OpenFolder
-        | Command::CopyFile => OverLyrics::Inert,
+        | Command::CopyFile
+        | Command::CopyOriginal => OverLyrics::Inert,
         // Drawn above them, or handled by the screen itself (Esc closes it).
         Command::CommandLine
         | Command::Help(_)
         | Command::About
         | Command::Close
         | Command::ToggleLyricsFullscreen
-        | Command::ShowPlayingDetails => OverLyrics::Keep,
+        | Command::ShowPlayingDetails
+        | Command::ContextMenu => OverLyrics::Keep,
         // The layout under them, shown when they go.
         Command::TogglePanel(_) => OverLyrics::Keep,
         // Playback, the queue, settings, the library, the app and its windows.

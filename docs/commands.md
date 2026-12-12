@@ -51,7 +51,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 
 ## Queue
 
-With items marked in the library, `open`, `activate`, `play-album` and `play-selection` replace the queue and play only those items in the order marked.
+With items marked in the library, `play-album` and `play-selection` replace the queue and play only those items in the order marked.
 `play-next` and `queue-add` queue all marked items. In the [queue](browsing.md#the-queue), `activate` plays from the topmost marked track.
 
 | Command | Aliases | What it does |
@@ -79,7 +79,7 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 | `bottom` | | Select the last item |
 | `page <up\|down>` | | Move the selection by a page |
 | `half-page <up\|down>` | | Move the selection by half a page |
-| `open` | | Open the selected album or group. With library marks, replace the queue and play the marked items |
+| `open` | | Open the selected album or group, keeping your marks |
 | `close` | | Dismiss the popup or palette, or step back in the main window. For example, it closes an open album or clears the filter |
 | `activate` | | Play or open the selection, as Enter does |
 | `filter-next` | `search-next` | Select the next filter match in this view |
@@ -141,6 +141,8 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 | `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
 | `copy-selection` | | Copy the item under the keyboard cursor or the highlighted search result. In search, selected query text takes priority |
 | `open-folder` | | Open the folder containing the album or track selected in the main window |
+| `context-menu` | | [Open the menu at the keyboard cursor](keyboard.md#context-menus) |
+| `copy-original` | | Copy the original track file without adding artwork or lyrics |
 | `copy-file` | | [Copy a track](keyboard.md#copying-music-files) with missing artwork and lyrics added where possible, or prepare a ZIP of the selected album or artist |
 | `open-in-window [artist\|year\|genre\|album]` | `show-in-window` | Open the search result or its artist, year, genre or album in the main window |
 | `pick-result <ROW> [queue]` | | Play or queue a result in the search popup. Count from 1 at the first fully visible result, skipping section headings |

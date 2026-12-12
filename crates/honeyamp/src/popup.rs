@@ -343,7 +343,8 @@ impl PopupWindow {
         if self.palette.is_none() && self.query == query {
             if self.context_menu.as_ref().is_some_and(|menu| menu.is_open())
                 && let Some(id) = self.menu_result
-                && !results.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == id)
+                && (results.pending
+                    || !results.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == id))
             {
                 self.dismiss_context_menu(cx);
             }
@@ -411,7 +412,7 @@ impl PopupWindow {
             }
             SearchPopupEvent::Dismissed => self.hide(window, cx),
             SearchPopupEvent::SelectionChanged(_) => self.refresh_related(cx),
-            &SearchPopupEvent::ContextMenu { id, position } => self.open_result_menu(id, position, cx),
+            &SearchPopupEvent::ContextMenu { id, position } => self.open_result_menu(id, position, false, cx),
         }
     }
 
@@ -446,7 +447,7 @@ impl PopupWindow {
         self.refresh_related(cx);
     }
 
-    fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn open_result_menu(&mut self, id: u64, position: Point<Pixels>, keyboard: bool, cx: &mut Context<Self>) {
         let Some(row) = self.popup.read(cx).result(id) else { return };
         let title = row.title.clone();
         let from_line = matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
@@ -475,8 +476,14 @@ impl PopupWindow {
             let hint = mouse::shortcut_hint(cx, KeyContext::Search, &command);
             let host = cx.entity().downgrade();
             MenuItem::new(label, hint, move |window, cx| {
-                dispatch::post(action.clone(), Origin::Window, cx);
-                host.update(cx, |popup, cx| popup.hide(window, cx)).ok();
+                host.update(cx, |popup, cx| {
+                    if !popup.is_hiding() && popup.menu_result == Some(id) && popup.popup.read(cx).result(id).is_some()
+                    {
+                        dispatch::post(action.clone(), Origin::Window, cx);
+                        popup.hide(window, cx);
+                    }
+                })
+                .ok();
             })
         };
         let mut items = vec![action(play, Command::Activate, Action::Play(pick))];
@@ -500,6 +507,9 @@ impl PopupWindow {
         self.keys.reset();
         self.key_timer = None;
         let mut menu = ContextMenu::new(position, items).with_title(title, kind);
+        if keyboard {
+            menu.navigate(true);
+        }
         if let Some(text) = self.result_copy_text(id, cx) {
             let host = cx.entity().downgrade();
             menu = menu.with_title_copy(text, move |_, cx| {
@@ -627,7 +637,9 @@ impl PopupWindow {
                     if matches!(
                         resolved.command,
                         Command::Activate
+                            | Command::ContextMenu
                             | Command::CopyFile
+                            | Command::CopyOriginal
                             | Command::CopySelection
                             | Command::OpenFolder
                             | Command::ShowInWindow(_)
@@ -670,10 +682,12 @@ impl PopupWindow {
         if matches!(
             command,
             Command::Activate
+                | Command::ContextMenu
                 | Command::QueueAdd
                 | Command::PlayNext
                 | Command::PlayFromLine
                 | Command::CopyFile
+                | Command::CopyOriginal
                 | Command::OpenFolder
                 | Command::ShowInWindow(_)
         ) && popup.update(cx, |popup, cx| popup.reveal_selection(cx))
@@ -682,6 +696,11 @@ impl PopupWindow {
         }
         match command {
             Command::CommandLine => self.enter_command_mode("", window, cx),
+            Command::ContextMenu => {
+                if let Some((id, position)) = popup.read(cx).selected_menu_target() {
+                    self.open_result_menu(id, position, true, cx);
+                }
+            }
             Command::CopySelection => self.copy_selection(cx),
             Command::OpenFolder => {
                 if let Some(id) = popup.read(cx).selected_id() {
@@ -698,9 +717,9 @@ impl PopupWindow {
                     }
                 }
             }
-            Command::CopyFile => {
+            Command::CopyFile | Command::CopyOriginal => {
                 if let Some(id) = popup.read(cx).selected_id() {
-                    crate::file_share::copy_at(Pick::SearchResult { id }, window, cx);
+                    crate::file_share::copy_at(Pick::SearchResult { id }, command == Command::CopyOriginal, window, cx);
                 }
             }
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
@@ -965,6 +984,17 @@ mod tests {
         let close = |context| field_shortcuts(&config.keymap, context).close.expect("close");
         assert_eq!(close(KeyContext::CommandLine).keys, ["escape"]);
         assert!(close(KeyContext::Search).modifiers.control);
+    }
+
+    #[test]
+    fn search_menu_uses_shift_f10_and_leaves_letters_to_the_query() {
+        let keymap = Keymap::default();
+        let lookup = |key| {
+            let stroke = keyseq::key_stroke(&keystroke(key, false, true, false)).expect("a key");
+            keymap.lookup(KeyContext::Search, &[stroke])
+        };
+        assert_eq!(lookup("f10"), KeyMatch::Command(&Command::ContextMenu));
+        assert_eq!(lookup("m"), KeyMatch::None);
     }
 
     #[test]

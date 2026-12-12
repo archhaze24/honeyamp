@@ -341,7 +341,12 @@ impl RenderOnce for ContextMenu {
         let viewport = window.viewport_size();
         let right = (viewport.width - edge).max(edge);
         let bottom = (viewport.height - edge).max(edge);
-        let width = (right - edge).min(WIDTH);
+        // Leave enough room for both the label and a three-modifier shortcut.
+        let long_hint = self
+            .items
+            .iter()
+            .any(|item| matches!(&item.0, Entry::Action { hint: Some(hint), .. } if hint.chars().count() > 12));
+        let width = (right - edge).min(if long_hint { px(320.0) } else { WIDTH });
         let x = self.position.x.clamp(edge, right);
         let y = self.position.y.clamp(edge, bottom);
         let opens_right = x + GAP + width <= right;

@@ -99,15 +99,10 @@ pub enum Pick {
 }
 
 impl Pick {
-    /// A range contains whole albums or tracks of one open album.
+    /// Only library albums and tracks are valid in a manual selection.
     pub(crate) fn validate_selection(picks: &[Pick]) -> Result<(), PlayerError> {
-        let valid = match picks.first() {
-            Some(Pick::Album { .. }) => picks.iter().all(|pick| matches!(pick, Pick::Album { .. })),
-            Some(Pick::AlbumTrack { album, .. }) => {
-                picks.iter().all(|pick| matches!(pick, Pick::AlbumTrack { album: key, .. } if key == album))
-            }
-            _ => false,
-        };
+        let valid =
+            !picks.is_empty() && picks.iter().all(|pick| matches!(pick, Pick::Album { .. } | Pick::AlbumTrack { .. }));
         valid.then_some(()).ok_or(PlayerError::Gone { what: "that selection" })
     }
 }

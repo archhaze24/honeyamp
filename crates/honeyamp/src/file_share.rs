@@ -246,9 +246,9 @@ fn notice(owner: AnyWindowHandle, text: ToastText, cx: &mut App) {
     .detach();
 }
 
-pub(crate) fn copy_at(pick: Pick, window: &Window, cx: &mut App) {
+pub(crate) fn copy_at(pick: Pick, original: bool, window: &Window, cx: &mut App) {
     let Some(item) = player::with(cx, |player, _| player.file_to_share(pick)) else { return };
-    copy_item(item, false, window, cx);
+    copy_item(item, original, window, cx);
 }
 
 pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, window: &Window, cx: &mut App) {

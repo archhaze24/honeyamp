@@ -26,7 +26,7 @@ mod model;
 mod panel;
 mod visual;
 use visual::Scope;
-pub use visual::{VisualChanged, VisualCount, VisualSelection};
+pub use visual::{VisualChanged, VisualCount};
 pub(crate) use visual::{mark_modifiers, toggle_modifier};
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
@@ -554,6 +554,12 @@ impl Focusable for AlbumGrid {
 }
 
 impl AlbumGrid {
+    /// Place the keyboard menu on the same element as the focus ring.
+    pub fn menu_anchor(&self) -> Option<gpui::Point<Pixels>> {
+        let bounds = self.cursor_mark.get()?.bounds;
+        Some(bounds.origin + point(bounds.size.width * 0.5, bounds.size.height))
+    }
+
     /// A grid of the given tiles, with the first one selected.
     pub fn new(albums: Vec<GridAlbum>, cx: &mut Context<Self>) -> Self {
         // Music starting or stopping moves the marker of the playing track.
@@ -893,6 +899,9 @@ impl AlbumGrid {
     /// more) is ignored.
     pub fn open(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
         self.apply(cx, |model, clock| model.open(album, details, clock, clock.now()));
+        if self.visual_count().is_some() && self.track_cursor().is_some_and(|(key, _)| key == album) {
+            self.put_track_cursor(0, cx);
+        }
     }
 
     /// Opens the panel of a group with its albums in a row, as [`AlbumGrid::open`]
@@ -911,6 +920,9 @@ impl AlbumGrid {
         cx: &mut Context<Self>,
     ) {
         self.apply(cx, |model, clock| model.open_group_album(group, album, details, clock, clock.now()));
+        if self.visual_count().is_some() && self.track_cursor().is_some_and(|(key, _)| key == album) {
+            self.put_track_cursor(0, cx);
+        }
     }
 
     /// Update the albums inside a group that stays open after a rescan.
@@ -926,11 +938,7 @@ impl AlbumGrid {
     /// Gives an open album new details without opening it again, for instance other
     /// tracks marked by a new filter.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
-        if let Some(old) = self.model.open_panel().and_then(Panel::album_body).filter(|body| body.key == album)
-            && self.visual.prepare_rows(Scope::Tracks(album), &old.details.tracks, &details.tracks, |track| track.id)
-        {
-            cx.emit(VisualChanged);
-        }
+        self.refresh_visual_tracks(album, Some(&details), cx);
         self.apply(cx, |model, clock| model.refresh(album, details, clock));
     }
 
@@ -2175,7 +2183,7 @@ impl AlbumGrid {
                         }
                         // While the cursor glides in, its stand-in is the outline.
                         let drawn = cursor && !morphing;
-                        let marked = self.visual.alpha(Scope::Tracks(key), track_index, frame.now);
+                        let marked = self.visual_track_alpha(key, track_index, frame.now);
                         track_line(line, body, track_index, (drawn, marked, hover), self.bars_frame, dim_shift, palette)
                             .on_mouse_down(MouseButton::Right, right_click_menu(menu, cx))
                             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {

@@ -116,23 +116,23 @@ impl State {
     }
 
     fn selection_entries(&mut self, picks: &[Pick]) -> Option<Vec<Entry>> {
-        if let Pick::AlbumTrack { album, .. } = picks.first()? {
-            let album = data::index(*album)?;
-            let mut tracks = Vec::with_capacity(picks.len());
-            for &pick in picks {
-                let Pick::AlbumTrack { track, .. } = pick else { return None };
-                self.albums[album].tracks.get(track)?;
-                tracks.push(track);
+        let mut entries: Vec<Entry> = Vec::new();
+        for &pick in picks {
+            match pick {
+                Pick::Album { album } => entries.push(self.whole(data::index(album)?)),
+                Pick::AlbumTrack { album, track } => {
+                    let album = data::index(album)?;
+                    self.albums[album].tracks.get(track)?;
+                    if let Some(last) = entries.last_mut().filter(|last| last.album == album) {
+                        last.tracks.push(track);
+                    } else {
+                        entries.push(self.entry(album, vec![track]));
+                    }
+                }
+                _ => return None,
             }
-            return Some(vec![self.entry(album, tracks)]);
         }
-        picks
-            .iter()
-            .map(|&pick| {
-                let Pick::Album { album } = pick else { return None };
-                Some(self.whole(data::index(album)?))
-            })
-            .collect()
+        (!entries.is_empty()).then_some(entries)
     }
 
     fn insert_selection(&mut self, mut entries: Vec<Entry>, placement: Placement) {
@@ -858,7 +858,12 @@ mod tests {
         let entries = state.selection_entries(&albums).expect("available albums");
         state.insert_selection(entries, Placement::End);
         assert_eq!(state.queue.iter().map(|entry| entry.album).collect::<Vec<_>>(), [0, 1, 0, 3, 2]);
-        assert!(Pick::validate_selection(&[picks[0], albums[0]]).is_err());
-        assert!(Pick::validate_selection(&[picks[0], Pick::AlbumTrack { album: data::key(2), track: 0 }]).is_err());
+        let mixed = [picks[0], albums[0], Pick::AlbumTrack { album: data::key(2), track: 0 }];
+        Pick::validate_selection(&mixed).unwrap();
+        let entries = state.selection_entries(&mixed).unwrap();
+        assert_eq!(entries.iter().map(|entry| entry.album).collect::<Vec<_>>(), [1, 3, 2]);
+        assert_eq!(entries[0].tracks, [1]);
+        assert_eq!(entries[2].tracks, [0]);
+        assert!(Pick::validate_selection(&[]).is_err());
     }
 }

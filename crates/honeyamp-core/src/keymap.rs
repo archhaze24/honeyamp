@@ -390,6 +390,7 @@ impl Platform {
             Self::Pc(_) => PC_CTRL_BINDINGS,
         };
         let fullscreen = (self != Self::Mac).then_some((Context::Global, "<F11>", "toggle-fullscreen"));
+        let original = if self == Self::Mac { "<D-C-S-c>" } else { "<C-A-S-c>" };
         let (copy, copy_file) = if self == Self::Mac { ("<D-c>", "<D-S-c>") } else { ("<C-c>", "<C-S-c>") };
         let folder = if self == Self::Mac { "<D-S-o>" } else { "<C-S-o>" };
         let picks = RESULT_PICKS
@@ -423,6 +424,11 @@ impl Platform {
                 (Context::Search, folder, "open-folder"),
                 (Context::Global, copy, "copy-selection"),
                 (Context::Global, copy_file, "copy-file"),
+                (Context::Global, original, "copy-original"),
+                (Context::Global, "M", "context-menu"),
+                (Context::Global, "<S-F10>", "context-menu"),
+                (Context::Search, "<S-F10>", "context-menu"),
+                (Context::Search, original, "copy-original"),
                 (Context::Global, if self == Self::Mac { "<D-z>" } else { "<C-z>" }, "undo"),
                 (Context::Search, copy, "copy-selection"),
                 (Context::Search, copy_file, "copy-file"),
@@ -946,6 +952,24 @@ mod tests {
         assert_eq!(map.lookup(Context::Grid, &keys("<C-w>")), KeyMatch::Command(&Command::Next));
         assert_eq!(map.lookup(Context::Grid, &keys("<A-w>")), KeyMatch::Command(&Command::Stop));
         assert_eq!(map.lookup(Context::Grid, &keys("<A-x> j")), KeyMatch::Command(&Command::Previous));
+    }
+
+    #[test]
+    fn menu_and_original_file_shortcuts_leave_letter_input_alone() {
+        for (platform, original) in [
+            (Platform::Mac, "<C-D-S-c>"),
+            (Platform::Pc(CommandModifier::Alt), "<C-A-S-c>"),
+            (Platform::Pc(CommandModifier::Ctrl), "<C-A-S-c>"),
+        ] {
+            let map = Keymap::defaults_for(platform, leader());
+            for area in [Context::Grid, Context::Album, Context::Queue, Context::Lyrics, Context::Search] {
+                assert_eq!(map.lookup(area, &keys("<S-F10>")), KeyMatch::Command(&Command::ContextMenu));
+                assert_eq!(map.lookup(area, &keys(original)), KeyMatch::Command(&Command::CopyOriginal));
+                let expected =
+                    if area == Context::Search { KeyMatch::None } else { KeyMatch::Command(&Command::ContextMenu) };
+                assert_eq!(map.lookup(area, &keys("M")), expected);
+            }
+        }
     }
 
     #[test]

@@ -466,6 +466,7 @@ pub struct QueueView {
     geometry: Geometry,
     scroll: Spring,
     viewport: f32,
+    menu_anchor: Point<Pixels>,
     focus: FocusHandle,
     keyboard_focus: bool,
     /// The album entry and track under the keyboard cursor, with no track at its head.
@@ -493,6 +494,11 @@ impl Focusable for QueueView {
 }
 
 impl QueueView {
+    /// Place the keyboard menu just below the current row.
+    pub fn menu_anchor(&self) -> Point<Pixels> {
+        self.menu_anchor
+    }
+
     /// An empty queue.
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
@@ -523,6 +529,7 @@ impl QueueView {
             geometry: Geometry::default(),
             scroll: Spring::rest(0.0),
             viewport: 0.0,
+            menu_anchor: Point::default(),
             focus: cx.focus_handle(),
             keyboard_focus: false,
             cursor: None,
@@ -1117,6 +1124,10 @@ impl QueueView {
         self.scroll_drag(bounds, now, window, cx);
         let total = self.painted_total(now);
         let scroll = self.scroll.value(now).clamp(0.0, (total - height).max(0.0));
+        let y = self.cursor_stop().map_or(0.0, |(album, stop)| {
+            self.geometry.stop_top(album, stop) + self.geometry.stop_height(album, stop) - scroll
+        });
+        self.menu_anchor = bounds.origin + gpui::point(px(width * 0.33), px(y.clamp(0.0, height)));
         let bars = self.bars.frame(window, cx);
         // A track's grey number and duration stand on the baseline of its title.
         let dim_shift = theme::baseline_shift(window, &frame.font, TRACK_TITLE, TRACK_DIM);

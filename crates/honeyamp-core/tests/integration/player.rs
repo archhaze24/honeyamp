@@ -172,13 +172,13 @@ fn selection_preserves_album_and_track_order_and_rejects_stale_items() {
     h.player.send(Request::Selection(vec![], None));
     h.player.send(Request::Selection(vec![amber.clone(), missing_album], None));
     h.player.send(Request::Selection(vec![second.clone(), missing_track], Some(Placement::Next)));
-    h.player.send(Request::Selection(vec![blue, third.clone()], Some(Placement::End)));
+    h.player.send(Request::Selection(vec![blue.clone(), Target::Year(2020)], Some(Placement::End)));
     h.player.send(Request::Selection(vec![Target::Year(2020)], None));
     h.wait("rejected selections", |h| {
         h.events.iter().filter(|e| matches!(e, PlayerEvent::Notice(text) if text.contains("selection"))).count() == 5
     });
     assert_eq!(h.queue_titles(), ["Bravo 1", "Bravo 2", "Charlie 1", "Charlie 2"]);
-    h.player.send(Request::Selection(vec![second, third], Some(Placement::Next)));
+    h.player.send(Request::Selection(vec![second.clone(), third.clone()], Some(Placement::Next)));
     h.player.send(Request::Selection(vec![amber], Some(Placement::End)));
     h.wait("queued selections", |h| h.state.queue.track_count == 9);
     assert_eq!(
@@ -190,6 +190,12 @@ fn selection_preserves_album_and_track_order_and_rejects_stale_items() {
     h.player.command(Command::Next).expect("next");
     h.wait("first selected track", |h| h.now() == Some("Alpha 2"));
     assert_eq!(h.state.gain.expect("gain").mode, GainMode::Track);
+    h.player.send(Request::Selection(vec![third, blue, second], None));
+    h.wait("mixed selection", |h| h.now() == Some("Alpha 3"));
+    assert_eq!(h.queue_titles(), ["Alpha 3", "Bravo 1", "Bravo 2", "Alpha 2"]);
+    h.player.command(Command::Next).expect("next");
+    h.wait("whole album inside selection", |h| h.now() == Some("Bravo 1"));
+    assert_eq!(h.state.gain.expect("gain").mode, GainMode::Album);
 }
 
 #[test]

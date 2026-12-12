@@ -578,6 +578,12 @@ static COMMANDS: &[CommandSpec] = &[
     spec("open-folder", &[], App, NO_ARGS, "Open the folder containing the selected album or track", |_| {
         Ok(Command::OpenFolder)
     }),
+    spec("context-menu", &[], App, NO_ARGS, "Open the menu for the item under the cursor", |_| {
+        Ok(Command::ContextMenu)
+    }),
+    spec("copy-original", &[], App, NO_ARGS, "Copy the original audio file without adding tags", |_| {
+        Ok(Command::CopyOriginal)
+    }),
     spec("copy-file", &[], App, NO_ARGS, "Copy a track file, album ZIP, or artist ZIP to the clipboard", |_| {
         Ok(Command::CopyFile)
     }),

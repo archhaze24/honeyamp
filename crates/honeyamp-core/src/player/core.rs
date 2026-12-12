@@ -2359,32 +2359,21 @@ impl Core {
     }
 
     /// Resolve every item against the same catalog before changing the queue.
-    fn resolve_selection(&self, targets: &[Target]) -> Option<Selection> {
-        match targets.first()? {
-            Target::Album(_) => {
-                let mut albums = Vec::with_capacity(targets.len());
-                for target in targets {
-                    let Target::Album(key) = target else { return None };
+    fn resolve_selection(&self, targets: &[Target]) -> Option<Vec<Selection>> {
+        targets.first()?;
+        targets
+            .iter()
+            .map(|target| match target {
+                Target::Album(key) => {
                     let album = self.catalog.library().album(self.catalog.album(*key)?)?;
                     let tracks =
                         album.track_ids().map(|id| self.catalog.queue_track(id)).collect::<Option<Vec<_>>>()?;
-                    if tracks.is_empty() {
-                        return None;
-                    }
-                    albums.push(tracks);
+                    (!tracks.is_empty()).then_some(Selection::Album(tracks))
                 }
-                Some(Selection::Albums(albums))
-            }
-            Target::Track(_) => {
-                let mut tracks = Vec::with_capacity(targets.len());
-                for target in targets {
-                    let Target::Track(key) = target else { return None };
-                    tracks.push(self.catalog.queue_track(self.catalog.track(*key)?)?);
-                }
-                Some(Selection::Tracks(tracks))
-            }
-            _ => None,
-        }
+                Target::Track(key) => Some(Selection::Track(self.catalog.queue_track(self.catalog.track(*key)?)?)),
+                _ => None,
+            })
+            .collect()
     }
 
     fn selection(&mut self, targets: &[Target], placement: Option<Placement>) {

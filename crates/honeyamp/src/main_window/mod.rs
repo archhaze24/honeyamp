@@ -923,8 +923,11 @@ impl MainWindow {
         let marking = matches!(command, Command::Visual | Command::VisualRange);
         if area == Area::Grid
             && matches!(self.key_context(window, cx), KeyContext::Grid | KeyContext::Album)
+            && !self.screen_shown
             && grid_cursor_action(&command)
-            && (marking || self.grid.read(cx).visual_count().is_none())
+            && (marking
+                || matches!(command, Command::ContextMenu | Command::Open | Command::Activate)
+                || self.grid.read(cx).visual_count().is_none())
             && self.grid.update(cx, |grid, cx| grid.reveal_hidden_cursor(cx))
         {
             return Ok(None);
@@ -933,7 +936,9 @@ impl MainWindow {
             && matches!(
                 command,
                 Command::CopySelection
+                    | Command::ContextMenu
                     | Command::CopyFile
+                    | Command::CopyOriginal
                     | Command::OpenFolder
                     | Command::Activate
                     | Command::Open
@@ -943,13 +948,20 @@ impl MainWindow {
                     | Command::Visual
                     | Command::VisualRange
             )
-            && (marking || !self.queue.read(cx).visual_active())
+            && (marking || command == Command::ContextMenu || !self.queue.read(cx).visual_active())
             && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
         {
             return Ok(None);
         }
         if area == Area::Lyrics
-            && matches!(command, Command::CopySelection | Command::Activate | Command::Open | Command::PlayFromLine)
+            && matches!(
+                command,
+                Command::ContextMenu
+                    | Command::CopySelection
+                    | Command::Activate
+                    | Command::Open
+                    | Command::PlayFromLine
+            )
             && self.lyrics.read(cx).focus_handle(cx).is_focused(window)
             && self.lyrics.update(cx, |lyrics, cx| lyrics.reveal_hidden_cursor(cx))
         {
@@ -971,7 +983,7 @@ impl MainWindow {
                 | Command::QueueRemove
                 | Command::QueueMoveUp
                 | Command::QueueMoveDown => return self.apply_queue_range(command, cx),
-                Command::OpenFolder | Command::CopyFile | Command::CopySelection => {
+                Command::OpenFolder | Command::CopyFile | Command::CopyOriginal | Command::CopySelection => {
                     return Err(DispatchError::NotHere("press Esc to act on a single item"));
                 }
                 _ => {}
@@ -980,15 +992,32 @@ impl MainWindow {
         if area == Area::Grid && self.grid.read(cx).visual_count().is_some() {
             match command {
                 Command::Close => {
-                    self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+                    if !self.center.update(cx, |center, cx| center.collapse_selection(cx)) {
+                        let groups = self.view_groups;
+                        self.grid.update(cx, |grid, cx| {
+                            if grid.group_album().is_some() || (!groups && grid.open_album().is_some()) {
+                                grid.close_innermost(cx);
+                            } else {
+                                grid.clear_visual(cx);
+                            }
+                        });
+                    }
                     return Ok(None);
                 }
-                Command::PlayAlbum | Command::PlaySelection | Command::Open | Command::Activate => {
+                Command::Open | Command::Activate if in_tracks => {
+                    self.grid.update(cx, |grid, cx| grid.close_innermost(cx));
+                    return Ok(None);
+                }
+                Command::PlayAlbum | Command::PlaySelection => {
                     return self.apply_visual(None, cx);
                 }
                 Command::PlayNext => return self.apply_visual(Some(Placement::Next), cx),
                 Command::QueueAdd => return self.apply_visual(Some(Placement::End), cx),
-                Command::OpenFolder | Command::CopyFile | Command::CopySelection | Command::PlayFromLine => {
+                Command::OpenFolder
+                | Command::CopyFile
+                | Command::CopyOriginal
+                | Command::CopySelection
+                | Command::PlayFromLine => {
                     return Err(DispatchError::NotHere("press Esc to act on a single item"));
                 }
                 Command::Top | Command::Bottom => {
@@ -1115,7 +1144,10 @@ impl MainWindow {
                 let pick = self.navigation_pick(area, cx).ok_or(DispatchError::NothingSelected)?;
                 return dispatch::open_folder(pick, cx);
             }
-            Command::CopyFile => self.copy_file_at_cursor(area, window, cx),
+            Command::CopyFile | Command::CopyOriginal => {
+                self.copy_file_at_cursor(area, command == Command::CopyOriginal, window, cx)
+            }
+            Command::ContextMenu => self.open_cursor_menu(area, window, cx),
             Command::ShowPlayingDetails => {
                 if self.player_bar.read(cx).track().is_none() {
                     return Err(DispatchError::NotHere("nothing is playing"));
@@ -1371,12 +1403,14 @@ impl MainWindow {
     fn apply_visual(&mut self, placement: Option<Placement>, cx: &mut Context<Self>) -> Outcome {
         let grid = self.grid.read(cx);
         let count = grid.visual_count().ok_or(DispatchError::NothingSelected)?;
-        let picks = match grid.visual_selection().ok_or(DispatchError::NothingSelected)? {
-            album_grid::VisualSelection::Albums(keys) => keys.into_iter().map(|album| Pick::Album { album }).collect(),
-            album_grid::VisualSelection::Tracks(album, range) => {
-                range.into_iter().map(|track| Pick::AlbumTrack { album, track }).collect()
-            }
-        };
+        let picks = grid
+            .visual_items()
+            .into_iter()
+            .map(|(album, track)| match track {
+                Some(track) => Pick::AlbumTrack { album, track },
+                None => Pick::Album { album },
+            })
+            .collect();
         player::with(cx, |player, cx| player.selection(picks, placement, cx))?;
         self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
         if let Some(placement) = placement {
@@ -2113,7 +2147,9 @@ impl MainWindow {
                     let once = context.is_text_input() && matches!(resolved.command, Command::Activate)
                         || matches!(
                             resolved.command,
-                            Command::CopyFile
+                            Command::ContextMenu
+                                | Command::CopyFile
+                                | Command::CopyOriginal
                                 | Command::CopySelection
                                 | Command::OpenFolder
                                 | Command::Visual
@@ -3261,9 +3297,11 @@ fn grid_cursor_action(command: &Command) -> bool {
     matches!(
         command,
         Command::Activate
+            | Command::ContextMenu
             | Command::Open
             | Command::OpenFolder
             | Command::CopyFile
+            | Command::CopyOriginal
             | Command::CopySelection
             | Command::PlayAlbum
             | Command::PlaySelection

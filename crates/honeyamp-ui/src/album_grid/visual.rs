@@ -13,7 +13,7 @@ pub(crate) fn toggle_modifier(modifiers: gpui::Modifiers) -> bool {
     if cfg!(target_os = "macos") { modifiers.platform } else { modifiers.control }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Scope {
     Tiles,
     Strip(AlbumKey),
@@ -37,20 +37,33 @@ impl Span {
     }
 }
 
-/// Keep marks in playback order and a sorted index for membership and range
-/// counts. Moving a large range shares both lists with the previous frame.
+type Row = (Scope, usize);
+
+/// Remember the track IDs and titles even after the panel closes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TrackList {
+    album: Row,
+    tracks: Arc<[(u128, SharedString)]>,
+}
+
+impl TrackList {
+    fn new(album: Row, details: &AlbumDetails) -> Self {
+        Self { album, tracks: details.tracks.iter().map(|t| (t.id, t.title.clone())).collect() }
+    }
+}
+
+/// Keep playback order and a sorted index for membership and range counts.
+/// A partial album's cover points at its first pick in playback order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Marks {
-    order: Vec<usize>,
-    // (display index, one-based playback position)
-    sorted: Vec<(usize, usize)>,
+    order: Vec<Row>,
+    sorted: Vec<(Row, usize)>,
+    tracks: usize,
 }
 
 impl Marks {
-    fn from_order(order: Vec<usize>) -> Self {
-        let mut sorted: Vec<_> = order.iter().enumerate().map(|(rank, &i)| (i, rank + 1)).collect();
-        sorted.sort_unstable();
-        Self { order, sorted }
+    fn rank(&self, row: Row) -> Option<usize> {
+        self.sorted.binary_search_by_key(&row, |&(item, _)| item).ok().map(|i| self.sorted[i].1)
     }
 }
 
@@ -58,89 +71,146 @@ impl Marks {
 struct Selection {
     scope: Scope,
     marks: Arc<Marks>,
+    lists: std::collections::BTreeMap<AlbumKey, TrackList>,
     range: Option<Span>,
 }
 
 impl Selection {
     fn new(scope: Scope) -> Self {
-        Self { scope, marks: Arc::default(), range: None }
+        Self { scope, marks: Arc::default(), lists: Default::default(), range: None }
+    }
+
+    fn set_order(&mut self, order: Vec<Row>) {
+        let mut sorted = Vec::with_capacity(order.len());
+        let mut tracks = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, &row) in order.iter().enumerate() {
+            sorted.push((row, i + 1));
+            if let Scope::Tracks(key) = row.0 {
+                tracks += 1;
+                if seen.insert(key)
+                    && let Some(list) = self.lists.get(&key)
+                {
+                    sorted.push((list.album, i + 1));
+                }
+            }
+        }
+        sorted.sort_unstable();
+        self.marks = Arc::new(Marks { order, sorted, tracks });
+    }
+
+    fn prune_lists(&mut self) {
+        self.lists.retain(|&key, list| {
+            let scope = Scope::Tracks(key);
+            self.marks.rank(list.album).is_some_and(|rank| self.marks.order[rank - 1].0 == scope)
+                || self.range.is_some_and(|span| span.scope == scope)
+        });
+    }
+
+    fn container(&self) -> Option<Scope> {
+        let scope = self.marks.order.first().map(|row| row.0).or_else(|| self.range.map(|span| span.scope))?;
+        match scope {
+            Scope::Tracks(key) => self.lists.get(&key).map(|list| list.album.0),
+            other => Some(other),
+        }
+    }
+
+    fn whole(&self, album: Row) -> bool {
+        match self.marks.rank(album) {
+            Some(rank) => self.marks.order[rank - 1] == album,
+            None => self.range.is_some_and(|span| span.includes(album.0, album.1)),
+        }
     }
 
     fn includes(&self, scope: Scope, at: usize) -> bool {
-        self.scope == scope
-            && (self.range.is_some_and(|span| span.includes(scope, at))
-                || self.marks.sorted.binary_search_by_key(&at, |&(i, _)| i).is_ok())
+        self.rank(scope, at).is_some()
+    }
+
+    fn active_range(&self) -> Option<Span> {
+        let range = self.range?;
+        if let Scope::Tracks(key) = range.scope
+            && self.lists.get(&key).is_some_and(|list| self.whole(list.album))
+        {
+            return None;
+        }
+        Some(range)
     }
 
     fn rank(&self, scope: Scope, at: usize) -> Option<usize> {
-        if scope != self.scope {
+        if let Some(rank) = self.marks.rank((scope, at)) {
+            return Some(rank);
+        }
+        let span = self.active_range()?;
+        if let Scope::Tracks(key) = span.scope
+            && self.lists.get(&key).is_some_and(|list| list.album == (scope, at))
+        {
+            return Some(self.marks.order.len() + 1);
+        }
+        if !span.includes(scope, at) {
             return None;
         }
-        let sorted = &self.marks.sorted;
-        match sorted.binary_search_by_key(&at, |&(i, _)| i) {
-            Ok(pos) => Some(sorted[pos].1),
-            Err(pos) => {
-                let range = self.range?.indices();
-                if !range.contains(&at) {
-                    return None;
-                }
-                let earlier = pos - sorted.partition_point(|&(i, _)| i < range.start);
-                Some(sorted.len() + (at - range.start) - earlier + 1)
-            }
-        }
+        Some(self.marks.order.len() + self.extra_count(span, at) + 1)
+    }
+
+    fn extra_count(&self, span: Span, end: usize) -> usize {
+        let start = span.indices().start;
+        let before = |at| self.marks.sorted.partition_point(|&(row, _)| row < (span.scope, at));
+        end - start - (before(end) - before(start))
     }
 
     fn count(&self) -> usize {
-        let sorted = &self.marks.sorted;
-        let Some(range) = self.range.map(Span::indices) else { return sorted.len() };
-        let overlap =
-            sorted.partition_point(|&(i, _)| i < range.end) - sorted.partition_point(|&(i, _)| i < range.start);
-        sorted.len() + range.len() - overlap
+        self.marks.order.len() + self.active_range().map_or(0, |span| self.extra_count(span, span.indices().end))
     }
 
+    fn rows(&self) -> impl Iterator<Item = Row> + '_ {
+        let extra = self.active_range().into_iter().flat_map(|span| span.indices().map(move |i| (span.scope, i)));
+        self.marks.order.iter().copied().chain(extra.filter(|&row| self.marks.rank(row).is_none()))
+    }
+
+    #[cfg(test)]
     fn indices(&self) -> impl Iterator<Item = usize> + '_ {
-        let extra = self.range.map(Span::indices).unwrap_or_default();
-        self.marks
-            .order
-            .iter()
-            .copied()
-            .chain(extra.filter(|i| self.marks.sorted.binary_search_by_key(i, |&(i, _)| i).is_err()))
+        self.rows().map(|(_, i)| i)
     }
 
     fn commit(&mut self) {
-        if self.range.is_none() {
-            return;
+        if self.range.is_some() {
+            self.set_order(self.rows().collect());
+            self.range = None;
         }
-        self.marks = Arc::new(Marks::from_order(self.indices().collect()));
-        self.range = None;
     }
 
     fn toggle(&mut self, at: usize) {
         self.commit();
-        let marks = Arc::make_mut(&mut self.marks);
-        match marks.sorted.binary_search_by_key(&at, |&(i, _)| i) {
-            Ok(i) => {
-                let (_, removed) = marks.sorted.remove(i);
-                for (_, rank) in &mut marks.sorted {
-                    if *rank > removed {
-                        *rank -= 1;
-                    }
-                }
-                marks.order.retain(|&item| item != at);
+        let row = (self.scope, at);
+        let mut order = self.marks.order.clone();
+        if let Scope::Tracks(key) = self.scope
+            && let Some(list) = self.lists.get(&key)
+            && self.whole(list.album)
+        {
+            let rank = self.marks.rank(list.album).unwrap();
+            let rest = (0..list.tracks.len()).filter(|&i| i != at).map(|i| (self.scope, i));
+            order.splice(rank - 1..rank, rest);
+        } else if let Some(rank) = self.marks.rank(row) {
+            let removed = order.remove(rank - 1);
+            if removed != row {
+                // A partial album becomes whole in the first track's place.
+                order.retain(|&(scope, _)| scope != removed.0);
+                order.insert(rank - 1, row);
             }
-            Err(i) => {
-                marks.sorted.insert(i, (at, marks.order.len() + 1));
-                marks.order.push(at);
-            }
+        } else {
+            order.push(row);
         }
+        self.set_order(order);
     }
 }
 
 /// The number and kind of items in a Visual selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisualCount {
-    /// Tracks of one album, rather than albums in the grid or group.
+    /// All selected items are individual tracks.
     pub tracks: bool,
+    /// Number of individual tracks within the total.
+    pub track_count: usize,
     /// Whether moving the cursor extends a range.
     pub extending: bool,
     /// Unique marked items.
@@ -150,6 +220,12 @@ pub struct VisualCount {
 impl VisualCount {
     /// Item count with the appropriate singular or plural noun.
     pub fn label(self) -> String {
+        if self.track_count > 0 && self.track_count < self.count {
+            let albums = self.count - self.track_count;
+            let a = if albums == 1 { "album" } else { "albums" };
+            let t = if self.track_count == 1 { "track" } else { "tracks" };
+            return format!("{albums} {a} + {} {t}", self.track_count);
+        }
         let item = if self.tracks { "track" } else { "album" };
         let plural = if self.count == 1 { "" } else { "s" };
         format!("{} {item}{plural}", self.count)
@@ -159,15 +235,6 @@ impl VisualCount {
 /// The range changed or was dismissed.
 pub struct VisualChanged;
 impl EventEmitter<VisualChanged> for AlbumGrid {}
-
-/// Mark order, with each range in display order.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum VisualSelection {
-    /// Albums of the view or of a single group.
-    Albums(Vec<AlbumKey>),
-    /// Track indices in one album.
-    Tracks(AlbumKey, Vec<usize>),
-}
 
 #[derive(Default)]
 pub(super) struct Visual {
@@ -189,16 +256,19 @@ impl Visual {
         new: &[T],
         key: impl Fn(&T) -> K,
     ) -> bool {
-        if self.selection.as_ref().is_none_or(|s| s.scope != scope)
-            && !self.previous.iter().any(|(s, _)| s.scope == scope)
-        {
+        let affected = |s: &Selection| {
+            s.range.is_some_and(|span| span.scope == scope)
+                || s.marks.order.iter().any(|row| row.0 == scope)
+                || s.lists.values().any(|list| list.album.0 == scope)
+        };
+        if self.selection.as_ref().is_none_or(|s| !affected(s)) && !self.previous.iter().any(|(s, _)| affected(s)) {
             return false;
         }
         if old.iter().map(&key).eq(new.iter().map(&key)) {
             return false;
         }
-        self.previous.retain(|(s, _)| s.scope != scope);
-        let Some(selection) = self.selection.as_ref().filter(|s| s.scope == scope) else { return false };
+        self.previous.retain(|(s, _)| !affected(s));
+        let Some(selection) = self.selection.as_mut().filter(|s| affected(s)) else { return false };
         let mut positions = std::collections::HashMap::with_capacity(new.len());
         for (index, item) in new.iter().enumerate() {
             positions.entry(key(item)).and_modify(|slot| *slot = None).or_insert(Some(index));
@@ -210,16 +280,38 @@ impl Visual {
                 positions.remove(&key(item));
             }
         }
-        let order: Vec<_> =
-            selection.indices().filter_map(|index| positions.get(&key(old.get(index)?)).copied().flatten()).collect();
-        self.selection =
-            (!order.is_empty()).then(|| Selection { scope, marks: Arc::new(Marks::from_order(order)), range: None });
+        selection.commit();
+        let remap = |row: Row| {
+            if row.0 != scope {
+                return Some(row);
+            }
+            positions.get(&key(old.get(row.1)?)).copied().flatten().map(|index| (scope, index))
+        };
+        let mut removed = std::collections::BTreeSet::new();
+        selection.lists.retain(|key, list| {
+            if let Some(album) = remap(list.album) {
+                list.album = album;
+                true
+            } else {
+                removed.insert(Scope::Tracks(*key));
+                false
+            }
+        });
+        let order = selection.rows().filter(|row| !removed.contains(&row.0)).filter_map(remap).collect();
+        selection.set_order(order);
+        selection.prune_lists();
+        if selection.count() == 0 {
+            self.selection = None;
+        }
         self.previous.clear();
         self.fade = None;
         true
     }
 
-    fn change(&mut self, selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
+    fn change(&mut self, mut selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
+        if let Some(s) = &mut selection {
+            s.prune_lists();
+        }
         if self.selection == selection {
             return;
         }
@@ -255,10 +347,13 @@ impl Visual {
     }
 
     pub fn alpha(&self, scope: Scope, index: usize, now: Time) -> f32 {
-        let to = f32::from(self.selection.as_ref().is_some_and(|s| s.includes(scope, index)));
+        self.opacity(now, |s| s.includes(scope, index))
+    }
+
+    fn opacity(&self, now: Time, includes: impl Fn(&Selection) -> bool) -> f32 {
+        let to = f32::from(self.selection.as_ref().is_some_and(&includes));
         self.fade.map_or(to, |fade| {
-            let from: f32 =
-                self.previous.iter().filter(|(s, _)| s.includes(scope, index)).map(|(_, weight)| weight).sum();
+            let from: f32 = self.previous.iter().filter(|(s, _)| includes(s)).map(|(_, weight)| weight).sum();
             to + (from - to) * (1.0 - fade.value(now))
         })
     }
@@ -332,38 +427,68 @@ impl AlbumGrid {
         }
     }
 
+    fn album_row(&self, key: AlbumKey) -> Option<Row> {
+        if self.visual.groups {
+            let panel = self.model.open_panel()?;
+            let at = panel.group()?.details.albums.iter().position(|a| a.key == key)?;
+            Some((Scope::Strip(panel.key), at))
+        } else {
+            self.model.index_of(key).map(|at| (Scope::Tiles, at))
+        }
+    }
+
     pub(super) fn sync_visual(&mut self, cx: &mut Context<Self>) {
         let Some(selection) = self.visual.selection.as_ref() else { return };
-        let Some((_, end)) = self.visual_cursor().filter(|(scope, _)| *scope == selection.scope) else {
-            self.clear_visual(cx);
-            return;
-        };
-        if let Some(span) = selection.range
-            && span.end != end
-        {
-            let mut next = selection.clone();
-            next.range = Some(Span { end, ..span });
-            self.visual.change(Some(next), cx);
+        if self.visual.groups {
+            let group = self.model.open_panel().map(|panel| Scope::Strip(panel.key));
+            let root = selection.container();
+            if root.is_none() || group != root {
+                self.clear_visual(cx);
+                return;
+            }
         }
+        let Some(span) = selection.range else { return };
+        let mut next = selection.clone();
+        if let Some((_, end)) = self.visual_cursor().filter(|(scope, _)| *scope == span.scope) {
+            if span.end == end {
+                return;
+            }
+            next.range = Some(Span { end, ..span });
+        } else {
+            next.commit();
+        }
+        self.visual.change(Some(next), cx);
     }
 
     /// The number of unique marked items, including an active range.
     pub fn visual_count(&self) -> Option<VisualCount> {
-        self.visual.selection.as_ref().map(|s| VisualCount {
-            extending: s.range.is_some(),
-            tracks: matches!(s.scope, Scope::Tracks(_)),
-            count: s.count(),
-        })
+        let s = self.visual.selection.as_ref()?;
+        let count = s.count();
+        let mut track_count = s.marks.tracks;
+        if s.range.is_some_and(|span| matches!(span.scope, Scope::Tracks(_))) {
+            track_count += count - s.marks.order.len();
+        }
+        Some(VisualCount { extending: s.range.is_some(), tracks: count == track_count, count, track_count })
     }
 
-    fn marks_in(&self, scope: Scope) -> Selection {
-        self.visual.selection.as_ref().filter(|s| s.scope == scope).cloned().unwrap_or_else(|| Selection::new(scope))
+    fn marks_in(&self, scope: Scope) -> Option<Selection> {
+        let mut next = self.visual.selection.clone().unwrap_or_else(|| Selection::new(scope));
+        if next.scope != scope {
+            next.commit();
+            next.scope = scope;
+        }
+        if let Scope::Tracks(key) = scope {
+            let body = self.model.open_panel()?.album_body().filter(|body| body.key == key)?;
+            let album = self.album_row(key)?;
+            next.lists.entry(key).or_insert_with(|| TrackList::new(album, &body.details));
+        }
+        Some(next)
     }
 
     /// Toggle a single mark, or start/finish an additive range.
     pub fn toggle_visual(&mut self, range: bool, cx: &mut Context<Self>) -> bool {
         let Some((scope, at)) = self.visual_cursor() else { return false };
-        let mut next = self.marks_in(scope);
+        let Some(mut next) = self.marks_in(scope) else { return false };
         if !range {
             next.toggle(at);
         } else if next.range.is_some() {
@@ -382,34 +507,91 @@ impl AlbumGrid {
         active
     }
 
-    /// Resolve only when an action needs the items.
-    pub fn visual_selection(&self) -> Option<VisualSelection> {
-        let selected = self.visual.selection.as_ref()?;
-        let key_at = |i: usize| match selected.scope {
-            Scope::Tiles => self.model.albums.get(i).map(|a| a.key),
-            Scope::Strip(_) => self.model.open_panel()?.group()?.details.albums.get(i).map(|a| a.key),
-            Scope::Tracks(_) => None,
-        };
-        match selected.scope {
-            Scope::Tracks(album) => Some(VisualSelection::Tracks(album, selected.indices().collect())),
-            _ => Some(VisualSelection::Albums(selected.indices().map(key_at).collect::<Option<_>>()?)),
+    fn visual_row(&self, (scope, i): Row) -> Option<(AlbumKey, Option<usize>, &SharedString)> {
+        match scope {
+            Scope::Tiles => {
+                let album = self.model.albums.get(i)?;
+                Some((album.key, None, &album.title))
+            }
+            Scope::Strip(group) => {
+                let panel = self.model.open_panel().filter(|p| p.key == group)?;
+                let album = panel.group()?.details.albums.get(i)?;
+                Some((album.key, None, &album.title))
+            }
+            Scope::Tracks(key) => {
+                let list = self.visual.selection.as_ref()?.lists.get(&key)?;
+                Some((key, Some(i), &list.tracks.get(i)?.1))
+            }
         }
+    }
+
+    /// Chosen items in playback order. A missing track index means a whole album.
+    pub fn visual_items(&self) -> Vec<(AlbumKey, Option<usize>)> {
+        let Some(s) = &self.visual.selection else { return Vec::new() };
+        s.rows().filter_map(|row| self.visual_row(row).map(|(key, track, _)| (key, track))).collect()
+    }
+
+    /// The first marked items and their display titles.
+    pub fn visual_preview(&self, limit: usize) -> Vec<(AlbumKey, Option<usize>, SharedString)> {
+        let Some(s) = &self.visual.selection else { return Vec::new() };
+        s.rows()
+            .take(limit)
+            .filter_map(|row| self.visual_row(row).map(|(key, track, title)| (key, track, title.clone())))
+            .collect()
+    }
+
+    /// Artwork already loaded for the grid.
+    pub fn visual_cover(&self, key: AlbumKey) -> Option<Arc<RenderImage>> {
+        self.model.covers.get(&key).map(|cover| cover.image.clone())
+    }
+
+    /// Closed albums whose selected tracks need remapping after a rescan.
+    pub fn visual_track_albums(&self) -> Vec<AlbumKey> {
+        let Some(s) = &self.visual.selection else { return Vec::new() };
+        let open = self.model.open_panel().and_then(Panel::album_body).map(|body| body.key);
+        s.lists.keys().copied().filter(|&key| Some(key) != open).collect()
+    }
+
+    /// Refresh the saved IDs and labels of individually selected tracks.
+    pub fn refresh_visual_tracks(&mut self, album: AlbumKey, details: Option<&AlbumDetails>, cx: &mut Context<Self>) {
+        let Some(old) = self.visual.selection.as_ref().and_then(|s| s.lists.get(&album)) else { return };
+        let new = details.map(|details| TrackList::new(old.album, details));
+        if new.as_ref() == Some(old) {
+            return;
+        }
+        let old = old.tracks.clone();
+        let tracks = new.as_ref().map_or(&[][..], |list| &*list.tracks);
+        self.visual.prepare_rows(Scope::Tracks(album), &old, tracks, |track| track.0);
+        if let Some(list) = new
+            && let Some(old) = self.visual.selection.as_mut().and_then(|s| s.lists.get_mut(&album))
+        {
+            *old = list;
+        }
+        cx.emit(VisualChanged);
+        cx.notify();
+    }
+
+    pub(super) fn visual_track_alpha(&self, key: AlbumKey, track: usize, now: Time) -> f32 {
+        if self.visual.selection.is_none() && self.visual.previous.is_empty() {
+            return 0.0;
+        }
+        let album = self.album_row(key);
+        self.visual.opacity(now, |s| s.includes(Scope::Tracks(key), track) || album.is_some_and(|row| s.whole(row)))
     }
 
     /// Menu actions apply to the selection only when the pointer is inside it.
     pub fn visual_contains(&self, target: GridMenuTarget) -> bool {
         let Some(s) = &self.visual.selection else { return false };
         match target {
-            GridMenuTarget::Tile(key) if s.scope == Scope::Tiles => {
-                self.model.index_of(key).is_some_and(|i| s.includes(s.scope, i))
+            GridMenuTarget::Tile(key) if !self.visual.groups => {
+                self.model.index_of(key).is_some_and(|i| s.includes(Scope::Tiles, i))
             }
-            GridMenuTarget::AlbumStrip(key) if matches!(s.scope, Scope::Strip(_)) => self
-                .model
-                .open_panel()
-                .and_then(Panel::group)
-                .and_then(|g| g.details.albums.iter().position(|a| a.key == key))
-                .is_some_and(|i| s.includes(s.scope, i)),
-            GridMenuTarget::Track { album, track } => s.includes(Scope::Tracks(album), track),
+            GridMenuTarget::AlbumStrip(key) | GridMenuTarget::Album(key) => {
+                self.album_row(key).is_some_and(|(scope, i)| s.includes(scope, i))
+            }
+            GridMenuTarget::Track { album, track } => {
+                s.includes(Scope::Tracks(album), track) || self.album_row(album).is_some_and(|row| s.whole(row))
+            }
             _ => false,
         }
     }
@@ -424,10 +606,12 @@ impl AlbumGrid {
         let modifiers = mark_modifiers(event);
         let range = modifiers.shift;
         if (!toggle_modifier(modifiers) && !range) || (scope == Scope::Tiles && self.visual.groups) {
-            self.clear_visual(cx);
+            if matches!(scope, Scope::Tracks(_)) || event.click_count() >= 2 {
+                self.clear_visual(cx);
+            }
             return false;
         }
-        let mut next = self.marks_in(scope);
+        let Some(mut next) = self.marks_in(scope) else { return false };
         if range {
             next.commit();
             let anchor =
@@ -440,14 +624,13 @@ impl AlbumGrid {
         // Keep the clicked row under the pointer. The keyboard scroll margin
         // would otherwise shift the next target after a click near an edge.
         let scroll = self.model.scroll;
-        self.clear_visual(cx);
+        self.visual.change((next.count() > 0).then_some(next), cx);
         self.apply(cx, |model, clock| match scope {
             Scope::Tiles => model.focus_tile(index, clock, clock.now()),
             Scope::Strip(_) => model.select_in_group(index, clock, clock.now()),
             Scope::Tracks(_) => model.put_track_cursor(index, clock, clock.now()),
         });
         self.model.scroll = scroll;
-        self.visual.change((next.count() > 0).then_some(next), cx);
         true
     }
 
@@ -586,6 +769,77 @@ mod tests {
         selection.toggle(5);
         check(&selection);
         assert_eq!(selection.indices().collect::<Vec<_>>(), [8, 4, 2, 3, 6]);
+    }
+
+    #[test]
+    fn excluding_one_track_expands_the_album_in_place_and_ranges_skip_partial_albums() {
+        for root in [Scope::Tiles, Scope::Strip(AlbumKey(9))] {
+            let mut s = Selection::new(root);
+            s.toggle(2);
+            s.toggle(0);
+            let key = AlbumKey(12);
+            let tracks = Scope::Tracks(key);
+            s.scope = tracks;
+            s.lists.insert(
+                key,
+                TrackList { album: (root, 2), tracks: (0..3).map(|i| (i, SharedString::default())).collect() },
+            );
+            s.range = Some(Span { scope: tracks, anchor: 0, end: 2 });
+            assert_eq!(s.count(), 2);
+            s.toggle(1);
+            assert_eq!(s.rows().collect::<Vec<_>>(), [(tracks, 0), (tracks, 2), (root, 0)]);
+            assert_eq!(s.rank(root, 2), Some(1));
+            assert!(!s.whole((root, 2)));
+            assert!(!s.includes(tracks, 1));
+            s.scope = root;
+            s.range = Some(Span { scope: root, anchor: 3, end: 0 });
+            assert_eq!(s.count(), 5);
+            assert!(!s.whole((root, 2)));
+            assert_eq!(s.rank(root, 3), Some(5));
+            assert_eq!(s.rows().collect::<Vec<_>>(), [(tracks, 0), (tracks, 2), (root, 0), (root, 1), (root, 3)]);
+            s.toggle(2);
+            assert_eq!(s.rows().collect::<Vec<_>>(), [(root, 2), (root, 0), (root, 1), (root, 3)]);
+            s.prune_lists();
+            assert!(s.lists.is_empty());
+        }
+    }
+
+    #[test]
+    fn mixed_picks_keep_their_order_across_track_and_album_refreshes() {
+        let root = Scope::Strip(AlbumKey(8));
+        let a = Scope::Tracks(AlbumKey(1));
+        let b = Scope::Tracks(AlbumKey(2));
+        let mut s = Selection::new(a);
+        for i in 0..2 {
+            s.lists.insert(
+                AlbumKey(i + 1),
+                TrackList {
+                    album: (root, i as usize),
+                    tracks: (0..3).map(|id| (id, SharedString::default())).collect(),
+                },
+            );
+        }
+        s.toggle(1);
+        s.scope = root;
+        s.toggle(2);
+        s.scope = b;
+        s.toggle(2);
+        s.scope = a;
+        s.range = Some(Span { scope: a, anchor: 1, end: 0 });
+        assert_eq!(s.count(), 4);
+        assert_eq!(s.rank(root, 1), Some(3));
+        assert_eq!(s.rows().collect::<Vec<_>>(), [(a, 1), (root, 2), (b, 2), (a, 0)]);
+        let mut visual = Visual { selection: Some(s), ..Default::default() };
+        assert!(visual.prepare_rows(a, &[0, 1, 2], &[1, 2, 0], |&id| id));
+        assert!(visual.prepare_rows(root, &[1, 2, 3], &[2, 3, 1], |&id| id));
+        let s = visual.selection.as_ref().unwrap();
+        assert_eq!(s.rows().collect::<Vec<_>>(), [(a, 0), (root, 1), (b, 2), (a, 2)]);
+        assert_eq!(s.rank(root, 2), Some(1));
+        assert!(visual.prepare_rows(root, &[2, 3, 1], &[2, 3], |&id| id));
+        let s = visual.selection.as_ref().unwrap();
+        assert_eq!(s.container(), Some(root));
+        assert_eq!(s.rows().collect::<Vec<_>>(), [(root, 1), (b, 2)]);
+        assert_eq!(s.rank(root, 0), Some(2));
     }
 
     #[test]

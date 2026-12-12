@@ -202,9 +202,9 @@ pub enum Request {
     },
     /// Queue the target after the current track or at the end.
     Enqueue(Target, Placement),
-    /// Queue a nonempty selection of albums or tracks in display order. With no
+    /// Queue a nonempty selection of albums and tracks in pick order. With no
     /// placement, replace the queue and play just the selection, even for one track.
-    /// A mixed selection or one with an unavailable target leaves the queue unchanged.
+    /// A selection with an unavailable target leaves the queue unchanged.
     Selection(Vec<Target>, Option<Placement>),
     /// Make this queue entry the current one and play it.
     JumpTo(EntryId),

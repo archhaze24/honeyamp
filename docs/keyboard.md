@@ -130,9 +130,9 @@ trying to open, play, queue, mark or copy the item first scrolls back to it. Rel
 The same applies to opening the folder and fetching lyrics for an album (`:lyrics-fetch album`).
 `v` and `V` first reveal a hidden cursor even if you have marks.
 
-With items marked in the grid, Enter, Shift+Enter and `p` play only the selection in marking order.
+With items marked, Enter opens an album. Shift+Enter and `p` play the selection in marking order.
 `i` plays it next in that order. `a` appends it, shuffling tracks if track shuffle is on.
-Press Esc to clear marks before opening an album, opening its folder or copying a single item.
+Esc closes the selection list or open album first. Clear marks before opening a folder or copying a single item.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -148,8 +148,8 @@ Press Esc to clear marks before opening an album, opening its folder or copying 
 
 ## An open album's tracks
 
-The [grid rules for a hidden cursor](#the-grid) apply here too. With tracks marked, Enter, Shift+Enter and `p` play
-only those tracks, in marking order. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
+The [grid rules for a hidden cursor](#the-grid) apply here too. With marks, Enter closes the album. Shift+Enter and `p` play
+the entire selection in marking order. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -219,6 +219,10 @@ lowest row of them, `h`, `l` or the arrows left and right to the first link. The
 them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the
 page, and Esc takes the cursor back to the lyrics; another Esc leaves the full screen.
 
+## Context menus
+
+Press `M` (Shift+M) or Shift+F10 to open the menu at the cursor. In search, use Shift+F10.
+
 ## Copying titles and lyrics
 
 Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy the item under the keyboard cursor.
@@ -239,11 +243,10 @@ text is selected. On a lyric line it copies the song’s audio file.
 For Opus, Ogg Vorbis, FLAC and MP3, honeyamp fills in missing artwork and lyrics in a temporary copy.
 It uses the [album cover and matching lyrics file](library.md#files), for example `cover.jpg` and
 `Song.lrc` beside `Song.flac`. It keeps existing artwork and lyrics and makes no network requests for the copy.
-When there’s something to add, **Copy original audio file** lets you skip preparation.
-Use ↑ or ↓ and Enter to choose it in the menu. Otherwise
-**Copy audio file** copies the original directly. If preparation fails, honeyamp tells you and uses the original.
+To copy the original track directly, press ⌘⇧⌃C on macOS or Ctrl+Shift+Alt+C on Windows and Linux.
+When there’s something to add, the menu also offers **Copy original audio file**. If preparation fails, honeyamp tells you and uses the original.
 
-Select an album and use the same shortcut or **Copy album as ZIP** to prepare a ZIP with the original
+Select an album and use ⌘⇧C or Ctrl+Shift+C or **Copy album as ZIP** to prepare a ZIP with the original
 music, cover and lyrics from the library folder.
 In the Artists view or search, use the same shortcut on an artist, or right-click and choose **Copy artist as ZIP**.
 The ZIP includes full albums where the artist has an album credit, including collaborations. Guest appearances

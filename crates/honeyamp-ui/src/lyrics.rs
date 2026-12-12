@@ -468,6 +468,7 @@ pub struct LyricsView {
     /// measured for.
     measured_for: Option<(f32, SharedString, SharedString, f32)>,
     viewport: f32,
+    menu_anchor: (Option<usize>, Point<Pixels>),
     hovered: Option<usize>,
     focus: FocusHandle,
     /// The line under the keyboard cursor, while the view has the keyboard.
@@ -522,6 +523,11 @@ impl Focusable for LyricsView {
 }
 
 impl LyricsView {
+    /// The visible keyboard or playing line and the menu position beside it.
+    pub fn menu_anchor(&self) -> (Option<usize>, Point<Pixels>) {
+        self.menu_anchor
+    }
+
     /// An empty lyrics view.
     pub fn new(style: LyricsStyle, cx: &mut Context<Self>) -> Self {
         // A new font is noticed by the next frame through `measured_for`.
@@ -541,6 +547,7 @@ impl LyricsView {
             shapes: Vec::new(),
             measured_for: None,
             viewport: 0.0,
+            menu_anchor: (None, Point::default()),
             hovered: None,
             focus: cx.focus_handle(),
             cursor: None,
@@ -1107,6 +1114,10 @@ impl LyricsView {
 
         let placed =
             Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style, self.is_plain());
+        let line = placed.iter().find(|line| Some(line.index) == self.cursor.or(self.current) && line.edge > 0.0);
+        let y = line.map_or(full_height / 2.0, |line| line.top + style.pad_top + line.height);
+        self.menu_anchor =
+            (line.map(|line| line.index), bounds.origin + gpui::point(px(width / 2.0), px(y.min(full_height))));
         // A gap that is the current line counts down to the next line: it moves while
         // it is on screen, and only then. Its dots light up over seconds, so a few frames
         // a second are enough; in the saver tier they follow the playback feed alone.

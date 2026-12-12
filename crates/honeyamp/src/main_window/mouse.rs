@@ -108,12 +108,55 @@ pub(crate) fn copy_file_menu_items(pick: Pick, context: KeyContext, cx: &mut App
     };
     let mut items = vec![action(label, shortcut_hint(cx, context, &Command::CopyFile), false)];
     if matches!(item, ShareItem::Track { plan: Some(ref plan), .. } if plan.has_additions()) {
-        items.push(action("Copy original audio file", None, true));
+        items.push(action("Copy original audio file", shortcut_hint(cx, context, &Command::CopyOriginal), true));
     }
     items
 }
 
 impl MainWindow {
+    pub(super) fn open_cursor_menu(&mut self, area: Area, window: &Window, cx: &mut Context<Self>) {
+        match if self.screen_shown { Area::Lyrics } else { area } {
+            Area::Lyrics => {
+                let view = if self.screen_shown {
+                    let stacked = honeyamp_ui::lyrics_screen::is_stacked(f32::from(window.viewport_size().width));
+                    self.screen_lyrics[usize::from(stacked)].clone()
+                } else {
+                    self.lyrics.clone()
+                };
+                let (line, position) = view.read(cx).menu_anchor();
+                self.open_lyrics_menu(view, line, position, cx);
+            }
+            Area::Queue => {
+                let queue = self.queue.read(cx);
+                let target = match queue.cursor() {
+                    Some((entry, Some(track))) => QueueMenuTarget::Track { entry, track },
+                    Some((entry, None)) => QueueMenuTarget::Album(entry),
+                    None => QueueMenuTarget::Panel,
+                };
+                self.open_queue_menu(target, queue.menu_anchor(), cx);
+            }
+            Area::Grid => {
+                let grid = self.grid.read(cx);
+                let Some(album) = grid.cursor_album() else { return };
+                let target = match grid.focus() {
+                    GridFocus::Tiles => GridMenuTarget::Tile(album),
+                    GridFocus::Strip => GridMenuTarget::AlbumStrip(album),
+                    GridFocus::Meta => GridMenuTarget::Album(album),
+                    GridFocus::Tracks => {
+                        let Some((album, track)) = grid.track_cursor() else { return };
+                        GridMenuTarget::Track { album, track }
+                    }
+                };
+                let Some(position) = grid.menu_anchor() else { return };
+                self.open_grid_menu(target, position, cx);
+            }
+        }
+        if let Some(menu) = &self.context_menu {
+            menu.navigate(true);
+            cx.notify();
+        }
+    }
+
     fn copyable_menu(menu: ContextMenu, text: String, cx: &Context<Self>) -> ContextMenu {
         let host = cx.entity().downgrade();
         menu.with_title_copy(text, move |_, cx| {
@@ -133,12 +176,12 @@ impl MainWindow {
             && !self.key_context(window, cx).is_text_input()
     }
 
-    pub(super) fn copy_file_at_cursor(&self, area: Area, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn copy_file_at_cursor(&self, area: Area, original: bool, window: &Window, cx: &mut Context<Self>) {
         if self.can_copy_at_cursor(window, cx)
             && (area != Area::Grid || self.grid.read(cx).focus() != GridFocus::Meta)
             && let Some(pick) = self.navigation_pick(area, cx)
         {
-            crate::file_share::copy_at(pick, window, cx);
+            crate::file_share::copy_at(pick, original, window, cx);
         }
     }
 
@@ -359,16 +402,16 @@ impl MainWindow {
         self.keys.cancel(honeyamp_ui::motion::Clock::global(cx));
         let grid = self.grid.read(cx);
         if grid.visual_contains(target) {
-            let Some(selection) = grid.visual_selection() else { return };
+            let selection = grid.visual_items();
             let Some(count) = grid.visual_count() else { return };
-            let context = if count.tracks { KeyContext::Album } else { KeyContext::Grid };
+            let context = if grid.in_tracks() { KeyContext::Album } else { KeyContext::Grid };
             let item = |label, command, placement| {
                 let main = cx.entity().downgrade();
                 let selection = selection.clone();
                 let hint = shortcut_hint(cx, context, &command);
                 MenuItem::new(label, hint, move |_, cx| {
                     let _ = main.update(cx, |main, cx| {
-                        if main.grid.read(cx).visual_selection().as_ref() == Some(&selection) {
+                        if main.grid.read(cx).visual_items() == selection {
                             let outcome = main.apply_visual(placement, cx);
                             dispatch::report(outcome, Origin::Window, cx);
                         }

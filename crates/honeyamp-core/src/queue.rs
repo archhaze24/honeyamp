@@ -74,8 +74,8 @@ pub struct Track {
 
 /// A library selection, keeping whole albums distinct from individually chosen tracks.
 pub(crate) enum Selection {
-    Albums(Vec<Vec<Track>>),
-    Tracks(Vec<Track>),
+    Album(Vec<Track>),
+    Track(Track),
 }
 
 /// Where queued tracks go.
@@ -385,18 +385,17 @@ impl Queue {
 
     /// Insert the resolved selection in one block so Next keeps its order and
     /// the queue's existing play order needs adjusting only once.
-    pub(crate) fn apply_selection(&mut self, selection: Selection, placement: Option<Placement>) {
-        let entries = match selection {
-            Selection::Albums(albums) => {
-                let mut entries = Vec::new();
-                for album in albums {
+    pub(crate) fn apply_selection(&mut self, selection: Vec<Selection>, placement: Option<Placement>) {
+        let mut entries = Vec::new();
+        for item in selection {
+            match item {
+                Selection::Album(album) => {
                     let group = Some(self.new_group(album.len()));
                     entries.extend(album.into_iter().map(|track| self.new_entry(track, group)));
                 }
-                entries
+                Selection::Track(track) => entries.push(self.new_entry(track, None)),
             }
-            Selection::Tracks(tracks) => tracks.into_iter().map(|track| self.new_entry(track, None)).collect(),
-        };
+        }
         if entries.is_empty() {
             return;
         }
@@ -1169,7 +1168,10 @@ mod tests {
     fn selection_inserts_whole_albums_next_with_separate_gain_groups() {
         let mut q = queue();
         q.play_album(album("a", 2), None).expect("plays");
-        q.apply_selection(Selection::Albums(vec![album("b", 2), album("c", 2)]), Some(Placement::Next));
+        q.apply_selection(
+            vec![album("b", 2), album("c", 2)].into_iter().map(Selection::Album).collect(),
+            Some(Placement::Next),
+        );
         assert_eq!(keys(&q), ["a-1", "b-1", "b-2", "c-1", "c-2", "a-2"]);
         assert_eq!(q.group(1), q.group(2));
         assert_ne!(q.group(2), q.group(3));
@@ -1185,13 +1187,13 @@ mod tests {
             let mut q = queue();
             q.play_album(album("old", 2), None).expect("plays");
             q.set_shuffle(mode);
-            q.apply_selection(Selection::Tracks(album("a", 3)), None);
+            q.apply_selection(album("a", 3).into_iter().map(Selection::Track).collect(), None);
             assert_eq!(q.shuffle(), mode);
             assert_eq!(keys(&q), ["a-1", "a-2", "a-3"]);
             assert!((0..3).all(|i| q.group(i).is_none()));
             let current = q.current_index().expect("playing");
             let rest: Vec<_> = q.upcoming().collect();
-            q.apply_selection(Selection::Tracks(album("b", 2)), Some(Placement::Next));
+            q.apply_selection(album("b", 2).into_iter().map(Selection::Track).collect(), Some(Placement::Next));
             assert_eq!(q.current_index(), Some(current));
             assert_eq!(&keys(&q)[current + 1..current + 3], ["b-1", "b-2"]);
             let mut upcoming = q.upcoming();
@@ -1220,9 +1222,12 @@ mod tests {
     fn manual_picks_override_track_shuffle_for_play_and_next_only() {
         let mut q = queue();
         q.set_shuffle(Shuffle::Tracks);
-        q.apply_selection(Selection::Tracks(vec![single("8", "a"), single("3", "a")]), None);
-        q.apply_selection(Selection::Albums(vec![album("n", 4), album("b", 2)]), Some(Placement::Next));
-        q.apply_selection(Selection::Tracks(album("z", 10)), Some(Placement::End));
+        q.apply_selection(vec![single("8", "a"), single("3", "a")].into_iter().map(Selection::Track).collect(), None);
+        q.apply_selection(
+            vec![album("n", 4), album("b", 2)].into_iter().map(Selection::Album).collect(),
+            Some(Placement::Next),
+        );
+        q.apply_selection(album("z", 10).into_iter().map(Selection::Track).collect(), Some(Placement::End));
         assert_eq!(q.shuffle(), Shuffle::Tracks);
         let played = play_out(&mut q);
         assert_eq!(played[..8], ["8", "n-1", "n-2", "n-3", "n-4", "b-1", "b-2", "3"]);

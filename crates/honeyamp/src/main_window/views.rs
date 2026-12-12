@@ -477,6 +477,10 @@ pub(crate) struct CenterView {
 impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
+    pub(super) fn collapse_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        self.selection.collapse(cx)
+    }
+
     pub(crate) fn new(grid: Entity<AlbumGrid>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         cx.subscribe(&grid, |_, _, _: &VisualChanged, cx| cx.notify()).detach();

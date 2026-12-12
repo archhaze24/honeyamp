@@ -1,19 +1,23 @@
 //! The action bar below a visual selection. Its height comes out of the grid's
 //! viewport so even the last track can scroll clear of the buttons.
 
-use gpui::{App, Div, Entity, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{Div, Entity, FontWeight, ObjectFit, ScrollHandle, SharedString, Window, div, img, prelude::*, px};
 use honeyamp_core::{command::Command, keymap::Context};
-use honeyamp_ui::album_grid::{AlbumGrid, VisualCount};
+use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMenuTarget, VisualCount};
 use honeyamp_ui::controls::{Kbd, Tooltip, button_surface};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::sized::sized;
 use honeyamp_ui::theme::{Frame, radius, tabular, text};
+use honeyamp_ui::tint::Palette;
 
 use super::super::mouse::shortcut_hint;
+use super::CenterView;
 use crate::dispatch::{self, Action, Origin};
 
 const HEIGHT: f32 = 40.0;
+const ROW: f32 = 32.0;
+const MAX_ROWS: usize = 5;
 const COUNT_FADE: Motion = Motion { seconds: 0.09, ..Motion::FADE };
 
 pub(super) struct SelectionBar {
@@ -21,15 +25,34 @@ pub(super) struct SelectionBar {
     last: Option<VisualCount>,
     outgoing: Option<(VisualCount, Tween)>,
     shown: Tween,
+    expanded: bool,
+    list_height: Tween,
+    scroll: ScrollHandle,
 }
 
 impl SelectionBar {
     pub(super) fn new() -> Self {
-        Self { last: None, outgoing: None, shown: Tween::fixed(0.0) }
+        Self {
+            last: None,
+            outgoing: None,
+            shown: Tween::fixed(0.0),
+            expanded: false,
+            list_height: Tween::fixed(0.0),
+            scroll: ScrollHandle::default(),
+        }
     }
 
     pub(super) fn height(&self, now: Time) -> f32 {
-        HEIGHT * self.shown.value(now)
+        HEIGHT * self.shown.value(now) + self.list_height.value(now)
+    }
+
+    pub(super) fn collapse(&mut self, cx: &mut gpui::Context<CenterView>) -> bool {
+        if !self.expanded {
+            return false;
+        }
+        self.expanded = false;
+        cx.notify();
+        true
     }
 
     fn change_count(&mut self, next: VisualCount, now: Time, clock: &Clock) -> Option<(VisualCount, f32)> {
@@ -50,7 +73,13 @@ impl SelectionBar {
         self.outgoing.map(|(count, fade)| (count, fade.value(now)))
     }
 
-    pub(super) fn render(&mut self, grid: &Entity<AlbumGrid>, frame: &Frame, window: &Window, cx: &App) -> Option<Div> {
+    pub(super) fn render(
+        &mut self,
+        grid: &Entity<AlbumGrid>,
+        frame: &Frame,
+        window: &Window,
+        cx: &gpui::Context<CenterView>,
+    ) -> Option<Div> {
         let current = grid.read(cx).visual_count();
         let target = if current.is_some() { 1.0 } else { 0.0 };
         let now = frame.now;
@@ -59,23 +88,38 @@ impl SelectionBar {
             self.shown =
                 Clock::global(cx).tween_at(now, self.shown.value(now), target, Motion { moves: true, ..motion });
         }
+        if current.is_none() {
+            self.expanded = false;
+        }
+        let rows = current.filter(|_| self.expanded).map_or(0, |count| count.count.min(MAX_ROWS));
+        let height = ROW * rows as f32;
+        if self.list_height.target() != height {
+            let motion = if rows > 0 { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
+            self.list_height =
+                Clock::global(cx).tween_at(now, self.list_height.value(now), height, Motion { moves: true, ..motion });
+        }
         if self.shown.done(now) && current.is_none() {
             self.last = None;
             self.outgoing = None;
         }
         let selection = current.or(self.last)?;
         let outgoing = self.change_count(selection, now, Clock::global(cx));
-        if !self.shown.done(now) || outgoing.is_some() {
+        if !self.shown.done(now) || !self.list_height.done(now) || outgoing.is_some() {
             honeyamp_ui::debug::animate(window, cx, "selection bar");
         }
         let shown = self.shown.value(now);
         let grid = grid.clone();
+        let center = cx.entity();
+        let expanded = self.expanded;
+        let list_height = self.list_height.value(now);
+        let scroll = self.scroll.clone();
         let palette = frame.palette;
         let font = gpui::font(frame.font.clone());
         let bar = sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);
-            let context = if selection.tracks { Context::Album } else { Context::Grid };
-            let play = if selection.tracks { Command::PlayAlbum } else { Command::PlaySelection };
+            let model = grid.read(cx);
+            let context = if model.in_tracks() { Context::Album } else { Context::Grid };
+            let play = if model.in_tracks() { Command::PlayAlbum } else { Command::PlaySelection };
             let actions = [
                 ("selection-play", "Play", play, Some(Icon::Play)),
                 ("selection-next", "Play next", Command::PlayNext, Some(Icon::Next)),
@@ -83,7 +127,7 @@ impl SelectionBar {
                 ("selection-cancel", "Cancel selection", Command::Close, Some(Icon::Close)),
             ]
             .map(|(id, label, command, glyph)| {
-                let hint = shortcut_hint(cx, context, &command);
+                let hint = if command == Command::Close { None } else { shortcut_hint(cx, context, &command) };
                 (id, label, command, glyph, hint)
             });
             // Reserve room for all shortcuts together. Long custom sequences
@@ -104,8 +148,69 @@ impl SelectionBar {
                     6.0 + f32::from(line.width).ceil()
                 })
                 .sum();
-            let compact = width < 365.0;
-            let hints = width >= 440.0 + hint_room;
+            let back = if expanded {
+                Some("Close list")
+            } else if model.in_tracks() {
+                Some("Close album")
+            } else {
+                None
+            };
+            let back = back
+                .and_then(|action| shortcut_hint(cx, context, &Command::Close).map(|key| format!("{key}  {action}")));
+            let back_room = if back.is_some() && width >= 390.0 { 108.0 } else { 0.0 };
+            let compact = width - back_room < 450.0;
+            let hints = width - back_room >= 560.0 + hint_room;
+            let reserved = if compact { 272.0 } else { 455.0 } + if hints { hint_room } else { 0.0 } + back_room;
+            let covers = (((width - reserved) / 28.0) as usize).min(6);
+            let first = first_visible(selection.count, -f32::from(scroll.offset().y));
+            let end = if list_height > 0.0 { first + MAX_ROWS + 1 } else { 0 };
+            let preview = model.visual_preview(covers.max(end));
+            let disclosure = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+            let hint = if model.in_tracks() {
+                let selected = model
+                    .track_cursor()
+                    .is_some_and(|(album, track)| model.visual_contains(GridMenuTarget::Track { album, track }));
+                let action = if selected { "Exclude track" } else { "Include track" };
+                shortcut_hint(cx, context, &Command::Visual).map(|key| format!("{key}  {action}"))
+            } else {
+                shortcut_hint(cx, context, &Command::Open).map(|key| format!("{key}  Open album"))
+            };
+            let mut tooltip = if expanded { "Hide play order" } else { "Show play order" }.to_owned();
+            if let Some(hint) = &hint {
+                tooltip.push_str(&format!("  ·  {hint}"));
+            }
+            let strip = button_surface("selection-order", palette.white(0.0), palette.white(0.08), window, cx)
+                .flex_1()
+                .min_w_0()
+                .h(px(30.0))
+                .rounded(px(radius::ROW))
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .overflow_hidden()
+                .text_color(palette.accent_soft)
+                .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
+                .on_click(move |_, _, cx| {
+                    if current.is_some() {
+                        center.update(cx, |view, cx| {
+                            let selection = &mut view.selection;
+                            selection.expanded = !selection.expanded;
+                            if selection.expanded {
+                                selection.scroll = ScrollHandle::default();
+                            }
+                            cx.notify();
+                        });
+                    }
+                })
+                .child(icon(disclosure, 14.0, palette.accent_soft))
+                .children(preview.iter().take(covers).map(|(key, _, _)| cover(grid.read(cx), *key, &palette)))
+                .child(summary(selection, outgoing, width >= reserved + 70.0))
+                .when_some(back.filter(|_| back_room > 0.0), |strip, hint| {
+                    strip.child(div().flex_none().text_color(palette.text_2).child(hint))
+                })
+                .when_some(hint.filter(|_| width >= reserved + 350.0), |strip, hint| {
+                    strip.child(div().text_color(palette.text_2).truncate().child(hint))
+                });
             let mut row = div()
                 .w(bounds.size.width)
                 .h(px(HEIGHT))
@@ -120,7 +225,7 @@ impl SelectionBar {
                 .bg(palette.glass_dense)
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
-                .child(summary(selection, outgoing, width >= 440.0).text_color(palette.accent_soft));
+                .child(strip);
             for (id, label, command, glyph, hint) in actions {
                 let tooltip =
                     SharedString::from(hint.as_ref().map_or_else(|| label.to_owned(), |key| format!("{label}  {key}")));
@@ -143,7 +248,11 @@ impl SelectionBar {
                     .on_click(move |_, _, cx| {
                         // The fading bar must never act on the ordinary grid cursor.
                         if current.is_some() && grid.read(cx).visual_count() == Some(selection) {
-                            dispatch::post(Action::Command(command.clone()), Origin::Window, cx);
+                            if close {
+                                grid.update(cx, |grid, cx| grid.clear_visual(cx));
+                            } else {
+                                dispatch::post(Action::Command(command.clone()), Origin::Window, cx);
+                            }
                         }
                     });
                 let button = if compact || close {
@@ -157,9 +266,52 @@ impl SelectionBar {
                 row = row
                     .child(button.when_some(hint.filter(|_| hints), |button, key| button.child(Kbd::new(key).bare())));
             }
-            row.into_any_element()
+            let mut panel = div().w(bounds.size.width).flex().flex_col().child(row.flex_none());
+            if list_height > 0.0 {
+                let rows = preview.into_iter().enumerate().take(end).skip(first).map(|(i, (key, track, title))| {
+                    div()
+                        .absolute()
+                        .top(px(i as f32 * ROW))
+                        .h(px(ROW))
+                        .w_full()
+                        .px(px(10.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(div().w(px(42.0)).font_features(tabular()).child((i + 1).to_string()))
+                        .child(cover(grid.read(cx), key, &palette))
+                        .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
+                        .child(if track.is_some() { "Track" } else { "Album" })
+                });
+                panel = panel.child(
+                    div()
+                        .id("selection-list")
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .h(px(list_height))
+                        .w_full()
+                        .bg(palette.glass_dense)
+                        .rounded(px(radius::ROW))
+                        .text_size(px(text::SMALL.size))
+                        .text_color(palette.text_2)
+                        .child(div().relative().h(px(selection.count as f32 * ROW)).w_full().children(rows)),
+                );
+            }
+            panel.into_any_element()
         });
         Some(div().flex_none().w_full().h(px(self.height(now))).overflow_hidden().opacity(shown).child(bar))
+    }
+}
+
+fn first_visible(count: usize, offset: f32) -> usize {
+    ((offset / ROW) as usize).min(count.saturating_sub(MAX_ROWS))
+}
+
+fn cover(grid: &AlbumGrid, key: AlbumKey, palette: &Palette) -> Div {
+    let tile = div().size(px(24.0)).flex_none().rounded(px(radius::KEY)).overflow_hidden().bg(palette.white(0.1));
+    match grid.visual_cover(key) {
+        Some(image) => tile.child(img(image).size_full().object_fit(ObjectFit::Cover)),
+        None => tile.flex().items_center().justify_center().text_color(palette.text_3).child("♪"),
     }
 }
 
@@ -167,11 +319,17 @@ fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: boo
     // Tabular digits let the words stay put unless their position or spelling changes.
     let fixed = outgoing.is_none_or(|(old, _)| {
         old.extending == current.extending
+            && (old.track_count == 0 || old.track_count == old.count)
+            && (current.track_count == 0 || current.track_count == current.count)
             && old.tracks == current.tracks
             && (old.count == 1) == (current.count == 1)
             && old.count.checked_ilog10() == current.count.checked_ilog10()
     });
     let label = |selection: VisualCount, opacity: f32, incoming: bool| {
+        if selection.track_count > 0 && selection.track_count < selection.count {
+            let suffix = if selection.extending { " · Range" } else { "" };
+            return div().truncate().opacity(opacity).child(format!("{}{suffix}", selection.label()));
+        }
         let unit = if selection.tracks { "track" } else { "album" };
         let plural = if selection.count == 1 { "" } else { "s" };
         let selected = if selection.extending {
@@ -208,10 +366,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preview_scroll_stays_on_the_last_page_when_marks_are_removed() {
+        assert_eq!(first_visible(200, 19.5 * ROW), 19);
+        assert_eq!(first_visible(7, 19.5 * ROW), 2);
+        assert_eq!(first_visible(1, 19.5 * ROW), 0);
+    }
+
+    #[test]
     fn count_reversal_preserves_opacity_and_reduced_motion_settles_at_once() {
         let mut clock = Clock::new();
         let mut bar = SelectionBar::new();
-        let one = VisualCount { extending: false, tracks: false, count: 1 };
+        let one = VisualCount { extending: false, tracks: false, count: 1, track_count: 0 };
         let two = VisualCount { count: 2, ..one };
         let start = Time(0.0);
         assert_eq!(bar.change_count(one, start, &clock), None);

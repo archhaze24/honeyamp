@@ -400,6 +400,14 @@ impl ListLayout {
     }
 }
 
+/// Align the menu with the title, halfway down the visible part of the row.
+fn menu_anchor(bounds: Bounds<Pixels>, top: f32, height: f32) -> Option<Point<Pixels>> {
+    let bottom = (top + height).min(f32::from(bounds.size.height));
+    let top = top.max(0.0);
+    let x = LIST_PAD_X + 12.0 + RESULT_IMAGE_SIDE + 12.0;
+    (bottom > top).then(|| bounds.origin + gpui::point(px(x), px((top + bottom) / 2.0)))
+}
+
 /// The title and the grey subtitle of a result on one line, and of a lyric line's
 /// result, whose subtitle (the track) goes below it.
 const ROW_TITLE: TextSize = TextSize { size: 14.0, line: 20.0 };
@@ -467,6 +475,8 @@ pub struct SearchPopup {
     highlight: Option<RowHighlight>,
     /// The same IDs drive the badges and the key actions until the next draw.
     quick_picks: [Option<u64>; QUICK_PICKS],
+    /// Window position of the highlighted result in the last frame.
+    menu_anchor: Option<(u64, Point<Pixels>)>,
     summary: SharedString,
     summary_label: ChangingLabel,
     scroll: f32,
@@ -528,6 +538,7 @@ impl SearchPopup {
             selected: 0,
             highlight: None,
             quick_picks: [None; QUICK_PICKS],
+            menu_anchor: None,
             summary: SharedString::default(),
             summary_label: ChangingLabel::default(),
             scroll: 0.0,
@@ -639,6 +650,7 @@ impl SearchPopup {
             return;
         }
         self.quick_picks.fill(None);
+        self.menu_anchor = None;
         if pending {
             self.pending = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(SEARCH_DELAY).await;
@@ -685,6 +697,7 @@ impl SearchPopup {
         self.highlight = None;
         self.moved = false;
         self.quick_picks.fill(None);
+        self.menu_anchor = None;
         self.update_results(sections, summary, cx);
         self.selected = 0;
         self.scroll = 0.0;
@@ -781,6 +794,12 @@ impl SearchPopup {
         if self.result(id).is_some() {
             cx.emit(SearchPopupEvent::ContextMenu { id, position });
         }
+    }
+
+    /// Only open a menu on the result highlighted in the last frame.
+    pub fn selected_menu_target(&self) -> Option<(u64, Point<Pixels>)> {
+        let id = self.selected_id()?;
+        self.menu_anchor.filter(|(drawn, _)| *drawn == id)
     }
 
     fn select(&mut self, flat: usize, cx: &mut Context<Self>) {
@@ -901,6 +920,7 @@ impl SearchPopup {
         let scroll = (self.scroll - delta).clamp(0.0, (self.layout.height - self.viewport).max(0.0));
         if scroll != self.scroll {
             self.highlight = None;
+            self.menu_anchor = None;
             self.scroll = scroll;
             self.wheeled = true;
             cx.notify();
@@ -927,6 +947,7 @@ impl SearchPopup {
         };
 
         let mut highlight = None;
+        self.menu_anchor = None;
         let mut content: Vec<AnyElement> = Vec::new();
         for (entry, top, entry_height) in &self.layout.entries {
             let top = *top - scroll;
@@ -967,6 +988,9 @@ impl SearchPopup {
                     let id = data.id;
                     let selected = flat == self.selected;
                     if selected {
+                        if !pending {
+                            self.menu_anchor = menu_anchor(bounds, top, *entry_height).map(|point| (id, point));
+                        }
                         highlight = Some(RowHighlight::follow(
                             self.highlight,
                             flat,
@@ -2275,6 +2299,17 @@ mod tests {
     fn empty_search_does_not_offer_selection_or_playback() {
         let hints = search_hints(&selected_shortcuts(), &[], Modifiers::default(), 0, None, false);
         assert_eq!(hints.hints.iter().map(|hint| hint.label.as_ref()).collect::<Vec<_>>(), ["Open in window", "Close"]);
+    }
+
+    #[test]
+    fn menu_uses_window_coordinates_and_skips_offscreen_rows() {
+        let bounds = Bounds::new(gpui::point(px(100.0), px(70.0)), gpui::size(px(500.0), px(100.0)));
+        let at = |top| menu_anchor(bounds, top, 40.0).map(|point| point.y);
+        assert_eq!(at(-40.0), None);
+        assert_eq!(at(-20.0), Some(px(80.0)));
+        assert_eq!(at(20.0), Some(px(110.0)));
+        assert_eq!(at(80.0), Some(px(160.0)));
+        assert_eq!(at(100.0), None);
     }
 
     #[test]
