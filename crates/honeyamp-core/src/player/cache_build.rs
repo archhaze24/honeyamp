@@ -292,7 +292,7 @@ impl Survey {
                 let need_colour = album.cover.as_ref().is_some_and(|cover| cover.colour.is_none());
                 let cached = [Variant::Small, Variant::Large, Variant::Backdrop]
                     .iter()
-                    .all(|&variant| setup.covers.cached_path(source.key, variant).is_file());
+                    .all(|&variant| setup.covers.has_cached(source.key, variant));
                 if !cached || need_colour {
                     survey.missing_covers.push(CoverJob { source, need_colour });
                 }
@@ -369,8 +369,7 @@ pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
     let speed = speed.unwrap_or(SPEED_GUESS);
     // How long a cover takes and how much room it needs.
     let (mut cover_seconds, mut cover_room) = (COVER_WEIGHT_SECONDS / speed, COVER_BYTES_GUESS);
-    if let Some(job) =
-        survey.missing_covers.iter().find(|job| !setup.covers.cached_path(job.source.key, Variant::Large).is_file())
+    if let Some(job) = survey.missing_covers.iter().find(|job| !setup.covers.has_cached(job.source.key, Variant::Large))
     {
         let started = Instant::now();
         if build_cover(&setup.covers, job).is_ok() {
@@ -378,11 +377,8 @@ pub(crate) fn estimate(setup: &CacheSetup) -> CacheEstimate {
             cover_room = cover_bytes(&setup.covers, job.source.key).max(1);
         }
     }
-    let covers_without_images = survey
-        .missing_covers
-        .iter()
-        .filter(|job| !setup.covers.cached_path(job.source.key, Variant::Large).is_file())
-        .count();
+    let covers_without_images =
+        survey.missing_covers.iter().filter(|job| !setup.covers.has_cached(job.source.key, Variant::Large)).count();
     // Builders share the disk and the memory bus: they do not scale perfectly.
     let threads = workers(fast) as f64;
     let seconds = (survey.seconds() / speed + survey.missing_covers.len() as f64 * cover_seconds) / (threads * SCALING);

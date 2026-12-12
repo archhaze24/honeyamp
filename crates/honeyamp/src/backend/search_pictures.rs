@@ -221,10 +221,7 @@ fn wanted_covers(
 /// A small cover the cache already has, decoded. One it would have to make from the
 /// original is the pool's to make: that takes long.
 fn decode_cover(cache: &CoverCache, source: &CoverSource) -> Option<art::Thumbnail> {
-    if !cache.cached_path(source.key, Variant::Small).is_file() {
-        return None;
-    }
-    art::Thumbnail::new(source.key, cache.load(source, Variant::Small).ok()?)
+    art::Thumbnail::new(source.key, cache.load_cached(source.key, Variant::Small)?)
 }
 
 fn install(

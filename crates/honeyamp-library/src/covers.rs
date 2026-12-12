@@ -24,7 +24,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -232,18 +232,53 @@ impl CoverCache {
         self.options.cache_dir.join(shard).join(format!("{name}-{letter}{}.{extension}", self.edge(variant)))
     }
 
+    // The encoder writes RGB with no user metadata. Allow for headers,
+    // small images and even a poor compression ratio.
+    fn encoded_limit(&self, variant: Variant) -> u64 {
+        let edge = u64::from(self.edge(variant));
+        (edge * edge).saturating_mul(8).saturating_add(64 * 1024)
+    }
+
+    /// Quick disk check for cache estimates. Decoding still validates the
+    /// image when a view actually needs it.
+    pub fn has_cached(&self, key: CoverKey, variant: Variant) -> bool {
+        fs::metadata(self.cached_path(key, variant))
+            .is_ok_and(|meta| meta.is_file() && (64..=self.encoded_limit(variant)).contains(&meta.len()))
+    }
+
     fn read_cached(&self, key: CoverKey, variant: Variant) -> Option<RgbImage> {
-        let bytes = fs::read(self.cached_path(key, variant)).ok()?;
+        let file = fs::File::open(self.cached_path(key, variant)).ok()?;
+        let limit = self.encoded_limit(variant);
+        let mut bytes = Vec::new();
+        file.take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > limit {
+            return None;
+        }
         let format = if variant == Variant::Backdrop { ImageFormat::Png } else { ImageFormat::Jpeg };
+        let reader = ImageReader::new(Cursor::new(&bytes)).with_guessed_format().ok()?;
+        if reader.format() != Some(format) {
+            return None;
+        }
+        let (width, height) = reader.into_dimensions().ok()?;
+        if width != height || width == 0 || width > self.edge(variant) {
+            return None;
+        }
         Some(image::load_from_memory_with_format(&bytes, format).ok()?.into_rgb8())
+    }
+
+    /// Read only from the cache. A missing or damaged file never sends
+    /// a search worker to the original on a possibly slow drive.
+    pub fn load_cached(&self, key: CoverKey, variant: Variant) -> Option<LoadedCover> {
+        let cached = self.read_cached(key, variant)?;
+        let colour = (variant == Variant::Small).then(|| dominant_colour(&cached));
+        Some(LoadedCover { image: self.pixels(&cached), colour, generated: false })
     }
 
     /// Loads one image of a cover: from the cache if it is there, otherwise by decoding
     /// the original, which also fills the cache with all three variants.
     pub fn load(&self, source: &CoverSource, variant: Variant) -> Result<LoadedCover, CoverError> {
-        if let Some(cached) = self.read_cached(source.key, variant) {
-            let colour = (variant == Variant::Small).then(|| dominant_colour(&cached));
-            return Ok(LoadedCover { image: self.pixels(&cached), colour, generated: false });
+        if let Some(cached) = self.load_cached(source.key, variant) {
+            return Ok(cached);
         }
         let generated = self.generate(source)?;
         let colour = Some(generated.colour);
@@ -259,9 +294,8 @@ impl CoverCache {
     /// With `need_colour`, the dominant colour is computed even when nothing had to be
     /// made.
     pub fn prepare(&self, source: &CoverSource, need_colour: bool) -> Result<PreparedCover, CoverError> {
-        let cached = [Variant::Small, Variant::Large, Variant::Backdrop]
-            .iter()
-            .all(|v| self.cached_path(source.key, *v).is_file());
+        let cached =
+            [Variant::Small, Variant::Large, Variant::Backdrop].iter().all(|v| self.has_cached(source.key, *v));
         if cached {
             if !need_colour {
                 return Ok(PreparedCover { colour: None, generated: false });
@@ -328,6 +362,7 @@ impl CoverCache {
         } else {
             scale_down(&square, self.edge(Variant::Small))
         };
+        drop(square);
         let backdrop = backdrop(&small, self.edge(Variant::Backdrop));
 
         let small_jpeg = encode_jpeg(&small)?;
@@ -773,6 +808,37 @@ mod tests {
 
         assert_eq!(cache.prepare(&source, false).expect("prepare"), PreparedCover { colour: None, generated: false });
         assert_eq!(cache.prepare(&source, true).expect("prepare").colour, first.colour);
+    }
+
+    #[test]
+    fn an_empty_cached_cover_is_rebuilt_even_with_a_known_colour() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cover = dir.path().join("cover.png");
+        write_image(&cover, 128, 128, |_, _| [240, 90, 50]);
+        let cache = CoverCache::new(options(dir.path()));
+        let source = source(&cover, 2);
+        cache.prepare(&source, true).expect("prepare");
+        for variant in [Variant::Large, Variant::Small, Variant::Backdrop] {
+            fs::write(cache.cached_path(source.key, variant), []).expect("truncate");
+            assert!(cache.prepare(&source, false).expect("repair").generated);
+            assert!(!cache.load(&source, variant).expect("read").generated);
+        }
+    }
+
+    #[test]
+    fn a_misplaced_large_cover_cannot_be_loaded_as_a_thumbnail() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cover = dir.path().join("cover.png");
+        write_image(&cover, 128, 128, |_, _| [240, 90, 50]);
+        let cache = CoverCache::new(options(dir.path()));
+        let source = source(&cover, 2);
+        cache.prepare(&source, true).expect("prepare");
+        let small = cache.cached_path(source.key, Variant::Small);
+        fs::copy(cache.cached_path(source.key, Variant::Large), small).expect("replace");
+        assert!(cache.load_cached(source.key, Variant::Small).is_none());
+        let thumb = cache.load(&source, Variant::Small).expect("repair");
+        assert!(thumb.generated);
+        assert_eq!((thumb.image.width, thumb.image.height), (32, 32));
     }
 
     #[test]
