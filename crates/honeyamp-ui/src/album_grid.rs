@@ -419,14 +419,14 @@ pub struct AlbumGrid {
     /// The tag notes of a tile on screen, opening, open or fading out.
     tile_notes: Option<TileNotes>,
     /// The tiles whose titles may scroll (the selected one, while the grid has the
-    /// keyboard, and the one whose title the pointer is on), and the ones that were
+    /// keyboard, and the one under the pointer), and the ones that were
     /// before with the moment each stopped being one: their titles glide back for a
     /// moment. Every other title is a plain cut-off text, which costs far less to draw
     /// than a marquee.
     marquee_tiles: Vec<AlbumKey>,
     marquee_left: Vec<(AlbumKey, Time)>,
-    /// The tile whose title line the pointer is on.
-    pointer_title: Option<AlbumKey>,
+    /// The tile under the pointer.
+    pointer_tile: Option<AlbumKey>,
     /// The marker of the playing track in an open album and its heights in the frame
     /// being built: the music moves it only while it is on screen.
     bars: PlayingBars,
@@ -462,7 +462,7 @@ impl AlbumGrid {
             tile_notes: None,
             marquee_tiles: Vec::new(),
             marquee_left: Vec::new(),
-            pointer_title: None,
+            pointer_tile: None,
             bars: PlayingBars::default(),
             bars_frame: playing_bars::REST,
             cursor_mark: cursor::Mark::default(),
@@ -1139,7 +1139,7 @@ impl AlbumGrid {
         // the ones before them, gliding back to their start.
         let cursor_tile = grid_focused.then(|| self.model.albums.get(selected).map(|album| album.key)).flatten();
         let mut marquee_tiles: Vec<AlbumKey> = cursor_tile.into_iter().collect();
-        if let Some(pointer) = self.pointer_title.filter(|key| Some(*key) != cursor_tile) {
+        if let Some(pointer) = self.pointer_tile.filter(|key| Some(*key) != cursor_tile) {
             marquee_tiles.push(pointer);
         }
         for left in self.marquee_tiles.iter().filter(|key| !marquee_tiles.contains(key)) {
@@ -1167,7 +1167,7 @@ impl AlbumGrid {
                 } else {
                     Title::Plain
                 };
-                let (cell, fading) = self.render_cell(album, place, opacity, title, layout, &frame, cx);
+                let (cell, fading) = self.render_cell(album, place, opacity, title, layout, &frame, window, cx);
                 animating |= fading;
                 content.push(cell);
             }
@@ -1445,13 +1445,24 @@ impl AlbumGrid {
         title: Title,
         layout: &GridLayout,
         frame: &Frame,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
         let album = &self.model.albums[index];
         let key = album.key;
         let palette = &frame.palette;
         let side = place.side;
-        let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07));
+        // Only build scrolling captions on the few tiles that need them.
+        // Each line still waits for the pointer to rest on that line.
+        let pointer = cx.listener(move |this, hovered: &bool, _, cx| {
+            let target = hovered.then_some(key);
+            if (*hovered || this.pointer_tile == Some(key)) && this.pointer_tile != target {
+                this.pointer_tile = target;
+                cx.notify();
+            }
+        });
+        let (cell, hover) = hover_surface(("album", key.0), window, cx, pointer);
+        let (art, fading) = self.tile_art(album, side, frame.now, palette.white(0.07 + hover * 0.26));
         // A small warning in the top left corner of an album whose tags have notes; a
         // click opens them (as `!` does for the selected tile).
         let open = self.model.notes_open() == Some(index);
@@ -1475,8 +1486,7 @@ impl AlbumGrid {
 
         let title_color = self.model.title_color(key, palette.text, frame.now);
         let menu = GridMenuTarget::Tile(key);
-        let cell = div()
-            .id(("album", index))
+        let cell = cell
             .absolute()
             .left(px(place.left))
             .top(px(place.top))
@@ -1512,16 +1522,6 @@ impl AlbumGrid {
                     .line_height(px(text::BODY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(title_color)
-                    // A title the pointer is on becomes a marquee, which scrolls the
-                    // title if it does not fit once the pointer has rested on it.
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        let target = hovered.then_some(key);
-                        if (*hovered || this.pointer_title == Some(key)) && this.pointer_title != target {
-                            let _work = crate::debug::ui_work(cx, "input: grid title hover");
-                            this.pointer_title = target;
-                            cx.notify();
-                        }
-                    }))
                     .map(|line| match title {
                         Title::Marquee { cursor } => {
                             line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
@@ -1535,9 +1535,13 @@ impl AlbumGrid {
                     .h(px(text::SMALL.line))
                     .text_size(px(text::SMALL.size))
                     .line_height(px(text::SMALL.line))
-                    .text_color(palette.text_3)
-                    .truncate()
-                    .child(album.artist.clone()),
+                    .text_color(mix(palette.text_3, palette.text, hover * 0.48))
+                    .map(|line| match title {
+                        Title::Marquee { cursor } => {
+                            line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
+                        }
+                        Title::Plain => line.truncate().child(album.artist.clone()),
+                    }),
             );
         (cell.into_any_element(), fading)
     }
@@ -2109,6 +2113,7 @@ impl AlbumGrid {
             let album = &group.details.albums[index];
             let key = album.key;
             let menu = GridMenuTarget::AlbumStrip(key);
+            let (cell, hover) = hover_surface(("group-album", place.slot * 100_000 + index), window, cx, |_, _, _| {});
             let left = geometry.cell_left(index);
             let top = geometry.row_top(geometry.row_of(index));
             let mut cover = div()
@@ -2129,8 +2134,14 @@ impl AlbumGrid {
                 );
             }
             // The hairline that keeps dark covers apart from the panel, as in the grid.
-            let cover =
-                cover.child(div().absolute().inset_0().rounded(px(radius::COVER)).border_1().border_color(white(0.08)));
+            let cover = cover.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(radius::COVER))
+                    .border_1()
+                    .border_color(white(0.08 + hover * 0.26)),
+            );
             let scope = Scope::Strip(panel.key);
             let selected = in_strip && group.selected == index;
             let title_color = self.model.title_color(key, palette.text, now);
@@ -2144,9 +2155,7 @@ impl AlbumGrid {
                     .children(album.reasons.iter().map(|reason| reason_chip(reason.clone(), palette)))
             });
             children.push(
-                div()
-                    .id(("group-album", place.slot * 100_000 + index))
-                    .absolute()
+                cell.absolute()
                     .left(px(left))
                     .top(px(top))
                     .w(px(side))
@@ -2184,9 +2193,8 @@ impl AlbumGrid {
                             .h(px(text::SMALL.line))
                             .text_size(px(text::SMALL.size))
                             .line_height(px(text::SMALL.line))
-                            .text_color(white(ink::META))
-                            .truncate()
-                            .child(album.detail.clone()),
+                            .text_color(mix(white(ink::META), palette.text, hover * 0.48))
+                            .child(marquee::marquee_when("group-detail", album.detail.clone(), selected)),
                     )
                     .children(reasons)
                     .into_any_element(),
