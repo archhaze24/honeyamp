@@ -11,7 +11,7 @@
 //! - [`Player::command`] runs a [`Command`] of the registry that belongs to the player
 //!   (see [`is_player_command`]) and hands any other command back;
 //! - [`Player::send`] takes the requests that name albums, tracks and queue entries:
-//!   [`Request::Play`], [`Request::PlayFromLine`], [`Request::Enqueue`], [`Request::Selection`],
+//!   [`Request::Play`], [`Request::PlayTracks`], [`Request::PlayFromLine`], [`Request::Enqueue`], [`Request::Selection`],
 //!   [`Request::JumpTo`], [`Request::Remove`]; and [`Request::SaveWindowFrame`] keeps the
 //!   frame of the main window for the next start;
 //! - [`Player::search`] runs a query on every keystroke and answers with
@@ -176,6 +176,10 @@ pub enum Request {
     Counted(Command, u16),
     /// Replace the queue with the target and play it.
     Play(Target),
+    /// Play a playlist in entry order, including repeated tracks. An empty
+    /// playlist, a missing track or disabled playlists leave the queue intact
+    /// and report [`PlayerEvent::Error`].
+    PlayTracks(Vec<TrackKey>),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
     /// `play-from-line` command asks for. Any other target plays as with `Play`.
     PlayFromLine(Target),

@@ -1666,6 +1666,7 @@ impl Core {
         let undo = matches!(
             &request,
             Request::Play(_)
+                | Request::PlayTracks(_)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
                 | Request::Selection(..)
@@ -1696,6 +1697,7 @@ impl Core {
             Request::Command(command) => self.command(command, 1),
             Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
             Request::Play(target) => self.play_target(target, false),
+            Request::PlayTracks(tracks) => self.play_tracks(tracks),
             Request::PlayFromLine(target) => self.play_target(target, true),
             Request::SaveWindowFrame(_)
             | Request::SaveBrowseState(_)
@@ -2501,6 +2503,26 @@ impl Core {
             .collect()
     }
 
+    fn play_tracks(&mut self, tracks: Vec<TrackKey>) {
+        if !self.config.library.playlists {
+            return self.error(crate::store::PlaylistError::Disabled.to_string());
+        }
+        if tracks.is_empty() {
+            return self.error("the playlist is empty".into());
+        }
+        let mut selection = Vec::with_capacity(tracks.len());
+        for key in tracks {
+            let Some(track) = self.catalog.track(key).and_then(|id| self.catalog.queue_track(id)) else {
+                return self.error(format!("{key} is not in the library"));
+            };
+            if !self.catalog.is_reachable(&track.path) {
+                return self.error(format!("{key} is offline"));
+            }
+            selection.push(Selection::Track(track));
+        }
+        self.apply_selection(selection, None);
+    }
+
     fn selection(
         &mut self,
         targets: impl ExactSizeIterator<Item = (Target, Option<PathBuf>)>,
@@ -2510,6 +2532,10 @@ impl Core {
             self.notice("the selection is no longer available".to_string());
             return;
         };
+        self.apply_selection(selection, placement);
+    }
+
+    fn apply_selection(&mut self, selection: Vec<Selection>, placement: Option<Placement>) {
         self.queue.apply_selection(selection, placement);
         if placement.is_some() {
             self.sync_engine();

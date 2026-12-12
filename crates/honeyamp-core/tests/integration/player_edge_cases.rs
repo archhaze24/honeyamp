@@ -30,6 +30,78 @@ fn notices<'a>(h: &'a Harness, needle: &'a str) -> impl Iterator<Item = &'a Stri
 }
 
 #[test]
+fn playlist_plays_exact_occurrences_and_undo_restores_the_prior_queue() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 100);
+    let prior = h.state.queue.clone();
+    let [a, b] = ["Alpha 3", "Bravo 2"].map(|title| h.track(title));
+    for shuffle in [Shuffle::Off, Shuffle::Tracks, Shuffle::Albums] {
+        h.player.command(Command::Shuffle(Some(shuffle))).unwrap();
+        h.player.send(Request::PlayTracks(vec![a, b, a]));
+        audio.advance(&mut h, 100);
+        assert_eq!(h.state.shuffle, shuffle);
+        assert_eq!(h.queue_titles(), ["Alpha 3", "Bravo 2", "Alpha 3"]);
+        let entries: Vec<_> =
+            h.state.queue.albums.iter().flat_map(|album| album.tracks.iter().map(|t| t.entry)).collect();
+        assert_ne!(entries[0], entries[2]);
+        assert_eq!(h.state.queue.current, Some(entries[0]));
+        assert_eq!(*h.state.up_next, entries[1..]);
+        for &entry in &entries[1..] {
+            h.player.command(Command::Next).unwrap();
+            audio.advance(&mut h, 100);
+            assert_eq!(h.state.queue.current, Some(entry));
+        }
+        h.player.command(Command::Undo).unwrap();
+        h.sync_playback();
+        assert_eq!(h.state.queue, prior);
+    }
+}
+
+#[test]
+fn rejected_playlists_report_errors_without_changing_playback_or_undo() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let track = h.track("Alpha 2");
+    h.player.send(Request::PlayTracks(vec![track]));
+    audio.advance(&mut h, 150);
+    assert_eq!(h.queue_titles(), ["Alpha 2"]);
+    let queue = h.state.queue.clone();
+    let position = h.player.position();
+    let missing = honeyamp_library::TrackKey::from_names("missing", "missing", 1, None, "missing");
+    for (enabled, tracks, expected) in [
+        (true, vec![], "empty"),
+        (true, vec![track, missing, track], "not in the library"),
+        (false, vec![track], "disabled"),
+    ] {
+        if !enabled {
+            let mut config = fixture.config();
+            config.library.playlists = false;
+            h.player.send(Request::SetConfig(Box::new(config)));
+            h.sync_playback();
+        }
+        h.events.clear();
+        h.player.send(Request::PlayTracks(tracks));
+        h.sync_playback();
+        assert!(
+            h.events.iter().any(|event| matches!(event, PlayerEvent::Error(text) if text.contains(expected))),
+            "{:?}",
+            h.events
+        );
+        assert_eq!(h.state.queue, queue);
+        assert_eq!(h.player.position(), position);
+    }
+    h.player.command(Command::Undo).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.queue.track_count, 0);
+}
+
+#[test]
 fn undo_restores_the_previous_song_and_pause_after_a_replacement() {
     require_encoders!();
     let fixture = Fixture::new(2_000);
