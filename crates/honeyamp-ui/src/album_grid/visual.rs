@@ -46,6 +46,14 @@ struct Marks {
     sorted: Vec<(usize, usize)>,
 }
 
+impl Marks {
+    fn from_order(order: Vec<usize>) -> Self {
+        let mut sorted: Vec<_> = order.iter().enumerate().map(|(rank, &i)| (i, rank + 1)).collect();
+        sorted.sort_unstable();
+        Self { order, sorted }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Selection {
     scope: Scope,
@@ -103,10 +111,7 @@ impl Selection {
         if self.range.is_none() {
             return;
         }
-        let order: Vec<_> = self.indices().collect();
-        let mut sorted: Vec<_> = order.iter().enumerate().map(|(rank, &i)| (i, rank + 1)).collect();
-        sorted.sort_unstable();
-        self.marks = Arc::new(Marks { order, sorted });
+        self.marks = Arc::new(Marks::from_order(self.indices().collect()));
         self.range = None;
     }
 
@@ -167,7 +172,6 @@ pub enum VisualSelection {
 #[derive(Default)]
 pub(super) struct Visual {
     pub groups: bool,
-    generation: Option<u64>,
     selection: Option<Selection>,
     // A few weighted ranges, independent of the number of selected albums.
     previous: Vec<(Selection, f32)>,
@@ -175,20 +179,44 @@ pub(super) struct Visual {
 }
 
 impl Visual {
-    /// A filter can reorder tiles without changing the catalog generation.
-    /// Drop even the outgoing highlights before a different tile takes their place.
-    pub fn prepare_tiles(&mut self, old: &[GridAlbum], new: &[GridAlbum], generation: Option<u64>) -> bool {
-        let changed = self.generation != generation;
-        self.generation = generation;
-        if self.selection.is_none() && self.previous.is_empty() {
+    /// A rescan or a new play can reorder the same view. Keep the chosen
+    /// items in playback order. Freeze a range before newly inserted rows
+    /// can become part of it. Explicit view and filter changes clear it first.
+    pub fn prepare_rows<T, K: Copy + Eq + std::hash::Hash>(
+        &mut self,
+        scope: Scope,
+        old: &[T],
+        new: &[T],
+        key: impl Fn(&T) -> K,
+    ) -> bool {
+        if self.selection.as_ref().is_none_or(|s| s.scope != scope)
+            && !self.previous.iter().any(|(s, _)| s.scope == scope)
+        {
             return false;
         }
-        if !changed && old.iter().map(|a| a.key).eq(new.iter().map(|a| a.key)) {
+        if old.iter().map(&key).eq(new.iter().map(&key)) {
             return false;
         }
+        self.previous.retain(|(s, _)| s.scope != scope);
+        let Some(selection) = self.selection.as_ref().filter(|s| s.scope == scope) else { return false };
+        let mut positions = std::collections::HashMap::with_capacity(new.len());
+        for (index, item) in new.iter().enumerate() {
+            positions.entry(key(item)).and_modify(|slot| *slot = None).or_insert(Some(index));
+        }
+        // A duplicate key cannot distinguish the copies after a reorder.
+        let mut seen = std::collections::HashSet::with_capacity(old.len());
+        for item in old {
+            if !seen.insert(key(item)) {
+                positions.remove(&key(item));
+            }
+        }
+        let order: Vec<_> =
+            selection.indices().filter_map(|index| positions.get(&key(old.get(index)?)).copied().flatten()).collect();
+        self.selection =
+            (!order.is_empty()).then(|| Selection { scope, marks: Arc::new(Marks::from_order(order)), range: None });
         self.previous.clear();
         self.fade = None;
-        self.selection.take().is_some()
+        true
     }
 
     fn change(&mut self, selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
@@ -488,15 +516,31 @@ mod tests {
         new[0].colors = fallback_colors(1);
         let mut selection = Selection::new(Scope::Tiles);
         selection.toggle(0);
-        let mut visual = Visual { generation: Some(5), selection: Some(selection.clone()), ..Default::default() };
-        assert!(!visual.prepare_tiles(&old, &new, Some(5)));
-        assert_eq!(visual.selection, Some(selection.clone()));
+        let mut visual = Visual { selection: Some(selection.clone()), ..Default::default() };
+        assert!(!visual.prepare_rows(Scope::Tiles, &old, &new, |album| album.key));
+        assert_eq!(visual.selection, Some(selection));
         new.swap(0, 1);
-        assert!(visual.prepare_tiles(&old, &new, Some(5)));
+        assert!(visual.prepare_rows(Scope::Tiles, &old, &new, |album| album.key));
         assert_eq!(visual.alpha(Scope::Tiles, 0, Time(0.0)), 0.0);
-        visual.selection = Some(selection);
-        assert!(visual.prepare_tiles(&new, &new, Some(6)));
+        assert_eq!(visual.alpha(Scope::Tiles, 1, Time(0.0)), 1.0);
+        assert!(visual.prepare_rows(Scope::Tiles, &new, &new[..1], |album| album.key));
         assert!(visual.selection.is_none());
+    }
+
+    #[test]
+    fn inserted_rows_never_join_a_live_range_on_refresh() {
+        for scope in [Scope::Tiles, Scope::Strip(AlbumKey(2)), Scope::Tracks(AlbumKey(3))] {
+            let mut marks = Selection::new(scope);
+            marks.toggle(3);
+            marks.range = Some(Span { scope, anchor: 2, end: 0 });
+            let mut visual = Visual { selection: Some(marks), ..Default::default() };
+            assert!(visual.prepare_rows(scope, &[10, 20, 30, 40], &[40, 30, 15, 20, 10], |&id| id));
+            let selection = visual.selection.as_ref().unwrap();
+            assert!(selection.range.is_none());
+            assert_eq!(selection.indices().collect::<Vec<_>>(), [0, 4, 3, 1]);
+            assert!(visual.prepare_rows(scope, &[40, 30, 15, 20, 10], &[20, 30, 20], |&id| id));
+            assert_eq!(visual.selection.as_ref().unwrap().indices().collect::<Vec<_>>(), [1]);
+        }
     }
 
     #[test]

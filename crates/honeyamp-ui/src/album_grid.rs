@@ -615,7 +615,7 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
-        if self.visual.prepare_tiles(&self.model.albums, &albums, None) {
+        if self.visual.prepare_rows(Scope::Tiles, &self.model.albums, &albums, |album| album.key) {
             cx.emit(VisualChanged);
         }
         if albums.is_empty() {
@@ -643,7 +643,7 @@ impl AlbumGrid {
         filtered: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.visual.prepare_tiles(&self.model.albums, &albums, Some(generation)) {
+        if self.visual.prepare_rows(Scope::Tiles, &self.model.albums, &albums, |album| album.key) {
             cx.emit(VisualChanged);
         }
         if albums.is_empty() {
@@ -910,12 +910,22 @@ impl AlbumGrid {
 
     /// Update the albums inside a group that stays open after a rescan.
     pub fn refresh_group(&mut self, group: AlbumKey, details: GroupDetails, cx: &mut Context<Self>) {
+        if let Some(old) = self.model.open_panel().filter(|panel| panel.key == group).and_then(Panel::group)
+            && self.visual.prepare_rows(Scope::Strip(group), &old.details.albums, &details.albums, |album| album.key)
+        {
+            cx.emit(VisualChanged);
+        }
         self.apply(cx, |model, clock| model.refresh_group(group, details, clock, clock.now()));
     }
 
     /// Gives an open album new details without opening it again, for instance other
     /// tracks marked by a new filter.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
+        if let Some(old) = self.model.open_panel().and_then(Panel::album_body).filter(|body| body.key == album)
+            && self.visual.prepare_rows(Scope::Tracks(album), &old.details.tracks, &details.tracks, |track| track.id)
+        {
+            cx.emit(VisualChanged);
+        }
         self.apply(cx, |model, clock| model.refresh(album, details, clock));
     }
 
