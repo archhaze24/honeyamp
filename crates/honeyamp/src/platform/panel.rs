@@ -21,15 +21,15 @@ use gpui::{
     WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use honeyamp_core::command::{Change, Command};
-use honeyamp_ui::fades::{self, CoverPicture, Layers};
+use honeyamp_ui::fades::{self, ChangingLabel, CoverPicture, Layers};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
-use honeyamp_ui::motion::Clock;
+use honeyamp_ui::motion::{Clock, Motion, Tween};
 use honeyamp_ui::now_playing::{LINK_PAD, LinkHandler, link_row};
 use honeyamp_ui::player_bar::{PlayerBarEvent, elapsed_width, transport_row};
 use honeyamp_ui::spectrum;
 use honeyamp_ui::theme::{self, Frame, radius, tabular, text};
-use honeyamp_ui::tint::{PanelColors, Rgb, mix};
+use honeyamp_ui::tint::{CoverGlide, PanelColors, Rgb, mix};
 use honeyamp_ui::waveform::{Waveform, WaveformEvent};
 
 use crate::app::APP_ID;
@@ -75,10 +75,22 @@ const COVER: f32 = 64.0;
 /// The size of the spectrum beside the transport.
 const SPECTRUM_WIDTH: f32 = 44.0;
 const SPECTRUM_HEIGHT: f32 = 18.0;
-/// How often the seek bar may move at most, and how long it may stand still at most
-/// while playing.
+/// Minimum interval between pixel updates, apart from whole-second boundaries.
 const TICK_MIN: Duration = Duration::from_millis(250);
-const TICK_MAX: Duration = Duration::from_secs(2);
+
+/// Keep both time readings on the same second. For long tracks the next
+/// second arrives before a whole pixel of the waveform has played.
+fn tick_delay(position: Duration, duration: Duration) -> Duration {
+    let second = Duration::from_secs(1) - Duration::from_nanos(u64::from(position.subsec_nanos()));
+    let step = if duration.is_zero() { second } else { duration.div_f32(seek_bar_width()).max(TICK_MIN) };
+    second.min(step).max(Duration::from_millis(8))
+}
+
+fn remaining_time(position: Duration, duration: Duration) -> String {
+    let total = duration.as_secs_f32().round();
+    let elapsed = if position >= duration { total } else { position.as_secs() as f32 };
+    format!("-{}", format::duration((total - elapsed).max(0.0)))
+}
 
 /// Where the icon that opened the panel is: its rectangle and the display it is on.
 #[derive(Clone, Copy, Debug)]
@@ -104,6 +116,14 @@ pub(crate) struct TrayPanel {
     seek: PanelSeek,
     /// The cover: a new one fades in over the old one, the same one stays.
     cover: Layers<CoverPicture>,
+    glow: Option<CoverGlide>,
+    title: ChangingLabel,
+    next: ChangingLabel,
+    task: ChangingLabel,
+    metadata: Option<(SharedString, SharedString, media::TrackLinks)>,
+    metadata_fade: Tween,
+    presence: Tween,
+    closing: Option<Task<()>>,
     _subscriptions: [gpui::Subscription; 3],
 }
 
@@ -143,11 +163,11 @@ impl TrayPanel {
                 sync_seek_bar(&this.seek_bar, &mut this.seek, cx);
                 cx.notify();
             }),
-            cx.observe_window_activation(window, |this, window, _| {
+            cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.was_active = true;
                 } else if this.was_active {
-                    window.remove_window();
+                    this.hide(window, cx);
                 }
             }),
             cx.subscribe(&seek_bar, |this, _, event: &WaveformEvent, cx| this.on_seek_bar(*event, cx)),
@@ -160,17 +180,29 @@ impl TrayPanel {
             seek_bar,
             seek,
             cover: Layers::new(),
+            glow: None,
+            title: ChangingLabel::default(),
+            next: ChangingLabel::default(),
+            task: ChangingLabel::default(),
+            metadata: None,
+            metadata_fade: Tween::fixed(1.0),
+            presence: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
+            closing: None,
             _subscriptions: subscriptions,
         }
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing.is_some() {
+            cx.stop_propagation();
+            return;
+        }
         let modifiers = &event.keystroke.modifiers;
         if modifiers.control || modifiers.alt || modifiers.platform {
             return;
         }
         match event.keystroke.key.as_str() {
-            "escape" => window.remove_window(),
+            "escape" => self.hide(window, cx),
             "space" => post(Command::PlayPause, cx),
             "left" => post(Command::Previous, cx),
             "right" => post(Command::Next, cx),
@@ -179,16 +211,37 @@ impl TrayPanel {
         cx.stop_propagation();
     }
 
-    /// Moves the seek bar on when its played part has grown by about a pixel, while
-    /// playing.
-    fn schedule_tick(&mut self, now: &NowShowing, cx: &mut Context<Self>) {
-        let duration = now.track.as_ref().and_then(|track| track.duration).unwrap_or_default();
-        if now.status != Status::Playing || duration.is_zero() || self.tick.is_some() {
+    pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing.is_some() {
             return;
         }
-        let per_pixel = duration.div_f32(seek_bar_width()).clamp(TICK_MIN, TICK_MAX);
+        // A maximized fallback must release the rest of the desktop immediately.
+        if self.gnome_overlay {
+            window.remove_window();
+            return;
+        }
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        self.presence = clock.tween_at(now, self.presence.value(now), 0.0, Motion::POPUP_HIDE);
+        let delay = Duration::from_secs_f32(Motion::POPUP_HIDE.seconds * clock.time_scale());
+        self.tick = None;
+        self.seek_bar.update(cx, |bar, cx| bar.cancel_pointer(cx));
+        self.closing = Some(cx.spawn_in(window, async move |_, cx| {
+            cx.background_executor().timer(delay).await;
+            cx.update(|window, _| window.remove_window()).ok();
+        }));
+        cx.notify();
+    }
+
+    /// Keep the seek bar and clocks current without a continuous redraw.
+    fn schedule_tick(&mut self, now: &NowShowing, cx: &mut Context<Self>) {
+        let duration = now.track.as_ref().and_then(|track| track.duration).unwrap_or_default();
+        if now.status != Status::Playing || now.track.is_none() || self.tick.is_some() || self.closing.is_some() {
+            return;
+        }
+        let delay = tick_delay(now.position, duration);
         self.tick = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(per_pixel).await;
+            cx.background_executor().timer(delay).await;
             this.update(cx, |this, cx| {
                 this.tick = None;
                 sync_seek_bar(&this.seek_bar, &mut this.seek, cx);
@@ -214,7 +267,7 @@ impl TrayPanel {
                     post(Command::Seek(Change::To(millis)), cx);
                 }
             }
-            WaveformEvent::Hover(_) => return,
+            WaveformEvent::Hover(_) => {}
         }
         cx.notify();
     }
@@ -270,8 +323,14 @@ impl Render for TrayPanel {
         let track = now.as_ref().and_then(|now| now.track.clone());
 
         // The glow of the cover's colours at the top, fading into the panel.
+        let clock = Clock::global(cx);
         let glow = now.as_ref().and_then(|now| now.colors).map(|colors| {
-            let colors = PanelColors::of(colors);
+            let glide = self.glow.get_or_insert_with(|| CoverGlide::new(colors));
+            glide.head_for(colors, clock, frame.now);
+            if glide.moving(frame.now) {
+                honeyamp_ui::debug::animate(window, cx, "panel tint");
+            }
+            let colors = PanelColors::of(glide.at(frame.now));
             div()
                 .absolute()
                 .top_0()
@@ -334,12 +393,27 @@ impl Render for TrayPanel {
         // the album to the album and the year to the year. A click closes the panel
         // and shows the place in the main window.
         let links = now.as_ref().filter(|_| track.is_some()).map(|now| now.links.clone()).unwrap_or_default();
+        // Keep links live while their text settles. Tracks on the same
+        // album usually share both labels and should not pulse on every skip.
+        let changed = self
+            .metadata
+            .as_ref()
+            .is_some_and(|(artist, name, old)| artist != &subtitle || name != &album || old != &links);
+        if changed {
+            let clock = Clock::global(cx);
+            self.metadata_fade = clock.tween(self.metadata_fade.value(frame.now).min(0.7), 1.0, Motion::FADE);
+        }
+        if changed || self.metadata.is_none() {
+            self.metadata = Some((subtitle.clone(), album.clone(), links.clone()));
+        }
         let album_link = links.album_link();
-        let on_link: LinkHandler = Rc::new(|link: u64, window: &mut Window, cx: &mut App| {
+        let owner = cx.entity().downgrade();
+        let on_link: LinkHandler = Rc::new(move |link: u64, window: &mut Window, cx: &mut App| {
             cx.stop_propagation();
             dispatch::post(Action::FollowLink(link), Origin::Tray, cx);
-            window.remove_window();
+            owner.update(cx, |panel, cx| panel.hide(window, cx)).ok();
         });
+        self.title.set(title, Clock::global(cx));
         let (heading, amount) = honeyamp_ui::controls::hover_surface("panel-title", window, cx, |_, _, _| {});
         let title = heading
             .truncate()
@@ -347,7 +421,7 @@ impl Render for TrayPanel {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(text::TITLE.size))
             .line_height(px(text::TITLE.line))
-            .child(title)
+            .child(self.title.element(frame.now))
             .when_some(album_link, |title, link| {
                 let on_link = on_link.clone();
                 // A pill on hover as the links beside it have, reaching past the text.
@@ -391,14 +465,14 @@ impl Render for TrayPanel {
             .flex_none()
             .shadow(theme::drop_shadow(6.0, 16.0, 0.0, 0.4))
             .cursor_pointer()
-            .on_click(move |_, window, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 match album_link {
                     Some(link) => dispatch::post(Action::FollowLink(link), Origin::Tray, cx),
                     None => post(Command::ShowWindow, cx),
                 }
-                window.remove_window();
-            })
+                this.hide(window, cx);
+            }))
             .child(cover);
         let heading = div()
             .id("panel-track")
@@ -407,10 +481,10 @@ impl Render for TrayPanel {
             .gap(px(14.0))
             .cursor_pointer()
             // Beside the links, the heading brings the window forward as it is.
-            .on_click(|_, window, cx| {
+            .on_click(cx.listener(|this, _, window, cx| {
                 post(Command::ShowWindow, cx);
-                window.remove_window();
-            })
+                this.hide(window, cx);
+            }))
             .child(cover)
             .child(
                 div()
@@ -421,6 +495,7 @@ impl Render for TrayPanel {
                     .child(title)
                     .child(
                         artists
+                            .opacity(self.metadata_fade.value(frame.now))
                             .text_size(px(text::SMALL.size))
                             .line_height(px(text::SMALL.line))
                             .text_color(palette.text_2),
@@ -428,6 +503,7 @@ impl Render for TrayPanel {
                     .when(has_album, |column| {
                         column.child(
                             album
+                                .opacity(self.metadata_fade.value(frame.now))
                                 .text_size(px(text::SMALL.size))
                                 .line_height(px(text::SMALL.line))
                                 .text_color(palette.text_3),
@@ -443,15 +519,14 @@ impl Render for TrayPanel {
         if seekable.is_none() {
             self.seek.preview = None;
         }
-        // While the seek bar is dragged, the times show where the seek goes.
-        if let (Some(at), Some(duration)) = (self.seek.preview, seekable) {
+        // As in the player bar, both hovering and scrubbing preview the seek.
+        let preview = self.seek.preview.or_else(|| self.seek_bar.read(cx).pointer_position());
+        if let (Some(at), Some(duration)) = (preview, seekable) {
             position = duration.mul_f32(at);
         }
         let seek_bar = div().w(px(seek_bar_width())).h(px(SEEK_BAR)).child(self.seek_bar.clone());
         let elapsed = if track.is_some() { format::position(position.as_secs_f32()) } else { String::new() };
-        let remaining = duration
-            .map(|duration| format!("-{}", format::duration(duration.saturating_sub(position).as_secs_f32())))
-            .unwrap_or_default();
+        let remaining = duration.map(|duration| remaining_time(position, duration)).unwrap_or_default();
         let total = format::duration(duration.unwrap_or_default().as_secs_f32()).into();
         let width = elapsed_width(&total, &frame.font, text::TINY.size, FontWeight::NORMAL, window);
         let times = div()
@@ -460,7 +535,7 @@ impl Render for TrayPanel {
             .text_size(px(text::TINY.size))
             .line_height(px(text::TINY.line))
             .font_features(tabular())
-            .text_color(palette.text_3)
+            .text_color(if preview.is_some() && seekable.is_some() { palette.accent_soft } else { palette.text_3 })
             .child(div().min_w(width).text_right().child(elapsed))
             .child(remaining);
 
@@ -496,6 +571,22 @@ impl Render for TrayPanel {
         // Work running in the background, the same as the main window's chip says, at
         // the right of the heading.
         let task = now.as_ref().and_then(|now| now.task.clone());
+        let clock = Clock::global(cx);
+        self.task.set(task.unwrap_or_default(), clock);
+        self.next.set(
+            match &next {
+                Some(next) if next.artist.is_empty() => next.title.clone(),
+                Some(next) => format!("{} · {}", next.title, next.artist).into(),
+                None => SharedString::from("Nothing after this track"),
+            },
+            clock,
+        );
+        if !self.presence.done(frame.now)
+            || !self.metadata_fade.done(frame.now)
+            || [&self.title, &self.task, &self.next].iter().any(|label| label.is_animating(frame.now))
+        {
+            honeyamp_ui::debug::animate(window, cx, "tray panel");
+        }
         let up_next = div()
             .flex()
             .flex_col()
@@ -512,7 +603,7 @@ impl Render for TrayPanel {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.text_3)
                     .child(div().flex_none().child("UP NEXT"))
-                    .children(task.map(|task| div().min_w_0().truncate().font_features(tabular()).child(task))),
+                    .child(div().min_w_0().truncate().font_features(tabular()).child(self.task.element(frame.now))),
             )
             .child(
                 div()
@@ -520,15 +611,13 @@ impl Render for TrayPanel {
                     .text_size(px(text::BODY.size))
                     .line_height(px(text::BODY.line))
                     .text_color(if next.is_some() { palette.text_2 } else { palette.text_3 })
-                    .child(match next {
-                        Some(next) if next.artist.is_empty() => next.title,
-                        Some(next) => format!("{} · {}", next.title, next.artist).into(),
-                        None => SharedString::from("Nothing after this track"),
-                    }),
+                    .child(self.next.element(frame.now)),
             );
 
+        let backing = honeyamp_ui::shell::popup_backing(window, cx);
         let panel = div()
             .id("tray-panel")
+            .opacity(self.presence.value(frame.now))
             .occlude()
             .relative()
             .w(px(PANEL_WIDTH))
@@ -564,12 +653,14 @@ impl Render for TrayPanel {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
             // A click beside the panel closes it, as one outside the window would.
-            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.remove_window())
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| this.hide(window, cx)))
             .size_full()
-            .pt(px(MARGIN_TOP))
+            .when_some(backing, |root, tint| root.bg(tint))
+            .pt(px(if backing.is_some() { MARGIN_X } else { MARGIN_TOP }))
             .px(px(MARGIN_X))
             .when(self.gnome_overlay, |root| root.flex().flex_col().items_end())
             .child(panel)
+            .when(self.closing.is_some(), |root| root.child(div().absolute().inset_0().occlude()))
     }
 }
 
@@ -731,6 +822,17 @@ mod tests {
 
     fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }
+    }
+
+    #[test]
+    fn long_tracks_tick_each_second_and_both_labels_change_together() {
+        let duration = Duration::from_millis(900_600);
+        assert_eq!(tick_delay(Duration::from_millis(8_750), duration), Duration::from_millis(250));
+        assert_eq!(tick_delay(Duration::from_secs(10), duration), Duration::from_secs(1));
+        assert_eq!(remaining_time(Duration::from_millis(8_750), duration), "-14:53");
+        assert_eq!(remaining_time(Duration::from_secs(9), duration), "-14:52");
+        assert_eq!(remaining_time(duration, duration), "-0:00");
+        assert_eq!(remaining_time(Duration::from_secs(902), duration), "-0:00");
     }
 
     #[test]

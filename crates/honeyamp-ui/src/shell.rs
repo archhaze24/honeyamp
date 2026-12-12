@@ -85,6 +85,17 @@ fn client_decorations(window: &Window) -> Option<Tiling> {
     None
 }
 
+/// Some X11 window managers give transparent popups a native frame and
+/// black margins. Give those margins an opaque backing in the current tint.
+pub fn popup_backing(window: &Window, cx: &App) -> Option<gpui::Rgba> {
+    (cfg!(target_os = "linux") && cx.compositor_name() != "Wayland" && client_decorations(window).is_none()).then(
+        || {
+            let surface = crate::theme::Theme::global(cx).palette(crate::motion::Clock::global(cx).now()).overlay;
+            gpui::Rgba { r: surface.r * 0.62, g: surface.g * 0.62, b: surface.b * 0.62, a: 1.0 }
+        },
+    )
+}
+
 /// Whether the shell draws the window buttons.
 pub fn draws_window_buttons(window: &Window) -> bool {
     (cfg!(target_os = "windows") || client_decorations(window).is_some()) && !window.is_fullscreen()

@@ -747,8 +747,8 @@ pub(crate) fn show_popup(
 
 /// Shows the panel of the menu bar icon under the icon, or hides it if it is shown.
 fn toggle_panel(activation_token: Option<&str>, cx: &mut App) {
-    let open = cx.global_mut::<AppState>().panel.take();
-    if open.is_some_and(|panel| panel.update(cx, |_, window, _| window.remove_window()).is_ok()) {
+    let open = state(cx).panel;
+    if open.is_some_and(|panel| panel.update(cx, |view, window, cx| view.hide(window, cx)).is_ok()) {
         return;
     }
     if state(cx).panel_closed.is_some_and(|closed| closed.elapsed() < PANEL_REOPEN_DELAY) {

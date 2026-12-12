@@ -1813,6 +1813,7 @@ pub fn window_content(
     let dismissed = popup.clone();
     div()
         .size_full()
+        .when_some(crate::shell::popup_backing(window, cx), |root, tint| root.bg(tint))
         .pt(px(top + rise))
         .px(px(MARGIN_X))
         .flex()
