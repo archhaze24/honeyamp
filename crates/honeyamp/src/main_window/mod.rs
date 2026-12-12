@@ -894,12 +894,24 @@ impl MainWindow {
         let focus = self.grid.read(cx).focus();
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = focus == GridFocus::Tracks;
-        // Explicit marks can span several screens. Only guard commands
-        // acting on the cursor itself, never a click or a marked selection.
+        // Acting on an existing selection is intentional, even off screen.
+        // Toggling a mark still targets the cursor and needs a visible item.
+        let marking = matches!(command, Command::Visual | Command::VisualRange);
+        if area == Area::Grid
+            && matches!(self.key_context(window, cx), KeyContext::Grid | KeyContext::Album)
+            && grid_cursor_action(&command)
+            && (marking || self.grid.read(cx).visual_count().is_none())
+            && self.grid.update(cx, |grid, cx| grid.reveal_hidden_cursor(cx))
+        {
+            return Ok(None);
+        }
         if area == Area::Queue
             && matches!(
                 command,
-                Command::Activate
+                Command::CopySelection
+                    | Command::CopyFile
+                    | Command::OpenFolder
+                    | Command::Activate
                     | Command::Open
                     | Command::QueueRemove
                     | Command::QueueMoveUp
@@ -907,12 +919,12 @@ impl MainWindow {
                     | Command::Visual
                     | Command::VisualRange
             )
-            && !self.queue.read(cx).visual_active()
+            && (marking || !self.queue.read(cx).visual_active())
             && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
         {
             return Ok(None);
         }
-        if area == Area::Queue && matches!(command, Command::Visual | Command::VisualRange) {
+        if area == Area::Queue && marking {
             if !self.queue.update(cx, |queue, cx| {
                 if command == Command::VisualRange { queue.toggle_visual_range(cx) } else { queue.toggle_visual(cx) }
             }) {
@@ -1972,12 +1984,15 @@ impl MainWindow {
                     let once = matches!(
                         resolved.command,
                         Command::CopyFile
+                            | Command::CopySelection
                             | Command::OpenFolder
                             | Command::Visual
                             | Command::VisualRange
                             | Command::QueueRemove
                     ) || context == KeyContext::Queue
-                        && matches!(resolved.command, Command::Activate | Command::Open);
+                        && matches!(resolved.command, Command::Activate | Command::Open)
+                        || matches!(context, KeyContext::Grid | KeyContext::Album)
+                            && grid_cursor_action(&resolved.command);
                     if once
                         && (event.is_held
                             || cfg!(target_os = "linux")
@@ -3028,6 +3043,25 @@ fn is_chord(stroke: KeyStroke) -> bool {
         Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End => held.shift,
         Key::PageUp | Key::PageDown | Key::F(_) | Key::Insert | Key::Delete => true,
     }
+}
+
+fn grid_cursor_action(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Activate
+            | Command::Open
+            | Command::OpenFolder
+            | Command::CopyFile
+            | Command::CopySelection
+            | Command::PlayAlbum
+            | Command::PlaySelection
+            | Command::PlayFromLine
+            | Command::PlayNext
+            | Command::QueueAdd
+            | Command::LyricsFetch(honeyamp_core::command::LyricsFetchScope::Album)
+            | Command::Visual
+            | Command::VisualRange
+    )
 }
 
 // Explicit full-screen lyrics use the grid as their fallback area. Esc must

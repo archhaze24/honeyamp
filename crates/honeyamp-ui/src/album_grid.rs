@@ -931,6 +931,16 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.move_track_cursor(delta, clock, clock.now()));
     }
 
+    /// Bring an off-screen keyboard target back before acting on it.
+    pub fn reveal_hidden_cursor(&mut self, cx: &mut Context<Self>) -> bool {
+        let clock = Clock::global(cx);
+        let revealed = self.model.reveal_hidden_cursor(clock, clock.now());
+        if revealed {
+            cx.notify();
+        }
+        revealed
+    }
+
     /// Scrolls back to the keyboard cursor, wherever it is (a tile, an album of an open
     /// group, a link, a track), without moving it: after the view was scrolled away.
     pub fn reveal_cursor(&mut self, cx: &mut Context<Self>) {

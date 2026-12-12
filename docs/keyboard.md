@@ -127,8 +127,14 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 
 ## The grid
 
-With items marked in the grid or track list, Enter, Shift+Enter and `p` play only the selection.
-`i` and `a` queue the whole selection.
+With nothing marked, if you scroll the cursor out of view in the grid, a group or a track list,
+trying to open, play, queue, mark or copy the item first scrolls back to it. Release the key and press again to act.
+The same applies to opening the folder and fetching lyrics for an album (`:lyrics-fetch album`).
+`v` and `V` first reveal a hidden cursor even if you have marks.
+
+With items marked in the grid, Enter, Shift+Enter and `p` play only the selection in marking order.
+`i` plays it next in that order. `a` appends it, shuffling tracks if track shuffle is on.
+Press Esc to clear marks before opening an album, opening its folder or copying a single item.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -144,8 +150,8 @@ With items marked in the grid or track list, Enter, Shift+Enter and `p` play onl
 
 ## An open album's tracks
 
-With the selection bar visible, Enter, Shift+Enter and `p` play only the selected tracks, in the order you marked them.
-`i` and `a` queue the selected tracks. You can also run `:queue-add` on the same selection.
+The [grid rules for a hidden cursor](#the-grid) apply here too. With tracks marked, Enter, Shift+Enter and `p` play
+only those tracks, in marking order. `i` plays them next in that order. `a` appends them, shuffling them if track shuffle is on.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -156,21 +162,26 @@ With the selection bar visible, Enter, Shift+Enter and `p` play only the selecte
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
 | `i` | `play-next` | Play this track next |
 | `a` | `queue-add` | Add this track to the end of the queue |
-| `<D-Enter>` (Alt+Enter with the Ctrl setting) | `play-from-line` | Play the track from the lyric line the filter found in it |
+| Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | `play-from-line` | Play the track from the lyric line the filter found in it |
 | `!` | `tag-warnings` | Show or hide the album's [tag warnings](library.md#tag-warnings) |
 
 ## The queue
 
 The Queue heading counts [marked albums](browsing.md#the-queue). If you mark individual tracks too, it counts tracks, including songs in marked albums.
 Albums with individually marked tracks stay open. A marked header selects every track in that block.
-With any marks, even off screen, Enter always plays from the topmost marked track and keeps the queue.
+With any marks, even off screen, Enter starts at the topmost marked track. The rest of the queue plays as usual,
+including unmarked tracks.
 
 With nothing marked, removing an album header removes its whole block, even when unfolded.
 Removing the current track skips to the next remaining track or stops at the end. There is no undo. Your music files stay on disk.
-If you scroll the cursor out of view with nothing marked, Enter, remove, move and mark commands first bring the row back. Release and press again to act. Holding a key never repeats removal. Press `d` twice for `dd`.
+If you scroll the cursor out of view with nothing marked, Enter, remove, move, mark, copy and open-folder commands
+first scroll back to the same row. Release and press again to act. Holding a key never repeats removal.
+For example, the first `dd` reveals a hidden row. A second `dd` removes it.
+`v` and `V` first reveal a hidden cursor even if you have marks. Clear marks with Esc before copying or opening a folder.
 
 Shift+Up or Shift+Down moves a track past one track, even inside a folded album. An album moves past the next or previous block, which can be a single track.
-Only a continuous block after the current track can move, with shuffle off. The block stays marked after each move.
+With marks, Shift+Up and Shift+Down move the marked block even if the cursor is elsewhere. The marks must be adjacent,
+after the current track, with shuffle off. The block stays marked after each move.
 
 | Key | Command | What it does |
 |---|---|---|

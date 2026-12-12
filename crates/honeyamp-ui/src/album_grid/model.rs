@@ -1442,6 +1442,28 @@ impl Model {
         self.select_in_group((last_row * geometry.cols + column).min(geometry.count - 1), clock, now)
     }
 
+    /// A deliberate scroll can leave the cursor on another screen. Use the
+    /// destination of an in-progress keyboard move so fast navigation still
+    /// works. A large cover need only show its middle to be identifiable.
+    pub fn reveal_hidden_cursor(&mut self, clock: &Clock, now: Time) -> bool {
+        if self.albums.is_empty() {
+            return false;
+        }
+        let Some(layout) = self.layout(now) else { return false };
+        let current = self.scroll.target();
+        let (top, height) = self
+            .cursor_band(&layout)
+            .unwrap_or_else(|| (layout.row_top(layout.row_of(self.selected), true), layout.cover));
+        let center = top + height * 0.5 - current;
+        if (0.0..=layout.clear_height()).contains(&center) {
+            return false;
+        }
+        let Some(goal) = self.jump_goal(&layout, current) else { return false };
+        self.spring_scroll_to(goal, clock, now);
+        self.pulse = Pulse::AfterScroll;
+        true
+    }
+
     /// Scrolls so that the keyboard cursor is in view, wherever it is.
     pub fn reveal_cursor(&mut self, clock: &Clock, now: Time) -> bool {
         match self.focus() {
@@ -3416,6 +3438,18 @@ mod tests {
     }
 
     #[test]
+    fn an_action_after_scrolling_away_reveals_the_tile_once() {
+        let (mut model, clock) = grid();
+        assert!(!model.reveal_hidden_cursor(&clock, Time(1.0)));
+        model.restore_scroll(1200.0, Time(1.0));
+        assert!(model.reveal_hidden_cursor(&clock, Time(1.1)));
+        assert_eq!(model.selected, 0);
+        assert!(!model.reveal_hidden_cursor(&clock, Time(1.2)));
+        model.select(27, &clock, Time(1.3));
+        assert!(!model.reveal_hidden_cursor(&clock, Time(1.31)));
+    }
+
+    #[test]
     fn the_wheel_scrolls_past_an_open_album_with_the_cursor_in_it() {
         let (mut model, clock) = grid();
         model.select(6, &clock, Time(0.5));
@@ -3433,6 +3467,12 @@ mod tests {
         let after = model.scroll.value(Time(3.5));
         assert!(after > before + 300.0, "{before} -> {after}: the view stays where the wheel took it");
         assert_eq!(model.focus(), GridFocus::Tracks, "and the cursor where it was");
+        let layout = model.layout(Time(3.5)).unwrap();
+        let (top, height) = model.cursor_band(&layout).unwrap();
+        model.restore_scroll(top + height + 10.0, Time(3.55));
+        assert!(model.scroll.target() >= top + height);
+        assert!(model.reveal_hidden_cursor(&clock, Time(3.6)));
+        assert!(!model.reveal_hidden_cursor(&clock, Time(3.7)));
     }
 
     #[test]
