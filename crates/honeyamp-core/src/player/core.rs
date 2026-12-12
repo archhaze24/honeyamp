@@ -917,6 +917,16 @@ impl Core {
         self.next_lyrics_dirty = true;
     }
 
+    // Playback and source selection can both precede the full library's lyrics index.
+    fn lyrics_store_for<'a>(
+        indexed: Option<&'a LyricsStore>,
+        playing: Option<&'a (honeyamp_library::TrackId, LyricsStore)>,
+        library: &Library,
+        id: honeyamp_library::TrackId,
+    ) -> Option<&'a LyricsStore> {
+        indexed.or_else(|| playing.filter(|(read, store)| *read == id && store.is_for(library)).map(|(_, store)| store))
+    }
+
     /// Prefer synced local lyrics, then LRCLIB. Show plain local lyrics while waiting.
     fn current_lyrics(&mut self) -> Option<CurrentLyrics> {
         let index = self.shown_index()?;
@@ -924,9 +934,7 @@ impl Core {
         let (id, track) = self.catalog.queued(self.queue.track(index)?)?;
         let key = track.key;
         let library = self.catalog.library();
-        let store = self.lyrics.as_ref().or_else(|| {
-            self.playing_lyrics.as_ref().filter(|(read, store)| *read == id && store.is_for(library)).map(|(_, s)| s)
-        });
+        let store = Self::lyrics_store_for(self.lyrics.as_ref(), self.playing_lyrics.as_ref(), library, id);
         let lyrics = if let Some(store) = store {
             store.get(library, id).ok()?
         } else if track.lyrics.is_none() && track.embedded_lyrics == honeyamp_library::EmbeddedLyrics::None {
@@ -2321,10 +2329,13 @@ impl Core {
             return;
         };
         if choice == LyricsChoice::Local {
-            let local = self
-                .catalog
-                .queued(track)
-                .and_then(|(id, _)| self.lyrics.as_ref()?.get(self.catalog.library(), id).ok().flatten());
+            let library = self.catalog.library();
+            let local = self.catalog.queued(track).and_then(|(id, _)| {
+                Self::lyrics_store_for(self.lyrics.as_ref(), self.playing_lyrics.as_ref(), library, id)?
+                    .get(library, id)
+                    .ok()
+                    .flatten()
+            });
             if local.is_none() {
                 self.notice("no local lyrics available for this track".into());
                 return;
