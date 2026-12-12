@@ -43,6 +43,8 @@ fn paint_order(range: Range<usize>, lifted: impl Fn(usize) -> bool + Copy) -> im
 /// An album in the queue.
 #[derive(Clone)]
 pub struct QueueAlbum {
+    /// No album artwork exists, as opposed to a thumbnail still loading.
+    pub missing_cover: bool,
     /// Identifies this entry of the queue; events name the entry by it. An album
     /// queued twice needs two ids.
     pub id: u64,
@@ -1148,6 +1150,8 @@ impl QueueView {
                     picture = picture.opacity(fade.value(now));
                 }
                 cover = cover.child(picture);
+            } else if album.missing_cover {
+                cover = crate::fades::missing_art(cover, COVER, album.colors.primary);
             }
             // A folded album says how much it holds instead of listing it.
             let count = (layout.fold > 0.0).then(|| {

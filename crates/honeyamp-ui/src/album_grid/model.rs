@@ -1156,9 +1156,7 @@ impl Model {
     pub fn hide_artist_pictures(&mut self, now: Time) {
         self.covers.retain(|key, cover| {
             let Some(&index) = self.index.get(key) else { return true };
-            if self.ranges.as_ref().is_some_and(|ranges| ranges.0.contains(&index))
-                && !self.albums[index].collage.is_empty()
-            {
+            if self.ranges.as_ref().is_some_and(|ranges| ranges.0.contains(&index)) {
                 self.outgoing.insert(
                     *key,
                     OutgoingPicture {
@@ -2694,6 +2692,7 @@ mod tests {
 
     fn album(key: u64) -> GridAlbum {
         GridAlbum {
+            missing_cover: false,
             key: AlbumKey(key),
             title: format!("Album {key}").into(),
             artist: "Artist".into(),
@@ -2731,6 +2730,7 @@ mod tests {
             albums: albums
                 .into_iter()
                 .map(|key| GroupAlbum {
+                    missing_cover: false,
                     key: AlbumKey(key),
                     title: "Album".into(),
                     detail: "1999".into(),
@@ -3668,6 +3668,24 @@ mod tests {
         assert!(!model.outgoing.contains_key(&artist));
         assert_eq!(model.outgoing[&other].opacity(Time(0.8)), 1.0);
         model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.outgoing.is_empty());
+    }
+
+    #[test]
+    fn artist_without_a_collage_fades_out_as_soon_as_pictures_are_disabled() {
+        let clock = Clock::new();
+        let mut tiles = groups();
+        tiles[0].collage.clear();
+        tiles[0].missing_cover = true;
+        let key = tiles[0].key;
+        let mut model = Model::new(tiles);
+        model.set_cover(key, image(), None);
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.hide_artist_pictures(Time(0.1));
+        model.prepare(Time(0.1), WIDTH, HEIGHT, 0.0, &clock);
+        let opacity = model.outgoing[&key].opacity(Time(0.2));
+        assert!(opacity > 0.0 && opacity < 1.0);
+        model.prepare(Time(0.6), WIDTH, HEIGHT, 0.0, &clock);
         assert!(model.outgoing.is_empty());
     }
 

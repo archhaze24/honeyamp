@@ -692,6 +692,7 @@ mod tests {
     #[test]
     fn up_next_goes_on_from_the_playing_track_into_the_next_albums() {
         let album = |id: u64, count: usize| QueueAlbum {
+            missing_cover: false,
             id,
             title: "Album".into(),
             artist: format!("Artist {id}").into(),

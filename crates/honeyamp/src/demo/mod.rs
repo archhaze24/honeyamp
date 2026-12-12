@@ -77,6 +77,7 @@ impl State {
             .enumerate()
             .filter(|(_, album)| matches(&album.title) || matches(&album.artist))
             .map(|(index, album)| GridAlbum {
+                missing_cover: false,
                 key: data::key(index),
                 title: album.title.clone().into(),
                 artist: album.artist.clone().into(),
@@ -373,6 +374,7 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
         .map(|(index, entry)| {
             let album = &state.albums[entry.album];
             QueueAlbum {
+                missing_cover: false,
                 id: entry.id,
                 title: album.title.clone().into(),
                 artist: album.artist.clone().into(),
@@ -725,6 +727,7 @@ impl Player for DemoPlayer {
         };
         let row =
             |id: u64, album: &Album, title: &str, matches, subtitle: String, meta: String, action: &str| SearchRow {
+                missing_cover: false,
                 id,
                 cover: None,
                 artist_picture: None,

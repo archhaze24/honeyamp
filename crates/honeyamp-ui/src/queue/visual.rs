@@ -634,6 +634,7 @@ mod tests {
 
     fn album(ids: &[u64]) -> QueueAlbum {
         QueueAlbum {
+            missing_cover: false,
             id: ids[0],
             title: "Repeated album".into(),
             artist: SharedString::default(),

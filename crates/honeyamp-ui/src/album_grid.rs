@@ -169,6 +169,8 @@ pub struct AlbumKey(pub u64);
 /// A tile as the grid shows it: an album, or a group of albums.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GridAlbum {
+    /// No album artwork exists, as opposed to a thumbnail still loading.
+    pub missing_cover: bool,
     /// The tile's key.
     pub key: AlbumKey,
     /// The title under the cover: the album's, or the group's name.
@@ -1467,7 +1469,7 @@ impl AlbumGrid {
         let collage = self.model.visible_collage(album, now);
         let outgoing = self.model.outgoing.get(&album.key);
         let single = match collage {
-            [] => Some(album.key),
+            [] if outgoing.is_none() => Some(album.key),
             [key] if own.is_none() && outgoing.is_none() => Some(*key),
             _ => None,
         };
@@ -1486,13 +1488,16 @@ impl AlbumGrid {
                     return (cover.into_any_element(), false);
                 }
                 None => {
-                    let cover = div()
+                    let mut cover = div()
                         .size(px(side))
                         .rounded(radius)
                         .bg(background)
                         .border_1()
                         .border_color(hairline)
                         .shadow(shadow());
+                    if album.missing_cover {
+                        cover = crate::fades::missing_art(cover, side, album.colors.primary);
+                    }
                     return (cover.into_any_element(), false);
                 }
                 Some(_) => {}
@@ -1528,6 +1533,9 @@ impl AlbumGrid {
         let half = side / 2.0;
         // Corners: top left, top right, bottom right, bottom left.
         let pieces = match collage {
+            [] if album.missing_cover && outgoing.is_some() => {
+                vec![crate::fades::missing_art(div().absolute().inset_0().rounded(radius), side, album.colors.primary)]
+            }
             [] => vec![piece(album.key, 0.0, 0.0, side, side, [true; 4])],
             [one] => vec![piece(*one, 0.0, 0.0, side, side, [true; 4])],
             [a, b] => vec![
@@ -1713,7 +1721,7 @@ impl AlbumGrid {
                 let mut children = Vec::new();
                 if geometry.cover > 0.0 {
                     children.push(
-                        self.large_cover(panel.key, album.colors, geometry.cover)
+                        self.large_cover(album, geometry.cover)
                             .on_mouse_down(MouseButton::Right, right_click_menu(GridMenuTarget::Album(panel.key), cx))
                             .into_any_element(),
                     );
@@ -1792,7 +1800,8 @@ impl AlbumGrid {
     }
 
     /// The large cover at the left of an album's panel.
-    fn large_cover(&self, key: AlbumKey, colors: CoverColors, side: f32) -> Div {
+    fn large_cover(&self, album: &GridAlbum, side: f32) -> Div {
+        let GridAlbum { key, colors, .. } = *album;
         let image = self
             .model
             .large_cover
@@ -1810,6 +1819,8 @@ impl AlbumGrid {
             .shadow(theme::drop_shadow(16.0, 36.0, -10.0, 0.65));
         if let Some(image) = image {
             cover = cover.child(img(image).size(px(side)).rounded(px(radius::COVER)).object_fit(ObjectFit::Cover));
+        } else if album.missing_cover {
+            cover = crate::fades::missing_art(cover, side, colors.primary);
         }
         cover
     }
@@ -2286,6 +2297,8 @@ impl AlbumGrid {
                         .object_fit(ObjectFit::Cover)
                         .opacity(Motion::COVER.easing.apply(opacity)),
                 );
+            } else if album.missing_cover {
+                cover = crate::fades::missing_art(cover, side, album.colors.primary);
             }
             // The hairline that keeps dark covers apart from the panel, as in the grid.
             let cover = cover.child(

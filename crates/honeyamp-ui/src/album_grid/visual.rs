@@ -475,6 +475,7 @@ mod tests {
     #[test]
     fn visual_marks_survive_a_repaint_but_never_move_to_another_album() {
         let tile = |id| GridAlbum {
+            missing_cover: false,
             key: AlbumKey(id),
             title: SharedString::default(),
             artist: SharedString::default(),

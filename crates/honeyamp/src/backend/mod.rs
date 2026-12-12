@@ -423,6 +423,7 @@ impl Shared {
     fn search_results(&self) -> SearchResults {
         let mut results = self.search.clone();
         for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
+            row.missing_cover = !self.thumbs.search_rows.contains_key(&row.id);
             if let Some(thumb) = self.thumbs.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)) {
                 row.cover = Some(thumb.image.clone());
                 row.colors = thumb.colors.or_else(|| thumb.colour.map(art::colors_of)).unwrap_or(row.colors);

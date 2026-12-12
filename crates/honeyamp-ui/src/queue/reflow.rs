@@ -251,6 +251,7 @@ mod tests {
         let after = geometry(true);
         let albums: Vec<_> = (0..1000)
             .map(|id| QueueAlbum {
+                missing_cover: false,
                 id,
                 title: SharedString::default(),
                 artist: SharedString::default(),

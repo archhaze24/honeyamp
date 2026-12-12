@@ -62,6 +62,7 @@ pub(crate) fn grid_albums(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlb
         })
         .enumerate()
         .map(|(place, (key, id, album))| GridAlbum {
+            missing_cover: album.cover.is_none(),
             key,
             title: album_title(album).into(),
             artist: album.artist.clone().into(),
@@ -132,6 +133,7 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
                     .map(|album| grid_key(&album.key))
                     .collect();
                 GridAlbum {
+                    missing_cover: group.covers.is_empty(),
                     key: group_key(&group.key),
                     title: group.title.clone().into(),
                     artist: count_text(group.album_count(), "album", "albums").into(),
@@ -423,6 +425,7 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
             .iter()
             .enumerate()
             .map(|(place, album)| GroupAlbum {
+                missing_cover: album.cover.is_none(),
                 key: grid_key(&album.key),
                 title: album_title(album).into(),
                 detail: match album.year {
@@ -458,6 +461,7 @@ pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Opt
             }
             detail.push(format::duration(seconds(length)));
             QueueAlbum {
+                missing_cover: block.cover.is_none(),
                 id: block.id.0,
                 title: block.title.clone().into(),
                 artist: block.artist.clone().into(),
@@ -618,6 +622,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                         _ => SearchMeta::None,
                     };
                     SearchRow {
+                        missing_cover: false,
                         id,
                         cover: None,
                         artist_picture: None,

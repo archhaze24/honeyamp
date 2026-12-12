@@ -78,6 +78,8 @@ pub enum SearchMeta {
 /// One search result.
 #[derive(Clone)]
 pub struct SearchRow {
+    /// No album artwork exists, as opposed to a thumbnail still loading.
+    pub missing_cover: bool,
     /// Identifies the result; events name the result by it, so that one chosen
     /// while new results arrive is never mistaken for another.
     pub id: u64,
@@ -1004,6 +1006,9 @@ impl SearchPopup {
                         .flex_none()
                         .rounded(px(corner))
                         .bg(placeholder(data.colors.primary));
+                    if data.missing_cover && data.cover.is_none() {
+                        cover = crate::fades::missing_art(cover, RESULT_IMAGE_SIDE, data.colors.primary);
+                    }
                     let picture = data.artist_picture.as_ref();
                     let opacity = picture
                         .and_then(|picture| picture.fade_from)
@@ -2065,6 +2070,7 @@ mod tests {
     #[test]
     fn only_a_cover_that_comes_after_its_row_fades() {
         let row = |cover: bool| SearchRow {
+            missing_cover: false,
             id: 1,
             cover: cover.then(|| crate::images::render_image(1, 1, vec![0; 4]).expect("one pixel")),
             artist_picture: None,

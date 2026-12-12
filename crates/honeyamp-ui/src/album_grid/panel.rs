@@ -197,6 +197,8 @@ pub struct AlbumDetails {
 /// An album among those of an open group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroupAlbum {
+    /// No album artwork exists, as opposed to a thumbnail still loading.
+    pub missing_cover: bool,
     /// The album's key; its cover is asked for and given under it, and events about
     /// it name it.
     pub key: AlbumKey,

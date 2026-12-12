@@ -396,6 +396,7 @@ impl Gallery {
                 .iter()
                 .enumerate()
                 .map(|(index, album)| GridAlbum {
+                    missing_cover: false,
                     key: key(index),
                     title: album.title.clone().into(),
                     artist: album.artist.clone().into(),
@@ -889,6 +890,7 @@ impl Gallery {
                 }
                 detail.push(format::duration(album.duration()));
                 QueueAlbum {
+                    missing_cover: false,
                     id: queue_id(place, *index),
                     title: album.title.clone().into(),
                     artist: album.artist.clone().into(),
@@ -1134,6 +1136,7 @@ impl Gallery {
         let row =
             |index: usize, title: &str, matches, subtitle: String, stacked: bool, meta: SearchMeta, action: &str| {
                 let row = SearchRow {
+                    missing_cover: false,
                     // Given by the section below.
                     id: 0,
                     cover: self.covers.get(&index).cloned(),
