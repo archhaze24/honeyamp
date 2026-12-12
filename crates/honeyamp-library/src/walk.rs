@@ -110,7 +110,7 @@ impl WalkOutput {
 pub(crate) enum RootState {
     /// The folder exists and has entries.
     Available,
-    /// The folder has no entries other than Honeyamp's own journal.
+    /// The folder has no entries other than desktop metadata and the journal.
     Empty,
     /// The folder is missing or cannot be listed.
     Unavailable(String),
@@ -385,12 +385,17 @@ impl<'a> Walker<'a> {
             if let Some(format) = format {
                 audio.push(AudioEntry { name, format, stamp, lyrics: None });
             } else if let Some(rank) = cover_rank(&name) {
-                if cover.as_ref().is_none_or(|(best, _)| rank < *best) {
+                if cover
+                    .as_ref()
+                    .is_none_or(|(best, old)| rank < *best || (rank == *best && preferred_name(&name, &old.file_name)))
+                {
                     cover = Some((rank, Sidecar { file_name: name, stamp }));
                 }
             } else {
                 let key = nfc(stem).into_owned();
-                lyrics.entry(key).or_insert(Sidecar { file_name: name, stamp });
+                if lyrics.get(&key).is_none_or(|old| preferred_name(&name, &old.file_name)) {
+                    lyrics.insert(key, Sidecar { file_name: name, stamp });
+                }
             }
         }
 
@@ -424,6 +429,14 @@ impl<'a> Walker<'a> {
         }
         subdirs
     }
+}
+
+/// Equal-rank files can coexist on case-sensitive drives. Prefer the usual
+/// lowercase extension, then the same name regardless of directory order.
+fn preferred_name(candidate: &str, previous: &str) -> bool {
+    let uppercase = |s: &str| s.bytes().any(|byte| byte.is_ascii_uppercase());
+    let rank = |name: &str| (split_extension(name).1.is_some_and(uppercase), uppercase(name));
+    (rank(candidate), candidate) < (rank(previous), previous)
 }
 
 /// A sub-folder to walk.
@@ -561,6 +574,35 @@ mod tests {
         let output = walk_all(temp.path());
         let entry = &output.dirs[0].audio[0];
         assert_eq!(entry.lyrics.as_ref().map(|l| l.file_name.as_str()), Some("1-01. Caf\u{e9}.lrc"));
+    }
+
+    #[test]
+    fn sidecar_ties_do_not_depend_on_directory_order() {
+        for (preferred, other) in
+            [("cover.jpg", "COVER.JPG"), ("cover.jpg", "Cover.jpg"), ("Song.lrc", "Song.LRC"), ("A.lrc", "B.lrc")]
+        {
+            assert!(preferred_name(preferred, other));
+            assert!(!preferred_name(other, preferred));
+            assert!(!preferred_name(preferred, preferred));
+        }
+    }
+
+    #[test]
+    fn case_variants_pick_the_same_sidecars_when_both_exist() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        touch(&root.join("One.flac"));
+        touch(&root.join("One.LRC"));
+        touch(&root.join("Cover.jpg"));
+        if root.join("cover.jpg").exists() {
+            return; // A case-insensitive volume cannot hold both files.
+        }
+        touch(&root.join("cover.jpg"));
+        touch(&root.join("One.lrc"));
+        let output = walk_all(root);
+        let album = &output.dirs[0];
+        assert_eq!(album.cover.as_ref().unwrap().file_name, "cover.jpg");
+        assert_eq!(album.audio[0].lyrics.as_ref().unwrap().file_name, "One.lrc");
     }
 
     #[test]

@@ -424,7 +424,7 @@ pub(crate) fn plan(
         let mut known = scoped.remove(&(root, dir.clone())).unwrap_or_default();
         known.sort_by(|a, b| b.name.cmp(&a.name));
         // Both lists are sorted by name; `known` backwards, so that its end is its start.
-        for entry in audio {
+        for mut entry in audio {
             while known.last().is_some_and(|record| record.name < entry.name) {
                 if let Some(gone) = known.pop() {
                     if listed_in_part {
@@ -435,6 +435,11 @@ pub(crate) fn plan(
                 }
             }
             let record = if known.last().is_some_and(|record| record.name == entry.name) { known.pop() } else { None };
+            // A partial listing can miss an existing sidecar. Keep its identity
+            // until a complete scan confirms removal, even when re-reading tags.
+            if listed_in_part && entry.lyrics.is_none() {
+                entry.lyrics = record.as_ref().and_then(|known| known.lyrics.clone());
+            }
             let reusable = record.as_ref().is_some_and(|record| {
                 let picture_missing = look_for_pictures
                     && record.content.as_ref().is_ok_and(|tags| tags.picture == EmbeddedPicture::Unknown);
@@ -641,6 +646,25 @@ mod tests {
         let mut cover_dirs: Vec<&DirKey> = plan.covers.keys().collect();
         cover_dirs.sort();
         assert_eq!(cover_dirs, [&(0, "A/C".to_string()), &(1, "X".to_string())]);
+    }
+
+    #[test]
+    fn incomplete_listings_do_not_detach_missing_lyrics() {
+        let lyrics = Sidecar { file_name: "one.lrc".to_string(), stamp: stamp(30) };
+        let mut track = record(0, "A", "one.opus", 10);
+        track.lyrics = Some(lyrics.clone());
+        let rescan = |size, failed: &[(u32, String)]| {
+            let walked = vec![listing(0, "A", vec![entry("one.opus", size)])];
+            plan(vec![track.clone()], HashMap::new(), walked, failed, &Scope::All, &[RootUse::Active], false)
+        };
+        let failed = [(0, "A".to_string())];
+        let unchanged = rescan(10, &failed);
+        assert!(unchanged.updated.is_empty());
+        assert_eq!(unchanged.unchanged[0].lyrics.as_ref(), Some(&lyrics));
+        let changed = rescan(20, &failed);
+        assert_eq!(changed.jobs[0].entry.lyrics.as_ref(), Some(&lyrics));
+        let complete = rescan(10, &[]);
+        assert!(complete.updated[0].lyrics.is_none());
     }
 
     #[test]
