@@ -466,158 +466,165 @@ impl RenderOnce for CommandPalette {
         });
 
         let cursor = content.selected;
-        let draw_row = move |index: usize, window: &mut Window, cx: &mut App| {
-            let item = &content.items[index];
-            let selected = cursor == Some(index);
-            let hover = palette.white(if selected { 0.0 } else { 0.06 });
-            let on_pick = on_pick.clone();
-            button_surface(("palette-row", index), palette.white(0.0), hover, window, cx)
-                .h(px(ROW))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .px(px(12.0))
-                .rounded(px(11.0))
-                .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
-                .child(
+        let draw_row =
+            move |index: usize, width: f32, window: &mut Window, cx: &mut App| {
+                let item = &content.items[index];
+                let selected = cursor == Some(index);
+                let hover = palette.white(if selected { 0.0 } else { 0.06 });
+                let on_pick = on_pick.clone();
+                let stacked = content.mode == PaletteMode::Keys && width < 620.0;
+                let name = div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(ROW_NAME.size))
+                    .line_height(px(if stacked { 17.0 } else { ROW_NAME.line }))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if selected { palette.text } else { palette.text_2 })
+                    .child(highlighted(item.name.clone(), &item.matches, palette.accent_soft));
+                let details =
                     div()
-                        .flex_none()
-                        .text_size(px(ROW_NAME.size))
-                        .line_height(px(ROW_NAME.line))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if selected { palette.text } else { palette.text_2 })
-                        .child(highlighted(item.name.clone(), &item.matches, palette.accent_soft)),
-                )
-                .when(!item.arguments.is_empty(), |row| {
-                    row.child(
-                        div()
-                            .flex_none()
-                            .text_size(px(ROW_DESCRIPTION.size))
-                            .line_height(px(ROW_DESCRIPTION.line))
-                            .relative()
-                            .top(px(description_shift))
-                            .text_color(palette.text_3)
-                            .child(item.arguments.clone()),
-                    )
-                })
-                // The description gives way to the value and the keys, which stay
-                // whole.
-                .child(
-                    div()
+                        .flex()
                         .flex_1()
-                        .min_w_0()
-                        .pl(px(4.0))
-                        .text_size(px(ROW_DESCRIPTION.size))
-                        .line_height(px(ROW_DESCRIPTION.line))
-                        .relative()
-                        .top(px(description_shift))
-                        .text_color(palette.text_3)
-                        .child(div().truncate().child(item.description.clone())),
-                )
-                .when_some(item.state.clone(), |row, state| {
-                    row.child(
-                        div()
-                            .flex_none()
-                            .h(px(20.0))
-                            .px(px(8.0))
-                            .flex()
-                            .items_center()
-                            .rounded_full()
-                            .bg(palette.white(0.06))
-                            .text_size(px(11.5))
-                            .line_height(px(text::TINY.line))
-                            .font_features(tabular())
-                            .text_color(palette.text_2)
-                            .child(LiveLabel::new("palette-state", state)),
-                    )
-                })
-                .when(!item.keys.is_empty(), |row| {
-                    row.child(
-                        div().flex().flex_none().items_center().gap(px(4.0)).children(
-                            item.keys
-                                .iter()
-                                .enumerate()
-                                .map(|(index, keys)| key_cap(keys.clone(), item.keys_lit.contains(&index), palette)),
-                        ),
-                    )
-                })
-                .into_any_element()
-        };
-
-        let list = if count == 0 {
-            div().flex_1().min_h_0().overflow_hidden().child(hint.take().unwrap_or_else(|| {
-                div()
-                    .h(px(EMPTY))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .px(px(LIST_PAD_X + 12.0))
-                    .text_size(px(text::SMALL.size))
-                    .text_color(palette.text_3)
-                    .child(LiveLabel::new(
-                        "palette-empty",
-                        if content.empty.is_empty() {
-                            SharedString::from("No command fits what is typed")
-                        } else {
-                            content.empty.clone()
-                        },
-                    ))
-            }))
-        } else {
-            div()
-                .flex_1()
-                .min_h_0()
-                .mt(px(LIST_PAD_TOP))
-                .mb(px(LIST_PAD_BOTTOM))
-                .mx(px(LIST_PAD_X))
-                .overflow_hidden()
-                .child(sized(move |bounds, window, cx| {
-                    let (range, top, highlight) = scroll.update(cx, |state, cx| {
-                        let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
-                        state.highlight = cursor.filter(|index| range.contains(index)).map(|index| {
-                            let y = index as f32 * STRIDE - state.offset;
-                            RowHighlight::follow(state.highlight, index, y, ROW, Clock::global(cx), frame.now)
-                        });
-                        (range, top, state.highlight)
-                    });
-                    div()
-                        .id("palette-list")
-                        .w(bounds.size.width)
-                        .h(bounds.size.height)
-                        .relative()
-                        .on_scroll(move |event, _, cx| {
-                            let dy = match event.delta {
-                                ScrollDelta::Pixels(delta) => f32::from(delta.y),
-                                ScrollDelta::Lines(delta) => delta.y * STRIDE,
-                            };
-                            scroll.update(cx, |state, cx| {
-                                let next = (state.offset - dy).clamp(0.0, state.maximum(count));
-                                if next != state.offset {
-                                    state.highlight = None;
-                                    state.offset = next;
-                                    state.wheeled = true;
-                                    cx.notify();
-                                }
-                            });
+                        .items_center()
+                        .gap(px(10.0))
+                        .when(!item.arguments.is_empty(), |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(ROW_DESCRIPTION.size))
+                                    .line_height(px(ROW_DESCRIPTION.line))
+                                    .relative()
+                                    .top(px(if stacked { 0.0 } else { description_shift }))
+                                    .text_color(palette.text_3)
+                                    .child(item.arguments.clone()),
+                            )
                         })
-                        .children(
-                            highlight
-                                .map(|row| row.paint(frame.now, palette.white(0.12), window, cx).left_0().w_full()),
-                        )
+                        // The description gives way to the value and the keys, which stay
+                        // whole.
                         .child(
                             div()
-                                .absolute()
-                                .top(px(top))
-                                .w_full()
-                                .flex()
-                                .flex_col()
-                                .gap(px(ROW_GAP))
-                                .children(range.map(|index| draw_row(index, window, cx))),
+                                .flex_1()
+                                .min_w_0()
+                                .when(!stacked, |label| label.pl(px(4.0)))
+                                .text_size(px(ROW_DESCRIPTION.size))
+                                .line_height(px(ROW_DESCRIPTION.line))
+                                .relative()
+                                .top(px(if stacked { 0.0 } else { description_shift }))
+                                .text_color(palette.text_3)
+                                .h(px(ROW_DESCRIPTION.line))
+                                .child(crate::marquee::marquee_when(
+                                    ("palette-description", index),
+                                    item.description.clone(),
+                                    selected,
+                                )),
                         )
-                        .into_any_element()
+                        .when_some(item.state.clone(), |row, state| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .h(px(20.0))
+                                    .px(px(8.0))
+                                    .flex()
+                                    .items_center()
+                                    .rounded_full()
+                                    .bg(palette.white(0.06))
+                                    .text_size(px(11.5))
+                                    .line_height(px(text::TINY.line))
+                                    .font_features(tabular())
+                                    .text_color(palette.text_2)
+                                    .child(LiveLabel::new("palette-state", state)),
+                            )
+                        })
+                        .when(!item.keys.is_empty(), |row| {
+                            row.child(div().flex().flex_none().items_center().gap(px(4.0)).children(
+                                item.keys.iter().enumerate().map(|(index, keys)| {
+                                    key_cap(keys.clone(), item.keys_lit.contains(&index), palette)
+                                }),
+                            ))
+                        });
+                button_surface(("palette-row", index), palette.white(0.0), hover, window, cx)
+                    .h(px(ROW))
+                    .flex_none()
+                    .flex()
+                    .when(stacked, |row| row.flex_col().justify_center())
+                    .when(!stacked, |row| row.items_center().gap(px(10.0)))
+                    .px(px(12.0))
+                    .rounded(px(11.0))
+                    .when_some(on_pick, |row, on_pick| row.on_click(move |_, window, cx| on_pick(index, window, cx)))
+                    .child(name)
+                    .child(details)
+                    .into_any_element()
+            };
+
+        let list =
+            if count == 0 {
+                div().flex_1().min_h_0().overflow_hidden().child(hint.take().unwrap_or_else(|| {
+                    div()
+                        .h(px(EMPTY))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .px(px(LIST_PAD_X + 12.0))
+                        .text_size(px(text::SMALL.size))
+                        .text_color(palette.text_3)
+                        .child(LiveLabel::new(
+                            "palette-empty",
+                            if content.empty.is_empty() {
+                                SharedString::from("No command fits what is typed")
+                            } else {
+                                content.empty.clone()
+                            },
+                        ))
                 }))
-        };
+            } else {
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .mt(px(LIST_PAD_TOP))
+                    .mb(px(LIST_PAD_BOTTOM))
+                    .mx(px(LIST_PAD_X))
+                    .overflow_hidden()
+                    .child(sized(move |bounds, window, cx| {
+                        let (range, top, highlight) = scroll.update(cx, |state, cx| {
+                            let (range, top) = state.layout(count, cursor, f32::from(bounds.size.height));
+                            state.highlight = cursor.filter(|index| range.contains(index)).map(|index| {
+                                let y = index as f32 * STRIDE - state.offset;
+                                RowHighlight::follow(state.highlight, index, y, ROW, Clock::global(cx), frame.now)
+                            });
+                            (range, top, state.highlight)
+                        });
+                        div()
+                            .id("palette-list")
+                            .w(bounds.size.width)
+                            .h(bounds.size.height)
+                            .relative()
+                            .on_scroll(move |event, _, cx| {
+                                let dy = match event.delta {
+                                    ScrollDelta::Pixels(delta) => f32::from(delta.y),
+                                    ScrollDelta::Lines(delta) => delta.y * STRIDE,
+                                };
+                                scroll.update(cx, |state, cx| {
+                                    let next = (state.offset - dy).clamp(0.0, state.maximum(count));
+                                    if next != state.offset {
+                                        state.highlight = None;
+                                        state.offset = next;
+                                        state.wheeled = true;
+                                        cx.notify();
+                                    }
+                                });
+                            })
+                            .children(
+                                highlight
+                                    .map(|row| row.paint(frame.now, palette.white(0.12), window, cx).left_0().w_full()),
+                            )
+                            .child(
+                                div().absolute().top(px(top)).w_full().flex().flex_col().gap(px(ROW_GAP)).children(
+                                    range.map(|index| draw_row(index, f32::from(bounds.size.width), window, cx)),
+                                ),
+                            )
+                            .into_any_element()
+                    }))
+            };
 
         let hints = if count == 0 {
             FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }

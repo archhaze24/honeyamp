@@ -476,6 +476,10 @@ impl Tabs {
 }
 
 fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window, cx: &App) -> f32 {
+    label_width(label, weight, text::BODY.size, window, cx) + 2.0 * TAB_PAD
+}
+
+pub(crate) fn label_width(label: &SharedString, weight: FontWeight, size: f32, window: &Window, cx: &App) -> f32 {
     let family = Theme::global(cx).font_family();
     let font = gpui::Font { weight, ..gpui::font(family) };
     let run = gpui::TextRun {
@@ -486,9 +490,8 @@ fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window
         underline: None,
         strikethrough: None,
     };
-    let shaped =
-        window.text_system().shape_line(crate::format::label(label.clone()), px(text::BODY.size), &[run], None);
-    f32::from(shaped.width).ceil() + 2.0 * TAB_PAD
+    let shaped = window.text_system().shape_line(crate::format::label(label.clone()), px(size), &[run], None);
+    f32::from(shaped.width).ceil()
 }
 
 fn tab_widths(labels: &[SharedString], window: &mut Window, cx: &App) -> Vec<f32> {

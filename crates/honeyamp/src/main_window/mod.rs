@@ -700,11 +700,22 @@ impl MainWindow {
         self.width = f32::from(shell::content_size(window).width);
         let width = self.width;
         let beside_before = self.shell.read(cx).left_visible();
+        let queue_before = self.shell.read(cx).right_visible();
         let area = self.area(window, cx);
         self.shell.update(cx, |shell, cx| shell.fit_width(width, cx));
         let shell = self.shell.read(cx);
         let gave_way = beside_before && !shell.left_visible() && shell.left_open() && shell.takeover().is_none();
-        if gave_way && !self.screen_shown && self.shown_track.is_some() {
+        // A resize must not replace the field being edited, clear Visual,
+        // or move keyboard actions away from the focused queue.
+        if queue_before && !shell.right_visible() && area == Area::Queue && !self.screen_shown {
+            self.shell.update(cx, |shell, cx| shell.set_right_open(true, cx));
+        } else if gave_way
+            && !self.screen_shown
+            && self.shown_track.is_some()
+            && !self.command_open
+            && !self.key_context(window, cx).is_text_input()
+            && self.grid.read(cx).visual_count().is_none()
+        {
             self.screen_return = Some(area);
             self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
         }
@@ -725,9 +736,9 @@ impl MainWindow {
         self.screen_shown = wanted;
         self.title.update(cx, TitleView::close_more);
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
-        // A command line still open (the screen came or went from elsewhere: the menu,
-        // a remote command) would lose the keyboard and be drawn in the wrong layer.
-        if self.command_open {
+        // Opening the screen explicitly takes the keyboard. Widening a narrow
+        // window can return the lyrics to the sidebar underneath an open palette.
+        if wanted && self.command_open {
             self.close_command_line(window, cx);
         }
         let view = wanted.then(|| gpui::AnyView::from(self.screen.clone()));
@@ -740,6 +751,9 @@ impl MainWindow {
         } else {
             self.screen.update(cx, |screen, cx| screen.freeze_layout(cx));
             let back = self.screen_return.take();
+            if self.command_open && self.palette_return.as_ref() == Some(&screen_focus) {
+                self.palette_return = None;
+            }
             if screen_focus.contains_focused(window, cx) || window.focused(cx).is_none() {
                 match back {
                     _ if !self.shell.read(cx).left_visible() => self.focus_grid(window, cx),
@@ -2094,6 +2108,9 @@ impl MainWindow {
         let now = clock.now();
         match (pending, self.keys.panel.as_mut()) {
             (Some((context, typed)), Some(panel)) => {
+                if !panel.closing && (panel.context != context || panel.typed != typed) {
+                    panel.shown.reveal_view(clock, now);
+                }
                 panel.context = context;
                 panel.typed = typed;
                 if panel.closing {
@@ -2985,14 +3002,16 @@ impl Render for MainWindow {
             let keymap = &app::state(cx).config.keymap;
             let keys = key_sheet::continuations(keymap, panel.context, &panel.typed);
             let typed = key_sheet::sequence_text(&panel.typed);
+            let shown = panel.shown.value(now);
+            let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * 10.0 };
             div()
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
+                .bottom(px(WhichKey::BOTTOM - lift))
                 .flex()
                 .justify_center()
-                .child(WhichKey::new(typed, keys).shown(panel.shown.value(now)))
+                .child(WhichKey::new(typed, keys).shown(shown).closing(panel.closing))
         });
         let confirming = self.confirming();
         let share = if self.command_open || self.about || confirming || self.keys.panel.is_some() {

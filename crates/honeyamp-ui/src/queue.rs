@@ -333,6 +333,21 @@ impl Geometry {
         ((goal - scroll).abs() >= 0.5).then_some(goal)
     }
 
+    /// Keep a previously visible row in sight without undoing a manual scroll.
+    fn resized_scroll(&self, stop: Option<(usize, usize)>, scroll: f32, before: f32, after: f32) -> f32 {
+        if let Some((album, stop)) = stop
+            && after < before
+            && self.stop_visible(album, stop, scroll, before)
+            && !self.stop_visible(album, stop, scroll, after)
+        {
+            let height = self.stop_height(album, stop);
+            let margin = ROW.min(((after - height) / 2.0).max(0.0));
+            let bottom = self.stop_top(album, stop) + height;
+            return (bottom + margin - after).clamp(0.0, self.max_scroll(after));
+        }
+        scroll.clamp(0.0, self.max_scroll(after))
+    }
+
     /// The stops of a block.
     fn stops(&self, album: usize) -> usize {
         self.first_track_stop(album) + self.counts[album]
@@ -1013,14 +1028,21 @@ impl QueueView {
             palette.text
         };
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        if self.viewport == 0.0
-            && let Some((album, stop)) = self.playing_stop()
-        {
-            // First layout: start with the playing track in view.
-            let goal = self.geometry.scroll_to_reveal(album, stop, 0.0, height).unwrap_or(0.0);
-            self.scroll = Spring::rest(goal);
+        if self.viewport != height && height > 0.0 {
+            let focus = if self.keyboard_focus { self.cursor_stop() } else { self.playing_stop() };
+            if self.viewport == 0.0 {
+                if let Some((album, stop)) = focus {
+                    let goal = self.geometry.scroll_to_reveal(album, stop, 0.0, height).unwrap_or(0.0);
+                    self.scroll = Spring::rest(goal);
+                }
+            } else {
+                let goal = self.geometry.resized_scroll(focus, self.scroll.target(), self.viewport, height);
+                if goal != self.scroll.target() {
+                    Clock::global(cx).spring_to(&mut self.scroll, goal, Spring::SCROLL);
+                }
+            }
+            self.viewport = height;
         }
-        self.viewport = height;
         if std::mem::take(&mut self.reorder.reveal)
             && self.focus.is_focused(window)
             && let Some((album, stop)) = self.cursor_stop()
@@ -1739,6 +1761,16 @@ mod tests {
             let scroll = geometry.scroll_for_jump(album, stop, 0.0, 150.0).unwrap();
             assert!(geometry.stop_visible(album, stop, scroll, 150.0));
         }
+    }
+
+    #[test]
+    fn shrinking_keeps_a_visible_stop_but_does_not_jump_to_a_hidden_one() {
+        let geometry = Geometry::new(vec![Block { tracks: 50, folded: false, foldable: false }]);
+        let stop = Some((0, 12));
+        let scroll = geometry.resized_scroll(stop, 0.0, 600.0, 220.0);
+        assert!(geometry.stop_visible(0, 12, scroll, 220.0));
+        assert_eq!(geometry.resized_scroll(stop, 0.0, 220.0, 150.0), 0.0);
+        assert_eq!(geometry.resized_scroll(stop, geometry.max_scroll(220.0), 220.0, 600.0), geometry.max_scroll(600.0));
     }
 
     #[test]
