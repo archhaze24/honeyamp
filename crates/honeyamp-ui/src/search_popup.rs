@@ -425,6 +425,7 @@ pub struct SearchPopup {
     /// Dropping the task cancels a short wait before it changes the display.
     pending: Option<gpui::Task<()>>,
     row_opacity: Tween,
+    mode_shown: Tween,
     /// The rows whose cover came late and is fading in, by row id, with when it came.
     cover_fades: HashMap<u64, Time>,
     layout: ListLayout,
@@ -488,6 +489,7 @@ impl SearchPopup {
             sections: Vec::new(),
             pending: None,
             row_opacity: Tween::fixed(1.0),
+            mode_shown: Tween::fixed(1.0),
             cover_fades: HashMap::new(),
             layout: ListLayout::default(),
             selected: 0,
@@ -529,6 +531,8 @@ impl SearchPopup {
             self.set_results(Vec::new(), "", cx);
         }
         if self.command.is_some() != content.is_some() {
+            let clock = Clock::global(cx);
+            self.mode_shown.reveal_view(clock, clock.now());
             self.highlight = None;
             self.quick_picks.fill(None);
         }
@@ -1176,6 +1180,10 @@ impl Render for SearchPopup {
         let equalizer = footer_equalizer(window, cx);
         let accent = palette.accent;
         let dim = palette.text_4;
+        let mode_shown = self.mode_shown.value(frame.now);
+        if !self.mode_shown.done(frame.now) {
+            crate::debug::animate(window, cx, "popup mode");
+        }
         let command = self.command.clone();
         let command_mode = command.is_some();
         if !command_mode {
@@ -1230,9 +1238,11 @@ impl Render for SearchPopup {
             .children(glow)
             .when_some(command, |popup, content| {
                 let picked = cx.entity();
-                popup.child(CommandPalette::new(self.input.clone(), content).equalizer(equalizer).on_pick(
-                    move |index, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(index))),
-                ))
+                popup.child(
+                    CommandPalette::new(self.input.clone(), content).equalizer(equalizer).reveal(mode_shown).on_pick(
+                        move |index, _, cx| picked.update(cx, |_, cx| cx.emit(SearchPopupEvent::CommandPicked(index))),
+                    ),
+                )
             })
             .when(!command_mode, |popup| {
                 popup
@@ -1247,7 +1257,7 @@ impl Render for SearchPopup {
                             .px(px(22.0))
                             .border_b_1()
                             .border_color(palette.white(0.09))
-                            .child(icon(Icon::Search, 20.0, palette.text_3))
+                            .child(icon(Icon::Search, 20.0, palette.text_3).opacity(mode_shown))
                             .child(
                                 div()
                                     .flex_1()
@@ -1262,12 +1272,14 @@ impl Render for SearchPopup {
                                     .text_size(px(text::SMALL.size))
                                     .font_features(tabular())
                                     .text_color(palette.text_3)
+                                    .opacity(mode_shown)
                                     .child(self.summary_label.element(frame.now)),
                             ),
                     )
                     .child(
                         div()
                             .id("search-results")
+                            .opacity(mode_shown)
                             .flex_1()
                             .min_h_0()
                             .relative()
@@ -1280,6 +1292,7 @@ impl Render for SearchPopup {
                     .child(
                         div()
                             .h(px(FOOTER))
+                            .opacity(mode_shown)
                             .flex_none()
                             .relative()
                             .flex()

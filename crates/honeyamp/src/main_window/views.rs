@@ -489,10 +489,7 @@ impl CenterView {
     /// Keep a burst of switches on one fade so the grid never pulses with key repeat.
     pub(super) fn view_changed(&mut self, cx: &App) {
         let clock = Clock::global(cx);
-        let now = clock.now();
-        if self.view_shown.done(now) && !clock.reduce_motion() {
-            self.view_shown = clock.tween_at(now, 0.82, 1.0, Motion { seconds: 0.14, ..Motion::FADE });
-        }
+        self.view_shown.reveal_view(clock, clock.now());
     }
 
     /// Says how many library folders the config lists, for the message shown while

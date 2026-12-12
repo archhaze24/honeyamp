@@ -292,12 +292,19 @@ pub struct CommandPalette {
     content: PaletteContent,
     equalizer: [f32; EQUALIZER_BARS],
     on_pick: Option<PickHandler>,
+    shown: f32,
 }
 
 impl CommandPalette {
+    /// Fade the suggestions and hints while keeping the shared input fully visible.
+    pub(crate) fn reveal(mut self, shown: f32) -> Self {
+        self.shown = shown;
+        self
+    }
+
     /// A palette around `input` showing `content`.
     pub fn new(input: Entity<TextInput>, content: PaletteContent) -> Self {
-        Self { input, content, equalizer: search_popup::EQUALIZER_REST, on_pick: None }
+        Self { input, content, equalizer: search_popup::EQUALIZER_REST, on_pick: None, shown: 1.0 }
     }
 
     /// The heights of the footer's equalizer bars, as shares of its height: the popup's
@@ -387,6 +394,7 @@ impl RenderOnce for CommandPalette {
                     .justify_center()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.accent)
+                    .opacity(self.shown)
                     .child(match content.mode {
                         PaletteMode::Commands => ":",
                         PaletteMode::Keys => "?",
@@ -419,6 +427,7 @@ impl RenderOnce for CommandPalette {
                     .line_height(px(text::SMALL.line))
                     .font_features(tabular())
                     .text_color(palette.text_3)
+                    .opacity(self.shown)
                     .child(LiveLabel::new("palette-summary", content.summary.clone())),
             );
 
@@ -633,9 +642,9 @@ impl RenderOnce for CommandPalette {
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .child(field)
-            .children(hint)
-            .child(list)
-            .child(footer)
+            .children(hint.map(|line| line.opacity(self.shown)))
+            .child(list.opacity(self.shown))
+            .child(footer.opacity(self.shown))
     }
 }
 

@@ -246,6 +246,15 @@ impl Tween {
         Self { from: value, to: value, start: Time(0.0), seconds: 0.0, easing: Easing::Linear }
     }
 
+    /// Reveal a replacement view without pulsing on rapid switches or key repeat.
+    pub fn reveal_view(&mut self, clock: &Clock, now: Time) {
+        if clock.reduce_motion() {
+            *self = Self::fixed(1.0);
+        } else if self.done(now) {
+            *self = clock.tween_at(now, 0.82, 1.0, Motion { seconds: 0.14, ..Motion::FADE });
+        }
+    }
+
     /// Linear progress in `0..=1`.
     pub fn progress(&self, now: Time) -> f32 {
         if self.seconds <= 0.0 {
@@ -482,6 +491,22 @@ mod tests {
         assert!(!tween.done(start.after(0.19)));
         assert!(tween.done(start.after(1.0)));
         assert_eq!(tween.target(), 20.0);
+    }
+
+    #[test]
+    fn switching_views_during_a_reveal_keeps_its_brightness_and_deadline() {
+        let mut clock = Clock::new();
+        let start = Time(1.0);
+        let mut shown = Tween::fixed(1.0);
+        shown.reveal_view(&clock, start);
+        assert!(shown.value(start) < 1.0);
+        let first = shown;
+        shown.reveal_view(&clock, start.after(0.07));
+        assert_eq!(shown, first);
+        assert!(shown.done(start.after(0.15)));
+        clock.set_reduce_motion(true);
+        shown.reveal_view(&clock, start.after(0.2));
+        assert_eq!(shown, Tween::fixed(1.0));
     }
 
     #[test]
