@@ -2,7 +2,7 @@
 //! whether a play has been counted. A filename cache saves reads between polls.
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BinaryHeap, HashMap, HashSet, VecDeque},
     fs::File,
     io::{self, ErrorKind, Read, Write},
     path::{Component, Path},
@@ -132,7 +132,7 @@ pub(super) fn publish(root: &Path, event: &Event) -> io::Result<()> {
 
 // The common filename fits in 16 bytes. Keep conflict copies distinct
 // from the original even though they describe the same listening event.
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Filename {
     Play([u8; 16]),
     Conflict(Box<str>),
@@ -155,7 +155,7 @@ fn candidate(shard: &str, name: &str) -> Option<Filename> {
 /// not walk every directory again after each 256 accepted files.
 #[derive(Default)]
 pub(super) struct Scan {
-    remaining: VecDeque<String>,
+    remaining: VecDeque<(String, Option<String>)>,
     known: HashMap<String, HashSet<Filename>>,
 }
 
@@ -195,11 +195,11 @@ pub(super) fn read(
             }
         }
         seen.known.retain(|prefix, _| prefixes.contains(prefix));
-        seen.remaining.extend(prefixes);
+        seen.remaining.extend(prefixes.into_iter().map(|prefix| (prefix, None)));
     }
     let mut left = BATCH;
     while left > 0
-        && let Some(prefix) = seen.remaining.pop_front()
+        && let Some((prefix, after)) = seen.remaining.pop_front()
     {
         if cancelled() {
             return Ok(());
@@ -213,8 +213,8 @@ pub(super) fn read(
         };
         let known = seen.known.entry(prefix.clone()).or_default();
         let mut present = HashSet::new();
-        let mut batch = Vec::new();
-        let mut pending = 0;
+        let mut batch = BinaryHeap::new();
+        let mut more = false;
         for name in shard.names()? {
             if cancelled() {
                 return Ok(());
@@ -227,20 +227,20 @@ pub(super) fn read(
                 present.insert(key);
                 continue;
             }
-            // Give every file a chance even if some are permanently malformed.
-            pending += 1;
-            if batch.len() < left {
-                batch.push((name, key));
-            } else {
-                let i = fastrand::usize(..pending);
-                if i < left {
-                    batch[i] = (name, key);
-                }
+            // Visit each filename at most once per pass, including failures.
+            // Keep the smallest remaining names regardless of directory order.
+            if after.as_ref().is_some_and(|last| &name <= last) {
+                continue;
+            }
+            batch.push((name, key));
+            if batch.len() > left {
+                batch.pop();
+                more = true;
             }
         }
         *known = present;
-        if pending > left {
-            seen.remaining.push_back(prefix);
+        if more && let Some((last, _)) = batch.peek() {
+            seen.remaining.push_back((prefix, Some(last.clone())));
         }
         left -= batch.len();
         for (name, key) in batch {
@@ -525,6 +525,50 @@ mod tests {
         )
         .unwrap();
         assert_eq!(seen.len(), 2);
+    }
+
+    #[test]
+    fn broken_files_cannot_starve_later_files_or_new_shards() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join(".honeyamp/history/00")).unwrap();
+        for id in 0..=BATCH {
+            fs::write(path(root, &event(id)), b"{").unwrap();
+        }
+        let mut seen = Scan::default();
+        assert!(read(root, &mut seen, || false, |_| Ok(())).is_err());
+        let late = event(BATCH + 1);
+        let another = Event { id: format!("01{:030x}", 1), ..event(1) };
+        publish(root, &late).unwrap();
+        publish(root, &another).unwrap();
+        let mut accepted = HashSet::new();
+        for _ in 0..4 {
+            let _ = read(
+                root,
+                &mut seen,
+                || false,
+                |play| {
+                    assert!(accepted.insert(play.id.clone()));
+                    Ok(())
+                },
+            );
+        }
+        assert_eq!(accepted, HashSet::from([late.id, another.id]));
+        let repaired = event(0);
+        let record = Record { version: VERSION, event: repaired.clone() };
+        fs::write(path(root, &repaired), serde_json::to_vec(&record).unwrap()).unwrap();
+        for _ in 0..4 {
+            let _ = read(
+                root,
+                &mut seen,
+                || false,
+                |play| {
+                    assert!(accepted.insert(play.id.clone()));
+                    Ok(())
+                },
+            );
+        }
+        assert!(accepted.contains(&repaired.id));
     }
 
     #[test]

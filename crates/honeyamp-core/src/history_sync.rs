@@ -50,7 +50,7 @@ impl Worker {
         let worker = Self { root: root.clone(), wake, cancelled: cancelled.clone() };
         thread::Builder::new().name("ha-history".into()).spawn(move || {
             let cancelled = || cancelled.load(Ordering::Acquire);
-            let mut seen = journal::Scan::default();
+            let mut seen = Progress::default();
             while !cancelled() {
                 let mut imported = 0;
                 let result = exchange(&path, &root, &mut allow_empty, &mut seen, cancelled, &mut imported);
@@ -92,11 +92,19 @@ pub(crate) fn can_initialize_empty(library: &honeyamp_library::Library, root: &P
 }
 
 /// Work in batches. A malformed record or a read-only folder need not block valid imports.
+#[derive(Default)]
+struct Progress {
+    incoming: journal::Scan,
+    /// Last attempted local row, including errors. Failed rows remain durable
+    /// and are retried from the beginning after reaching the end of the list.
+    after: i64,
+}
+
 fn exchange(
     path: &Path,
     root: &str,
     allow_empty: &mut bool,
-    seen: &mut journal::Scan,
+    seen: &mut Progress,
     cancelled: impl Fn() -> bool,
     imported: &mut usize,
 ) -> io::Result<bool> {
@@ -109,12 +117,14 @@ fn exchange(
     let mut more = false;
     if problem.is_none() {
         *allow_empty = false;
-        let pending = store.pending_plays(root, journal::BATCH).map_err(io::Error::other)?;
+        let pending = store.pending_after(root, seen.after, journal::BATCH).map_err(io::Error::other)?;
         more = pending.len() == journal::BATCH;
-        for event in pending {
+        let retry = seen.after != 0;
+        for (row, event) in pending {
             if cancelled() {
                 return Ok(false);
             }
+            seen.after = row;
             match journal::publish(folder, &event) {
                 Ok(()) => store.mark_published(&event.id).map_err(io::Error::other)?,
                 Err(error) => {
@@ -122,9 +132,14 @@ fn exchange(
                 }
             }
         }
+        if !more {
+            seen.after = 0;
+            // Recheck earlier failures before reporting an empty outbox.
+            more = retry && problem.is_none();
+        }
     }
     let mut read = 0;
-    let result = journal::read(folder, seen, cancelled, |event| {
+    let result = journal::read(folder, &mut seen.incoming, cancelled, |event| {
         read += 1;
         if store.import_play(event).map_err(io::Error::other)? {
             *imported += 1;
@@ -146,6 +161,34 @@ mod tests {
     use crate::history::Play;
 
     #[test]
+    fn blocked_exports_do_not_starve_newer_plays() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("data.sqlite");
+        let store = UserStore::open(&path).unwrap();
+        let folder = temp.path().join("music");
+        fs::create_dir(&folder).unwrap();
+        let root = folder.to_str().unwrap();
+        let play = Play {
+            track_key: "h:12345678901234567890123456789012".into(),
+            album_key: "mb:0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0".into(),
+            started_at: UNIX_EPOCH + Duration::from_secs(123),
+            heard: Duration::from_secs(35),
+        };
+        for _ in 0..journal::BATCH {
+            store.record_synced_play(&Play { heard: Duration::ZERO, ..play.clone() }, root).unwrap();
+        }
+        store.record_synced_play(&play, root).unwrap();
+        let mut seen = Progress::default();
+        let mut allow_empty = true;
+        for _ in 0..2 {
+            let _ = exchange(&path, root, &mut allow_empty, &mut seen, || false, &mut 0);
+        }
+        let pending = store.pending_plays(root, journal::BATCH + 1).unwrap();
+        assert_eq!(pending.len(), journal::BATCH);
+        assert!(pending.iter().all(|event| event.heard_ms == 0));
+    }
+
+    #[test]
     fn a_writable_mount_point_never_consumes_pending_plays() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("data.sqlite");
@@ -153,9 +196,8 @@ mod tests {
         let folder = temp.path().join("music");
         let drive = temp.path().join("drive");
         let root = folder.to_str().unwrap();
-        let sync = |allow_empty: &mut bool| {
-            exchange(&path, root, allow_empty, &mut journal::Scan::default(), || false, &mut 0)
-        };
+        let sync =
+            |allow_empty: &mut bool| exchange(&path, root, allow_empty, &mut Progress::default(), || false, &mut 0);
 
         fs::create_dir(&folder).unwrap();
         let mut allow_empty = true;

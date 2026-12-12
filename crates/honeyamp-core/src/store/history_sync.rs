@@ -33,19 +33,27 @@ impl UserStore {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn pending_plays(&self, root: &str, limit: usize) -> Result<Vec<Event>, StoreError> {
+        Ok(self.pending_after(root, 0, limit)?.into_iter().map(|(_, event)| event).collect())
+    }
+
+    pub(crate) fn pending_after(&self, root: &str, after: i64, limit: usize) -> Result<Vec<(i64, Event)>, StoreError> {
         let mut pending = self.conn.prepare(
-            "SELECT event_id, pending_track_key, pending_album_key, started_at_ms, heard_ms
-             FROM plays WHERE publish_to = ?1 ORDER BY id LIMIT ?2",
+            "SELECT event_id, pending_track_key, pending_album_key, started_at_ms, heard_ms, id
+             FROM plays WHERE publish_to = ?1 AND id > ?2 ORDER BY id LIMIT ?3",
         )?;
-        let rows = pending.query_map(params![root, limit_param(limit)], |row| {
-            Ok(Event {
-                id: row.get(0)?,
-                track_key: row.get(1)?,
-                album_key: row.get(2)?,
-                started_at_ms: row.get(3)?,
-                heard_ms: row.get(4)?,
-            })
+        let rows = pending.query_map(params![root, after, limit_param(limit)], |row| {
+            Ok((
+                row.get(5)?,
+                Event {
+                    id: row.get(0)?,
+                    track_key: row.get(1)?,
+                    album_key: row.get(2)?,
+                    started_at_ms: row.get(3)?,
+                    heard_ms: row.get(4)?,
+                },
+            ))
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
