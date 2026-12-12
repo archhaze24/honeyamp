@@ -477,6 +477,15 @@ impl LyricsScreen {
     /// cleared until [`LyricsScreen::set_peaks`]. A keyboard cursor in the header goes
     /// to the first link of the new track.
     pub fn set_track(&mut self, track: Option<ScreenTrack>, cx: &mut Context<Self>) {
+        self.show_track(track, true, cx);
+    }
+
+    /// Keep the playhead and any pointer interaction while tags or artwork change.
+    pub fn refresh_track(&mut self, track: ScreenTrack, cx: &mut Context<Self>) {
+        self.show_track(Some(track), false, cx);
+    }
+
+    fn show_track(&mut self, track: Option<ScreenTrack>, reset: bool, cx: &mut Context<Self>) {
         ImageStore::track_option(cx, track.as_ref().and_then(|track| track.cover.as_ref()));
         let clock = Clock::global(cx);
         let picture = match &track {
@@ -500,21 +509,29 @@ impl LyricsScreen {
         self.artist_links.set(artists, |a, b| same_text(a, b), clock);
         self.album_links.set(album, |a, b| same_text(a, b), clock);
         if self.link_cursor.is_some() {
-            self.link_cursor = Some(0);
+            if reset {
+                self.link_cursor = Some(0);
+            } else {
+                self.move_link(0, cx);
+            }
         }
         self.track = track;
         if self.track.is_none() {
             self.swipe.clear();
         }
-        self.position = 0.0;
+        if reset {
+            self.position = 0.0;
+        }
         self.waveform.update(cx, |waveform, cx| {
-            waveform.cancel_pointer(cx);
+            if reset {
+                waveform.cancel_pointer(cx);
+                waveform.set_peaks(Arc::from(Vec::new()), cx);
+                waveform.set_progress(0.0, cx);
+            }
             waveform.set_seekable(
                 self.track.as_ref().is_some_and(|track| track.duration.is_finite() && track.duration > 0.0),
                 cx,
             );
-            waveform.set_peaks(Arc::from(Vec::new()), cx);
-            waveform.set_progress(0.0, cx);
         });
         cx.notify();
     }

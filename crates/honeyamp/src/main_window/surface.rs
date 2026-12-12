@@ -385,10 +385,6 @@ impl MainWindow {
             }
         }
         self.shown_track = shown;
-        if same && let Some(now) = &now {
-            self.update_now_playing(now, cx);
-            return;
-        }
         let screen_track = now.as_ref().map(|now| ScreenTrack {
             title: now.title.clone(),
             artist: now.artist.clone(),
@@ -402,7 +398,10 @@ impl MainWindow {
         });
         let web_links = self.web_links_of(now.as_ref(), cx);
         self.screen.update(cx, |screen, cx| {
-            screen.set_track(screen_track, cx);
+            match screen_track {
+                Some(track) if same => screen.refresh_track(track, cx),
+                track => screen.set_track(track, cx),
+            }
             screen.set_web_links(web_links, cx);
         });
         let track = now.as_ref().map(|now| PlayerTrack {
@@ -417,9 +416,15 @@ impl MainWindow {
             no_gain: now.no_gain,
             line: bar_line(now),
         });
-        self.player_bar.update(cx, |bar, cx| bar.set_track(track, cx));
+        self.player_bar.update(cx, |bar, cx| match track {
+            Some(track) if same => bar.refresh_track(track, cx),
+            track => bar.set_track(track, cx),
+        });
         let shown = now.as_ref().map(shown_of);
-        self.now_playing.update(cx, |view, cx| view.set_shown(shown, cx));
+        self.now_playing.update(cx, |view, cx| match shown {
+            Some(shown) if same => view.update_shown(shown, cx),
+            shown => view.set_shown(shown, cx),
+        });
         self.grid.update(cx, |grid, cx| {
             if let Some(previous) = previous.filter(|previous| Some(*previous) != self.playing_album) {
                 grid.set_playing_track(previous, None, cx);
@@ -433,24 +438,6 @@ impl MainWindow {
         ImageStore::track_option(cx, backdrop.as_ref());
         self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
         Theme::set_tint(cx, now.as_ref().map(|now| now.colors));
-    }
-
-    /// Brings the shown track up to date without showing it anew: its cover, its
-    /// colours and its links.
-    fn update_now_playing(&mut self, now: &NowPlaying, cx: &mut Context<Self>) {
-        self.player_bar.update(cx, |bar, cx| bar.set_cover(now.cover.clone(), now.colors, cx));
-        let (cover, colors) = (now.cover.clone(), now.colors);
-        let web_links = self.web_links_of(Some(now), cx);
-        self.screen.update(cx, |screen, cx| {
-            screen.set_cover(cover, colors, cx);
-            screen.set_web_links(web_links, cx);
-        });
-        let shown = shown_of(now);
-        self.now_playing.update(cx, |view, cx| view.update_shown(shown, cx));
-        let backdrop = now.backdrop.clone();
-        ImageStore::track_option(cx, backdrop.as_ref());
-        self.shell.update(cx, |shell, cx| shell.set_backdrop(backdrop, cx));
-        Theme::set_tint(cx, Some(now.colors));
     }
 
     /// The buttons of the config's `[[links]]` for the track that plays.

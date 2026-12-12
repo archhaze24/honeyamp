@@ -261,6 +261,15 @@ impl PlayerBar {
     /// the new track arrive ([`PlayerBar::set_peaks`]). A duration that is not a
     /// positive number counts as unknown: the seek bar then does not seek.
     pub fn set_track(&mut self, track: Option<PlayerTrack>, cx: &mut Context<Self>) {
+        self.show_track(track, true, cx);
+    }
+
+    /// Keep the playhead and any pointer interaction while tags or artwork change.
+    pub fn refresh_track(&mut self, track: PlayerTrack, cx: &mut Context<Self>) {
+        self.show_track(Some(track), false, cx);
+    }
+
+    fn show_track(&mut self, track: Option<PlayerTrack>, reset: bool, cx: &mut Context<Self>) {
         self.track = track.map(|track| PlayerTrack { duration: sanitize_duration(track.duration), ..track });
         if self.track.is_none() {
             self.swipe.clear();
@@ -283,15 +292,19 @@ impl PlayerBar {
         self.title.set(title, |a, b| a == b, clock);
         let line = self.track.as_ref().map(line_of).unwrap_or_default();
         self.line.set(line, |a, b| same_text(a, b), clock);
-        self.position = 0.0;
+        if reset {
+            self.position = 0.0;
+        }
         self.waveform.update(cx, |waveform, cx| {
-            waveform.cancel_pointer(cx);
+            if reset {
+                waveform.cancel_pointer(cx);
+                waveform.set_peaks(Arc::from(Vec::new()), cx);
+                waveform.set_progress(0.0, cx);
+            }
             waveform.set_seekable(
                 self.track.as_ref().is_some_and(|track| track.duration.is_finite() && track.duration > 0.0),
                 cx,
             );
-            waveform.set_peaks(Arc::from(Vec::new()), cx);
-            waveform.set_progress(0.0, cx);
         });
         cx.notify();
     }

@@ -201,9 +201,6 @@ struct Shared {
     /// The entry whose track the window shows, and the position in it.
     shown_entry: Option<EntryId>,
     position: Duration,
-    /// The file of the track the window shows: the same entry plays another copy after a
-    /// drive went away.
-    shown_path: Option<std::path::PathBuf>,
     /// The core reuses a snapshot until a queue or catalog edit. A new window
     /// still needs its own first copy, even when playback hasn't changed.
     shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
@@ -286,7 +283,6 @@ impl Shared {
             waveform: None,
             shown_entry: None,
             position: Duration::ZERO,
-            shown_path: None,
             shown_queue: None,
             queue_window: 0..0,
             queue_time: Default::default(),
@@ -909,16 +905,18 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
         let network_on = state.ui.network && shared.state.as_ref().is_none_or(|previous| !previous.ui.network);
+        // Tags, format and gain warnings can change without replacing the queue entry.
+        let changed = shared.shown_entry != entry
+            || shared.state.as_ref().is_none_or(|old| {
+                old.now_playing != state.now_playing
+                    || old.gain.is_some_and(|gain| gain.missing_tags)
+                        != state.gain.is_some_and(|gain| gain.missing_tags)
+            });
         shared.state = Some(state.clone());
         if network_on {
             search_pictures::request(&shared);
         }
-        let path = state.now_playing.as_ref().map(|now| now.path.clone());
-        // Another copy of the same track (its drive went away) is shown anew too: its
-        // format differs. The waveform and the lyrics go back in as they are.
-        let changed = shared.shown_entry != entry || shared.shown_path != path;
         shared.shown_entry = entry;
-        shared.shown_path = path;
         let peaks = shared
             .waveform
             .as_ref()
@@ -1351,7 +1349,6 @@ impl Player for LivePlayer {
             let mut shared = self.shared.borrow_mut();
             shared.window = Some(window);
             shared.shown_entry = None;
-            shared.shown_path = None;
             shared.shown_queue = None;
             // Wake the spectrum when the new window receives its first playing state.
             shared.analysing = false;
