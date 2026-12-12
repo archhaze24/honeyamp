@@ -1,4 +1,4 @@
-//! Small covers shared by the grid, queue and search popup.
+//! Small covers shared by the grid, Visual, queue and search popup.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
@@ -29,6 +29,8 @@ pub(super) struct Thumbs {
     grid_images: HashMap<CoverKey, GridImage>,
     /// Queue covers and the entries that show each.
     pub(super) queue: HashMap<CoverKey, (CoverSource, Vec<u64>)>,
+    /// Only the strip and the visible rows, even when a group spans thousands of albums.
+    pub(super) visual: HashMap<CoverKey, CoverSource>,
     /// Covers of the current popup and the rows that show them.
     pub(super) search: HashMap<CoverKey, CoverSource>,
     pub(super) search_rows: HashMap<u64, CoverKey>,
@@ -108,7 +110,8 @@ impl Thumbs {
     /// Grid first, then missing queue and popup covers. One request per version in this batch.
     pub(super) fn requests(&self) -> Vec<CoverRequest> {
         let grid = self.grid_sources.iter().filter(|source| self.grid_pending.contains_key(&source.key));
-        let rows = self.queue.values().map(|(source, _)| source).chain(self.search.values());
+        let rows =
+            self.visual.values().chain(self.queue.values().map(|(source, _)| source)).chain(self.search.values());
         let mut asked = HashSet::new();
         grid.chain(rows.filter(|source| !self.images.contains_key(&source.key)))
             .filter(|source| asked.insert(source.key))
@@ -130,11 +133,11 @@ impl Thumbs {
         self.images.insert(thumbnail.key, (thumbnail, self.tick));
     }
 
-    /// Ignore late arrivals unless the queue or the current popup still needs them.
+    /// Ignore late arrivals unless a visible row still needs them.
     pub(super) fn deliver(&mut self, thumbnail: &Thumbnail) -> Vec<u64> {
         let entries = self.queue.get(&thumbnail.key).map(|(_, entries)| entries.clone());
         let in_search = self.search.contains_key(&thumbnail.key);
-        if entries.is_some() || in_search {
+        if entries.is_some() || in_search || self.visual.contains_key(&thumbnail.key) {
             self.insert(thumbnail.clone());
             self.search_dirty |= in_search;
         }
@@ -159,7 +162,7 @@ impl Thumbs {
         let tick = self.tick;
         let mut unshown = Vec::new();
         for (key, (_, used)) in &mut self.images {
-            if self.queue.contains_key(key) || self.search.contains_key(key) {
+            if self.queue.contains_key(key) || self.search.contains_key(key) || self.visual.contains_key(key) {
                 *used = tick;
             } else {
                 unshown.push((*used, *key));
@@ -196,6 +199,27 @@ mod tests {
 
     fn source(number: u8) -> CoverSource {
         CoverSource { key: key(number), path: Default::default(), embedded: false }
+    }
+
+    #[test]
+    fn visual_loads_beyond_collages_and_releases_rows_after_dismissal() {
+        let mut thumbs = Thumbs::default();
+        for id in 1..=6 {
+            thumbs.visual.insert(key(id), source(id));
+        }
+        thumbs.replace_grid((1..=4).map(|id| (AlbumKey(id.into()), source(id))));
+        assert_eq!(thumbs.requests().len(), 6);
+        for id in 1..=6 {
+            thumbs.deliver(&thumbnail(id));
+        }
+        thumbs.replace_grid(std::iter::empty());
+        thumbs.settle(0);
+        assert_eq!(thumbs.len(), 6);
+        assert!(thumbs.requests().is_empty());
+        thumbs.visual.clear();
+        thumbs.settle(0);
+        thumbs.deliver(&thumbnail(6));
+        assert_eq!(thumbs.len(), 0);
     }
 
     #[test]

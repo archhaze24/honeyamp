@@ -1203,9 +1203,13 @@ fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App)
 /// results that do: [`flush_search_covers`] shows what arrived in the same turn at once.
 fn deliver_thumbnail(shared: &Rc<RefCell<Shared>>, thumbnail: &Thumbnail, cx: &mut App) {
     let entries = shared.borrow_mut().thumbs.deliver(thumbnail);
-    if !entries.is_empty() {
+    let visual = shared.borrow().thumbs.visual.contains_key(&thumbnail.key);
+    if visual || !entries.is_empty() {
         let image = thumbnail.image.clone();
         with_window(shared, cx, move |window, cx| {
+            if visual {
+                window.visual_cover_ready(cx);
+            }
             for entry in entries {
                 window.set_queue_cover(entry, image.clone(), cx);
             }
@@ -1924,6 +1928,33 @@ struct LiveCovers {
 }
 
 impl CoverProvider for LiveCovers {
+    fn visual_covers(&mut self, albums: &[AlbumKey]) -> HashMap<AlbumKey, Arc<RenderImage>> {
+        let mut shared = self.shared.borrow_mut();
+        let mut ready = HashMap::new();
+        let mut wanted = HashSet::new();
+        for &album in albums {
+            let Some((library, id)) = shared.album(album) else { continue };
+            let Some(key) = library.album(id).and_then(|album| album.cover.as_ref()).map(|cover| cover.key) else {
+                continue;
+            };
+            wanted.insert(key);
+            if let Some(thumb) = shared.thumbs.for_row(key) {
+                ready.insert(album, thumb.image.clone());
+            }
+        }
+        // A repaint or a thumbnail arriving must not restart the cover pool.
+        if shared.thumbs.visual.len() != wanted.len() || shared.thumbs.visual.keys().any(|key| !wanted.contains(key)) {
+            shared.thumbs.visual = albums
+                .iter()
+                .filter_map(|&album| shared.album(album))
+                .filter_map(|(library, id)| CoverSource::of_album(library, id))
+                .map(|source| (source.key, source))
+                .collect();
+            shared.request_thumbs();
+        }
+        ready
+    }
+
     fn queue_covers(&mut self, range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {
         let mut shared = self.shared.borrow_mut();
         let queue = shared.shown_queue.clone()?;

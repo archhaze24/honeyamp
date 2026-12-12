@@ -736,11 +736,12 @@ impl AlbumGrid {
         s.rows().filter_map(|row| self.visual_row(row).map(|(key, track, _)| (key, track))).collect()
     }
 
-    /// The first marked items and their display titles.
-    pub fn visual_preview(&self, limit: usize) -> Vec<(AlbumKey, Option<usize>, SharedString)> {
+    /// Marked items in the visible slice, with their display titles.
+    pub fn visual_preview(&self, range: Range<usize>) -> Vec<(AlbumKey, Option<usize>, SharedString)> {
         let Some(s) = &self.visual.selection else { return Vec::new() };
         s.rows()
-            .take(limit)
+            .skip(range.start)
+            .take(range.len())
             .filter_map(|row| self.visual_row(row).map(|(key, track, title)| (key, track, title.clone())))
             .collect()
     }

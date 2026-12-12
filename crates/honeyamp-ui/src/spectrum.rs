@@ -171,6 +171,10 @@ impl Meter {
 
     /// Takes an analysis made at `at`.
     pub fn push(&mut self, analysis: &Analysis, at: f64) {
+        self.push_scaled(analysis, at, |level| level.clamp(0.0, 1.0));
+    }
+
+    fn push_scaled(&mut self, analysis: &Analysis, at: f64, scale: impl Fn(f32) -> f32) {
         let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
         self.analysed = Some(at);
         let first = !self.playing;
@@ -184,7 +188,7 @@ impl Meter {
         let targets = std::array::from_fn(|band| {
             let mean = self.averages[band].max(loudest - SPREAD_DB).max(QUIETEST_DB);
             let db = analysis[band];
-            if db.is_finite() { ((db - (mean - BELOW_DB)) / (BELOW_DB + ABOVE_DB)).clamp(0.0, 1.0) } else { 0.0 }
+            if db.is_finite() { scale((db - (mean - BELOW_DB)) / (BELOW_DB + ABOVE_DB)) } else { 0.0 }
         });
         self.aim(targets, at, since);
         self.playing = true;
@@ -263,20 +267,34 @@ impl Meter {
 /// while it does not.
 pub type Source = Rc<dyn Fn() -> Option<Analysis>>;
 
+// Keep the differences between loud bands before the compact meter clips them.
+// The mean sits near 46%, +11 dB near 78%, and only exceptional peaks approach 100%.
+fn lyrics_level(level: f32) -> f32 {
+    let level = level.max(0.0) * 0.85;
+    if level <= 0.55 { level } else { 1.0 - 0.45 * (-(level - 0.55) / 0.45).exp() }
+}
+
 /// The engine the application shares, a GPUI global.
 pub struct Engine {
     source: Option<Source>,
     meter: RefCell<Meter>,
+    lyrics: RefCell<Meter>,
     anchor: Instant,
     /// When the source was last asked.
-    asked: Cell<Option<f64>>,
+    asked: Cell<Option<(f64, Option<Analysis>)>>,
 }
 
 impl Global for Engine {}
 
 impl Default for Engine {
     fn default() -> Self {
-        Self { source: None, meter: RefCell::new(Meter::new()), anchor: Instant::now(), asked: Cell::new(None) }
+        Self {
+            source: None,
+            meter: RefCell::default(),
+            lyrics: RefCell::default(),
+            anchor: Instant::now(),
+            asked: Cell::new(None),
+        }
     }
 }
 
@@ -312,26 +330,30 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
     }
     let still = crate::power::still(cx);
     let now = engine.anchor.elapsed().as_secs_f64();
-    let Ok(mut meter) = engine.meter.try_borrow_mut() else { return Levels::REST };
-    if engine.asked.get().is_none_or(|asked| now - asked >= ANALYSIS_EVERY) {
-        engine.asked.set(Some(now));
-        match engine.source.as_ref().filter(|_| !still).and_then(|source| source()) {
-            Some(analysis) => meter.push(&analysis, now),
-            None => meter.silence(now),
+    let lyrics = pace == Pace::LyricsBars;
+    let meter = if lyrics { &engine.lyrics } else { &engine.meter };
+    let Ok(mut meter) = meter.try_borrow_mut() else { return Levels::REST };
+    let (at, analysis) = engine.asked.get().filter(|(at, _)| now - at < ANALYSIS_EVERY).unwrap_or_else(|| {
+        let sample = (now, engine.source.as_ref().filter(|_| !still).and_then(|source| source()));
+        engine.asked.set(Some(sample));
+        sample
+    });
+    // A hidden meter may have missed both a pause and a change of track.
+    if meter.analysed.is_some_and(|last| at - last > 1.0) {
+        *meter = Meter::new();
+    }
+    if meter.analysed != Some(at) {
+        match analysis {
+            Some(analysis) if lyrics => meter.push_scaled(&analysis, at, lyrics_level),
+            Some(analysis) => meter.push(&analysis, at),
+            None => meter.silence(at),
         }
     }
     meter.step(now);
     if meter.is_active() {
         crate::debug::animate_at(window, cx, what, pace);
     }
-    let mut levels = meter.levels();
-    if pace == Pace::LyricsBars && meter.playing {
-        // Use the interpolated envelope. Raw FFT targets jump between analyses.
-        for level in &mut levels.bands {
-            *level = (*level * 1.12).min(1.0);
-        }
-    }
-    levels
+    meter.levels()
 }
 
 /// A separate view keeps fast spectrum frames out of the lyrics layout.
@@ -429,6 +451,18 @@ pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_keep_headroom_and_separate_peaks_above_the_compact_ceiling() {
+        let mut meter = Meter::new();
+        meter.push_scaled(&[-40.0; BANDS], 0.0, lyrics_level);
+        assert!((0.4..0.5).contains(&meter.to[0]));
+        let peaks = std::array::from_fn(|i| -29.0 + i as f32);
+        meter.push_scaled(&peaks, ANALYSIS_EVERY, lyrics_level);
+        assert!(meter.to.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(meter.to[0] < 0.8 && meter.to[BANDS - 1] < 0.95);
+        assert_eq!(lyrics_level(-1.0), 0.0);
+    }
 
     #[test]
     fn wide_bars_interpolate_and_compact_bars_keep_peaks() {

@@ -11,6 +11,8 @@ pub(super) struct BlockFrame {
     pub height: f32,
     pub alpha: f32,
     pub fold: f32,
+    // A folded, idle album has no track summary to fade out when playback opens it.
+    pub summary: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -143,14 +145,15 @@ impl QueueView {
     }
 
     pub(super) fn block_frame(&self, block: usize, now: Time) -> BlockFrame {
+        let id = self.albums[block].id;
         let target = BlockFrame {
             top: self.geometry.tops[block],
             height: self.geometry.height_of(block),
             alpha: 1.0,
             fold: f32::from(self.geometry.folded[block]),
+            summary: f32::from(self.geometry.folded[block] && self.playing.is_some_and(|(entry, _)| entry == id)),
         };
         let Some(flow) = &self.reflow else { return target };
-        let id = self.albums[block].id;
         let t = flow.phase.value(now);
         let Some(old) = flow.blocks.get(&id) else {
             return BlockFrame { alpha: appear(t), ..target };
@@ -160,6 +163,7 @@ impl QueueView {
             height: interpolate(old.height, target.height, t),
             alpha: interpolate(old.alpha, 1.0, t),
             fold: interpolate(old.fold, target.fold, t),
+            summary: interpolate(old.summary, target.summary, t),
         }
     }
 
@@ -269,7 +273,14 @@ mod tests {
             travel: 0.0..0.0,
             blocks: (0..1000)
                 .map(|i| {
-                    (i as u64, BlockFrame { top: before.tops[i], height: before.height_of(i), alpha: 1.0, fold: 0.0 })
+                    let frame = BlockFrame {
+                        top: before.tops[i],
+                        height: before.height_of(i),
+                        alpha: 1.0,
+                        fold: 0.0,
+                        summary: 0.0,
+                    };
+                    (i as u64, frame)
                 })
                 .collect(),
         };

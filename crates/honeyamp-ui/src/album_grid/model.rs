@@ -3676,6 +3676,19 @@ mod tests {
     }
 
     #[test]
+    fn jumping_to_the_same_tile_leaves_the_tracks_open() {
+        let (mut model, clock) = grid();
+        model.open(AlbumKey(0), details(12), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.step(GridStep::Down, &clock, Time(2.0)));
+        assert_eq!(model.focus(), GridFocus::Tracks);
+        assert!(model.focus_tile(0, &clock, Time(3.0)));
+        model.land(false, &clock, Time(3.0));
+        assert_eq!(model.focus(), GridFocus::Tiles);
+        assert_eq!(model.open_index(), Some(0));
+    }
+
+    #[test]
     fn the_wheel_scrolls_past_an_open_album_with_the_cursor_in_it() {
         let (mut model, clock) = grid();
         model.select(6, &clock, Time(0.5));

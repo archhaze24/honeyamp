@@ -849,6 +849,11 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.select(album, clock, clock.now()));
     }
 
+    /// Move the cursor out of the open panel without closing it.
+    pub fn focus_tile(&mut self, album: usize, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.focus_tile(album, clock, clock.now()));
+    }
+
     /// Selects a tile by its key and brings it into view.
     pub fn select_key(&mut self, album: AlbumKey, cx: &mut Context<Self>) {
         if let Some(index) = self.model.index_of(album) {

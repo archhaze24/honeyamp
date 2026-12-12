@@ -572,6 +572,9 @@ impl MainWindow {
         }));
         // A window that closes keeps its place at once, not after the usual pause.
         cx.on_release(|this, cx| {
+            if this.grid.read(cx).visual_count().is_some() {
+                covers::with(cx, |provider, _| provider.visual_covers(&[]));
+            }
             if this.save_timer.is_some() && this.pending_place.is_none() {
                 this.save_now(cx);
             }
@@ -1249,7 +1252,7 @@ impl MainWindow {
                 if let Some(index) = self.grid.read(cx).index_of(tile) {
                     self.focus_grid(window, cx);
                     self.grid.update(cx, |grid, cx| {
-                        grid.select(index, cx);
+                        grid.focus_tile(index, cx);
                         grid.land(false, cx);
                     });
                 } else if self.filtered

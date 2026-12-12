@@ -63,6 +63,12 @@ pub struct QueueCover {
 
 /// Loads covers for the grid and queue.
 pub trait CoverProvider: 'static {
+    /// Pin the selection strip and visible order rows until the next call.
+    /// Return already decoded covers, including those shared with other views.
+    fn visual_covers(&mut self, _albums: &[AlbumKey]) -> std::collections::HashMap<AlbumKey, Arc<RenderImage>> {
+        Default::default()
+    }
+
     /// Replace the range of queue blocks needing covers. Providers that
     /// supply all artwork inline leave it alone by returning `None`.
     fn queue_covers(&mut self, _range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {

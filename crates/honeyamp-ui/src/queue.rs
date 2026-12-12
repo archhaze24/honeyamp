@@ -1259,7 +1259,7 @@ impl QueueView {
             ));
             // Fade from album details to the current track halfway through a fold.
             let summary = playing
-                .filter(|(index, _)| *index == block && layout.fold > 0.5)
+                .filter(|(index, _)| *index == block && layout.summary > 0.5)
                 .and_then(|(_, track)| album.tracks.get(track).map(|row| (track, row)));
             let count = (!current && layout.fold > 0.0).then(|| {
                 let tracks = crate::format::tracks(album.tracks.len());
@@ -1309,7 +1309,7 @@ impl QueueView {
                 .font_features(tabular())
                 .flex()
                 .overflow_hidden()
-                .when(current, |line| line.opacity((2.0 * layout.fold - 1.0).abs()));
+                .when(current, |line| line.opacity((2.0 * layout.summary - 1.0).abs()));
             let line = if let Some((row, track)) = summary {
                 self.bars.drew();
                 line.items_center()

@@ -534,7 +534,10 @@ impl CenterView {
 
     pub(crate) fn new(grid: Entity<AlbumGrid>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        cx.subscribe(&grid, |this, _, _: &VisualChanged, cx| {
+        cx.subscribe(&grid, |this, grid, _: &VisualChanged, cx| {
+            if grid.read(cx).visual_count().is_none() {
+                crate::covers::with(cx, |provider, _| provider.visual_covers(&[]));
+            }
             this.cancel_order_drag(cx);
             cx.notify();
         })

@@ -353,6 +353,10 @@ impl MainWindow {
         });
     }
 
+    pub(crate) fn visual_cover_ready(&self, cx: &mut Context<Self>) {
+        self.center.update(cx, |_, cx| cx.notify());
+    }
+
     /// Gives the queue entry with this id its small cover.
     pub fn set_queue_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         self.queue.update(cx, |queue, cx| queue.set_cover(entry, cover, cx));

@@ -6,7 +6,7 @@ use gpui::{
     ScrollHandle, SharedString, Window, div, img, prelude::*, px,
 };
 use honeyamp_core::{command::Command, keymap::Context};
-use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMenuTarget, VisualCount};
+use honeyamp_ui::album_grid::{AlbumGrid, GridMenuTarget, VisualCount};
 use honeyamp_ui::controls::{Kbd, Tooltip, button_surface};
 use honeyamp_ui::icon::{Icon, icon};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
@@ -345,7 +345,8 @@ impl SelectionBar {
             let covers = (((width - reserved) / 28.0) as usize).min(6);
             let first = first_visible(selection.count, -f32::from(scroll.offset().y));
             let end = if list_height > 0.0 { first + MAX_ROWS + 1 } else { 0 };
-            let preview = model.visual_preview(covers.max(end));
+            let preview = model.visual_preview(0..covers);
+            let rows = model.visual_preview(first..end);
             let disclosure = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
             let hint = if expanded {
                 None
@@ -368,6 +369,12 @@ impl SelectionBar {
             if let Some(hint) = &hint {
                 tooltip.push_str(&format!("  ·  {hint}"));
             }
+            let keys: Vec<_> = preview.iter().chain(&rows).map(|row| row.0).collect();
+            let images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
+            let artwork = |key, cx: &gpui::App| {
+                let image = images.get(&key).cloned().or_else(|| grid.read(cx).visual_cover(key));
+                cover(image, &palette)
+            };
             let toggle_center = center.clone();
             let strip = button_surface("selection-order", palette.white(0.0), palette.white(0.08), window, cx)
                 .flex_1()
@@ -393,7 +400,7 @@ impl SelectionBar {
                 .when_some(order_key, |strip, key| {
                     strip.child(div().flex_none().max_w(px(112.0)).overflow_hidden().child(Kbd::new(key)))
                 })
-                .children(preview.iter().take(covers).map(|(key, _, _)| cover(grid.read(cx), *key, &palette)))
+                .children(preview.iter().map(|(key, _, _)| artwork(*key, cx)))
                 .child(summary(selection, outgoing, wide))
                 .when_some(back, |strip, hint| strip.child(div().flex_none().text_color(palette.text_2).child(hint)))
                 .when_some(hint.filter(|_| width >= reserved + 350.0), |strip, hint| {
@@ -455,7 +462,7 @@ impl SelectionBar {
                 .overflow_hidden()
                 .child(row.flex_none());
             if list_height > 0.0 {
-                let mut visible = preview.into_iter().enumerate().take(end).skip(first).collect::<Vec<_>>();
+                let mut visible = (first..).zip(rows).collect::<Vec<_>>();
                 if let Some((_, Some(to), _)) = shift {
                     visible.sort_by_key(|(i, _)| *i == to);
                 }
@@ -505,7 +512,7 @@ impl SelectionBar {
                                 .text_color(palette.accent_soft)
                         })
                         .child(div().min_w(px(18.0)).font_features(tabular()).child((i + 1).to_string()))
-                        .child(cover(grid.read(cx), key, &palette))
+                        .child(artwork(key, cx))
                         .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
                         .child(if track.is_some() {
                             honeyamp_i18n::tr("app-track")
@@ -624,9 +631,9 @@ fn first_visible(count: usize, offset: f32) -> usize {
     ((offset / ROW) as usize).min(count.saturating_sub(MAX_ROWS))
 }
 
-fn cover(grid: &AlbumGrid, key: AlbumKey, palette: &Palette) -> Div {
+fn cover(image: Option<std::sync::Arc<gpui::RenderImage>>, palette: &Palette) -> Div {
     let tile = div().size(px(24.0)).flex_none().rounded(px(radius::KEY)).overflow_hidden().bg(palette.white(0.1));
-    match grid.visual_cover(key) {
+    match image {
         Some(image) => tile.child(img(image).size_full().rounded(px(radius::KEY)).object_fit(ObjectFit::Cover)),
         None => tile.flex().items_center().justify_center().text_color(palette.text_3).child("♪"),
     }
