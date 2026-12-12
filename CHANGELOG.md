@@ -11,8 +11,11 @@ All notable changes to honeyamp are documented here. The format follows
 - Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
 - First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
 
+- Use [the JSON API](docs/api.md) to search your library, control playback, read player events and manage playlists from scripts.
+
 ### Changed
 
+- In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
 - Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
 
 ## [0.4.0] - 2026-12-12

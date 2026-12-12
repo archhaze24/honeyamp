@@ -3,7 +3,7 @@
 Press `:` in the main window to open the command palette. Type a command and press Enter to run it. You can also
 run commands with [key bindings](configuration.md#keymap), [hotkeys](configuration.md#hotkeys) or `honeyamp cmd`
 in a terminal. In the search popup, type `:` into the empty field to switch to the palette.
-[Command line](cli.md) · [Commands in the search popup](search.md#commands-in-the-popup)
+[Command line](cli.md) · [Local JSON API](api.md) · [Commands in the search popup](search.md#commands-in-the-popup)
 
 The palette opens in the upper part of the window, over everything, the full-screen lyrics included. While you type,
 it suggests commands that match the name, its initials (`tp` for `toggle-panel`) or the words of its description.

@@ -1,0 +1,111 @@
+# Local JSON API
+
+Start honeyamp first. Run `honeyamp api METHOD` to call the player on this computer under your account.
+Pass parameters as a single JSON object. These examples use shell quoting.
+
+```sh
+honeyamp api api.info
+honeyamp api player.state
+honeyamp api library.tracks '{"query":"night","limit":5}'
+```
+
+`api.info` lists the available methods, API and player versions, and maximum page size. The CLI uses API
+version 1 and request ID `1`. To supply your own ID, pipe one request to `honeyamp api -`.
+
+```sh
+printf '%s\n' '{"api":1,"id":"now","method":"player.state"}' | honeyamp api -
+```
+
+`api` and `method` are required. `params` defaults to `{}`. The optional request `id` can be a string
+of up to 128 UTF-8 bytes, an unsigned 64-bit integer or `null` (the default).
+The CLI prints one JSON object to standard output with `api`, `id` and either `result` or `error`.
+
+## Playback and library
+
+- `player.state` returns `playback` (`playing`, `paused` or `stopped`), `current` (track details or
+  `null`), `position_ms`, `volume`, `muted`, `shuffle` and `queue_size`. For a now-playing display,
+  read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
+- `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
+- `library.albums` and `library.tracks` return local albums and tracks. Use the track's string `id`
+  when adding it to a playlist.
+- `command.run` runs a [command](commands.md) with the same authority as `honeyamp cmd`. Only pass
+  trusted commands. For example, `honeyamp api command.run '{"command":"volume 30"}'` sets the
+  volume to 30%. Use `honeyamp cmd` directly for `merge-data` and `build-caches` estimates.
+  An `accepted` reply can arrive while a background task is still running.
+
+The queue and library methods return `items`, `total`, `offset` and `limit`. The optional `query`
+matches part of the artist, title or album name, ignoring case. Filtering happens before paging.
+For all paged methods, `offset` starts at 0 and `limit` defaults to 100 (1–500).
+
+## Watch for changes
+
+Poll `honeyamp api events.read` and pass the returned `result.cursor` as `after` on the next call,
+for example `honeyamp api events.read '{"after":42}'`. The default is 0. Each call returns immediately
+with the events whose `seq` exceeds `after`. The player keeps the last 256 events in memory. If the
+cursor is too old or ahead of the player, `gap` is true and the reply includes all retained events.
+Refresh `player.state` and `queue.list` after a gap or when `result.session` changes on restart.
+
+Each `result.events` item contains `event: "player.changed"`, `seq` and the new values of `playback`,
+`entry_id`, `volume` (percent), `muted`, `shuffle`, `queue_size` and `queue_changed`.
+Read `queue.list` when `queue_changed` is true and `player.state` for elapsed time.
+
+## Playlists
+
+Playlists stay on this computer. Turning off [library.playlists](configuration.md#library) blocks
+access and keeps saved playlists. A playlist summary contains `id`, `name`, `revision` and `entry_count`.
+
+| Method | Required parameters | Result |
+|---|---|---|
+| `playlists.list` | None | A page of summaries in `playlists` and the `total` count |
+| `playlists.get` | `id` | A `playlist` summary and a page of `entries` |
+| `playlists.create` | `name` | An empty playlist's summary |
+| `playlists.rename` | `id`, `revision`, `name` | Updated summary |
+| `playlists.replace` | `id`, `revision`, `items` | Updated summary |
+| `playlists.splice` | `id`, `revision`, `offset`, `remove`, `items` | Updated summary |
+| `playlists.delete` | `id`, `revision` | The playlist ID and `deleted: true` |
+| `playlists.play` | `id` | `accepted` and `track_count` |
+
+This example uses `jq` and a nonempty library. It creates a playlist and adds the first track using
+the revision returned by `playlists.create`.
+
+```sh
+(
+  set -e
+  track=$(honeyamp api library.tracks '{"limit":1}' | jq -er '.result.items[0].id')
+  playlist=$(honeyamp api playlists.create '{"name":"Listen later"}')
+  params=$(printf '%s\n' "$playlist" | jq -c --arg track "$track" '
+    .result | {id, revision, items: [{track: {source: "local", id: $track}}]}')
+  honeyamp api playlists.replace "$params"
+)
+```
+
+**Replace writes the entire playlist.** Include each entry you want to keep once, in the desired
+order, as `{"entry_id":7}` using its ID from `playlists.get`. Omitted entries disappear. Read all
+pages at the same revision before editing. On `stale_revision`, fetch the playlist again and
+reapply your edits to the new contents.
+
+For a small edit or a playlist too large for one request, use `playlists.splice`. Starting at
+zero-based `offset`, it replaces `remove` entries with `items` and keeps everything else.
+For example, `{"id":1,"revision":3,"offset":1,"remove":1,"items":[]}` deletes only the second entry.
+To append, set `offset` to `entry_count` and `remove` to 0. Only IDs in the removed range can be
+reused. Use the returned revision for the next edit.
+
+`playlists.play` replaces the queue and starts playback. The playlist must contain at least one
+track and every track must be available locally. You can store a reference to an external music service such as
+`{"track":{"source":"provider","provider":"example","id":"abc"}}`, but playback cannot resolve it.
+
+## Errors and limits
+
+Exit status 0 means success, 1 means a player or connection error, and 2 means the CLI rejected the
+request locally. Check `error.code` in scripts.
+
+```json
+{"api":1,"id":1,"error":{"code":"method_not_found","message":"Unknown API method."}}
+```
+
+- Check the request for `invalid_request`, `invalid_params`, `unsupported_version` or `method_not_found`.
+- For `not_running`, start the player. After `transport_error` or `invalid_reply`, check whether a
+  change took effect before repeating it.
+- A request must fit in 64 KiB including the `api ` prefix and final newline added by the CLI.
+  For `request_too_large`, split playlist edits into smaller `playlists.splice` calls.
+  Replies must fit in 1 MiB. Lower `limit` for `response_too_large`.
