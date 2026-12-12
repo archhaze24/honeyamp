@@ -780,10 +780,28 @@ pub fn post(action: Action, origin: Origin, cx: &mut App) {
     });
 }
 
+/// A repeated relative adjustment has a single destination. Apply it once
+/// so a count cannot enqueue thousands of seeks or preference writes.
+fn counted_adjustment(mut command: Command, count: u32) -> (Command, u32) {
+    let count = count.max(1);
+    let times = match &mut command {
+        Command::Seek(Change::By(delta))
+        | Command::Volume(Change::By(delta))
+        | Command::LyricsOffset(Change::By(delta))
+        | Command::OutputDelay(Change::By(delta)) => {
+            *delta = delta.saturating_mul(i64::from(count));
+            1
+        }
+        other if takes_count(other) => count,
+        _ => 1,
+    };
+    (command, times)
+}
+
 /// Runs a counted key binding. A number before `gt` selects that view by position.
 /// Commands that repeat stop at the first failure.
 pub fn post_counted(command: Command, count: u32, count_specified: bool, origin: Origin, cx: &mut App) {
-    let times = if takes_count(&command) { count.max(1) } else { 1 };
+    let (command, times) = counted_adjustment(command, count);
     cx.defer(move |cx| {
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         let command = if command == Command::NextView && count_specified {
@@ -795,6 +813,15 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
         } else {
             command
         };
+        if times > 1
+            && let Command::SeekLine(step) = command
+        {
+            let outcome = app::main_window(cx)
+                .and_then(|main| main.update(cx, |main, _, cx| main.seek_line(step, times, cx)).ok())
+                .ok_or(DispatchError::NoWindow);
+            report(outcome, origin, cx);
+            return;
+        }
         for _ in 0..times {
             let outcome = dispatch(Action::Command(command.clone()), origin, cx);
             let failed = outcome.is_err();
@@ -824,6 +851,16 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counted_adjustments_dispatch_one_saturating_change() {
+        for make in [Command::Seek, Command::Volume, Command::LyricsOffset, Command::OutputDelay] {
+            assert_eq!(counted_adjustment(make(Change::By(-5)), 3), (make(Change::By(-15)), 1));
+            assert_eq!(counted_adjustment(make(Change::By(i64::MAX)), 2), (make(Change::By(i64::MAX)), 1));
+            assert_eq!(counted_adjustment(make(Change::To(5)), 3), (make(Change::To(5)), 1));
+        }
+        assert_eq!(counted_adjustment(Command::Next, 4), (Command::Next, 4));
+    }
 
     #[test]
     fn view_changes_take_the_window_even_though_the_player_arranges_the_grid() {

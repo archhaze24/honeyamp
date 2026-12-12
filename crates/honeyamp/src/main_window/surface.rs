@@ -362,6 +362,7 @@ impl MainWindow {
             self.interrupt_panel_swipe(cx);
         }
         if !same {
+            self.line_seek = None;
             if self.context_menu.as_ref().and_then(|menu| menu.target_kind()) == Some("Lyrics") {
                 self.dismiss_menu(cx);
             }
@@ -493,6 +494,13 @@ impl MainWindow {
     /// lyric line changes. The full-screen lyrics follow it while visible, including
     /// when a narrow-window swipe preview is bringing them into view.
     pub fn set_position(&mut self, position: f32, cx: &mut Context<Self>) {
+        // Once playback reaches the requested line, a subsequent scrub,
+        // remote seek or naturally advancing line must win over the old key.
+        if self.line_seek.is_some_and(|(_, time, at)| {
+            position + 0.0005 >= time && position <= time + at.elapsed().as_secs_f32() + 0.05
+        }) {
+            self.line_seek = None;
+        }
         self.position = position;
         self.player_bar.update(cx, |bar, cx| bar.set_position(position, cx));
         self.lyrics.update(cx, |lyrics, cx| lyrics.set_position(position, cx));

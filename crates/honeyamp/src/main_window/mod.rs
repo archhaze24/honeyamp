@@ -428,6 +428,7 @@ impl MainWindow {
                     }
                 }
                 LyricsEvent::LineActivated { time, .. } => {
+                    this.line_seek = None;
                     let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
                     dispatch::post(Action::Command(position), Origin::Window, cx);
                 }
@@ -1276,7 +1277,7 @@ impl MainWindow {
                 let place = self.back.pop().ok_or(DispatchError::NotHere("there is nowhere to go back to"))?;
                 self.go_to(place, window, cx);
             }
-            Command::SeekLine(step) => return Ok(self.seek_line(step, cx)),
+            Command::SeekLine(step) => return Ok(self.seek_line(step, 1, cx)),
             other => {
                 // The dispatcher routes nothing else here.
                 log::warn(format_args!("`{other}` reached the main window by mistake"));
@@ -1291,10 +1292,10 @@ impl MainWindow {
     /// when the song reaches the line. Lines asked for in a row (a count, keys pressed
     /// quickly or held) go on from the line asked for last, not from where the seek has
     /// not arrived yet. At either end nothing moves. Says why without synced lyrics.
-    fn seek_line(&mut self, step: LineStep, cx: &mut Context<Self>) -> Option<String> {
+    pub(crate) fn seek_line(&mut self, step: LineStep, count: u32, cx: &mut Context<Self>) -> Option<String> {
         if self.screen_shown {
             let reader = self.screen.read(cx).reader().clone();
-            if reader.update(cx, |lyrics, cx| lyrics.step_reader(matches!(step, LineStep::Next), cx)) {
+            if reader.update(cx, |lyrics, cx| lyrics.step_reader(matches!(step, LineStep::Next), count, cx)) {
                 return None;
             }
         }
@@ -1308,7 +1309,7 @@ impl MainWindow {
             .line_seek
             .filter(|(line, time, at)| at.elapsed() < LINE_SEEK_HOLD && stops.get(*line) == Some(time))
             .map(|(line, _, _)| line);
-        let Some(target) = line_target(&stops, self.position, pending, step) else {
+        let Some(target) = counted_line_target(&stops, self.position, pending, step, count) else {
             // At an end: a key held there keeps counting from it, so that it stays put
             // rather than starting over from where the seek has not arrived yet.
             if let Some((_, _, at)) = self.line_seek.as_mut().filter(|_| pending.is_some()) {
@@ -3118,7 +3119,27 @@ const LINE_AT_START: f32 = 0.5;
 fn line_stops(lines: &[(f32, bool)]) -> Vec<f32> {
     let starts = lines.iter().map(|(start, _)| *start);
     let track_start = lines.first().is_none_or(|(first, _)| *first > 0.0).then_some(0.0);
-    track_start.into_iter().chain(starts).collect()
+    let mut stops: Vec<_> = track_start.into_iter().chain(starts).collect();
+    // Multiple voices and translations can share a timestamp. They are
+    // displayed separately but seeking to them again would not advance.
+    stops.dedup();
+    stops
+}
+
+/// Only the first step depends on the elapsed time in the current line.
+fn counted_line_target(
+    stops: &[f32],
+    position: f32,
+    pending: Option<usize>,
+    step: LineStep,
+    count: u32,
+) -> Option<usize> {
+    let first = line_target(stops, position, pending, step)?;
+    let extra = count.saturating_sub(1) as usize;
+    Some(match step {
+        LineStep::Next => first.saturating_add(extra).min(stops.len() - 1),
+        LineStep::Previous => first.saturating_sub(extra),
+    })
 }
 
 /// The stop `seek-line` goes to among `stops` (their starts, see [`line_stops`]), at
@@ -3126,7 +3147,7 @@ fn line_stops(lines: &[(f32, bool)]) -> Vec<f32> {
 /// either end: past the last stop, or at the start of the track.
 fn line_target(stops: &[f32], position: f32, pending: Option<usize>, step: LineStep) -> Option<usize> {
     // The line sung now (or the gap): the last stop that has started.
-    let current = pending.or_else(|| stops.iter().rposition(|start| *start <= position));
+    let current = pending.or_else(|| stops.partition_point(|start| *start <= position + 0.0005).checked_sub(1));
     match step {
         LineStep::Next => {
             let next = current.map_or(0, |line| line + 1);
@@ -3281,6 +3302,32 @@ mod tests {
         assert_eq!(previous(17.0, Some(2)), Some(1), "no restart once on the way");
         assert_eq!(previous(17.0, Some(1)), Some(0));
         assert_eq!(previous(17.0, Some(0)), None, "a held key stops at the start");
+    }
+
+    #[test]
+    fn one_counted_seek_matches_individual_line_steps_and_stops_at_both_ends() {
+        let stops = [0.0, 3.0, 6.0, 7.0, 11.0];
+        for position in [0.0, 2.0, 3.0, 5.9, 8.0, 11.0, 15.0] {
+            for step in [LineStep::Next, LineStep::Previous] {
+                for pending in [None, Some(1), Some(3)] {
+                    let mut expected = None;
+                    for count in 1..=8 {
+                        expected = line_target(&stops, position, expected.or(pending), step).or(expected);
+                        assert_eq!(counted_line_target(&stops, position, pending, step, count), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn seeking_by_line_visits_each_millisecond_once_even_between_audio_frames() {
+        let stops = line_stops(&[(0.0, true), (0.0, true), (2.001, true), (2.001, true), (6.0, true)]);
+        assert_eq!(stops, [0.0, 2.001, 6.0]);
+        let landed = 88_244.0 / 44_100.0;
+        assert_eq!(line_target(&stops, landed, None, LineStep::Next), Some(2));
+        assert_eq!(line_target(&stops, 2.0, None, LineStep::Next), Some(1));
+        assert_eq!(line_target(&stops, 6.0, None, LineStep::Previous), Some(1));
     }
 
     #[test]

@@ -199,7 +199,9 @@ pub enum LyricsEvent {
 /// assert_eq!(line_at(&lines, 20.5), Some(1));
 /// ```
 pub fn line_at(lines: &[LyricLine], position: f32) -> Option<usize> {
-    lines.partition_point(|line| line.time <= position).checked_sub(1)
+    // A millisecond timestamp may land just before its boundary when
+    // seeking to an integral audio frame while paused.
+    lines.partition_point(|line| line.time <= position + 0.0005).checked_sub(1)
 }
 
 /// Whether `lines` have words to sing: not only empty lines, notes (`♪`) or a mark that
@@ -840,7 +842,7 @@ impl LyricsView {
 
     /// Consume line keys while reading, including during the handoff to timed lyrics.
     /// Once the current line lights up, the keys can seek again.
-    pub fn step_reader(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+    pub fn step_reader(&mut self, next: bool, count: u32, cx: &mut Context<Self>) -> bool {
         if self.timing == Timing::Synced {
             // A line seek ends manual browsing immediately. Absorb the wheel
             // offset before the playback feed retargets the glide.
@@ -860,7 +862,7 @@ impl LyricsView {
         if self.viewport <= 0.0 {
             return true;
         }
-        let step = (self.style.line.line + 2.0 * self.style.gap).min(self.viewport);
+        let step = (self.style.line.line + 2.0 * self.style.gap).min(self.viewport) * count.max(1) as f32;
         self.scroll_reader(if next { step } else { -step }, cx);
         true
     }
@@ -1687,6 +1689,8 @@ mod tests {
         let lines = lines(&[10.0, 20.5, 20.5, 31.0]);
         assert_eq!(line_at(&lines, 0.0), None, "nothing is sung before the first line");
         assert_eq!(line_at(&lines, 9.99), None);
+        assert_eq!(line_at(&lines, 9.999), None);
+        assert_eq!(line_at(&lines, 9.99998), Some(0));
         assert_eq!(line_at(&lines, 10.0), Some(0));
         assert_eq!(line_at(&lines, 15.0), Some(0));
         assert_eq!(line_at(&lines, 20.5), Some(2), "of lines with one timestamp the last is current");
