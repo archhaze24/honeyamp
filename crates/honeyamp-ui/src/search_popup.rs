@@ -1072,7 +1072,11 @@ impl SearchPopup {
                             .items_center()
                             .gap(px(10.0))
                             .child(title.flex_shrink_1())
-                            .child(subtitle.flex_shrink_1().min_w(px(40.0)).relative().top(px(subtitle_shift)))
+                            // Reserve a little context, then give the title first
+                            // use of the remaining width, even for long credits.
+                            .when(!data.subtitle.is_empty(), |row| {
+                                row.child(subtitle.flex_1().min_w(px(96.0)).relative().top(px(subtitle_shift)))
+                            })
                     };
                     let meta = match &data.meta {
                         SearchMeta::None | SearchMeta::PlainLyrics => None,
