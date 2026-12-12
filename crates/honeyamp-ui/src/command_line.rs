@@ -6,9 +6,11 @@
 use gpui::{App, Entity, Focusable, IntoElement, MouseButton, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    controls::{Kbd, palette},
+    controls::{Kbd, Tooltip, button_surface, palette},
+    fades::LiveLabel,
     icon::{Icon, icon},
-    text_input::TextInput,
+    motion::{Clock, Motion, Tween},
+    text_input::{TextInput, TextInputEvent},
     theme::text,
 };
 
@@ -58,6 +60,22 @@ impl SearchField {
     }
 }
 
+fn field_fade(id: &'static str, active: bool, window: &mut Window, cx: &mut App) -> f32 {
+    let target = f32::from(active);
+    let fade = window.use_keyed_state(id, cx, |_, _| Tween::fixed(target));
+    fade.update(cx, |fade, cx| {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        if fade.target() != target {
+            *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.12, ..Motion::FADE });
+        }
+        if !fade.done(now) {
+            crate::debug::animate(window, cx, "filter");
+        }
+        fade.value(now)
+    })
+}
+
 impl RenderOnce for SearchField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
@@ -66,7 +84,45 @@ impl RenderOnce for SearchField {
             (input.focus_handle(cx), input.text().is_empty())
         };
         let focused = focus.is_focused(window);
+        let focus_amount = field_fade("filter-focus", focused, window, cx);
+        let clear_amount = field_fade("filter-filled", !empty, window, cx);
         let show_hint = !focused && empty;
+        // Keep the text origin fixed as the magnifier becomes a clear button.
+        let leading = div()
+            .relative()
+            .flex_none()
+            .size(px(24.0))
+            .when(clear_amount < 1.0, |slot| {
+                slot.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .opacity(1.0 - clear_amount)
+                        .child(icon(Icon::Search, 13.0, palette.text_3)),
+                )
+            })
+            .when(!empty || clear_amount > 0.0, |slot| {
+                let input = self.input.clone();
+                let button = button_surface("filter-clear", palette.white(0.0), palette.white(0.12), window, cx)
+                    .absolute()
+                    .inset_0()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .opacity(clear_amount)
+                    .child(icon(Icon::Close, 14.0, palette.text_2))
+                    .when(!empty, |button| {
+                        button
+                            .tooltip(|_, cx| Tooltip::view("Clear filter", cx))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(move |_, _, cx| input.update(cx, |_, cx| cx.emit(TextInputEvent::Cancelled)))
+                    });
+                slot.child(button)
+            });
         let correction = self.correction.filter(|_| !empty).map(|corrected| {
             div()
                 .flex_none()
@@ -75,7 +131,7 @@ impl RenderOnce for SearchField {
                 .text_size(px(text::TINY.size))
                 .line_height(px(text::TINY.line))
                 .text_color(palette.text_3)
-                .child(SharedString::from(format!("corrected to “{corrected}”")))
+                .child(LiveLabel::new("filter-correction", SharedString::from(format!("corrected to “{corrected}”"))))
         });
         let field = div()
             .w(px(self.width))
@@ -83,16 +139,17 @@ impl RenderOnce for SearchField {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(7.0))
-            .px(px(12.0))
+            .gap(px(2.0))
+            .pl(px(6.0))
+            .pr(px(12.0))
             .rounded_full()
-            .bg(palette.white(if focused { 0.14 } else { 0.09 }))
+            .bg(palette.white(0.09 + 0.05 * focus_amount))
             .text_size(px(text::SMALL.size))
             .line_height(px(text::SMALL.line))
             .text_color(palette.text)
-            // A click anywhere on the pill goes to the text.
+            // The clear button handles its own click.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&focus, cx))
-            .child(icon(Icon::Search, 13.0, palette.text_3))
+            .child(leading)
             .child(div().flex_1().min_w_0().child(self.input))
             .when_some(self.count.filter(|_| !empty), |field, count| {
                 field.child(
@@ -101,7 +158,8 @@ impl RenderOnce for SearchField {
                         .text_size(px(text::TINY.size))
                         .line_height(px(text::TINY.line))
                         .text_color(palette.text_3)
-                        .child(count),
+                        .ml(px(5.0))
+                        .child(LiveLabel::new("filter-count", count)),
                 )
             })
             .when_some(self.key_hint.filter(|_| show_hint), |field, key| field.child(Kbd::new(key).bare()));

@@ -151,6 +151,7 @@ rules of [search](search.md#what-matches): letter case, diacritics and punctuati
 a query typed in the wrong keyboard layout or in Latin letters for a Cyrillic name still finds it, and `year:`,
 `genre:`, `artist:` and `album:` narrow the results. The field shows how many tiles match.
 
+Press `:` in the grid to open the [command palette](commands.md).
 The best matches come first. `:filter-order view` keeps the order of the view instead; `:filter-order` switches back,
 and the choice is kept. An open album shows why it matched: small chips under the title (`artist`, `year 1993`,
 `genre Shoegaze`) and a mark on each matching track.
@@ -162,11 +163,11 @@ In the field:
 | Enter | Keep the filter and go to the grid, at the first match. Nothing opens. |
 | Esc | Remove the filter. |
 | Down, Up (Control+N, Control+P) | Select the next or previous match. |
-| Command+Enter (macOS), Alt+Enter (default on Windows and Linux, also with Ctrl as the app modifier) | Play from the matching lyric line. |
+| Command+Enter (macOS), Alt+Enter (Windows and Linux, even if you chose Ctrl for shortcuts) | Play from the matching lyric line. |
 
-The palette commands `filter-next` and `filter-previous` move between matches. Esc in the grid closes what is open
-first, then removes the filter. Choose **Clear filter** in the title-bar ellipsis or run `:filter-clear` to remove it
-at once.
+Use `filter-next` and `filter-previous` to move between matches. If an album is open, press Esc to close it,
+then Esc again to clear the filter. To clear it immediately, click **×** at the left of the field, choose **Clear filter**
+in the title-bar menu (…), or run `:filter-clear`.
 
 ## Moving between areas
 

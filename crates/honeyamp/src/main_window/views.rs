@@ -165,6 +165,22 @@ impl Render for TitleView {
             let show_correction = width >= 900.0 && correction.is_some();
             let tabs_room = title_tabs_room(width, actions_width, field, show_correction);
             let show_tabs = field.is_none() || tabs_room >= 300.0 || Tabs::fits(&views, current, tabs_room, window, cx);
+            // In a narrow window the tabs and filter take turns in the same space.
+            // Keep the search, menu and panel buttons steady through the swap.
+            let layout = (show_tabs, field.is_some());
+            let state = window.use_keyed_state("title-layout", cx, |_, _| (layout, Tween::fixed(1.0)));
+            let reveal = state.update(cx, |(previous, opacity), cx| {
+                let clock = Clock::global(cx);
+                let now = clock.now();
+                if *previous != layout {
+                    *previous = layout;
+                    opacity.reveal_view(clock, now);
+                }
+                if !opacity.done(now) {
+                    honeyamp_ui::debug::animate(window, cx, "title layout");
+                }
+                opacity.value(now)
+            });
             let more_open = menu_room == Some(tabs_room) && show_tabs;
             if menu_room.is_some() && !more_open {
                 entity.update(cx, TitleView::close_more);
@@ -212,7 +228,8 @@ impl Render for TitleView {
                     .correction(correction.filter(|_| show_correction));
                 let hint =
                     super::mouse::shortcut_hint(cx, honeyamp_core::keymap::Context::Grid, &Command::Filter(None));
-                actions = actions.child(if let Some(hint) = hint { filter.key_hint(hint) } else { filter });
+                let filter = if let Some(hint) = hint { filter.key_hint(hint) } else { filter };
+                actions = actions.child(div().flex_none().opacity(reveal).child(filter));
             }
             let palette = honeyamp_ui::controls::palette(window, cx);
             actions = actions
@@ -249,7 +266,7 @@ impl Render for TitleView {
             let actions = actions.child(div().w(px(0.0)));
             let row = div().w(bounds.size.width).h(bounds.size.height).flex().items_center();
             row.gap(px(TITLE_GAP))
-                .when(show_tabs, |row| row.child(tabs))
+                .when(show_tabs, |row| row.child(div().flex_none().opacity(reveal).child(tabs)))
                 .child(drag_area().flex_1().min_w(px(DRAG_MIN)))
                 .child(actions)
                 .into_any_element()
