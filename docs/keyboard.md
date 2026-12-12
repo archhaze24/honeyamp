@@ -1,27 +1,24 @@
 # Keyboard
 
-Use vim-style keys to navigate honeyamp. `?` lists them: it opens the
-[command palette](commands.md) in its keys mode, marked `?` instead of `:`, which shows the commands with their keys
-(made from the bindings in use) and finds a command by what it does or by its keys. After the first key of a
+Press `?` to look up shortcuts in the [command palette](commands.md). After the first key of a
 sequence such as `g` or `,`, a panel at the bottom lists the keys that may follow, once you pause for a moment.
 
 After you right-click an item or click **More** beside the tabs, use ↑ and ↓ or `k` and `j` to move,
 Enter to choose and Esc to dismiss. Right-click menus skip unavailable actions.
 
-With nothing typed, the keys mode lists every key: first the commands you run most from the palette (a few
-essentials until you have run enough), then the keys of the place you are in (the grid, an open album, the queue,
-the lyrics), then all the others, place by place: those that work everywhere, the grid, an open album, the queue,
-the lyrics, the full-screen lyrics, the filter field, the command line and the search popup.
+When you open `?`, you see frequently used commands first, followed by shortcuts for the area with keyboard focus
+and then shortcuts for other areas.
 
-- What you type finds commands two ways at once. Commands whose keys start with what you typed come first, their keys
-  lit (typing `gp` finds "grid: playing album"); the others are found by what they do, as the `:` palette finds
-  commands: `shuffle`, `lyrics`. A row whose keys work only in one place says where: `queue`, `lyrics`.
-- A key pressed with Command, Control or Option (Alt), Shift with an arrow, or a key that neither types nor edits (the
-  function keys, Delete, Page Up and Page Down) is not typed: it shows in the field and finds the commands bound to
-  it. Keys the system takes first, such as Command+Q or Command+Tab, never reach it. Backspace takes it back.
-- `<Up>`, `<Down>`, `<C-j>`, `<C-k>`, Tab and Shift+Tab move through the rows, and the list scrolls with them;
-  Enter runs the selected command, Shift+Enter keeps the palette open for playback controls and closes it for navigation, selections and confirmations.
-- Esc takes back what you typed or pressed, then closes the palette; `?` closes it too while nothing is searched for.
+- Type `gp` to find shortcuts that start with those keys, or search for an action such as `shuffle`.
+- Type a shortcut name such as `ctrl+j`, `cmd+shift+o` or `shift+right` to look it up safely.
+  If you press Control+J instead, the selection moves down. System shortcuts can also run immediately.
+- ↑, ↓, Control+J, Control+K, Tab and Shift+Tab move through the list.
+- Enter or a click runs the selected command if it works where you opened `?`. Other rows are for reference.
+  For example, from the grid, selecting the `open-folder` row marked **queue** shows **Not available here**.
+  To use it, close the palette, press `g q` to focus the queue, select a track and press `o`.
+- Shift+Enter keeps the palette open for playback controls such as shuffle. It closes for actions such
+  as opening a folder, switching views or confirming a change.
+- Esc clears the search. With an empty search, Esc or `?` closes the palette.
 
 Keys are written here as in the [config file](configuration.md#keymap): `<C-d>` is Control+D, `<S-Enter>`
 Shift+Enter, `<A-1>` Option+1 (Alt+1 on Windows and Linux), and `<D-q>` the app modifier plus Q.

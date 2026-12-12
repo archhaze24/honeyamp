@@ -374,7 +374,13 @@ impl RenderOnce for CommandPalette {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let description_shift = theme::baseline_shift(window, &frame.font, ROW_NAME, ROW_DESCRIPTION);
-        let content = self.content;
+        let mut content = self.content;
+        // Keys mode handles Escape before command-line bindings, even when rebound.
+        let keys_escape = (content.mode == PaletteMode::Keys).then(|| {
+            content.shortcuts.close = None;
+            let searched = content.chord.is_some() || !self.input.read(cx).text().is_empty();
+            FooterHint::new(7, vec![HintKey::Text("esc".into())], if searched { "Clear" } else { "Close" })
+        });
         let on_pick = self.on_pick;
         let scroll = content
             .scroll
@@ -626,7 +632,7 @@ impl RenderOnce for CommandPalette {
                     }))
             };
 
-        let hints = if count == 0 {
+        let mut hints = if count == 0 {
             FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
             footer_hints(
@@ -636,6 +642,7 @@ impl RenderOnce for CommandPalette {
                 &content.shortcuts,
             )
         };
+        hints.hints.extend(keys_escape);
         let equalizer = self.equalizer;
         let (accent, dim) = (palette.accent, palette.text_4);
         let footer = div()

@@ -290,11 +290,22 @@ impl Palette {
         })
     }
 
+    // The same command can mean different things in the queue, the search
+    // popup and the grid. A shortcut listed for another area is reference only.
+    fn reference_only(&self) -> bool {
+        self.mode == PaletteMode::Keys
+            && self
+                .selected
+                .and_then(|index| self.rows.get(index))
+                .is_some_and(|row| row.context != Context::Global && row.context != self.context)
+    }
+
     /// Keep the footer and the action in sync even for partial names and arguments.
     fn resolve(&self, typed: &str) -> Result<Taken, String> {
         // The keys mode runs the row chosen, or the best one; nothing chosen closes it.
         if self.mode == PaletteMode::Keys {
             return Ok(match self.selected.and_then(|index| self.rows.get(index)) {
+                Some(_) if self.reference_only() => Taken::Invalid,
                 Some(row) => Taken::Run(row.command.clone()),
                 None => Taken::Nothing,
             });
@@ -346,6 +357,9 @@ impl Palette {
         if self.mode == PaletteMode::Keys {
             let mut content = self.keys_content(text);
             content.shortcuts = crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine);
+            if self.reference_only() {
+                content.shortcuts.activate = None;
+            }
             return content;
         }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
@@ -425,6 +439,7 @@ impl Palette {
         let searched = !text.trim().is_empty() || self.chord.is_some();
         let (enter, stay_open) = self.enter_hint(text);
         let summary: SharedString = match (searched, self.rows.len()) {
+            _ if self.reference_only() => "Not available here".into(),
             (false, _) => "type, or press a key".into(),
             (true, 0) => SharedString::default(),
             (true, 1) => "1 found".into(),
@@ -434,7 +449,7 @@ impl Palette {
             scroll: self.scroll.clone(),
             items,
             selected: self.selected,
-            hint: None,
+            hint: self.message.clone(),
             enter: enter.into(),
             stay_open,
             summary,
@@ -833,6 +848,28 @@ mod tests {
             rows: Vec::new(),
             chord: None,
         }
+    }
+
+    #[test]
+    fn looking_up_a_key_from_another_area_cannot_act_on_the_current_selection() {
+        let mut palette = palette_for("");
+        palette.mode = PaletteMode::Keys;
+        let keymap = Keymap::default();
+        for (text, here, elsewhere) in
+            [("open-folder", Context::Grid, Context::Queue), ("copy-selection", Context::Global, Context::Search)]
+        {
+            palette.rows =
+                key_sheet::key_rows(&keymap, Context::Grid, text, None, &CommandUsage::default(), SystemTime::now());
+            let find = |context| palette.rows.iter().position(|row| row.context == context).unwrap();
+            palette.selected = Some(find(elsewhere));
+            assert_eq!(palette.take(text), Taken::Invalid);
+            assert_eq!(palette.keys_content(text).summary.as_ref(), "Not available here");
+            palette.selected = palette.rows.iter().position(|row| row.context == here);
+            assert_eq!(palette.take(text), Taken::Run(command::parse(text).unwrap()));
+        }
+        let done = PaletteHint::Done("Shuffle on".into());
+        palette.set_message(done.clone());
+        assert_eq!(palette.keys_content("").hint, Some(done));
     }
 
     #[test]

@@ -81,6 +81,49 @@ fn all_rows(keymap: &Keymap) -> Vec<KeyRow> {
     rows
 }
 
+/// Look up even shortcuts consumed by the palette or desktop without pressing them.
+/// Use physical modifiers here, as on the key caps, regardless of the app modifier.
+fn typed_chord(text: &str) -> Option<KeyStroke> {
+    let mut rest = text.trim();
+    let mut held = Modifiers::NONE;
+    loop {
+        let first = rest.chars().next()?;
+        let (name, key) = match first {
+            '⌃' | '⌘' | '⌥' | '⇧' => rest.split_at(first.len_utf8()),
+            _ if rest == "+" => break,
+            _ => match rest.split_once('+') {
+                Some(parts) => parts,
+                None => break,
+            },
+        };
+        match name.trim().to_ascii_lowercase().as_str() {
+            "ctrl" | "control" | "⌃" => held.ctrl = true,
+            "cmd" | "command" | "super" | "⌘" => held.cmd = true,
+            "alt" | "option" | "⌥" => held.alt = true,
+            "shift" | "⇧" => held.shift = true,
+            _ => return None,
+        }
+        rest = key.trim_start();
+    }
+    if held == Modifiers::NONE {
+        return None;
+    }
+    let key = match rest {
+        "↑" => Key::Up,
+        "↓" => Key::Down,
+        "←" => Key::Left,
+        "→" => Key::Right,
+        _ => {
+            let stroke = format!("<{}>", rest.to_lowercase()).parse::<KeyStroke>().ok()?;
+            if stroke.modifiers != Modifiers::NONE {
+                return None;
+            }
+            stroke.key
+        }
+    };
+    Some(KeyStroke::new(held, key))
+}
+
 /// The keys of `text` typed one by one: a capital as Shift and its letter, a space as
 /// Space. `None` for text no key types alone.
 fn text_strokes(text: &str) -> Option<Vec<KeyStroke>> {
@@ -133,7 +176,8 @@ pub(crate) fn key_rows(
         }
     };
     let lift = |row: &KeyRow| usage_lift(usage.line_score(&row.command.to_string(), now));
-    if let Some((key, other)) = chord {
+    let typed = typed_chord(text).map(|stroke| (stroke, None));
+    if let Some((key, other)) = chord.or(typed.as_ref()) {
         let mut found: Vec<(u32, KeyRow)> = rows
             .into_iter()
             .filter_map(|mut row| {
@@ -395,6 +439,26 @@ mod tests {
         let sequence: KeySequence =
             keys.parse::<KeyTokens>().expect("valid keys").resolve(KeyStroke::plain(Key::Char(',')));
         sequence.strokes()[0]
+    }
+
+    #[test]
+    fn typed_shortcuts_match_physical_keys_without_pressing_them() {
+        for (text, keys) in [
+            ("ctrl+j", "<C-j>"),
+            ("Control + J", "<C-j>"),
+            ("Ctrl++", "<C-+>"),
+            ("Shift+Right", "<S-Right>"),
+            ("⇧→", "<S-Right>"),
+            ("⌘⇧O", "<D-S-o>"),
+            ("Cmd+Shift+O", "<D-S-o>"),
+        ] {
+            assert_eq!(typed_chord(text), Some(stroke(keys)), "{text}");
+        }
+        for text in ["gp", "G", "+", "Ctrl+", "Ctrl+J+K", "Ctrl+C-J", "unknown+j"] {
+            assert_eq!(typed_chord(text), None, "{text}");
+        }
+        let matches = rows(Context::Grid, "Ctrl+J");
+        assert!(matches.iter().any(|row| row.context == Context::CommandLine && !row.hits.is_empty()));
     }
 
     #[test]
