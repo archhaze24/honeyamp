@@ -1868,7 +1868,7 @@ impl MainWindow {
         self.cache_card.is_open() || self.history_card_open()
     }
 
-    fn prepare_modal(&mut self, cx: &mut Context<Self>) {
+    fn dismiss_transients(&mut self, cx: &mut Context<Self>) {
         self.dismiss_menu(cx);
         self.title.update(cx, TitleView::close_more);
         self.keys.cancel(Clock::global(cx));
@@ -1877,6 +1877,24 @@ impl MainWindow {
         self.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
         self.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
+    }
+
+    /// A result opened from a different window must own the next key. In particular,
+    /// Enter must never accept a confirmation left behind the search popup.
+    pub(crate) fn prepare_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.command_open {
+            self.close_command_line(window, cx);
+        }
+        self.dismiss_transients(cx);
+        self.close_cache_card(cx);
+        self.finish_history_card(false, cx);
+        self.set_about(false, cx);
+        self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+        self.focus_grid(window, cx);
+    }
+
+    fn prepare_modal(&mut self, cx: &mut Context<Self>) {
+        self.dismiss_transients(cx);
         if self.command_open {
             let (handle, this) = (self.window_handle, cx.entity());
             cx.defer(move |cx| {
@@ -2161,6 +2179,7 @@ impl MainWindow {
     /// Shows where a link or a search result leads, with the way back on Esc.
     pub(crate) fn show_target(&mut self, target: LinkTarget, window: &mut Window, cx: &mut Context<Self>) {
         self.restore_browse = false;
+        self.prepare_navigation(window, cx);
         self.end_takeover(window, cx);
         // Showing a place of the browser is navigation: the full-screen lyrics go, as
         // for every action `dispatch::over_fullscreen_lyrics` sends away (a link
@@ -2443,11 +2462,10 @@ impl MainWindow {
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
-        self.keys.cancel(Clock::global(cx));
-        self.set_details(false, cx);
-        self.cache_card = Default::default();
-        self.title.update(cx, TitleView::close_more);
-        self.history_card = None;
+        self.dismiss_transients(cx);
+        self.close_cache_card(cx);
+        self.finish_history_card(false, cx);
+        self.set_about(false, cx);
         let context = if self.command_open {
             self.palette.context()
         } else {

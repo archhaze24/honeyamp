@@ -602,6 +602,21 @@ pub(crate) fn dispatch_with_activation(
             return Err(DispatchError::NoWindow);
         }
         validate_view(command, cx)?;
+        if !origin.in_main_window()
+            && (changes_view(command)
+                || matches!(
+                    command,
+                    Command::Filter(_)
+                        | Command::FilterClear
+                        | Command::SearchNext
+                        | Command::SearchPrevious
+                        | Command::GotoPlaying
+                        | Command::Back
+                ))
+            && let Some(main) = app::main_window(cx)
+        {
+            main.update(cx, MainWindow::prepare_navigation).ok();
+        }
     }
     if !prepare_lyrics_screen(&action, cx) {
         return Ok(None);
