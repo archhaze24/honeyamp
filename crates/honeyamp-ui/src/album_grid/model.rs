@@ -63,13 +63,15 @@ impl OutgoingPicture {
     }
 }
 
-/// How many bytes of cover pixels the views that are not shown hold between them, for
-/// when they come back. A cover is 320 px square by default (0.4 MiB), an artist's
-/// picture up to 512 px (1 MiB), a collage four covers, and the tiles on screen and
-/// nearby are some 60 to 100: the bound holds the covers of the albums, the pictures of
-/// the artists and the collages of a third view. The `Arc`s also keep their GPU
-/// textures alive.
+/// Hidden views share roughly one 512 px portrait per visible tile, or about
+/// two screens of 320 px covers. Even a narrow grid keeps a small working set.
+/// Each retained image can also keep its GPU texture alive.
 const REMEMBERED_BYTES: usize = 192 << 20;
+
+fn hidden_budget(cols: usize, height: f32, pitch: f32) -> usize {
+    let rows = (height / pitch).ceil() as usize;
+    cols.saturating_mul(rows).clamp(16, 192) << 20
+}
 
 /// What a view leaves behind when another takes the grid: where its cursor and its
 /// scroll were, and the images it showed around its viewport.
@@ -828,22 +830,18 @@ impl Model {
     /// then for those nearby, up to [`REMEMBERED_BYTES`]; they are clones, so that they
     /// outlive the grid letting go of its own far from the viewport.
     fn remember(&self, now: Time) -> Remembered {
-        let (places, visible): (Vec<usize>, usize) = match &self.ranges {
-            Some((visible, nearby, _, _)) => (
-                visible
-                    .clone()
-                    .chain(nearby.start..visible.start)
-                    .chain(visible.end.max(nearby.start)..nearby.end)
-                    .collect(),
-                visible.len(),
-            ),
-            None => ((0..self.albums.len()).collect(), 0),
+        let (on_screen, nearby) = match &self.ranges {
+            Some((visible, nearby, _, _)) => (visible.clone(), nearby.clone()),
+            None => (0..0, 0..self.albums.len()),
         };
+        let visible = on_screen.len();
+        let places =
+            on_screen.clone().chain(nearby.start..on_screen.start).chain(on_screen.end.max(nearby.start)..nearby.end);
         let mut seen = HashSet::new();
         let mut room = self.remembered_limit;
         let mut covers = Vec::new();
         let mut on_screen = None;
-        'tiles: for (place, tile) in places.iter().filter_map(|place| self.albums.get(*place)).enumerate() {
+        'tiles: for (place, tile) in places.filter_map(|place| self.albums.get(place)).enumerate() {
             if place == visible {
                 on_screen = Some(covers.len());
             }
@@ -995,9 +993,9 @@ impl Model {
     /// Lets go of the images the views that are not shown remember, for artist pictures
     /// that have been switched off: those views would bring them back.
     pub fn forget_remembered_covers(&mut self) {
-        self.before_filter = None;
-        for (_, remembered) in &mut self.remembered {
+        for remembered in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
             remembered.covers.clear();
+            remembered.on_screen = 0;
         }
     }
 
@@ -1102,6 +1100,22 @@ impl Model {
         };
         self.outgoing.remove(&key);
         self.covers.insert(key, Cover { image, since });
+        true
+    }
+
+    /// Keep a small reserve for reversing direction, independent of how many
+    /// tiles fit at the previous zoom. Evict in batches to avoid churning a row
+    /// at a time. Closing panels still draw their covers until they settle.
+    pub fn trim_covers(&mut self, nearby: &[AlbumKey], playing: Option<AlbumKey>) -> bool {
+        const SPARE: usize = 32;
+        if self.covers.len() <= SPARE || self.panels.iter().any(|panel| panel.closing) {
+            return false;
+        }
+        let keep: HashSet<_> = nearby.iter().copied().chain(playing).collect();
+        if self.covers.keys().filter(|key| !keep.contains(key)).nth(SPARE).is_none() {
+            return false;
+        }
+        self.covers.retain(|key, _| keep.contains(key));
         true
     }
 
@@ -2353,8 +2367,21 @@ impl Model {
         }
         self.viewport = (width, height);
         self.cols = cols;
+        if first_layout || reflowed || resized {
+            let pitch = self.metrics.cover_for(width, cols) + self.metrics.caption + self.metrics.row_gap;
+            let limit = hidden_budget(cols, height, pitch);
+            let previous = std::mem::replace(&mut self.remembered_limit, limit);
+            if limit < previous {
+                self.trim_remembered();
+            }
+        }
 
+        let panel_count = self.panels.len();
         self.panels.retain(|panel| !(panel.closing && panel.progress.done(now)));
+        if panel_count != self.panels.len() {
+            // Revisit cover eviction deferred while a closing panel still drew them.
+            self.ranges = None;
+        }
         if reflowed {
             // The rows are new: a closing panel could now share a row with the open one.
             self.panels.retain(|panel| !panel.closing);
@@ -3704,6 +3731,43 @@ mod tests {
         assert_eq!(model.selected_key(), Some(AlbumKey(1039)));
         assert_eq!(model.scroll.target(), scroll);
         assert_eq!(model.covers.get(&AlbumKey(1039)).expect("restored cover").since, None);
+    }
+
+    #[test]
+    fn forgetting_artist_images_preserves_the_place_before_an_empty_filter() {
+        let (mut model, clock) = albums_view();
+        model.select(39, &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let scroll = model.scroll.target();
+        model.set_cover(AlbumKey(39), image(), None);
+        model.set_filtered_view_albums("albums", Vec::new(), 1, true, Time(3.0));
+        model.forget_remembered_covers();
+        model.set_filtered_view_albums("albums", albums(0..50), 1, false, Time(4.0));
+        assert_eq!(model.selected_key(), Some(AlbumKey(39)));
+        assert_eq!(model.scroll.target(), scroll);
+        assert!(model.covers.is_empty());
+    }
+
+    #[test]
+    fn hidden_view_budget_scales_with_the_visible_grid() {
+        assert_eq!(hidden_budget(1, 200.0, 200.0), 16 << 20);
+        assert_eq!(hidden_budget(8, 601.0, 200.0), 32 << 20);
+        assert_eq!(hidden_budget(40, 2160.0, 120.0), REMEMBERED_BYTES);
+    }
+
+    #[test]
+    fn shrinking_the_viewport_releases_far_covers_in_one_batch() {
+        let (mut model, _) = albums_view();
+        for key in 0..50 {
+            model.set_cover(AlbumKey(key), image(), None);
+        }
+        let nearby: Vec<_> = (0..17).map(AlbumKey).collect();
+        let playing = AlbumKey(49);
+        assert!(!model.trim_covers(&nearby, Some(playing)));
+        assert_eq!(model.covers.len(), 50);
+        assert!(model.trim_covers(&nearby[..16], Some(playing)));
+        assert_eq!(model.covers.len(), 17);
+        assert!(nearby[..16].iter().chain([&playing]).all(|key| model.covers.contains_key(key)));
     }
 
     #[test]

@@ -699,6 +699,11 @@ impl AlbumGrid {
         self.model.cover_usage()
     }
 
+    /// Release excess images far from the viewport in a single update.
+    pub fn trim_covers(&mut self, nearby: &[AlbumKey], playing: Option<AlbumKey>, cx: &mut Context<Self>) {
+        self.apply(cx, |model, _| model.trim_covers(nearby, playing));
+    }
+
     /// Lets go of the cover of an album, for albums far from the viewport. Its
     /// texture is freed once nothing else holds the image.
     pub fn release_cover(&mut self, album: AlbumKey, cx: &mut Context<Self>) {

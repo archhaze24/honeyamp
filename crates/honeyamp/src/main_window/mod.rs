@@ -48,7 +48,6 @@ mod swipe;
 pub(crate) mod tasks;
 mod views;
 
-use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -88,8 +87,6 @@ use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu,
 
 /// The size the window opens with, in logical pixels.
 const OPEN_SIZE: (f32, f32) = (1360.0, 860.0);
-/// Covers the grid keeps before it lets go of those far from the viewport.
-const COVERS_KEPT: usize = 240;
 /// Lines a half page moves the cursor in the lyrics.
 const LYRICS_HALF_PAGE: isize = 5;
 /// How long after the first key of a sequence the which-key panel appears: someone
@@ -2271,21 +2268,9 @@ impl MainWindow {
     /// them, every time the range changes), and lets go of covers far away once the
     /// grid holds many.
     fn load_covers(&mut self, nearby: &[AlbumKey], cx: &mut Context<Self>) {
-        let near: HashSet<AlbumKey> = nearby.iter().copied().collect();
         let grid = self.grid.read(cx);
         let wanted: Vec<AlbumKey> = nearby.iter().copied().filter(|album| !grid.has_cover(*album)).collect();
-        let far: Vec<AlbumKey> = if grid.covers().count() > COVERS_KEPT {
-            grid.covers().filter(|album| !near.contains(album) && Some(*album) != self.playing_album).collect()
-        } else {
-            Vec::new()
-        };
-        if !far.is_empty() {
-            self.grid.update(cx, |grid, cx| {
-                for album in far {
-                    grid.release_cover(album, cx);
-                }
-            });
-        }
+        self.grid.update(cx, |grid, cx| grid.trim_covers(nearby, self.playing_album, cx));
         // Also when nothing is missing: that replaces the wishes made before.
         let sink = CoverSink::new(cx.entity().downgrade());
         covers::with(cx, |provider, cx| provider.request(wanted, sink, cx));
