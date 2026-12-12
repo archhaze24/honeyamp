@@ -270,9 +270,8 @@ pub enum GridEvent {
     RangeChanged {
         /// The places of the tiles on screen now.
         visible: Range<usize>,
-        /// The places of the tiles of the row at the top of the view: the first row
-        /// whose covers show at least half. For things that follow the position in the
-        /// list (a letter index).
+        /// The row at the top, or just the tile owning the open panel there.
+        /// Used to mark the current letter.
         top: Range<usize>,
         /// The albums whose covers are worth loading: those of the tiles on screen
         /// first, then those of the albums of an open group, then those of the tiles
@@ -610,7 +609,7 @@ impl AlbumGrid {
         self.model.open_album()
     }
 
-    /// The place of the first tile of the row at the top of the view.
+    /// The first tile of the top row, or the tile owning the panel at the top.
     pub fn first_visible(&self) -> usize {
         self.model.first_visible()
     }

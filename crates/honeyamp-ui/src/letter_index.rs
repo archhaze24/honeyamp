@@ -55,19 +55,28 @@ impl LetterIndex {
     }
 }
 
-/// Which entries are shown when `count` of them share `height`: all, or every
-/// `step`-th one, the current one always among them.
-fn shown_step(count: usize, height: f32) -> usize {
-    if count == 0 || height >= count as f32 * ENTRY {
-        return 1;
+/// Evenly spaced slots stay put while scrolling. Replace just the nearest
+/// label with the current initial when there isn't room for every letter.
+fn shown_entries(count: usize, height: f32, current: Option<usize>) -> Vec<usize> {
+    let slots = count.min(((height / ENTRY) as usize).max(1));
+    if slots == 0 {
+        return Vec::new();
     }
-    ((count as f32 * ENTRY / height.max(1.0)).ceil() as usize).max(1)
+    let spread = |index: usize, from: usize, to: usize| {
+        let span = (from - 1).max(1);
+        (index * (to - 1) + span / 2) / span
+    };
+    let mut entries: Vec<_> = (0..slots).map(|slot| spread(slot, slots, count)).collect();
+    if let Some(index) = current.filter(|&index| index < count) {
+        entries[spread(index, count, slots)] = index;
+    }
+    entries
 }
 
 impl RenderOnce for LetterIndex {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
-        let step = shown_step(self.entries.len(), self.height);
+        let entries = shown_entries(self.entries.len(), self.height, self.current);
         let current = self.current;
         let on_select = self.on_select;
         div()
@@ -81,44 +90,48 @@ impl RenderOnce for LetterIndex {
             .text_size(px(text::TINY.size))
             .line_height(px(18.0))
             .font_weight(FontWeight::SEMIBOLD)
-            .children(
-                self.entries
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(index, _)| index % step == 0 || Some(*index) == current)
-                    .map(move |(index, label)| {
-                        let is_current = Some(index) == current;
-                        // Labels longer than a letter are set smaller to fit the strip.
-                        let wide = label.chars().count() > 1;
-                        let hover = palette.text_2;
-                        let (entry, amount) =
-                            crate::controls::hover_surface(("letter", index), window, cx, |_, _, _| {});
-                        let entry = entry
-                            .h(px(ENTRY))
-                            .min_w(px(ENTRY))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .cursor_pointer()
-                            .when(wide, |entry| entry.text_size(px(9.0)))
-                            .child(label);
-                        let entry = if is_current {
-                            entry.bg(palette.text).text_color(palette.ink)
-                        } else {
-                            entry.text_color(crate::tint::mix(
-                                if wide { palette.text_3 } else { palette.text_4 },
-                                hover,
-                                amount,
-                            ))
-                        };
-                        match on_select.clone() {
-                            Some(handler) => entry.on_click(move |_, window, cx| handler(index, window, cx)),
-                            None => entry,
-                        }
-                    }),
-            )
+            .children(entries.into_iter().enumerate().map(|(slot, index)| {
+                let label = self.entries[index].clone();
+                let target = f32::from(Some(index) == current);
+                let state =
+                    window.use_keyed_state(("letter-active", slot), cx, |_, _| crate::motion::Tween::fixed(target));
+                let active = state.update(cx, |fade, cx| {
+                    let clock = crate::motion::Clock::global(cx);
+                    let now = clock.now();
+                    if fade.target() != target {
+                        *fade = clock.tween_at(now, fade.value(now), target, crate::motion::Motion::FADE);
+                    }
+                    if !fade.done(now) {
+                        crate::debug::animate(window, cx, "letter highlight");
+                    }
+                    fade.value(now)
+                });
+                // Labels longer than a letter are set smaller to fit the strip.
+                let wide = label.chars().count() > 1;
+                let hover = palette.text_2;
+                let (entry, amount) = crate::controls::hover_surface(("letter", slot), window, cx, |_, _, _| {});
+                let entry = entry
+                    .h(px(ENTRY))
+                    .min_w(px(ENTRY))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .when(wide, |entry| entry.text_size(px(9.0)))
+                    .child(crate::fades::LiveLabel::new("initial", label));
+                let rest = crate::tint::mix(if wide { palette.text_3 } else { palette.text_4 }, hover, amount);
+                let entry = entry.bg(gpui::Rgba { a: active, ..palette.text }).text_color(crate::tint::mix(
+                    rest,
+                    palette.ink,
+                    active,
+                ));
+                match on_select.clone() {
+                    Some(handler) => entry.on_click(move |_, window, cx| handler(index, window, cx)),
+                    None => entry,
+                }
+            }))
     }
 }
 
@@ -128,11 +141,18 @@ mod tests {
 
     #[test]
     fn entries_thin_out_when_the_strip_is_short() {
-        assert_eq!(shown_step(28, 700.0), 1);
-        assert_eq!(shown_step(28, 28.0 * ENTRY), 1);
-        assert_eq!(shown_step(28, 300.0), 2);
-        assert_eq!(shown_step(28, 100.0), 6);
-        assert_eq!(shown_step(0, 100.0), 1);
-        assert_eq!(shown_step(28, 0.0), 504);
+        assert!(shown_entries(0, 0.0, None).is_empty());
+        assert_eq!(shown_entries(28, 0.0, Some(7)), [7]);
+        for height in [50.0, 100.0, 220.0, 300.0, 700.0] {
+            let rest = shown_entries(28, height, None);
+            assert!(rest.len() as f32 * ENTRY <= height);
+            for current in 0..28 {
+                let shown = shown_entries(28, height, Some(current));
+                assert!(shown.contains(&current));
+                assert!(shown.windows(2).all(|pair| pair[0] < pair[1]));
+                assert_eq!(shown.len(), rest.len());
+                assert!(shown.iter().zip(&rest).filter(|(a, b)| a != b).count() <= 1);
+            }
+        }
     }
 }

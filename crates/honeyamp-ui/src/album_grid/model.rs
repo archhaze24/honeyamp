@@ -636,8 +636,7 @@ impl Model {
         self.open_panel().map(|panel| panel.key)
     }
 
-    /// The place of the first album of the row at the top of the view in the last
-    /// frame ([`GridLayout::top_row`]).
+    /// The leading album of the top row, or the tile owning the panel at the top.
     pub fn first_visible(&self) -> usize {
         self.ranges.as_ref().map_or(0, |(_, _, _, top)| top.start)
     }
@@ -2516,12 +2515,20 @@ impl Model {
             })
             .unwrap_or(0..0);
         let top_row = layout.top_row(scroll);
-        let ranges = (
-            layout.albums_in(visible.clone()),
-            layout.albums_in(nearby),
-            strip_nearby,
-            layout.albums_in(top_row..top_row + 1),
-        );
+        // Once the covers have passed, the open panel can fill several screens.
+        // Keep its own initial until the next row is close to the top.
+        let top = layout
+            .panels
+            .iter()
+            .find_map(|slot| {
+                let panel = self.panels.get(slot.panel)?;
+                let line = scroll + self.metrics.pad_top;
+                let past_cover = line > layout.row_top(slot.row, false) + layout.cover / 2.0;
+                let remaining = layout.panel_top(slot.row, false) + slot.height_now - line;
+                (!panel.closing && past_cover && remaining > layout.cover / 2.0).then_some(panel.album..panel.album + 1)
+            })
+            .unwrap_or_else(|| layout.albums_in(top_row..top_row + 1));
+        let ranges = (layout.albums_in(visible.clone()), layout.albums_in(nearby), strip_nearby, top);
         self.outgoing.retain(|key, picture| {
             let index = self.index[key];
             if !ranges.0.contains(&index) {
@@ -3483,6 +3490,19 @@ mod tests {
         let layout = model.layout(Time(5.0)).expect("laid out");
         let goal = layout.row_top(layout.row_of(27), true) - model.metrics.pad_top;
         assert!((model.scroll.target() - goal).abs() < 0.01, "row 5 at the top, not at the bottom");
+    }
+
+    #[test]
+    fn the_letter_index_follows_the_open_tile_while_reading_its_tracks() {
+        let (mut model, clock) = grid();
+        model.open(AlbumKey(3), details(100), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        let layout = model.layout(Time(2.0)).unwrap();
+        for (scroll, expected) in [(0.0, 0), (layout.panel_top(0, false) + 60.0, 3), (layout.row_top(1, false), 5)] {
+            model.restore_scroll(scroll, Time(3.0));
+            model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+            assert_eq!(model.first_visible(), expected);
+        }
     }
 
     #[test]
