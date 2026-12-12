@@ -263,7 +263,8 @@ impl PopupWindow {
                 }
                 if dispatch::needs_window(&command) {
                     self.hide(window, cx);
-                    cx.defer(move |cx| match app::show_main_window(cx) {
+                    let restore = !dispatch::changes_view(&command);
+                    cx.defer(move |cx| match app::show_main_window_with_browse_restore(restore, cx) {
                         // A window that has just opened is filled right after; the
                         // command waits for that, typed as if in the window.
                         Ok(()) => cx.defer(move |cx| {

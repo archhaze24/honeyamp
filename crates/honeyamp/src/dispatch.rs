@@ -221,9 +221,33 @@ pub fn route(command: &Command) -> Route {
     }
 }
 
-/// Whether `command`, run from outside the main window (the search popup's palette),
-/// needs the window: those of the window itself, and `help`, which is the palette of
-/// keys there. The window comes forward first, as with `honeyamp cmd -w`.
+// The player arranges the tiles, but choosing a view is window navigation.
+// An explicit switch must not compete with restoration of the previous view.
+pub(crate) fn changes_view(command: &Command) -> bool {
+    matches!(command, Command::View(_) | Command::NextView | Command::PreviousView)
+}
+
+pub(crate) fn validate_view(command: &Command, cx: &App) -> Result<(), DispatchError> {
+    if let Command::View(name) = command
+        && honeyamp_core::config::resolve_view(&app::state(cx).config.views, name).is_none()
+    {
+        let tabs = app::state(cx)
+            .config
+            .views
+            .iter()
+            .enumerate()
+            .map(|(index, view)| format!("{} · {}", index + 1, view.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(DispatchError::UnknownView(name.clone(), tabs));
+    }
+    Ok(())
+}
+
+/// Whether a command in the search popup needs the main window. The popup
+/// opens it for navigation, view switches and the list of keyboard shortcuts.
+/// In the terminal, `-w` opens the window if closed. For example,
+/// `honeyamp cmd -w view 1` selects the first tab.
 ///
 /// ```
 /// use honeyamp::dispatch::needs_window;
@@ -236,7 +260,7 @@ pub fn route(command: &Command) -> Route {
 /// # Ok::<(), honeyamp_core::command::ParseError>(())
 /// ```
 pub fn needs_window(command: &Command) -> bool {
-    route(command) == Route::Window || *command == Command::Help(None)
+    changes_view(command) || route(command) == Route::Window || *command == Command::Help(None)
 }
 
 /// Shift-Enter keeps the input active only when it will not steal focus
@@ -244,7 +268,7 @@ pub fn needs_window(command: &Command) -> bool {
 pub(crate) fn keeps_palette(command: &Command) -> bool {
     match route(command) {
         Route::Window => false,
-        Route::Player => true,
+        Route::Player => !changes_view(command),
         Route::App => matches!(
             command,
             Command::HistorySyncOff
@@ -511,6 +535,9 @@ pub enum DispatchError {
     /// The command needs the main window, which is closed.
     #[error("the main window is closed; open it with `honeyamp show`")]
     NoWindow,
+    /// No configured view has this name or number.
+    #[error("unknown view {0:?}. Choose a tab by number or name ({1})")]
+    UnknownView(String, String),
     /// The command acts on the selection, and nothing is selected.
     #[error("nothing is selected")]
     NothingSelected,
@@ -570,6 +597,12 @@ pub(crate) fn dispatch_with_activation(
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Outcome {
+    if let Action::Command(command) = &action {
+        if changes_view(command) && origin == Origin::Remote && !app::main_window_open(cx) {
+            return Err(DispatchError::NoWindow);
+        }
+        validate_view(command, cx)?;
+    }
     if !prepare_lyrics_screen(&action, cx) {
         return Ok(None);
     }
@@ -771,6 +804,15 @@ pub fn report(outcome: Outcome, origin: Origin, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_changes_take_the_window_even_though_the_player_arranges_the_grid() {
+        for command in [Command::View("Artists".into()), Command::PreviousView, Command::NextView] {
+            assert!(changes_view(&command));
+            assert!(needs_window(&command));
+            assert!(!keeps_palette(&command));
+        }
+    }
 
     #[test]
     fn shift_enter_releases_the_palette_for_navigation_and_confirmation() {

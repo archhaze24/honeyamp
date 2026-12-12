@@ -304,7 +304,12 @@ fn handle_event(event: AppEvent, cx: &mut App) {
             Err(error) => {
                 let _ = reply.send(Reply::Error(error.to_string()));
             }
-            Ok(_) => show_then_answer(text, reply, cx),
+            Ok(command) => match dispatch::validate_view(&command, cx) {
+                Ok(()) => show_then_answer(text, !dispatch::changes_view(&command), reply, cx),
+                Err(error) => {
+                    let _ = reply.send(Reply::Error(error.to_string()));
+                }
+            },
         },
         AppEvent::Remote { request: Request::Command(text), reply } => answer_command(text, reply, cx),
         AppEvent::Remote { request, reply } => {
@@ -316,8 +321,8 @@ fn handle_event(event: AppEvent, cx: &mut App) {
 
 /// Brings the main window forward (opening it), then runs a command from a `honeyamp
 /// cmd --show-window` and replies.
-fn show_then_answer(text: String, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
-    match show_main_window(cx) {
+fn show_then_answer(text: String, restore: bool, reply: mpsc::SyncSender<Reply>, cx: &mut App) {
+    match show_main_window_with_browse_restore(restore, cx) {
         Ok(()) => cx.defer(move |cx| answer_command(text, reply, cx)),
         Err(error) => {
             let _ = reply.send(Reply::Error(error.to_string()));
