@@ -62,6 +62,14 @@ impl SearchPictures {
         self.query.is_some() && side == self.shown_side
     }
 
+    /// Repeat only the query still on screen. An empty field shows recent
+    /// listening, and closing the popup or entering command mode clears it.
+    pub(super) fn refresh_query(&mut self) -> Option<&str> {
+        self.query.as_ref()?;
+        self.advance();
+        self.query.as_deref()
+    }
+
     fn advance(&mut self) -> u64 {
         self.pending = None;
         self.generation.fetch_add(1, Ordering::Relaxed) + 1
@@ -392,6 +400,21 @@ fn needs_picture(state: &Shared, artist: ArtistKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn index_refresh_supersedes_pending_pictures_only_for_a_live_query() {
+        let mut pictures = SearchPictures::new(PathBuf::new());
+        assert_eq!(pictures.refresh_query(), None);
+        pictures.search(Some("first".into()), 64);
+        pictures.search(Some("last".into()), 64);
+        let serial = pictures.generation.load(Ordering::Relaxed);
+        assert_eq!(pictures.refresh_query(), Some("last"));
+        assert_ne!(pictures.generation.load(Ordering::Relaxed), serial);
+        pictures.search(Some(String::new()), 64);
+        assert_eq!(pictures.refresh_query(), Some(""));
+        pictures.search(None, 0);
+        assert_eq!(pictures.refresh_query(), None);
+    }
 
     #[test]
     fn clearing_search_keeps_the_rows_until_recent_listening_arrives() {

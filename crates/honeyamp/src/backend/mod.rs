@@ -1105,7 +1105,17 @@ fn show_event(shared: &Rc<RefCell<Shared>>, event: PlayerEvent, cx: &mut App) {
             }
             return;
         }
-        PlayerEvent::PlayCounted { .. } | PlayerEvent::SearchReady { .. } => return,
+        PlayerEvent::SearchReady { .. } => {
+            let mut state = shared.borrow_mut();
+            let Shared { core, search_pictures, .. } = &mut *state;
+            if let Some(core) = core
+                && let Some(query) = search_pictures.refresh_query()
+            {
+                core.search(query);
+            }
+            return;
+        }
+        PlayerEvent::PlayCounted { .. } => return,
     };
     log::info(&message);
     if error {

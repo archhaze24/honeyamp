@@ -63,6 +63,7 @@ pub struct PopupWindow {
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
     context_menu: Option<ContextMenu>,
+    menu_result: Option<u64>,
     toast: Option<ToastSlot>,
     _subscriptions: [Subscription; 3],
 }
@@ -122,6 +123,7 @@ impl PopupWindow {
             hide_task: None,
             palette: None,
             context_menu: None,
+            menu_result: None,
             toast: None,
             _subscriptions: subscriptions,
         };
@@ -338,7 +340,13 @@ impl PopupWindow {
 
     /// Shows results that arrived later for `query`, if it is still what is typed.
     pub(crate) fn update_results(&mut self, query: &str, results: SearchResults, cx: &mut Context<Self>) {
-        if self.query == query {
+        if self.palette.is_none() && self.query == query {
+            if self.context_menu.as_ref().is_some_and(|menu| menu.is_open())
+                && let Some(id) = self.menu_result
+                && !results.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == id)
+            {
+                self.dismiss_context_menu(cx);
+            }
             self.popup.update(cx, |popup, cx| {
                 popup.set_results_pending(results.pending, cx);
                 popup.update_results(results.sections, results.summary, cx);
@@ -499,6 +507,7 @@ impl PopupWindow {
             });
         }
         self.context_menu = Some(menu);
+        self.menu_result = Some(id);
         cx.notify();
     }
 
