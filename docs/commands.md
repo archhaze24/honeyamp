@@ -160,6 +160,8 @@ With items marked in the library, `open`, `activate`, `play-album` and `play-sel
 
 ## Building the caches
 
+In the main window, press `:`, type `build-caches` and press Enter to see the estimate.
+
 honeyamp makes the waveform of a track when the track first plays, and the thumbnails and colours of a cover when the
 cover first shows (see [The cache](library.md#the-cache)). `:build-caches` makes all of them ahead of time, for the
 whole library, so that every seek bar shows its waveform at once and every album plays at its exact
@@ -169,15 +171,17 @@ With the [network](configuration.md#network) on, the same build also looks up th
 [artist pictures](browsing.md#artist-pictures) and [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib)
 while the waveforms and covers are being made. Both go into the cache, never into your music folders. It skips
 artists that have a picture or were looked up lately without one, and tracks that have local synced lyrics or an answer
-from LRCLIB already. To go easy on LRCLIB, the build sends it at most one request every two seconds, so lyrics for a
+from LRCLIB already. The build sends LRCLIB at most one request every two seconds, so lyrics for a
 large library take hours. With [`artist-pictures off`](browsing.md#artist-pictures) the build leaves the pictures
 out, and its estimate does not count them.
 
-First a card above the player bar says what is missing, about how much room it takes, where it goes and about how
-long it takes, for example "Missing: waveforms of 9,120 tracks and 40 covers. About 120 MB in
-~/Library/Caches/honeyamp. About 25 min in the background." The time is measured: honeyamp makes the first missing
-waveform and cover while it works out the estimate. Enter (or Start) starts the build, Esc (or Cancel) leaves
-it. The card gives a separate estimate for the online part, with the number of artists and tracks to look up.
+The card above the player bar lists the missing waveforms and covers, their estimated size and where they go.
+To estimate the time, honeyamp builds the first missing waveform and cover and keeps them even if you cancel.
+With the network on, the card also shows how many artists and tracks it will look up. The two estimates
+overlap because the lookups run alongside the local build. The space estimate covers only the local build.
+
+Press Enter or click Start to begin. To skip online lookups, press Esc or click Cancel, run `:network off`
+and open `:build-caches` again. The network stays off until you run `:network on`.
 When nothing is missing, a message says so instead.
 
 The build gives playback and the window priority and slows down on battery or in saver mode. It uses the
@@ -191,9 +195,13 @@ the build is done.
 
 `:build-caches pictures` and `:build-caches lyrics` fetch only the missing pictures or only the lyrics, without the
 waveforms and covers. Both start without asking and need the network on; `pictures` also needs artist pictures on,
-and says so when they are off. From a terminal, `honeyamp cmd build-caches` prints the estimate.
-`honeyamp cmd build-caches start`, `honeyamp cmd build-caches pictures`, `honeyamp cmd build-caches lyrics` and
-`honeyamp cmd build-caches stop` work as they do in the palette. [Command line](cli.md)
+and says so when they are off.
+
+Leave honeyamp running while you build the caches. You can close the terminal that sent the command.
+Run `honeyamp cmd build-caches` for an estimate before the build or a progress report during it.
+Use `honeyamp cmd build-caches start` to begin and `honeyamp cmd build-caches stop` to stop.
+For just the online tasks, use `honeyamp cmd build-caches pictures` or `honeyamp cmd build-caches lyrics`.
+See [Command line](cli.md).
 
 ## Work in the background
 

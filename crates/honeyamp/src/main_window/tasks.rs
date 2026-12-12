@@ -68,7 +68,7 @@ fn tooltip(progress: &TaskProgress) -> String {
         Some(total) => format!("{} of {} {}", task::count(progress.done), task::count(total), progress.kind.unit()),
         None => format!("{} {}", task::count(progress.done), progress.kind.unit()),
     };
-    let left = progress.eta.map(|eta| format!(", about {} left", task::rough_duration(eta))).unwrap_or_default();
+    let left = progress.eta.map(|eta| format!(", {} left", task::rough_duration(eta))).unwrap_or_default();
     match progress.kind {
         TaskKind::Rescan => format!("Scanning the library folders for changes: {done}{left}"),
         TaskKind::CacheBuild => {
@@ -287,7 +287,7 @@ impl MainWindow {
         if !card.facts.done(now) {
             honeyamp_ui::debug::animate(window, cx, "cache build card");
         }
-        let mut element = ConfirmCard::new("Build the caches of the whole library?", "Start")
+        let mut element = ConfirmCard::new("Build caches for the whole library?", "Start")
             .ready(card.ready())
             .shown(shown)
             .facts_shown(card.facts.value(now))
@@ -296,7 +296,12 @@ impl MainWindow {
         for line in card_lines(card.estimate.as_deref()) {
             element = element.line(line);
         }
-        element = element.note(CARD_NOTE);
+        let online = card.estimate.as_ref().is_some_and(|e| e.pictures_missing > 0 || e.lyrics_missing > 0);
+        element = element.note(if online {
+            "Lookups run alongside the build. For local only, cancel and use :network off."
+        } else {
+            CARD_NOTE
+        });
         Some(
             div()
                 .absolute()
@@ -323,8 +328,13 @@ fn card_lines(estimate: Option<&CacheEstimate>) -> [SharedString; 4] {
         ],
         Some(estimate) => [
             format!("Missing: {}.", estimate.missing()).into(),
-            format!("About {} in {}.", task::size(estimate.bytes), honeyamp_core::paths::display(&estimate.dir)).into(),
-            format!("About {} in the background.", task::rough_duration(estimate.time)).into(),
+            format!(
+                "Local files · about {} in {}",
+                task::size(estimate.bytes),
+                honeyamp_core::paths::display(&estimate.dir)
+            )
+            .into(),
+            format!("Local build · {}", task::rough_duration(estimate.time)).into(),
             estimate.network_summary().unwrap_or_default().into(),
         ],
     }
@@ -391,10 +401,10 @@ mod tests {
             dir: "/var/cache/honeyamp".into(),
         };
         let lines = card_lines(Some(&estimate));
-        assert_eq!(lines[0].as_ref(), "Missing: waveforms of 9,120 tracks and 40 covers.");
-        assert_eq!(lines[1].as_ref(), "About 120 MB in /var/cache/honeyamp.");
-        assert_eq!(lines[2].as_ref(), "About 25 min in the background.");
-        assert_eq!(lines[3].as_ref(), "Online: pictures for 3 artists, lyrics for 120 tracks · about 4 min.");
+        assert_eq!(lines[0].as_ref(), "Missing: 9,120 waveforms and 40 covers.");
+        assert_eq!(lines[1].as_ref(), "Local files · about 120 MB in /var/cache/honeyamp");
+        assert_eq!(lines[2].as_ref(), "Local build · 25 min");
+        assert_eq!(lines[3].as_ref(), "Online lookups · pictures for 3 artists, lyrics for 120 tracks · 4 min");
         assert_eq!(card_lines(None).len(), 4, "as many lines while it is worked out");
     }
 }

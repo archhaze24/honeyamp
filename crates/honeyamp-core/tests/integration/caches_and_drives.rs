@@ -36,7 +36,7 @@ fn the_caches_are_estimated_built_once_and_then_complete() {
     assert!(estimate.bytes >= 7 * 12, "{estimate:?}");
     assert_eq!(estimate.dir, fixture.cache);
     assert!(!estimate.is_complete());
-    assert!(estimate.describe().contains("waveforms of 7 tracks"), "{}", estimate.describe());
+    assert!(estimate.describe().contains("7 waveforms"), "{}", estimate.describe());
 
     h.player.command(Command::CacheBuild(CacheBuildAction::Start)).expect("a player command");
     h.wait("the build to end", |h| h.tasks.iter().any(|task| task.kind == TaskKind::CacheBuild && task.finished));

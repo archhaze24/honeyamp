@@ -112,23 +112,17 @@ impl CacheEstimate {
                 (lyrics > 0).then(|| format!("lyrics for {} {tracks}", task::count(lyrics as u64))),
             ];
             format!(
-                "Online: {} · about {}.",
+                "Online lookups · {} · {}",
                 looked_up.into_iter().flatten().collect::<Vec<_>>().join(", "),
                 task::rough_duration(network::estimate_time(pictures, lyrics)),
             )
         })
     }
 
-    /// What is missing, in a few words: `waveforms of 9,120 tracks and 40 covers`.
+    /// What is missing, in a few words: `9,120 waveforms and 40 covers`.
     pub fn missing(&self) -> String {
-        let tracks = (self.tracks_missing > 0).then(|| {
-            let noun = if self.tracks_missing == 1 { "track" } else { "tracks" };
-            format!("waveforms of {} {noun}", task::count(self.tracks_missing as u64))
-        });
-        let covers = (self.covers_missing > 0).then(|| {
-            let noun = if self.covers_missing == 1 { "cover" } else { "covers" };
-            format!("{} {noun}", task::count(self.covers_missing as u64))
-        });
+        let tracks = (self.tracks_missing > 0).then(|| counted(self.tracks_missing, "waveform"));
+        let covers = (self.covers_missing > 0).then(|| counted(self.covers_missing, "cover"));
         match (tracks, covers) {
             (Some(tracks), Some(covers)) => format!("{tracks} and {covers}"),
             (Some(one), None) | (None, Some(one)) => one,
@@ -136,7 +130,7 @@ impl CacheEstimate {
         }
     }
 
-    /// The estimate in one sentence, for a terminal.
+    /// The estimate for a terminal.
     pub fn describe(&self) -> String {
         if self.tracks == 0 && self.covers == 0 {
             return "There is no music in the library to build caches for.".to_string();
@@ -148,7 +142,7 @@ impl CacheEstimate {
             "All waveforms and covers are cached.".to_string()
         } else {
             format!(
-                "Building the caches makes the {}: about {} in {}, about {} in the background.",
+                "Missing {}.\nLocal estimate · {} in {} · {}",
                 self.missing(),
                 task::size(self.bytes),
                 crate::paths::display(&self.dir),
@@ -156,7 +150,9 @@ impl CacheEstimate {
             )
         };
         match self.network_summary() {
-            Some(network) => format!("{local}\n{network}"),
+            Some(network) => format!(
+                "{local}\n{network}\nLookups run alongside local work. To skip them, run `honeyamp cmd network off` first.\nThis setting persists until you run `honeyamp cmd network on`."
+            ),
             None => local,
         }
     }

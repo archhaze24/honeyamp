@@ -622,7 +622,7 @@ pub(crate) fn set_launch_at_login(switch: command::Switch, cx: &mut App) -> Outc
 /// a second later.
 pub(crate) fn ask_cache_build(cx: &mut App) -> Outcome {
     if let Some(progress) = player::with(cx, |player, cx| player.task(TaskKind::CacheBuild, cx)) {
-        return Ok(Some(building(&progress)));
+        return Ok(Some(building(&progress, ":")));
     }
     show_main_window(cx)?;
     let main = state(cx).main.ok_or(DispatchError::NoWindow)?;
@@ -640,15 +640,15 @@ pub(crate) fn ask_cache_build(cx: &mut App) -> Outcome {
 }
 
 /// What to say of a cache build that runs.
-fn building(progress: &TaskProgress) -> String {
-    format!("Building caches ({}). Run `build-caches stop` to stop.", tasks::progress_text(progress))
+fn building(progress: &TaskProgress, prefix: &str) -> String {
+    format!("Building caches ({}). Run `{prefix}build-caches stop` to stop.", tasks::progress_text(progress))
 }
 
 /// `honeyamp cmd cache-build`: replies with what building the caches would take, once
 /// the estimate is in, and how to start; or how far a build that runs is.
 fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
     if let Some(progress) = player::with(cx, |player, cx| player.task(TaskKind::CacheBuild, cx)) {
-        let _ = reply.send(Reply::Ok(Some(building(&progress))));
+        let _ = reply.send(Reply::Ok(Some(building(&progress, "honeyamp cmd "))));
         return;
     }
     player::with(cx, |player, cx| {
@@ -657,7 +657,7 @@ fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
                 let answer = match estimate {
                     Ok(estimate) if estimate.is_complete() => Reply::Ok(Some(estimate.describe())),
                     Ok(estimate) => Reply::Ok(Some(format!(
-                        "{}\nRun `honeyamp cmd build-caches start` to build them.",
+                        "{}\nRun `honeyamp cmd build-caches start` to begin.",
                         estimate.describe()
                     ))),
                     Err(error) => Reply::Error(error),

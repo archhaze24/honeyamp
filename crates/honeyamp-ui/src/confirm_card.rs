@@ -136,11 +136,15 @@ impl RenderOnce for ConfirmCard {
             };
         let mut facts = div().flex().flex_col().gap(px(2.0)).text_color(palette.text_2);
         let facts_shown = self.facts_shown.clamp(0.0, 1.0);
-        for (line, quiet) in self.lines {
+        for (index, (line, quiet)) in self.lines.into_iter().enumerate() {
             // A line without text keeps its height; a note stays as it is while the facts
             // arrive.
             let line = if line.is_empty() { SharedString::from("\u{a0}") } else { line };
-            let row = div().truncate().child(line);
+            let row = div().h(px(text::SMALL.line + 2.0)).w_full().child(crate::marquee::marquee_when(
+                ("confirmation-line", index),
+                line,
+                true,
+            ));
             facts = facts.child(if quiet { row.text_color(palette.text_3) } else { row.opacity(facts_shown) });
         }
         div().relative().top(px(lift)).opacity(opacity).child(
