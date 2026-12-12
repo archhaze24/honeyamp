@@ -111,6 +111,16 @@ impl TrackPlan {
         check()?;
         let current = open(&self.path, self.stamp)?;
         version.check(&current, &current.metadata()?)?;
+        // The metadata files can change while streaming a long song. A failed
+        // check still lets the caller offer the unchanged original.
+        if changed {
+            if let Some((path, stamp)) = &self.lyrics {
+                open(path, *stamp)?;
+            }
+            if let Some((cover, stamp)) = &self.cover {
+                open(&cover.path, *stamp)?;
+            }
+        }
         Ok(changed)
     }
 }
@@ -165,6 +175,23 @@ mod tests {
         let out = root.path().join("copy.mp3");
         assert!(plan.write(&out, || false).is_err());
         assert!(!out.exists());
+        assert!(plan.original_unchanged());
+    }
+
+    #[test]
+    fn losing_the_lyrics_while_exporting_does_not_publish_a_stale_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let plan = plan(root.path());
+        let out = root.path().join("copy.mp3");
+        let removed = Cell::new(false);
+        let result = plan.write(&out, || {
+            if out.exists() && !removed.replace(true) {
+                fs::remove_file(root.path().join("song.lrc")).unwrap();
+            }
+            false
+        });
+        assert!(removed.get());
+        assert!(result.is_err(), "{result:?}");
         assert!(plan.original_unchanged());
     }
 

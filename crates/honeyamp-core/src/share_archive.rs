@@ -418,7 +418,8 @@ impl ArchiveWriter<'_> {
                     .map_err(|source| ArchiveError::Output { path: self.destination.to_owned(), source })?;
             }
             let after = file.metadata().map_err(source_error)?;
-            if remaining != 0 || after.len() != metadata.len() || after.modified().ok() != metadata.modified().ok() {
+            // Tag editors can overwrite padding and restore the file's modification time.
+            if remaining != 0 || FileStamp::from_metadata(&after) != entry.stamp {
                 return Err(source_error(io::Error::other("file changed while reading it")));
             }
             if let Some(version) = version {
@@ -893,6 +894,33 @@ mod tests {
             plan.write(&destination, changed_after_preflight),
             Err(ArchiveError::Source { path, .. }) if path == second
         ));
+        fixture.assert_no_output();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_album_copy_stops_if_a_track_is_rewritten_with_its_timestamp_preserved() {
+        let mut fixture = Fixture::new();
+        let first = fixture.library.track_path(TrackId(0)).unwrap();
+        let bytes = vec![7; COPY_BUFFER_SIZE * 3];
+        fs::write(&first, &bytes).unwrap();
+        let modified = first.metadata().unwrap().modified().unwrap();
+        record_stamps(&mut fixture.library);
+        let mut polls = 0;
+        let result = fixture.plan().write(&fixture.destination(), || {
+            if fs::read_dir(&fixture.output).unwrap().next().is_some() {
+                polls += 1;
+                // The worker has read the first chunk from the open file.
+                if polls == 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    fs::write(&first, vec![8; bytes.len()]).unwrap();
+                    File::options().write(true).open(&first).unwrap().set_modified(modified).unwrap();
+                }
+            }
+            false
+        });
+        assert!(polls >= 3);
+        assert!(matches!(result, Err(ArchiveError::Source { .. })), "{result:?}");
         fixture.assert_no_output();
     }
 
