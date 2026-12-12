@@ -1,0 +1,641 @@
+//! Rendering and pointer input for the setup card.
+
+use std::sync::Arc;
+
+use gpui::{
+    Context, Div, Entity, FontWeight, MouseButton, RenderImage, Rgba, SharedString, Stateful, Window, div, img,
+    prelude::*, px, rgb,
+};
+use honeyamp_i18n::tr;
+use honeyamp_ui::{
+    icon::{Icon, icon},
+    images::ImageStore,
+    motion::{Clock, Motion},
+    scrollbar,
+    theme::{self, Frame},
+};
+
+use super::{Control, MainWindow, Page, Picker, Welcome};
+use crate::main_window::about::about_icon;
+
+const GOLD: u32 = 0xf4b84a;
+const INK: u32 = 0xfbf7f4;
+const DIM: u32 = 0xb8b5b1;
+const DARK: u32 = 0x211708;
+
+fn white(a: f32) -> Rgba {
+    Rgba { a, ..rgb(0xffffff) }
+}
+
+fn warm(a: f32) -> Rgba {
+    Rgba { a, ..rgb(0xfadfa8) }
+}
+
+fn row() -> Div {
+    div().flex().items_center()
+}
+
+fn column() -> Div {
+    div().flex().flex_col()
+}
+
+fn group() -> Div {
+    column().flex_none().rounded(px(14.0)).border_1().border_color(white(0.09)).bg(white(0.043)).overflow_hidden()
+}
+
+fn small() -> Div {
+    div().text_size(px(12.0)).line_height(px(17.0)).text_color(rgb(DIM))
+}
+
+fn keycap(text: impl Into<SharedString>) -> Div {
+    row()
+        .flex_none()
+        .justify_center()
+        .h(px(20.0))
+        .min_w(px(19.0))
+        .px(px(5.0))
+        .rounded(px(5.0))
+        .border_1()
+        .border_color(white(0.13))
+        .bg(white(0.055))
+        .text_size(px(11.0))
+        .line_height(px(15.0))
+        .text_color(rgb(0xfff4db))
+        .child(text.into())
+}
+
+fn movement() -> Div {
+    row().gap(px(4.0)).children(["h", "j", "k", "l"].map(keycap))
+}
+
+fn search_keys(chord: &str) -> Div {
+    let mut keys = row().gap(px(4.0));
+    let mut rest = chord;
+    for (symbol, label) in [("⌃", "⌃"), ("⌥", "⌥ Option"), ("⇧", "⇧"), ("⌘", "⌘")] {
+        if let Some(tail) = rest.strip_prefix(symbol) {
+            keys = keys.child(keycap(label));
+            rest = if tail == "+" { tail } else { tail.strip_prefix('+').unwrap_or(tail) };
+        }
+    }
+    while let Some((modifier, tail)) = rest.split_once('+') {
+        if modifier.is_empty() {
+            break;
+        }
+        keys = keys.child(keycap(modifier.to_owned()));
+        rest = tail;
+    }
+    keys.child(keycap(if rest == "space" { "Space".to_owned() } else { rest.to_owned() }))
+}
+
+fn help() -> Div {
+    small()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .flex_none()
+        .pb(px(15.0))
+        .text_size(px(11.0))
+        .child(movement())
+        .child(tr("welcome-move"))
+        .child(keycap("Enter").ml(px(6.0)))
+        .child(tr("ui-select"))
+}
+
+struct Card<'a> {
+    state: &'a Welcome,
+    entity: Entity<MainWindow>,
+    image: Option<Arc<RenderImage>>,
+    display_font: SharedString,
+    narrow: bool,
+}
+
+impl Card<'_> {
+    fn focused(&self, control: Control) -> bool {
+        !self.state.mouse && self.state.picker.is_none() && self.state.cursor == control
+    }
+
+    fn button(&self, control: Control) -> Stateful<Div> {
+        let entity = self.entity.clone();
+        let active = self.focused(control);
+        let primary = control == Control::Primary;
+        let outlined = active && !primary;
+        let hover = if primary { rgb(0xffcb6a) } else { white(0.095) };
+        row()
+            .id(SharedString::from(format!("setup-{control:?}")))
+            .cursor_pointer()
+            .gap(px(8.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(white(if outlined { 0.68 } else { 0.0 }))
+            .when(self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
+            .on_click(move |_, window, cx| {
+                entity.update(cx, |this, cx| {
+                    if let Some(state) = this.welcome.as_mut() {
+                        state.mouse = true;
+                        if let Some(action) = state.activate(control) {
+                            this.welcome_action(action, window, cx);
+                        }
+                        cx.notify();
+                    }
+                });
+            })
+    }
+
+    fn logo(&self, side: f32) -> Div {
+        row()
+            .relative()
+            .flex_none()
+            .size(px(side))
+            .justify_center()
+            .when(side > 40.0, |logo| {
+                logo.child(div().absolute().size(px(side * 0.79)).rounded(px(side * 0.19)).shadow(theme::glow(
+                    warm(0.34),
+                    side * 0.23,
+                    1.0,
+                )))
+            })
+            .when_some(self.image.clone(), |logo, image| logo.child(img(image).size(px(side))))
+    }
+
+    fn title(&self, key: &'static str, size: f32) -> Div {
+        let size = if self.narrow { size.min(23.0) } else { size };
+        div()
+            .font_family(self.display_font.clone())
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(size))
+            .line_height(px(size * 1.23))
+            .child(tr(key))
+    }
+
+    fn language(&self) -> Div {
+        let hero = self.state.page == Page::Start;
+        let bounds = self.state.language_bounds.clone();
+        let menu = self.state.picker.is_some();
+        let button = self
+            .button(Control::Language)
+            .px(px(if hero { 14.0 } else { 8.0 }))
+            .h(px(if hero { 42.0 } else { 34.0 }))
+            .when(hero, |button| {
+                // A globe with one meridian and the equator.
+                let globe = row()
+                    .size(px(16.0))
+                    .relative()
+                    .justify_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgb(GOLD))
+                    .child(div().absolute().w(px(7.0)).h(px(14.0)).rounded_full().border_1().border_color(rgb(GOLD)))
+                    .child(div().w_full().h(px(1.0)).bg(rgb(GOLD)));
+                button
+                    .bg(white(0.045))
+                    .text_size(px(14.0))
+                    .when(!self.focused(Control::Language), |button| button.border_color(white(0.125)))
+                    .child(globe)
+                    .child(format!("{} · {}", tr("platform-language"), self.state.language.name()))
+            })
+            .when(!hero, |button| button.text_color(rgb(DIM)).child(self.state.language.name()))
+            .child(keycap("g"))
+            .when(hero, |button| button.child(icon(Icon::ChevronDown, 14.0, rgb(DIM))));
+        row()
+            .on_children_prepainted(move |children, window, _| {
+                if let Some(&next) = children.first()
+                    && bounds.replace(next) != next
+                    && menu
+                {
+                    window.refresh();
+                }
+            })
+            .child(button)
+    }
+
+    fn header(&self) -> Div {
+        let brand = matches!(self.state.page, Page::Library | Page::Network);
+        let dots = row().justify_center().gap(px(6.0)).children(
+            [Page::Start, Page::Library, Page::Network, Page::Ready].map(|page| {
+                let active = page == self.state.page;
+                div().rounded_full().w(px(if active { 18.0 } else { 5.0 })).h(px(5.0)).bg(if active {
+                    rgb(GOLD)
+                } else {
+                    white(0.25)
+                })
+            }),
+        );
+        row()
+            .h(px(53.0))
+            .flex_none()
+            .px(px(if self.narrow { 10.0 } else { 19.0 }))
+            .when(brand, |header| {
+                header.child(
+                    row()
+                        .flex_1()
+                        .gap(px(6.0))
+                        .text_size(px(if self.narrow { 13.0 } else { 15.0 }))
+                        .child(self.logo(if self.narrow { 29.0 } else { 37.0 }))
+                        .child("honeyamp"),
+                )
+            })
+            .when(!brand, |header| header.justify_center())
+            .when(!brand || !self.narrow, |header| header.child(dots))
+            .when(brand, |header| header.child(row().flex_1().justify_end().child(self.language())))
+    }
+
+    fn start(&self) -> Div {
+        column()
+            .items_center()
+            .child(self.logo(120.0))
+            .child(self.title("welcome-title", 34.0).text_center().mt(px(9.0)).mb(px(26.0)))
+            .child(self.language())
+    }
+
+    fn intro(&self, title: &'static str, subtitle: &'static str) -> Div {
+        column()
+            .child(self.title(title, 26.0))
+            .child(div().mt(px(10.0)).mb(px(13.0)).text_color(rgb(DIM)).child(tr(subtitle)))
+    }
+
+    fn library(&self) -> Div {
+        let state = self.state;
+        let empty = state.folders.is_empty();
+        let add = self
+            .button(Control::Add)
+            .bg(white(0.055))
+            .when(!self.focused(Control::Add), |button| button.border_color(white(0.09)))
+            .px(px(if empty { 20.0 } else { 11.0 }))
+            .h(px(if empty { 43.0 } else { 35.0 }))
+            .child(icon(Icon::Add, 13.0, rgb(INK)))
+            .child(tr(if empty { "welcome-add" } else { "welcome-another" }));
+        let content = if empty {
+            group().child(row().justify_center().py(px(56.0)).child(add))
+        } else {
+            let rows = state.folders.iter().enumerate().map(|(index, path)| {
+                let remove = Control::Remove(index);
+                let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+                row()
+                    .gap(px(12.0))
+                    .px(px(12.0))
+                    .h(px(62.0))
+                    .rounded(px(10.0))
+                    .border_1()
+                    .border_color(white(if self.focused(remove) { 0.68 } else { 0.0 }))
+                    .child(div().text_size(px(20.0)).text_color(rgb(GOLD)).child("▱"))
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
+                            .child(small().truncate().child(path.display().to_string())),
+                    )
+                    .child(
+                        self.button(remove)
+                            .size(px(32.0))
+                            .justify_center()
+                            .bg(white(0.05))
+                            .border_color(white(0.09))
+                            .child(icon(Icon::Close, 14.0, rgb(INK))),
+                    )
+            });
+            column()
+                .child(
+                    group().child(
+                        div()
+                            .id("setup-folders")
+                            .max_h(px(186.0))
+                            .overflow_y_scroll()
+                            .track_scroll(&state.folders_scroll)
+                            .children(rows),
+                    ),
+                )
+                .child(row().mt(px(12.0)).child(add))
+        };
+        self.intro("welcome-library", "welcome-folders")
+            .child(content)
+            .child(small().mt(px(14.0)).child(tr("welcome-order")))
+    }
+
+    fn permission(&self, control: Control, title: &'static str, info: &'static str, indicator: Div) -> Div {
+        let enabled = control == Control::Network || self.state.network;
+        let label = column()
+            .flex_1()
+            .min_w_0()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(small().mt(px(3.0)).child(tr(info)));
+        let children = if control == Control::Network { [label, indicator] } else { [indicator, label] };
+        let mut line = div().when(control != Control::Network, |line| line.border_t_1().border_color(white(0.085)));
+        if enabled {
+            line = line.child(
+                self.button(control)
+                    .w_full()
+                    .px(px(12.0))
+                    .py(px(10.0))
+                    .gap(px(12.0))
+                    .when(self.focused(control), |button| button.bg(white(0.02)))
+                    .children(children),
+            );
+        } else {
+            line = line.child(row().opacity(0.64).px(px(13.0)).py(px(11.0)).gap(px(12.0)).children(children));
+        }
+        line
+    }
+
+    fn network(&self) -> Div {
+        let online = self.state.network;
+        let switch = row()
+            .flex_none()
+            .w(px(34.0))
+            .h(px(20.0))
+            .px(px(2.0))
+            .rounded_full()
+            .bg(rgb(if online { GOLD } else { 0x555459 }))
+            .when(online, |switch| switch.justify_end())
+            .child(div().size(px(16.0)).rounded_full().bg(rgb(if online { DARK } else { 0xffffff })));
+        let mut permissions =
+            group().child(self.permission(Control::Network, tr("welcome-allow"), "welcome-updates", switch));
+        for (index, (name, description)) in
+            [("LRCLIB", "welcome-lyrics"), ("Artist Pictures", "welcome-pictures")].into_iter().enumerate()
+        {
+            let checked = online && self.state.grants[index];
+            let checkbox = row()
+                .flex_none()
+                .justify_center()
+                .size(px(17.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(white(0.42))
+                .bg(white(0.06))
+                .when(checked, |element| {
+                    element.bg(rgb(GOLD)).border_color(rgb(GOLD)).text_color(rgb(DARK)).child("✓")
+                });
+            permissions = permissions.child(self.permission(Control::Plugin(index), name, description, checkbox));
+        }
+        self.intro("welcome-network", "welcome-network-info")
+            .child(permissions)
+            .child(small().mt(px(14.0)).child(tr("welcome-revoke")))
+    }
+
+    fn ready(&self) -> Div {
+        let mut keys = group().w_full().max_w(px(410.0));
+        let mut first = true;
+        for (label, caps) in [
+            ("welcome-search", self.state.search.as_deref().map(search_keys)),
+            ("welcome-command", Some(keycap(":"))),
+            ("welcome-shortcut", Some(keycap("?"))),
+            ("welcome-cursor", Some(movement())),
+        ] {
+            let Some(caps) = caps else { continue };
+            keys = keys.child(
+                row()
+                    .gap(px(6.0))
+                    .px(px(12.0))
+                    .py(px(10.0))
+                    .when(!first, |line| line.border_t_1().border_color(white(0.09)))
+                    .child(div().flex_1().min_w_0().child(tr(label)))
+                    .child(caps),
+            );
+            first = false;
+        }
+        column()
+            .items_center()
+            .child(self.logo(72.0))
+            .child(self.title("welcome-ready", 28.0).text_center().mt(px(2.0)).mb(px(7.0)))
+            .child(div().text_center().text_color(rgb(DIM)).mb(px(15.0)).child(tr("welcome-try")))
+            .child(keys)
+            .when(self.state.search.is_some(), |body| {
+                body.child(small().mt(px(14.0)).text_center().child(tr("welcome-tip")))
+            })
+    }
+
+    fn footer(&self) -> Div {
+        let state = self.state;
+        let active = self.focused(Control::Primary);
+        let gold = active || state.mouse;
+        let next = match state.page {
+            Page::Ready => "welcome-open",
+            Page::Network if state.network => "welcome-confirm",
+            _ => "welcome-continue",
+        };
+        let primary = self
+            .button(Control::Primary)
+            .h(px(37.0))
+            .px(px(if self.narrow { 9.0 } else { 18.0 }))
+            .font_weight(FontWeight::SEMIBOLD)
+            .bg(if gold { rgb(GOLD) } else { white(0.07) })
+            .text_color(rgb(if gold { DARK } else { INK }))
+            .child(tr(next))
+            .when(gold && state.page == Page::Ready, |button| button.child(icon(Icon::Enter, 13.0, rgb(DARK))));
+        let quiet = |control, label, key: &'static str| {
+            self.button(control)
+                .h(px(37.0))
+                .px(px(if self.narrow { 4.0 } else { 7.0 }))
+                .gap(px(5.0))
+                .text_color(rgb(DIM))
+                .child(tr(label))
+                .child(keycap(key))
+        };
+        row()
+            .flex_none()
+            .gap(px(5.0))
+            .flex_wrap()
+            .justify_end()
+            .border_t_1()
+            .border_color(white(0.09))
+            .py(px(11.0))
+            .px(px(if self.narrow { 7.0 } else { 16.0 }))
+            .text_size(px(if self.narrow { 11.0 } else { 13.0 }))
+            .when(state.back().is_some(), |footer| footer.child(quiet(Control::Back, "platform-back", "b")))
+            .child(div().flex_1())
+            .when(state.page != Page::Ready, |footer| footer.child(quiet(Control::Skip, "welcome-skip", "Esc")))
+            .child(
+                div()
+                    .p(px(3.0))
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(white(if active { 0.68 } else { 0.0 }))
+                    .child(primary),
+            )
+    }
+
+    fn picker(&self, picker: &Picker, viewport: (f32, f32)) -> Div {
+        let anchor = self.state.language_bounds.get();
+        let width = f32::from(anchor.size.width).max(190.0).min((viewport.0 - 16.0).max(1.0));
+        let left = (f32::from(anchor.right()) - width).min(viewport.0 - width - 8.0).max(8.0);
+        let above = f32::from(anchor.top()) - 12.0;
+        let below = viewport.1 - f32::from(anchor.bottom()) - 12.0;
+        let up = below < 248.0 && above > below;
+        let height = (if up { above } else { below }).clamp(64.0, 248.0);
+        let top = if up { f32::from(anchor.top()) - height - 4.0 } else { f32::from(anchor.bottom()) + 4.0 };
+        let choices = picker.choices.iter().copied().enumerate().map(|(index, language)| {
+            let entity = self.entity.clone();
+            row()
+                .id(("setup-language", index))
+                .h(px(30.0))
+                .px(px(10.0))
+                .rounded(px(7.0))
+                .cursor_pointer()
+                .when(!self.state.mouse && index == picker.index, |item| {
+                    item.bg(white(0.08)).border_1().border_color(white(0.68))
+                })
+                .when(self.state.mouse, |item| item.hover(|style| style.bg(white(0.07))))
+                .child(language.name())
+                .child(div().flex_1())
+                .when(language == self.state.language, |item| item.text_color(rgb(GOLD)).child("✓"))
+                .on_click(move |_, window, cx| {
+                    entity.update(cx, |this, cx| {
+                        if let Some(state) = this.welcome.as_mut() {
+                            let action = state.choose(language);
+                            this.welcome_action(action, window, cx);
+                            cx.notify();
+                        }
+                    });
+                })
+        });
+        let entity = self.entity.clone();
+        let thumb =
+            scrollbar::thumb(height - 12.0, picker.choices.len() as f32 * 30.0, -f32::from(picker.scroll.offset().y));
+        div()
+            .absolute()
+            .inset_0()
+            .child(div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                entity.update(cx, |this, cx| {
+                    if let Some(state) = this.welcome.as_mut() {
+                        state.picker = None;
+                        cx.notify();
+                    }
+                });
+            }))
+            .child(
+                div()
+                    .occlude()
+                    .absolute()
+                    .top(px(top))
+                    .left(px(left))
+                    .w(px(width))
+                    .h(px(height))
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(white(0.14))
+                    .bg(rgb(0x262527))
+                    .shadow(theme::drop_shadow(6.0, 24.0, 0.0, 0.54))
+                    .p(px(5.0))
+                    .child(
+                        div()
+                            .id("setup-language-list")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&picker.scroll)
+                            .children(choices),
+                    )
+                    .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
+            )
+    }
+}
+
+impl MainWindow {
+    pub(in crate::main_window) fn welcome_element(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let scan = self.scan_bar(window, cx);
+        let Some(state) = self.welcome.as_mut() else { return div() };
+        let frame = Frame::begin(window, cx);
+        let image = about_icon(cx);
+        ImageStore::track_option(cx, image.as_ref());
+        let clock = Clock::global(cx);
+        let opened = *state.opened.get_or_insert(frame.now);
+        let entered = *state.entered.get_or_insert(frame.now);
+        let opening = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW);
+        let shown = if let Some(start) = state.closing {
+            let fade = clock.tween_at(start, opening.value(start), 0.0, Motion { seconds: 0.15, ..Motion::REFLOW });
+            let alpha = fade.value(frame.now);
+            if alpha <= 0.0 {
+                self.welcome = None;
+                return div();
+            }
+            alpha
+        } else {
+            opening.value(frame.now)
+        };
+        let progress = clock.tween_at(entered, 0.0, 1.0, Motion { seconds: 0.2, ..Motion::REFLOW }).value(frame.now);
+        if state.closing.is_some() || shown < 1.0 || progress < 1.0 {
+            honeyamp_ui::debug::animate(window, cx, "setup");
+        }
+        let slide = if opened == entered {
+            0.0
+        } else if state.backwards {
+            -12.0
+        } else {
+            12.0
+        };
+        let size = window.viewport_size();
+        let viewport = (f32::from(size.width), f32::from(size.height));
+        let width = (viewport.0 - 20.0).clamp(1.0, 565.0);
+        let height = (viewport.1 - 20.0).clamp(1.0, 560.0);
+        let card = Card { state, entity: cx.entity(), image, display_font: frame.display_font, narrow: width < 500.0 };
+        let hero = matches!(state.page, Page::Start | Page::Ready);
+        let mut shadow = theme::drop_shadow(12.0, 50.0, 0.0, 0.72);
+        if hero {
+            shadow.extend(theme::glow(warm(0.10), 19.0, 0.0));
+        }
+        let body = match state.page {
+            Page::Start => card.start(),
+            Page::Library => card.library(),
+            Page::Network => card.network(),
+            Page::Ready => card.ready(),
+        };
+        let popup = column()
+            .w(px(width))
+            .h(px(height))
+            .relative()
+            .top(px(9.0 * (1.0 - shown)))
+            .opacity(shown)
+            .rounded(px(18.0))
+            .border_1()
+            .border_color(white(0.19))
+            .shadow(shadow)
+            .bg(rgb(if hero { 0x171719 } else { 0x1b1b1d }))
+            .child(card.header())
+            .child(
+                div().id("setup-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&state.body_scroll).child(
+                    column()
+                        .min_h(px((height - 160.0).max(0.0)))
+                        .justify_center()
+                        .px(px(width * 0.05))
+                        .pt(px(12.0))
+                        .pb(px(22.0))
+                        .relative()
+                        .left(px(slide * (1.0 - progress)))
+                        .opacity(progress)
+                        .child(body),
+                ),
+            )
+            .when_some(state.error.clone(), |popup, error| {
+                popup.child(small().text_center().text_color(rgb(GOLD)).px(px(14.0)).pb(px(6.0)).child(error))
+            })
+            .when_some(scan, |popup, bar| popup.child(div().px(px(28.0)).pb(px(13.0)).child(bar)))
+            .child(help())
+            .child(card.footer());
+        row()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .justify_center()
+            .bg(Rgba { a: 0.48 * shown, ..rgb(0) })
+            .font_family(frame.font)
+            .text_color(rgb(INK))
+            .text_size(px(13.0))
+            .line_height(px(19.0))
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if this.welcome.as_mut().is_some_and(|state| state.pointer(event.position, false)) {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    window.prevent_default();
+                    if this.welcome.as_mut().is_some_and(|state| state.pointer(event.position, true)) {
+                        cx.notify();
+                    }
+                }),
+            )
+            .child(popup)
+            .when_some(state.picker.as_ref(), |overlay, picker| overlay.child(card.picker(picker, viewport)))
+    }
+}

@@ -176,8 +176,21 @@ impl CacheCard {
 }
 
 impl MainWindow {
-    /// Shows the work running in the background in the player bar's chip, or takes the
-    /// chip away.
+    pub(crate) fn set_scan_progress(&mut self, task: &TaskProgress, cx: &mut Context<Self>) {
+        let before = self.scan.take();
+        self.scan_finished = task.finished.then(|| Clock::global(cx).now());
+        let fraction = if task.finished { Some(1.0) } else { task.fraction };
+        let progress = fraction.map(|target| {
+            let clock = Clock::global(cx);
+            let start = before.as_ref().and_then(|(_, bar)| *bar).map_or(0.0, |bar| bar.value(clock.now()));
+            clock.tween(start.min(target), target, Motion { seconds: 0.18, ..Motion::REFLOW })
+        });
+        let label = if task.finished { tr("card-scanned").to_string() } else { tooltip(task) };
+        self.scan = Some((label, progress));
+        cx.notify();
+    }
+
+    /// Show background work in the player bar, after the usual delay for short scans.
     pub(crate) fn set_tasks(&mut self, tasks: &[TaskProgress], cx: &mut Context<Self>) {
         let scanning = tasks.iter().any(|task| task.kind.is_scan());
         if self.center.read(cx).scanning != scanning {
@@ -188,6 +201,45 @@ impl MainWindow {
         }
         let chip = chip(tasks);
         self.player_bar.update(cx, |bar, cx| bar.set_task(chip, cx));
+    }
+
+    /// The same scan can outlive setup and continue in the player bar.
+    pub(super) fn scan_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let (label, progress) = self.scan.as_ref()?;
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let opacity =
+            self.scan_finished.map_or(1.0, |time| clock.tween_at(time.after(1.5), 1.0, 0.0, Motion::FADE).value(now));
+        if opacity <= 0.0 {
+            return None;
+        }
+        let (left, width, animate) = match progress {
+            Some(bar) => (0.0, bar.value(now).clamp(0.0, 1.0), !bar.done(now)),
+            None if clock.reduce_motion() => (0.0, 1.0, false),
+            None => (0.35 * (1.0 - (now.0 as f32 * 3.8).cos()), 0.3, true),
+        };
+        if animate || self.scan_finished.is_some() {
+            honeyamp_ui::debug::animate(window, cx, "library-scan");
+        }
+        let fill = div()
+            .absolute()
+            .left(gpui::relative(left))
+            .h_full()
+            .w(gpui::relative(width))
+            .rounded_full()
+            .bg(gpui::rgb(0xf8bd55));
+        Some(
+            div()
+                .opacity(opacity)
+                .flex()
+                .flex_col()
+                .w_full()
+                .gap(px(5.0))
+                .text_size(px(12.0))
+                .text_color(gpui::rgb(0xbdb9b5))
+                .child(label.clone())
+                .child(div().relative().w_full().h(px(3.0)).rounded_full().bg(gpui::white().opacity(0.12)).child(fill)),
+        )
     }
 
     /// Opens the card that asks before the cache build, saying that the estimate is
