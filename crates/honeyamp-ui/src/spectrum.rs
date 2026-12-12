@@ -47,6 +47,18 @@ pub const BANDS: usize = 12;
 /// is heard.
 pub type Analysis = [f32; BANDS];
 
+/// Two pairs of spectral probes per compact bar.
+pub const DETAIL: usize = BANDS * 2;
+
+/// Both views use the same samples and filters.
+#[derive(Clone, Copy)]
+pub struct Reading {
+    /// Full bands for the player bar and background animations.
+    pub compact: Analysis,
+    /// Half bands for the wider spectrum under the cover.
+    pub detail: [f32; DETAIL],
+}
+
 /// The shortest time between two analyses, in seconds: about once per frame at 60 Hz.
 pub const ANALYSIS_EVERY: f64 = 1.0 / 62.0;
 /// How quickly a bar rises and falls: the time constants of its approach, in seconds.
@@ -85,18 +97,20 @@ const REST: f32 = 0.002;
 
 /// The bars of the engine at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Levels {
+pub struct Levels<const COUNT: usize = BANDS> {
     /// The level of each band from 0 to 1, low frequencies first.
-    pub bands: [f32; BANDS],
+    pub bands: [f32; COUNT],
     /// How much the views follow the music, from 0 (at rest: they show their resting
     /// shape) to 1 (playing).
     pub live: f32,
 }
 
-impl Levels {
+impl<const COUNT: usize> Levels<COUNT> {
     /// Everything at rest.
-    pub const REST: Levels = Levels { bands: [0.0; BANDS], live: 0.0 };
+    pub const REST: Self = Levels { bands: [0.0; COUNT], live: 0.0 };
+}
 
+impl Levels {
     /// The heights of `N` bars, as shares of the full height: the bands shared out
     /// among them ([`group`]), each at least `floor` while music plays, and eased into
     /// `rest` (the view's resting shape) as the music stops.
@@ -127,17 +141,17 @@ pub fn group<const N: usize>(levels: &[f32]) -> [f32; N] {
 /// The state of the bars between frames; [`levels`] drives the one the application
 /// shares. Times are seconds on any steady clock.
 #[derive(Clone, Debug)]
-pub struct Meter {
-    levels: [f32; BANDS],
+pub struct Meter<const COUNT: usize = BANDS> {
+    levels: [f32; COUNT],
     /// Where the bars aim, gliding from `from` to `to` over `interval` after `to_at`.
-    from: [f32; BANDS],
-    to: [f32; BANDS],
+    from: [f32; COUNT],
+    to: [f32; COUNT],
     to_at: f64,
     interval: f32,
     /// Each band's mean loudness, in decibels.
-    averages: [f32; BANDS],
+    averages: [f32; COUNT],
     /// Since when each bar has stood at or above its aim.
-    held: [f32; BANDS],
+    held: [f32; COUNT],
     /// When the last analysis came, and the last step.
     analysed: Option<f64>,
     stepped: Option<f64>,
@@ -145,16 +159,16 @@ pub struct Meter {
     playing: bool,
 }
 
-impl Default for Meter {
+impl<const COUNT: usize> Default for Meter<COUNT> {
     fn default() -> Self {
         Self {
-            levels: [0.0; BANDS],
-            from: [0.0; BANDS],
-            to: [0.0; BANDS],
+            levels: [0.0; COUNT],
+            from: [0.0; COUNT],
+            to: [0.0; COUNT],
             to_at: 0.0,
             interval: ANALYSIS_EVERY as f32,
-            averages: [QUIETEST_DB; BANDS],
-            held: [0.0; BANDS],
+            averages: [QUIETEST_DB; COUNT],
+            held: [0.0; COUNT],
             analysed: None,
             stepped: None,
             live: 0.0,
@@ -163,18 +177,18 @@ impl Default for Meter {
     }
 }
 
-impl Meter {
+impl<const COUNT: usize> Meter<COUNT> {
     /// Bars at rest.
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Takes an analysis made at `at`.
-    pub fn push(&mut self, analysis: &Analysis, at: f64) {
+    pub fn push(&mut self, analysis: &[f32; COUNT], at: f64) {
         self.push_scaled(analysis, at, |level| level.clamp(0.0, 1.0));
     }
 
-    fn push_scaled(&mut self, analysis: &Analysis, at: f64, scale: impl Fn(f32) -> f32) {
+    fn push_scaled(&mut self, analysis: &[f32; COUNT], at: f64, scale: impl Fn(f32) -> f32) {
         let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
         self.analysed = Some(at);
         let first = !self.playing;
@@ -199,7 +213,7 @@ impl Meter {
     pub fn silence(&mut self, at: f64) {
         if self.playing || self.to.iter().any(|&to| to > 0.0) {
             let since = self.analysed.map_or(ANALYSIS_EVERY as f32, |last| (at - last) as f32);
-            self.aim([0.0; BANDS], at, since);
+            self.aim([0.0; COUNT], at, since);
         }
         self.analysed = Some(at);
         self.playing = false;
@@ -207,7 +221,7 @@ impl Meter {
 
     /// Glides from where the bars aim now to `targets`, over part of the time the last
     /// analysis took to come.
-    fn aim(&mut self, targets: [f32; BANDS], at: f64, since: f32) {
+    fn aim(&mut self, targets: [f32; COUNT], at: f64, since: f32) {
         self.from = std::array::from_fn(|band| self.target(band, at));
         self.to = targets;
         self.to_at = at;
@@ -229,7 +243,7 @@ impl Meter {
         }
         let rise = 1.0 - (-dt / ATTACK).exp();
         let fall = 1.0 - (-dt / DECAY).exp();
-        for band in 0..BANDS {
+        for band in 0..COUNT {
             // A louder analysis is aimed at straight away; only falls glide.
             let target = if self.to[band] > self.from[band] { self.to[band] } else { self.target(band, at) };
             let level = &mut self.levels[band];
@@ -252,7 +266,7 @@ impl Meter {
     }
 
     /// The bars now.
-    pub fn levels(&self) -> Levels {
+    pub fn levels(&self) -> Levels<COUNT> {
         Levels { bands: self.levels, live: self.live }
     }
 
@@ -265,7 +279,7 @@ impl Meter {
 
 /// What analyses the music: the loudness of each band while music plays, `None`
 /// while it does not.
-pub type Source = Rc<dyn Fn() -> Option<Analysis>>;
+pub type Source = Rc<dyn Fn() -> Option<Reading>>;
 
 // Keep the differences between loud bands before the compact meter clips them.
 // The mean sits near 46%, +11 dB near 78%, and only exceptional peaks approach 100%.
@@ -278,10 +292,10 @@ fn lyrics_level(level: f32) -> f32 {
 pub struct Engine {
     source: Option<Source>,
     meter: RefCell<Meter>,
-    lyrics: RefCell<Meter>,
+    lyrics: RefCell<Meter<DETAIL>>,
     anchor: Instant,
     /// When the source was last asked.
-    asked: Cell<Option<(f64, Option<Analysis>)>>,
+    asked: Cell<Option<(f64, Option<Reading>)>>,
 }
 
 impl Global for Engine {}
@@ -301,6 +315,14 @@ impl Default for Engine {
 /// Installs what analyses the music ([`Source`]). Without one every spectrum stays at
 /// rest.
 pub fn set_source(cx: &mut App, source: impl Fn() -> Option<Analysis> + 'static) {
+    set_detailed_source(cx, move || {
+        let compact = source()?;
+        Some(Reading { compact, detail: std::array::from_fn(|i| compact[i / 2]) })
+    });
+}
+
+/// Install an analyser that measures both resolutions in a single pass.
+pub fn set_detailed_source(cx: &mut App, source: impl Fn() -> Option<Reading> + 'static) {
     cx.default_global::<Engine>().source = Some(Rc::new(source));
     wake(cx);
 }
@@ -324,6 +346,17 @@ pub fn observe<V: 'static>(cx: &mut Context<V>) {
 /// nothing. Where the power tier holds what moves still ([`crate::power::still`]),
 /// the music is not analysed and the bars settle as if it had stopped.
 pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Levels {
+    draw_levels(window, cx, what, pace, |engine| &engine.meter, |r| r.compact)
+}
+
+fn draw_levels<const N: usize>(
+    window: &Window,
+    cx: &App,
+    what: &'static str,
+    pace: Pace,
+    select: impl Fn(&Engine) -> &RefCell<Meter<N>>,
+    bands: impl Fn(Reading) -> [f32; N],
+) -> Levels<N> {
     let Some(engine) = cx.try_global::<Engine>() else { return Levels::REST };
     if Clock::global(cx).reduce_motion() {
         return Levels::REST;
@@ -331,7 +364,7 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
     let still = crate::power::still(cx);
     let now = engine.anchor.elapsed().as_secs_f64();
     let lyrics = pace == Pace::LyricsBars;
-    let meter = if lyrics { &engine.lyrics } else { &engine.meter };
+    let meter = select(engine);
     let Ok(mut meter) = meter.try_borrow_mut() else { return Levels::REST };
     let (at, analysis) = engine.asked.get().filter(|(at, _)| now - at < ANALYSIS_EVERY).unwrap_or_else(|| {
         let sample = (now, engine.source.as_ref().filter(|_| !still).and_then(|source| source()));
@@ -343,7 +376,7 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
         *meter = Meter::new();
     }
     if meter.analysed != Some(at) {
-        match analysis {
+        match analysis.map(bands) {
             Some(analysis) if lyrics => meter.push_scaled(&analysis, at, lyrics_level),
             Some(analysis) => meter.push(&analysis, at),
             None => meter.silence(at),
@@ -362,8 +395,8 @@ pub(crate) struct LyricsBars;
 impl Render for LyricsBars {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Frame::begin(window, cx).palette;
-        let heard = levels(window, cx, "lyrics bars", Pace::LyricsBars);
-        bars(&heard, 40, palette.accent, palette.accent_soft)
+        let heard = draw_levels(window, cx, "lyrics bars", Pace::LyricsBars, |e| &e.lyrics, |r| r.detail);
+        bars(&heard, DETAIL, palette.accent, palette.accent_soft)
     }
 }
 
@@ -402,20 +435,20 @@ impl Render for Spectrum {
 
 /// Interpolate between measured bands on wide displays. Keep peak levels when
 /// several bands share a bar in a small meter.
-fn bar_level(bands: &[f32; BANDS], bar: usize, count: usize) -> f32 {
-    if count > BANDS {
-        let at = bar as f32 * (BANDS - 1) as f32 / (count - 1) as f32;
+fn bar_level<const N: usize>(bands: &[f32; N], bar: usize, count: usize) -> f32 {
+    if count > N {
+        let at = bar as f32 * (N - 1) as f32 / (count - 1) as f32;
         let left = at.floor() as usize;
-        return lerp(bands[left], bands[(left + 1).min(BANDS - 1)], at.fract());
+        return lerp(bands[left], bands[(left + 1).min(N - 1)], at.fract());
     }
-    let start = bar * BANDS / count;
-    let end = (bar + 1) * BANDS / count;
+    let start = bar * N / count;
+    let end = (bar + 1) * N / count;
     bands[start..end].iter().copied().fold(0.0, f32::max)
 }
 
 /// `count` bars of `levels` rising from a floor, filling their parent, coloured from
 /// `low` at the bottom to `high` at the top: the look of the player bar's spectrum.
-pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> {
+pub fn bars<const N: usize>(levels: &Levels<N>, count: usize, low: Rgba, high: Rgba) -> Canvas<()> {
     let count = count.max(1);
     let heights: Vec<f32> = (0..count)
         .map(|bar| {

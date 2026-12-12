@@ -144,7 +144,7 @@ fn spectrum_place(shape: Shape, cover: Bounds<Pixels>, bottom: Pixels) -> Option
     let top = cover.bottom() + px(UNDER_COVER + 26.0);
     let room = bottom - top - px(12.0);
     (shape == Shape::Wide && room >= px(16.0))
-        .then(|| Bounds::new(gpui::point(cover.left(), top), gpui::size(cover.size.width, room.min(px(68.0)))))
+        .then(|| Bounds::new(gpui::point(cover.left(), top), gpui::size(cover.size.width, room.min(px(80.0)))))
 }
 
 /// Where the cover stands as the column on the right opens or closes.
@@ -986,7 +986,7 @@ impl LyricsScreen {
             block.flex_1().min_w_0().min_h(px(side)).justify_center().when_some(
                 self.bars.clone().filter(|_| !crate::power::still(cx)),
                 |block, bars| {
-                    block.child(div().mt(px(12.0)).h(px((side * 0.23).clamp(22.0, 48.0))).max_w(px(COVER)).child(bars))
+                    block.child(div().mt(px(12.0)).h(px((side * 0.27).clamp(22.0, 56.0))).max_w(px(COVER)).child(bars))
                 },
             )
         }

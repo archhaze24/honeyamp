@@ -11,7 +11,7 @@
 //! asks at most once per frame.
 
 use honeyamp_core::audio::SpectrumTap;
-use honeyamp_ui::spectrum::{Analysis, BANDS};
+use honeyamp_ui::spectrum::{BANDS, DETAIL, Reading};
 
 /// The lengths a band can look back over, in samples (2048 is about 46 ms at 44.1 kHz).
 /// A band takes the shortest that holds [`CYCLES`] periods of its lowest frequency.
@@ -59,11 +59,11 @@ impl Analyser {
 
     /// The loudness of each band of what is heard now, in decibels, low frequencies
     /// first.
-    pub(crate) fn analysis(&mut self) -> Analysis {
+    pub(crate) fn analysis(&mut self) -> Reading {
         let read = self.tap.read(&mut self.samples);
         let rate = self.tap.sample_rate();
         if read != WINDOW || rate == 0 {
-            return [SILENCE_DB; BANDS];
+            return Reading { compact: [SILENCE_DB; BANDS], detail: [SILENCE_DB; DETAIL] };
         }
         band_loudness(&self.samples, &self.windows, &mut self.windowed, rate as f32)
     }
@@ -71,11 +71,12 @@ impl Analyser {
 
 /// The loudness of the bands in the last [`WINDOW`] `samples`, in decibels; each band
 /// takes the end of them that its window covers (`windowed` is room for that).
-fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, rate: f32) -> Analysis {
+fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, rate: f32) -> Reading {
     let ratio = HIGH_HZ / LOW_HZ;
     // Band edges, evenly spaced on a logarithmic scale.
     let edge = |index: usize| LOW_HZ * ratio.powf(index as f32 / BANDS as f32);
-    std::array::from_fn(|band| {
+    let mut detail = [SILENCE_DB; DETAIL];
+    let compact = std::array::from_fn(|band| {
         let (low, high) = (edge(band), edge(band + 1));
         let needed = CYCLES * rate / low;
         let (window, gain) =
@@ -83,18 +84,25 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
         let recent = &samples[samples.len().saturating_sub(window.len())..];
         windowed.clear();
         windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
-        let mut power = 0.0;
+        let mut halves = [0.0; 2];
         for probe in 0..PROBES {
             let frequency = low * (high / low).powf((probe as f32 + 0.5) / PROBES as f32);
-            power += goertzel(windowed, frequency / rate);
+            halves[probe / (PROBES / 2)] += goertzel(windowed, frequency / rate);
         }
-        let amplitude = 2.0 * (power / PROBES as f32).sqrt() / gain.max(1.0);
         let octaves = (low * high).sqrt().log2() - 1000.0_f32.log2();
         // A shorter window reads broadband sound (music) louder, 3 dB per halving: even
         // it out so that the bands keep their balance.
         let shorter = 10.0 * (WINDOW as f32 / window.len() as f32).log10();
-        (20.0 * amplitude.max(1e-6).log10() + TILT_DB_PER_OCTAVE * octaves - shorter).max(SILENCE_DB)
-    })
+        let db = |power: f32| {
+            let amplitude = 2.0 * power.sqrt() / gain.max(1.0);
+            (20.0 * amplitude.max(1e-6).log10() + TILT_DB_PER_OCTAVE * octaves - shorter).max(SILENCE_DB)
+        };
+        for (i, power) in halves.iter().enumerate() {
+            detail[2 * band + i] = db(power / (PROBES / 2) as f32);
+        }
+        db((halves[0] + halves[1]) / PROBES as f32)
+    });
+    Reading { compact, detail }
 }
 
 /// The power of one frequency, given as a fraction of the sample rate, in `samples`.
@@ -137,7 +145,7 @@ mod tests {
         let treble = edge(BANDS - 2) * (edge(BANDS - 1) / edge(BANDS - 2)).powf(2.5 / PROBES as f32);
         for frequency in [63.0, 1000.0, treble] {
             let loudness =
-                band_loudness(&tone(frequency, 44_100.0, WINDOW), &hann_windows(), &mut Vec::new(), 44_100.0);
+                band_loudness(&tone(frequency, 44_100.0, WINDOW), &hann_windows(), &mut Vec::new(), 44_100.0).compact;
             let loudest = loudness.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(band, _)| band);
             let band = band_of(frequency);
             assert_eq!(loudest, Some(band), "{frequency} Hz: {loudness:?}");
@@ -156,15 +164,23 @@ mod tests {
     fn a_treble_onset_shows_within_a_few_milliseconds() {
         // 6 ms of a 6 kHz tone at the very end: the short window of the treble shows it
         // at about half its strength already (a 2048-sample window: an eighth).
-        let analyse = |last| band_loudness(&tone(6000.0, 44_100.0, last), &hann_windows(), &mut Vec::new(), 44_100.0);
+        let analyse =
+            |last| band_loudness(&tone(6000.0, 44_100.0, last), &hann_windows(), &mut Vec::new(), 44_100.0).compact;
         let (onset, steady) = (analyse(256), analyse(WINDOW));
         let band = band_of(6000.0);
         assert!(onset[band] > steady[band] - 9.0, "{onset:?} against {steady:?}");
     }
 
     #[test]
+    fn treble_probes_resolve_two_halves_of_one_band() {
+        let frequency = LOW_HZ * (HIGH_HZ / LOW_HZ).powf(10.125 / BANDS as f32);
+        let reading = band_loudness(&tone(frequency, 44_100.0, WINDOW), &hann_windows(), &mut Vec::new(), 44_100.0);
+        assert!(reading.detail[20] > reading.detail[21] + 15.0);
+    }
+
+    #[test]
     fn silence_is_silent() {
-        let loudness = band_loudness(&vec![0.0; WINDOW], &hann_windows(), &mut Vec::new(), 48_000.0);
+        let loudness = band_loudness(&vec![0.0; WINDOW], &hann_windows(), &mut Vec::new(), 48_000.0).compact;
         assert!(loudness.iter().all(|db| *db <= -100.0), "{loudness:?}");
     }
 }

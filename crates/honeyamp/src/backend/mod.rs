@@ -129,7 +129,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     // Every spectrum on screen follows the music while it plays; the views ask for it
     // while they draw.
     let levels = Rc::downgrade(&shared);
-    honeyamp_ui::spectrum::set_source(cx, move || {
+    honeyamp_ui::spectrum::set_detailed_source(cx, move || {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
         shared.analysing.then(|| shared.analyser.analysis())
