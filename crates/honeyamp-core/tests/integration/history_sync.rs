@@ -65,6 +65,36 @@ fn a_locked_store_never_enables_network_or_loses_the_first_synced_play() {
 }
 
 #[test]
+fn disabling_sync_survives_shutdown_when_the_database_stays_locked() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let root = &fixture.flac_root;
+    let store = UserStore::open(&fixture.user_store).unwrap();
+    store.set_setting("history_sync.root", root.to_str().unwrap()).unwrap();
+    drop(store);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("sync enabled", |h| h.state.history_sync.status == "On");
+    let lock = rusqlite::Connection::open(&fixture.user_store).unwrap();
+    lock.execute_batch("BEGIN IMMEDIATE").unwrap();
+    h.player.send(Request::HistorySync(None));
+    h.wait("sync paused", |h| h.state.history_sync.status == "Off");
+    h.player.shutdown();
+    drop(lock);
+
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    assert_eq!(h.state.history_sync.status, "Off");
+    last_track(&mut h, &mut audio, "Alpha 3");
+    h.player.send(Request::HistorySync(Some(root.clone())));
+    h.wait("explicit opt-in", |h| h.state.history_sync.status == "On");
+    last_track(&mut h, &mut audio, "Bravo 2");
+    h.player.shutdown();
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("restored opt-in", |h| h.state.history_sync.status == "On");
+    wait_for_files(root, 1);
+}
+
+#[test]
 fn two_players_exchange_new_plays_without_copying_preferences_or_old_history() {
     require_encoders!();
     let fixture = Fixture::new(TRACK_MS);
@@ -133,7 +163,12 @@ fn offline_plays_wait_for_the_same_confirmed_root_and_removing_it_disables_sync(
     h.player.shutdown();
     assert!(!root.exists());
 
+    // A trailing separator in the config still names the confirmed folder.
+    let with_separator = root.join("");
+    *config.library.roots.last_mut().unwrap() = with_separator.clone();
     let (mut h, _audio) = Harness::start_manual(&fixture, config.clone());
+    h.wait_ready();
+    assert!(h.state.history_sync.root.is_some());
     h.wait("restored sync", |h| h.state.history_sync.status == "Waiting for folder");
     assert_eq!(h.state.history_sync.root.as_ref(), Some(&root));
     h.player.send(Request::HistorySync(None));
@@ -143,7 +178,7 @@ fn offline_plays_wait_for_the_same_confirmed_root_and_removing_it_disables_sync(
     h.wait("a different folder", |h| h.state.history_sync.status == "On");
     wait_for_files(&fixture.opus_root, 0);
     assert!(!root.join(".honeyamp").exists());
-    h.player.send(enable);
+    h.player.send(Request::HistorySync(Some(with_separator)));
     h.wait("the original folder", |h| {
         h.state.history_sync.status == "On" && h.state.history_sync.root.as_ref() == Some(&root)
     });

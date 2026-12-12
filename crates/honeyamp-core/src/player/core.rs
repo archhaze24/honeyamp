@@ -448,9 +448,15 @@ impl Core {
     }
 
     fn restore_history_sync(&mut self) {
-        if self.history_revision == 0
-            && let Some(root) = self.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty())
-        {
+        if self.history_revision != 0 {
+            return;
+        }
+        if self.data.history_paused() {
+            // Queue the revocation before any plays, even if the store is still busy.
+            self.set_history_sync(None, true);
+            return;
+        }
+        if let Some(root) = self.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty()) {
             let root = PathBuf::from(root);
             if self.can_sync_to(&root) {
                 self.set_history_sync(Some(root), false);
@@ -574,10 +580,13 @@ impl Core {
     fn can_sync_to(&self, root: &Path) -> bool {
         root.is_absolute()
             && !root.components().any(|part| part == Component::ParentDir)
-            && self.config.library.resolved_roots().iter().any(|folder| folder.as_os_str() == root.as_os_str())
+            && self.config.library.resolved_roots().iter().any(|folder| folder == root)
     }
 
     fn set_history_sync(&mut self, root: Option<PathBuf>, save: bool) {
+        // Use the same outbox key when the user adds a trailing separator.
+        // Never resolve symlinks or follow a missing mount to a different root.
+        let root = root.map(|path| if save { path.components().collect() } else { path });
         let revision = self.history_revision.wrapping_add(1);
         let worker = if let Some(root) = root.as_deref() {
             if !self.can_sync_to(root) {

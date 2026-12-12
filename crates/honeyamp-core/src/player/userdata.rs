@@ -8,6 +8,7 @@
 //! cannot be created) makes the player keep its data in memory for the run.
 
 use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -30,6 +31,19 @@ const OPEN_AT_START: Duration = Duration::from_secs(2);
 const MAX_RETRY_PAUSE: Duration = Duration::from_millis(500);
 
 pub(super) const HISTORY_ROOT: &str = "history_sync.root";
+
+// A locked database can outlive the shutdown deadline. Keep the old opt-in
+// from coming back until the writer has committed the new preference. This
+// marker contains no folder name or listening data.
+fn history_guard(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".history-paused");
+    PathBuf::from(name)
+}
+
+fn history_setting(write: &Write) -> bool {
+    matches!(write, Write::Setting { key, .. } if key == HISTORY_ROOT)
+}
 
 /// A change to the user data.
 #[derive(Debug)]
@@ -139,6 +153,13 @@ impl UserData {
     /// Only a persistent store can share an outbox with the history worker.
     pub(crate) fn file(&self) -> Option<&Path> {
         (matches!(self.backend, Backend::File { .. }) && self.path != Path::new(":memory:")).then_some(&self.path)
+    }
+
+    pub(super) fn history_paused(&self) -> bool {
+        self.file().is_some_and(|path| {
+            let marker = fs::symlink_metadata(history_guard(path));
+            !matches!(marker, Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+        })
     }
 
     /// The store to read from, opening it again now and then while it was busy.
@@ -308,7 +329,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, St
         Write::Play(play) => store.record_play(play),
         Write::PendingPlay { play, folders, input } => {
             if let Some(folder) = store.setting(HISTORY_ROOT)?
-                && folders.iter().any(|path| path.as_os_str() == Path::new(&folder).as_os_str())
+                && folders.iter().any(|path| path == Path::new(&folder))
             {
                 store.record_synced_play(play, &folder)?;
                 let _ = input.send(Input::PendingPlaySaved(folder));
@@ -396,6 +417,14 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
         };
         match next {
             Ok(Message::Write(write)) => {
+                if history_setting(&write)
+                    && let Err(failure) = fs::create_dir(history_guard(path))
+                    && failure.kind() != std::io::ErrorKind::AlreadyExists
+                {
+                    error(format!(
+                        "History sync may resume after restart. Before playing, type :history-sync in the main window and choose Pause sync if needed ({failure})"
+                    ));
+                }
                 backlog.push(write);
                 continue;
             }
@@ -444,6 +473,15 @@ fn write_loop(path: &Path, messages: &Receiver<Message>, publish: &Publish) {
         let write = backlog.0.front().expect("not empty");
         match apply(opened, write) {
             Ok(report) => {
+                if history_setting(write)
+                    && !backlog.0.iter().skip(1).any(history_setting)
+                    && let Err(failure) = fs::remove_dir(history_guard(path))
+                    && failure.kind() != std::io::ErrorKind::NotFound
+                {
+                    error(format!(
+                        "History sync may stay off after restart. Type :history-sync in the main window and choose Enable sync to resume ({failure})"
+                    ));
+                }
                 if let Some(Write::Merge { input, reply, revision, .. }) = backlog.0.pop_front() {
                     let _ =
                         input.send(Input::DataMerged { report: Ok(report.expect("merge report")), reply, revision });
