@@ -32,13 +32,21 @@ pub(crate) struct EnterPress {
     released: Option<std::time::Instant>,
 }
 
+// A press can start in search and end in the main window.
+impl gpui::Global for EnterPress {}
+
 impl EnterPress {
-    /// A key-up can land in the view that just closed. A new search or
-    /// command must not inherit Enter from a previous interaction.
-    pub(crate) fn editing(&mut self, key: &str) {
+    /// Check before routing the key. Dismissing a menu must not let the
+    /// same press activate the window underneath it. Other keys recover
+    /// from a missing release when a previous view has gone away.
+    pub(crate) fn consume_repeat(&mut self, key: &str) -> bool {
         if key != "enter" {
             *self = Self::default();
+            return false;
         }
+        let held = std::mem::replace(&mut self.down, true);
+        held || (cfg!(target_os = "linux")
+            && self.released.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(20)))
     }
 
     pub(crate) fn release(&mut self) {
@@ -46,12 +54,6 @@ impl EnterPress {
             self.released = Some(std::time::Instant::now());
             self.down = false;
         }
-    }
-
-    pub(crate) fn repeated(&mut self) -> bool {
-        let held = std::mem::replace(&mut self.down, true);
-        held || (cfg!(target_os = "linux")
-            && self.released.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(20)))
     }
 }
 
@@ -647,11 +649,14 @@ mod tests {
     #[test]
     fn typing_a_new_query_recovers_after_a_lost_enter_release() {
         let mut enter = EnterPress::default();
-        assert!(!enter.repeated());
-        enter.editing("enter");
-        assert!(enter.repeated());
-        enter.editing("a");
-        assert!(!enter.repeated());
+        assert!(!enter.consume_repeat("enter"));
+        assert!(enter.consume_repeat("enter"));
+        assert!(!enter.consume_repeat("a"));
+        assert!(!enter.consume_repeat("enter"));
+        enter.release();
+        enter.released = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+        assert!(!enter.consume_repeat("enter"));
+        assert!(enter.consume_repeat("enter"));
     }
 
     #[test]

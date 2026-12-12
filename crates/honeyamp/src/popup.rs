@@ -62,7 +62,6 @@ pub struct PopupWindow {
     /// The command palette, while a `:` typed first has turned the popup into it.
     palette: Option<Palette>,
     context_menu: Option<ContextMenu>,
-    enter: keyseq::EnterPress,
     toast: Option<ToastSlot>,
     _subscriptions: [Subscription; 3],
 }
@@ -92,7 +91,9 @@ impl PopupWindow {
                 if window.is_window_active() {
                     this.was_active = true;
                 } else {
-                    this.enter = Default::default();
+                    if !this.is_hiding() {
+                        *cx.default_global::<keyseq::EnterPress>() = Default::default();
+                    }
                     this.dismiss_context_menu(cx);
                     crate::file_share::release_file_key(None, window, cx);
                     if this.was_active && this.autohide {
@@ -119,7 +120,6 @@ impl PopupWindow {
             hide_task: None,
             palette: None,
             context_menu: None,
-            enter: Default::default(),
             toast: None,
             _subscriptions: subscriptions,
         };
@@ -578,7 +578,7 @@ impl PopupWindow {
     fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: search popup key");
         // Keys typed while the popup fades out would land in a field about to go.
-        if self.is_hiding() {
+        if self.is_hiding() || cx.default_global::<keyseq::EnterPress>().consume_repeat(&keystroke.key) {
             return true;
         }
         let layout = keyseq::layout(cx);
@@ -589,12 +589,9 @@ impl PopupWindow {
             }
             return true;
         }
-        self.enter.editing(&keystroke.key);
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
-        if stroke.key == Key::Enter
-            && (self.enter.repeated() || self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)))
-        {
+        if stroke.key == Key::Enter && self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)) {
             return true;
         }
         let command_mode = self.palette.is_some();
@@ -744,9 +741,9 @@ impl Render for PopupWindow {
         div()
             .size_full()
             .relative()
-            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
+            .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
                 if event.keystroke.key == "enter" {
-                    this.enter.release();
+                    cx.default_global::<keyseq::EnterPress>().release();
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))

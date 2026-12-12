@@ -248,7 +248,6 @@ pub struct MainWindow {
     /// The card that asks before the cache build.
     cache_card: tasks::CacheCard,
     history_card: Option<history_sync::HistoryCard>,
-    enter: keyseq::EnterPress,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
     toast_room: Tween,
@@ -329,7 +328,7 @@ impl MainWindow {
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
-                this.enter = Default::default();
+                *cx.default_global::<keyseq::EnterPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
                 this.title.update(cx, TitleView::close_more);
                 this.set_details(false, cx);
@@ -507,7 +506,6 @@ impl MainWindow {
             toast: None,
             cache_card: tasks::CacheCard::default(),
             history_card: None,
-            enter: Default::default(),
             toast_room: Tween::fixed(1.0),
             feedback: Feedback::default(),
             feedback_timer: None,
@@ -1729,6 +1727,10 @@ impl MainWindow {
     /// Enter, Escape, clipboard actions or text editing shortcuts.
     pub(crate) fn intercept(event: &gpui::KeystrokeEvent, window: &mut Window, cx: &mut App) {
         let Some(Some(root)) = window.root::<Self>() else { return };
+        if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key) {
+            cx.stop_propagation();
+            return;
+        }
         let this = root.read(cx);
         if !(this.about
             || this.context_menu.as_ref().is_some_and(ContextMenu::is_open)
@@ -1757,13 +1759,7 @@ impl MainWindow {
         if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
             return true;
         }
-        if self.command_open {
-            self.enter.editing(&key.key);
-        }
-        if (self.command_open || self.confirming())
-            && stroke.key == Key::Enter
-            && (self.enter.repeated() || (self.command_open && self.palette_content.reveal_selection(cx)))
-        {
+        if self.command_open && stroke.key == Key::Enter && self.palette_content.reveal_selection(cx) {
             return true;
         }
         let handled = if self.about {
@@ -2361,7 +2357,6 @@ impl MainWindow {
             self.palette.context()
         } else {
             let context = self.key_context(window, cx);
-            self.enter = Default::default();
             self.palette_return = window.focused(cx);
             let clock = Clock::global(cx);
             let now = clock.now();
@@ -2872,9 +2867,9 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
-            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
+            .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
                 if event.keystroke.key == "enter" {
-                    this.enter.release();
+                    cx.default_global::<keyseq::EnterPress>().release();
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
