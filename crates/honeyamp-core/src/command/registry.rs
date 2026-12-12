@@ -510,9 +510,21 @@ static COMMANDS: &[CommandSpec] = &[
         "Set the interface size in percent",
         |a| a.required(|s| s.parse::<u16>().ok().filter(|n| (75..=150).contains(n))).map(Command::UiScale),
     ),
-    spec("lyrics-bars", &[], Layout, SWITCH_ARG, "Show or hide spectrum bars in full-screen lyrics", |a| {
-        Ok(Command::LyricsBars(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
-    }),
+    spec(
+        "lyrics-bars",
+        &[],
+        Layout,
+        &[ArgSpec { name: "bars", forms: "on|off|toggle|12-48", optional: true }],
+        "Show, hide or set the number of spectrum bars in full-screen lyrics",
+        |a| {
+            Ok(a.optional(|name| {
+                args::choice(args::SWITCHES, name)
+                    .map(Command::LyricsBars)
+                    .or_else(|| name.parse().ok().filter(|n| (12..=48).contains(n)).map(Command::LyricsBarCount))
+            })?
+            .unwrap_or(Command::LyricsBars(Switch::Toggle)))
+        },
+    ),
     spec("lyrics-visual", &[], Layout, VISUAL_ARG, "Choose or cycle the full-screen lyrics visual", |a| {
         Ok(a.optional(|name| {
             if name.eq_ignore_ascii_case("bars") {
@@ -907,6 +919,12 @@ mod tests {
         assert_eq!(LyricsVisual::from_stored("off"), Some(LyricsVisual::Off));
         assert_eq!(ok("lyrics-visual bars"), Command::LyricsBars(Switch::On));
         assert_eq!(ok("lyrics-bars"), Command::LyricsBars(Switch::Toggle));
+        for n in 12..=48 {
+            let cmd = Command::LyricsBarCount(n);
+            assert_eq!(ok(&cmd.to_string()), cmd);
+        }
+        assert!(parse("lyrics-bars 11").is_err());
+        assert!(parse("lyrics-bars 49").is_err());
         assert_eq!(ok("ui-scale 125"), Command::UiScale(125));
         assert!(parse("ui-scale 74").is_err());
         assert!(parse("ui-scale 151").is_err());

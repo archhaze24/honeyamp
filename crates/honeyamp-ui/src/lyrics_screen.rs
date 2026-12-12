@@ -627,12 +627,21 @@ impl LyricsScreen {
     }
 
     /// Toggle the spectrum independently of the background.
-    pub fn set_bars(&mut self, enabled: bool, cx: &mut Context<Self>) {
+    pub fn set_bars(&mut self, enabled: bool, count: u8, cx: &mut Context<Self>) {
+        if enabled && let Some(bars) = &self.bars {
+            if bars.read(cx).0 != count {
+                bars.update(cx, |bars, cx| {
+                    bars.0 = count;
+                    cx.notify();
+                });
+            }
+            return;
+        }
         if enabled != self.bars.is_some() {
             self.bars = enabled.then(|| {
                 cx.new(|cx| {
                     crate::spectrum::observe(cx);
-                    crate::spectrum::LyricsBars
+                    crate::spectrum::LyricsBars(count)
                 })
             });
             cx.notify();

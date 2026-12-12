@@ -47,15 +47,15 @@ pub const BANDS: usize = 12;
 /// is heard.
 pub type Analysis = [f32; BANDS];
 
-/// Two pairs of spectral probes per compact bar.
-pub const DETAIL: usize = BANDS * 2;
+/// Four spectral probes per compact band.
+pub const DETAIL: usize = BANDS * 4;
 
 /// Both views use the same samples and filters.
 #[derive(Clone, Copy)]
 pub struct Reading {
     /// Full bands for the player bar and background animations.
     pub compact: Analysis,
-    /// Half bands for the wider spectrum under the cover.
+    /// Narrow bands for the wider spectrum under the cover.
     pub detail: [f32; DETAIL],
 }
 
@@ -317,7 +317,7 @@ impl Default for Engine {
 pub fn set_source(cx: &mut App, source: impl Fn() -> Option<Analysis> + 'static) {
     set_detailed_source(cx, move || {
         let compact = source()?;
-        Some(Reading { compact, detail: std::array::from_fn(|i| compact[i / 2]) })
+        Some(Reading { compact, detail: std::array::from_fn(|i| compact[i * BANDS / DETAIL]) })
     });
 }
 
@@ -390,13 +390,13 @@ fn draw_levels<const N: usize>(
 }
 
 /// A separate view keeps fast spectrum frames out of the lyrics layout.
-pub(crate) struct LyricsBars;
+pub(crate) struct LyricsBars(pub(crate) u8);
 
 impl Render for LyricsBars {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Frame::begin(window, cx).palette;
         let heard = draw_levels(window, cx, "lyrics bars", Pace::LyricsBars, |e| &e.lyrics, |r| r.detail);
-        bars(&heard, DETAIL, palette.accent, palette.accent_soft)
+        bars(&heard, usize::from(self.0), palette.accent, palette.accent_soft)
     }
 }
 
@@ -436,6 +436,17 @@ impl Render for Spectrum {
 /// Interpolate between measured bands on wide displays. Keep peak levels when
 /// several bands share a bar in a small meter.
 fn bar_level<const N: usize>(bands: &[f32; N], bar: usize, count: usize) -> f32 {
+    if N == DETAIL && count <= N {
+        // Average by overlap so non-divisors such as 36 have equally wide bands.
+        let start = bar * N;
+        let end = start + N;
+        let mut sum = 0.0;
+        for (i, band) in bands.iter().enumerate().take(end.div_ceil(count)).skip(start / count) {
+            let overlap = end.min((i + 1) * count) - start.max(i * count);
+            sum += band * overlap as f32;
+        }
+        return sum / N as f32;
+    }
     if count > N {
         let at = bar as f32 * (N - 1) as f32 / (count - 1) as f32;
         let left = at.floor() as usize;
@@ -465,14 +476,21 @@ pub fn bars<const N: usize>(levels: &Levels<N>, count: usize, low: Rgba, high: R
             // One layer for all the bars, which the scene then orders as one shape.
             window.paint_layer(|window| {
                 for (index, share) in heights.iter().enumerate() {
-                    let bar_height = share * height;
+                    // The wide spectrum settles into circles, even in a short window.
+                    let bar_height = if N == DETAIL {
+                        let floor = bar.min(height);
+                        lerp(floor, height, ((share - FLOOR) / (1.0 - FLOOR)).clamp(0.0, 1.0))
+                    } else {
+                        share * height
+                    };
                     let origin = point(
                         bounds.origin.x + px(index as f32 * bar * (1.0 + GAP_SHARE)),
                         bounds.origin.y + px(height - bar_height),
                     );
                     let gradient = linear_gradient(0.0, linear_color_stop(low, 0.0), linear_color_stop(high, 1.0));
                     window.paint_quad(
-                        fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient).corner_radii(px(bar / 2.0)),
+                        fill(Bounds::new(origin, size(px(bar), px(bar_height))), gradient)
+                            .corner_radii(px(bar.min(bar_height) / 2.0)),
                     );
                 }
             });
@@ -484,6 +502,17 @@ pub fn bars<const N: usize>(levels: &Levels<N>, count: usize, low: Rgba, high: R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_bars_cover_the_same_spectrum_at_every_density() {
+        let bands = std::array::from_fn::<_, DETAIL, _>(|i| i as f32);
+        for count in 12..=48 {
+            let mean = (0..count).map(|i| bar_level(&bands, i, count)).sum::<f32>() / count as f32;
+            assert!((mean - 23.5).abs() < 0.001);
+        }
+        assert_eq!(bar_level(&bands, 0, 36), 0.25);
+        assert_eq!(bar_level(&bands, 47, 48), 47.0);
+    }
 
     #[test]
     fn lyrics_keep_headroom_and_separate_peaks_above_the_compact_ceiling() {

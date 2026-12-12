@@ -669,6 +669,8 @@ pub enum Command {
     UiScale(u16),
     /// The spectrum in full-screen lyrics, independent of the background.
     LyricsBars(Switch),
+    /// Show the spectrum with this many bars.
+    LyricsBarCount(u8),
     /// Switch to the browse view with this name, or with this number (`1` is the first)
     /// when no view has the name.
     View(String),
@@ -834,7 +836,7 @@ impl Command {
             Command::Zoom(_) => "zoom",
             Command::Language(_) => "language",
             Command::UiScale(_) => "ui-scale",
-            Command::LyricsBars(_) => "lyrics-bars",
+            Command::LyricsBars(_) | Command::LyricsBarCount(_) => "lyrics-bars",
             Command::View(_) => "view",
             Command::NextView => "next-view",
             Command::PreviousView => "previous-view",
@@ -1011,6 +1013,7 @@ impl fmt::Display for Command {
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
             Command::Language(lang) => write!(f, " {}", lang.code()),
             Command::UiScale(percent) => write!(f, " {percent}"),
+            Command::LyricsBarCount(count) => write!(f, " {count}"),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::LaunchAtLogin(switch)
             | Command::LyricsBars(switch)

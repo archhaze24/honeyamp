@@ -275,7 +275,8 @@ The visuals settle when playback pauses. The `reduce_motion` setting keeps them 
 Power saver hides them. Use `:lyrics-visual aurora` to pick one directly. The choice is kept.
 
 Press `b` to toggle spectrum bars below the album details, even with the background off. In a narrow window the bars
-sit beside the cover. You can also use `:lyrics-bars on` or `:lyrics-bars off`.
+sit beside the cover. Use `:lyrics-bars 32` to show 32 bars. You can choose any whole number from 12 to 48.
+Honeyamp remembers the count and whether the bars are visible after a restart. The default is 36.
 
 Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key

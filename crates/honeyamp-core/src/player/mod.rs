@@ -487,6 +487,7 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::Language(_)
             | Command::UiScale(_)
             | Command::LyricsBars(_)
+            | Command::LyricsBarCount(_)
             | Command::Zoom(_)
             | Command::LyricsVisual(_)
             | Command::FilterOrder(_)

@@ -85,6 +85,7 @@ const SPECTRUM_SETTING: &str = "ui.spectrum";
 const LANGUAGE_SETTING: &str = "ui.language";
 const UI_SCALE_SETTING: &str = "ui.scale";
 const LYRICS_BARS_SETTING: &str = "ui.lyrics_bars";
+const LYRICS_BAR_COUNT_SETTING: &str = "ui.lyrics_bar_count";
 const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
@@ -1948,6 +1949,12 @@ impl Core {
                 self.ui.ui_scale = percent.clamp(75, 150);
                 self.save_setting(UI_SCALE_SETTING, self.ui.ui_scale.to_string());
             }
+            Command::LyricsBarCount(count) => {
+                self.ui.lyrics_bar_count = count.clamp(12, 48);
+                self.save_setting(LYRICS_BAR_COUNT_SETTING, self.ui.lyrics_bar_count.to_string());
+                self.ui.lyrics_bars = true;
+                self.save_setting(LYRICS_BARS_SETTING, true.to_string());
+            }
             Command::LyricsBars(switch) => {
                 self.ui.lyrics_bars = switch.apply(self.ui.lyrics_bars);
                 self.save_setting(LYRICS_BARS_SETTING, self.ui.lyrics_bars.to_string());
@@ -2941,6 +2948,11 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         zoom,
         lyrics_visual,
         lyrics_bars,
+        lyrics_bar_count: data
+            .setting(LYRICS_BAR_COUNT_SETTING)
+            .and_then(|value| value.parse().ok())
+            .filter(|n| (12..=48).contains(n))
+            .unwrap_or(36),
         language: data
             .setting(LANGUAGE_SETTING)
             .as_deref()

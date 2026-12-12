@@ -113,6 +113,8 @@ pub struct UiSettings {
     pub ui_scale: u16,
     /// Spectrum bars in full-screen lyrics.
     pub lyrics_bars: bool,
+    /// The number of bars to show when enabled.
+    pub lyrics_bar_count: u8,
     /// How often what moves with the music draws. Until `power` changes it, the
     /// config's `appearance.power`.
     pub power: PowerSetting,
@@ -154,6 +156,7 @@ impl Default for UiSettings {
             language: Default::default(),
             ui_scale: 100,
             lyrics_bars: false,
+            lyrics_bar_count: 36,
             lyrics_visual: LyricsVisual::default(),
             filter_order: FilterOrder::default(),
             power: PowerSetting::default(),

@@ -263,7 +263,7 @@ impl MainWindow {
             screen.set_waveform_enabled(ui.waveform, cx);
             screen.set_format_shown(ui.format_info, cx);
             screen.set_visual(visual, cx);
-            screen.set_bars(ui.lyrics_bars, cx);
+            screen.set_bars(ui.lyrics_bars, ui.lyrics_bar_count, cx);
         });
         let cover = zoomed_cover(ui.zoom);
         let metrics = self.grid.read(cx).metrics();

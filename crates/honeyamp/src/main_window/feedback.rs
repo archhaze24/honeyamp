@@ -170,7 +170,7 @@ impl Topic {
             Command::Shuffle(_) => Topic::Shuffle,
             Command::Volume(_) => Topic::Volume,
             Command::ToggleMute => Topic::Mute,
-            Command::LyricsBars(_) => Topic::LyricsBars,
+            Command::LyricsBars(_) | Command::LyricsBarCount(_) => Topic::LyricsBars,
             Command::UiScale(_) => Topic::UiScale,
             Command::LyricsVisual(_) => Topic::LyricsVisual,
             Command::ToggleWaveform => Topic::Waveform,
@@ -203,7 +203,9 @@ impl Topic {
             Topic::Shuffle => old.shuffle != new.shuffle,
             Topic::Volume => old.volume != new.volume || old.muted != new.muted,
             Topic::Mute => old.muted != new.muted,
-            Topic::LyricsBars => old.ui.lyrics_bars != new.ui.lyrics_bars,
+            Topic::LyricsBars => {
+                old.ui.lyrics_bars != new.ui.lyrics_bars || old.ui.lyrics_bar_count != new.ui.lyrics_bar_count
+            }
             Topic::UiScale => old.ui.ui_scale != new.ui.ui_scale,
             Topic::LyricsVisual => old.ui.lyrics_visual != new.ui.lyrics_visual,
             Topic::Waveform => old.ui.waveform != new.ui.waveform,
@@ -243,7 +245,8 @@ impl Topic {
             Topic::Mute => {
                 value(tr("card-volume"), honeyamp_i18n::format("card-percent", &[("value", state.volume.into())]))
             }
-            Topic::LyricsBars => value(tr("card-bars"), on_off(state.ui.lyrics_bars)),
+            Topic::LyricsBars if state.ui.lyrics_bars => value(tr("card-bars"), state.ui.lyrics_bar_count.to_string()),
+            Topic::LyricsBars => value(tr("card-bars"), on_off(false)),
             Topic::UiScale => {
                 value(tr("card-scale"), honeyamp_i18n::format("card-percent", &[("value", state.ui.ui_scale.into())]))
             }

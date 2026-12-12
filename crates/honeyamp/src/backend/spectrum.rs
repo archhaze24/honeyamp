@@ -84,10 +84,10 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
         let recent = &samples[samples.len().saturating_sub(window.len())..];
         windowed.clear();
         windowed.extend(recent.iter().zip(window).map(|(sample, weight)| sample * weight));
-        let mut halves = [0.0; 2];
-        for probe in 0..PROBES {
+        let mut powers = [0.0; PROBES];
+        for (probe, power) in powers.iter_mut().enumerate() {
             let frequency = low * (high / low).powf((probe as f32 + 0.5) / PROBES as f32);
-            halves[probe / (PROBES / 2)] += goertzel(windowed, frequency / rate);
+            *power = goertzel(windowed, frequency / rate);
         }
         let octaves = (low * high).sqrt().log2() - 1000.0_f32.log2();
         // A shorter window reads broadband sound (music) louder, 3 dB per halving: even
@@ -97,10 +97,10 @@ fn band_loudness(samples: &[f32], windows: &Windows, windowed: &mut Vec<f32>, ra
             let amplitude = 2.0 * power.sqrt() / gain.max(1.0);
             (20.0 * amplitude.max(1e-6).log10() + TILT_DB_PER_OCTAVE * octaves - shorter).max(SILENCE_DB)
         };
-        for (i, power) in halves.iter().enumerate() {
-            detail[2 * band + i] = db(power / (PROBES / 2) as f32);
+        for (i, power) in powers.iter().enumerate() {
+            detail[PROBES * band + i] = db(*power);
         }
-        db((halves[0] + halves[1]) / PROBES as f32)
+        db(powers.iter().sum::<f32>() / PROBES as f32)
     });
     Reading { compact, detail }
 }
@@ -172,10 +172,10 @@ mod tests {
     }
 
     #[test]
-    fn treble_probes_resolve_two_halves_of_one_band() {
+    fn treble_probes_resolve_neighbours_inside_one_band() {
         let frequency = LOW_HZ * (HIGH_HZ / LOW_HZ).powf(10.125 / BANDS as f32);
         let reading = band_loudness(&tone(frequency, 44_100.0, WINDOW), &hann_windows(), &mut Vec::new(), 44_100.0);
-        assert!(reading.detail[20] > reading.detail[21] + 15.0);
+        assert!(reading.detail[40] > reading.detail[41] + 15.0);
     }
 
     #[test]

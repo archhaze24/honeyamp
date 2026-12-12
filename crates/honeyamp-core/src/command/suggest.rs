@@ -221,6 +221,9 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
     }
     let arg = spec.args.get(index);
     let values: Vec<String> = match arg {
+        Some(arg) if spec.name == "lyrics-bars" => {
+            words(arg.forms).chain(["12", "24", "36", "48"]).map(str::to_string).collect()
+        }
         Some(_) if spec.name == "language" => {
             honeyamp_i18n::Language::choices().map(|l| l.code().to_string()).collect()
         }
