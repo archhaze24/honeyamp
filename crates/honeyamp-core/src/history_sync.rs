@@ -1,6 +1,5 @@
 //! Listening history exchange. A local play and its immutable export share a transaction.
 
-use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -51,7 +50,7 @@ impl Worker {
         let worker = Self { root: root.clone(), wake, cancelled: cancelled.clone() };
         thread::Builder::new().name("ha-history".into()).spawn(move || {
             let cancelled = || cancelled.load(Ordering::Acquire);
-            let mut seen = HashSet::new();
+            let mut seen = journal::Scan::default();
             while !cancelled() {
                 let mut imported = 0;
                 let result = exchange(&path, &root, &mut allow_empty, &mut seen, cancelled, &mut imported);
@@ -97,7 +96,7 @@ fn exchange(
     path: &Path,
     root: &str,
     allow_empty: &mut bool,
-    seen: &mut HashSet<String>,
+    seen: &mut journal::Scan,
     cancelled: impl Fn() -> bool,
     imported: &mut usize,
 ) -> io::Result<bool> {
@@ -154,7 +153,9 @@ mod tests {
         let folder = temp.path().join("music");
         let drive = temp.path().join("drive");
         let root = folder.to_str().unwrap();
-        let sync = |allow_empty: &mut bool| exchange(&path, root, allow_empty, &mut HashSet::new(), || false, &mut 0);
+        let sync = |allow_empty: &mut bool| {
+            exchange(&path, root, allow_empty, &mut journal::Scan::default(), || false, &mut 0)
+        };
 
         fs::create_dir(&folder).unwrap();
         let mut allow_empty = true;

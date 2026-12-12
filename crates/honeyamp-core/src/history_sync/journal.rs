@@ -2,7 +2,7 @@
 //! whether a play has been counted. A filename cache saves reads between polls.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, VecDeque},
     fs::File,
     io::{self, ErrorKind, Read, Write},
     path::{Component, Path},
@@ -122,19 +122,45 @@ pub(super) fn publish(root: &Path, event: &Event) -> io::Result<()> {
     }
 }
 
-fn candidate(shard: &str, name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(".json") else { return false };
+// The common filename fits in 16 bytes. Keep conflict copies distinct
+// from the original even though they describe the same listening event.
+#[derive(Debug, PartialEq, Eq, Hash)]
+enum Filename {
+    Play([u8; 16]),
+    Conflict(Box<str>),
+}
+
+fn candidate(shard: &str, name: &str) -> Option<Filename> {
+    let stem = name.strip_suffix(".json")?;
     let (id, conflict) = stem.split_once(".sync-conflict-").map_or((stem, None), |(id, tag)| (id, Some(tag)));
-    hex(id, 32)
-        && id.starts_with(shard)
-        && conflict.is_none_or(|tag| {
-            !tag.is_empty() && tag.len() <= 80 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
+    if !hex(id, 32) || !id.starts_with(shard) {
+        return None;
+    }
+    if let Some(tag) = conflict {
+        return (!tag.is_empty() && tag.len() <= 80 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            .then(|| Filename::Conflict(name.into()));
+    }
+    Some(Filename::Play(u128::from_str_radix(id, 16).ok()?.to_be_bytes()))
+}
+
+/// Keep at most 256 directory names between batches. A cold import should
+/// not walk every directory again after each 256 accepted files.
+#[derive(Default)]
+pub(super) struct Scan {
+    remaining: VecDeque<String>,
+    known: HashMap<String, HashSet<Filename>>,
+}
+
+impl Scan {
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.known.values().map(HashSet::len).sum()
+    }
 }
 
 pub(super) fn read(
     root: &Path,
-    seen: &mut HashSet<String>,
+    seen: &mut Scan,
     cancelled: impl Fn() -> bool,
     mut accept: impl FnMut(&Event) -> io::Result<()>,
 ) -> io::Result<()> {
@@ -143,22 +169,32 @@ pub(super) fn read(
     }
     let (_root, _app, history) = match journal(root, Open::Existing) {
         Err(error) if error.kind() == ErrorKind::NotFound && root.is_dir() => {
-            seen.clear();
+            *seen = Scan::default();
             return Ok(());
         }
         result => result?,
     };
     let mut problem = None;
-    let mut batch = Vec::new();
-    let mut pending = 0;
-    let mut present = HashSet::new();
-    for prefix in history.names()? {
+    if seen.remaining.is_empty() {
+        let mut prefixes = HashSet::new();
+        for entry in history.names()? {
+            if cancelled() {
+                return Ok(());
+            }
+            let prefix = entry?;
+            if hex(&prefix, 2) {
+                prefixes.insert(prefix);
+            }
+        }
+        seen.known.retain(|prefix, _| prefixes.contains(prefix));
+        seen.remaining.extend(prefixes);
+    }
+    let mut left = BATCH;
+    while left > 0
+        && let Some(prefix) = seen.remaining.pop_front()
+    {
         if cancelled() {
             return Ok(());
-        }
-        let prefix = prefix?;
-        if !hex(&prefix, 2) {
-            continue;
         }
         let shard = match history.child(&prefix, false) {
             Ok(shard) => shard,
@@ -167,47 +203,53 @@ pub(super) fn read(
                 continue;
             }
         };
+        let known = seen.known.entry(prefix.clone()).or_default();
+        let mut present = HashSet::new();
+        let mut batch = Vec::new();
+        let mut pending = 0;
         for name in shard.names()? {
             if cancelled() {
                 return Ok(());
             }
             let name = name?;
-            if !candidate(&prefix, &name) {
+            let Some(key) = candidate(&prefix, &name) else {
+                continue;
+            };
+            if known.contains(&key) {
+                present.insert(key);
                 continue;
             }
-            if seen.contains(&name) {
-                present.insert(name);
-                continue;
-            }
-            // Reservoir sampling bounds file reads and leaves later files a
-            // chance even if the first batch is permanently malformed.
+            // Give every file a chance even if some are permanently malformed.
             pending += 1;
-            if batch.len() < BATCH {
-                batch.push(name);
+            if batch.len() < left {
+                batch.push((name, key));
             } else {
                 let i = fastrand::usize(..pending);
-                if i < BATCH {
-                    batch[i] = name;
+                if i < left {
+                    batch[i] = (name, key);
                 }
             }
         }
-    }
-    *seen = present;
-    for name in batch {
-        if cancelled() {
-            break;
+        *known = present;
+        if pending > left {
+            seen.remaining.push_back(prefix);
         }
-        let result = history.child(&name[..2], false).and_then(|shard| load(&shard, &name));
-        match result {
-            Ok(event) => {
-                if cancelled() {
-                    break;
-                }
-                accept(&event)?;
-                seen.insert(name);
+        left -= batch.len();
+        for (name, key) in batch {
+            if cancelled() {
+                return Ok(());
             }
-            Err(error) => {
-                problem.get_or_insert(error);
+            match load(&shard, &name) {
+                Ok(event) => {
+                    if cancelled() {
+                        return Ok(());
+                    }
+                    accept(&event)?;
+                    known.insert(key);
+                }
+                Err(error) => {
+                    problem.get_or_insert(error);
+                }
             }
         }
     }
@@ -409,7 +451,7 @@ mod tests {
         assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
         let conflict = file.with_extension("sync-conflict-20260101-000000-ABCDEFG.json");
         fs::rename(&file, &conflict).unwrap();
-        let mut seen = HashSet::new();
+        let mut seen = Scan::default();
         read(
             root,
             &mut seen,
@@ -424,7 +466,7 @@ mod tests {
         read(root, &mut seen, || false, |_| panic!("already accepted")).unwrap();
         fs::rename(conflict, file).unwrap();
         read(root, &mut seen, || false, |_| Ok(())).unwrap();
-        assert_eq!(seen, HashSet::from([format!("{}.json", first.id)]));
+        assert_eq!(seen.known["00"], HashSet::from([Filename::Play(1_u128.to_be_bytes())]));
     }
 
     #[test]
@@ -432,11 +474,11 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let first = event(1);
-        let mut seen = HashSet::new();
+        let mut seen = Scan::default();
         prepare(root, true).unwrap();
         publish(root, &first).unwrap();
         assert!(read(root, &mut seen, || false, |_| Err(io::Error::other("commit failed"))).is_err());
-        assert!(seen.is_empty());
+        assert_eq!(seen.len(), 0);
         let file = path(root, &first);
         let original = fs::read(&file).unwrap();
         publish(root, &event(2)).unwrap();
@@ -478,10 +520,59 @@ mod tests {
     }
 
     #[test]
+    fn catching_up_does_not_revisit_the_whole_archive_per_batch() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        const COUNT: usize = 4 * BATCH;
+        for shard in 0..4 {
+            fs::create_dir_all(root.join(format!(".honeyamp/history/{shard:02x}"))).unwrap();
+        }
+        for id in 0..COUNT {
+            let mut play = event(id);
+            play.id = format!("{:02x}{id:030x}", id % 4);
+            let record = Record { version: VERSION, event: play };
+            fs::write(path(root, &record.event), serde_json::to_vec(&record).unwrap()).unwrap();
+        }
+
+        let mut seen = Scan::default();
+        let mut accepted = HashSet::new();
+        for remaining in (0..4).rev() {
+            read(
+                root,
+                &mut seen,
+                || false,
+                |play| {
+                    assert!(accepted.insert(play.id.clone()));
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(seen.remaining.len(), remaining);
+            assert_eq!(seen.known.len(), 4 - remaining);
+            assert_eq!(accepted.len(), COUNT - remaining * BATCH);
+        }
+        // New arrivals in an already visited directory are found next pass.
+        let late = event(COUNT);
+        publish(root, &late).unwrap();
+        read(
+            root,
+            &mut seen,
+            || false,
+            |play| {
+                assert_eq!(play, &late);
+                assert!(accepted.insert(play.id.clone()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(accepted.len(), COUNT + 1);
+    }
+
+    #[test]
     fn only_a_bounded_batch_is_opened_and_cancellation_stops_commits() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let mut seen = HashSet::new();
+        let mut seen = Scan::default();
         let stopped = std::cell::Cell::new(false);
         fs::create_dir_all(root.join(".honeyamp/history/00")).unwrap();
         for id in 0..BATCH + 3 {
@@ -512,7 +603,7 @@ mod tests {
         let absent = temp.path().join("offline");
         assert!(prepare(&absent, true).is_err());
         assert!(publish(&absent, &event(1)).is_err());
-        assert!(read(&absent, &mut HashSet::new(), || false, |_| Ok(())).is_err());
+        assert!(read(&absent, &mut Scan::default(), || false, |_| Ok(())).is_err());
         assert!(!absent.exists());
         for bad in [
             Event { id: "../escape".into(), ..event(1) },
@@ -563,7 +654,7 @@ mod tests {
             fs::create_dir_all(link.parent().unwrap()).unwrap();
             symlink(outside.path().join(relative), link).unwrap();
             assert!(publish(&root, &first).is_err());
-            assert!(read(&root, &mut HashSet::new(), || false, |_| panic!("followed a link")).is_err());
+            assert!(read(&root, &mut Scan::default(), || false, |_| panic!("followed a link")).is_err());
         }
     }
 }
