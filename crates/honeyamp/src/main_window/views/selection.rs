@@ -2,7 +2,8 @@
 //! viewport so even the last track can scroll clear of the buttons.
 
 use gpui::{
-    Div, Entity, Focusable, FontWeight, ObjectFit, ScrollHandle, SharedString, Window, div, img, prelude::*, px,
+    Div, Entity, Focusable, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point,
+    ScrollHandle, SharedString, Window, div, img, prelude::*, px,
 };
 use honeyamp_core::{command::Command, keymap::Context};
 use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMenuTarget, VisualCount};
@@ -20,6 +21,65 @@ use crate::dispatch::{self, Action, Origin};
 const HEIGHT: f32 = 40.0;
 const ROW: f32 = 32.0;
 const MAX_ROWS: usize = 5;
+
+struct Press {
+    index: usize,
+    start: Point<Pixels>,
+    dragging: bool,
+    last_frame: Option<Time>,
+}
+
+// A gap is numbered before removing the source. Its two adjacent gaps
+// both put the source back where it started.
+fn insertion(from: usize, y: f32, count: usize) -> Option<(usize, usize)> {
+    let gap = ((y / ROW).round() as usize).min(count);
+    let to = gap - usize::from(gap > from);
+    (from < count && from != to).then_some((gap, to))
+}
+
+impl CenterView {
+    pub(in crate::main_window) fn cancel_order_drag(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+        let dragging = self.selection.press.take().is_some_and(|p| p.dragging);
+        if dragging {
+            cx.notify();
+        }
+        dragging
+    }
+
+    fn drag_order(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut gpui::Context<Self>) {
+        let Some(press) = &mut self.selection.press else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.cancel_order_drag(cx);
+            return;
+        }
+        let d = event.position - press.start;
+        if press.dragging || f32::from(d.x).hypot(f32::from(d.y)) >= 5.0 {
+            press.dragging = true;
+            cx.notify();
+        }
+    }
+
+    fn release_order(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut gpui::Context<Self>) {
+        let Some(press) = self.selection.press.take() else { return };
+        cx.notify();
+        let bar = &mut self.selection;
+        let Some(selection) = self.grid.read(cx).visual_count() else { return };
+        if bar.cursor.is_none() || !bar.scroll.bounds().contains(&event.position) {
+            return;
+        }
+        let from = press.index;
+        let y = f32::from(event.position.y - bar.scroll.bounds().origin.y - bar.scroll.offset().y);
+        if !press.dragging {
+            if (y / ROW) as usize == from {
+                bar.cursor = Some(from);
+                bar.move_cursor(0, selection.count, cx);
+            }
+        } else if let Some((_, to)) = insertion(from, y, selection.count) {
+            bar.cursor = Some(from);
+            bar.apply_edit(&self.grid, from, Some(to), selection.count, cx);
+        }
+    }
+}
 const COUNT_FADE: Motion = Motion { seconds: 0.09, ..Motion::FADE };
 
 pub(super) struct SelectionBar {
@@ -31,6 +91,7 @@ pub(super) struct SelectionBar {
     cursor: Option<usize>,
     list_height: Tween,
     shift: Option<(usize, Option<usize>, Tween)>,
+    press: Option<Press>,
     scroll: ScrollHandle,
 }
 
@@ -43,6 +104,7 @@ impl SelectionBar {
             cursor: None,
             list_height: Tween::fixed(0.0),
             shift: None,
+            press: None,
             scroll: ScrollHandle::default(),
         }
     }
@@ -60,6 +122,7 @@ impl SelectionBar {
     }
 
     pub(super) fn collapse(&mut self, cx: &mut gpui::Context<CenterView>) -> bool {
+        self.press = None;
         if self.cursor.take().is_none() {
             return false;
         }
@@ -95,6 +158,18 @@ impl SelectionBar {
         if to == Some(at) || at >= count {
             return true;
         }
+        self.apply_edit(grid, at, to, count, cx);
+        true
+    }
+
+    fn apply_edit(
+        &mut self,
+        grid: &Entity<AlbumGrid>,
+        at: usize,
+        to: Option<usize>,
+        count: usize,
+        cx: &mut gpui::Context<CenterView>,
+    ) {
         grid.update(cx, |grid, cx| grid.edit_visual_order(at, to, cx));
         let remaining = count - usize::from(to.is_none());
         if remaining == 0 {
@@ -103,9 +178,33 @@ impl SelectionBar {
             let clock = Clock::global(cx);
             self.shift =
                 Some((at, to, clock.tween(1.0, 0.0, Motion { seconds: 0.13, moves: true, ..Motion::POPUP_SHOW })));
-            self.move_cursor(delta.unwrap_or(0), remaining, cx);
+            self.cursor = Some(to.unwrap_or(at));
+            self.move_cursor(0, remaining, cx);
         }
-        true
+    }
+
+    fn drag_line(&mut self, count: usize, now: Time, window: &Window, cx: &gpui::App) -> Option<f32> {
+        let press = self.press.as_mut().filter(|p| p.dragging)?;
+        let previous = press.last_frame.take();
+        let pointer = window.mouse_position();
+        let bounds = self.scroll.bounds();
+        if !bounds.contains(&pointer) {
+            return None;
+        }
+        let y = f32::from(pointer.y - bounds.origin.y);
+        let height = f32::from(bounds.size.height);
+        let max = (count as f32 * ROW - height).max(0.0);
+        let mut offset = -f32::from(self.scroll.offset().y);
+        let speed = ((y - height + ROW).max(0.0) - (ROW - y).max(0.0)) * 12.0;
+        if (speed < 0.0 && offset > 0.0) || (speed > 0.0 && offset < max) {
+            let elapsed = previous.map_or(0.0, |time| now.since(time).min(0.05));
+            offset = (offset + speed * elapsed).clamp(0.0, max);
+            self.scroll.set_offset(gpui::point(px(0.0), px(-offset)));
+            press.last_frame = Some(now);
+            honeyamp_ui::debug::animate(window, cx, "selection drag");
+        }
+        let (gap, _) = insertion(press.index, offset + y, count)?;
+        Some((gap as f32 * ROW).clamp(offset + 2.0, offset + (height - 2.0).max(2.0)))
     }
 
     fn change_count(&mut self, next: VisualCount, now: Time, clock: &Clock) -> Option<(VisualCount, f32)> {
@@ -160,6 +259,8 @@ impl SelectionBar {
             self.outgoing = None;
         }
         let selection = current.or(self.last)?;
+        let line = self.drag_line(selection.count, now, window, cx);
+        let dragging = self.press.as_ref().filter(|p| p.dragging).map(|p| p.index);
         let outgoing = self.change_count(selection, now, Clock::global(cx));
         if !self.shown.done(now) || !self.list_height.done(now) || outgoing.is_some() || shift.is_some() {
             honeyamp_ui::debug::animate(window, cx, "selection bar");
@@ -343,9 +444,15 @@ impl SelectionBar {
                     visible.sort_by_key(|(i, _)| *i == to);
                 }
                 let rows = visible.into_iter().map(|(i, (key, track, title))| {
+                    let mut opacity = if dragging == Some(i) { 0.4 } else { 1.0 };
                     let displacement = match shift {
+                        Some((at, Some(to), amount)) if i == to && at.abs_diff(to) > 1 => {
+                            opacity *= 1.0 - amount;
+                            0.0
+                        }
                         Some((at, Some(to), amount)) if i == to => (at as f32 - to as f32) * amount,
-                        Some((at, Some(to), amount)) if i == at => (to as f32 - at as f32) * amount,
+                        Some((at, Some(to), amount)) if (at..to).contains(&i) => amount,
+                        Some((at, Some(to), amount)) if to < i && i <= at => -amount,
                         Some((at, None, amount)) if i >= at => amount,
                         _ => 0.0,
                     };
@@ -360,10 +467,16 @@ impl SelectionBar {
                         .rounded(px(radius::ROW))
                         .cursor_pointer()
                         .hover(|style| style.bg(palette.white(0.08)))
-                        .on_click(move |_, _, cx| {
-                            center.update(cx, |view, cx| {
-                                if let Some(at) = view.selection.cursor {
-                                    view.move_selection_order(i as isize - at as isize, cx);
+                        .opacity(opacity)
+                        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                            center.update(cx, |view, _| {
+                                if view.selection.cursor.is_some() {
+                                    view.selection.press = Some(Press {
+                                        index: i,
+                                        start: event.position,
+                                        dragging: false,
+                                        last_frame: None,
+                                    });
                                 }
                             });
                         })
@@ -371,7 +484,7 @@ impl SelectionBar {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .when(cursor == Some(i), |row| {
+                        .when(dragging.or(cursor) == Some(i), |row| {
                             row.bg(honeyamp_ui::tint::over(palette.accent_wash(0.18), palette.ground))
                                 .text_color(palette.accent_soft)
                         })
@@ -383,6 +496,9 @@ impl SelectionBar {
                 panel = panel.child(
                     div()
                         .id("selection-list")
+                        .on_mouse_move(window.listener_for(&center, CenterView::drag_order))
+                        .on_mouse_up(MouseButton::Left, window.listener_for(&center, CenterView::release_order))
+                        .on_mouse_up_out(MouseButton::Left, window.listener_for(&center, CenterView::release_order))
                         .overflow_y_scroll()
                         .track_scroll(&scroll)
                         .h(px((list_height - ROW).max(0.0)))
@@ -390,7 +506,21 @@ impl SelectionBar {
                         .w_full()
                         .text_size(px(text::SMALL.size))
                         .text_color(palette.text_2)
-                        .child(div().relative().h(px(selection.count as f32 * ROW)).w_full().children(rows)),
+                        .child(div().relative().h(px(selection.count as f32 * ROW)).w_full().children(rows).when_some(
+                            line,
+                            |list, y| {
+                                list.child(
+                                    div()
+                                        .absolute()
+                                        .left(px(6.0))
+                                        .right(px(6.0))
+                                        .top(px(y - 1.0))
+                                        .h(px(2.0))
+                                        .rounded(px(1.0))
+                                        .bg(palette.accent),
+                                )
+                            },
+                        )),
                 );
                 let mut footer = div()
                     .flex()
@@ -521,6 +651,17 @@ fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_drop_uses_row_midpoints_and_accounts_for_the_removed_item() {
+        assert_eq!(insertion(2, 0.0, 6), Some((0, 0)));
+        assert_eq!(insertion(2, 1.49 * ROW, 6), Some((1, 1)));
+        assert_eq!(insertion(2, 1.51 * ROW, 6), None);
+        assert_eq!(insertion(2, 3.49 * ROW, 6), None);
+        assert_eq!(insertion(2, 3.51 * ROW, 6), Some((4, 3)));
+        assert_eq!(insertion(0, 5.99 * ROW, 6), Some((6, 5)));
+        assert_eq!(insertion(0, ROW, 1), None);
+    }
 
     #[test]
     fn order_cursor_reveals_whole_rows_and_stops_at_both_ends() {

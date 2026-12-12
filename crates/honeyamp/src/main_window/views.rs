@@ -500,7 +500,11 @@ impl CenterView {
 
     pub(crate) fn new(grid: Entity<AlbumGrid>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        cx.subscribe(&grid, |_, _, _: &VisualChanged, cx| cx.notify()).detach();
+        cx.subscribe(&grid, |this, _, _: &VisualChanged, cx| {
+            this.cancel_order_drag(cx);
+            cx.notify();
+        })
+        .detach();
         Self {
             grid,
             selection: selection::SelectionBar::new(),

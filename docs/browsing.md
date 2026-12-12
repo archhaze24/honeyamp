@@ -96,7 +96,7 @@ Press `v` to mark the album under the cursor. Move freely with the arrows or
 album twice removes it from the selection. In a grouped view, open a group and
 move down to its albums first.
 
-With marks active, press Enter to open an album. Press `v` on a track to add it or,
+With marks active, click an album once or press Enter to open it. Press `v` on a track to add it or,
 if you marked the whole album, to leave that track out. Esc closes the album and
 keeps your picks. Open another album to keep adding tracks. Marking a partly
 selected cover with `v` puts the whole album at the position of its first pick.
@@ -106,7 +106,7 @@ includes everything between the starting point and the cursor. Press `V` again
 to keep the range and move freely. Earlier marks stay selected.
 
 With the mouse, ⌘-click on macOS or Ctrl-click on Windows and Linux toggles one
-item. Shift-click adds a range from the cursor. If the cursor is still on the
+item. Shift-click adds a range from the highlighted item. If the highlight is still on the
 cover, Shift-click the first track, then Shift-click the last.
 
 Numbers on marked covers show the play order. Marking alone leaves the queue unchanged. A range adds new items in display
@@ -119,7 +119,8 @@ tracks 5 through 3 to play 8, 3, 4, 5.
 - Right-click a marked item for the same actions. Right-clicking elsewhere in the grid clears the marks. Space still pauses or resumes playback.
 
 Press Shift+Space or click the covers below the grid to see the full playing order.
-Click a row or use ↑ and ↓ or `k` and `j`. Shift+↑ and Shift+↓ move that item. Press `x` to remove it
+Drag a row to the insertion line. Hold near the top or bottom to scroll. Esc cancels a drag.
+You can also click a row or use ↑ and ↓ or `k` and `j`. Shift+↑ and Shift+↓ move that item. Press `x` to remove it
 from the selection. These edits leave the current queue alone. Esc closes the list,
 then the open album, then clears the marks. Click × to clear them in one step.
 Playing or queuing the selection leaves the cursor in place and clears the marks.

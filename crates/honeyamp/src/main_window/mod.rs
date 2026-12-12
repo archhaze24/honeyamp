@@ -330,6 +330,7 @@ impl MainWindow {
                 this.title.update(cx, TitleView::close_more);
                 this.set_details(false, cx);
                 this.dismiss_menu(cx);
+                this.center.update(cx, CenterView::cancel_order_drag);
                 this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
                 this.player_bar.update(cx, PlayerBar::cancel_pointer);
                 this.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
@@ -2032,6 +2033,7 @@ impl MainWindow {
         self.keys.cancel(Clock::global(cx));
         self.set_details(false, cx);
         self.interrupt_panel_swipe(cx);
+        self.center.update(cx, CenterView::cancel_order_drag);
         self.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
         self.player_bar.update(cx, PlayerBar::cancel_pointer);
         self.screen.update(cx, |screen, cx| screen.cancel_pointer(cx));
@@ -2097,7 +2099,8 @@ impl MainWindow {
             return;
         };
         if stroke == KeyStroke::plain(Key::Escape)
-            && (self.queue.update(cx, |queue, cx| queue.cancel_drag(cx))
+            && (self.center.update(cx, CenterView::cancel_order_drag)
+                || self.queue.update(cx, |queue, cx| queue.cancel_drag(cx))
                 || self.player_bar.update(cx, PlayerBar::cancel_drag)
                 || self.screen.update(cx, LyricsScreen::cancel_drag))
         {
