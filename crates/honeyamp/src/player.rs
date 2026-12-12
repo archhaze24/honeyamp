@@ -144,6 +144,8 @@ pub enum ShareItem {
     Track {
         /// Playback path, also used to copy the original.
         path: PathBuf,
+        /// Track, artist and album to identify a prepared copy after the selection changes.
+        label: String,
         /// Local sources to check for missing tags on the worker.
         additions: Option<Arc<TrackPlan>>,
     },

@@ -528,6 +528,9 @@ fn window_closed(cx: &mut App, id: WindowId) {
         state.panel = None;
         state.panel_closed = Some(Instant::now());
     }
+    if popup_closed || main_closed {
+        crate::file_share::windows_changed(cx);
+    }
     if popup_closed {
         player::with(cx, |player, _| player.end_search());
     }
@@ -582,6 +585,7 @@ pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mu
         let state = cx.global_mut::<AppState>();
         state.main = Some(main);
         state.main_frame = frame;
+        crate::file_share::windows_changed(cx);
         // A new window knows nothing yet: the player fills it.
         if let Ok(window) = main.update(cx, |_, _, cx| cx.entity().downgrade()) {
             player::with(cx, |player, cx| player.window_opened(window, cx));
@@ -742,6 +746,7 @@ pub(crate) fn show_popup(
     let autohide = state(cx).options.autohide;
     let popup = popup::open(query, autohide, anchor, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
+    crate::file_share::windows_changed(cx);
     shown()
 }
 

@@ -177,7 +177,7 @@ impl ArchivePlan {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArtistArchivePlan {
     name: String,
-    releases: Vec<Vec<ArchivePlan>>,
+    releases: Vec<(String, Vec<ArchivePlan>)>,
 }
 
 /// The result of writing an artist ZIP.
@@ -185,6 +185,8 @@ pub struct ArtistArchivePlan {
 pub struct ArtistArchiveReport {
     /// Full releases for which no complete physical copy could be opened.
     pub skipped_releases: usize,
+    /// Album titles in release order, including releases with no usable path.
+    pub skipped_titles: Vec<String>,
 }
 
 impl ArtistArchivePlan {
@@ -217,7 +219,13 @@ impl ArtistArchivePlan {
             .map(|mut copies| {
                 // Match Catalog's preference, and retain fallback copies for worker-side preflight.
                 copies.sort_unstable();
-                copies.into_iter().filter_map(|(_, _, _, id)| ArchivePlan::new(library, id).ok()).collect()
+                let title = copies
+                    .first()
+                    .and_then(|entry| library.album(entry.3))
+                    .map(|album| album.title.clone())
+                    .unwrap_or_default();
+                let plans = copies.into_iter().filter_map(|(_, _, _, id)| ArchivePlan::new(library, id).ok()).collect();
+                (title, plans)
             })
             .collect();
         Ok(Self { name: portable_component(artist.name.trim(), FOLDER_NAME_LIMIT, "Artist"), releases })
@@ -238,7 +246,8 @@ impl ArtistArchivePlan {
     ) -> Result<ArtistArchiveReport, ArchiveError> {
         let mut prepared = Vec::new();
         let mut used_folders = HashSet::new();
-        for copies in &self.releases {
+        let mut skipped_titles = Vec::new();
+        'release: for (title, copies) in &self.releases {
             check_cancelled(&mut cancelled)?;
             for release in copies {
                 check_cancelled(&mut cancelled)?;
@@ -247,12 +256,13 @@ impl ArtistArchivePlan {
                         let folder =
                             available_component(&release.folder_name, FOLDER_NAME_LIMIT, "Album", &mut used_folders);
                         prepared.push((release, folder, sources));
-                        break;
+                        continue 'release;
                     }
                     Err(ArchiveError::Cancelled) => return Err(ArchiveError::Cancelled),
                     Err(_) => {}
                 }
             }
+            skipped_titles.push(title.clone());
         }
         check_cancelled(&mut cancelled)?;
         if prepared.is_empty() {
@@ -265,7 +275,7 @@ impl ArtistArchivePlan {
             }
             Ok(())
         })?;
-        Ok(ArtistArchiveReport { skipped_releases: self.releases.len() - prepared.len() })
+        Ok(ArtistArchiveReport { skipped_releases: skipped_titles.len(), skipped_titles })
     }
 }
 
@@ -746,7 +756,9 @@ mod tests {
         let catalog = Catalog::new(library.clone());
         let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
         let destination = fixture.destination();
-        assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 1);
+        let report = plan.write(&destination, || false).unwrap();
+        assert_eq!(report.skipped_releases, 1);
+        assert_eq!(report.skipped_titles, ["Missing"]);
         assert_eq!(archived_files(&destination)["Artist - Album/01.flac"], [4]);
 
         fs::remove_file(&destination).unwrap();

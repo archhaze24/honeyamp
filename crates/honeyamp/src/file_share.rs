@@ -13,7 +13,7 @@ use honeyamp_core::{
     paths,
     share_archive::{ArchiveError, TrackPlan},
 };
-use honeyamp_ui::controls::{Button, IconButton, palette};
+use honeyamp_ui::controls::{Button, IconButton, Tooltip, palette};
 use honeyamp_ui::icon::Icon;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::theme;
@@ -37,12 +37,11 @@ const ARCHIVE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
 const NOTICE_TIME: Duration = Duration::from_secs(3);
 const NO_ARTIST_ALBUMS: &str = "No albums by this artist are available";
 
-#[derive(Clone, Copy)]
 enum SharedFile {
     Audio,
     OriginalFallback,
     AlbumZip,
-    ArtistZip { skipped_releases: usize },
+    ArtistZip { skipped: Vec<String> },
 }
 
 struct FileToShare {
@@ -86,14 +85,21 @@ impl FileToShare {
         })
     }
 
-    fn with_skipped(&self, label: &'static str) -> SharedString {
-        match self.kind {
-            SharedFile::ArtistZip { skipped_releases: 1 } => format!("{label} · 1 release skipped").into(),
-            SharedFile::ArtistZip { skipped_releases } if skipped_releases > 1 => {
-                format!("{label} · {skipped_releases} releases skipped").into()
+    fn with_skipped(&self, label: &str) -> SharedString {
+        if let SharedFile::ArtistZip { skipped } = &self.kind
+            && !skipped.is_empty()
+        {
+            // A large offline drive can account for thousands of missing albums.
+            if skipped.len() > 5 || skipped.iter().map(String::len).sum::<usize>() > 200 {
+                return format!("{label} · {} albums skipped · Check ZIP contents", skipped.len()).into();
             }
-            _ => label.into(),
+            let titles = skipped.join(", ").replace(['\n', '\r'], " ");
+            return match skipped.len() {
+                1 => format!("{label} · Skipped {titles}").into(),
+                count => format!("{label} · {count} albums skipped ({titles})").into(),
+            };
         }
+        label.to_owned().into()
     }
 }
 
@@ -110,6 +116,7 @@ pub(crate) struct FileShare {
     item: Option<ShareItem>,
     held_key: Option<(AnyWindowHandle, String)>,
     feedback: Option<Feedback>,
+    message: Option<Message>,
 }
 
 impl Global for FileShare {}
@@ -146,6 +153,23 @@ pub(crate) fn release_file_key(key: Option<&str>, window: &Window, cx: &mut App)
     }
 }
 
+/// Move the controls when their window goes away, even if the remaining
+/// window is paused and has no other reason to draw another frame.
+pub(crate) fn windows_changed(cx: &mut App) {
+    let share = cx.global::<FileShare>();
+    if share.feedback.is_none() {
+        return;
+    }
+    let popup = app::popup_window(cx);
+    let main = app::main_window(cx).map(Into::<AnyWindowHandle>::into);
+    if share.owner != popup
+        && share.owner != main
+        && let Some(next) = popup.or(main)
+    {
+        cx.global_mut::<FileShare>().owner = Some(next);
+    }
+}
+
 fn replace(owner: AnyWindowHandle, feedback: Feedback, cx: &mut App) -> u64 {
     let share = cx.global_mut::<FileShare>();
     if let Some(Feedback::Working { cancelled, .. }) = &share.feedback {
@@ -153,15 +177,22 @@ fn replace(owner: AnyWindowHandle, feedback: Feedback, cx: &mut App) -> u64 {
     }
     share.id = share.id.wrapping_add(1);
     share.owner = Some(owner);
+    if matches!(feedback, Feedback::Notice(_)) {
+        share.item = None;
+    }
+    share.message = Some(feedback.message(share.item.as_ref()));
     share.feedback = Some(feedback);
     share.id
 }
 
 fn dismiss(id: u64, cx: &mut App) {
     let share = cx.global_mut::<FileShare>();
-    if share.id == id
-        && let Some(Feedback::Working { cancelled, .. }) = share.feedback.take()
-    {
+    if share.id != id {
+        return;
+    }
+    share.item = None;
+    share.message = None;
+    if let Some(Feedback::Working { cancelled, .. }) = share.feedback.take() {
         cancelled.store(true, Ordering::Release);
     }
 }
@@ -183,8 +214,8 @@ pub(crate) fn copy_at(pick: Pick, window: &Window, cx: &mut App) {
 pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
     if original {
-        if let Ok(ShareItem::Track { path, .. }) = item {
-            cx.global_mut::<FileShare>().item = None;
+        if let Ok(ShareItem::Track { path, label, .. }) = item {
+            cx.global_mut::<FileShare>().item = Some(ShareItem::Track { path: path.clone(), label, additions: None });
             publish(FileToShare { path, kind: SharedFile::Audio, temporary: None }, window, cx);
         }
         return;
@@ -254,6 +285,7 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
                 }
                 cx.update(|cx| {
                     if is_working(id, cx) {
+                        let owner = cx.global::<FileShare>().owner.unwrap_or(owner);
                         if copied {
                             notice(owner, ToastText::Note(file.copied()), cx);
                         } else {
@@ -327,6 +359,7 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
             if !is_working(id, cx) {
                 return;
             }
+            let recipient = cx.global::<FileShare>().owner.unwrap_or(owner);
             match result {
                 Ok(file) => {
                     #[cfg(not(target_os = "linux"))]
@@ -337,15 +370,15 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
                             .update(cx, |_, window, _| file.publish(window, generation))
                             .is_ok_and(|result| result.is_ok())
                     {
-                        notice(owner, ToastText::Note(file.copied()), cx);
+                        notice(recipient, ToastText::Note(file.copied()), cx);
                         return;
                     }
-                    replace(owner, Feedback::Ready { file, failed: false }, cx);
+                    replace(recipient, Feedback::Ready { file, failed: false }, cx);
                 }
-                Err(ArchiveError::NoArtistReleases) => notice(owner, ToastText::Error(NO_ARTIST_ALBUMS.into()), cx),
+                Err(ArchiveError::NoArtistReleases) => notice(recipient, ToastText::Error(NO_ARTIST_ALBUMS.into()), cx),
                 Err(error) => {
                     crate::log::warn(format_args!("file sharing: {error}"));
-                    notice(owner, ToastText::Error(error_message.into()), cx);
+                    notice(recipient, ToastText::Error(error_message.into()), cx);
                 }
             }
         });
@@ -400,7 +433,7 @@ fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToS
         }
         ShareArchive::Artist(plan) => {
             let report = plan.write(&path, stopped)?;
-            SharedFile::ArtistZip { skipped_releases: report.skipped_releases }
+            SharedFile::ArtistZip { skipped: report.skipped_titles }
         }
     };
     Ok(FileToShare { path, kind, temporary: Some(directory) })
@@ -455,13 +488,7 @@ fn show_file(id: u64, cx: &mut App) {
 }
 
 fn is_feedback_owner(window: &Window, cx: &App) -> bool {
-    let share = cx.global::<FileShare>();
-    let main = app::main_window(cx).map(Into::<AnyWindowHandle>::into);
-    let Some(owner) = share.owner else { return false };
-    let popup = app::popup_window(cx);
-    let owner_open = main == Some(owner) || popup == Some(owner);
-    let current = Some(window.window_handle());
-    current == Some(owner) || (!owner_open && (popup == current || (popup.is_none() && main == current)))
+    cx.global::<FileShare>().owner == Some(window.window_handle())
 }
 
 pub(crate) fn dismiss_pending(window: &Window, cx: &mut App) -> bool {
@@ -494,23 +521,29 @@ impl FeedbackElement {
 enum Message {
     Notice(ToastText),
     Working(&'static str),
-    Ready { label: SharedString, zip: bool },
+    Ready { name: SharedString, label: SharedString, zip: bool },
 }
 
 impl Feedback {
-    fn message(&self) -> Message {
+    fn message(&self, item: Option<&ShareItem>) -> Message {
         match self {
             Self::Notice(text) => Message::Notice(text.clone()),
             Self::Working { label, .. } => Message::Working(label),
             Self::Ready { file, failed } => {
-                let label = match (file.kind, failed) {
+                let label = match (&file.kind, failed) {
                     (SharedFile::Audio, false) => "Audio file ready",
-                    (SharedFile::OriginalFallback, false) => "Couldn’t add tags · Original ready",
+                    (SharedFile::OriginalFallback, false) => "Couldn’t add artwork or lyrics · Original ready",
                     (SharedFile::AlbumZip, false) => "Album ZIP ready",
                     (SharedFile::ArtistZip { .. }, false) => "Artist ZIP ready",
-                    _ => "File clipboard unavailable",
+                    _ if file.is_zip() => "Copy failed · Use Show ZIP to copy manually",
+                    _ => "Copy failed · Use Show file to copy manually",
                 };
-                Message::Ready { label: file.with_skipped(label), zip: file.is_zip() }
+                let name = match item {
+                    Some(ShareItem::Track { label, .. }) if !label.is_empty() => label.clone(),
+                    _ => file.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+                };
+                let name = name.replace(['\n', '\r'], " ");
+                Message::Ready { name: name.into(), label: file.with_skipped(label), zip: file.is_zip() }
             }
         }
     }
@@ -548,7 +581,7 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
     let state = window.use_keyed_state("file-share-feedback", cx, |_, _| Presentation::new());
     let share = cx.global::<FileShare>();
     let id = share.id;
-    let next = if is_feedback_owner(window, cx) { share.feedback.as_ref().map(Feedback::message) } else { None };
+    let next = if is_feedback_owner(window, cx) { share.message.clone() } else { None };
     let (message, shown, active) = state.update(cx, |state, cx| {
         let clock = Clock::global(cx);
         let now = clock.now();
@@ -558,20 +591,22 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
         }
         (state.message.clone(), state.shown.value(now), state.shown.target() > 0.0)
     });
-    let (label, actions) = match message? {
+    let (name, label, actions) = match message? {
         Message::Notice(text) => {
             return Some(FeedbackElement::Notice(Toast::new(text).shown(shown).into_any_element()));
         }
         Message::Working(label) => (
+            None,
             SharedString::from(label),
             div().child(
                 Button::new("cancel-file-share", "Cancel")
                     .when(active, |button| button.on_click(move |_, _, cx| dismiss(id, cx))),
             ),
         ),
-        Message::Ready { label, zip } => {
+        Message::Ready { name, label, zip } => {
             let (copy, show) = if zip { ("Copy ZIP", "Show ZIP") } else { ("Copy file", "Show file") };
             (
+                Some(name),
                 label,
                 div()
                     .flex()
@@ -593,6 +628,7 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
         }
     };
     let palette = palette(window, cx);
+    let tip = name.clone();
     let lift = if Clock::global(cx).reduce_motion() { 0.0 } else { (1.0 - shown) * 8.0 };
     Some(FeedbackElement::Controls(
         div()
@@ -600,6 +636,8 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
             .relative()
             .top(px(lift))
             .opacity(shown)
+            .min_w_0()
+            .max_w_full()
             .mx(px(8.0))
             .px(px(12.0))
             .py(px(6.0))
@@ -614,8 +652,20 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
             .shadow(theme::drop_shadow(14.0, 30.0, -10.0, 0.7))
             .text_color(palette.text_2)
             .text_size(px(theme::text::SMALL.size))
-            .child(label)
-            .child(actions)
+            .child(
+                div()
+                    .id("share-label")
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .line_height(px(15.0))
+                    .when_some(name, |text, name| text.child(div().truncate().text_color(palette.text).child(name)))
+                    .child(div().truncate().child(label.clone()))
+                    .when_some(tip, |text, name| {
+                        text.tooltip(move |_, cx| Tooltip::view(format!("{name} · {label}"), cx))
+                    }),
+            )
+            .child(actions.flex_none())
             .when(!active || shown == 0.0, |row| row.child(div().absolute().inset_0().occlude()))
             .into_any_element(),
     ))
@@ -624,6 +674,34 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_message_identifies_the_source_even_for_numbered_files() {
+        let path = PathBuf::from("01.flac");
+        let item =
+            ShareItem::Track { path: path.clone(), label: "Glasshouse\n · Test Signal".into(), additions: None };
+        let file = FileToShare { path, kind: SharedFile::Audio, temporary: None };
+        let ready = Feedback::Ready { file, failed: false };
+        let Message::Ready { name, .. } = ready.message(Some(&item)) else { panic!() };
+        assert!(name.contains("Glasshouse") && name.contains("Test Signal") && !name.contains('\n'));
+    }
+
+    #[test]
+    fn artist_zip_names_missing_albums_without_listing_a_whole_offline_drive() {
+        let file = FileToShare {
+            path: "Artist.zip".into(),
+            kind: SharedFile::ArtistZip { skipped: vec!["Record".into(); 1000] },
+            temporary: None,
+        };
+        let copied = file.copied();
+        assert!(copied.contains("1000 albums skipped"));
+        assert!(copied.contains("Check ZIP contents") && copied.len() < 100);
+        let file = FileToShare { kind: SharedFile::ArtistZip { skipped: vec!["Missing".into()] }, ..file };
+        let Message::Ready { name, label, .. } = (Feedback::Ready { file, failed: true }).message(None) else {
+            panic!()
+        };
+        assert!(name.contains("Artist.zip") && label.contains("Missing"));
+    }
 
     #[test]
     fn interrupted_share_shows_only_the_latest_result() {
@@ -635,7 +713,7 @@ mod tests {
         let now = Time(0.06);
         let shown = state.shown.value(now);
         assert!(shown > 0.0 && shown < 1.0);
-        state.update(Some(Message::Ready { label: "Ready".into(), zip: true }), now, &clock);
+        state.update(Some(Message::Ready { name: "test.zip".into(), label: "Ready".into(), zip: true }), now, &clock);
         assert_eq!(state.shown.value(now), shown);
         assert_eq!(state.shown.target(), 0.0);
         let hidden = state.shown.end().after(0.001);
@@ -656,7 +734,7 @@ mod tests {
         clock.set_reduce_motion(true);
         let mut state = Presentation::new();
         state.update(Some(Message::Working("Preparing")), Time(0.0), &clock);
-        let ready = Some(Message::Ready { label: "Ready".into(), zip: true });
+        let ready = Some(Message::Ready { name: "test.zip".into(), label: "Ready".into(), zip: true });
         state.update(ready.clone(), Time(1.0), &clock);
         assert!(state.message == ready);
         assert_eq!(state.shown.value(Time(1.0)), 1.0);
