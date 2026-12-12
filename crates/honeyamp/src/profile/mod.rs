@@ -53,6 +53,8 @@ struct Profile {
     readout: Readout,
     sampler: Option<Task<()>>,
     trace_energy: Option<Task<Option<debug::TraceEnergy>>>,
+    #[cfg(target_os = "macos")]
+    trace_devices: Vec<objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_metal::MTLDevice>>>,
 }
 
 impl Global for Profile {}
@@ -76,6 +78,11 @@ pub(crate) fn run(action: DebugAction, cx: &mut App) -> Outcome {
             Ok(None)
         }
         DebugAction::Trace(seconds) => {
+            #[cfg(target_os = "macos")]
+            {
+                // GPUI can use a different GPU than the system default.
+                cx.default_global::<Profile>().trace_devices = objc2_metal::MTLCopyAllDevices().iter().collect();
+            }
             let until = debug::start_trace(cx, Duration::from_secs(u64::from(seconds)));
             let task = cx.background_spawn(energy::measure(cx.background_executor().clone(), until));
             cx.default_global::<Profile>().trace_energy = Some(task);
@@ -159,6 +166,17 @@ fn take_readout(sample: Option<cpu::Sample>, cx: &mut App) {
                 memory.push(("resident".to_string(), bytes as f64 / 1e6));
             }
         }
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_metal::MTLDevice;
+
+            // These allocations can overlap RSS.
+            let devices = &cx.global::<Profile>().trace_devices;
+            if !devices.is_empty() {
+                let bytes: usize = devices.iter().map(|device| device.currentAllocatedSize()).sum();
+                memory.push(("Metal allocations".into(), bytes as f64 / 1e6));
+            }
+        }
         debug::counter(cx, "memory MB", memory);
         if let Some(engine) = &engine {
             debug::counter(
@@ -188,6 +206,8 @@ fn finish_trace_when_due(cx: &mut App) {
         return;
     }
     let Some(trace) = debug::finish_trace(cx) else { return };
+    #[cfg(target_os = "macos")]
+    cx.default_global::<Profile>().trace_devices.clear();
     let energy = cx.default_global::<Profile>().trace_energy.take();
     let Some(path) = trace_path() else {
         app::notify_main_window("the trace was not saved: there is no cache folder".to_string(), cx);
