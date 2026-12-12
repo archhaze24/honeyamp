@@ -445,7 +445,7 @@ pub struct LyricsView {
     scroll: ListScroll,
     /// What the user added to the scroll offset with the wheel.
     manual: Spring,
-    manual_generation: u64,
+    return_timer: Option<gpui::Task<()>>,
     geometry: Geometry,
     /// Every line shaped for drawing at any size between its two styles.
     shapes: Vec<Option<Rc<LyricShape>>>,
@@ -518,7 +518,7 @@ impl LyricsView {
             emphasis: Vec::new(),
             scroll: ListScroll::rest(0.0),
             manual: Spring::rest(0.0),
-            manual_generation: 0,
+            return_timer: None,
             geometry: Geometry::default(),
             shapes: Vec::new(),
             measured_for: None,
@@ -570,7 +570,7 @@ impl LyricsView {
         self.cursor = if self.is_plain() { word_near(&self.lines, target, delta) } else { Some(target) };
         // The cursor line goes where the current line would be.
         let offset = self.manual_rest();
-        self.manual_generation += 1;
+        self.return_timer = None;
         clock.spring_to(&mut self.manual, offset, Spring::SCROLL * 0.6);
         if self.timing == Timing::Holding {
             self.return_after_idle(cx);
@@ -610,7 +610,7 @@ impl LyricsView {
         let now = clock.now();
         let held = self.cursor.take().is_some();
         if self.scroll.absorb_manual(&mut self.manual, now) || held {
-            self.manual_generation += 1;
+            self.return_timer = None;
             let target = line_at(&self.lines, time);
             // A change of line starts the glide on the playback feed. A line that
             // is already current or a held keyboard cursor needs the move here.
@@ -720,7 +720,7 @@ impl LyricsView {
         self.emphasis.clear();
         self.scroll = ListScroll::rest(0.0);
         self.manual = Spring::rest(0.0);
-        self.manual_generation += 1;
+        self.return_timer = None;
         self.measured_for = None;
         self.hovered = None;
         if holding {
@@ -801,7 +801,7 @@ impl LyricsView {
             let clock = Clock::global(cx);
             let now = clock.now();
             if self.scroll.absorb_manual(&mut self.manual, now) {
-                self.manual_generation += 1;
+                self.return_timer = None;
                 self.scroll.glide_to(
                     clock,
                     now,
@@ -851,7 +851,6 @@ impl LyricsView {
             self.place = Some(place);
             self.reading_line = None;
             if self.timing == Timing::Holding {
-                self.manual_generation += 1;
                 self.return_after_idle(cx);
             }
             self.cursor = None;
@@ -883,7 +882,6 @@ impl LyricsView {
     }
 
     fn reader_moved(&mut self, cx: &mut Context<Self>) {
-        self.manual_generation += 1;
         self.share_place(cx);
         if !self.is_plain() {
             self.return_after_idle(cx);
@@ -891,15 +889,12 @@ impl LyricsView {
         cx.notify();
     }
 
-    fn return_after_idle(&self, cx: &mut Context<Self>) {
-        let generation = self.manual_generation;
-        cx.spawn(async move |this, cx| {
+    fn return_after_idle(&mut self, cx: &mut Context<Self>) {
+        // Replacing the task cancels the previous wait before it wakes the UI.
+        self.return_timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MANUAL_SCROLL_HOLD).await;
             this.update(cx, |this, cx| {
                 let _work = crate::debug::ui_work(cx, "timer: lyrics scroll");
-                if this.manual_generation != generation {
-                    return;
-                }
                 if this.timing == Timing::Holding {
                     this.timing = Timing::Synced;
                     this.place = None;
@@ -919,8 +914,7 @@ impl LyricsView {
                 cx.notify();
             })
             .ok();
-        })
-        .detach();
+        }));
     }
 
     /// The line at this index, if still available.

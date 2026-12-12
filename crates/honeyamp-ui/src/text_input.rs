@@ -209,8 +209,8 @@ pub struct TextInput {
     /// Whether the last edit typed a character, so that the next one joins it.
     typing: bool,
     caret_visible: bool,
-    /// Bumped whenever the blinking has to restart or stop.
-    blink_epoch: u64,
+    /// Dropping the previous task stops the blink cycle on input or blur.
+    blink: Option<gpui::Task<()>>,
 }
 
 impl EventEmitter<TextInputEvent> for TextInput {}
@@ -221,7 +221,7 @@ impl TextInput {
         let focus_handle = cx.focus_handle();
         cx.on_focus(&focus_handle, window, |this, window, cx| this.restart_blink(window, cx)).detach();
         cx.on_blur(&focus_handle, window, |this, _, cx| {
-            this.blink_epoch += 1;
+            this.blink = None;
             cx.notify();
         })
         .detach();
@@ -244,7 +244,7 @@ impl TextInput {
             redo: Vec::new(),
             typing: false,
             caret_visible: true,
-            blink_epoch: 0,
+            blink: None,
         }
     }
 
@@ -296,20 +296,16 @@ impl TextInput {
     /// only while the field has the focus in an active window, so a field nobody
     /// types in costs no frames; with reduced motion it stays lit.
     fn restart_blink(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.blink_epoch += 1;
+        self.blink = None;
         self.caret_visible = true;
         if !self.should_blink(window, cx) {
             return;
         }
-        let epoch = self.blink_epoch;
-        cx.spawn_in(window, async move |this, cx| {
+        self.blink = Some(cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(BLINK).await;
                 let running = this.update_in(cx, |this, window, cx| {
                     let _work = crate::debug::ui_work(cx, "timer: caret blink");
-                    if this.blink_epoch != epoch {
-                        return false;
-                    }
                     if !this.should_blink(window, cx) {
                         this.caret_visible = true;
                         cx.notify();
@@ -323,8 +319,7 @@ impl TextInput {
                     break;
                 }
             }
-        })
-        .detach();
+        }));
     }
 
     fn should_blink(&self, window: &Window, cx: &App) -> bool {
