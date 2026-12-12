@@ -356,8 +356,21 @@ impl Geometry {
 
     /// Wheel scrolling returns to the keyboard cursor while it holds the list.
     /// With no cursor the manual offset goes away and playback takes over.
-    fn manual_rest(&self, cursor: Option<usize>, viewport: f32, anchor: f32, base: f32) -> f32 {
-        cursor.map_or(0.0, |index| self.scroll_for(Some(index), viewport, anchor) - base)
+    fn manual_rest(&self, cursor: Option<usize>, current: Option<usize>, viewport: f32, anchor: f32, base: f32) -> f32 {
+        let Some(index) = cursor.filter(|&i| i < self.len()) else { return 0.0 };
+        // Moving the cursor doesn't enlarge its line. Only the sung line grows.
+        let above = current.filter(|&i| i < index).map_or(0.0, |i| self.growth(i));
+        let height = self.height(index, if current == Some(index) { 1.0 } else { 0.0 });
+        let focus = self.prefix[index] + above + height * 0.5;
+        self.device((focus - viewport * anchor).clamp(0.0, self.max_scroll(current, viewport))) - base
+    }
+
+    fn cursor_visible(&self, index: usize, emphasized: &[(usize, f32)], scroll: f32, viewport: f32) -> bool {
+        let emphasis = emphasized.iter().find(|(i, _)| *i == index).map_or(0.0, |(_, e)| *e);
+        let height = self.height(index, emphasis);
+        let top = self.top(index, emphasized) - scroll;
+        // A single paragraph may be taller than the viewport.
+        (top + height).min(viewport) - top.max(0.0) >= height.min(viewport) * 0.5
     }
 
     /// The lines that may intersect a viewport at a scroll offset. `slack` bounds
@@ -567,7 +580,20 @@ impl LyricsView {
         {
             return self.geometry.reading_scroll(index, self.viewport, self.style.anchor);
         }
-        self.geometry.manual_rest(self.cursor, self.viewport, self.style.anchor, self.scroll.target())
+        self.geometry.manual_rest(self.cursor, self.current, self.viewport, self.style.anchor, self.scroll.target())
+    }
+
+    /// A wheel gesture can leave the keyboard selection outside the panel.
+    pub fn reveal_hidden_cursor(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(index) = self.cursor.filter(|&i| i < self.geometry.len()) else { return false };
+        let now = Clock::global(cx).now();
+        let scroll = self.scroll.value(now) + self.manual.value(now);
+        let emphasized = emphasis_at(&self.emphasis, self.current, now);
+        if self.geometry.cursor_visible(index, &emphasized, scroll, self.viewport) {
+            return false;
+        }
+        self.move_cursor(0, cx);
+        true
     }
 
     /// Moves the cursor by `delta` lines (negative: up), stopping at the first and
@@ -1713,9 +1739,23 @@ mod tests {
         let lines = vec![Extent { height: 30.0 }; 30];
         let geometry = Geometry::new(lines.clone(), lines, 1.0);
         let base = geometry.scroll_for(Some(7), 200.0, 0.5);
-        assert_eq!(geometry.manual_rest(None, 200.0, 0.5, base), 0.0);
-        assert_eq!(geometry.manual_rest(Some(19), 200.0, 0.5, base), 360.0);
-        assert_eq!(geometry.manual_rest(Some(3), 200.0, 0.5, base), -120.0);
+        assert_eq!(geometry.manual_rest(None, Some(7), 200.0, 0.5, base), 0.0);
+        assert_eq!(geometry.manual_rest(Some(19), Some(7), 200.0, 0.5, base), 360.0);
+        assert_eq!(geometry.manual_rest(Some(3), Some(7), 200.0, 0.5, base), -120.0);
+    }
+
+    #[test]
+    fn revealing_a_line_accounts_for_wrapping_and_the_sung_line_above_it() {
+        let normal = vec![Extent { height: 30.0 }; 10];
+        let mut current = normal.clone();
+        current[1].height = 180.0;
+        let geometry = Geometry::new(normal, current, 1.0);
+        let emphasized = [(1, 1.0)];
+        assert!(!geometry.cursor_visible(2, &emphasized, 60.0, 100.0));
+        assert!(geometry.cursor_visible(1, &emphasized, 60.0, 100.0));
+        let offset = geometry.manual_rest(Some(2), Some(1), 100.0, 0.5, 60.0);
+        assert!(geometry.cursor_visible(2, &emphasized, 60.0 + offset, 100.0));
+        assert!(!geometry.cursor_visible(2, &emphasized, 230.0, 100.0));
     }
 
     #[test]

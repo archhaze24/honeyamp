@@ -920,6 +920,13 @@ impl MainWindow {
         {
             return Ok(None);
         }
+        if area == Area::Lyrics
+            && matches!(command, Command::CopySelection | Command::Activate | Command::Open | Command::PlayFromLine)
+            && self.lyrics.read(cx).focus_handle(cx).is_focused(window)
+            && self.lyrics.update(cx, |lyrics, cx| lyrics.reveal_hidden_cursor(cx))
+        {
+            return Ok(None);
+        }
         if area == Area::Queue && marking {
             if !self.queue.update(cx, |queue, cx| {
                 if command == Command::VisualRange { queue.toggle_visual_range(cx) } else { queue.toggle_visual(cx) }
@@ -2034,6 +2041,8 @@ impl MainWindow {
                         )
                         || context == KeyContext::Queue
                             && matches!(resolved.command, Command::Activate | Command::Open)
+                        || context == KeyContext::Lyrics
+                            && matches!(resolved.command, Command::Activate | Command::Open | Command::PlayFromLine)
                         || matches!(context, KeyContext::Grid | KeyContext::Album)
                             && grid_cursor_action(&resolved.command);
                     if once
