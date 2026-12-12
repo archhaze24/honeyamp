@@ -908,6 +908,11 @@ impl AlbumGrid {
         self.apply(cx, |model, clock| model.open_group_album(group, album, details, clock, clock.now()));
     }
 
+    /// Update the albums inside a group that stays open after a rescan.
+    pub fn refresh_group(&mut self, group: AlbumKey, details: GroupDetails, cx: &mut Context<Self>) {
+        self.apply(cx, |model, clock| model.refresh_group(group, details, clock, clock.now()));
+    }
+
     /// Gives an open album new details without opening it again, for instance other
     /// tracks marked by a new filter.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
@@ -2258,7 +2263,7 @@ impl AlbumGrid {
                         .text_size(px(12.5))
                         .line_height(px(panel::META - 3.0))
                         .text_color(white(ink::META))
-                        .child(marquee::marquee(("group-meta", panel.key.0), group.details.meta.clone())),
+                        .child(crate::fades::LiveLabel::new(("group-meta", panel.key.0), group.details.meta.clone())),
                 )
                 .into_any_element(),
         );

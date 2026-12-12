@@ -213,14 +213,16 @@ impl MainWindow {
     /// Gives the open album (or the album open in a group) its details anew: the tracks
     /// the filter matches have changed.
     fn refresh_open(&mut self, cx: &mut Context<Self>) {
-        let (open, inner) = {
-            let grid = self.grid.read(cx);
-            (grid.open_album(), grid.group_album())
-        };
-        for album in [open, inner].into_iter().flatten() {
-            if let Some(details) = crate::player::with(cx, |player, cx| player.album_details(album, cx)) {
-                self.grid.update(cx, |grid, cx| grid.refresh(album, details, cx));
+        let Some(mut album) = self.grid.read(cx).open_album() else { return };
+        if self.view_groups {
+            if let Some(details) = crate::player::with(cx, |player, cx| player.group_details(album, cx)) {
+                self.grid.update(cx, |grid, cx| grid.refresh_group(album, details, cx));
             }
+            let Some(inner) = self.grid.read(cx).group_album() else { return };
+            album = inner;
+        }
+        if let Some(details) = crate::player::with(cx, |player, cx| player.album_details(album, cx)) {
+            self.grid.update(cx, |grid, cx| grid.refresh(album, details, cx));
         }
     }
 

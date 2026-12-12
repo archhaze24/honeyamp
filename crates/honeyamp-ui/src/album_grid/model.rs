@@ -2122,6 +2122,44 @@ impl Model {
         self.open_panel().and_then(Panel::group).is_some_and(|group| group.open.is_some())
     }
 
+    /// Keep the cursor and the nested card attached to their albums when a
+    /// scan or filter changes the contents of the group under the same key.
+    pub fn refresh_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
+        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let Some(panel) = self.open_panel_mut().filter(|panel| panel.key == key) else { return false };
+        let height = panel.heights(now, width, row_gap).0;
+        let Some(group) = panel.group_mut() else { return false };
+        if details == group.details {
+            return false;
+        }
+        let index = |key| details.albums.iter().position(|album| album.key == key);
+        let selected = group.details.albums.get(group.selected).and_then(|album| index(album.key));
+        let next = selected.unwrap_or_else(|| group.selected.min(details.albums.len().saturating_sub(1)));
+        let moved = group.selected != next;
+        if moved {
+            group.ring.0.snap(0.0);
+            group.ring.1.snap(0.0);
+        }
+        group.selected = next;
+        let had_open = group.open.is_some();
+        group.open = group.open.take().and_then(|(_, body)| Some((index(body.key)?, body)));
+        let closed = had_open && group.open.is_none();
+        let empty = details.albums.is_empty();
+        group.details = details;
+        panel.from_height = height;
+        panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
+        if empty {
+            self.focus = GridFocus::Tiles;
+        } else if closed && matches!(self.focus, GridFocus::Tracks | GridFocus::Meta) {
+            self.focus = GridFocus::Strip;
+        }
+        self.ranges = None;
+        if (moved || closed) && self.selection_on_screen && self.focus != GridFocus::Tiles {
+            self.reveal_cursor(clock, now);
+        }
+        true
+    }
+
     /// Gives an open album new details (a new filter marks other tracks, say)
     /// without opening it again. Returns whether the album is open.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails) -> bool {
@@ -3300,6 +3338,29 @@ mod tests {
         let pitch = model.layout(Time(0.0)).expect("laid out").row_pitch();
         assert_eq!(model.page(), (HEIGHT / pitch).floor() as isize);
         assert_eq!(model.half_page(), (model.page() / 2).max(1));
+    }
+
+    #[test]
+    fn refreshing_a_group_follows_the_open_album_and_exits_a_removed_card() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(7);
+        let album = AlbumKey(1001);
+        model.select(7, &clock, Time(1.0));
+        model.open_group(key, group(1000..1003), &clock, Time(1.0));
+        model.open_group_album(key, album, details(5), &clock, Time(2.0));
+        model.focus = GridFocus::Tracks;
+        model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.refresh_group(key, group(999..1003), &clock, Time(4.0)));
+        assert_eq!(model.strip_selection(), Some(album));
+        assert_eq!(model.focus(), GridFocus::Tracks);
+        let open = model.open_panel().unwrap().group().unwrap().open.as_ref().unwrap();
+        assert_eq!((open.0, open.1.key), (2, album));
+        assert!(model.ranges.is_none());
+        assert!(model.refresh_group(key, group([999, 1000, 1002]), &clock, Time(5.0)));
+        assert!(!model.group_album_open());
+        assert_eq!(model.focus(), GridFocus::Strip);
+        assert_eq!(model.strip_selection(), Some(AlbumKey(1002)));
+        assert!(!model.refresh_group(key, group([999, 1000, 1002]), &clock, Time(6.0)));
     }
 
     #[test]
