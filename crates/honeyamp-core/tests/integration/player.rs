@@ -125,6 +125,7 @@ fn the_queue_continues_with_the_next_album_of_the_view() {
     h.player.command(Command::Stop).expect("a player command");
     h.player.command(Command::QueueClear).expect("a player command");
     h.wait("an empty queue", |h| h.state.queue.track_count == 0 && h.state.playback == Playback::Stopped);
+    assert!(h.state.can_advance, "next can still pick the first album");
 }
 
 #[test]
@@ -137,6 +138,7 @@ fn selection_plays_only_the_chosen_tracks_and_counts_them() {
     h.player.send(Request::Selection(vec![Target::Track(chosen)], None));
     h.wait("selected track to finish", |h| h.plays_counted() == 1 && h.state.playback == Playback::Stopped);
     assert_eq!(h.queue_titles(), ["Alpha 2"]);
+    assert!(!h.state.can_advance, "the only song has ended");
     let first = h.track("Alpha 1");
     h.player.send(Request::Selection(vec![Target::Track(first), Target::Track(chosen)], None));
     h.wait("selected pair to finish", |h| h.plays_counted() == 3 && h.state.playback == Playback::Stopped);

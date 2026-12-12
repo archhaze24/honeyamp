@@ -934,6 +934,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let remaining = shared.borrow().queue_time.remaining(state.position);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
+        window.set_transport(media::transport(&state), cx);
         window.set_queue_mode(convert::shuffle_mode(state.shuffle), cx);
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);

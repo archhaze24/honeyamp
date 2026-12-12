@@ -6,6 +6,7 @@
 //! what the user asks for. It drops its less important parts as the window narrows.
 
 mod transport;
+pub use transport::TransportAvailability;
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -109,6 +110,7 @@ pub struct PlayerBar {
     codec: ChangingLabel,
     detail: ChangingLabel,
     playing: bool,
+    available: TransportAvailability,
     position: f32,
     volume: f32,
     volume_drag: bool,
@@ -204,6 +206,7 @@ impl PlayerBar {
             codec: ChangingLabel::default(),
             detail: ChangingLabel::default(),
             playing: false,
+            available: TransportAvailability::ALL,
             position: 0.0,
             volume: 1.0,
             volume_drag: false,
@@ -307,6 +310,14 @@ impl PlayerBar {
     /// Sets the waveform peaks of the shown track, each from 0 to 1.
     pub fn set_peaks(&mut self, peaks: Arc<[f32]>, cx: &mut Context<Self>) {
         self.waveform.update(cx, |waveform, cx| waveform.set_peaks(peaks, cx));
+    }
+
+    /// Keep unavailable buttons in place without offering a click.
+    pub fn set_available(&mut self, available: TransportAvailability, cx: &mut Context<Self>) {
+        if self.available != available {
+            self.available = available;
+            cx.notify();
+        }
     }
 
     /// Shows the pause symbol (`true`) or the play symbol.
@@ -601,20 +612,20 @@ impl PlayerBar {
         }
 
         // ---- transport and seek bar --------------------------------------------
-        let skip = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
-            transport::button(id, glyph, false, &palette, window, cx)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(event)))
+        let control = |id, glyph, event, window: &mut Window, cx: &mut Context<Self>| {
+            let enabled = self.available.allows(glyph);
+            transport::button(id, glyph, false, enabled, &palette, window, cx)
+                .when(enabled, |button| button.on_click(cx.listener(move |_, _, _, cx| cx.emit(event))))
         };
         let glyph = if self.playing { Icon::Pause } else { Icon::Play };
-        let play = transport::button("play-pause", glyph, false, &palette, window, cx)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::PlayPause)));
+        let play = control("play-pause", glyph, PlayerBarEvent::PlayPause, window, cx);
         let mut transport = div().flex().flex_none().items_center().gap(px(8.0)).mr(px(8.0));
         if show_skip {
-            transport = transport.child(skip("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx));
+            transport = transport.child(control("previous", Icon::Previous, PlayerBarEvent::Previous, window, cx));
         }
         transport = transport.child(play);
         if show_skip {
-            transport = transport.child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx));
+            transport = transport.child(control("next", Icon::Next, PlayerBarEvent::Next, window, cx));
         }
         let room = self.task.room(now);
         let side = span(width, 740.0, 920.0);
@@ -818,11 +829,17 @@ fn no_gain_mark(color: Rgba) -> impl IntoElement {
 /// lyrics: the three transport buttons at a smaller size.
 pub fn transport_row(
     playing: bool,
+    available: TransportAvailability,
     on_event: impl Fn(PlayerBarEvent, &mut Window, &mut App) + Clone + 'static,
     window: &mut Window,
     cx: &App,
 ) -> impl IntoElement {
-    transport::Compact { playing, palette: crate::controls::palette(window, cx), on_event: Rc::new(on_event) }
+    transport::Compact {
+        playing,
+        available,
+        palette: crate::controls::palette(window, cx),
+        on_event: Rc::new(on_event),
+    }
 }
 
 #[cfg(test)]

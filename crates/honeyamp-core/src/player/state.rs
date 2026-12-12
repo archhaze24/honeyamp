@@ -55,6 +55,9 @@ pub struct PlayerState {
     /// The entries still to play, in the order they will play: the same as the queue's
     /// list order unless shuffle is on.
     pub up_next: Arc<Vec<EntryId>>,
+    /// Next can finish the current track or choose a new album even
+    /// when no other track is queued.
+    pub can_advance: bool,
     /// The loudness normalisation of the current track.
     pub gain: Option<GainInfo>,
     /// The output device and how far the sound is behind what the player renders.

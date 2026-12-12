@@ -566,6 +566,7 @@ impl Render for TrayPanel {
         });
         let controls = div().relative().flex().justify_center().children(spectrum).child(transport_row(
             playing,
+            now.as_ref().map(|now| now.available).unwrap_or_default(),
             |event, _, cx| match event {
                 PlayerBarEvent::ToggleMute => post(Command::ToggleMute, cx),
                 PlayerBarEvent::PlayPause => post(Command::PlayPause, cx),
@@ -909,6 +910,7 @@ mod tests {
     fn the_seek_bar_shows_the_played_share_of_the_track() {
         use crate::platform::remote::Track;
         let showing = |position: u64, duration: Option<u64>| NowShowing {
+            available: Default::default(),
             status: Status::Playing,
             track: Some(Track { duration: duration.map(Duration::from_secs), ..Track::default() }),
             position: Duration::from_secs(position),

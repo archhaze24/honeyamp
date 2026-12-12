@@ -41,7 +41,9 @@ use crate::{
     marquee::marquee,
     motion::{Clock, Easing, Motion, SwipeFeedback, Time, Tween},
     now_playing::{LinkHandler, LinkRows, WebLink, WebLinkRows, link_row, web_link_row},
-    player_bar::{PlayerBarEvent, PlayerBarLink, elapsed_width, same_text, seek_position, transport_row},
+    player_bar::{
+        PlayerBarEvent, PlayerBarLink, TransportAvailability, elapsed_width, same_text, seek_position, transport_row,
+    },
     shell::{self, drag_area},
     theme::{self, Frame, Theme, size, tabular, text},
     tint::{CoverColors, Rgb},
@@ -360,6 +362,7 @@ pub struct LyricsScreen {
     /// The link of the header under the keyboard cursor, while the cursor is there.
     link_cursor: Option<usize>,
     playing: bool,
+    available: TransportAvailability,
     position: f32,
     format_shown: bool,
     format_label: ChangingLabel,
@@ -440,6 +443,7 @@ impl LyricsScreen {
             web_rows: WebLinkRows::new(),
             link_cursor: None,
             playing: false,
+            available: TransportAvailability::ALL,
             position: 0.0,
             format_shown: false,
             format_label: ChangingLabel::default(),
@@ -599,6 +603,14 @@ impl LyricsScreen {
     /// Shows another visual behind the lyrics.
     pub fn set_visual(&mut self, visual: LyricsVisual, cx: &mut Context<Self>) {
         self.visual.update(cx, |view, cx| view.set_visual(visual, cx));
+    }
+
+    /// Keep unavailable buttons in place without offering a click.
+    pub fn set_available(&mut self, available: TransportAvailability, cx: &mut Context<Self>) {
+        if self.available != available {
+            self.available = available;
+            cx.notify();
+        }
     }
 
     /// Shows the pause symbol (`true`) or the play symbol.
@@ -1188,6 +1200,7 @@ impl Render for LyricsScreen {
             .pb(px(6.0))
             .child(transport_row(
                 self.playing,
+                self.available,
                 move |event, _, cx| entity.update(cx, |_, cx| cx.emit(event)),
                 window,
                 cx,

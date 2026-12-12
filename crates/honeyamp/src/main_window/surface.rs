@@ -14,7 +14,7 @@ use honeyamp_ui::lyrics::{LyricLine, LyricsView, has_words};
 use honeyamp_ui::lyrics_screen::{ScreenTrack, UpNextTrack};
 use honeyamp_ui::lyrics_visual::LyricsVisual;
 use honeyamp_ui::now_playing::WebLink;
-use honeyamp_ui::player_bar::PlayerTrack;
+use honeyamp_ui::player_bar::{PlayerTrack, TransportAvailability};
 use honeyamp_ui::queue::QueueAlbum;
 use honeyamp_ui::theme::Theme;
 use honeyamp_ui::tint::CoverColors;
@@ -316,6 +316,11 @@ impl MainWindow {
     /// Gives the queue entry with this id its small cover.
     pub fn set_queue_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
         self.queue.update(cx, |queue, cx| queue.set_cover(entry, cover, cx));
+    }
+
+    pub(crate) fn set_transport(&mut self, available: TransportAvailability, cx: &mut Context<Self>) {
+        self.player_bar.update(cx, |bar, cx| bar.set_available(available, cx));
+        self.screen.update(cx, |screen, cx| screen.set_available(available, cx));
     }
 
     pub(crate) fn set_queue_mode(&mut self, mode: &'static str, cx: &mut Context<Self>) {

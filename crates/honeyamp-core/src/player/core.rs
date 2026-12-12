@@ -759,6 +759,13 @@ impl Core {
             shuffle: self.queue.shuffle(),
             queue: self.queue_view.clone(),
             up_next: self.up_next.clone(),
+            can_advance: current.is_some()
+                || !self.up_next.is_empty()
+                || match self.config.playback.queue_end {
+                    QueueEndPolicy::Stop => false,
+                    QueueEndPolicy::NextAlbum => self.order_view.albums().next().is_some(),
+                    QueueEndPolicy::RandomAlbum => !self.catalog.albums().is_empty(),
+                },
             gain: current.map(|index| {
                 let (loudness, mode) = self.gain_of(index);
                 GainInfo { mode, db: loudness.db, missing_tags: loudness.missing }

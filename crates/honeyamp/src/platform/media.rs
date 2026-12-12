@@ -22,6 +22,7 @@ use honeyamp_core::player::{Playback, PlayerState};
 use honeyamp_core::queue::EntryId;
 use honeyamp_core::task::{TaskKind, TaskProgress};
 use honeyamp_ui::album_grid::MetaPart;
+use honeyamp_ui::player_bar::TransportAvailability;
 use honeyamp_ui::tint::{CoverColors, Rgb};
 
 use crate::app::AppEvent;
@@ -48,6 +49,7 @@ impl Global for Media {}
 /// The latest state, as reported.
 #[derive(Default)]
 struct State {
+    available: TransportAvailability,
     /// What the system's controls show; its position is the one at `at`.
     snapshot: Snapshot,
     /// When the snapshot's position was the position.
@@ -129,6 +131,7 @@ impl TrackLinks {
 /// What the menu bar panel shows.
 #[derive(Clone)]
 pub(crate) struct NowShowing {
+    pub available: TransportAvailability,
     /// Playing, paused or stopped.
     pub status: Status,
     /// The current track, if any.
@@ -200,6 +203,14 @@ fn command_for(command: RemoteCommand) -> Command {
     }
 }
 
+pub(crate) fn transport(state: &PlayerState) -> TransportAvailability {
+    TransportAvailability {
+        play: state.queue.track_count > 0,
+        previous: state.queue.track_count > state.up_next.len(),
+        next: state.can_advance,
+    }
+}
+
 /// The player published its state: playback, track, queue. Call it with every state
 /// the core player publishes.
 pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
@@ -229,12 +240,15 @@ pub(crate) fn player_state(state: &PlayerState, cx: &mut App) {
         let same_track = held.snapshot.track == track;
         let seeked = same_track && held.snapshot.status == status && held.position_jumped(state.position);
         let waveform_shown = state.ui.waveform;
+        let available = transport(state);
         let changed = !same_track
+            || held.available != available
             || held.snapshot.status != status
             || held.next != next
             || held.colors != colors
             || held.waveform_shown != waveform_shown
             || seeked;
+        held.available = available;
         held.waveform_shown = waveform_shown;
         if held.album != album {
             // Another album: its cover comes with `artwork`.
@@ -310,6 +324,7 @@ pub(crate) fn now_showing(cx: &App) -> Option<NowShowing> {
         .map(|(_, links)| links.clone())
         .unwrap_or_default();
     Some(NowShowing {
+        available: held.available,
         links,
         status: held.snapshot.status,
         track: held.snapshot.track.clone(),

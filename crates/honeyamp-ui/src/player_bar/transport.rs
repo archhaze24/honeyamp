@@ -12,11 +12,35 @@ use crate::{
     tint::{Palette, mix},
 };
 
+/// Which buttons have an action in the current queue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TransportAvailability {
+    /// Play or pause a queued song.
+    pub play: bool,
+    /// Restart or go back to an earlier song.
+    pub previous: bool,
+    /// Advance, finish the queue, or automatically continue it.
+    pub next: bool,
+}
+
+impl TransportAvailability {
+    pub(crate) const ALL: Self = Self { play: true, previous: true, next: true };
+
+    pub(super) fn allows(self, glyph: Icon) -> bool {
+        match glyph {
+            Icon::Previous => self.previous,
+            Icon::Next => self.next,
+            _ => self.play,
+        }
+    }
+}
+
 type Handler = Rc<dyn Fn(PlayerBarEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
 pub(super) struct Compact {
     pub playing: bool,
+    pub available: TransportAvailability,
     pub palette: Palette,
     pub on_event: Handler,
 }
@@ -25,8 +49,9 @@ impl RenderOnce for Compact {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut control = |id, glyph, event| {
             let on_event = self.on_event.clone();
-            button(id, glyph, true, &self.palette, window, cx)
-                .on_click(move |_, window, cx| on_event(event, window, cx))
+            let enabled = self.available.allows(glyph);
+            button(id, glyph, true, enabled, &self.palette, window, cx)
+                .when(enabled, |button| button.on_click(move |_, window, cx| on_event(event, window, cx)))
         };
         let toggle = if self.playing { Icon::Pause } else { Icon::Play };
         div()
@@ -47,6 +72,7 @@ enum Pointer {
 }
 
 struct Feedback {
+    enabled: Tween,
     hover: Tween,
     press: Tween,
     /// Negative shows Play, positive shows Pause. At zero the old glyph has
@@ -55,11 +81,23 @@ struct Feedback {
 }
 
 impl Feedback {
-    fn new(glyph: Icon) -> Self {
+    fn new(glyph: Icon, enabled: bool) -> Self {
         Self {
+            enabled: Tween::fixed(f32::from(enabled)),
             hover: Tween::fixed(0.0),
             press: Tween::fixed(0.0),
             toggle: Tween::fixed(if glyph == Icon::Pause { 1.0 } else { -1.0 }),
+        }
+    }
+
+    fn set_enabled(&mut self, enabled: bool, clock: &Clock, now: Time) {
+        let target = f32::from(enabled);
+        if self.enabled.target() != target {
+            self.enabled = clock.tween_at(now, self.enabled.value(now), target, Motion::FADE);
+            if !enabled {
+                self.pointer(Pointer::Hover(false), clock, now);
+                self.pointer(Pointer::Release, clock, now);
+            }
         }
     }
 
@@ -93,7 +131,7 @@ impl Feedback {
     }
 
     fn animating(&self, now: Time) -> bool {
-        !self.hover.done(now) || !self.press.done(now) || !self.toggle.done(now)
+        !self.enabled.done(now) || !self.hover.done(now) || !self.press.done(now) || !self.toggle.done(now)
     }
 }
 
@@ -110,17 +148,19 @@ pub(super) fn button(
     id: &'static str,
     glyph: Icon,
     compact: bool,
+    enabled: bool,
     palette: &Palette,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
-    let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(glyph));
+    let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(glyph, enabled));
     let now = Clock::global(cx).now();
     let (glyph, opacity) = state.update(cx, |feedback, cx| {
         // A release in another application may never reach this button.
         if !window.is_window_active() {
             feedback.press = Tween::fixed(0.0);
         }
+        feedback.set_enabled(enabled, Clock::global(cx), now);
         feedback.glyph(glyph, Clock::global(cx), now)
     });
     let feedback = state.read(cx);
@@ -128,6 +168,7 @@ pub(super) fn button(
         crate::debug::animate(window, cx, "transport");
     }
     let play = matches!(glyph, Icon::Play | Icon::Pause);
+    let active = feedback.enabled.value(now);
     let pressed = feedback.press.value(now);
     let hover = feedback.hover.value(now).max(pressed);
     let (side, size, mut ink) = match (play, compact) {
@@ -137,7 +178,14 @@ pub(super) fn button(
         (false, true) => (30.0, 18.0, palette.text_2),
     };
     ink.a *= opacity;
-    let background = if play { mix(palette.text, palette.white(0.88), hover) } else { palette.white(0.09 * hover) };
+    // Fade the disc independently so the dark play symbol stays legible.
+    let mut background = if play { mix(palette.text, palette.white(0.88), hover) } else { palette.white(0.09 * hover) };
+    let strength = 0.32 + 0.68 * active;
+    if play {
+        background.a *= strength;
+    } else {
+        ink.a *= strength;
+    }
     let over = state.clone();
     let down = state.clone();
     let up = state.clone();
@@ -150,14 +198,19 @@ pub(super) fn button(
         .justify_center()
         .rounded_full()
         .bg(background)
-        .when(play && !compact, |button| button.shadow(theme::glow(Rgba { a: 0.55, ..palette.accent }, 30.0, -2.0)))
+        .when(play && !compact, |button| {
+            button.shadow(theme::glow(Rgba { a: 0.55 * active, ..palette.accent }, 30.0, -2.0))
+        })
         .opacity(1.0 - 0.15 * pressed)
-        .cursor_pointer()
         .child(icon(glyph, size, ink))
-        .on_hover(move |inside, _, cx| pointer(&over, Pointer::Hover(*inside), cx))
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| pointer(&down, Pointer::Press, cx))
-        .on_mouse_up(MouseButton::Left, move |_, _, cx| pointer(&up, Pointer::Release, cx))
-        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| pointer(&state, Pointer::Release, cx))
+        .when(enabled, |button| {
+            button
+                .cursor_pointer()
+                .on_hover(move |inside, _, cx| pointer(&over, Pointer::Hover(*inside), cx))
+                .on_mouse_down(MouseButton::Left, move |_, _, cx| pointer(&down, Pointer::Press, cx))
+                .on_mouse_up(MouseButton::Left, move |_, _, cx| pointer(&up, Pointer::Release, cx))
+                .on_mouse_up_out(MouseButton::Left, move |_, _, cx| pointer(&state, Pointer::Release, cx))
+        })
 }
 
 #[cfg(test)]
@@ -165,10 +218,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn disabled_transport_releases_a_pressed_button_and_can_reverse_in_place() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let mut feedback = Feedback::new(Icon::Next, true);
+        feedback.pointer(Pointer::Hover(true), &clock, start);
+        feedback.pointer(Pointer::Press, &clock, start);
+        let now = start.after(0.2);
+        feedback.set_enabled(false, &clock, now);
+        assert_eq!(feedback.press.target(), 0.0);
+        assert_eq!(feedback.hover.target(), 0.0);
+        let half = now.after(Motion::FADE.seconds / 2.0);
+        let before = feedback.enabled.value(half);
+        assert!(before > 0.0 && before < 1.0);
+        feedback.set_enabled(true, &clock, half);
+        assert_eq!(feedback.enabled.value(half), before);
+        assert_eq!(feedback.enabled.value(half.after(1.0)), 1.0);
+    }
+
+    #[test]
     fn a_reversal_keeps_the_visible_glyph_and_its_opacity() {
         let clock = Clock::new();
         for seconds in [0.03, 0.09] {
-            let mut feedback = Feedback::new(Icon::Play);
+            let mut feedback = Feedback::new(Icon::Play, true);
             let start = Time(0.0);
             assert_eq!(feedback.glyph(Icon::Pause, &clock, start), (Icon::Play, 1.0));
             let now = start.after(seconds);
@@ -183,7 +255,7 @@ mod tests {
 
     #[test]
     fn a_short_press_releases_from_the_drawn_level() {
-        let mut feedback = Feedback::new(Icon::Next);
+        let mut feedback = Feedback::new(Icon::Next, true);
         let clock = Clock::new();
         let now = Time(0.0);
         assert!(feedback.pointer(Pointer::Press, &clock, now));
@@ -200,7 +272,7 @@ mod tests {
     fn reduced_motion_shows_the_target_immediately() {
         let mut clock = Clock::new();
         clock.set_reduce_motion(true);
-        let mut feedback = Feedback::new(Icon::Pause);
+        let mut feedback = Feedback::new(Icon::Pause, true);
         let now = Time(0.0);
         feedback.pointer(Pointer::Hover(true), &clock, now);
         feedback.pointer(Pointer::Press, &clock, now);
