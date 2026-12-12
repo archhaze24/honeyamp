@@ -38,7 +38,7 @@ use honeyamp_core::share_archive::{ArchiveError, ArchivePlan, ArtistArchivePlan,
 use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
-use crate::covers::{Cover, CoverProvider, CoverSink};
+use crate::covers::{Cover, CoverProvider, CoverSink, QueueCover};
 use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{
@@ -207,6 +207,7 @@ struct Shared {
     /// The core reuses a snapshot until a queue or catalog edit. A new window
     /// still needs its own first copy, even when playback hasn't changed.
     shown_queue: Option<Arc<honeyamp_core::player::QueueView>>,
+    queue_window: std::ops::Range<usize>,
     queue_time: convert::QueueTime,
     /// The images of the playing album, once loaded, and the album being loaded.
     art: Option<(LibraryKey, Art)>,
@@ -251,6 +252,17 @@ struct Shared {
     full_power_told: Option<bool>,
 }
 
+/// Before the first layout seed only the beginning of a long queue.
+fn seed_window(previous: std::ops::Range<usize>, count: usize) -> std::ops::Range<usize> {
+    if count <= 32 {
+        0..count
+    } else if previous.is_empty() || previous.start >= count {
+        0..16
+    } else {
+        previous.start..previous.end.min(count)
+    }
+}
+
 impl Shared {
     fn new(core: CorePlayer, pool: CoverPool, cache: CoverCache, cache_dir: PathBuf, started: Instant) -> Self {
         Self {
@@ -274,6 +286,7 @@ impl Shared {
             position: Duration::ZERO,
             shown_path: None,
             shown_queue: None,
+            queue_window: 0..0,
             queue_time: Default::default(),
             art: None,
             art_loading: None,
@@ -367,13 +380,42 @@ impl Shared {
     ) -> (Vec<honeyamp_ui::queue::QueueAlbum>, Option<(u64, usize)>) {
         let (mut albums, playing, time) = convert::queue(queue, next);
         self.queue_time = time;
-        self.thumbs.queue.clear();
-        for (album, block) in albums.iter_mut().zip(&queue.albums) {
-            let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
-            album.cover = self.thumbs.for_row(source.key).map(|thumb| thumb.image.clone());
-            self.thumbs.queue.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(album.id);
+        // A moved block may be outside the old viewport until the animation
+        // settles. Carry its current image only if the cover version still matches.
+        let range = seed_window(self.queue_window.clone(), albums.len());
+        if range.len() < albums.len() && !self.thumbs.queue.is_empty() {
+            let previous: HashSet<_> = self.thumbs.queue.values().flat_map(|(_, ids)| ids.iter().copied()).collect();
+            for (index, block) in queue.albums.iter().enumerate() {
+                if !range.contains(&index) && previous.contains(&block.id.0) {
+                    albums[index].cover =
+                        block.cover.and_then(|key| self.thumbs.get(&key)).map(|thumb| thumb.image.clone());
+                }
+            }
+        }
+        for cover in self.queue_thumbnails(queue, range) {
+            albums[cover.index].cover = Some(cover.image);
         }
         (albums, playing)
+    }
+
+    fn queue_thumbnails(
+        &mut self,
+        queue: &honeyamp_core::player::QueueView,
+        range: std::ops::Range<usize>,
+    ) -> Vec<QueueCover> {
+        self.queue_window = range.clone();
+        self.thumbs.queue.clear();
+        let mut ready = Vec::new();
+        for index in range {
+            let Some(block) = queue.albums.get(index) else { break };
+            let Some(source) = block.album.as_ref().and_then(|key| self.cover_source(key)) else { continue };
+            let entry = block.id.0;
+            if let Some(thumb) = self.thumbs.for_row(source.key) {
+                ready.push(QueueCover { index, entry, image: thumb.image.clone() });
+            }
+            self.thumbs.queue.entry(source.key).or_insert_with(|| (source, Vec::new())).1.push(entry);
+        }
+        ready
     }
 
     /// The latest search results with the thumbnails at hand.
@@ -1741,6 +1783,17 @@ struct LiveCovers {
 }
 
 impl CoverProvider for LiveCovers {
+    fn queue_covers(&mut self, range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {
+        let mut shared = self.shared.borrow_mut();
+        let queue = shared.shown_queue.clone()?;
+        if shared.queue_window == range {
+            return Some(Vec::new());
+        }
+        let ready = shared.queue_thumbnails(&queue, range);
+        shared.request_thumbs();
+        Some(ready)
+    }
+
     fn initial_artist_pictures(&self, tiles: &[AlbumKey]) -> Vec<(AlbumKey, Arc<RenderImage>)> {
         let artists: Vec<_> = {
             let shared = self.shared.borrow();
@@ -1899,4 +1952,19 @@ fn colour_prepared(shared: &Rc<RefCell<Shared>>, key: CoverKey, colour: LibraryR
         album
     };
     with_window(shared, cx, |window, cx| window.set_album_colors(vec![(album, art::colors_of(colour))], cx));
+}
+
+#[cfg(test)]
+mod queue_window_tests {
+    use super::seed_window;
+
+    #[test]
+    fn a_queue_snapshot_only_seeds_a_bounded_range() {
+        assert_eq!(seed_window(0..0, 100_000), 0..16);
+        assert_eq!(seed_window(980..1010, 100_000), 980..1010);
+        assert_eq!(seed_window(980..1010, 999), 980..999);
+        assert_eq!(seed_window(980..1010, 50), 0..16);
+        assert_eq!(seed_window(980..1010, 12), 0..12);
+        assert_eq!(seed_window(0..16, 0), 0..0);
+    }
 }

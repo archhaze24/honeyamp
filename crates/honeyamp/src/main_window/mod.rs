@@ -396,6 +396,18 @@ impl MainWindow {
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
+                QueueEvent::CoverWindow { start, end } => {
+                    let ready = covers::with(cx, |provider, _| provider.queue_covers(start..end));
+                    if let Some(ready) = ready {
+                        this.queue.update(cx, |queue, cx| {
+                            queue.retain_covers(start..end, cx);
+                            for cover in ready {
+                                queue.set_cover_at(cover.index, cover.entry, cover.image, cx);
+                            }
+                        });
+                    }
+                    return;
+                }
                 QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
                 QueueEvent::RemoveRequested { entry, track: Some(track) } => {

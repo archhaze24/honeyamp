@@ -9,6 +9,7 @@
 
 use std::{collections::HashMap, ops::Range, sync::Arc, time::Duration};
 
+mod cover_window;
 mod reflow;
 mod reorder;
 mod visual;
@@ -93,9 +94,16 @@ pub enum QueueMenuTarget {
     },
 }
 
-/// What the user did in the queue.
+/// Actions and requests from the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
+    /// Request covers for a half-open range of album blocks.
+    CoverWindow {
+        /// First block to load.
+        start: usize,
+        /// First block past the window.
+        end: usize,
+    },
     /// Return from an empty queue to the library.
     BrowseLibrary,
     /// A track was clicked, or chosen with [`QueueView::activate_cursor`]: play it.
@@ -355,6 +363,8 @@ pub struct QueueView {
     moving: Option<reflow::Moved>,
     cursor_ring: Option<(Spring, Spring)>,
     albums: Vec<QueueAlbum>,
+    cover_window: Option<Range<usize>>,
+    covered: std::collections::HashSet<usize>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
@@ -416,6 +426,8 @@ impl QueueView {
             moving: None,
             cursor_ring: None,
             albums: Vec::new(),
+            cover_window: None,
+            covered: Default::default(),
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
@@ -485,6 +497,7 @@ impl QueueView {
                 a.id == b.id && a.whole == b.whole && a.tracks.iter().map(|t| t.id).eq(b.tracks.iter().map(|t| t.id))
             });
         if changed {
+            self.cover_window = None;
             self.capture(cx);
             self.match_blocks(&albums);
             self.cancel_drag(cx);
@@ -492,8 +505,12 @@ impl QueueView {
             let present: std::collections::HashSet<_> = albums.iter().map(|album| album.id).collect();
             self.unfolded.retain(|id, _| present.contains(id));
         }
-        for album in &albums {
-            ImageStore::track_option(cx, album.cover.as_ref());
+        self.covered.clear();
+        for (index, album) in albums.iter().enumerate() {
+            if let Some(cover) = &album.cover {
+                self.covered.insert(index);
+                ImageStore::track(cx, cover);
+            }
         }
         let mut place = None;
         if changed && let Some((block, stop)) = self.cursor_stop() {
@@ -818,10 +835,11 @@ impl QueueView {
 
     /// Sets the cover of the entry with this id.
     pub fn set_cover(&mut self, entry: u64, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
-        if let Some(album) = self.albums.iter_mut().find(|album| album.id == entry) {
-            ImageStore::track(cx, &cover);
-            album.cover = Some(cover);
-            cx.notify();
+        // Most asynchronous deliveries target a known, small window even
+        // when the queue contains thousands of blocks.
+        let nearby = self.cover_window.clone().and_then(|mut range| range.find(|&i| self.albums[i].id == entry));
+        if let Some(index) = nearby.or_else(|| self.position_of(entry)) {
+            self.set_cover_at(index, entry, cover, cx);
         }
     }
 
@@ -990,8 +1008,14 @@ impl QueueView {
                     .into_any_element(),
             );
         }
-        let blocks =
-            if self.reflow.is_some() { 0..self.albums.len() } else { self.geometry.visible_blocks(scroll, height) };
+        let blocks = if self.reflow.is_some() {
+            // Blocks can still be leaving the viewport. Keep their images until they settle.
+            0..self.albums.len()
+        } else {
+            let visible = self.geometry.visible_blocks(scroll, height);
+            self.request_covers(visible.clone(), cx);
+            visible
+        };
         let lifted = self.lifted(now);
         let lifted_block = |i: usize| lifted.as_ref().is_some_and(|(m, _)| m.contains(self.albums[i].id, true));
         let backing = Rgba { a: lifted.as_ref().map_or(0.0, |(_, alpha)| *alpha), ..palette.overlay };

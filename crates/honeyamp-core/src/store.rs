@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -451,6 +452,8 @@ pub struct Session {
 #[derive(Debug)]
 pub struct UserStore {
     conn: Connection,
+    /// Queue rows committed by this connection and SQLite's data_version at that time.
+    saved_queue: Option<(Weak<QueueSnapshot>, i64)>,
 }
 
 impl UserStore {
@@ -506,7 +509,7 @@ impl UserStore {
             conn.pragma_update(None, "journal_mode", "WAL")?;
         }
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Ok(UserStore { conn })
+        Ok(UserStore { conn, saved_queue: None })
     }
 
     /// A setting stored with [`set_setting`](UserStore::set_setting), if any.
@@ -701,6 +704,7 @@ impl UserStore {
     /// has a lyric offset under both keys, the one under the new key stays. What the
     /// library reports when tags gain MusicBrainz IDs ([`KeyMoves`]).
     pub fn move_keys(&mut self, moves: &KeyMoves) -> Result<(), StoreError> {
+        self.saved_queue = None;
         let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
@@ -763,7 +767,45 @@ impl UserStore {
 
     /// Saves the session, replacing the previous one in a single transaction.
     pub fn save_session(&mut self, session: &Session) -> Result<(), StoreError> {
-        let queue = &session.queue;
+        self.write_session(&session.queue, session.queue.cursor, session.position, None)
+    }
+
+    pub(crate) fn save_playback(
+        &mut self,
+        queue: &Arc<QueueSnapshot>,
+        cursor: Cursor,
+        position: Duration,
+    ) -> Result<(), StoreError> {
+        self.write_session(queue, cursor, position, Some(Arc::downgrade(queue)))
+    }
+
+    fn write_session(
+        &mut self,
+        queue: &QueueSnapshot,
+        cursor: Cursor,
+        position: Duration,
+        identity: Option<Weak<QueueSnapshot>>,
+    ) -> Result<(), StoreError> {
+        let (kind, at) = match cursor {
+            Cursor::At(at) => ("at", to_i64(at)?),
+            Cursor::Gap(at) => ("gap", to_i64(at)?),
+        };
+        let millis = duration_to_millis(position)?;
+        // Check for other writers under the write lock. Local changes to the
+        // session invalidate saved_queue directly, including retagged keys.
+        let transaction = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = transaction.pragma_query_value(None, "data_version", |row| row.get(0))?;
+        if let (Some((saved, previous)), Some(current)) = (&self.saved_queue, &identity)
+            && *previous == version
+            && saved.ptr_eq(current)
+            && transaction.execute(
+                "UPDATE session SET cursor_kind = ?1, cursor_position = ?2, position_ms = ?3 WHERE id = 1",
+                params![kind, at, millis],
+            )? == 1
+        {
+            transaction.commit()?;
+            return Ok(());
+        }
         let mut play_positions = vec![None; queue.entries.len()];
         for (position, &index) in queue.order.iter().enumerate() {
             match play_positions.get_mut(index) {
@@ -771,16 +813,11 @@ impl UserStore {
                 _ => return Err(StoreError::CorruptSession("the play order is not a permutation")),
             }
         }
-        let (cursor_kind, cursor_position) = match queue.cursor {
-            Cursor::At(position) => ("at", position),
-            Cursor::Gap(position) => ("gap", position),
-        };
-        let transaction = self.conn.transaction()?;
         transaction.execute("DELETE FROM session_entries", [])?;
         transaction.execute("DELETE FROM session", [])?;
         transaction.execute(
             "INSERT INTO session(id, cursor_kind, cursor_position, shuffle, position_ms) VALUES (1, ?1, ?2, ?3, ?4)",
-            params![cursor_kind, to_i64(cursor_position)?, queue.shuffle.name(), duration_to_millis(session.position)?],
+            params![kind, at, queue.shuffle.name(), millis],
         )?;
         {
             let mut insert = transaction.prepare(
@@ -807,6 +844,7 @@ impl UserStore {
             }
         }
         transaction.commit()?;
+        self.saved_queue = identity.map(|queue| (queue, version));
         Ok(())
     }
 
@@ -893,6 +931,7 @@ impl UserStore {
 
     /// Removes the saved session.
     pub fn clear_session(&mut self) -> Result<(), StoreError> {
+        self.saved_queue = None;
         let transaction = self.conn.transaction()?;
         transaction.execute("DELETE FROM session_entries", [])?;
         transaction.execute("DELETE FROM session", [])?;
@@ -1226,6 +1265,64 @@ mod tests {
         assert_eq!(store.load_session().expect("loads"), Some(empty));
         store.clear_session().expect("cleared");
         assert_eq!(store.load_session().expect("loads"), None);
+    }
+
+    #[test]
+    fn session_progress_writes_one_row_even_when_the_cursor_moves() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let mut original = session();
+        original.queue.entries = original.queue.entries.into_iter().cycle().take(10_000).collect();
+        original.queue.order = (0..10_000).rev().collect();
+        let queue = Arc::new(original.queue);
+        let changes = |store: &UserStore| -> i64 {
+            store.conn.query_row("SELECT total_changes()", [], |row| row.get(0)).unwrap()
+        };
+        let before = changes(&store);
+        store.save_playback(&queue, queue.cursor, original.position).unwrap();
+        let first = changes(&store);
+        assert_eq!(first - before, 10_001);
+        for cursor in [queue.cursor, Cursor::At(2), Cursor::Gap(3)] {
+            store.save_playback(&queue, cursor, Duration::ZERO).unwrap();
+        }
+        assert_eq!(changes(&store) - first, 3);
+        let saved = store.load_session().unwrap().unwrap();
+        assert_eq!(saved.queue.cursor, Cursor::Gap(3));
+        assert_eq!(saved.queue.entries, queue.entries);
+        assert_eq!(saved.queue.order, queue.order);
+        assert_eq!(saved.position, Duration::ZERO);
+    }
+
+    #[test]
+    fn session_progress_after_an_external_write_replaces_the_whole_queue() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).unwrap();
+        let other = UserStore::open(&path).unwrap();
+        let queue = Arc::new(session().queue);
+        store.save_playback(&queue, queue.cursor, Duration::ZERO).unwrap();
+        other.conn.execute("UPDATE session_entries SET track_key = 'another'", []).unwrap();
+        store.save_playback(&queue, queue.cursor, session().position).unwrap();
+        assert_eq!(store.load_session().unwrap(), Some(session()));
+    }
+
+    #[test]
+    fn failed_session_write_cannot_mark_an_unsaved_queue_as_persisted() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        store.save_session(&session()).unwrap();
+        let mut changed = session();
+        changed.queue.entries[0].track.key = "replacement".into();
+        let queue = Arc::new(changed.queue.clone());
+        store
+            .conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_save BEFORE INSERT ON session_entries
+                 BEGIN SELECT RAISE(ABORT, 'save failed'); END;",
+            )
+            .unwrap();
+        assert!(store.save_playback(&queue, queue.cursor, Duration::ZERO).is_err());
+        assert_eq!(store.load_session().unwrap(), Some(session()));
+        store.conn.execute_batch("DROP TRIGGER fail_save").unwrap();
+        store.save_playback(&queue, queue.cursor, changed.position).unwrap();
+        assert_eq!(store.load_session().unwrap(), Some(changed));
     }
 
     #[test]

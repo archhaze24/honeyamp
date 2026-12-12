@@ -9,12 +9,14 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::command::LyricsChoice;
 use crate::history::Play;
+use crate::queue::{Cursor, QueueSnapshot};
 use crate::store::{MergeReport, SearchPick, Session, StoreError, UserStore, lyrics_source_setting};
 
 use super::{Input, PlayerEvent, Publish, Update};
@@ -49,7 +51,11 @@ pub(crate) enum Write {
         track: String,
         offset_ms: i64,
     },
-    Session(Session),
+    Session {
+        queue: Arc<QueueSnapshot>,
+        cursor: Cursor,
+        position: Duration,
+    },
     Setting {
         key: String,
         value: String,
@@ -249,7 +255,7 @@ impl UserData {
             Write::Play(_)
             | Write::PendingPlay { .. }
             | Write::SyncedPlay { .. }
-            | Write::Session(_)
+            | Write::Session { .. }
             | Write::SearchPick(_)
             | Write::Merge { .. } => {}
         }
@@ -318,7 +324,7 @@ fn apply(store: &mut UserStore, write: &Write) -> Result<Option<MergeReport>, St
             Ok(())
         }
         Write::LyricOffset { track, offset_ms } => store.set_lyric_offset(track, *offset_ms),
-        Write::Session(session) => store.save_session(session),
+        Write::Session { queue, cursor, position } => store.save_playback(queue, *cursor, *position),
         Write::Setting { key, value } => store.set_setting(key, value),
         Write::SearchPick(pick) => store.save_search_pick(pick),
         Write::OutputDelayCorrection { device, correction_ms } => {
@@ -356,7 +362,7 @@ impl Backlog {
             return;
         }
         match &write {
-            Write::Session(_) => self.0.retain(|queued| !matches!(queued, Write::Session(_))),
+            Write::Session { .. } => self.0.retain(|queued| !matches!(queued, Write::Session { .. })),
             Write::Setting { key, .. } => {
                 self.0.retain(|queued| !matches!(queued, Write::Setting { key: queued_key, .. } if queued_key == key));
             }
@@ -466,7 +472,7 @@ fn describe(write: &Write) -> &'static str {
     match write {
         Write::Play(_) | Write::PendingPlay { .. } | Write::SyncedPlay { .. } => "a play",
         Write::LyricOffset { .. } => "the lyric offset",
-        Write::Session(_) => "the session",
+        Write::Session { .. } => "the session",
         Write::Setting { .. } => "a setting",
         Write::SearchPick(_) => "a pick from the search results",
         Write::OutputDelayCorrection { .. } => "the output delay correction",
@@ -573,22 +579,25 @@ mod tests {
     #[test]
     fn the_backlog_keeps_only_the_newest_session_and_setting() {
         let mut backlog = Backlog::default();
-        let session = || Session {
-            queue: crate::queue::QueueSnapshot {
-                entries: Vec::new(),
-                order: Vec::new(),
-                cursor: crate::queue::Cursor::Gap(0),
-                shuffle: crate::queue::Shuffle::Off,
-            },
-            position: Duration::ZERO,
-        };
-        backlog.push(Write::Session(session()));
+        let mut pending = crate::queue::Queue::new();
+        pending.insert_track(
+            crate::queue::Track { key: "t1".into(), album_key: "a1".into(), path: "t1.opus".into() },
+            crate::queue::Placement::End,
+        );
+        let queue = Arc::new(pending.snapshot());
+        let session = |position| Write::Session { queue: queue.clone(), cursor: Cursor::Gap(0), position };
+        backlog.push(session(Duration::ZERO));
         backlog.push(Write::Play(play("t1")));
         backlog.push(Write::Setting { key: "volume".into(), value: "1".into() });
-        backlog.push(Write::Session(session()));
+        backlog.push(session(Duration::from_secs(2)));
         backlog.push(Write::Setting { key: "volume".into(), value: "2".into() });
         backlog.push(Write::Play(play("t1")));
         let kinds: Vec<&str> = backlog.0.iter().map(describe).collect();
         assert_eq!(kinds, ["a play", "the session", "a setting", "a play"]);
+        let mut store = UserStore::open(":memory:").unwrap();
+        apply(&mut store, &backlog.0[1]).unwrap();
+        let saved = store.load_session().unwrap().unwrap();
+        assert_eq!(saved.queue, *queue);
+        assert_eq!(saved.position, Duration::from_secs(2));
     }
 }

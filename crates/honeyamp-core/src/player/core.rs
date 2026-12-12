@@ -34,8 +34,10 @@ use crate::net::lrclib::Query as LyricsQuery;
 use crate::net::lyrics::{LyricsDone, OnlineLyrics, Urgency};
 use crate::net::{Gate, NetworkSwitch};
 use crate::paths::expand_home;
-use crate::queue::{Advance, Back, Cursor, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, Selection, Track};
-use crate::store::{BROWSE_STATE_SETTING, BrowseState, Session, WINDOW_FRAME_SETTING, lyrics_source_setting};
+use crate::queue::{
+    Advance, Back, Cursor, EntryId, Placement, Queue, QueueEnd, QueueEndPolicy, QueueSnapshot, Selection, Track,
+};
+use crate::store::{BROWSE_STATE_SETTING, BrowseState, WINDOW_FRAME_SETTING, lyrics_source_setting};
 
 use super::cache_build::{self, CacheBuild, CacheSetup};
 use super::library::{LibraryJob, LibraryMessage, LibraryThread};
@@ -302,6 +304,7 @@ struct Core {
     restore_ready: bool,
     next_restore_try: Instant,
     session_dirty: bool,
+    session_queue: Option<Arc<QueueSnapshot>>,
     session_interval: Duration,
     next_save: Instant,
     next_tick: Instant,
@@ -421,6 +424,7 @@ impl Core {
             restore_ready: false,
             next_restore_try: now,
             session_dirty: false,
+            session_queue: None,
             session_interval: setup.session_interval,
             next_save: now + setup.session_interval,
             next_tick: now,
@@ -1235,6 +1239,9 @@ impl Core {
     fn queue_changed(&mut self) {
         self.queue_dirty = true;
         self.session_dirty = true;
+        if self.session_queue.as_ref().is_some_and(|saved| saved.entries.len() != self.queue.len()) {
+            self.session_queue = None;
+        }
         // Forget the gains of entries that left the queue, now and then rather than at
         // every change.
         let gains = self.gains.get_mut();
@@ -2555,7 +2562,15 @@ impl Core {
         if !self.session_dirty || self.restore_pending {
             return;
         }
-        let mut queue = self.queue.snapshot();
+        // Every write can stand alone if it supersedes a pending save. Share
+        // the immutable rows across saves, even when only the cursor moved.
+        let queue = self
+            .session_queue
+            .take()
+            .filter(|saved| self.queue.matches_contents(saved))
+            .unwrap_or_else(|| Arc::new(self.queue.snapshot()));
+        self.session_queue = Some(queue.clone());
+        let mut cursor = self.queue.cursor();
         let position = self.position();
         // During the output delay the engine can be one track ahead of what is heard.
         // Save the position with its own entry, preserving the shuffled play order.
@@ -2563,12 +2578,13 @@ impl Core {
             && let Some(shown) = self.shown_index().filter(|&i| Some(i) != self.queue.current_index())
             && let Some(at) = queue.order.iter().position(|&i| i == shown)
         {
-            queue.cursor = Cursor::At(at);
+            cursor = Cursor::At(at);
         }
-        let session = Session { queue, position: position.unwrap_or_default() };
-        self.session_dirty = false;
-        if let Err(error) = self.data.write(Write::Session(session)) {
+        let session = Write::Session { queue, cursor, position: position.unwrap_or_default() };
+        if let Err(error) = self.data.write(session) {
             self.error(format!("the session was not saved: {error}"));
+        } else {
+            self.session_dirty = false;
         }
     }
 

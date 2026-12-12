@@ -51,8 +51,24 @@ impl CoverSink {
     }
 }
 
-/// Loads covers for the grid.
+/// A cached queue thumbnail, with both its position and stable block identity.
+pub struct QueueCover {
+    /// Position in the displayed queue.
+    pub index: usize,
+    /// Queue block ID at that position.
+    pub entry: u64,
+    /// Decoded thumbnail shared with the grid and search.
+    pub image: Arc<RenderImage>,
+}
+
+/// Loads covers for the grid and queue.
 pub trait CoverProvider: 'static {
+    /// Replace the range of queue blocks needing covers. Providers that
+    /// supply all artwork inline leave it alone by returning `None`.
+    fn queue_covers(&mut self, _range: std::ops::Range<usize>) -> Option<Vec<QueueCover>> {
+        None
+    }
+
     /// Loads already cached artist pictures for the visible tiles of a newly shown grid.
     fn initial_artist_pictures(&self, _tiles: &[AlbumKey]) -> Vec<(AlbumKey, Arc<RenderImage>)> {
         Vec::new()

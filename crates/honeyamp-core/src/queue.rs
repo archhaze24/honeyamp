@@ -440,9 +440,12 @@ impl Queue {
             }
         };
         self.entries.splice(list_at..list_at, new);
-        for index in &mut self.order {
-            if *index >= list_at {
-                *index += count;
+        // Appending albums one by one must not rescan the growing play order.
+        if list_at < self.order.len() {
+            for index in &mut self.order {
+                if *index >= list_at {
+                    *index += count;
+                }
             }
         }
         let mut block: Vec<usize> = (list_at..list_at + count).collect();
@@ -901,6 +904,22 @@ impl Queue {
         if fresh.is_empty() { self.rng.choice(candidates) } else { self.rng.choice(fresh) }
     }
 
+    /// Cursor movement alone needs no new copy of the entries or play order.
+    pub(crate) fn matches_contents(&self, saved: &QueueSnapshot) -> bool {
+        self.shuffle == saved.shuffle
+            && self.order == saved.order
+            && self.entries.len() == saved.entries.len()
+            && self
+                .entries
+                .iter()
+                .zip(&saved.entries)
+                .all(|(entry, old)| entry.group == old.group && entry.track == old.track)
+    }
+
+    pub(crate) fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
     /// The queue's state for saving.
     pub fn snapshot(&self) -> QueueSnapshot {
         QueueSnapshot {
@@ -1355,6 +1374,25 @@ mod tests {
         q.insert_album(album("b", 2), Placement::End).expect("queued");
         assert_eq!(q.next(QueueEndPolicy::NextAlbum), Advance::Play(1));
         assert_eq!(current_key(&q), Some("b-1"));
+    }
+
+    #[test]
+    fn appending_preserves_shuffled_order_and_only_cursor_moves_reuse_the_snapshot() {
+        let mut q = queue();
+        q.play_album(album("a", 6), None).unwrap();
+        q.set_shuffle(Shuffle::Tracks);
+        let before = q.snapshot();
+        q.next(QueueEndPolicy::Stop);
+        assert!(q.matches_contents(&before));
+        q.insert_album(album("b", 3), Placement::End).unwrap();
+        assert_eq!(&q.order[..6], before.order);
+        assert!(!q.matches_contents(&before));
+        let appended = q.snapshot();
+        q.retain_tracks(|track| {
+            track.key.push('x');
+            true
+        });
+        assert!(!q.matches_contents(&appended));
     }
 
     #[test]
