@@ -465,6 +465,74 @@ fn seeking_over_a_track_does_not_count_it() {
 }
 
 #[test]
+fn a_seek_before_the_device_is_available_survives_a_restart() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    audio.set_unavailable(true);
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    h.player.send(Request::SaveSession);
+    for change in [Change::To(1000), Change::By(200)] {
+        h.player.command(Command::Seek(change)).expect("seek");
+        h.sync_playback();
+    }
+    assert_eq!(h.state.position, Duration::from_millis(1200));
+    h.player.shutdown();
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait("session restored", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Paused);
+    assert_eq!(h.state.position, Duration::from_millis(1200));
+    h.player.command(Command::Play).expect("resume");
+    audio.advance(&mut h, 200);
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(1400))));
+}
+
+#[test]
+fn quick_device_controls_are_applied_in_order() {
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.player.command(Command::PlayPause).expect("pause before output opens");
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    for command in [Command::Play, Command::PlayPause, Command::PlayPause, Command::Pause, Command::Play] {
+        h.player.command(command).expect("transport");
+    }
+    audio.advance(&mut h, 250);
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(250))));
+}
+
+#[test]
+fn repeated_device_loss_keeps_one_listen() {
+    require_encoders!();
+    let fixture = Fixture::new(3000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    for elapsed in [600, 1200, 1800, 2400] {
+        audio.advance(&mut h, 600);
+        audio.set_unavailable(true);
+        h.sync_playback();
+        assert_eq!(h.state.playback, Playback::Paused);
+        h.player.command(Command::Play).expect("retry");
+        h.sync_playback();
+        assert_eq!(h.state.playback, Playback::Paused);
+        assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(elapsed))));
+        audio.set_unavailable(false);
+        h.player.command(Command::Play).expect("resume");
+        h.sync_playback();
+        assert_eq!(h.state.playback, Playback::Playing);
+    }
+    audio.advance(&mut h, 900);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(h.plays_counted(), 1, "{:?}", h.events);
+}
+
+#[test]
 fn the_session_keeps_a_seek_while_paused_after_a_save() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

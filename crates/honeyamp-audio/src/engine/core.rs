@@ -890,6 +890,8 @@ impl Core {
                 Command::Append(tracks) => self.upcoming.extend(tracks.into_iter().map(Queued::fresh)),
                 Command::Pause => self.pause(),
                 Command::Resume => self.resume(),
+                Command::TogglePause if self.state == PlaybackState::Playing => self.pause(),
+                Command::TogglePause => self.resume(),
                 Command::Stop => self.stop(),
                 Command::Next => self.skip_to(None),
                 Command::JumpTo(id) => self.skip_to(Some(id)),
@@ -974,11 +976,12 @@ impl Core {
             // Without an output this ends paused, which `ensure_stream` reports.
             self.set_state(PlaybackState::Playing);
         }
-        if !self.ensure_stream() {
+        // A suspended stream may have lost its device while idle. Keep a
+        // paused session paused unless the replacement can actually play.
+        if !self.ensure_stream() || !self.wake_output() {
             return;
         }
         self.set_state(PlaybackState::Playing);
-        self.wake_output();
         if before == PlaybackState::Paused {
             self.emit(Event::Resumed);
         }

@@ -1221,7 +1221,7 @@ impl Core {
     }
 
     fn is_paused(&self) -> bool {
-        self.engine_active && self.engine.state() == PlaybackState::Paused
+        self.playback() == Playback::Paused
     }
 
     /// Keeps the engine's upcoming tracks equal to the queue's, with fresh gains, and
@@ -1691,8 +1691,8 @@ impl Core {
     fn command(&mut self, command: Command) {
         match command {
             Command::PlayPause => {
-                if self.engine_active && self.engine.state() == PlaybackState::Playing {
-                    self.engine.pause();
+                if self.engine_active {
+                    self.engine.toggle_pause();
                 } else {
                     self.play();
                 }
@@ -1892,9 +1892,9 @@ impl Core {
 
     fn play(&mut self) {
         if self.engine_active {
-            if self.engine.state() == PlaybackState::Paused {
-                self.engine.resume();
-            }
+            // A paused restore may already be visible while the engine is
+            // still stopped. Let the engine apply Play in command order.
+            self.engine.resume();
             return;
         }
         if self.queue.current_index().is_none() {
@@ -2033,6 +2033,25 @@ impl Core {
         let now = self.position();
         if let Some(listening) = self.listening.as_mut() {
             listening.listen.seek_from(now);
+        }
+        // Until the first stream opens the engine can queue a seek but
+        // cannot report a position. Keep the same target for relative seeks,
+        // the saved session and the beginning of the listen.
+        let mut target = target;
+        if let Some(entry) = self.awaiting_start
+            && self.shown_entry() == Some(entry)
+        {
+            if let Some((_, track)) = self
+                .shown_index()
+                .and_then(|index| self.queue.track(index))
+                .and_then(|track| self.catalog.queued(track))
+                && track.duration_ms > 0
+            {
+                target = target.min(Duration::from_millis(u64::from(track.duration_ms)));
+            }
+            self.start_position = Some((entry, target));
+            self.session_dirty = true;
+            self.state_dirty = true;
         }
         self.engine.seek(target);
     }

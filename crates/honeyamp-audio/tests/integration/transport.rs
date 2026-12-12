@@ -1224,6 +1224,30 @@ fn jumping_to_the_current_track_without_a_device_restarts_it() {
 }
 
 #[test]
+fn starting_another_track_on_a_missing_suspended_device_does_not_report_resume() {
+    require_tools!("flac");
+    let album = Album::new("transport_wake_lost");
+    let (engine, events, mut output) =
+        pull_engine_with(RATE, EngineConfig { idle_suspend: Duration::ZERO, ..Default::default() });
+    engine.play_from(album.queue(), Duration::ZERO, true);
+    settle(&engine, &events);
+    output.wait_suspended();
+    output.set_unavailable(true);
+    engine.play(album.queue().into_iter().skip(1).collect());
+    let seen = settle(&engine, &events);
+    assert_eq!(engine.state(), PlaybackState::Paused);
+    assert!(seen.iter().any(|e| matches!(e, Event::DeviceLost { .. })), "{seen:?}");
+    assert!(!seen.iter().any(|e| matches!(e, Event::Resumed | Event::Paused)), "{seen:?}");
+    output.set_unavailable(false);
+    engine.resume();
+    let seen = settle(&engine, &events);
+    assert_eq!(started(&seen), [2]);
+    assert_eq!(seen.iter().filter(|e| matches!(e, Event::Resumed)).count(), 1);
+    output.pull_exact(300);
+    assert_eq!(position(&engine), (2, 300));
+}
+
+#[test]
 fn a_session_restored_paused_without_a_device_reports_the_pause() {
     require_tools!("flac");
     let album = Album::new("transport_restore_no_device");

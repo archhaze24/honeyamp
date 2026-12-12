@@ -199,6 +199,7 @@ pub(crate) enum Command {
     Append(Vec<Track>),
     Pause,
     Resume,
+    TogglePause,
     Stop,
     Next,
     JumpTo(TrackId),
@@ -375,6 +376,12 @@ impl Engine {
         // Acts on the audio thread at once; the engine thread follows up.
         self.shared.controls.paused.store(true, Ordering::Release);
         self.send(Command::Pause);
+    }
+
+    /// Toggle after processing earlier commands, even when opening the output
+    /// or applying a previous pause is still in progress.
+    pub fn toggle_pause(&self) {
+        self.send(Command::TogglePause);
     }
 
     /// Continue after a pause. On a stopped engine with tracks queued, start playing them.

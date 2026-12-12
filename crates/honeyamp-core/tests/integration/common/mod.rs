@@ -9,8 +9,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -196,10 +197,11 @@ impl Fixture {
     pub fn manual_options(&self, config: Config) -> (PlayerOptions, ManualPlayback) {
         let mut options = self.options(config);
         let (opened, streams) = mpsc::channel();
-        options.output = OutputChoice::Custom(Box::new(ManualOutput { opened, worker: None }));
+        let device = Arc::new(ManualDevice::default());
+        options.output = OutputChoice::Custom(Box::new(ManualOutput { opened, worker: None, device: device.clone() }));
         // A step after a seek or restart measures frames at the new position.
         options.engine.ramp = Duration::ZERO;
-        (options, ManualPlayback { streams, steps: None })
+        (options, ManualPlayback { streams, steps: None, device })
     }
 
     pub fn path(&self) -> &Path {
@@ -212,17 +214,28 @@ struct Step {
     done: Sender<Pulled>,
 }
 
+#[derive(Default)]
+struct ManualDevice {
+    unavailable: AtomicBool,
+    events: Mutex<Option<OutputEvents>>,
+}
+
 struct ManualOutput {
+    device: Arc<ManualDevice>,
     opened: Sender<Sender<Option<Step>>>,
     worker: Option<(Sender<Option<Step>>, JoinHandle<()>)>,
 }
 
 impl Output for ManualOutput {
     fn prepare(&mut self) -> Result<OutputInfo, OutputError> {
+        if self.device.unavailable.load(Ordering::Acquire) {
+            return Err(OutputError::NoDevice);
+        }
         Ok(OutputInfo { name: "manual".into(), sample_rate: 48_000, channels: 2 })
     }
 
-    fn start(&mut self, mut renderer: Renderer, _events: OutputEvents) -> Result<(), OutputError> {
+    fn start(&mut self, mut renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
+        *self.device.events.lock().unwrap() = Some(events);
         let (steps, requests) = mpsc::channel::<Option<Step>>();
         let worker = thread::Builder::new()
             .name("manual-output".into())
@@ -249,11 +262,19 @@ impl Output for ManualOutput {
 }
 
 pub struct ManualPlayback {
+    device: Arc<ManualDevice>,
     streams: Receiver<Sender<Option<Step>>>,
     steps: Option<Sender<Option<Step>>>,
 }
 
 impl ManualPlayback {
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.device.unavailable.store(unavailable, Ordering::Release);
+        if unavailable && let Some(events) = self.device.events.lock().unwrap().take() {
+            events.device_lost();
+        }
+    }
+
     pub fn advance(&mut self, h: &mut Harness, millis: usize) {
         self.advance_frames(h, millis * FRAMES_PER_MS);
     }

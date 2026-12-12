@@ -92,6 +92,7 @@ pub fn finished(events: &[Event]) -> Vec<u64> {
 struct Slot {
     renderer: Option<Renderer>,
     events: Option<OutputEvents>,
+    suspended: bool,
 }
 
 struct PullShared {
@@ -120,7 +121,7 @@ impl PullSink {
             rate: AtomicU32::new(rate),
             fail_prepare: AtomicU32::new(0),
             opened: AtomicUsize::new(0),
-            slot: Mutex::new(Slot { renderer: None, events: None }),
+            slot: Mutex::new(Slot { renderer: None, events: None, suspended: false }),
             ready: Condvar::new(),
         });
         (Self { shared: Arc::clone(&shared) }, PullHandle { shared, renderer: None })
@@ -138,10 +139,23 @@ impl Output for PullSink {
 
     fn start(&mut self, renderer: Renderer, events: OutputEvents) -> Result<(), OutputError> {
         let mut slot = self.shared.slot.lock().unwrap();
+        slot.suspended = false;
         slot.renderer = Some(renderer);
         slot.events = Some(events);
         self.shared.opened.fetch_add(1, Ordering::AcqRel);
         self.shared.ready.notify_all();
+        Ok(())
+    }
+
+    fn pause(&mut self) -> Result<(), OutputError> {
+        self.shared.slot.lock().unwrap().suspended = true;
+        self.shared.ready.notify_all();
+        Ok(())
+    }
+
+    fn resume(&mut self) -> Result<(), OutputError> {
+        self.prepare()?;
+        self.shared.slot.lock().unwrap().suspended = false;
         Ok(())
     }
 
@@ -153,6 +167,12 @@ impl Output for PullSink {
 }
 
 impl PullHandle {
+    pub fn wait_suspended(&self) {
+        let slot = self.shared.slot.lock().unwrap();
+        let (_slot, timeout) = self.shared.ready.wait_timeout_while(slot, PATIENCE, |slot| !slot.suspended).unwrap();
+        assert!(!timeout.timed_out(), "the output was not suspended");
+    }
+
     /// Times the engine opened the output.
     pub fn opened(&self) -> usize {
         self.shared.opened.load(Ordering::Acquire)
