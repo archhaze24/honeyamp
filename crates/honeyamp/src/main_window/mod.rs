@@ -205,7 +205,7 @@ pub struct MainWindow {
     context_menu: Option<ContextMenu>,
     details: details::Details,
     keys: PendingKeys,
-    revealed_move_key: Option<String>,
+    awaiting_key_up: Option<String>,
     /// The album that plays, whose cover the grid keeps.
     playing_album: Option<AlbumKey>,
     /// The tile of the playing album's group, in a view of groups.
@@ -323,7 +323,7 @@ impl MainWindow {
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
-                this.revealed_move_key = None;
+                this.awaiting_key_up = None;
                 *cx.default_global::<keyseq::EnterPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
                 this.title.update(cx, TitleView::close_more);
@@ -500,7 +500,7 @@ impl MainWindow {
             context_menu: None,
             details: Default::default(),
             keys: PendingKeys::default(),
-            revealed_move_key: None,
+            awaiting_key_up: None,
             playing_album: None,
             playing_group: None,
             filter_shown: String::new(),
@@ -1980,7 +1980,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
-        if self.revealed_move_key.as_deref() == Some(key.key.as_str()) {
+        if self.awaiting_key_up.as_deref() == Some(key.key.as_str()) {
             cx.stop_propagation();
             return;
         }
@@ -1988,7 +1988,12 @@ impl MainWindow {
         let Some((stroke, alternate)) = keyseq::read(key, layout, context.is_text_input()) else {
             return;
         };
-        if stroke == KeyStroke::plain(Key::Escape) && self.queue.update(cx, |queue, cx| queue.cancel_drag(cx)) {
+        if stroke == KeyStroke::plain(Key::Escape)
+            && (self.queue.update(cx, |queue, cx| queue.cancel_drag(cx))
+                || self.player_bar.update(cx, PlayerBar::cancel_drag)
+                || self.screen.update(cx, LyricsScreen::cancel_drag))
+        {
+            self.awaiting_key_up = Some(key.key.clone());
             cx.stop_propagation();
             return;
         }
@@ -2073,7 +2078,7 @@ impl MainWindow {
                         && !self.queue.read(cx).visual_active()
                         && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
                     {
-                        self.revealed_move_key = Some(key.key.clone());
+                        self.awaiting_key_up = Some(key.key.clone());
                         continue;
                     }
                     // A shortcut's key-up can go to the system menu on macOS.
@@ -3102,8 +3107,8 @@ impl Render for MainWindow {
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
-                if this.revealed_move_key.as_deref() == Some(event.keystroke.key.as_str()) {
-                    this.revealed_move_key = None;
+                if this.awaiting_key_up.as_deref() == Some(event.keystroke.key.as_str()) {
+                    this.awaiting_key_up = None;
                 }
                 if event.keystroke.key == "enter" {
                     cx.default_global::<keyseq::EnterPress>().release();

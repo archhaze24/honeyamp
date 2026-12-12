@@ -231,6 +231,7 @@ pub struct Waveform {
     hover: Option<f32>,
     preview: Preview,
     drag: Option<f32>,
+    seekable: bool,
     /// Whether the bars follow the peaks; off, the seek bar is a row of dots.
     shape: bool,
 }
@@ -254,7 +255,19 @@ impl Waveform {
             hover: None,
             preview: Preview::off(),
             drag: None,
+            seekable: false,
             shape: true,
+        }
+    }
+
+    /// With no track or no duration the dots are just a placeholder.
+    pub fn set_seekable(&mut self, seekable: bool, cx: &mut Context<Self>) {
+        if self.seekable != seekable {
+            self.seekable = seekable;
+            if !seekable {
+                self.cancel_pointer(cx);
+            }
+            cx.notify();
         }
     }
 
@@ -307,6 +320,16 @@ impl Waveform {
         self.drag.or(self.hover)
     }
 
+    /// Escape cancels a held seek, but a simple hover must not eat the key.
+    pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.drag.is_none() {
+            return false;
+        }
+        self.cancel_pointer(cx);
+        cx.emit(WaveformEvent::Hover(None));
+        true
+    }
+
     /// Drop any preview or drag so releasing the button cannot seek a new track.
     pub fn cancel_pointer(&mut self, cx: &mut Context<Self>) {
         if self.clear_pointer(Clock::global(cx).now()) {
@@ -330,6 +353,9 @@ impl Waveform {
     }
 
     fn handle_pointer(&mut self, pointer: Pointer) -> Option<WaveformEvent> {
+        if !self.seekable {
+            return None;
+        }
         match pointer {
             Pointer::Down(at) => {
                 self.hover = None;
@@ -431,7 +457,7 @@ impl Render for Waveform {
         let entity: Entity<Self> = cx.entity();
         div()
             .size_full()
-            .cursor_pointer()
+            .when(self.seekable, |bar| bar.cursor_pointer())
             .child(sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx))))
     }
 }
@@ -480,6 +506,7 @@ mod tests {
     fn a_drag_or_track_change_discards_even_a_fading_preview() {
         let clock = Clock::new();
         let mut waveform = Waveform::empty();
+        waveform.seekable = true;
         let now = Time(1.0);
         waveform.preview.follow(Some(0.8), Time(0.0), &clock);
         waveform.preview.follow(None, now, &clock);
@@ -514,6 +541,7 @@ mod tests {
     fn a_released_seek_never_reveals_the_hover_from_before_the_drag() {
         for inside in [true, false] {
             let mut waveform = Waveform::empty();
+            waveform.seekable = true;
             waveform.handle_pointer(Pointer::Move { inside: true, at: 0.1 });
             waveform.handle_pointer(Pointer::Down(0.1));
             waveform.handle_pointer(Pointer::Move { inside: true, at: 0.5 });
@@ -522,6 +550,16 @@ mod tests {
             assert_eq!(waveform.pointer_position(), inside.then_some(0.75));
             assert_eq!(waveform.handle_pointer(release), None);
         }
+    }
+
+    #[test]
+    fn placeholder_dots_do_not_preview_or_commit_a_seek() {
+        let mut waveform = Waveform::empty();
+        assert_eq!(waveform.handle_pointer(Pointer::Move { inside: true, at: 0.1 }), None);
+        assert_eq!(waveform.handle_pointer(Pointer::Down(0.7)), None);
+        assert_eq!(waveform.handle_pointer(Pointer::Up { inside: true, at: 0.7 }), None);
+        assert_eq!(waveform.pointer_position(), None);
+        assert_eq!(waveform.progress, 0.0);
     }
 
     #[test]

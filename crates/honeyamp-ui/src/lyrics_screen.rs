@@ -505,6 +505,10 @@ impl LyricsScreen {
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
             waveform.cancel_pointer(cx);
+            waveform.set_seekable(
+                self.track.as_ref().is_some_and(|track| track.duration.is_finite() && track.duration > 0.0),
+                cx,
+            );
             waveform.set_peaks(Arc::from(Vec::new()), cx);
             waveform.set_progress(0.0, cx);
         });
@@ -644,6 +648,11 @@ impl LyricsScreen {
             self.safe_top = px(top);
             cx.notify();
         }
+    }
+
+    /// Cancel only a held seek, leaving the lyrics on screen.
+    pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        self.waveform.update(cx, Waveform::cancel_drag)
     }
 
     /// A release in another window must not leave the seek bar dragging.

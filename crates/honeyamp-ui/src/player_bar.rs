@@ -283,6 +283,10 @@ impl PlayerBar {
         self.position = 0.0;
         self.waveform.update(cx, |waveform, cx| {
             waveform.cancel_pointer(cx);
+            waveform.set_seekable(
+                self.track.as_ref().is_some_and(|track| track.duration.is_finite() && track.duration > 0.0),
+                cx,
+            );
             waveform.set_peaks(Arc::from(Vec::new()), cx);
             waveform.set_progress(0.0, cx);
         });
@@ -434,6 +438,12 @@ impl PlayerBar {
                     .text_color(palette.text_2),
             )
             .into_any_element()
+    }
+
+    /// Escape abandons a pending seek. Volume changes are already audible,
+    /// so stop following the pointer at the current level.
+    pub fn cancel_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        std::mem::take(&mut self.volume_drag) || self.waveform.update(cx, Waveform::cancel_drag)
     }
 
     /// Discards previews and unfinished drags when switching screens. A release

@@ -2046,6 +2046,14 @@ impl Core {
 
     fn seek(&mut self, change: Change) {
         if !self.engine_active {
+            // Stop leaves the track visible. An explicit seek prepares it
+            // at the requested position, without turning playback back on.
+            if let Some(index) = self.queue.current_index() {
+                let target = self.initial_seek(index, Duration::ZERO, change);
+                if !target.is_zero() {
+                    self.start_current(target, true);
+                }
+            }
             return;
         }
         self.reach_pending();
@@ -2067,24 +2075,27 @@ impl Core {
         // cannot report a position. Keep the same target for relative seeks,
         // the saved session and the beginning of the listen.
         let start = self.start_position.map(|(_, at)| at).unwrap_or_default();
-        let ms = change.apply(i64::try_from(start.as_millis()).unwrap_or(i64::MAX));
-        let mut target = Duration::from_millis(ms.max(0).unsigned_abs());
+        let Some(index) = self.queue.current_index() else { return };
+        let target = self.initial_seek(index, start, change);
         if let Some(entry) = self.awaiting_start
             && self.shown_entry() == Some(entry)
         {
-            if let Some((_, track)) = self
-                .shown_index()
-                .and_then(|index| self.queue.track(index))
-                .and_then(|track| self.catalog.queued(track))
-                && track.duration_ms > 0
-            {
-                target = target.min(Duration::from_millis(u64::from(track.duration_ms)));
-            }
             self.start_position = Some((entry, target));
             self.session_dirty = true;
             self.state_dirty = true;
         }
         self.engine.seek(target);
+    }
+
+    fn initial_seek(&self, index: usize, start: Duration, change: Change) -> Duration {
+        let ms = change.apply(i64::try_from(start.as_millis()).unwrap_or(i64::MAX));
+        let target = Duration::from_millis(ms.max(0).unsigned_abs());
+        if let Some((_, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track))
+            && track.duration_ms > 0
+        {
+            return target.min(Duration::from_millis(u64::from(track.duration_ms)));
+        }
+        target
     }
 
     fn apply_volume(&self) {

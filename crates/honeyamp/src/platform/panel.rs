@@ -109,6 +109,7 @@ pub(crate) struct TrayPanel {
     /// Whether the window has had the keyboard yet: it only hides on losing it once it
     /// has had it.
     was_active: bool,
+    cancelled_seek: bool,
     /// Moves the played part of the seek bar on, while playing.
     tick: Option<Task<()>>,
     /// The seek bar.
@@ -176,6 +177,7 @@ impl TrayPanel {
             focus: cx.focus_handle(),
             gnome_overlay,
             was_active: window.is_window_active(),
+            cancelled_seek: false,
             tick: None,
             seek_bar,
             seek,
@@ -202,6 +204,12 @@ impl TrayPanel {
             return;
         }
         match event.keystroke.key.as_str() {
+            "escape" if self.cancelled_seek => {}
+            "escape" if self.seek_bar.update(cx, Waveform::cancel_drag) => {
+                self.seek.preview = None;
+                self.cancelled_seek = true;
+                cx.notify();
+            }
             "escape" => self.hide(window, cx),
             "space" => post(Command::PlayPause, cx),
             "left" => post(Command::Previous, cx),
@@ -290,6 +298,8 @@ fn sync_seek_bar(seek_bar: &Entity<Waveform>, seek: &mut PanelSeek, cx: &mut App
         if seek.change_entry(entry) {
             seek_bar.cancel_pointer(cx);
         }
+        let duration = now.as_ref().and_then(|now| now.track.as_ref()).and_then(|track| track.duration);
+        seek_bar.set_seekable(duration.is_some_and(|length| !length.is_zero()), cx);
         seek_bar.set_peaks(peaks, cx);
         seek_bar.set_shape_enabled(shape, cx);
         seek_bar.set_progress(progress, cx);
@@ -652,6 +662,11 @@ impl Render for TrayPanel {
             .id("tray-panel-window")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, _, _| {
+                if event.keystroke.key == "escape" {
+                    this.cancelled_seek = false;
+                }
+            }))
             // A click beside the panel closes it, as one outside the window would.
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, window, cx| this.hide(window, cx)))
             .size_full()

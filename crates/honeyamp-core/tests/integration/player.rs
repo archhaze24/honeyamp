@@ -506,6 +506,31 @@ fn seeking_over_a_track_does_not_count_it() {
 }
 
 #[test]
+fn seeking_a_stopped_song_prepares_the_position_without_playing() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.command(Command::Seek(Change::To(500))).expect("seek with no song");
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Stopped);
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 100);
+    let entry = h.entry("Alpha 1");
+    h.player.command(Command::Stop).expect("stop");
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Stopped);
+    h.player.command(Command::Seek(Change::To(1_200))).expect("seek");
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.player.position(), Some((entry, Duration::from_millis(1200))));
+    h.player.command(Command::Play).expect("resume");
+    audio.advance(&mut h, 200);
+    assert_eq!(h.player.position(), Some((entry, Duration::from_millis(1400))));
+    assert_eq!(h.plays_counted(), 0);
+}
+
+#[test]
 fn a_seek_before_the_device_is_available_survives_a_restart() {
     require_encoders!();
     let fixture = Fixture::new(3_000);
