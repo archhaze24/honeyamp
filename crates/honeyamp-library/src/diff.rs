@@ -65,10 +65,25 @@ fn keyed_by_ids(library: &Library, track: &Track) -> bool {
         || (track.recording_mbid.is_some() && library.album(track.album).is_some_and(|album| album.mbid.is_some()))
 }
 
+/// A split into different releases cannot assign existing plays to one of
+/// them. Multiple copies of the same destination need just one move.
+fn unique_destinations<K: Copy + Eq + std::hash::Hash>(moves: &mut Vec<(K, K)>) {
+    let mut destinations = HashMap::new();
+    for &(from, to) in moves.iter() {
+        let known = destinations.entry(from).or_insert(Some(to));
+        if *known != Some(to) {
+            *known = None;
+        }
+    }
+    moves.retain(|(from, to)| destinations.remove(from) == Some(Some(*to)));
+}
+
+type TrackPlace = (String, String, u16, Option<u16>, String);
+
 /// Where a track sits by its names, to find it again after its file was renamed.
-fn place_of(library: &Library, track: &Track) -> Option<(String, u16, Option<u16>, String)> {
+fn place_of(library: &Library, track: &Track) -> Option<TrackPlace> {
     let album = library.album(track.album)?;
-    Some((fold_name(&album.title), track.disc, track.number, fold_name(&track.title)))
+    Some((fold_name(&album.artist), fold_name(&album.title), track.disc, track.number, fold_name(&track.title)))
 }
 
 impl Changes {
@@ -76,9 +91,10 @@ impl Changes {
     /// changes were made from) and `new`.
     ///
     /// A track counts when its file was keyed by names before and by IDs now; a file
-    /// renamed in the same go (a tagger that also renames) is found by its album title,
-    /// disc, number and title, when exactly one track that went had them. The album of
-    /// such a file moves when it had no release ID before and has one now.
+    /// renamed at the same time is matched by album artist, album title, disc,
+    /// track number and track title if they identify one removed track. The
+    /// album moves when it gains a release ID. A key with competing destinations
+    /// stays put.
     pub fn key_moves(&self, old: &Library, new: &Library) -> KeyMoves {
         let mut moves = KeyMoves::default();
         let mut pair = |old_track: &Track, new_track: &Track| {
@@ -89,7 +105,6 @@ impl Changes {
                 && old_album.mbid.is_none()
                 && new_album.mbid.is_some()
                 && old_album.key != new_album.key
-                && !moves.albums.contains(&(old_album.key, new_album.key))
             {
                 moves.albums.push((old_album.key, new_album.key));
             }
@@ -101,7 +116,7 @@ impl Changes {
         }
         if !self.tracks_added.is_empty() && !self.tracks_removed.is_empty() {
             // The tracks that went, by their places; a place two of them shared is no clue.
-            let mut gone: HashMap<(String, u16, Option<u16>, String), Option<&Track>> = HashMap::new();
+            let mut gone: HashMap<TrackPlace, Option<&Track>> = HashMap::new();
             for track in self.tracks_removed.iter().filter_map(|id| old.track(*id)) {
                 if let Some(place) = place_of(old, track) {
                     gone.entry(place).and_modify(|seen| *seen = None).or_insert(Some(track));
@@ -113,6 +128,8 @@ impl Changes {
                 }
             }
         }
+        unique_destinations(&mut moves.tracks);
+        unique_destinations(&mut moves.albums);
         moves
     }
 }

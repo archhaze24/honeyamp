@@ -1554,6 +1554,42 @@ fn keys_that_gain_musicbrainz_ids_are_reported_as_moved() {
 }
 
 #[test]
+fn renamed_tracks_need_one_destination_by_the_same_artist() {
+    require_tools!("opusenc");
+    for same_artist in [true, false] {
+        let fixture = Fixture::new();
+        let plain = [
+            ("TITLE".into(), "Intro".into()),
+            ("ARTIST".into(), "The Tin Foxes".into()),
+            ("ALBUM".into(), "Live".into()),
+            ("ALBUMARTIST".into(), "The Tin Foxes".into()),
+            ("TRACKNUMBER".into(), "1".into()),
+            ("DISCNUMBER".into(), "1".into()),
+        ];
+        let original = "The Tin Foxes/Live/01. Intro.opus";
+        fixture.opus(original, &plain);
+        let mut store = fixture.store();
+        rescan(&mut store);
+        fs::remove_file(fixture.root.join(original)).expect("remove original");
+        // Either two distinct releases of the same artist, or a single
+        // unrelated artist with a common album title and opening track.
+        let (artist, id, count) =
+            if same_artist { ("The Tin Foxes", ARTIST_A, 2) } else { ("Another Band", ARTIST_B, 1) };
+        for (index, release) in [RELEASE_1, RELEASE_2].into_iter().take(count).enumerate() {
+            let track_id = format!("99999999-0000-4000-8000-00000000000{index}");
+            let tags =
+                with(picard(artist, id, "Live", release, 1, 1, "Intro"), &[("MUSICBRAINZ_RELEASETRACKID", &track_id)]);
+            fixture.opus(&format!("{artist}/Live {index}/01. Intro.opus"), &tags);
+        }
+        let outcome = rescan(&mut store);
+        assert_eq!(outcome.changes.tracks_removed.len(), 1);
+        assert_eq!(outcome.changes.tracks_added.len(), count);
+        let moves = outcome.changes.key_moves(&outcome.previous, &outcome.library);
+        assert!(moves.is_empty(), "{artist}: {moves:?}");
+    }
+}
+
+#[test]
 fn timed_lyrics_win_then_sidecars_break_ties() {
     require_tools!("opusenc");
     let fixture = Fixture::new();
