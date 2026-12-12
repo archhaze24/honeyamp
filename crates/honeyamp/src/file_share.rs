@@ -9,6 +9,7 @@ use std::{fs, io};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Global, Rgba, SharedString, Window, div, prelude::*, px,
 };
+use honeyamp_core::library::FileStamp;
 use honeyamp_core::{
     paths,
     share_archive::{ArchiveError, TrackPlan},
@@ -44,10 +45,17 @@ enum SharedFile {
     ArtistZip { skipped: Vec<String> },
 }
 
+enum Source {
+    Original,
+    CheckedOriginal(Arc<TrackPlan>),
+    Temporary(TempDir),
+    Revealed(Option<FileStamp>),
+}
+
 struct FileToShare {
     path: PathBuf,
     kind: SharedFile,
-    temporary: Option<TempDir>,
+    source: Source,
 }
 
 impl FileToShare {
@@ -55,20 +63,43 @@ impl FileToShare {
         matches!(self.kind, SharedFile::AlbumZip | SharedFile::ArtistZip { .. })
     }
 
-    fn keep(&mut self) {
-        if self.temporary.is_some()
-            && let Ok(file) = fs::File::options().write(true).open(&self.path)
-        {
-            let _ = file.set_modified(SystemTime::now());
+    // A ready button can outlive the file it refers to. In particular,
+    // a failed tag export leaves the original in the library, still editable.
+    fn available(&self) -> bool {
+        match &self.source {
+            Source::CheckedOriginal(plan) => plan.original_unchanged(),
+            Source::Revealed(None) => false,
+            Source::Revealed(Some(stamp)) => self
+                .path
+                .symlink_metadata()
+                .is_ok_and(|metadata| metadata.is_file() && FileStamp::from_metadata(&metadata) == *stamp),
+            Source::Temporary(_) | Source::Original => self.path.is_file(),
         }
-        if let Some(directory) = self.temporary.take() {
+    }
+
+    fn keep(&mut self) {
+        self.keep_at(SystemTime::now());
+    }
+
+    fn keep_at(&mut self, copied: SystemTime) {
+        if !matches!(self.source, Source::Temporary(_) | Source::Revealed(_)) {
+            return;
+        }
+        // Show and Copy can be a day apart. Start the grace period again
+        // without ever refreshing the timestamp of a library original.
+        if let Ok(file) = fs::File::options().write(true).open(&self.path) {
+            let _ = file.set_modified(copied);
+        }
+        let next =
+            Source::Revealed(self.path.symlink_metadata().ok().map(|metadata| FileStamp::from_metadata(&metadata)));
+        if let Source::Temporary(directory) = std::mem::replace(&mut self.source, next) {
             let _ = directory.keep();
         }
     }
 
     #[cfg(not(target_os = "linux"))]
     fn publish(&mut self, window: &Window, generation: Option<u64>) -> Result<(), String> {
-        if !self.path.is_file() {
+        if generation.is_some() && !self.available() {
             return Err("the file is no longer available".into());
         }
         clipboard::write_file(&self.path, window, generation)?;
@@ -216,7 +247,7 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
     if original {
         if let Ok(ShareItem::Track { path, label, .. }) = item {
             cx.global_mut::<FileShare>().item = Some(ShareItem::Track { path: path.clone(), label, additions: None });
-            publish(FileToShare { path, kind: SharedFile::Audio, temporary: None }, window, cx);
+            publish(FileToShare { path, kind: SharedFile::Audio, source: Source::Original }, window, cx);
         }
         return;
     }
@@ -232,7 +263,7 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
     match item {
         Ok(ShareItem::Track { additions: Some(plan), .. }) => prepare(Preparation::Track(plan), owner, cx),
         Ok(ShareItem::Track { path, .. }) if path.is_file() => {
-            publish(FileToShare { path, kind: SharedFile::Audio, temporary: None }, window, cx);
+            publish(FileToShare { path, kind: SharedFile::Audio, source: Source::Original }, window, cx);
         }
         Ok(ShareItem::Track { .. }) => notice(owner, ToastText::Error("Audio file is no longer available".into()), cx),
         Ok(ShareItem::Archive(plan)) => prepare(Preparation::Archive(plan), owner, cx),
@@ -252,6 +283,10 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
 #[cfg(not(target_os = "linux"))]
 fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
+    if !file.available() {
+        notice(owner, ToastText::Error("The file is no longer available".into()), cx);
+        return;
+    }
     match file.publish(window, None) {
         Ok(()) => notice(owner, ToastText::Note(file.copied()), cx),
         Err(error) => {
@@ -264,7 +299,7 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
 #[cfg(target_os = "linux")]
 fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
-    if !file.path.is_file() {
+    if !file.available() {
         notice(owner, ToastText::Error("The file is no longer available".into()), cx);
         return;
     }
@@ -347,7 +382,7 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
                         } else {
                             SharedFile::Audio
                         };
-                        Ok(FileToShare { path, kind, temporary: None })
+                        Ok(FileToShare { path, kind, source: Source::CheckedOriginal(plan) })
                     }
                 }
             }
@@ -399,7 +434,7 @@ fn create_track(plan: &TrackPlan, cancelled: &AtomicBool) -> io::Result<Option<F
     if !plan.write(&path, || cancelled.load(Ordering::Acquire))? {
         return Ok(None);
     }
-    Ok(Some(FileToShare { path, kind: SharedFile::Audio, temporary: Some(directory) }))
+    Ok(Some(FileToShare { path, kind: SharedFile::Audio, source: Source::Temporary(directory) }))
 }
 
 fn private_directory(base: &Path, prefix: &str) -> io::Result<TempDir> {
@@ -436,7 +471,7 @@ fn create_archive(plan: &ShareArchive, cancelled: &AtomicBool) -> Result<FileToS
             SharedFile::ArtistZip { skipped: report.skipped_titles }
         }
     };
-    Ok(FileToShare { path, kind, temporary: Some(directory) })
+    Ok(FileToShare { path, kind, source: Source::Temporary(directory) })
 }
 
 fn expire_archives(directory: &Path, now: SystemTime) {
@@ -476,11 +511,15 @@ fn copy_ready(id: u64, window: &Window, cx: &mut App) {
     }
 }
 
-fn show_file(id: u64, cx: &mut App) {
+fn show_file(id: u64, window: &Window, cx: &mut App) {
     let share = cx.global_mut::<FileShare>();
     if share.id == id
         && let Some(Feedback::Ready { file, .. }) = share.feedback.as_mut()
     {
+        if !file.available() {
+            notice(window.window_handle(), ToastText::Error("The file is no longer available".into()), cx);
+            return;
+        }
         file.keep();
         let path = file.path.clone();
         cx.reveal_path(&path);
@@ -618,7 +657,7 @@ pub(crate) fn feedback(window: &mut Window, cx: &mut App) -> Option<FeedbackElem
                     )
                     .child(
                         Button::new("share-reveal-file", show)
-                            .when(active, |button| button.on_click(move |_, _, cx| show_file(id, cx))),
+                            .when(active, |button| button.on_click(move |_, window, cx| show_file(id, window, cx))),
                     )
                     .child(
                         IconButton::new("share-dismiss", Icon::Close)
@@ -680,7 +719,7 @@ mod tests {
         let path = PathBuf::from("01.flac");
         let item =
             ShareItem::Track { path: path.clone(), label: "Glasshouse\n · Test Signal".into(), additions: None };
-        let file = FileToShare { path, kind: SharedFile::Audio, temporary: None };
+        let file = FileToShare { path, kind: SharedFile::Audio, source: Source::Original };
         let ready = Feedback::Ready { file, failed: false };
         let Message::Ready { name, .. } = ready.message(Some(&item)) else { panic!() };
         assert!(name.contains("Glasshouse") && name.contains("Test Signal") && !name.contains('\n'));
@@ -691,7 +730,7 @@ mod tests {
         let file = FileToShare {
             path: "Artist.zip".into(),
             kind: SharedFile::ArtistZip { skipped: vec!["Record".into(); 1000] },
-            temporary: None,
+            source: Source::Original,
         };
         let copied = file.copied();
         assert!(copied.contains("1000 albums skipped"));
@@ -741,6 +780,25 @@ mod tests {
         state.update(None, Time(1.0), &clock);
         let shown = state.shown.value(Time(1.05));
         assert!(shown > 0.0 && shown < 1.0);
+    }
+
+    #[test]
+    fn revealing_then_copying_refreshes_only_the_same_temporary_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("music.zip");
+        fs::write(&path, "test").unwrap();
+        let mut file =
+            FileToShare { path: path.clone(), kind: SharedFile::AlbumZip, source: Source::Temporary(directory) };
+        file.keep();
+        assert!(file.available());
+        let shown = path.metadata().unwrap().modified().unwrap();
+        file.keep_at(shown + ARCHIVE_GRACE);
+        assert!(path.metadata().unwrap().modified().unwrap() > shown);
+        assert!(file.available());
+        fs::write(&path, "different contents").unwrap();
+        assert!(!file.available());
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
     }
 
     #[test]
