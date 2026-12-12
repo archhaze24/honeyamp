@@ -115,6 +115,14 @@ impl ImageStore {
         });
     }
 
+    /// Release unused pixel buffers that no window could have drawn. This
+    /// does not touch any textures, even when called between two draws.
+    pub(crate) fn prune_unseen(cx: &App) {
+        if let Some(store) = cx.try_global::<ImageStore>() {
+            store.sweeper.borrow_mut().prune_unseen(|image| Arc::strong_count(image) == 1);
+        }
+    }
+
     /// Registers an image so that its texture is freed once it is no longer used.
     /// Registering an image twice is harmless.
     pub fn track(cx: &App, image: &Arc<RenderImage>) {
@@ -242,6 +250,10 @@ impl<K: Hash + Eq, I: Clone, W: Hash + Eq + Copy> Sweeper<K, I, W> {
 
     fn close(&mut self, window: W, unused: impl Fn(&I) -> bool) {
         self.windows.remove(&window);
+        self.prune_unseen(unused);
+    }
+
+    fn prune_unseen(&mut self, unused: impl Fn(&I) -> bool) {
         self.images.retain(|_, entry| {
             if let Some(pending) = &mut entry.pending {
                 pending.retain(|other| self.windows.contains_key(other));
@@ -648,6 +660,24 @@ mod tests {
         assert!(sweeper.windows.is_empty());
         assert_eq!(sweeper.usage().bytes, 12);
         assert_eq!(Arc::strong_count(&shared), 2);
+    }
+
+    #[test]
+    fn between_draws_only_unseen_unused_images_can_be_discarded() {
+        let mut sweeper: Sweeper<u8, u8, u8> = Sweeper::default();
+        sweeper.begin(10);
+        sweeper.track(1, 1);
+        sweeper.finish(10);
+        sweeper.track(2, 2);
+        sweeper.track(3, 3);
+        sweeper.prune_unseen(|image| *image != 3);
+        assert!(!sweeper.images.contains_key(&2));
+        assert_eq!(sweeper.len(), 2);
+        sweeper.begin(20);
+        sweeper.prune_unseen(|_| true);
+        assert_eq!(sweeper.len(), 2);
+        sweeper.close(20, |_| true);
+        assert_eq!(sweeper.sweep(10, &[10], |_| true), vec![1]);
     }
 
     #[test]

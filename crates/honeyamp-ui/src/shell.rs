@@ -684,6 +684,8 @@ impl Shell {
             self.backdrop.set(image, cx);
             cx.notify();
         }
+        // Also release unseen covers when the tint is disabled.
+        ImageStore::prune_unseen(cx);
     }
 
     /// The flag that says whether the overlay hides the window's content. Hand it

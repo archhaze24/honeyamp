@@ -97,6 +97,8 @@ impl Backdrop {
         ImageStore::track_option(cx, image.as_ref());
         let clock = Clock::global(cx);
         let now = clock.now();
+        // Playback continues even when the window never gets a frame.
+        self.prune(now);
         if let Some(top) = self.layers.last() {
             let same = match (&top.image, &image) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.id == b.id,

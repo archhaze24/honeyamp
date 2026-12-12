@@ -154,6 +154,9 @@ impl<T> Layers<T> {
     /// transition. A top that has not begun to show yet is replaced. Otherwise the new
     /// picture fades in over the others (from nothing, if nothing showed).
     pub fn show(&mut self, value: T, same: impl Fn(&T, &T) -> bool, start: Time, motion: Motion, clock: &Clock) {
+        // A minimized window can receive new covers for hours without drawing.
+        // Prune at the current time, not the possibly delayed start of the fade.
+        self.prune(clock.now());
         if let Some(top) = self.layers.last_mut()
             && same(&top.value, &value)
             && top.opacity.target() > 0.0
@@ -197,15 +200,19 @@ impl<T> Layers<T> {
         self.layers.iter().any(|layer| !layer.opacity.done(now))
     }
 
-    /// The pictures to draw at `now`, bottom first, each with its opacity. Pictures
-    /// fully covered or faded out are forgotten first.
-    pub fn frame(&mut self, now: Time) -> Vec<(&T, f32)> {
+    fn prune(&mut self, now: Time) {
         self.layers.retain(|layer| !(layer.opacity.done(now) && layer.opacity.target() <= 0.0));
         if let Some(top_opaque) =
             self.layers.iter().rposition(|layer| layer.opacity.done(now) && layer.opacity.target() >= 1.0)
         {
             self.layers.drain(..top_opaque);
         }
+    }
+
+    /// The pictures to draw at `now`, bottom first, each with its opacity. Pictures
+    /// fully covered or faded out are forgotten first.
+    pub fn frame(&mut self, now: Time) -> Vec<(&T, f32)> {
+        self.prune(now);
         self.layers
             .iter()
             .map(|layer| (&layer.value, layer.opacity.value(now)))
@@ -392,6 +399,17 @@ mod tests {
         layers.show(3, same, Time(4.9), Motion::TRACK_CHANGE, &clock);
         let frame = layers.frame(Time(4.9).after(0.1));
         assert_eq!(frame.iter().map(|(value, _)| **value).collect::<Vec<_>>(), vec![1, 3], "2 never showed");
+    }
+
+    #[test]
+    fn replacing_finished_pictures_without_drawing_keeps_only_the_last_transition() {
+        let clock = Clock::new();
+        let mut layers = Layers::new();
+        for picture in 0..100 {
+            layers.show(picture, same, Time(-1.0), Motion::TRACK_CHANGE, &clock);
+            assert!(layers.layers.len() <= 2);
+        }
+        assert_eq!(layers.frame(clock.now()), vec![(&99, 1.0)]);
     }
 
     #[test]
