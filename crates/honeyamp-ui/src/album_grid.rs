@@ -318,14 +318,118 @@ const NOTES_WIDTH: f32 = 300.0;
 const NOTES_BADGE_INLINE: f32 = 16.0;
 const NOTES_BADGE_GAP: f32 = 8.0;
 
-/// The tag notes of a tile on screen, while they show or fade out.
-struct TileNotes {
+/// Tag notes float over the grid, outside the panel's clipping bounds.
+struct TagNotes {
     key: AlbumKey,
     notes: Vec<SharedString>,
     left: f32,
-    top: f32,
+    above: f32,
+    below: f32,
     width: f32,
     shown: Tween,
+}
+
+#[derive(Default)]
+struct NotesScroll {
+    key: Option<AlbumKey>,
+    handle: gpui::ScrollHandle,
+    glide: Option<Tween>,
+}
+
+impl NotesScroll {
+    fn page(&mut self, down: bool, clock: &Clock) -> bool {
+        if self.key.is_none() || self.handle.max_offset().y <= px(0.0) {
+            return false;
+        }
+        let now = clock.now();
+        let at = -f32::from(self.handle.offset().y);
+        let target = self.glide.map_or(at, |motion| motion.target());
+        let step = (f32::from(self.handle.bounds().size.height) - text::SMALL.line * 2.0).max(text::SMALL.line);
+        let aim = (target + if down { step } else { -step }).clamp(0.0, f32::from(self.handle.max_offset().y));
+        self.glide = Some(clock.tween_at(now, at, aim, Motion::PANEL));
+        true
+    }
+
+    fn update(&mut self, key: Option<AlbumKey>, now: Time) -> bool {
+        if key != self.key {
+            self.key = key;
+            self.glide = None;
+            if key.is_some() {
+                self.handle = gpui::ScrollHandle::default();
+            }
+        }
+        let Some(motion) = self.glide else {
+            return false;
+        };
+        self.handle.set_offset(point(px(0.0), px(-motion.value(now))));
+        if motion.done(now) {
+            self.glide = None;
+        }
+        self.glide.is_some()
+    }
+}
+
+impl TagNotes {
+    fn element(
+        &self,
+        height: f32,
+        now: Time,
+        reduce: bool,
+        palette: &Palette,
+        scroll: &gpui::ScrollHandle,
+        cx: &mut Context<AlbumGrid>,
+    ) -> AnyElement {
+        let opacity = self.shown.value(now);
+        let lift = if reduce { 0.0 } else { (1.0 - opacity) * 4.0 };
+        let above = self.above > height - self.below;
+        let edge = if above { height - self.above } else { self.below };
+        let edge = edge.max(8.0);
+        let room = (height - edge - 8.0).max(0.0);
+        let handle = scroll.clone();
+        let ink = palette.white(0.35);
+        div()
+            .id(("notes-frame", self.key.0))
+            .absolute()
+            .left(px(self.left))
+            .when(above, |card| card.bottom(px(edge - lift)))
+            .when(!above, |card| card.top(px(edge - lift)))
+            .w(px(self.width))
+            .opacity(opacity)
+            .on_scroll(cx.listener(|this, _, _, cx| {
+                this.notes_scroll.glide = None;
+                cx.stop_propagation();
+            }))
+            .child(
+                notes_card(self.notes.clone(), palette)
+                    .id(("tag-notes", self.key.0))
+                    .max_h(px(room))
+                    .overflow_y_scroll()
+                    .track_scroll(scroll),
+            )
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let max = f32::from(handle.max_offset().y);
+                        if max <= 0.0 {
+                            return;
+                        }
+                        let height = f32::from(bounds.size.height);
+                        let track = (height - 20.0).max(0.0);
+                        let thumb = (track * height / (height + max)).max(12.0).min(track);
+                        let t = (-f32::from(handle.offset().y) / max).clamp(0.0, 1.0);
+                        let rect = Bounds::new(
+                            point(bounds.right() - px(6.0), bounds.top() + px(10.0 + (track - thumb) * t)),
+                            gpui::size(px(3.0), px(thumb)),
+                        );
+                        window.paint_quad(gpui::fill(rect, ink).corner_radii(px(1.5)));
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .into_any_element()
+    }
 }
 
 /// The card that lists an album's tag notes, the same on a tile and in its panel: a
@@ -358,7 +462,7 @@ fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
                 .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
                 .child("TAG NOTES"),
         )
-        .children(notes.into_iter().map(|note| div().text_color(palette.text_2).child(note)))
+        .children(notes.into_iter().map(|note| div().flex_none().text_color(palette.text_2).child(note)))
 }
 
 /// The warning that opens an album's tag notes, `side` across: the amber triangle on
@@ -416,7 +520,8 @@ pub struct AlbumGrid {
     focus: FocusHandle,
     width_hint: WidthHint,
     /// The tag notes of a tile on screen, opening, open or fading out.
-    tile_notes: Option<TileNotes>,
+    tile_notes: Option<TagNotes>,
+    notes_scroll: NotesScroll,
     /// The tiles whose titles may scroll (the selected one, while the grid has the
     /// keyboard, and the one under the pointer), and the ones that were
     /// before with the moment each stopped being one: their titles glide back for a
@@ -459,6 +564,7 @@ impl AlbumGrid {
             focus: cx.focus_handle(),
             width_hint: WidthHint::new(),
             tile_notes: None,
+            notes_scroll: NotesScroll::default(),
             marquee_tiles: Vec::new(),
             marquee_left: Vec::new(),
             pointer_tile: None,
@@ -983,10 +1089,20 @@ impl AlbumGrid {
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: album grid scroll");
-        self.apply(cx, |model, clock| model.scroll_by(event.delta, clock, clock.now()));
+        self.apply(cx, |model, clock| {
+            // The card consumes its own wheel events. Scrolling the grid
+            // outside it should not leave a floating note without its badge.
+            model.close_notes();
+            model.close_panel_notes(clock, clock.now());
+            model.scroll_by(event.delta, clock, clock.now())
+        });
     }
 
     fn move_by_rows(&mut self, rows: isize, cx: &mut Context<Self>) {
+        if self.notes_scroll.page(rows > 0, Clock::global(cx)) {
+            cx.notify();
+            return;
+        }
         if self.visual_count().is_some() {
             self.visual_rows(rows, cx);
             return;
@@ -1225,11 +1341,12 @@ impl AlbumGrid {
         // They fade in and out: the card that closes stays where it was while it fades.
         let open_card = model.notes_open().zip(selected_place).map(|(index, place)| {
             let card_width = NOTES_WIDTH.min(width - 16.0).max(120.0);
-            TileNotes {
+            TagNotes {
                 key: model.albums[index].key,
                 notes: model.albums[index].notes.clone(),
                 left: place.left.min(width - card_width - 8.0).max(8.0),
-                top: place.top + NOTES_INSET + NOTES_BADGE + 6.0,
+                above: place.top + NOTES_INSET - 6.0,
+                below: place.top + NOTES_INSET + NOTES_BADGE + 6.0,
                 width: card_width,
                 shown: Tween::fixed(0.0),
             }
@@ -1242,27 +1359,16 @@ impl AlbumGrid {
                 } else {
                     card.shown
                 };
-                Some(TileNotes { shown, ..open })
+                Some(TagNotes { shown, ..open })
             }
-            (Some(open), _) => Some(TileNotes { shown: clock.tween_at(now, 0.0, 1.0, Motion::FADE), ..open }),
+            (Some(open), _) => Some(TagNotes { shown: clock.tween_at(now, 0.0, 1.0, Motion::FADE), ..open }),
             (None, Some(card)) if card.shown.target() > 0.0 => {
-                Some(TileNotes { shown: clock.tween_at(now, card.shown.value(now), 0.0, Motion::FADE), ..card })
+                Some(TagNotes { shown: clock.tween_at(now, card.shown.value(now), 0.0, Motion::FADE), ..card })
             }
             (None, Some(card)) if !card.shown.done(now) => Some(card),
             (None, _) => None,
         };
-        let notes_card = self.tile_notes.as_ref().map(|card| {
-            let shown = card.shown.value(now);
-            animating |= !card.shown.done(now);
-            let lift = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * 4.0 };
-            notes_card(card.notes.clone(), &palette)
-                .absolute()
-                .left(px(card.left))
-                .top(px(card.top - lift))
-                .w(px(card.width))
-                .opacity(shown)
-                .into_any_element()
-        });
+        let mut panel_notes = None;
 
         // The cursor inside a panel shows only while the grid has the keyboard.
         for slot in &layout.panels {
@@ -1275,8 +1381,11 @@ impl AlbumGrid {
             let focus = focus.filter(|_| !panel.closing);
             let place =
                 PanelPlace { slot: slot.panel, top: snap_y(top), left: snap_x(model.metrics.pad_x), shown, focus };
-            let (element, settling) = self.render_panel(place, panel, layout, &frame, window, cx);
+            let (element, settling, overlay) = self.render_panel(place, panel, layout, &frame, window, cx);
             animating |= settling;
+            if overlay.is_some() {
+                panel_notes = overlay;
+            }
             content.push(element);
         }
         // The stand-in of the cursor, above the panels, on its way to where the cursor
@@ -1297,7 +1406,20 @@ impl AlbumGrid {
                 .into_any_element(),
             );
         }
-        content.extend(notes_card);
+        let card = panel_notes.as_ref().or(self.tile_notes.as_ref());
+        let key = card.filter(|card| card.shown.target() > 0.0).map(|card| card.key);
+        animating |= self.notes_scroll.update(key, now);
+        if let Some(card) = card {
+            animating |= !card.shown.done(now);
+            content.push(card.element(
+                layout.clear_height(),
+                now,
+                Clock::global(cx).reduce_motion(),
+                &palette,
+                &self.notes_scroll.handle,
+                cx,
+            ));
+        }
 
         if animating {
             crate::debug::animate(window, cx, "grid");
@@ -1554,7 +1676,8 @@ impl AlbumGrid {
         frame: &Frame,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (AnyElement, bool) {
+    ) -> (AnyElement, bool, Option<TagNotes>) {
+        let mut overlay = None;
         let PanelPlace { top, shown, .. } = place;
         let palette = &frame.palette;
         let album_index = panel.album;
@@ -1581,11 +1704,23 @@ impl AlbumGrid {
                     );
                 }
                 let frame_in = AlbumFrame { left: 0.0, top: 0.0, width, screen_top: top, shown, viewport };
-                let settling =
-                    self.album_content(body, &geometry, frame_in, place, reduce, frame, &mut children, window, cx);
+                let settling = self.album_content(
+                    body,
+                    &geometry,
+                    frame_in,
+                    place,
+                    reduce,
+                    frame,
+                    &mut children,
+                    &mut overlay,
+                    window,
+                    cx,
+                );
                 (children, settling)
             }
-            Content::Group(group) => self.group_content(panel, group, width, place, reduce, frame, window, cx),
+            Content::Group(group) => {
+                self.group_content(panel, group, width, place, reduce, frame, &mut overlay, window, cx)
+            }
         };
 
         let background =
@@ -1638,7 +1773,7 @@ impl AlbumGrid {
                     .child(div().relative().w_full().h(px(panel.rest_height(width))).children(children)),
             )
             .into_any_element();
-        (element, settling)
+        (element, settling, overlay)
     }
 
     /// The large cover at the left of an album's panel.
@@ -1677,6 +1812,7 @@ impl AlbumGrid {
         reduce: bool,
         frame: &Frame,
         children: &mut Vec<AnyElement>,
+        overlay: &mut Option<TagNotes>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -2005,27 +2141,22 @@ impl AlbumGrid {
             }
         }
 
-        // The tag notes, under their warning and over the track list, as a tile's are
-        // under its warning and over the covers below. They fade in and out.
-        let notes_shown = body.notes_shown.value(frame.now);
         let notes_moving = !body.notes_shown.done(frame.now);
-        if !notes.is_empty() && (notes_shown > 0.0 || notes_moving) {
+        if !notes.is_empty() && (body.notes_shown.value(frame.now) > 0.0 || notes_moving) {
             let column = (at.width - geometry.text_left() - panel::PAD).max(0.0);
-            let card_width = NOTES_WIDTH.min(column).max(120.0);
-            let badge_left = text_left + line_width + NOTES_BADGE_GAP;
-            let left = (badge_left - 8.0).min(text_left + column - card_width).max(text_left);
-            let below_meta = panel::META + if has_second { panel::META - 3.0 } else { 0.0 };
-            let top = at.top + panel::PAD + panel::TITLE + below_meta + 6.0;
-            let lift = if reduce { 0.0 } else { (1.0 - notes_shown) * 4.0 };
-            children.push(
-                notes_card(notes.clone(), palette)
-                    .absolute()
-                    .left(px(left))
-                    .top(px(top - lift))
-                    .w(px(card_width))
-                    .opacity(notes_shown)
-                    .into_any_element(),
-            );
+            let width = NOTES_WIDTH.min(column).max(120.0);
+            let badge = text_left + line_width + NOTES_BADGE_GAP;
+            let left = place.left + (badge - 8.0).min(text_left + column - width).max(text_left);
+            let row = at.screen_top + at.top + panel::PAD + panel::TITLE;
+            *overlay = Some(TagNotes {
+                key,
+                notes: notes.clone(),
+                left,
+                above: row - 4.0,
+                below: row + panel::META + 6.0 + if has_second { panel::META - 3.0 } else { 0.0 },
+                width,
+                shown: body.notes_shown,
+            });
         }
         settling || notes_moving
     }
@@ -2056,6 +2187,7 @@ impl AlbumGrid {
         place: PanelPlace,
         reduce: bool,
         frame: &Frame,
+        overlay: &mut Option<TagNotes>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, bool) {
@@ -2250,7 +2382,8 @@ impl AlbumGrid {
                 shown: place.shown,
                 viewport: self.model.viewport.1,
             };
-            settling |= self.album_content(body, &album_geometry, at, place, reduce, frame, &mut children, window, cx);
+            settling |=
+                self.album_content(body, &album_geometry, at, place, reduce, frame, &mut children, overlay, window, cx);
         }
 
         // The ring follows the selection above the covers, even while the selected
