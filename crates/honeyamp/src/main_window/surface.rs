@@ -252,6 +252,10 @@ impl MainWindow {
         }
     }
 
+    pub(crate) fn retain_grid_covers(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+        self.grid.update(cx, |grid, cx| grid.retain_covers(keep, cx));
+    }
+
     /// Gives an album of the grid its cover, and its measured colours if they came
     /// with it. Usually called by a [`CoverSink`](crate::covers::CoverSink).
     pub fn set_cover(&mut self, album: AlbumKey, cover: Cover, cx: &mut Context<Self>) {
@@ -434,9 +438,7 @@ impl MainWindow {
     /// Brings the shown track up to date without showing it anew: its cover, its
     /// colours and its links.
     fn update_now_playing(&mut self, now: &NowPlaying, cx: &mut Context<Self>) {
-        if let Some(cover) = now.cover.clone() {
-            self.player_bar.update(cx, |bar, cx| bar.set_cover(cover, cx));
-        }
+        self.player_bar.update(cx, |bar, cx| bar.set_cover(now.cover.clone(), now.colors, cx));
         let (cover, colors) = (now.cover.clone(), now.colors);
         let web_links = self.web_links_of(Some(now), cx);
         self.screen.update(cx, |screen, cx| {

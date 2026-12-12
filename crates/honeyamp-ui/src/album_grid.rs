@@ -654,6 +654,12 @@ impl AlbumGrid {
         });
     }
 
+    /// Keep only current images after a rescan, including in the other tabs.
+    pub fn retain_covers(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+        self.model.retain_covers(keep);
+        cx.notify();
+    }
+
     /// Lets go of the covers that the views not shown keep for their return, such as
     /// the artist pictures once they are switched off.
     pub fn forget_remembered_covers(&mut self) {

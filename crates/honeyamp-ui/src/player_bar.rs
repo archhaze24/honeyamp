@@ -297,11 +297,12 @@ impl PlayerBar {
     }
 
     /// Sets the cover of the shown track.
-    pub fn set_cover(&mut self, cover: Arc<RenderImage>, cx: &mut Context<Self>) {
+    pub fn set_cover(&mut self, cover: Option<Arc<RenderImage>>, colors: CoverColors, cx: &mut Context<Self>) {
         if let Some(track) = &mut self.track {
-            ImageStore::track(cx, &cover);
-            track.cover = Some(cover.clone());
-            let picture = CoverPicture::new(Some(cover), track.colors.primary);
+            ImageStore::track_option(cx, cover.as_ref());
+            track.cover = cover.clone();
+            track.colors = colors;
+            let picture = CoverPicture::new(cover, colors.primary);
             fades::show_cover(&mut self.cover, picture, Clock::global(cx));
             cx.notify();
         }

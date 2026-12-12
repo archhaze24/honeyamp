@@ -1005,6 +1005,21 @@ impl Model {
         }
     }
 
+    /// A rescan can change an image without moving the tile. Also drop copies
+    /// that would otherwise come back when a filter clears or a tab reopens.
+    pub fn retain_covers(&mut self, keep: impl Fn(AlbumKey) -> bool) {
+        self.covers.retain(|key, _| keep(*key));
+        if self.large_cover.as_ref().is_some_and(|(key, _)| !keep(*key)) {
+            self.large_cover = None;
+        }
+        for saved in self.remembered.iter_mut().map(|(_, view)| view).chain(&mut self.before_filter) {
+            saved.on_screen = saved.covers.iter().take(saved.on_screen).filter(|(key, _)| keep(*key)).count();
+            saved.covers.retain(|(key, _)| keep(*key));
+        }
+        // A tile without any picture yet may have gained its first one.
+        self.report_range_again();
+    }
+
     /// Lets go of the images the views that are not shown remember, for artist pictures
     /// that have been switched off: those views would bring them back.
     pub fn forget_remembered_covers(&mut self) {
@@ -3958,6 +3973,27 @@ mod tests {
         assert_eq!(model.cover_usage().shared_bytes, 0, "matching keys can hold different buffers");
         model.forget_remembered_covers();
         assert_eq!(model.cover_usage(), GridCoverUsage { active_bytes: 8, ..Default::default() });
+    }
+
+    #[test]
+    fn rescan_invalidates_changed_covers_across_filters_and_views() {
+        let (mut model, clock) = albums_view();
+        let kept = image();
+        model.set_cover(AlbumKey(0), image(), None);
+        model.set_cover(AlbumKey(1), kept.clone(), None);
+        model.prepare(Time(0.5), WIDTH, HEIGHT, 0.0, &clock);
+        model.set_view_albums("second", albums(0..2), Time(1.0));
+        model.set_cover(AlbumKey(0), image(), None);
+        model.set_filtered_view_albums("second", albums(0..1), 1, true, Time(2.0));
+        model.set_large_cover(AlbumKey(0), image());
+        model.prepare(Time(2.1), WIDTH, HEIGHT, 0.0, &clock);
+        model.retain_covers(|key| key != AlbumKey(0));
+        assert!(model.ranges.is_none());
+        assert!(model.large_cover.is_none());
+        assert!(!model.covers.contains_key(&AlbumKey(0)));
+        assert_eq!(model.cover_usage().remembered_bytes, image_bytes(&kept));
+        model.set_filtered_view_albums("second", albums(0..2), 1, false, Time(3.0));
+        assert!(!model.covers.contains_key(&AlbumKey(0)));
     }
 
     #[test]

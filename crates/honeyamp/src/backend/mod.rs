@@ -210,8 +210,8 @@ struct Shared {
     queue_window: std::ops::Range<usize>,
     queue_time: convert::QueueTime,
     /// The images of the playing album, once loaded, and the album being loaded.
-    art: Option<(LibraryKey, Art)>,
-    art_loading: Option<LibraryKey>,
+    art: Option<((LibraryKey, CoverKey), Art)>,
+    art_loading: Option<(LibraryKey, CoverKey)>,
     /// The latest search results, and what their ids stand for.
     search: SearchResults,
     targets: HashMap<u64, Target>,
@@ -617,10 +617,15 @@ impl Shared {
             }
         }
         let now = &now;
-        let art = self.art.as_ref().filter(|(album, _)| *album == now.album).map(|(_, art)| art);
+        let art = self.art.as_ref().filter(|((album, _), _)| *album == now.album).map(|(_, art)| art);
         // The colours measured from the cover once it is loaded; until then the
         // library's colour of it.
-        let colors = art.and_then(|art| art.colors).unwrap_or_else(|| convert::colors(now.cover_colour, 0));
+        let colors = art.and_then(|art| art.colors).unwrap_or_else(|| {
+            let album =
+                self.view.as_ref().and_then(|view| view.catalog.library().album(view.catalog.album(now.album)?));
+            let colour = album.map_or(now.cover_colour, |album| album.cover.as_ref().and_then(|cover| cover.colour));
+            convert::colors(colour, 0)
+        });
         let (codec, detail) = convert::split_format(&now.format);
         let album_line = match now.year {
             Some(year) if !now.album_title.is_empty() => format!("{} · {year}", now.album_title),
@@ -735,6 +740,26 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
         log::warn(format_args!("{clashes} album(s) share a grid key with another and are not shown"));
     }
     let tiles = convert::tiles(&view, note_filter(&shared.borrow(), cx));
+    // Compare only images the grid actually holds. Switching tabs and sorting
+    // reuse the library, so they do not need to touch the image cache.
+    {
+        let state = shared.borrow();
+        if let Some(old) = &state.view
+            && !Arc::ptr_eq(old.catalog.library(), view.catalog.library())
+        {
+            with_window(shared, cx, |window, cx| {
+                window.retain_grid_covers(
+                    |key| {
+                        let version = |view: &ArrangedView, keys: &KeyTable| {
+                            Some(view.catalog.library().album(keys.album(key)?)?.cover.as_ref()?.key)
+                        };
+                        version(old, &state.keys) == version(&view, &table)
+                    },
+                    cx,
+                );
+            });
+        }
+    }
     let shown = {
         let mut state = shared.borrow_mut();
         if !state.first_view_logged && !tiles.is_empty() {
@@ -1164,7 +1189,17 @@ fn deliver_cover(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut Ap
 fn deliver_grid(shared: &Rc<RefCell<Shared>>, thumbnail: Thumbnail, cx: &mut App) {
     let (albums, sink) = {
         let mut state = shared.borrow_mut();
-        let Some(albums) = state.thumbs.take_grid(&thumbnail) else { return };
+        let Some(mut albums) = state.thumbs.take_grid(&thumbnail) else { return };
+        // A worker can finish between a rescan and the next range request.
+        let Some(view) = &state.view else { return };
+        albums.retain(|key| {
+            state
+                .keys
+                .album(*key)
+                .and_then(|id| view.catalog.library().album(id))
+                .and_then(|album| album.cover.as_ref())
+                .is_some_and(|cover| cover.key == thumbnail.key)
+        });
         // A colour the library lacks came with the thumbnail: the background job for it
         // has nothing left to do.
         if let Some(colour) = thumbnail.colour
@@ -1211,64 +1246,82 @@ fn flush_colours(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
 /// Loads the images of the playing album in the background, once per album, and shows
 /// them when they are ready.
 fn load_art(shared: &Rc<RefCell<Shared>>, cx: &mut App) {
-    let job = {
+    let (key, file, task) = {
         let mut state = shared.borrow_mut();
         let Some(album) = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album) else {
+            state.art_loading = None;
             return;
         };
-        let loaded = state.art.as_ref().is_some_and(|(art, _)| *art == album);
-        if loaded || state.art_loading == Some(album) {
-            return;
-        }
         let Some(view) = state.view.clone() else { return };
         let Some(id) = view.catalog.album(album) else { return };
-        let Some(source) = CoverSource::of_album(view.catalog.library(), id) else { return };
+        let Some(source) = CoverSource::of_album(view.catalog.library(), id) else {
+            state.art_loading = None;
+            if state.art.as_ref().is_some_and(|((loaded, _), _)| *loaded == album) {
+                state.art = None;
+                drop(state);
+                show_art(shared, album, None, cx);
+            }
+            return;
+        };
+        // A rescan can replace the picture without changing the album or the song.
+        let key = (album, source.key);
+        if state.art.as_ref().is_some_and(|(loaded, _)| *loaded == key) {
+            state.art_loading = None;
+            return;
+        }
+        if state.art_loading == Some(key) {
+            return;
+        }
         let colour = view.catalog.library().album(id).and_then(|album| album.cover.as_ref()).and_then(|c| c.colour);
-        state.art_loading = Some(album);
+        state.art_loading = Some(key);
         let cache = state.cache.clone();
         let colors = convert::colors(colour, 0);
-        // The large cover is in the cache once loaded: the file the media controls show.
         let file = cache.cached_path(source.key, Variant::Large);
-        (album, file, cx.background_spawn(async move { art::load(&cache, &source, colors) }))
+        (key, file, cx.background_spawn(async move { art::load(&cache, &source, colors) }))
     };
-    let (album, file, task) = job;
+    let album = key.0;
     let shared = shared.clone();
     cx.spawn(async move |cx| {
         let art = task.await;
         cx.update(|cx| {
             let _work = honeyamp_ui::debug::ui_work(cx, "task: now playing artwork");
-            let (now, peaks, position) = {
+            {
                 let mut state = shared.borrow_mut();
-                if state.art_loading == Some(album) {
-                    state.art_loading = None;
-                }
-                let Some(art) = art else { return };
-                media::artwork(album, art.cover.clone(), Some(file), cx);
-                state.art = Some((album, art));
-                let playing = state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album);
-                if playing != Some(album) {
+                if state.art_loading != Some(key) {
                     return;
                 }
-                let peaks = state
-                    .waveform
-                    .as_ref()
-                    .filter(|waveform| Some(waveform.entry) == state.shown_entry)
-                    .map(|w| convert::peaks(w));
-                let views = link_views(cx);
-                (state.now_playing(&views), peaks, convert::seconds(state.position))
-            };
-            // Showing the track again resets the seek bar: the waveform and the position
-            // go back in.
-            with_window(&shared, cx, |window, cx| {
-                window.set_now_playing(now, cx);
-                if let Some(peaks) = peaks {
-                    window.set_peaks(peaks, cx);
+                state.art_loading = None;
+                if state.state.as_ref().and_then(|s| s.now_playing.as_ref()).map(|now| now.album) != Some(album) {
+                    return;
                 }
-                window.set_position(position, cx);
-            });
+                state.art = art.map(|art| (key, art));
+            }
+            show_art(&shared, album, Some(file), cx);
         });
     })
     .detach();
+}
+
+fn show_art(shared: &Rc<RefCell<Shared>>, album: LibraryKey, file: Option<PathBuf>, cx: &mut App) {
+    let (now, peaks, position) = {
+        let mut state = shared.borrow_mut();
+        let peaks = state
+            .waveform
+            .as_ref()
+            .filter(|waveform| Some(waveform.entry) == state.shown_entry)
+            .map(|w| convert::peaks(w));
+        (state.now_playing(&link_views(cx)), peaks, convert::seconds(state.position))
+    };
+    let image = now.as_ref().and_then(|now| now.cover.clone());
+    let file = file.filter(|_| image.is_some());
+    media::artwork(album, image, file, cx);
+    with_window(shared, cx, |window, cx| {
+        window.set_now_playing(now, cx);
+        if let Some(peaks) = peaks {
+            window.set_peaks(peaks, cx);
+        }
+        window.set_position(position, cx);
+    });
 }
 
 /// What the views of the config group by: where links can lead.

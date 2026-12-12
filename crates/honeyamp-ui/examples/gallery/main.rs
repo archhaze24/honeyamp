@@ -609,7 +609,8 @@ impl Gallery {
                     let entry = queue_id(place, index);
                     this.queue.update(cx, |queue, cx| queue.set_cover(entry, image.clone(), cx));
                     if place == 0 {
-                        this.player.update(cx, |player, cx| player.set_cover(image.clone(), cx));
+                        let colors = this.albums[index].colors;
+                        this.player.update(cx, |player, cx| player.set_cover(Some(image.clone()), colors, cx));
                     }
                 }
                 if this.popup_covers.contains(&index) {
