@@ -6,7 +6,13 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
-**Before updating**, quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
+## [0.3.0] - 2026-12-12
+
+**Visual selection, queue editing, undo, listening history sync, and a ton of UI and UX polish**
+
+### ⚠️ BREAKING ⚠️
+
+**Before updating**, quit honeyamp and back up [`user-data.sqlite`](https://github.com/archhaze24/honeyamp/blob/main/docs/getting-started.md#where-honeyamp-keeps-its-files)
 if you might go back to 0.2.0. The first launch upgrades the database even with listening history sync off. Version 0.2.0
 cannot open the upgraded file.
 
@@ -14,30 +20,31 @@ cannot open the upgraded file.
 
 - Press `u` to restore the previous queue and playback position after an accidental song choice.
 - Search from the title bar opens inside the player. The global shortcut still opens a separate window.
-- Open the list of marked albums and tracks with Shift+Space. Reorder them with Shift+↑ and Shift+↓ or remove one with `x`.
-- Generate a [Fig spec for Lig](docs/cli.md#lig) with `honeyamp completions fig` for command descriptions as you type.
-- Run `honeyamp completions bash`, `zsh` or `fish` to generate [shell completions](docs/cli.md#tab-completion).
-- Fold the playing album with ← and click its track title to find the song in the library.
-- [Copy a track](docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.
-- Play Musepack files (`.mpc`). The first scan after updating rereads tags once and corrects channel counts for multichannel WavPack.
-- Read and search [lyrics](docs/library.md#lyrics) in audio tags and plain-text `.lrc` files. By default,
-  honeyamp asks LRCLIB for synced lyrics even if you have local words without timestamps.
-  Run [`:network off`](docs/configuration.md#network) before playback to stay offline.
-- [Two-finger swipes](docs/configuration.md#appearance) for side panels, library views and tracks on Windows precision touchpads and, when enabled, Wayland.
 - Mark albums or tracks with `v` and add ranges with `V`. Numbers on covers show your order. Play and Play next keep it, even with shuffle on.
   In the queue, remove any selection or move a continuous block of tracks.
+- Open the list of marked albums and tracks with Shift+Space. Drag to reorder, use Shift+↑ and Shift+↓, or remove an item with `x`.
+- Get [command suggestions in Lig](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#lig) with `honeyamp completions fig`.
+- Run `honeyamp completions bash`, `zsh` or `fish` to generate [shell completions](https://github.com/archhaze24/honeyamp/blob/main/docs/cli.md#tab-completion).
+- Fold the playing album with ← and click its track title to find the song in the library.
+- [Copy a track](https://github.com/archhaze24/honeyamp/blob/main/docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.
+- Play Musepack files (`.mpc`). The first scan after updating automatically rereads tags across the library once and corrects channel counts for multichannel WavPack.
+- Read and search [lyrics](https://github.com/archhaze24/honeyamp/blob/main/docs/library.md#lyrics) in audio tags and plain-text `.lrc` files. By default,
+  honeyamp asks LRCLIB for synced lyrics even if you have local words without timestamps.
+  Run [`:network off`](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#network) before playback to stay offline.
+- [Two-finger swipes](https://github.com/archhaze24/honeyamp/blob/main/docs/configuration.md#appearance) for side panels, library views and tracks on Windows precision touchpads and, when enabled, Wayland.
 - Click the speaker to mute or unmute. Hover over the waveform to see how far you’d skip forward or back.
 - Press `o` in the library or queue to open an album or track’s folder. In search, use ⌘⇧O on macOS or Ctrl+Shift+O on Windows and Linux.
 - With shuffle off, drag tracks and albums to rearrange the queue, use Shift+↑ and Shift+↓, or choose
   **Move up** or **Move down** from the right-click menu.
-- An empty library offers **Add music folder…** or **Rescan**. A filter with no matches offers **Clear filter**.
-- Use `:history-sync` to [share new plays](docs/playback.md#sync-listening-history) through a music folder
+- In an empty library, press Enter to **Add music folder…** or **Rescan**. If a filter has no matches, Enter activates **Clear filter**.
+- Use `:history-sync` to [share new plays](https://github.com/archhaze24/honeyamp/blob/main/docs/playback.md#sync-listening-history) through a music folder
   you already sync between computers.
 
 ### Changed
 
-- In an empty library grid, Enter activates **Add music folder…**, **Rescan** or **Clear filter**, whichever is shown.
-  With the keyboard in an empty queue, Enter takes you back to the library.
+- Tabs, search, menus and panels now open and close more smoothly. Click the cover in the player bar to expand it into full-screen lyrics.
+- Press `M` or Shift+F10 to open a context menu from the keyboard. In search, use Shift+F10.
+- In an empty queue, Enter takes you back to the library.
 - In narrow windows, the queue slides over the grid and the speaker button stays beside the waveform.
 - Queue entries slide into place when you move or remove music, expand an album or fold it away.
 - Use ↑ and ↓ or `k` and `j` in right-click menus and **More**, then Enter to choose or Esc to close.
@@ -59,7 +66,7 @@ cannot open the upgraded file.
 - With shuffle on, **Up next**, the time left and dimmed tracks follow playback order.
 - About, history sync and cache confirmations keep clicks and keyboard shortcuts out of the library and queue.
   Playback shortcuts still work. Press Esc or click outside to dismiss the card.
-- Search keeps your scroll position when covers load. [Play and queue shortcuts](docs/search.md) count from the first fully visible result.
+- Search keeps your scroll position when covers load. [Play and queue shortcuts](https://github.com/archhaze24/honeyamp/blob/main/docs/search.md) count from the first fully visible result.
 - Returning from an expanded album or clearing a filter with no matches restores your place in the library.
 - Scroll through commands with the mouse wheel. The input stays in place as you type in a short window.
 - In short windows, the lyrics screen leaves room for the cover, track details and playback controls.

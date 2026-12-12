@@ -59,11 +59,12 @@ driver, which Mesa provides for most graphics cards.
 - **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
 - **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
 - **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your
-  user (with `~/.local/bin` on your `PATH`):
+  user (with `~/.local/bin` on your `PATH`), start in a folder containing only the new archive:
 
   ```sh
-  tar -xzf honeyamp-*-linux-x86_64.tar.gz
-  cp -r honeyamp-*-linux-x86_64/bin honeyamp-*-linux-x86_64/share ~/.local/
+  tar -xzf honeyamp-*-linux-"$(uname -m)".tar.gz
+  mkdir -p ~/.local
+  cp -r honeyamp-*-linux-"$(uname -m)"/bin honeyamp-*-linux-"$(uname -m)"/share ~/.local/
   ```
 
 Each of them installs the desktop entry and the icons. The desktop entry matters on Wayland: without it the desktop

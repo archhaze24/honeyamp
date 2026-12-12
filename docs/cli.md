@@ -86,7 +86,8 @@ honeyamp cmd help seek
 
 The command is checked before it is sent: a typo gets its message without a running player. Every command is listed
 in [Commands](commands.md). Commands that act on the window (moving the cursor, switching views, opening panels, the
-filter) fail while the window is closed; playback, volume and queue commands always work. Add `--show-window` (`-w`)
+filter) need an open window. So do queue commands that act on a selection, such as `queue-add` and `queue-remove`.
+Playback and volume controls work with the window closed. Add `--show-window` (`-w`)
 before the command to bring the window to the front first, opening it if it is closed, as `honeyamp show` does.
 
 ```sh

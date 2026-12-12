@@ -37,11 +37,10 @@ fills in tags from the MusicBrainz music database) can write it:
 <album artist>/<YYYY> - <album>/<disc>-<NN>. [<artist> - ]<title>.<ext>
 ```
 
-for example `Slowdive/1993 - Souvlaki/1-04. Machine Gun.flac`. Tags always win over names. Names fill in only what
-the tags leave out:
+for example `Slowdive/1993 - Souvlaki/1-04. Machine Gun.flac`. Names can supply:
 
-- the album title from the folder name (`1993 - Souvlaki` gives `Souvlaki`), and the year from it when no date tag
-  has one;
+- a missing album title from the folder name (`1993 - Souvlaki` gives `Souvlaki`). The original release date
+  takes precedence over the folder year, which in turn takes precedence over the release date;
 - the disc and track number from the file name: `1-04. Title`, `04. Title`, `04 - Title` and `04 Title` are
   understood.
 

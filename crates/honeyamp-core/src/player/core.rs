@@ -1380,15 +1380,14 @@ impl Core {
             let failed_before = before.as_ref().is_some_and(|before| {
                 before.iter().all(|&i| self.queue.entry_id(i).is_some_and(|e| self.failed.contains(&e)))
             });
-            let next = self.queue.upcoming().next().and_then(|i| self.queue.entry_id(i));
+            let current = self.queue.current_index().and_then(|i| self.queue.entry_id(i));
             if failed_before {
                 self.queue.move_cursor_to(index);
-            } else if let Some(first) = next
-                && before.is_some()
-                && self.queue.move_entries(&[entry], first, false)
+            } else if let Some(current) = current
+                && self.queue.move_entries(&[entry], current, true)
             {
                 // The engine kept this track across a last-moment queue edit. Reflect
-                // the actual transition so it cannot play again after the pending ones.
+                // the actual transition even if the buffered track moved into history.
                 self.queue.next(QueueEndPolicy::Stop);
             } else {
                 let _ = self.queue.jump_to(index);
@@ -1609,6 +1608,7 @@ impl Core {
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
                 | Request::Selection(..)
+                | Request::SelectionAtFiles(..)
                 | Request::Enqueue(..)
                 | Request::Remove(_)
                 | Request::MoveQueue { .. }
@@ -1641,7 +1641,8 @@ impl Core {
             | Request::SaveCommandUsage(_)
             | Request::SearchPicked { .. } => {}
             Request::Enqueue(target, placement) => self.enqueue(target, placement),
-            Request::Selection(targets, placement) => self.selection(&targets, placement),
+            Request::Selection(targets, placement) => self.selection(targets.into_iter().map(|t| (t, None)), placement),
+            Request::SelectionAtFiles(targets, placement) => self.selection(targets.into_iter(), placement),
             Request::JumpTo(entry) => {
                 if let Some(index) = self.queue.index_of(entry)
                     && self.queue.jump_to(index).is_ok()
@@ -2292,6 +2293,9 @@ impl Core {
 
     fn lyrics_offset(&mut self, change: Change) {
         let Some(key) = self.synced_track.map(|track| track.to_string()) else { return };
+        if self.shown_index().and_then(|i| self.queue.track(i)).is_none_or(|track| track.key != key) {
+            return;
+        }
         let offset = change.apply(self.data.lyric_offset(&key)).clamp(-MAX_LYRIC_OFFSET_MS, MAX_LYRIC_OFFSET_MS);
         match self.data.write(Write::LyricOffset { track: key, offset_ms: offset }) {
             Ok(()) => self.publish_lyrics(),
@@ -2359,24 +2363,38 @@ impl Core {
     }
 
     /// Resolve every item against the same catalog before changing the queue.
-    fn resolve_selection(&self, targets: &[Target]) -> Option<Vec<Selection>> {
-        targets.first()?;
+    fn resolve_selection(
+        &self,
+        targets: impl ExactSizeIterator<Item = (Target, Option<PathBuf>)>,
+    ) -> Option<Vec<Selection>> {
+        if targets.len() == 0 {
+            return None;
+        }
         targets
-            .iter()
-            .map(|target| match target {
-                Target::Album(key) => {
-                    let album = self.catalog.library().album(self.catalog.album(*key)?)?;
+            .map(|(target, path)| match target {
+                Target::Album(key) if path.is_none() => {
+                    let album = self.catalog.library().album(self.catalog.album(key)?)?;
                     let tracks =
                         album.track_ids().map(|id| self.catalog.queue_track(id)).collect::<Option<Vec<_>>>()?;
                     (!tracks.is_empty()).then_some(Selection::Album(tracks))
                 }
-                Target::Track(key) => Some(Selection::Track(self.catalog.queue_track(self.catalog.track(*key)?)?)),
+                Target::Track(key) => {
+                    let id = match path {
+                        Some(path) => self.catalog.track_at_file(key, &path)?,
+                        None => self.catalog.track(key)?,
+                    };
+                    Some(Selection::Track(self.catalog.queue_track(id)?))
+                }
                 _ => None,
             })
             .collect()
     }
 
-    fn selection(&mut self, targets: &[Target], placement: Option<Placement>) {
+    fn selection(
+        &mut self,
+        targets: impl ExactSizeIterator<Item = (Target, Option<PathBuf>)>,
+        placement: Option<Placement>,
+    ) {
         let Some(selection) = self.resolve_selection(targets) else {
             self.notice("the selection is no longer available".to_string());
             return;

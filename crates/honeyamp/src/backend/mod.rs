@@ -1479,14 +1479,22 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         let targets = picks
             .iter()
-            .map(|&pick| shared.target(pick))
+            .map(|&pick| {
+                let path = if let Pick::AlbumTrack { album, track } = pick {
+                    let (library, id) = shared.album(album)?;
+                    Some(library.track_path(library.album(id)?.track_ids().nth(track)?)?)
+                } else {
+                    None
+                };
+                Some((shared.target(pick)?, path))
+            })
             .collect::<Option<Vec<_>>>()
             .ok_or(PlayerError::Gone { what: "that selection" })?;
         // A range does not express a preference for any one filter result.
-        if let [target] = targets.as_slice() {
+        if let [(target, _)] = targets.as_slice() {
             shared.note_pick(picks[0], target);
         }
-        shared.send(Request::Selection(targets, placement));
+        shared.send(Request::SelectionAtFiles(targets, placement));
         Ok(())
     }
 
@@ -1705,7 +1713,12 @@ impl Player for LivePlayer {
         match shared.target(pick)? {
             Target::Album(key) if !matches!(pick, Pick::Group { .. }) => Some(album_archive(view.catalog.album(key)?)),
             Target::Track(key) | Target::LyricLine { track: key, .. } => {
-                let id = view.catalog.track(key)?;
+                let id = match pick {
+                    Pick::AlbumTrack { album, track } => {
+                        library.album(shared.album(album)?.1)?.track_ids().nth(track)?
+                    }
+                    _ => view.catalog.track(key)?,
+                };
                 let track = library.track(id)?;
                 audio(
                     library.track_path(id)?,

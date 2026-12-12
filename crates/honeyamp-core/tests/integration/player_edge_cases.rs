@@ -12,7 +12,7 @@ use std::time::Duration;
 use common::{FRAMES_PER_MS, Fixture, Harness};
 use honeyamp_audio::OutputError;
 use honeyamp_audio::output::{NullSink, Output, OutputEvents, OutputInfo, Renderer};
-use honeyamp_core::command::Command;
+use honeyamp_core::command::{Change, Command};
 use honeyamp_core::player::{OutputChoice, Playback, PlayerEvent, Request, Target};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::UserStore;
@@ -227,6 +227,72 @@ fn moving_upcoming_entries_updates_buffered_audio_and_the_saved_session() {
     h.wait("restored queue", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Paused);
     assert_eq!(h.queue_titles(), ["Alpha 1", "Bravo 1", "Alpha 3", "Bravo 2", "Alpha 2"]);
     assert!(h.state.queue.albums.iter().all(|block| !block.whole));
+}
+
+#[test]
+fn selected_files_with_identical_tags_keep_their_own_paths() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let key = h.track("Alpha 1");
+    let flac = fixture.flac_root.join("Tin Foxes/1999 - Amber Fields/1-01. Alpha 1.flac");
+    let opus = fixture.opus_root.join("Tin Foxes/1999 - Amber Fields/1-01. Alpha 1.opus");
+    let pick = |path| (Target::Track(key), Some(path));
+    h.player.send(Request::SelectionAtFiles(vec![pick(opus.clone()), pick(flac.clone())], None));
+    h.sync_playback();
+    let files = |h: &Harness| {
+        h.state
+            .queue
+            .albums
+            .iter()
+            .flat_map(|album| &album.tracks)
+            .map(|track| track.file.clone().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(files(&h), [opus.clone(), flac.clone()]);
+    h.player.send(Request::SelectionAtFiles(vec![pick(flac.clone()), pick(opus.with_extension("missing"))], None));
+    h.sync_playback();
+    assert_eq!(files(&h), [opus, flac]);
+}
+
+#[test]
+fn moving_buffered_audio_before_the_cursor_does_not_replay_the_current_track() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 1_199);
+    let first = h.entry("Alpha 1");
+    let next = h.entry("Alpha 2");
+    let last = h.entry("Alpha 3");
+    h.player.send(Request::MoveQueue { entries: vec![next], anchor: first, after: false });
+    audio.advance(&mut h, 2);
+    assert_eq!(h.now(), Some("Alpha 2"));
+    assert_eq!(*h.state.up_next, [last]);
+    audio.advance(&mut h, 1_200);
+    assert_eq!(h.now(), Some("Alpha 3"));
+    audio.advance(&mut h, 1_199);
+    assert_eq!(h.state.playback, Playback::Stopped);
+}
+
+#[test]
+fn lyric_offset_after_queue_end_does_not_edit_the_previous_track() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    let track = h.track("Bravo 1");
+    h.player.send(Request::Selection(vec![Target::Track(track)], None));
+    audio.advance(&mut h, 100);
+    assert!(h.lyrics.as_ref().is_some_and(|l| l.is_synced()));
+    audio.pull(&mut h, 2_000 * FRAMES_PER_MS);
+    assert_eq!(h.state.playback, Playback::Stopped);
+    h.player.command(Command::LyricsOffset(Change::By(100))).unwrap();
+    h.sync_playback();
+    h.player.shutdown();
+    assert_eq!(UserStore::open(&fixture.user_store).unwrap().lyric_offset(&track.to_string()).unwrap(), 0);
 }
 
 #[test]

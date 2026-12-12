@@ -80,10 +80,9 @@ impl Catalog {
                 }
             }
         }
-        // Copies exist only where some album is there twice: then every track of the
-        // library is looked at once more.
+        // Even a single album can contain two files tagged with the same track ID.
         let mut other_copies: HashMap<TrackKey, Vec<TrackId>> = HashMap::new();
-        if albums.len() < library.albums.len() {
+        if track_by_key.len() < library.tracks.len() {
             for (position, track) in library.tracks.iter().enumerate() {
                 let id = TrackId(u32::try_from(position).unwrap_or(u32::MAX));
                 if track_by_key.get(&track.key) != Some(&id) {
@@ -382,6 +381,16 @@ mod tests {
         // Neither can be reached: the order of the roots decides.
         let none = Catalog::with_available_roots(library, Arc::from([false, false]));
         assert_eq!(none.album(key), Some(AlbumId(0)));
+    }
+
+    #[test]
+    fn duplicate_track_ids_in_one_album_still_resolve_by_file() {
+        use crate::testlib::{AlbumSpec, library};
+        let mut library = (**library(&[AlbumSpec::new("One", "Artist", 1991)]).library()).clone();
+        library.tracks[1].key = library.tracks[0].key;
+        let catalog = Catalog::new(Arc::new(library));
+        let other = catalog.queue_track(TrackId(1)).unwrap();
+        assert_eq!(catalog.queued(&other).unwrap().0, TrackId(1));
     }
 
     #[test]

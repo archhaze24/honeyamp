@@ -4,7 +4,7 @@
 
 <h1 align="center">honeyamp</h1>
 
-<p align="center">Probably the most opinionated music player ever created. For people who listen to albums.</p>
+<p align="center">Probably the most opinionated, nerdy and beautiful music player ever created. For people who listen to albums.</p>
 
 <p align="center">
   <a href="https://github.com/archhaze24/honeyamp/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/archhaze24/honeyamp/ci.yml?branch=main&style=flat&label=CI" alt="CI"></a>
@@ -45,9 +45,6 @@ both build, but neither has been tried in depth yet, so expect bugs there, and p
 lists the problems known now.
 
 ## Install
-
-Musepack, lyrics from audio tags and untimed `.lrc` files require an [unreleased build](CHANGELOG.md#unreleased).
-To try them before the next release, build from source.
 
 **macOS** 12 or later, with [Homebrew](https://brew.sh):
 

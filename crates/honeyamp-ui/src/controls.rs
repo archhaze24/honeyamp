@@ -403,6 +403,7 @@ pub struct Tabs {
     labels: Vec<SharedString>,
     current: usize,
     menu_cursor: Option<usize>,
+    menu_scroll: gpui::ScrollHandle,
     on_point: Option<std::rc::Rc<SelectHandler>>,
     on_select: Option<std::rc::Rc<SelectHandler>>,
     fit: Option<Fit>,
@@ -422,6 +423,7 @@ impl Tabs {
             labels: labels.into_iter().map(|label| crate::format::label(label.into())).collect(),
             current,
             menu_cursor: None,
+            menu_scroll: gpui::ScrollHandle::default(),
             on_point: None,
             on_select: None,
             fit: None,
@@ -447,9 +449,11 @@ impl Tabs {
     pub fn menu_cursor(
         mut self,
         cursor: Option<usize>,
+        scroll: gpui::ScrollHandle,
         point: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.menu_cursor = cursor;
+        self.menu_scroll = scroll;
         self.on_point = Some(std::rc::Rc::new(Box::new(point)));
         self
     }
@@ -678,11 +682,16 @@ impl RenderOnce for Tabs {
                     .map(|label| tab_label_width(label, FontWeight::NORMAL, window, cx))
                     .fold(0.0, f32::max));
             let row_height = text::BODY.line + 10.0;
-            let height = px(12.0 + (row_height + 2.0) * state.items.len() as f32);
+            let available = (f32::from(crate::shell::content_size(window).height) - 72.0).max(row_height + 14.0);
+            let height = px((12.0 + (row_height + 2.0) * state.items.len() as f32).min(available));
             let (shown_width, shown_height) = crate::context_menu::revealed_size(width, height, extent);
             let rows = state.items.iter().enumerate().map(|(slot, label)| {
-                let top = 7.0 + slot as f32 * (row_height + 2.0);
-                let alpha = ((f32::from(shown_height) - top) / row_height * 2.0 - 1.0).clamp(0.0, 1.0);
+                let top = 7.0 + slot as f32 * (row_height + 2.0) + f32::from(self.menu_scroll.offset().y);
+                let alpha = if shown_height >= height {
+                    1.0
+                } else {
+                    ((f32::from(shown_height) - top) / row_height * 2.0 - 1.0).clamp(0.0, 1.0)
+                };
                 let row = div()
                     .id(("more-tab", slot))
                     .flex_none()
@@ -730,6 +739,10 @@ impl RenderOnce for Tabs {
                                     .top_0()
                                     .left_0()
                                     .w(width - px(2.0))
+                                    .h(height - px(2.0))
+                                    .id("more-scroll")
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.menu_scroll)
                                     .flex()
                                     .flex_col()
                                     .gap(px(2.0))

@@ -3,8 +3,8 @@
 ## Playing and the queue
 
 With nothing marked, Shift+Enter on an album or Enter on one of its tracks replaces the queue with that album.
-With [items marked in the library](browsing.md#selecting-several-albums-or-tracks), either shortcut replaces the queue
-with just those items in the order you marked them. To keep the queue,
+With [items marked in the library](browsing.md#selecting-several-albums-or-tracks), Shift+Enter or `p` replaces the queue
+with just those items in the order shown by Shift+Space. Enter opens or closes the album. To keep the queue,
 use `i` to play the selection next or `a` to add it to the end; a track queued this way is queued alone. `r` adds a
 random album to the end.
 

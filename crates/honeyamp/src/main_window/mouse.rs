@@ -262,7 +262,7 @@ impl MainWindow {
                     let _ = main.update(cx, |main, cx| {
                         if main.queue.read(cx).visual_entries().as_ref() == Some(&entries) {
                             let outcome = main.apply_queue_range(command.clone(), cx);
-                            dispatch::report(outcome, Origin::Window, cx);
+                            cx.defer(move |cx| dispatch::report(outcome, Origin::Window, cx));
                         }
                     });
                 })
@@ -413,7 +413,7 @@ impl MainWindow {
                     let _ = main.update(cx, |main, cx| {
                         if main.grid.read(cx).visual_items() == selection {
                             let outcome = main.apply_visual(placement, cx);
-                            dispatch::report(outcome, Origin::Window, cx);
+                            cx.defer(move |cx| dispatch::report(outcome, Origin::Window, cx));
                         }
                     });
                 })

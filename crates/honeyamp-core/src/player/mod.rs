@@ -206,6 +206,9 @@ pub enum Request {
     /// placement, replace the queue and play just the selection, even for one track.
     /// A selection with an unavailable target leaves the queue unchanged.
     Selection(Vec<Target>, Option<Placement>),
+    /// Like `Selection`, with exact paths for tracks chosen from an album.
+    /// A vanished file must not silently substitute another copy.
+    SelectionAtFiles(Vec<(Target, Option<PathBuf>)>, Option<Placement>),
     /// Make this queue entry the current one and play it.
     JumpTo(EntryId),
     /// Remove these queue entries. When the current one is among them, playback moves on

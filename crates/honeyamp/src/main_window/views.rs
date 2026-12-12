@@ -49,6 +49,7 @@ struct More {
     room: f32,
     hidden: Vec<usize>,
     cursor: Option<usize>,
+    scroll: gpui::ScrollHandle,
 }
 
 impl More {
@@ -114,8 +115,23 @@ impl TitleView {
         let next = plain(Key::Down) || plain(Key::Char('j'));
         if next || plain(Key::Up) || plain(Key::Char('k')) {
             more.step(next);
+            if let Some(slot) = more.cursor {
+                more.scroll.scroll_to_item(slot);
+            }
             cx.notify();
             return true;
+        }
+        if plain(Key::Enter)
+            && let Some(slot) = more.cursor
+            && let Some(row) = more.scroll.bounds_for_item(slot)
+        {
+            let area = more.scroll.bounds();
+            let offset = more.scroll.offset().y;
+            if row.top() + offset < area.top() - px(0.5) || row.bottom() + offset > area.bottom() + px(0.5) {
+                more.scroll.scroll_to_item(slot);
+                cx.notify();
+                return true;
+            }
         }
         let selected = more.selected();
         self.close_more(cx);
@@ -147,6 +163,7 @@ impl Render for TitleView {
         let current = self.current;
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
+        let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
         let count = self.count.map(|count| SharedString::from(count.to_string()));
         let correction = self.correction.clone();
         let entity = cx.entity();
@@ -195,7 +212,7 @@ impl Render for TitleView {
             let toggled = entity.clone();
             let pointed = entity.clone();
             let tabs = Tabs::new(views, current)
-                .menu_cursor(cursor.filter(|_| more_open), move |index, _, cx| {
+                .menu_cursor(cursor.filter(|_| more_open), scroll.clone(), move |index, _, cx| {
                     pointed.update(cx, |this, cx| {
                         if let Some(more) = &mut this.more
                             && more.selected() != Some(index)
@@ -219,7 +236,8 @@ impl Render for TitleView {
                         }
                         let hidden = Tabs::hidden(&this.views, this.current, tabs_room, window, cx);
                         if !hidden.is_empty() {
-                            this.more = Some(More { room: tabs_room, hidden, cursor: None });
+                            this.more =
+                                Some(More { room: tabs_room, hidden, cursor: None, scroll: Default::default() });
                             cx.emit(TitleMenu::More);
                         }
                         cx.notify();
@@ -983,7 +1001,7 @@ mod tests {
 
     #[test]
     fn the_more_cursor_only_walks_hidden_tabs_and_wraps() {
-        let mut more = More { room: 280.0, hidden: vec![1, 3, 4], cursor: None };
+        let mut more = More { room: 280.0, hidden: vec![1, 3, 4], cursor: None, scroll: Default::default() };
         assert_eq!(more.selected(), None);
         more.step(false);
         assert_eq!(more.selected(), Some(4));

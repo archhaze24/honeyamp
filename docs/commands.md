@@ -209,10 +209,8 @@ See [Command line](cli.md).
 
 ## Work in the background
 
-The chip in the player bar (left of the volume) shows any long-running work: a rescan of the library that takes more
-than a moment, and the cache build. It opens its room and fades in when the work starts, and fades out when it ends;
-the line along its bottom fills as the work goes on, and hovering it tells the whole story. The window must be wide
-enough to show the volume for the chip to show.
+The progress indicator beside the volume control shows long library scans and cache builds.
+Hover for details. In narrow windows it disappears with the volume slider.
 
 ## The debug overlay
 
