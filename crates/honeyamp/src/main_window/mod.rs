@@ -1613,8 +1613,8 @@ impl MainWindow {
         Ok(())
     }
 
-    /// Only batch moves whose route stays within the same list. Entering
-    /// a panel or jumping between lyric links still requires individual steps.
+    /// Batch navigation within one view. Moving between lyric links and
+    /// the reader still requires individual focus changes.
     pub(crate) fn counted_navigation(
         &mut self,
         command: &Command,
@@ -1630,10 +1630,21 @@ impl MainWindow {
             return Some(Ok(self.seek_line(*step, count, cx)));
         }
         match context {
-            KeyContext::Grid => {
-                let Command::Move(direction) = command else { return None };
-                let step = grid_step(*direction);
-                self.grid.update(cx, |grid, cx| grid.try_counted_tiles(step, count, cx)).then_some(Ok(None))
+            KeyContext::Grid | KeyContext::Album => {
+                match command {
+                    Command::Move(direction) => {
+                        self.grid.update(cx, |grid, cx| grid.counted_steps(grid_step(*direction), count, cx));
+                    }
+                    Command::Page(direction) | Command::HalfPage(direction) if context == KeyContext::Album => {
+                        let pages = if matches!(command, Command::Page(_)) { 2 } else { 1 };
+                        let sign = if *direction == Vertical::Down { 1 } else { -1 };
+                        self.grid.update(cx, |grid, cx| {
+                            grid.move_track(grid.half_track_page() * pages * sign * count as isize, cx);
+                        });
+                    }
+                    _ => return None,
+                }
+                Some(Ok(None))
             }
             KeyContext::Queue => {
                 let half = self.queue.read(cx).half_page();

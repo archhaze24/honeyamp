@@ -1774,9 +1774,26 @@ impl Model {
         true
     }
 
+    pub fn counted_steps(&mut self, step: GridStep, count: usize, clock: &Clock) -> bool {
+        if self.open_panel().is_none() {
+            return self.counted_tiles(step, count, clock);
+        }
+        // Panel steps can cross columns, links and covers. Walk that same
+        // route, stopping immediately at an edge even for a very large count.
+        let now = clock.now();
+        let mut moved = false;
+        for _ in 0..count {
+            if !self.step(step, clock, now) {
+                break;
+            }
+            moved = true;
+        }
+        moved
+    }
+
     /// A count on a closed grid selects once. Clamp to the last row before
     /// clamping the column, just like individual moves into a partial row.
-    pub fn counted_tiles(&mut self, step: GridStep, count: usize, clock: &Clock) -> bool {
+    pub(super) fn counted_tiles(&mut self, step: GridStep, count: usize, clock: &Clock) -> bool {
         let Some(last) = self.albums.len().checked_sub(1) else { return false };
         let cols = self.cols.max(1);
         let row = self.selected / cols;
@@ -3204,6 +3221,23 @@ mod tests {
     }
 
     #[test]
+    fn counted_steps_cross_the_track_list_and_stop_at_edges() {
+        let (mut model, clock) = grid();
+        model.select(7, &clock, Time(1.0));
+        model.open(AlbumKey(7), details(6), &clock, Time(1.0));
+        model.prepare(Time(2.0), WIDTH, HEIGHT, 0.0, &clock);
+        assert!(model.counted_steps(GridStep::Down, 3, &clock));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 2)));
+        assert!(model.counted_steps(GridStep::Right, 9999, &clock));
+        assert_eq!(model.track_cursor(), Some((AlbumKey(7), 5)));
+        assert!(!model.counted_steps(GridStep::Right, 9999, &clock));
+        assert!(model.counted_steps(GridStep::Left, 9999, &clock));
+        assert!(model.counted_steps(GridStep::Down, 2, &clock));
+        assert_eq!(model.focus(), GridFocus::Tiles);
+        assert_eq!(model.selected, 17);
+    }
+
+    #[test]
     fn steps_go_into_the_open_album_and_out_again() {
         let (mut model, clock) = grid();
         let at = Time(1.0);
@@ -3848,7 +3882,7 @@ mod tests {
                             break;
                         }
                     }
-                    counted.counted_tiles(step, count, &clock);
+                    counted.counted_steps(step, count, &clock);
                     assert_eq!(single.selected, counted.selected, "{at} {step:?} {count}");
                     assert!(counted.take_events().len() <= 1);
                 }

@@ -471,10 +471,13 @@ impl AlbumGrid {
         let Some((scope, _)) = self.visual_cursor() else { return };
         match scope {
             Scope::Tracks(_) => self.move_track(rows, cx),
-            Scope::Tiles => self.apply(cx, |model, clock| model.move_by_rows(rows, clock, clock.now())),
+            Scope::Tiles => self.apply(cx, |model, clock| {
+                let step = if rows < 0 { GridStep::Up } else { GridStep::Down };
+                model.counted_tiles(step, rows.unsigned_abs(), clock)
+            }),
             Scope::Strip(_) => {
                 if let Some((layout, at)) = self.model.group_cursor()
-                    && let Some(next) = layout.step_rows(at, rows)
+                    && let Some(next) = layout.clamped_step_rows(at, rows)
                 {
                     self.apply(cx, |model, clock| model.select_in_group(next, clock, clock.now()));
                 }

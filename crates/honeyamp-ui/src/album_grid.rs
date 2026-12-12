@@ -1013,13 +1013,15 @@ impl AlbumGrid {
         }
     }
 
-    /// Handle a count in one move when there is no panel to enter or leave.
-    pub fn try_counted_tiles(&mut self, step: GridStep, count: u32, cx: &mut Context<Self>) -> bool {
-        if self.model.open_panel().is_some() {
-            return false;
+    /// Keep a counted move inside one grid update, including when it crosses
+    /// into or out of a panel. A Visual range stays in its original list.
+    pub fn counted_steps(&mut self, step: GridStep, count: u32, cx: &mut Context<Self>) {
+        if self.visual_count().is_some() && matches!(step, GridStep::Up | GridStep::Down) {
+            let count = count as isize;
+            self.visual_rows(if matches!(step, GridStep::Up) { -count } else { count }, cx);
+            return;
         }
-        self.apply(cx, |model, clock| model.counted_tiles(step, count as usize, clock));
-        true
+        self.apply(cx, |model, clock| model.counted_steps(step, count as usize, clock));
     }
 
     /// Moves the keyboard cursor one step over the tiles and the open panel

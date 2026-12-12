@@ -550,6 +550,15 @@ impl GroupGeometry {
         first.saturating_sub(extra)..(end + extra).min(self.rows)
     }
 
+    /// A range stays within its group. A page or count past the boundary
+    /// lands in the last reachable row, as repeated single steps would.
+    pub fn clamped_step_rows(&self, index: usize, rows: isize) -> Option<usize> {
+        let last = self.rows.checked_sub(1)?;
+        let from = self.row_of(index);
+        let to = from.saturating_add_signed(rows).min(last);
+        (from != to).then(|| (to * self.cols + index % self.cols).min(self.count - 1))
+    }
+
     /// The album a step of `rows` rows from `index` lands on: the same column, or the
     /// last album when the row below is shorter. `None` past the first or last row.
     pub fn step_rows(&self, index: usize, rows: isize) -> Option<usize> {
@@ -759,6 +768,9 @@ mod tests {
         assert_eq!(geometry.step_rows(1, -1), None);
         assert_eq!(geometry.step_rows(19, 1), None);
         assert_eq!(geometry.step_rows(geometry.cols * (geometry.rows - 2) + geometry.cols - 1, 1), Some(19));
+        assert_eq!(geometry.clamped_step_rows(0, 9999), Some((geometry.rows - 1) * geometry.cols));
+        assert_eq!(geometry.clamped_step_rows(19, -9999), Some(19 % geometry.cols));
+        assert_eq!(geometry.clamped_step_rows(19, 9999), None);
         // Nothing for a group without albums.
         let empty = GroupGeometry::new(900.0, 150.0, 0, false, None);
         assert_eq!((empty.rows, empty.visible_rows(0.0, 500.0, 800.0, 1)), (0, 0..0));
