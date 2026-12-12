@@ -48,7 +48,7 @@ The application menu has the usual menus with honeyamp's commands: honeyamp (Abo
 at Login, Hide, Quit), File (Add Music Folder…, Remove Music Folder, Run Command…, Close Window), Edit (the text commands and the
 filter), View (the browse views, the panels, full-screen lyrics, zoom, going to the playing album), Controls
 (transport, volume, shuffle, the queue, the lyric offset), Window and Help (Keyboard Shortcuts, All Commands…).
-Settings… opens the config file.
+Choose **Settings… → Open config.toml** to edit the file directly.
 
 A menu item shows its shortcut when the keymap binds its command to a single key with Command or Control; the menus
 follow your bindings after `reload-config`. The default Command shortcuts:
@@ -59,7 +59,7 @@ follow your bindings after `reload-config`. The default Command shortcuts:
 | Command+W | Close the window (the music goes on) |
 | Command+M, Command+H | Minimize, hide |
 | Control+Command+F | Full screen |
-| Command+, | Open the config file |
+| Command+, | Open Settings |
 | Command+F | Filter the view |
 | Command+Shift+F | Open library search |
 | Command+Shift+P | Open the command palette |

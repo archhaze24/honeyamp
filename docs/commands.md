@@ -137,9 +137,9 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `command-palette` | `command-line` | Open the command palette |
 | `about` | | Show the app version, project links and credits |
 | `launch-at-login [on\|off\|toggle]` | | Start honeyamp at login, in the menu bar or tray without its window, or stop doing so; without an argument, switch. See [macOS](macos.md#launch-at-login), [Linux](linux.md#launch-at-login) and [Windows](windows.md#launch-at-login) |
-| `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. The choice is kept and wins over `network.enabled` in the config. See [The network](configuration.md#network) |
-| `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. The choice is kept and wins over `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
-| `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. The choice is kept and wins over `appearance.artist_pictures` in the config |
+| `network [on\|off\|toggle]` | | Let honeyamp use the network ([lyrics from LRCLIB](playback.md#lyrics-from-lrclib), [artist pictures](browsing.md#artist-pictures)), or keep it entirely offline; without an argument, switch. Updates `network.enabled` in the config. See [The network](configuration.md#network) |
+| `musicbrainz-warnings [on\|off\|toggle]` | | Show or hide warnings about missing MusicBrainz IDs. Without an argument, switch. Updates `library.musicbrainz_warnings` in the config. [Tag warnings](library.md#tag-warnings) |
+| `artist-pictures [on\|off\|toggle]` | | Show [artist pictures](browsing.md#artist-pictures) on the artists' tiles and in the search popup, or covers instead; off, honeyamp looks up no pictures. Without an argument, switch. Updates `appearance.artist_pictures` in the config |
 | `help [COMMAND]` | | Find shortcuts in the window, list commands in a terminal, or see how to run a specific command |
 | `show-window` | | Bring the main window to the front |
 | `show-playing-details` | | Show or hide the full track title, artist and album above the player bar |
@@ -154,6 +154,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `minimize` | | Minimize the main window |
 | `hide` | | Hide the application (macOS) |
 | `toggle-fullscreen` | `fullscreen` | Switch the main window to full screen and back |
+| `settings` | | Open [Settings](configuration.md) in the main window |
 | `open-config` | `config` | Open the config file in the system's editor, writing the default file first when there is none |
 | `reload-config` | `reload` | Reload settings and shortcuts from the config file |
 | `rescan-library` | `rescan` | Scan music folders for new, changed or removed files |

@@ -50,7 +50,7 @@ playerctl --player=honeyamp play-pause
 ## Global hotkeys
 
 Ctrl+Alt+Space opens or closes the [search popup](search.md) from any application. In the main window, press Ctrl+,
-to open the [config file](configuration.md) and change the key under [`[hotkeys]`](configuration.md#hotkeys).
+to open [Settings](configuration.md) and change Global search under Keyboard. Enter the shortcut as `<C-A-s>` for Ctrl+Alt+S, for example. Restart honeyamp to use the new key.
 If your config has a legacy `"<A-Space>"` entry, even an empty one, remove it to adopt the new default or add
 `"<C-A-Space>" = "search-popup"` explicitly.
 
@@ -94,8 +94,8 @@ While honeyamp runs, check `hyprctl globalshortcuts`. If it lists the popup, you
 ## App shortcuts
 
 Linux uses Alt as the app modifier by default. Alt+1 to Alt+6 switch views, Alt+Shift+F opens library search, and
-Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens the
-config, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
+Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens
+Settings, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
 [`[keymap]`](configuration.md#keymap).
 
 ## Sound

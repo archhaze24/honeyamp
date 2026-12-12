@@ -1,10 +1,19 @@
 # Configuration
 
+Open **⋯ → Settings** or run `:settings`. Press Command+, on macOS or Ctrl+, on Windows and Linux.
+
+- Press `/` to search. Use `j` and `k` to move, `h` and `l` to switch panels, and Enter to edit.
+- Changes are saved immediately. **Modified** lists values that differ from their defaults.
+  Press `r` on a setting to restore its default.
+- In **General**, choose **Reopen setup…** to run through the first steps again.
+
+## Editing the file
+
 honeyamp reads `~/.config/honeyamp/config.toml` on macOS and Linux, and
 `%USERPROFILE%\.config\honeyamp\config.toml` on Windows. Set `XDG_CONFIG_HOME` to an absolute path to use
 `honeyamp/config.toml` under that directory. The file uses [TOML](https://toml.io). Omitted settings keep their defaults.
 
-To start, choose **Open config** from the title-bar ellipsis, press `,o`, or run `:open-config` in the
+Choose **Open config** from the title-bar ellipsis, press `,o`, or run `:open-config` in the
 [command palette](commands.md). honeyamp creates the file if needed and opens it in your editor. The generated
 file explains the settings and their defaults.
 
@@ -20,8 +29,6 @@ appears in the window. A failed reload leaves all settings unchanged, including 
 Run `:history-sync` to check the status and folder after a failed reload.
 
 If the file is broken at startup, honeyamp shows the error and uses defaults with network access off.
-A saved `:network on` still takes precedence, even after a restart. Type `:network` in the palette to see the
-current value without pressing Enter. Run `:network off` to disable network requests.
 
 At startup with a broken file, honeyamp also pauses [sharing new plays through a music folder](playback.md#sync-listening-history).
 No plays are exchanged until sync resumes. Plays made during the pause always stay local. Fix the file and
@@ -36,18 +43,20 @@ honeyamp: warning: /home/you/.config/honeyamp/config.toml:2:1: unknown key `play
 
 The window names the ignored keys too, when it opens and after `reload-config`.
 
-`library-add` and `library-remove` change `roots` in the file themselves and keep the rest of it as you wrote it,
-comments included.
+Commands that change settings listed below write to the same file. For example, `:network off` sets
+`network.enabled` to `false`. Other settings and comments stay in place.
+
+On the first start after an upgrade, honeyamp copies your previous choices for language, interface scale,
+waveform, spectrum, filter order, power mode, artist pictures, network access and MusicBrainz warnings
+into the file.
 
 ## `[library]`
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `roots` | list of paths | `[]` | The music folders. A leading `~` is the home folder. When the same album is in two folders, the copy in the folder listed first plays, unless that folder cannot be reached (a drive not connected). See [The library](library.md#the-same-album-in-two-library-folders). |
+| `playlists` | boolean | `true` | Allow access to saved playlists. Turning this off keeps your playlists. |
 | `musicbrainz_warnings` | boolean | `true` | Show [tag warnings](library.md#tag-warnings) for albums without a release ID, artists without an ID and artists matched by name. Set it to `false` to hide MusicBrainz warnings only. |
-
-`musicbrainz_warnings` is a starting value: once you change it with `musicbrainz-warnings`, honeyamp keeps your
-choice and no longer reads the file's value.
 
 ## `[network]`
 
@@ -55,10 +64,10 @@ choice and no longer reads the file's value.
 |---|---|---|---|
 | `enabled` | boolean | `true` | Let honeyamp use the network for [synced lyrics from LRCLIB](playback.md#lyrics-from-lrclib) and [artist pictures](browsing.md#artist-pictures). With `false`, honeyamp makes no network request at all. |
 
-`enabled` is a starting value: the file's value applies until you switch the network with the `network` command;
-from then on honeyamp keeps your choice and no longer reads the file's value. `:network off` in the command palette
-(`:`) always works; the palette shows the value in use next to `network`. There is one switch for everything: cached
-lyrics and pictures still show while it is off.
+On first launch, choose whether to allow LRCLIB and Artist Pictures to go online. Each needs your
+permission on this device, even when `enabled` is `true`. Skipping setup leaves the network setting
+unchanged and grants neither plugin access. To change either permission, open **Settings → Plugins**.
+Run `:network off` to stop all online lookups. Cached lyrics and pictures still appear.
 
 What is sent where, and only while the network is on:
 
@@ -134,10 +143,6 @@ in the player bar, or across the cover and lyrics in full-screen lyrics. The wav
 available for seeking and playback. Where a side panel swipe is enabled, it takes priority at the edges.
 Swipe far enough and the action runs once when scrolling ends. Reverse the motion before releasing to cancel.
 On Wayland, a pause of 140 ms ends a gesture. Windows may keep scrolling briefly after you lift your fingers.
-
-`waveform`, `spectrum`, `language`, `ui_scale`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
-command (`toggle-waveform`, `toggle-spectrum`, `language`, `ui-scale`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
-and no longer reads the file's value for it.
 
 A changed `inactive_fps` applies at once to the animations; the rest of the window's drawing in the background
 follows it when the window next opens (the search popup and the menu bar panel each time they open, the main window

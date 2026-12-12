@@ -53,8 +53,8 @@ track with its cover, play/pause, previous, next and a seek bar, also while hone
 ## App shortcuts
 
 Windows uses Alt as the app modifier by default. Alt+1 to Alt+6 switch views, Alt+Shift+F opens library search, and
-Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens the
-config, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
+Alt+Shift+P opens the command palette. Ctrl+Q quits, Ctrl+W closes the window, Ctrl+F filters, Ctrl+, opens
+Settings, and Ctrl+=, Ctrl+− and Ctrl+0 control zoom. F11 toggles full screen. See [Keyboard](keyboard.md) and
 [`[keymap]`](configuration.md#keymap).
 
 ## The command line

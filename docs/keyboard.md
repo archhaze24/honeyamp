@@ -112,7 +112,8 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
 | `<D-S-f>` | `search` | Open library search |
 | `<leader>f` | `search-popup` | Open or close library search inside the player |
-| `<leader>o`, `<D-,>` | `open-config` | Open the config file |
+| `<D-,>` | `settings` | Open Settings |
+| `<leader>o` | `open-config` | Open the config file |
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan-library` | Scan the library again |
 | `<leader>D` | `debug` | The [debug overlay](commands.md#the-debug-overlay) of frame times, CPU and memory |

@@ -162,9 +162,13 @@ to see which revision of the code you are running.
 
 ## First start
 
-Start honeyamp from the application menu or with `honeyamp`. The first window is empty and says "No library yet".
+Start honeyamp from the application menu or with `honeyamp`. Choose a language and add one or more
+music folders. **Continue** saves the folders and starts scanning. You can finish setup while the scan runs.
 
-Click **Add music folder…** and select your music folder. The same button is in the **⋯** menu. You can also type
+Choose whether to allow online lookups for lyrics and artist photos. Skipping setup grants neither
+permission. You can change these choices later in **Settings → Plugins**.
+
+To add more folders, choose **⋯ → Add music folder…**. You can also type
 `:` in the main window to open the [command palette](commands.md) and enter
 
 ```text
@@ -176,7 +180,7 @@ palette. On Windows, for example, enter `library-add C:\Users\you\My Music`. On 
 File > Add Music Folder.
 
 honeyamp saves the folder to its [config file](configuration.md) and scans it. The albums appear when the scan is
-done. Add more folders the same way. See [The library](library.md) for what belongs in your music folders.
+done. See [The library](library.md) for what belongs in your music folders.
 
 Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
 
@@ -233,10 +237,10 @@ both computers, merge instead:
    comes from a newer version, is refused and nothing changes.
 
 Plays from both are kept, each counted once, so merging the same copy twice changes nothing; lyric offsets and the
-display settings set with commands (waveform, spectrum, lyrics look) take the newer value; volume, the window, the
+lyrics visualization take the newer value. Settings in `config.toml`, volume, the window, the
 queue and the other settings of this computer stay as they are. To bring both computers up to date, merge in each
 direction.
 
-The config file does not exist until you create it, `library-add` writes it, or `open-config` opens it (which
-writes the default file first). `honeyamp default-config` prints the default file with every setting explained.
+honeyamp creates the config file when you save a setting, add a folder or run `:open-config`.
+`honeyamp default-config` prints the default file with every setting explained.
 See [Configuration](configuration.md).

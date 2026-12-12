@@ -6,6 +6,15 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Open Settings with Command+, on macOS, Ctrl+, on Windows and Linux, or `:settings`. Search settings, review modified values and reset individual preferences. `:open-config` still opens the file in your editor.
+- First-run setup lets you choose a language, add music folders and allow online lookups separately for lyrics (LRCLIB) and artist photos (Artist Pictures). When you upgrade, honeyamp asks only about network access and keeps your library.
+
+### Changed
+
+- Commands such as `:network off` now update `config.toml`. honeyamp copies existing preferences into the file once, so later edits take effect with `:reload-config`.
+
 ## [0.4.0] - 2026-12-12
 
 **13 languages, UI scaling, full-screen spectrum bars, selection across library views, and new Flatpak and DMG installers**
