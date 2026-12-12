@@ -943,18 +943,14 @@ impl LyricsView {
         let normal_font = font(family.clone());
         let current_family = if style.current.size >= 22.0 { display_family } else { family };
         let current_font = Font { weight: FontWeight::BOLD, ..font(current_family.clone()) };
+        let light = (&normal_font, style.line.size);
+        let heavy = (!self.is_plain()).then_some((&current_font, style.current.size));
+        let (wrap_font, wrap_size) = heavy.unwrap_or(light);
         let (mut normal, mut current, mut shapes) = (Vec::new(), Vec::new(), Vec::new());
         for line in &self.lines {
             let text = shown_text(line);
-            let (rows, box_width) = balanced(&text, &current_font, style.current.size, width, window);
-            let shape = LyricShape::new(
-                &text,
-                (&normal_font, style.line.size),
-                (&current_font, style.current.size),
-                box_width,
-                window,
-            )
-            .map(Rc::new);
+            let (rows, box_width) = balanced(&text, wrap_font, wrap_size, width, window);
+            let shape = LyricShape::new(&text, light, heavy, box_width, window).map(Rc::new);
             let rows = shape.as_ref().map_or(rows, |shape| shape.rows()) as f32;
             normal.push(Extent { height: rows * style.line.line + 2.0 * style.gap });
             current.push(Extent { height: rows * style.current.line + 2.0 * style.current_gap });
@@ -1534,6 +1530,11 @@ fn balanced(text: &SharedString, font: &Font, size: f32, max_width: f32, window:
     let (rows, unwrapped) = wrap(text, font, size, max_width, window);
     if rows <= 1 {
         return (1, (unwrapped + 1.0).min(max_width));
+    }
+    // Long paragraphs read naturally at full width. Avoid shaping the whole
+    // paragraph seven more times for a marginal change to the last row.
+    if rows > 8 {
+        return (rows, max_width);
     }
     let (mut low, mut high) = ((unwrapped / rows as f32).min(max_width), max_width);
     for _ in 0..7 {

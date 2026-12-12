@@ -10,7 +10,8 @@
 //! way to the heavy ones in place.
 //!
 //! The line breaks are those of the heavy face at the large size, at every size: the
-//! line keeps its shape while it grows instead of rewrapping on the way.
+//! line keeps its shape while it grows instead of rewrapping on the way. Untimed
+//! lyrics never grow, so they wrap and draw in the light face alone.
 
 use std::rc::Rc;
 
@@ -85,7 +86,7 @@ impl Face {
 pub(crate) struct LyricShape {
     rows: usize,
     light: Face,
-    heavy: Face,
+    heavy: Option<Face>,
     /// Whether the two faces have the same glyphs for the same characters, so that
     /// each light glyph can turn into its heavy one in place.
     paired: bool,
@@ -103,21 +104,19 @@ fn run(text: &str, font: &Font) -> TextRun {
 }
 
 impl LyricShape {
-    /// Shapes `text` in the light face at `light.1` and in the heavy face at
-    /// `heavy.1`, wrapped as the heavy face wraps at `width`. `None` when the text
-    /// system fails.
+    /// Wrap in the largest face the line will use. Return None if shaping fails.
     pub(crate) fn new(
         text: &SharedString,
         light: (&Font, f32),
-        heavy: (&Font, f32),
+        heavy: Option<(&Font, f32)>,
         width: f32,
         window: &Window,
     ) -> Option<Self> {
         // A line of lyrics is one paragraph.
         let text: SharedString = if text.contains('\n') { text.replace('\n', " ").into() } else { text.clone() };
         let system = window.text_system();
-        let shaped =
-            system.shape_text(text.clone(), px(heavy.1), &[run(&text, heavy.0)], Some(px(width)), None).ok()?;
+        let (font, size) = heavy.unwrap_or(light);
+        let shaped = system.shape_text(text.clone(), px(size), &[run(&text, font)], Some(px(width)), None).ok()?;
         let wrapped = shaped.first()?;
         let unwrapped = &wrapped.unwrapped_layout;
         let breaks: Vec<usize> = wrapped
@@ -126,12 +125,20 @@ impl LyricShape {
             .filter_map(|boundary| unwrapped.runs.get(boundary.run_ix)?.glyphs.get(boundary.glyph_ix))
             .map(|glyph| glyph.index)
             .collect();
-        let (heavy_face, heavy_offsets) = Face::new(unwrapped, heavy.1, &text, &breaks);
+        let rows = breaks.len() + 1;
+        let (face, offsets) = Face::new(unwrapped, size, &text, &breaks);
+        if heavy.is_none() {
+            return Some(Self { rows, light: face, heavy: None, paired: false });
+        }
         let light_layout = system.layout_line(text.clone(), px(light.1), &[run(&text, light.0)], None);
         let (light_face, light_offsets) = Face::new(&light_layout, light.1, &text, &breaks);
-        let paired = light_offsets == heavy_offsets
-            && light_face.glyphs.iter().zip(&heavy_face.glyphs).all(|(light, heavy)| light.row == heavy.row);
-        Some(Self { rows: breaks.len() + 1, light: light_face, heavy: heavy_face, paired })
+        let paired = light_offsets == offsets
+            && light_face.glyphs.iter().zip(&face.glyphs).all(|(light, heavy)| light.row == heavy.row);
+        Some(Self { rows, light: light_face, heavy: Some(face), paired })
+    }
+
+    fn heavy(&self) -> &Face {
+        self.heavy.as_ref().unwrap_or(&self.light)
     }
 
     /// How many rows the line takes.
@@ -146,8 +153,8 @@ impl LyricShape {
         let between = look.weight.clamp(0.0, 1.0);
         let blend = |light: f32, heavy: f32| light + (heavy - light) * between;
         let size = look.size.max(1.0);
-        let ascent = blend(self.light.ascent, self.heavy.ascent) * size;
-        let descent = blend(self.light.descent, self.heavy.descent) * size;
+        let ascent = blend(self.light.ascent, self.heavy().ascent) * size;
+        let descent = blend(self.light.descent, self.heavy().descent) * size;
         look.top + row as f32 * look.line_height + (look.line_height - ascent - descent) / 2.0 + ascent
     }
 }
@@ -159,7 +166,7 @@ impl LyricShape {
     pub(crate) fn metrics_only(rows: usize, light: (f32, f32), heavy: (f32, f32)) -> Self {
         let face =
             |(ascent, descent): (f32, f32)| Face { glyphs: Vec::new(), widths: vec![0.0; rows], ascent, descent };
-        Self { rows, light: face(light), heavy: face(heavy), paired: true }
+        Self { rows, light: face(light), heavy: Some(face(heavy)), paired: true }
     }
 }
 
@@ -258,10 +265,10 @@ impl LyricShape {
         let blend = |light: f32, heavy: f32| light + (heavy - light) * between;
         let size = look.size.max(1.0);
         let glyph = &face.glyphs[at];
-        let x = if self.paired { blend(self.light.glyphs[at].x, self.heavy.glyphs[at].x) } else { glyph.x };
+        let x = if self.paired { blend(self.light.glyphs[at].x, self.heavy().glyphs[at].x) } else { glyph.x };
         let row_left = if look.centered {
             let width = |face: &Face| face.widths.get(glyph.row).copied().unwrap_or(0.0);
-            (box_width - blend(width(&self.light), width(&self.heavy)) * size) / 2.0
+            (box_width - blend(width(&self.light), width(self.heavy())) * size) / 2.0
         } else {
             0.0
         };
@@ -282,7 +289,7 @@ pub(crate) fn lyric_text(
             let size = look.size.max(1.0);
             let (low, high, share) = raster_sizes(size, look.rest);
             let weight = look.weight.clamp(0.0, 1.0);
-            let (light, heavy) = (&shape.light, &shape.heavy);
+            let (light, heavy) = (&shape.light, shape.heavy());
             // Each face is drawn with its opacity at places taken that far between the
             // light (0) and the heavy (1) face. Paired faces share the places of the
             // moment; otherwise the line changes face halfway and each keeps its own.
@@ -431,7 +438,7 @@ mod tests {
         let shape = LyricShape {
             rows: 1,
             light: face(&[0.0, 0.5, 1.0, 1.5, 2.0], 2.4, (0.93, 0.24)),
-            heavy: face(&[0.0, 0.56, 1.12, 1.68, 2.24], 2.7, (1.02, 0.27)),
+            heavy: Some(face(&[0.0, 0.56, 1.12, 1.68, 2.24], 2.7, (1.02, 0.27))),
             paired: true,
         };
         let color = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
@@ -447,7 +454,7 @@ mod tests {
         let places = |emphasis: f32| -> Vec<f32> {
             let look = look(emphasis);
             let mut places: Vec<f32> =
-                (0..5).map(|at| shape.glyph_left(&shape.heavy, at, &look, look.weight, 300.0)).collect();
+                (0..5).map(|at| shape.glyph_left(shape.heavy(), at, &look, look.weight, 300.0)).collect();
             places.push(shape.baseline(&look, 0));
             places
         };
