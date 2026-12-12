@@ -6,10 +6,14 @@ All notable changes to honeyamp are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+**13 languages, UI scaling, full-screen spectrum bars, selection across library views, and new Flatpak and DMG installers**
+
 ### Added
 
-- honeyamp follows your system language. Type `:language` followed by a space to choose from 13 languages, including Pirate.
-  Switch back with `:language system`. Commands and shortcuts stay the same.
+- honeyamp follows your system language. In the player, type `:language` followed by a space to choose from 13 languages.
+  Try `:language pirate` to bring the queue on deck 🏴‍☠️. Switch back with `:language system`. Commands and shortcuts stay the same.
 - Resize the entire interface with `:ui-scale 125`. Choose 75–150% or use `:ui-scale 100` to reset. Grid zoom still changes cover size separately.
 - Press `b` in full-screen lyrics to show the spectrum alongside any background. Set the number of bars with `:lyrics-bars 24` (12–48, default 36).
 - Type `?mute` in the search window to find the mute shortcut. Use `?` followed by any key or action to look up other shortcuts.
@@ -17,7 +21,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
-- Keep your selection as you switch library views, filter albums or search. Press `v` on an artist, genre or year to include all its albums once.
+- Keep your selection as you switch library views, filter albums or search. Press `v` on an artist, genre or year to add its albums without duplicates.
   Press `v` on a track from a selected album to leave it out. Press Shift+Space to review the list.
 - On macOS, open the downloaded `.dmg` and drag honeyamp to Applications. The disk image replaces the ZIP archive.
 - Press Ctrl+H to focus the left sidebar. The arrow keys now reach the track title and album as well as the artist.
