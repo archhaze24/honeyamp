@@ -290,6 +290,18 @@ impl Geometry {
         first.min(self.counts[album])..end.min(self.counts[album])
     }
 
+    fn stop_visible(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> bool {
+        let top = self.stop_top(album, stop) - scroll;
+        let height = self.stop_height(album, stop);
+        // Ignore subpixel rounding. A stop taller than the viewport cannot
+        // ever fit in full, so require some overlap instead.
+        if viewport < height {
+            top < viewport && top + height > 0.0
+        } else {
+            top >= -0.5 && top + height <= viewport + 0.5
+        }
+    }
+
     /// The scroll offset that brings a stop into view with a little room around it,
     /// or `None` if it is in view.
     fn scroll_to_reveal(&self, album: usize, stop: usize, scroll: f32, viewport: f32) -> Option<f32> {
@@ -790,6 +802,21 @@ impl QueueView {
     /// Half the track rows that fit the view: how far a half-page moves the cursor.
     pub fn half_page(&self) -> isize {
         ((self.viewport / ROW / 2.0).floor() as isize).max(1)
+    }
+
+    /// If scrolling hid the keyboard target, show it before acting on it.
+    /// Use the destination so quick keyboard moves can still be followed by Enter.
+    pub fn reveal_hidden_cursor(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((album, stop)) = self.cursor_stop() else { return false };
+        if self.viewport <= 0.0 || self.geometry.stop_visible(album, stop, self.scroll.target(), self.viewport) {
+            return false;
+        }
+        let goal = self.geometry.scroll_for_jump(album, stop, self.scroll.target(), self.viewport);
+        if let Some(goal) = goal {
+            Clock::global(cx).spring_to(&mut self.scroll, goal, Spring::SCROLL);
+            cx.notify();
+        }
+        goal.is_some()
     }
 
     /// Plays the track under the cursor ([`QueueEvent::TrackActivated`]), or folds or
@@ -1646,6 +1673,23 @@ mod tests {
         assert_eq!(after.track_of(0, 8), Some(7));
         let without_cursor = Geometry::new(vec![Block::for_cursor(8, false, false, None)]);
         assert_eq!(without_cursor.track_of(0, 0), Some(0));
+    }
+
+    #[test]
+    fn a_keyboard_action_needs_a_visible_header_or_track() {
+        let geometry = Geometry::new(vec![
+            Block { tracks: 10, folded: false, foldable: false },
+            Block { tracks: 5, folded: true, foldable: true },
+        ]);
+        for (album, stop) in [(0, 4), (1, 0)] {
+            let top = geometry.stop_top(album, stop);
+            let height = geometry.stop_height(album, stop);
+            assert!(!geometry.stop_visible(album, stop, top + 2.0, 200.0));
+            assert!(!geometry.stop_visible(album, stop, top + height - 201.0, 200.0));
+            assert!(geometry.stop_visible(album, stop, top, 200.0));
+            let scroll = geometry.scroll_for_jump(album, stop, 0.0, 150.0).unwrap();
+            assert!(geometry.stop_visible(album, stop, scroll, 150.0));
+        }
     }
 
     #[test]

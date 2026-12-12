@@ -161,14 +161,22 @@ With the selection bar visible, Enter, Shift+Enter and `p` play only the selecte
 
 ## The queue
 
-With [items marked](browsing.md#the-queue), Enter starts at the topmost marked track and keeps the queue.
-You can remove any selection. Moving requires one continuous block of upcoming tracks and shuffle off. The block stays marked after each move.
+The Queue heading counts [marked albums](browsing.md#the-queue). If you mark individual tracks too, it counts tracks, including songs in marked albums.
+Albums with individually marked tracks stay open. A marked header selects every track in that block.
+With any marks, even off screen, Enter always plays from the topmost marked track and keeps the queue.
+
+With nothing marked, removing an album header removes its whole block, even when unfolded.
+Removing the current track skips to the next remaining track or stops at the end. There is no undo. Your music files stay on disk.
+If you scroll the cursor out of view with nothing marked, Enter, remove, move and mark commands first bring the row back. Release and press again to act. Holding a key never repeats removal. Press `d` twice for `dd`.
+
+Shift+Up or Shift+Down moves a track past one track, even inside a folded album. An album moves past the next or previous block, which can be a single track.
+Only a continuous block after the current track can move, with shuffle off. The block stays marked after each move.
 
 | Key | Command | What it does |
 |---|---|---|
 | `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
 | `V` | `visual-range` | Start or finish adding a range |
-| `<Enter>` | `activate` | Play the track; on a folded album, unfold it |
+| `<Enter>` | `activate` | With no marks, play the track or toggle a foldable album header |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the selected album or track’s folder |
 | `dd`, `x`, `<Del>` | `queue-remove` | Remove all marked entries, or the entry under the cursor if none are marked |
 | `<S-Up>`, `<S-Down>` | `queue-move-up`, `queue-move-down` | Move an upcoming track or album with shuffle off |

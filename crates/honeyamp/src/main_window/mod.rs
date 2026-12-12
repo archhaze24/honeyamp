@@ -206,6 +206,7 @@ pub struct MainWindow {
     context_menu: Option<ContextMenu>,
     details: details::Details,
     keys: PendingKeys,
+    revealed_move_key: Option<String>,
     /// The album that plays, whose cover the grid keeps.
     playing_album: Option<AlbumKey>,
     /// The tile of the playing album's group, in a view of groups.
@@ -325,6 +326,7 @@ impl MainWindow {
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
+                this.revealed_move_key = None;
                 *cx.default_global::<keyseq::EnterPress>() = Default::default();
                 this.keys.cancel(Clock::global(cx));
                 this.title.update(cx, TitleView::close_more);
@@ -493,6 +495,7 @@ impl MainWindow {
             context_menu: None,
             details: Default::default(),
             keys: PendingKeys::default(),
+            revealed_move_key: None,
             playing_album: None,
             playing_group: None,
             filter_shown: String::new(),
@@ -883,6 +886,24 @@ impl MainWindow {
         let focus = self.grid.read(cx).focus();
         // Whether the keyboard cursor is in a track list of the grid.
         let in_tracks = focus == GridFocus::Tracks;
+        // Explicit marks can span several screens. Only guard commands
+        // acting on the cursor itself, never a click or a marked selection.
+        if area == Area::Queue
+            && matches!(
+                command,
+                Command::Activate
+                    | Command::Open
+                    | Command::QueueRemove
+                    | Command::QueueMoveUp
+                    | Command::QueueMoveDown
+                    | Command::Visual
+                    | Command::VisualRange
+            )
+            && !self.queue.read(cx).visual_active()
+            && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
+        {
+            return Ok(None);
+        }
         if area == Area::Queue && matches!(command, Command::Visual | Command::VisualRange) {
             if !self.queue.update(cx, |queue, cx| {
                 if command == Command::VisualRange { queue.toggle_visual_range(cx) } else { queue.toggle_visual(cx) }
@@ -1835,6 +1856,10 @@ impl MainWindow {
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
         let context = self.key_context(window, cx);
+        if self.revealed_move_key.as_deref() == Some(event.keystroke.key.as_str()) {
+            cx.stop_propagation();
+            return;
+        }
         let layout = keyseq::layout(cx);
         let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
             return;
@@ -1902,19 +1927,42 @@ impl MainWindow {
         let step = self.keys.sequence.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         match step {
             Step::Unhandled => {}
-            Step::Pending => cx.stop_propagation(),
+            Step::Pending => {
+                // A held first d must not supply the second d of queue removal on X11.
+                if cfg!(target_os = "linux") && context == KeyContext::Queue {
+                    crate::file_share::claim_file_key(&event.keystroke.key, window, cx);
+                }
+                cx.stop_propagation();
+            }
             Step::Run(resolved) => {
                 cx.stop_propagation();
                 for resolved in resolved {
+                    // Preserve key repeat for ordinary moves. When this press only
+                    // revealed the cursor, require a fresh press to start moving.
+                    if context == KeyContext::Queue
+                        && matches!(resolved.command, Command::QueueMoveUp | Command::QueueMoveDown)
+                        && !self.queue.read(cx).visual_active()
+                        && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
+                    {
+                        self.revealed_move_key = Some(event.keystroke.key.clone());
+                        continue;
+                    }
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    if matches!(
+                    let once = matches!(
                         resolved.command,
-                        Command::CopyFile | Command::OpenFolder | Command::Visual | Command::VisualRange
-                    ) && (event.is_held
-                        || cfg!(target_os = "linux")
-                            && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
+                        Command::CopyFile
+                            | Command::OpenFolder
+                            | Command::Visual
+                            | Command::VisualRange
+                            | Command::QueueRemove
+                    ) || context == KeyContext::Queue
+                        && matches!(resolved.command, Command::Activate | Command::Open);
+                    if once
+                        && (event.is_held
+                            || cfg!(target_os = "linux")
+                                && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
                     {
                         continue;
                     }
@@ -2864,7 +2912,10 @@ impl Render for MainWindow {
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
-            .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
+            .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, window, cx| {
+                if this.revealed_move_key.as_deref() == Some(event.keystroke.key.as_str()) {
+                    this.revealed_move_key = None;
+                }
                 if event.keystroke.key == "enter" {
                     cx.default_global::<keyseq::EnterPress>().release();
                 }
