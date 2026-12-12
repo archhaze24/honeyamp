@@ -2377,7 +2377,11 @@ impl MainWindow {
     fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.filter.update(cx, |input, cx| input.set_text("", window, cx));
         player::with(cx, |player, cx| player.filter("", cx));
-        self.focus_grid(window, cx);
+        // Clearing from the title bar can bypass field focus entirely. Return
+        // the grid to the screen before giving it the keyboard.
+        if !self.end_takeover(window, cx) {
+            self.focus_grid(window, cx);
+        }
     }
 
     fn on_filter_event(
