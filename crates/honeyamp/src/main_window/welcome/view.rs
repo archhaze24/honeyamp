@@ -13,6 +13,7 @@ use honeyamp_ui::{
     motion::{Clock, Motion},
     scrollbar,
     theme::{self, Frame},
+    tint::mix,
 };
 
 use super::{Control, MainWindow, Page, Picker, Welcome};
@@ -119,7 +120,7 @@ impl Card<'_> {
         let entity = self.entity.clone();
         let active = self.focused(control);
         let primary = control == Control::Primary;
-        let outlined = active && !primary;
+        let outlined = active && !primary && !matches!(control, Control::Remove(_));
         let hover = if primary { rgb(0xffcb6a) } else { white(0.095) };
         row()
             .id(SharedString::from(format!("setup-{control:?}")))
@@ -127,7 +128,8 @@ impl Card<'_> {
             .gap(px(8.0))
             .rounded(px(8.0))
             .border_1()
-            .border_color(white(if outlined { 0.68 } else { 0.0 }))
+            .border_color(white(0.0))
+            .when(outlined, |button| button.relative().child(self.state.motion.marker()))
             .when(self.state.mouse, |button| button.hover(move |style| style.bg(hover)))
             .on_click(move |_, window, cx| {
                 entity.update(cx, |this, cx| {
@@ -213,12 +215,8 @@ impl Card<'_> {
         let brand = matches!(self.state.page, Page::Library | Page::Network);
         let dots = row().justify_center().gap(px(6.0)).children(
             [Page::Start, Page::Library, Page::Network, Page::Ready].map(|page| {
-                let active = page == self.state.page;
-                div().rounded_full().w(px(if active { 18.0 } else { 5.0 })).h(px(5.0)).bg(if active {
-                    rgb(GOLD)
-                } else {
-                    white(0.25)
-                })
+                let active = self.state.motion.value(format!("step-{page:?}"), page == self.state.page);
+                div().rounded_full().w(px(5.0 + 13.0 * active)).h(px(5.0)).bg(mix(white(0.25), rgb(GOLD), active))
             }),
         );
         row()
@@ -277,7 +275,8 @@ impl Card<'_> {
                     .h(px(62.0))
                     .rounded(px(10.0))
                     .border_1()
-                    .border_color(white(if self.focused(remove) { 0.68 } else { 0.0 }))
+                    .border_color(white(0.0))
+                    .when(self.focused(remove), |line| line.relative().child(state.motion.marker()))
                     .child(div().text_size(px(20.0)).text_color(rgb(GOLD)).child("▱"))
                     .child(
                         column()
@@ -322,6 +321,9 @@ impl Card<'_> {
             .child(small().mt(px(3.0)).child(tr(info)));
         let children = if control == Control::Network { [label, indicator] } else { [indicator, label] };
         let mut line = div().when(control != Control::Network, |line| line.border_t_1().border_color(white(0.085)));
+        if control != Control::Network {
+            line = line.opacity(0.64 + 0.36 * self.state.motion.value("network", enabled));
+        }
         if enabled {
             line = line.child(
                 self.button(control)
@@ -333,39 +335,43 @@ impl Card<'_> {
                     .children(children),
             );
         } else {
-            line = line.child(row().opacity(0.64).px(px(13.0)).py(px(11.0)).gap(px(12.0)).children(children));
+            line = line.child(row().px(px(13.0)).py(px(11.0)).gap(px(12.0)).children(children));
         }
         line
     }
 
     fn network(&self) -> Div {
         let online = self.state.network;
+        let amount = self.state.motion.value("network", online);
         let switch = row()
             .flex_none()
             .w(px(34.0))
             .h(px(20.0))
             .px(px(2.0))
             .rounded_full()
-            .bg(rgb(if online { GOLD } else { 0x555459 }))
-            .when(online, |switch| switch.justify_end())
-            .child(div().size(px(16.0)).rounded_full().bg(rgb(if online { DARK } else { 0xffffff })));
+            .bg(mix(rgb(0x555459), rgb(GOLD), amount))
+            .child(div().relative().left(px(14.0 * amount)).size(px(16.0)).rounded_full().bg(mix(
+                rgb(0xffffff),
+                rgb(DARK),
+                amount,
+            )));
         let mut permissions =
             group().child(self.permission(Control::Network, tr("welcome-allow"), "welcome-updates", switch));
         for (index, (name, description)) in
             [("LRCLIB", "welcome-lyrics"), ("Artist Pictures", "welcome-pictures")].into_iter().enumerate()
         {
             let checked = online && self.state.grants[index];
+            let amount = self.state.motion.value(format!("grant-{index}"), checked);
             let checkbox = row()
                 .flex_none()
                 .justify_center()
                 .size(px(17.0))
                 .rounded(px(4.0))
                 .border_1()
-                .border_color(white(0.42))
-                .bg(white(0.06))
-                .when(checked, |element| {
-                    element.bg(rgb(GOLD)).border_color(rgb(GOLD)).text_color(rgb(DARK)).child("✓")
-                });
+                .border_color(mix(white(0.42), rgb(GOLD), amount))
+                .bg(mix(white(0.06), rgb(GOLD), amount))
+                .text_color(rgb(DARK))
+                .child(div().opacity(amount).relative().top(px(3.0 * (1.0 - amount))).child("✓"));
             permissions = permissions.child(self.permission(Control::Plugin(index), name, description, checkbox));
         }
         self.intro("welcome-network", "welcome-network-info")
@@ -409,6 +415,7 @@ impl Card<'_> {
         let state = self.state;
         let active = self.focused(Control::Primary);
         let gold = active || state.mouse;
+        let amount = state.motion.value("primary", gold);
         let next = match state.page {
             Page::Ready => "welcome-open",
             Page::Network if state.network => "welcome-confirm",
@@ -419,8 +426,8 @@ impl Card<'_> {
             .h(px(37.0))
             .px(px(if self.narrow { 9.0 } else { 18.0 }))
             .font_weight(FontWeight::SEMIBOLD)
-            .bg(if gold { rgb(GOLD) } else { white(0.07) })
-            .text_color(rgb(if gold { DARK } else { INK }))
+            .bg(mix(rgb(0x2b2b2e), rgb(GOLD), amount))
+            .text_color(mix(rgb(INK), rgb(DARK), amount))
             .child(tr(next))
             .when(gold && state.page == Page::Ready, |button| button.child(icon(Icon::Enter, 13.0, rgb(DARK))));
         let quiet = |control, label, key: &'static str| {
@@ -450,7 +457,8 @@ impl Card<'_> {
                     .p(px(3.0))
                     .rounded(px(12.0))
                     .border_1()
-                    .border_color(white(if active { 0.68 } else { 0.0 }))
+                    .border_color(white(0.0))
+                    .when(active, |button| button.relative().child(state.motion.marker()))
                     .child(primary),
             )
     }
@@ -473,7 +481,7 @@ impl Card<'_> {
                 .rounded(px(7.0))
                 .cursor_pointer()
                 .when(!self.state.mouse && index == picker.index, |item| {
-                    item.bg(white(0.08)).border_1().border_color(white(0.68))
+                    item.relative().bg(white(0.08)).child(self.state.motion.marker())
                 })
                 .when(self.state.mouse, |item| item.hover(|style| style.bg(white(0.07))))
                 .child(language.name())
@@ -507,7 +515,8 @@ impl Card<'_> {
                 div()
                     .occlude()
                     .absolute()
-                    .top(px(top))
+                    .opacity(self.state.motion.value("menu", true))
+                    .top(px(top + (if up { 4.0 } else { -4.0 }) * (1.0 - self.state.motion.value("menu", true))))
                     .left(px(left))
                     .w(px(width))
                     .h(px(height))
@@ -534,6 +543,9 @@ impl MainWindow {
     pub(in crate::main_window) fn welcome_element(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let scan = self.scan_bar(window, cx);
         let Some(state) = self.welcome.as_mut() else { return div() };
+        state.motion.begin(window, cx);
+        state.motion.layer(u8::from(state.picker.is_some()));
+        let menu = state.motion.value("menu", state.picker.is_some());
         let frame = Frame::begin(window, cx);
         let image = about_icon(cx);
         ImageStore::track_option(cx, image.as_ref());
@@ -553,6 +565,7 @@ impl MainWindow {
             opening.value(frame.now)
         };
         let progress = clock.tween_at(entered, 0.0, 1.0, Motion { seconds: 0.2, ..Motion::REFLOW }).value(frame.now);
+        state.motion.opacity(if state.picker.is_some() { menu } else { shown });
         if state.closing.is_some() || shown < 1.0 || progress < 1.0 {
             honeyamp_ui::debug::animate(window, cx, "setup");
         }
@@ -637,5 +650,6 @@ impl MainWindow {
             )
             .child(popup)
             .when_some(state.picker.as_ref(), |overlay, picker| overlay.child(card.picker(picker, viewport)))
+            .child(state.motion.overlay())
     }
 }

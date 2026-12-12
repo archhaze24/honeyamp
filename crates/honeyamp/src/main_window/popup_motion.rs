@@ -1,0 +1,187 @@
+//! A single keyboard cursor per popup. Mark the active control during
+//! prepaint and draw once above the siblings, including scroll containers.
+
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
+
+use gpui::{
+    BorderStyle, Bounds, Canvas, Context, Corners, Edges, Pixels, Rgba, Window, canvas, point, prelude::*, px, quad,
+    rgb, size,
+};
+use honeyamp_ui::motion::{Clock, Easing, Spring, Time, lerp};
+
+use super::MainWindow;
+
+#[derive(Default)]
+pub(super) struct PopupMotion(Rc<RefCell<State>>);
+
+struct Change {
+    seen: bool,
+    from: f32,
+    to: f32,
+    start: Time,
+}
+
+impl Change {
+    fn value(&self, now: Time) -> f32 {
+        lerp(self.from, self.to, Easing::OutCubic.apply((now.since(self.start) / 0.18).clamp(0.0, 1.0)))
+    }
+}
+
+#[derive(Default)]
+struct State {
+    now: Time,
+    reduced: bool,
+    moving: bool,
+    layer: u8,
+    opacity: f32,
+    target: Option<Bounds<Pixels>>,
+    ring: Option<[Spring; 4]>,
+    values: HashMap<String, Change>,
+}
+
+impl State {
+    fn value(&mut self, key: String, active: bool) -> f32 {
+        let target = f32::from(active);
+        let change = self.values.entry(key).or_insert(Change { seen: true, from: target, to: target, start: self.now });
+        change.seen = true;
+        if self.reduced {
+            change.from = target;
+            change.to = target;
+        } else if change.to != target {
+            *change = Change { seen: true, from: change.value(self.now), to: target, start: self.now };
+        }
+        let value = change.value(self.now);
+        self.moving |= (value - target).abs() > 0.0001;
+        value
+    }
+
+    fn bounds(&mut self) -> Option<Bounds<Pixels>> {
+        let Some(target) = self.target else {
+            self.ring = None;
+            return None;
+        };
+        let edges = [target.left(), target.top(), target.right(), target.bottom()].map(f32::from);
+        let springs = self.ring.get_or_insert_with(|| edges.map(Spring::rest));
+        for (spring, edge) in springs.iter_mut().zip(edges) {
+            if self.reduced {
+                spring.snap(edge);
+            } else if spring.target() != edge {
+                spring.retarget(self.now, edge, Spring::RING);
+            }
+            self.moving |= spring.settle(self.now);
+        }
+        let [left, top, right, bottom] = springs.map(|spring| px(spring.value(self.now)));
+        Some(Bounds::new(point(left, top), size((right - left).max(px(1.0)), (bottom - top).max(px(1.0)))))
+    }
+}
+
+impl PopupMotion {
+    pub(super) fn begin(&self, _: &mut Window, cx: &mut Context<MainWindow>) {
+        let mut state = self.0.borrow_mut();
+        let clock = Clock::global(cx);
+        state.values.retain(|_, change| std::mem::take(&mut change.seen));
+        state.now = clock.now();
+        state.reduced = clock.reduce_motion();
+        state.moving = false;
+        state.opacity = 1.0;
+        state.target = None;
+    }
+
+    pub(super) fn layer(&self, layer: u8) {
+        let mut state = self.0.borrow_mut();
+        if state.layer != layer {
+            state.layer = layer;
+            state.ring = None;
+        }
+    }
+
+    pub(super) fn opacity(&self, alpha: f32) {
+        self.0.borrow_mut().opacity = alpha;
+    }
+
+    pub(super) fn value(&self, key: impl Into<String>, active: bool) -> f32 {
+        self.0.borrow_mut().value(key.into(), active)
+    }
+
+    pub(super) fn marker(&self) -> Canvas<()> {
+        let state = self.0.clone();
+        canvas(
+            move |bounds, window, _| {
+                let clip = window.content_mask().bounds;
+                if bounds.intersects(&clip) {
+                    state.borrow_mut().target = Some(bounds.intersect(&clip));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    pub(super) fn overlay(&self) -> Canvas<()> {
+        let state = self.0.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                let mut state = state.borrow_mut();
+                if let Some(bounds) = state.bounds() {
+                    let white = |a| Rgba { a: a * state.opacity, ..rgb(0xffffff) };
+                    window.paint_quad(quad(
+                        bounds,
+                        Corners::all(px(8.0)),
+                        white(0.012),
+                        Edges::all(px(1.0)),
+                        white(0.69),
+                        BorderStyle::Solid,
+                    ));
+                }
+                if state.moving {
+                    honeyamp_ui::debug::animate(window, cx, "popup-controls");
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retargeting_does_not_jump_and_reduced_motion_snaps() {
+        let mut state = State::default();
+        let target = |y| Some(Bounds::new(point(px(10.0), px(y)), size(px(50.0), px(20.0))));
+        state.target = target(0.0);
+        assert_eq!(state.bounds(), state.target);
+        state.target = target(100.0);
+        assert_eq!(state.bounds(), target(0.0));
+        state.now = Time(0.06);
+        let mid = state.bounds();
+        assert!(mid.unwrap().top() > px(0.0) && mid.unwrap().top() < px(100.0));
+        state.target = target(30.0);
+        assert_eq!(state.bounds(), mid);
+        state.reduced = true;
+        assert_eq!(state.bounds(), state.target);
+        state.target = None;
+        assert!(state.bounds().is_none());
+    }
+
+    #[test]
+    fn reversing_a_switch_keeps_its_in_flight_value() {
+        let mut state = State::default();
+        assert_eq!(state.value("switch".into(), false), 0.0);
+        state.value("switch".into(), true);
+        state.now = Time(0.06);
+        let mid = state.value("switch".into(), true);
+        assert!(mid > 0.0 && mid < 1.0);
+        assert_eq!(state.value("switch".into(), false), mid);
+        state.now = Time(1.0);
+        assert_eq!(state.value("switch".into(), false), 0.0);
+    }
+}

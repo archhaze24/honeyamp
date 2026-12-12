@@ -42,6 +42,7 @@ mod gesture;
 mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
+mod popup_motion;
 mod preferences;
 mod settings;
 pub(crate) mod setup;

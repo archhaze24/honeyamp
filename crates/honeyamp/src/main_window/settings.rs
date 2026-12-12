@@ -13,7 +13,7 @@ use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Time};
 use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
 
-use super::MainWindow;
+use super::{MainWindow, popup_motion::PopupMotion};
 use rows::{Item, Rows, raw};
 
 pub(super) enum Action {
@@ -130,6 +130,8 @@ pub(super) struct Settings {
     section_bounds: Rc<Cell<Bounds<Pixels>>>,
     sidebar: ScrollHandle,
     scroll: ScrollHandle,
+    motion: PopupMotion,
+    hovered: Rc<Cell<Option<(&'static str, usize)>>>,
     opened: Option<Time>,
     changed: Option<Time>,
     closing: Option<Time>,
@@ -193,6 +195,8 @@ impl Settings {
             section_bounds: Rc::default(),
             sidebar: ScrollHandle::new(),
             scroll: ScrollHandle::new(),
+            motion: PopupMotion::default(),
+            hovered: Rc::default(),
             opened: None,
             changed: None,
             closing: None,
@@ -472,6 +476,9 @@ impl Settings {
         }
         if key == Key::Space {
             return (false, None);
+        }
+        if vertical || left || right || matches!(key, Key::Enter | Key::Escape | Key::Tab) {
+            self.hovered.set(None);
         }
         let event = if key == Key::Char(',') && (modifiers.ctrl || modifiers.cmd) && !shift && !modifiers.alt {
             if repeat {

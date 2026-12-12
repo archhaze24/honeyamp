@@ -9,6 +9,7 @@ use honeyamp_ui::{
     motion::{Clock, Motion},
     scrollbar,
     theme::{self, Frame},
+    tint::mix,
 };
 
 use super::{
@@ -48,7 +49,7 @@ fn title(text: &'static str) -> Div {
     bold().text_size(px(21.0)).line_height(px(27.0)).child(text)
 }
 
-fn section_icon(section: &str, active: bool) -> gpui::Svg {
+fn section_icon(section: &str, color: Rgba) -> gpui::Svg {
     macro_rules! path {
         ($d:literal) => {
             concat!(
@@ -74,7 +75,7 @@ fn section_icon(section: &str, active: bool) -> gpui::Svg {
         "lrclib" => path!("M3 5h18M3 10h13M3 15h18M3 20h10"),
         _ => path!("M3 3h18v18H3ZM3 17l6-6 4 4 3-3 5 5M15 7h1"),
     };
-    svg().data(data).size(px(16.0)).flex_none().text_color(rgb(if active { GOLD } else { 0xd4d0cb }))
+    svg().data(data).size(px(16.0)).flex_none().text_color(color)
 }
 
 fn help() -> Div {
@@ -134,13 +135,31 @@ impl View<'_> {
 
     fn click(&self, id: &'static str, index: usize, event: Event) -> Stateful<Div> {
         let entity = self.entity.clone();
-        row().id((id, index)).cursor_pointer().hover(|style| style.bg(white(0.09))).on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            entity.update(cx, |this, cx| this.settings_event(event, window, cx));
-        })
+        let hovered = self.state.hovered.clone();
+        let key = (id, index);
+        let hover = self.state.motion.value(format!("hover-{id}-{index}"), hovered.get() == Some(key));
+        row()
+            .id(key)
+            .relative()
+            .cursor_pointer()
+            .when(hover > 0.0, |button| {
+                button.child(div().absolute().inset_0().rounded(px(8.0)).bg(white(0.09 * hover)))
+            })
+            .on_hover(move |inside, window, _| {
+                let target = inside.then_some(key);
+                if (*inside || hovered.get() == Some(key)) && hovered.replace(target) != target {
+                    window.refresh();
+                }
+            })
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                entity.update(cx, |this, cx| this.settings_event(event, window, cx));
+            })
     }
 
     fn button(&self, id: &'static str, index: usize, event: Event, focused: bool) -> Stateful<Div> {
+        let amount = self.state.motion.value(format!("button-{id}-{index}"), focused);
+        let primary = id == "settings-ok";
         self.click(id, index, event)
             .justify_center()
             .h(px(33.0))
@@ -148,24 +167,28 @@ impl View<'_> {
             .rounded(px(8.0))
             .text_size(px(12.0))
             .gap(px(5.0))
-            .bg(white(0.055))
+            .bg(mix(white(0.055), if primary { rgb(GOLD) } else { white(0.115) }, amount))
+            .when(primary, |button| button.text_color(mix(rgb(INK), rgb(0x211708), amount)))
             .border_1()
-            .border_color(white(if focused { 0.68 } else { 0.09 }))
+            .border_color(white(0.09))
+            .when(focused, |button| button.child(self.state.motion.marker()))
     }
 
     fn search(&self) -> Div {
         let state = self.state;
         let active = self.focused(Focus::Search);
+        let amount = state.motion.value("search", active);
         row()
+            .relative()
             .w_full()
             .h(px(35.0))
             .flex_none()
             .rounded(px(8.0))
-            .bg(Rgba { a: 0.15, ..rgb(0) })
+            .bg(mix(Rgba { a: 0.15, ..rgb(0) }, gold(0.045), amount))
             .border_1()
-            .border_color(if active { rgb(GOLD) } else { white(0.09) })
+            .border_color(white(0.09))
             .text_size(px(12.0))
-            .when(active, |field| field.px(px(8.0)).child(state.input.clone()))
+            .when(active, |field| field.px(px(8.0)).child(state.input.clone()).child(state.motion.marker()))
             .when(!active, |field| {
                 field.child(
                     self.click("settings-search", 0, Event::Search)
@@ -194,6 +217,7 @@ impl View<'_> {
             .child(icon(Icon::Link, 12.0, rgb(DIM)));
         if self.narrow {
             let bounds = state.section_bounds.clone();
+            let open = state.menu.as_ref().is_some_and(|menu| menu.sections);
             return row()
                 .flex_none()
                 .p(px(9.0))
@@ -205,9 +229,12 @@ impl View<'_> {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .on_children_prepainted(move |items, _, _| {
-                            if let Some(item) = items.first() {
-                                bounds.set(*item);
+                        .on_children_prepainted(move |items, window, _| {
+                            if let Some(&next) = items.first()
+                                && bounds.replace(next) != next
+                                && open
+                            {
+                                window.refresh();
                             }
                         })
                         .child(
@@ -222,6 +249,8 @@ impl View<'_> {
         let nav = state.rows.sections.iter().copied().enumerate().map(|(index, section)| {
             let active = section == state.section && state.query.trim().is_empty();
             let focused = section == state.section && self.focused(Focus::Sidebar);
+            let amount = state.motion.value(format!("section-{section}"), active);
+            let color = mix(rgb(0xd4d0cb), rgb(GOLD), amount);
             div()
                 .when(matches!(section, "modified" | "lrclib"), |item| {
                     item.child(div().my(px(6.0)).h(px(1.0)).bg(white(0.09)))
@@ -234,12 +263,11 @@ impl View<'_> {
                         .gap(px(9.0))
                         .rounded(px(8.0))
                         .border_1()
-                        .border_color(white(if focused { 0.68 } else { 0.0 }))
-                        .text_color(rgb(0xd4d0cb))
-                        .when(active, |button| {
-                            button.bg(gold(0.13)).text_color(rgb(GOLD)).font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .child(section_icon(section, active))
+                        .border_color(white(0.0))
+                        .text_color(color)
+                        .bg(gold(0.13 * amount))
+                        .when(focused, |button| button.child(state.motion.marker()))
+                        .child(section_icon(section, color))
                         .child(div().flex_1().min_w_0().truncate().child(section_title(section)))
                         .when(section == "modified", |button| {
                             button.child(small().text_color(rgb(GOLD)).child(count.to_string()))
@@ -270,26 +298,30 @@ impl View<'_> {
         let state = self.state;
         let active = self.focused(Focus::Edit) && state.index == index;
         let event = Event::Activate(index);
+        if matches!(field.kind, PreferenceKind::Toggle) {
+            let on = state.motion.value(format!("toggle-{}", field.key), field.checked());
+            return row().child(
+                self.click("settings-toggle", index, event)
+                    .flex_none()
+                    .w(px(34.0))
+                    .h(px(20.0))
+                    .rounded_full()
+                    .bg(mix(rgb(0x555459), rgb(GOLD), on))
+                    .child(
+                        div().absolute().top(px(2.0)).left(px(2.0 + 14.0 * on)).size(px(16.0)).rounded_full().bg(mix(
+                            rgb(0xffffff),
+                            rgb(0x241c10),
+                            on,
+                        )),
+                    ),
+            );
+        }
         let button = self.button("settings-edit", index, event, false);
         if field.item == Item::Folders {
             return row().child(button.child(format!("{}…", tr("settings-edit"))));
         }
         if field.key == "link-add" || field.key.starts_with("link-remove:") {
             return row().child(button.child(field.name));
-        }
-        if matches!(field.kind, PreferenceKind::Toggle) {
-            let on = field.checked();
-            return row().child(
-                self.click("settings-toggle", index, event)
-                    .flex_none()
-                    .w(px(34.0))
-                    .h(px(20.0))
-                    .px(px(2.0))
-                    .rounded_full()
-                    .bg(rgb(if on { GOLD } else { 0x555459 }))
-                    .when(on, |toggle| toggle.justify_end())
-                    .child(div().size(px(16.0)).rounded_full().bg(rgb(if on { 0x241c10 } else { 0xffffff }))),
-            );
         }
         let choice = matches!(field.kind, PreferenceKind::Choice(_));
         let width = if self.narrow {
@@ -303,14 +335,16 @@ impl View<'_> {
         };
         if active {
             return row()
+                .relative()
                 .w(px(width))
                 .h(px(34.0))
                 .px(px(8.0))
                 .bg(white(0.05))
                 .rounded(px(8.0))
                 .border_1()
-                .border_color(rgb(GOLD))
+                .border_color(white(0.09))
                 .text_size(px(12.0))
+                .child(state.motion.marker())
                 .child(state.input.clone());
         }
         let anchor = field.bounds.clone();
@@ -369,6 +403,7 @@ impl View<'_> {
         let last = !state.visible.get(index + 1).is_some_and(same_group);
         let plugin = matches!(item, Item::Permission(_));
         let detail = plugin && PLUGINS.contains(&state.section) && state.query.trim().is_empty();
+        let modified = state.motion.value(format!("modified-{}", field.key), field.modified() && !detail);
         let link_button = field.key == "link-add" || field.key.starts_with("link-remove:");
         let name = if detail {
             tr(if field.checked() { "settings-plugin-enabled" } else { "settings-plugin-disabled" })
@@ -380,8 +415,8 @@ impl View<'_> {
             .min_w_0()
             .gap(px(3.0))
             .when(!link_button, |label| {
-                label.child(row().child(bold().min_w_0().child(name)).when(field.modified() && !detail, |line| {
-                    line.child(div().ml(px(7.0)).size(px(6.0)).rounded_full().bg(rgb(GOLD)))
+                label.child(row().child(bold().min_w_0().child(name)).when(modified > 0.0, |line| {
+                    line.child(div().ml(px(7.0)).size(px(6.0)).rounded_full().bg(gold(modified)))
                 }))
             })
             .child(small().child(if detail { tr("settings-bundled") } else { field.info }));
@@ -389,7 +424,7 @@ impl View<'_> {
             label = label.child(small().truncate().child(field.display(&field.value)));
         }
         if field.resettable() && !detail {
-            label = label.child(small().text_color(rgb(GOLD)).text_size(px(11.0)).child(format!(
+            label = label.child(small().opacity(modified).text_color(rgb(GOLD)).text_size(px(11.0)).child(format!(
                 "{} · {}",
                 tr("settings-default"),
                 field.display(&field.default)
@@ -407,15 +442,19 @@ impl View<'_> {
             );
         }
         let entity = self.entity.clone();
+        let amount = state.motion.value(format!("row-{}", field.key), focused);
         let line = row()
             .id(("settings-row", index))
+            .relative()
             .w_full()
             .min_h(px(66.0))
             .p(px(if self.narrow { 9.0 } else { 12.0 }))
             .gap(px(7.0))
             .border_1()
-            .border_color(white(if focused { 0.68 } else { 0.0 }))
-            .when(focused, |line| line.rounded(px(9.0)).bg(white(0.025)))
+            .border_color(white(0.0))
+            .rounded(px(9.0))
+            .bg(white(0.025 * amount))
+            .when(focused, |line| line.child(state.motion.marker()))
             .when(first, |line| line.rounded_t(px(13.0)))
             .when(last, |line| line.rounded_b(px(13.0)))
             .when(!(self.focused(Focus::Edit) && state.index == index), |line| {
@@ -427,6 +466,7 @@ impl View<'_> {
             .when(field.resettable() && !detail, |line| {
                 line.child(
                     self.click("settings-reset", index, Event::Reset(index))
+                        .opacity(modified)
                         .size(px(27.0))
                         .rounded(px(6.0))
                         .justify_center()
@@ -486,6 +526,8 @@ impl View<'_> {
                 .overflow_y_scroll()
                 .track_scroll(&state.scroll)
                 .p(px(if self.narrow { 12.0 } else { 17.0 }))
+                .relative()
+                .top(px(9.0 * (1.0 - progress)))
                 .opacity(progress)
                 .child(title)
                 .children(state.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
@@ -510,7 +552,7 @@ impl View<'_> {
         )
     }
 
-    fn menu(&self, menu: &Menu) -> Div {
+    fn menu(&self, menu: &Menu, progress: f32) -> Div {
         let state = self.state;
         let anchor = if menu.sections {
             state.section_bounds.get()
@@ -530,12 +572,15 @@ impl View<'_> {
         let options = menu.choices.iter().copied().enumerate().map(|(index, option)| {
             let text =
                 if menu.sections { section_title(option).to_owned() } else { state.visible[state.index].label(option) };
+            let focused = index == menu.index;
+            let amount = state.motion.value(format!("option-{option}"), focused);
             self.click("settings-choice", index, Event::Choose(index))
                 .w_full()
                 .h(px(30.0))
                 .px(px(10.0))
                 .rounded(px(7.0))
-                .when(index == menu.index, |button| button.bg(white(0.08)).border_1().border_color(white(0.68)))
+                .bg(white(0.08 * amount))
+                .when(focused, |button| button.child(state.motion.marker()))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .when(Some(index) == menu.selected, |button| button.text_color(rgb(GOLD)).child("✓"))
         });
@@ -553,7 +598,7 @@ impl View<'_> {
                     .occlude()
                     .absolute()
                     .left(px(left))
-                    .top(px(top))
+                    .top(px(top + (if up { 4.0 } else { -4.0 }) * (1.0 - progress)))
                     .w(px(width))
                     .h(px(height))
                     .rounded(px(12.0))
@@ -574,7 +619,7 @@ impl View<'_> {
             )
     }
 
-    fn dialog(&self, dialog: &Dialog) -> Div {
+    fn dialog(&self, dialog: &Dialog, progress: f32) -> Div {
         let state = self.state;
         let cancel = dialog.cancel();
         let mut content = column()
@@ -639,14 +684,18 @@ impl View<'_> {
                         .enumerate()
                 {
                     let entity = self.entity.clone();
+                    let focused = dialog.index == index;
+                    let amount = state.motion.value(name, focused);
                     let field = row()
+                        .relative()
                         .w_full()
                         .h(px(34.0))
                         .px(px(8.0))
                         .rounded(px(8.0))
                         .border_1()
-                        .border_color(if dialog.index == index { rgb(GOLD) } else { white(0.13) })
-                        .bg(white(0.05))
+                        .border_color(white(0.13))
+                        .bg(mix(white(0.05), gold(0.075), amount))
+                        .when(focused, |field| field.child(state.motion.marker()))
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             entity.update(cx, |this, cx| this.settings_event(Event::Dialog(index), window, cx));
                         })
@@ -672,14 +721,12 @@ impl View<'_> {
             .child(
                 self.button("settings-cancel", 0, Event::Cancel, dialog.index == cancel).child(tr("settings-cancel")),
             )
-            .child(
-                self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel)
-                    .when(dialog.index > cancel, |button| button.bg(rgb(GOLD)).text_color(rgb(0x211708)))
-                    .child(tr(confirm)),
-            );
+            .child(self.button("settings-ok", 0, Event::Dialog(cancel + 1), dialog.index > cancel).child(tr(confirm)));
         row().absolute().inset_0().occlude().justify_center().bg(Rgba { a: 0.56, ..rgb(0) }).child(
             column()
                 .gap(px(12.0))
+                .relative()
+                .top(px(9.0 * (1.0 - progress)))
                 .w(px(418.0))
                 .max_w(px((self.viewport.0 - 36.0).max(1.0)))
                 .max_h(px((self.viewport.1 - 36.0).max(1.0)))
@@ -718,6 +765,18 @@ impl MainWindow {
             None
         };
         let Some(state) = self.settings.as_mut() else { return div() };
+        let motion = &state.motion;
+        motion.begin(window, cx);
+        let layer = if state.dialog.is_some() {
+            2
+        } else if state.menu.is_some() {
+            1
+        } else {
+            0
+        };
+        motion.layer(layer);
+        let menu_opacity = motion.value("menu", layer == 1);
+        let dialog_opacity = motion.value("dialog", layer == 2);
         // Reload applies the language after the new config has arrived.
         if state.rows.language_changed() {
             state.reselect();
@@ -733,6 +792,11 @@ impl MainWindow {
         let closing = state
             .closing
             .map_or(1.0, |time| clock.tween_at(time, 1.0, 0.0, Motion { seconds: 0.15, ..Motion::REFLOW }).value(now));
+        state.motion.opacity(match layer {
+            1 => menu_opacity,
+            2 => dialog_opacity,
+            _ => amount * closing,
+        });
         if closing <= 0.0 {
             let entity = cx.entity();
             window.defer(cx, move |window, cx| {
@@ -804,7 +868,12 @@ impl MainWindow {
             .line_height(px(19.0))
             .text_color(rgb(INK))
             .child(card)
-            .when_some(state.menu.as_ref(), |overlay, menu| overlay.child(view.menu(menu)))
-            .when_some(state.dialog.as_ref(), |overlay, dialog| overlay.child(view.dialog(dialog)))
+            .when_some(state.menu.as_ref(), |overlay, menu| {
+                overlay.child(view.menu(menu, menu_opacity).opacity(menu_opacity))
+            })
+            .when_some(state.dialog.as_ref(), |overlay, dialog| {
+                overlay.child(view.dialog(dialog, dialog_opacity).opacity(dialog_opacity))
+            })
+            .child(state.motion.overlay())
     }
 }

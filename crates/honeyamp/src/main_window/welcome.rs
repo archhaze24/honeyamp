@@ -73,6 +73,7 @@ fn forward(key: Key, shift: bool) -> bool {
 }
 
 pub(super) struct Welcome {
+    motion: super::popup_motion::PopupMotion,
     pub(super) language: Language,
     pub(super) folders: Vec<PathBuf>,
     pub(super) network: bool,
@@ -104,6 +105,7 @@ impl Welcome {
         search: Option<String>,
     ) -> Self {
         Self {
+            motion: Default::default(),
             language,
             folders,
             network,
