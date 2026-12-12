@@ -1,12 +1,11 @@
-//! The search popup: a borderless window of its own that appears over other
-//! applications, shows the search popup of the UI crate, and goes away on Escape, on
-//! a choice, or when it loses the keyboard focus.
+//! Search in the main window and in a separate window above other applications.
+//! Both hosts use the same search field, results, commands and shortcuts.
 //!
 //! Its keys come from the `search` context of the core keymap: every keystroke in the
 //! popup window is read with a [`KeySequencer`] before the text field sees it
 //! ([`intercept`]), and what is not bound there is typed.
 //!
-//! GPUI cannot hide a single window, so the popup window is created each time it is
+//! For global search, the popup window is created each time it is
 //! shown and removed each time it is hidden. It is a borderless overlay in the upper
 //! part of the screen, of the kind [`search_popup::window_candidates`] picks for the
 //! platform: a frameless non-activating panel without the system's shadow on macOS,
@@ -45,7 +44,8 @@ use crate::{log, platform};
 /// The root view of the popup window.
 pub struct PopupWindow {
     popup: Entity<SearchPopup>,
-    pub(crate) anchor: Option<search_popup::PopupAnchor>,
+    embedded: bool,
+    return_focus: Option<gpui::FocusHandle>,
     gnome_overlay: bool,
     /// What the results shown are for.
     query: String,
@@ -68,24 +68,40 @@ pub struct PopupWindow {
     _subscriptions: [Subscription; 3],
 }
 
+pub(crate) struct SearchClosed;
+impl gpui::EventEmitter<SearchClosed> for PopupWindow {}
+
 impl PopupWindow {
+    pub(crate) fn embedded(query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let this = Self::new(query, false, false, true, window, cx);
+        window.focus(&this.popup.read(cx).focus_handle(cx), cx);
+        this
+    }
+
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.popup.read(cx).focus_handle(cx), cx);
+    }
+
+    pub(crate) fn search_focus(&self, cx: &App) -> gpui::FocusHandle {
+        self.popup.read(cx).focus_handle(cx)
+    }
+
     fn new(
         query: Option<String>,
         autohide: bool,
         gnome_overlay: bool,
-        anchor: Option<search_popup::PopupAnchor>,
+        embedded: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        search_popup::prepare_window(window);
+        let return_focus = if embedded { window.focused(cx) } else { None };
         cx.observe_global::<crate::file_share::FileShare>(|_, cx| cx.notify()).detach();
-        honeyamp_ui::debug::name_window(window, cx, "popup");
-        // Only the rounded popup and its own shadow show, not the window around them.
-        // On macOS the window is still hidden here (see `search_popup::window_candidates`),
-        // so the frame it loses is never seen.
-        platform::make_frameless(window, cx);
-        // The popup fades in and out by itself.
-        platform::animate_itself(window);
+        if !embedded {
+            search_popup::prepare_window(window);
+            honeyamp_ui::debug::name_window(window, cx, "popup");
+            platform::make_frameless(window, cx);
+            platform::animate_itself(window);
+        }
         let popup = cx.new(|cx| SearchPopup::new(window, cx));
         let subscriptions = [
             cx.subscribe_in(&popup, window, Self::on_popup_event),
@@ -112,7 +128,8 @@ impl PopupWindow {
         ];
         let mut this = Self {
             popup,
-            anchor,
+            embedded,
+            return_focus,
             gnome_overlay,
             query: String::new(),
             autohide,
@@ -132,8 +149,7 @@ impl PopupWindow {
         this
     }
 
-    /// Fades the popup out and then removes its window. Whatever was chosen is already
-    /// on its way; keys typed meanwhile go nowhere.
+    /// Return the keyboard immediately. Only global search owns a window to remove.
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.hide_task.is_some() {
             return;
@@ -141,6 +157,19 @@ impl PopupWindow {
         self.keys.reset();
         self.key_timer = None;
         let fade = self.popup.update(cx, |popup, cx| popup.hide(cx));
+        if self.embedded {
+            self.dismiss_context_menu(cx);
+            player::with(cx, |player, _| player.end_search());
+            if let Some(handle) = &self.return_focus {
+                window.focus(handle, cx);
+            }
+            self.hide_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(fade).await;
+                this.update(cx, |_, cx| cx.emit(SearchClosed)).ok();
+            }));
+            cx.notify();
+            return;
+        }
         self.hide_task = Some(cx.spawn_in(window, async move |_, cx| {
             cx.background_executor().timer(fade).await;
             cx.update(|window, cx| {
@@ -293,16 +322,20 @@ impl PopupWindow {
                 // A usage line is an answer to read: the palette stays to show it.
                 let answer_to_read = matches!(command, Command::Help(Some(_)));
                 let ran = command.to_string();
-                let handle = window.window_handle().downcast::<PopupWindow>();
+                let popup = cx.entity().downgrade();
+                let handle = window.window_handle();
                 cx.defer(move |cx| {
                     let outcome = dispatch::dispatch(Action::Command(command), Origin::Popup, cx);
                     if let Err(error) = &outcome {
                         log::info(error);
                     }
-                    let Some(handle) = handle else { return };
                     handle
-                        .update(cx, |this, window, cx| {
-                            this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
+                        .update(cx, |_, window, cx| {
+                            popup
+                                .update(cx, |this, cx| {
+                                    this.command_done(outcome, stay || answer_to_read, &ran, window, cx);
+                                })
+                                .ok();
                         })
                         .ok();
                 });
@@ -377,7 +410,7 @@ impl PopupWindow {
     ) {
         // A popup on its way out has already done what it was for: a click on a row
         // as it fades does nothing more.
-        if self.is_hiding() && !matches!(event, SearchPopupEvent::QueryChanged(_)) {
+        if self.is_hiding() {
             return;
         }
         match event {
@@ -594,10 +627,10 @@ impl PopupWindow {
 
     /// Reads a keystroke with the `search` context of the keymap. Returns whether it
     /// was taken; one that was not is typed into the field.
-    fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn on_keystroke(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let _work = honeyamp_ui::debug::ui_work(cx, "input: search popup key");
         // Keys typed while the popup fades out would land in a field about to go.
-        if self.is_hiding() || cx.default_global::<keyseq::EnterPress>().consume_repeat(&keystroke.key) {
+        if self.is_hiding() {
             return true;
         }
         let layout = keyseq::layout(cx);
@@ -789,7 +822,11 @@ impl Render for PopupWindow {
                 }
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
-            .child(search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx))
+            .child(if self.embedded {
+                search_popup::embedded_content(&self.popup, toast, controls, window, cx)
+            } else {
+                search_popup::window_content(&self.popup, self.gnome_overlay, toast, controls, window, cx)
+            })
             .children(menu)
     }
 }
@@ -886,7 +923,11 @@ fn show_action(id: u64, facet: Option<Facet>) -> Action {
 /// [`App::intercept_keystrokes`].
 pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
     let Some(Some(popup)) = window.root::<PopupWindow>() else { return };
-    if popup.update(cx, |popup, cx| popup.on_keystroke(&event.keystroke, window, cx)) {
+    // Each window checks a physical press exactly once. Embedded search has
+    // already gone through MainWindow's interceptor.
+    if cx.default_global::<keyseq::EnterPress>().consume_repeat(&event.keystroke.key)
+        || popup.update(cx, |popup, cx| popup.on_keystroke(&event.keystroke, window, cx))
+    {
         cx.stop_propagation();
     }
 }
@@ -895,17 +936,16 @@ pub(crate) fn intercept(event: &KeystrokeEvent, window: &mut Window, cx: &mut Ap
 pub(crate) fn open(
     query: Option<String>,
     autohide: bool,
-    anchor: Option<search_popup::PopupAnchor>,
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Result<WindowHandle<PopupWindow>, String> {
     let mut failures = Vec::new();
-    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, anchor, cx) {
+    for (kind, mut options) in search_popup::window_candidates(APP_ID, app::state(cx).gnome_overlay, cx) {
         let gnome_overlay = matches!(options.window_bounds, Some(gpui::WindowBounds::Maximized(_)));
         crate::platform::power::limit_frames(&mut options, cx);
         let query = query.clone();
         match cx.open_window(options, move |window, cx| {
-            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, anchor, window, cx))
+            cx.new(|cx| PopupWindow::new(query, autohide, gnome_overlay, false, window, cx))
         }) {
             Ok(handle) => {
                 if !failures.is_empty() {

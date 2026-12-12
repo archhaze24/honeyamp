@@ -13,6 +13,9 @@ cannot open the upgraded file.
 ### Added
 
 - Press `u` to restore the previous queue and playback position after an accidental song choice.
+- Search from the title bar opens inside the player. The global shortcut still opens a separate window.
+- Review marked albums and tracks with Shift+Space. Use the arrows to check their order before playing.
+- Run `honeyamp completions bash`, `zsh` or `fish` to generate [shell completions](docs/cli.md#tab-completion).
 - Fold the playing album with ← and click its track title to find the song in the library.
 - [Copy a track](docs/keyboard.md#copying-music-files) with missing cover art and local lyrics added to a temporary copy. The original stays untouched.
 - Play Musepack files (`.mpc`). The first scan after updating rereads tags once and corrects channel counts for multichannel WavPack.

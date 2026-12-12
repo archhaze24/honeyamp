@@ -243,9 +243,9 @@ Choose **Use automatic lyrics** or run `:lyrics-source auto` to let it use synce
 In local mode, playback skips online lookups for this track. A manual fetch or cache build can
 still update the cache. Turning the network off alone leaves cached lyrics available.
 
-Lyrics early or late? In the lyrics, `>` shows them 0.1 seconds later, `<` earlier, and Backspace resets.
-`:lyrics-offset +0.5` shifts them by any amount. The offset is kept per track. An `[offset:]` tag in the file is
-applied as well.
+Lyrics early or late? In the grid, an open album or the lyrics, press `>` to show synced lyrics 0.1 seconds later
+or `<` to show them 0.1 seconds earlier. For a larger change, `:lyrics-offset +0.5` adds half a second to the current delay.
+Honeyamp saves the adjustment per track. Backspace in the lyrics clears it. The file’s `[offset:]` tag still applies.
 
 During an instrumental gap three dots stand in for a line and light up one by one until the next line. A gap is a
 timed line with no words, or one that only marks the music, such as `♪` or `(instrumental)`.
@@ -274,7 +274,7 @@ a short note names it:
 
 The visuals stay above the playback controls and faint enough to read the lyrics over. Paused, they settle and stop
 drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
-`>`, `<` and Backspace shift the lyrics there too. Where the links show, `K`, the arrow up, `h` or `l` takes the
+Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
 that goes somewhere in the library (`gp`, `/`, a view, a link, "Open in window" from the search popup) closes them
 first. `f` also returns to the grid.

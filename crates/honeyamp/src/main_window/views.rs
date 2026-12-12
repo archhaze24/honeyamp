@@ -477,6 +477,19 @@ pub(crate) struct CenterView {
 impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
+    pub(super) fn toggle_selection_order(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.grid.read(cx).visual_count().is_none() {
+            return false;
+        }
+        self.selection.toggle(cx);
+        true
+    }
+
+    pub(super) fn move_selection_order(&mut self, delta: isize, cx: &mut Context<Self>) -> bool {
+        let Some(selection) = self.grid.read(cx).visual_count() else { return false };
+        self.selection.move_cursor(delta, selection.count, cx)
+    }
+
     pub(super) fn collapse_selection(&mut self, cx: &mut Context<Self>) -> bool {
         self.selection.collapse(cx)
     }

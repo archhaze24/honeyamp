@@ -802,7 +802,9 @@ mod tests {
         let mut lyrics = keys_of(&keymap, Context::Lyrics, "lyrics-offset", "lyrics-offset");
         lyrics.sort();
         assert_eq!(lyrics, ["<", ">"]);
-        assert!(keys_of(&keymap, Context::Grid, "lyrics-offset", "lyrics-offset").is_empty());
+        let mut grid = keys_of(&keymap, Context::Grid, "lyrics-offset", "lyrics-offset");
+        grid.sort();
+        assert_eq!(grid, lyrics);
         // Text entry keeps plain letters; its own bindings are still shown.
         assert!(keys_of(&keymap, Context::Filter, "shuffle", "shuffle").is_empty());
         assert!(keys_of(&keymap, Context::Search, "shuffle", "shuffle").is_empty());

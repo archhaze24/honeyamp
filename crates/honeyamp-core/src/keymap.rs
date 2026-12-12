@@ -227,10 +227,16 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "<D-6>", "view 6"),
     // The grid: Enter opens, Shift+Enter plays.
     (Context::Grid, "<Enter>", "open"),
+    (Context::Grid, "<lt>", "lyrics-offset -0.1"),
+    (Context::Grid, ">", "lyrics-offset +0.1"),
+    (Context::Album, "<lt>", "lyrics-offset -0.1"),
+    (Context::Album, ">", "lyrics-offset +0.1"),
     (Context::Grid, "v", "visual"),
     (Context::Grid, "V", "visual-range"),
+    (Context::Grid, "<S-Space>", "selection-order"),
     (Context::Album, "v", "visual"),
     (Context::Album, "V", "visual-range"),
+    (Context::Album, "<S-Space>", "selection-order"),
     (Context::Grid, "o", "open-folder"),
     (Context::Album, "o", "open-folder"),
     (Context::Queue, "o", "open-folder"),
@@ -813,12 +819,14 @@ mod tests {
             assert_eq!(command(context, "="), "volume +5", "{context:?}");
             assert_eq!(command(context, "-"), "volume -5", "{context:?}");
         }
-        for context in [Context::Lyrics, Context::LyricsFullscreen] {
+        for context in [Context::Grid, Context::Album, Context::Lyrics, Context::LyricsFullscreen] {
             assert_eq!(command(context, "<lt>"), "lyrics-offset -0.1", "{context:?}");
             assert_eq!(command(context, ">"), "lyrics-offset +0.1", "{context:?}");
+        }
+        for context in [Context::Lyrics, Context::LyricsFullscreen] {
             assert_eq!(command(context, "<BS>"), "lyrics-offset 0", "{context:?}");
         }
-        assert_eq!(keymap.lookup(Context::Grid, &keys(">")), KeyMatch::None, "only over the lyrics");
+        assert_eq!(keymap.lookup(Context::Filter, &keys(">")), KeyMatch::None);
         assert_eq!(command(Context::Search, "<D-o>"), "open-in-window");
         assert_eq!(command(Context::Search, "<D-1>"), "open-in-window album");
         assert_eq!(command(Context::Search, "<D-2>"), "open-in-window artist");
@@ -1037,6 +1045,10 @@ mod tests {
         assert_eq!(command(Context::Grid, "V"), Command::VisualRange);
         assert_eq!(command(Context::Album, "v"), Command::Visual);
         assert_eq!(command(Context::Album, "V"), Command::VisualRange);
+        for area in [Context::Grid, Context::Album] {
+            assert_eq!(command(area, "<S-Space>"), Command::SelectionOrder);
+            assert_eq!(command(area, "<Space>"), Command::PlayPause);
+        }
         // The search popup is text input: its own Control keys win there.
         assert_eq!(command(Context::Search, "<C-j>"), Command::Move(Direction::Down));
     }

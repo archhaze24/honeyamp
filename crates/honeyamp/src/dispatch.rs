@@ -150,6 +150,7 @@ pub fn route(command: &Command) -> Route {
         | Command::CopySelection
         | Command::Visual
         | Command::VisualRange
+        | Command::SelectionOrder
         | Command::OpenFolder
         | Command::CopyFile
         | Command::CopyOriginal
@@ -342,6 +343,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::CopySelection
         | Command::Visual
         | Command::VisualRange
+        | Command::SelectionOrder
         | Command::OpenFolder
         | Command::CopyFile
         | Command::CopyOriginal => OverLyrics::Inert,
@@ -892,6 +894,7 @@ mod tests {
         for command in [
             Command::Visual,
             Command::VisualRange,
+            Command::SelectionOrder,
             Command::QueueRemove,
             Command::HistorySync,
             Command::CacheBuild(CacheBuildAction::Ask),

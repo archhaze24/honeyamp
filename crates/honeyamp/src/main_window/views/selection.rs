@@ -1,7 +1,9 @@
 //! The action bar below a visual selection. Its height comes out of the grid's
 //! viewport so even the last track can scroll clear of the buttons.
 
-use gpui::{Div, Entity, FontWeight, ObjectFit, ScrollHandle, SharedString, Window, div, img, prelude::*, px};
+use gpui::{
+    Div, Entity, Focusable, FontWeight, ObjectFit, ScrollHandle, SharedString, Window, div, img, prelude::*, px,
+};
 use honeyamp_core::{command::Command, keymap::Context};
 use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey, GridMenuTarget, VisualCount};
 use honeyamp_ui::controls::{Kbd, Tooltip, button_surface};
@@ -25,7 +27,8 @@ pub(super) struct SelectionBar {
     last: Option<VisualCount>,
     outgoing: Option<(VisualCount, Tween)>,
     shown: Tween,
-    expanded: bool,
+    /// The open list has its own cursor so browsing never extends a grid range.
+    cursor: Option<usize>,
     list_height: Tween,
     scroll: ScrollHandle,
 }
@@ -36,7 +39,7 @@ impl SelectionBar {
             last: None,
             outgoing: None,
             shown: Tween::fixed(0.0),
-            expanded: false,
+            cursor: None,
             list_height: Tween::fixed(0.0),
             scroll: ScrollHandle::default(),
         }
@@ -46,11 +49,27 @@ impl SelectionBar {
         HEIGHT * self.shown.value(now) + self.list_height.value(now)
     }
 
+    pub(super) fn toggle(&mut self, cx: &mut gpui::Context<CenterView>) {
+        if !self.collapse(cx) {
+            self.cursor = Some(0);
+            self.scroll = ScrollHandle::default();
+            cx.notify();
+        }
+    }
+
     pub(super) fn collapse(&mut self, cx: &mut gpui::Context<CenterView>) -> bool {
-        if !self.expanded {
+        if self.cursor.take().is_none() {
             return false;
         }
-        self.expanded = false;
+        cx.notify();
+        true
+    }
+
+    pub(super) fn move_cursor(&mut self, delta: isize, count: usize, cx: &mut gpui::Context<CenterView>) -> bool {
+        let Some(cursor) = self.cursor else { return false };
+        let (next, offset) = move_in_list(cursor, delta, count, -f32::from(self.scroll.offset().y));
+        self.cursor = Some(next);
+        self.scroll.set_offset(gpui::point(px(0.0), px(-offset)));
         cx.notify();
         true
     }
@@ -88,10 +107,10 @@ impl SelectionBar {
             self.shown =
                 Clock::global(cx).tween_at(now, self.shown.value(now), target, Motion { moves: true, ..motion });
         }
-        if current.is_none() {
-            self.expanded = false;
-        }
-        let rows = current.filter(|_| self.expanded).map_or(0, |count| count.count.min(MAX_ROWS));
+        self.cursor = self.cursor.zip(current).map(|(i, count)| i.min(count.count.saturating_sub(1)));
+        let cursor = self.cursor;
+        let expanded = cursor.is_some();
+        let rows = current.filter(|_| expanded).map_or(0, |count| count.count.min(MAX_ROWS));
         let height = ROW * rows as f32;
         if self.list_height.target() != height {
             let motion = if rows > 0 { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
@@ -110,7 +129,6 @@ impl SelectionBar {
         let shown = self.shown.value(now);
         let grid = grid.clone();
         let center = cx.entity();
-        let expanded = self.expanded;
         let list_height = self.list_height.value(now);
         let scroll = self.scroll.clone();
         let palette = frame.palette;
@@ -166,7 +184,9 @@ impl SelectionBar {
             let end = if list_height > 0.0 { first + MAX_ROWS + 1 } else { 0 };
             let preview = model.visual_preview(covers.max(end));
             let disclosure = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
-            let hint = if model.in_tracks() {
+            let hint = if expanded {
+                None
+            } else if model.in_tracks() {
                 let selected = model
                     .track_cursor()
                     .is_some_and(|(album, track)| model.visual_contains(GridMenuTarget::Track { album, track }));
@@ -176,6 +196,9 @@ impl SelectionBar {
                 shortcut_hint(cx, context, &Command::Open).map(|key| format!("{key}  Open album"))
             };
             let mut tooltip = if expanded { "Hide play order" } else { "Show play order" }.to_owned();
+            if let Some(key) = shortcut_hint(cx, context, &Command::SelectionOrder) {
+                tooltip.push_str(&format!("  {key}"));
+            }
             if let Some(hint) = &hint {
                 tooltip.push_str(&format!("  ·  {hint}"));
             }
@@ -190,15 +213,12 @@ impl SelectionBar {
                 .overflow_hidden()
                 .text_color(palette.accent_soft)
                 .tooltip(move |_, cx| Tooltip::view(tooltip.clone(), cx))
-                .on_click(move |_, _, cx| {
+                .on_click(move |_, window, cx| {
                     if current.is_some() {
                         center.update(cx, |view, cx| {
-                            let selection = &mut view.selection;
-                            selection.expanded = !selection.expanded;
-                            if selection.expanded {
-                                selection.scroll = ScrollHandle::default();
+                            if view.toggle_selection_order(cx) {
+                                window.focus(&view.grid.read(cx).focus_handle(cx), cx);
                             }
-                            cx.notify();
                         });
                     }
                 })
@@ -278,6 +298,9 @@ impl SelectionBar {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
+                        .when(cursor == Some(i), |row| {
+                            row.bg(palette.accent_wash(0.18)).text_color(palette.accent_soft)
+                        })
                         .child(div().w(px(42.0)).font_features(tabular()).child((i + 1).to_string()))
                         .child(cover(grid.read(cx), key, &palette))
                         .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
@@ -301,6 +324,13 @@ impl SelectionBar {
         });
         Some(div().flex_none().w_full().h(px(self.height(now))).overflow_hidden().opacity(shown).child(bar))
     }
+}
+
+fn move_in_list(cursor: usize, delta: isize, count: usize, offset: f32) -> (usize, f32) {
+    let next = cursor.saturating_add_signed(delta).min(count.saturating_sub(1));
+    let min = next.saturating_sub(MAX_ROWS - 1);
+    let max = next.min(count.saturating_sub(MAX_ROWS));
+    (next, offset.clamp(min as f32 * ROW, max as f32 * ROW))
 }
 
 fn first_visible(count: usize, offset: f32) -> usize {
@@ -364,6 +394,17 @@ fn summary(current: VisualCount, outgoing: Option<(VisualCount, f32)>, wide: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_cursor_reveals_whole_rows_and_stops_at_both_ends() {
+        assert_eq!(move_in_list(0, -1, 7, 0.0), (0, 0.0));
+        assert_eq!(move_in_list(0, 1, 3, 0.0), (1, 0.0));
+        assert_eq!(move_in_list(3, 1, 7, 0.0), (4, 0.0));
+        assert_eq!(move_in_list(4, 1, 7, 0.5 * ROW), (5, ROW));
+        assert_eq!(move_in_list(2, -1, 7, 1.5 * ROW), (1, ROW));
+        assert_eq!(move_in_list(2, isize::MAX, 7, 0.0), (6, 2.0 * ROW));
+        assert_eq!(move_in_list(6, isize::MIN, 7, 2.0 * ROW), (0, 0.0));
+    }
 
     #[test]
     fn preview_scroll_stays_on_the_last_page_when_marks_are_removed() {

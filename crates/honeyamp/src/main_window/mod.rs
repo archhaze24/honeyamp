@@ -231,6 +231,7 @@ pub struct MainWindow {
     /// suggestions smoothly; `None` before its first frame, which takes it at once.
     palette: Palette,
     command_open: bool,
+    search: Option<Entity<crate::popup::PopupWindow>>,
     palette_shown: Tween,
     palette_height: Option<Spring>,
     /// What the palette shows, made when something changes.
@@ -525,6 +526,7 @@ impl MainWindow {
             back: Vec::new(),
             palette: Palette::new(KeyContext::Grid, cx),
             command_open: false,
+            search: None,
             palette_shown: Tween::fixed(0.0),
             palette_height: None,
             palette_content: PaletteContent::default(),
@@ -617,6 +619,11 @@ impl MainWindow {
     /// drawn: the area that had it if it is still on screen, else the panel shown in
     /// place of the grid, else the grid.
     fn restore_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search) = self.active_search(cx) {
+            let focus = search.read(cx).search_focus(cx);
+            window.focus(&focus, cx);
+            return;
+        }
         if self.command_open {
             window.focus(&self.command.read(cx).focus_handle(cx), cx);
             return;
@@ -865,6 +872,9 @@ impl MainWindow {
 
     /// Lights the side panel that has the keyboard.
     fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_search(cx).is_some() {
+            return;
+        }
         let area = self.area(window, cx);
         let filtering = self.filter.read(cx).focus_handle(cx).is_focused(window);
         if !keep_grid_marks(area, self.screen_shown, filtering) {
@@ -990,6 +1000,9 @@ impl MainWindow {
             }
         }
         if area == Area::Grid && self.grid.read(cx).visual_count().is_some() {
+            if self.navigate_selection(&command, 1, cx) {
+                return Ok(None);
+            }
             match command {
                 Command::Close => {
                     if !self.center.update(cx, |center, cx| center.collapse_selection(cx)) {
@@ -1029,6 +1042,11 @@ impl MainWindow {
             }
         }
         match command {
+            Command::SelectionOrder => {
+                if area != Area::Grid || !self.center.update(cx, |center, cx| center.toggle_selection_order(cx)) {
+                    return Err(DispatchError::NotHere("mark albums or tracks first"));
+                }
+            }
             Command::Visual | Command::VisualRange => {
                 if area != Area::Grid
                     || !self.grid.update(cx, |grid, cx| grid.toggle_visual(command == Command::VisualRange, cx))
@@ -1558,6 +1576,9 @@ impl MainWindow {
 
     /// Takes up a changed config: the views and the library folders.
     pub(crate) fn config_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(search) = &self.search {
+            search.update(cx, |popup, cx| popup.refresh_shortcuts(cx));
+        }
         self.configure_panel_swipe(window, cx);
         let config = &app::state(cx).config;
         let views: Vec<SharedString> = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
@@ -1660,6 +1681,21 @@ impl MainWindow {
         Ok(())
     }
 
+    fn navigate_selection(&self, command: &Command, count: u32, cx: &mut Context<Self>) -> bool {
+        let delta = match command {
+            Command::Move(Direction::Up | Direction::Left) => -1,
+            Command::Move(Direction::Down | Direction::Right) => 1,
+            Command::Page(Vertical::Up) => -5,
+            Command::Page(Vertical::Down) => 5,
+            Command::HalfPage(Vertical::Up) => -2,
+            Command::HalfPage(Vertical::Down) => 2,
+            Command::Top => isize::MIN,
+            Command::Bottom => isize::MAX,
+            _ => return false,
+        };
+        self.center.update(cx, |center, cx| center.move_selection_order(delta.saturating_mul(count as isize), cx))
+    }
+
     /// Batch navigation within one view. Moving between lyric links and
     /// the reader still requires individual focus changes.
     pub(crate) fn counted_navigation(
@@ -1678,6 +1714,9 @@ impl MainWindow {
         }
         match context {
             KeyContext::Grid | KeyContext::Album => {
+                if self.navigate_selection(command, count, cx) {
+                    return Some(Ok(None));
+                }
                 match command {
                     Command::Move(direction) => {
                         self.grid.update(cx, |grid, cx| grid.counted_steps(grid_step(*direction), count, cx));
@@ -1906,6 +1945,12 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
+        if let Some(search) = this.active_search(cx).cloned() {
+            if search.update(cx, |popup, cx| popup.on_keystroke(&event.keystroke, window, cx)) {
+                cx.stop_propagation();
+            }
+            return;
+        }
         let overlay = this.about
             || this.context_menu.as_ref().is_some_and(ContextMenu::is_open)
             || this.title.read(cx).more_open()
@@ -2025,6 +2070,9 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_search(cx).is_some() {
+            return;
+        }
         let context = self.key_context(window, cx);
         if !context.is_text_input() {
             self.handle_key(&event.keystroke, event.is_held, context, window, cx);
@@ -2147,7 +2195,8 @@ impl MainWindow {
                     let once = context.is_text_input() && matches!(resolved.command, Command::Activate)
                         || matches!(
                             resolved.command,
-                            Command::ContextMenu
+                            Command::SelectionOrder
+                                | Command::ContextMenu
                                 | Command::CopyFile
                                 | Command::CopyOriginal
                                 | Command::CopySelection
@@ -2600,10 +2649,49 @@ impl MainWindow {
         self.open_palette(PaletteMode::Commands, window, cx);
     }
 
+    pub(crate) fn active_search(&self, cx: &App) -> Option<&Entity<crate::popup::PopupWindow>> {
+        self.search.as_ref().filter(|search| !search.read(cx).is_hiding())
+    }
+
+    pub(crate) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(search) = self.active_search(cx).cloned() else { return false };
+        search.update(cx, |popup, cx| popup.hide(window, cx));
+        true
+    }
+
+    pub(crate) fn open_search(&mut self, query: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss_transients(cx);
+        self.close_cache_card(cx);
+        self.finish_history_card(false, cx);
+        self.set_about(false, cx);
+        if self.command_open {
+            self.close_command_line(window, cx);
+        }
+        if let Some(search) = &self.search {
+            search.update(cx, |popup, cx| {
+                popup.reappear(cx);
+                popup.show_search(Some(query.as_deref().unwrap_or_default()), window, cx);
+                popup.focus(window, cx);
+            });
+        } else {
+            let search = cx.new(|cx| crate::popup::PopupWindow::embedded(query, window, cx));
+            cx.subscribe(&search, |this, search, _: &crate::popup::SearchClosed, cx| {
+                if this.search.as_ref() == Some(&search) && search.read(cx).is_hiding() {
+                    this.search = None;
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.search = Some(search);
+        }
+        cx.notify();
+    }
+
     /// Opens the palette for commands (`:`) or the keys (`?`), empty. Opened again while
     /// open (in either mode), it keeps the context it was first opened from: its keys are
     /// those of the place the keyboard was in.
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_search(window, cx);
         self.dismiss_transients(cx);
         self.close_cache_card(cx);
         self.finish_history_card(false, cx);
@@ -2816,9 +2904,7 @@ impl MainWindow {
             return None;
         }
         let content = self.palette_content.clone();
-        let viewport = shell::content_size(window);
-        let (width, room) = (f32::from(viewport.width), f32::from(viewport.height));
-        let maximum = room - 2.0 * PALETTE_MARGIN;
+        let (top, card_width, maximum) = command_palette::overlay_layout(window);
         let wanted = command_palette::fitted_height(content.items.len(), content.hint.is_some(), maximum);
         let clock = Clock::global(cx);
         let mut height = self.palette_height.unwrap_or_else(|| Spring::rest(wanted));
@@ -2832,10 +2918,6 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "palette size");
         }
         self.palette_height = Some(height);
-        // Keep the input still as the number of matches changes.
-        let tallest = command_palette::height(command_palette::ROWS_SHOWN, true);
-        let top = (room * 0.2).min(room - tallest - PALETTE_MARGIN).max(PALETTE_MARGIN);
-        let card_width = command_palette::CARD_WIDTH.min(width - 2.0 * PALETTE_MARGIN);
         let entity = cx.entity();
         let palette = CommandPalette::new(self.command.clone(), content)
             .equalizer(honeyamp_ui::search_popup::footer_equalizer(window, cx))
@@ -2888,8 +2970,6 @@ impl MainWindow {
     }
 }
 
-/// The least room between the palette and the window's edges.
-const PALETTE_MARGIN: f32 = 16.0;
 /// What the empty field of the palette's keys mode says.
 const KEYS_PLACEHOLDER: &str = "What it does, or its keys";
 
@@ -3117,11 +3197,12 @@ impl Render for MainWindow {
                 .child(WhichKey::new(typed, keys).shown(shown).closing(panel.closing))
         });
         let confirming = self.confirming();
-        let share = if self.command_open || self.about || confirming || self.keys.panel.is_some() {
-            None
-        } else {
-            crate::file_share::feedback(!self.screen_shown, window, cx)
-        };
+        let share =
+            if self.search.is_some() || self.command_open || self.about || confirming || self.keys.panel.is_some() {
+                None
+            } else {
+                crate::file_share::feedback(!self.screen_shown, window, cx)
+            };
         let toast = (share.is_none() || ready).then(|| self.toast_element(now, window, cx)).flatten();
         let share = share.map(|share| {
             // Only persistent controls have reserved space. A short preparation
@@ -3178,7 +3259,7 @@ impl Render for MainWindow {
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(Self::phase_marks())
-            .when(!self.about && !confirming, |content| content.child(self.zoom_gestures(cx)))
+            .when(!self.about && !confirming && self.search.is_none(), |content| content.child(self.zoom_gestures(cx)))
             .child(self.shell.clone())
             .children(playing_details)
             .children(share)
@@ -3188,6 +3269,7 @@ impl Render for MainWindow {
             .children(history_card)
             .children(which_key)
             .children(palette)
+            .children(self.search.clone().map(|search| div().absolute().inset_0().child(search)))
             .children(about)
             .children(debug)
             .child(painted)

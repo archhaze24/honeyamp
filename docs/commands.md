@@ -58,6 +58,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 |---|---|---|
 | `visual` | | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track in the library or queue |
 | `visual-range` | | Start or finish adding a range to the selection |
+| `selection-order` | | Show or hide the [play order of marked albums and tracks](browsing.md#selecting-several-albums-or-tracks) |
 | `play-album` | | Replace the queue and play the selected album from the start |
 | `play-selection` | | Replace the queue and play the selected album or all the albums in the selected group |
 | `play-next` | | Queue the selected album or track to play next |

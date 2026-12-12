@@ -18,6 +18,7 @@ honeyamp [OPTIONS] [COMMAND]
 | `volume-down [STEP]` | Turn the volume down by STEP percent, 5 by default (1 to 100) |
 | `cmd [-w] <COMMAND>…` | Run any command of the `:` command line, with its arguments; `-w` shows the window first |
 | `commands` | List every command `cmd` accepts |
+| `completions <SHELL>` | Print a Tab completion script for Bash, Zsh or Fish |
 | `default-config` | Print a config file with every setting at its default, explained |
 | `quit` | Quit the running player |
 | `help` | Print help; `honeyamp help <command>` for one command |
@@ -37,10 +38,25 @@ honeyamp [OPTIONS] [COMMAND]
 
 `toggle-search-popup` and `toggle-popup` still work as aliases for `search-popup`.
 
+## Tab completion
+
+With `honeyamp` on your `PATH`, add the line for your shell to its startup file.
+
+| Shell | File | Line to add |
+|---|---|---|
+| Bash | `~/.bashrc` | `source <(honeyamp completions bash)` |
+| Zsh | `~/.zshrc`, after `compinit` | `source <(honeyamp completions zsh)` |
+| Fish | `~/.config/fish/config.fish` | `honeyamp completions fish \| source` |
+
+If Zsh completion is off, add `autoload -Uz compinit && compinit` before the line above.
+Open a new terminal or run the line in your current shell. Type `honeyamp cmd -w goto-p` and press Tab
+to complete `goto-playing`. The shell also completes top-level commands and options. You can try it
+with the player closed.
+
 ## Running commands
 
-`cmd` takes a command exactly as typed in the `:` command palette (press `:` in the window to open it); the words after
-it are joined with spaces, so quotes are not needed:
+`cmd` joins the words after it with spaces. To keep quotation marks in a search filter,
+wrap the filter in single quotes, as in `honeyamp cmd search 'artist:"sigur ros"'`.
 
 ```sh
 honeyamp cmd seek +30

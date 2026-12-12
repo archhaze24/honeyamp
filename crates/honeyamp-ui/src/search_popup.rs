@@ -1719,41 +1719,13 @@ fn window_bounds_on(screen: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds { origin: gpui::point(x, y.max(screen.origin.y)), size }
 }
 
-/// The player window and its display, when search was opened from the player.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PopupAnchor {
-    display: gpui::DisplayId,
-    work_area: Bounds<Pixels>,
-    player: Bounds<Pixels>,
-}
-
-impl PopupAnchor {
-    /// Captures the source window while its position is available.
-    pub fn from_window(window: &Window, cx: &App) -> Option<Self> {
-        let display = window.display(cx)?;
-        Some(Self { display: display.id(), work_area: display.visible_bounds(), player: window.bounds() })
-    }
-
-    fn bounds(&self) -> Bounds<Pixels> {
-        let mut bounds = window_bounds_on(self.player);
-        let origin = self.work_area.origin;
-        let far = self.work_area.bottom_right();
-        bounds.origin.x = bounds.origin.x.clamp(origin.x, (far.x - bounds.size.width).max(origin.x));
-        bounds.origin.y = bounds.origin.y.clamp(origin.y, (far.y - bounds.size.height).max(origin.y));
-        bounds
-    }
-}
-
 /// Window options for a search window of `kind`.
-fn window_options(kind: gpui::WindowKind, app_id: &str, anchor: Option<PopupAnchor>, cx: &App) -> gpui::WindowOptions {
+fn window_options(kind: gpui::WindowKind, app_id: &str, cx: &App) -> gpui::WindowOptions {
     let display = cx.primary_display();
-    let bounds = anchor.map_or_else(
-        || match &display {
-            Some(display) => window_bounds_on(display.visible_bounds()),
-            None => Bounds { origin: gpui::point(px(0.0), px(0.0)), size: window_size() },
-        },
-        |anchor| anchor.bounds(),
-    );
+    let bounds = match &display {
+        Some(display) => window_bounds_on(display.visible_bounds()),
+        None => Bounds { origin: gpui::point(px(0.0), px(0.0)), size: window_size() },
+    };
     gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
         // No title bar: on macOS that also leaves out the window buttons.
@@ -1771,7 +1743,7 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, anchor: Option<PopupAnch
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        display_id: anchor.map(|anchor| anchor.display).or_else(|| display.map(|display| display.id())),
+        display_id: display.map(|display| display.id()),
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         app_id: Some(app_id.to_string()),
         window_decorations: Some(gpui::WindowDecorations::Client),
@@ -1792,15 +1764,10 @@ fn window_options(kind: gpui::WindowKind, app_id: &str, anchor: Option<PopupAnch
 ///   where the compositor has no layer shell (GNOME), an undecorated window.
 /// - X11 and elsewhere: an undecorated window. (A pop-up there is a window that the
 ///   window manager never gives the keyboard.)
-pub fn window_candidates(
-    app_id: &str,
-    gnome_overlay: bool,
-    anchor: Option<PopupAnchor>,
-    cx: &App,
-) -> Vec<(&'static str, gpui::WindowOptions)> {
+pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'static str, gpui::WindowOptions)> {
     let mut candidates = Vec::new();
     if cfg!(any(target_os = "macos", target_os = "windows")) {
-        candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, anchor, cx)));
+        candidates.push(("pop-up panel", window_options(gpui::WindowKind::PopUp, app_id, cx)));
         if cfg!(target_os = "macos") {
             return candidates;
         }
@@ -1810,14 +1777,9 @@ pub fn window_candidates(
         use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
         // Anchored to the top edge only, the surface is centred horizontally; the
         // margin puts it a fifth of the way down the screen.
-        let top = anchor.map_or_else(
-            || {
-                cx.primary_display().map_or(px(120.0), |display| {
-                    display.visible_bounds().size.height * SCREEN_POSITION - px(MARGIN_TOP)
-                })
-            },
-            |anchor| anchor.bounds().origin.y - anchor.work_area.origin.y,
-        );
+        let top = cx
+            .primary_display()
+            .map_or(px(120.0), |display| display.visible_bounds().size.height * SCREEN_POSITION - px(MARGIN_TOP));
         let layer = gpui::WindowKind::LayerShell(LayerShellOptions {
             namespace: format!("{app_id}.search"),
             layer: Layer::Overlay,
@@ -1826,9 +1788,9 @@ pub fn window_candidates(
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             ..Default::default()
         });
-        candidates.push(("layer-shell overlay", window_options(layer, app_id, anchor, cx)));
+        candidates.push(("layer-shell overlay", window_options(layer, app_id, cx)));
     }
-    let toplevel = || window_options(gpui::WindowKind::Normal, app_id, anchor, cx);
+    let toplevel = || window_options(gpui::WindowKind::Normal, app_id, cx);
     if gnome_overlay {
         let mut options = toplevel();
         // Mutter paints black behind fullscreen surfaces; maximized ones can show the desktop.
@@ -1849,7 +1811,9 @@ pub fn prepare_window(window: &mut Window) {
 
 /// How far below its place the popup starts as it fades in (and ends as it fades
 /// out), in logical pixels: it rises into place. Reduced motion leaves only the fade.
-pub(crate) const POPUP_RISE: f32 = 6.0;
+pub(crate) fn popup_rise(shown: f32, reduced: bool) -> f32 {
+    if reduced { 0.0 } else { (1.0 - shown) * 6.0 }
+}
 
 /// The popup's drop shadow, also under the command palette and the About card of the
 /// main window.
@@ -1871,13 +1835,41 @@ pub fn window_content(
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
+    popup_content(popup, gnome_overlay, false, toast, controls, window, cx)
+}
+
+/// In the player the search card shares the palette's bounds and motion.
+pub fn embedded_content(
+    popup: &Entity<SearchPopup>,
+    toast: Option<gpui::AnyElement>,
+    controls: Option<gpui::AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
+    popup_content(popup, false, true, toast, controls, window, cx)
+}
+
+fn popup_content(
+    popup: &Entity<SearchPopup>,
+    gnome_overlay: bool,
+    embedded: bool,
+    toast: Option<gpui::AnyElement>,
+    controls: Option<gpui::AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
     let clock = Clock::global(cx);
     let now = clock.now();
     let viewport_height = f32::from(window.viewport_size().height);
-    let top = if gnome_overlay { (viewport_height * SCREEN_POSITION).max(MARGIN_TOP) } else { MARGIN_TOP };
+    let (top, width, available) = if embedded {
+        crate::command_palette::overlay_layout(window)
+    } else {
+        let top = if gnome_overlay { (viewport_height * SCREEN_POSITION).max(MARGIN_TOP) } else { MARGIN_TOP };
+        (top, POPUP_SIZE.0, viewport_height - top - MARGIN_BOTTOM)
+    };
     let controls_height = if controls.is_some() { 48.0 } else { 0.0 };
-    let mut room = viewport_height - top - MARGIN_BOTTOM - controls_height;
-    if gnome_overlay {
+    let mut room = available - controls_height;
+    if gnome_overlay || embedded {
         room = room.min(POPUP_SIZE.1);
     }
     let view = popup.read(cx);
@@ -1896,16 +1888,17 @@ pub fn window_content(
     if growing || !view.presence.done(now) {
         crate::debug::animate(window, cx, "popup size");
     }
-    let rise = if clock.reduce_motion() { 0.0 } else { (1.0 - shown) * POPUP_RISE };
+    let rise = popup_rise(shown, clock.reduce_motion());
     let dismissed = popup.clone();
     div()
         .size_full()
-        .when_some(crate::shell::popup_backing(window, cx), |root, tint| root.bg(tint))
+        .when(!embedded, |root| root.when_some(crate::shell::popup_backing(window, cx), |root, tint| root.bg(tint)))
+        .when(embedded, |root| root.occlude())
         .pt(px(top + rise))
-        .px(px(MARGIN_X))
+        .px(px(if embedded { 0.0 } else { MARGIN_X }))
         .flex()
         .flex_col()
-        .when(gnome_overlay, |root| root.items_center())
+        .when(gnome_overlay || embedded, |root| root.items_center())
         .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| dismissed.update(cx, |popup, cx| popup.dismiss(cx)))
         .child(
             div()
@@ -1914,7 +1907,7 @@ pub fn window_content(
                 .relative()
                 .w_full()
                 .flex_none()
-                .when(gnome_overlay, |card| card.max_w(px(POPUP_SIZE.0)))
+                .when(gnome_overlay || embedded, |card| card.max_w(px(width)))
                 .h(px(height.value(now).round()))
                 .opacity(shown)
                 .rounded(px(radius::BAR))
@@ -2006,17 +1999,11 @@ mod tests {
     }
 
     #[test]
-    fn search_from_the_player_stays_on_its_display() {
-        let work_area = Bounds::new(gpui::point(px(-1280.0), px(24.0)), gpui::size(px(1280.0), px(900.0)));
-        let player = Bounds::new(gpui::point(px(-760.0), px(260.0)), gpui::size(px(620.0), px(650.0)));
-        let anchor = PopupAnchor { display: gpui::DisplayId::new(2), work_area, player };
-        let bounds = anchor.bounds();
-        assert_eq!(bounds.origin.x + bounds.size.width / 2.0, px(-450.0));
-        assert_eq!(bounds.bottom_right().y, work_area.bottom_right().y);
-
-        let player = Bounds::new(gpui::point(px(-400.0), px(35.0)), gpui::size(px(400.0), px(700.0)));
-        let bounds = PopupAnchor { player, ..anchor }.bounds();
-        assert_eq!(bounds.bottom_right().x, work_area.bottom_right().x);
+    fn popup_motion_has_the_same_endpoints_in_both_hosts() {
+        assert_eq!(popup_rise(0.0, false), 6.0);
+        assert_eq!(popup_rise(0.5, false), 3.0);
+        assert_eq!(popup_rise(1.0, false), 0.0);
+        assert_eq!(popup_rise(0.0, true), 0.0);
     }
 
     fn related(available: [bool; 4]) -> Vec<RelatedHint> {

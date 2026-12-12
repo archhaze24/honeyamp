@@ -138,6 +138,17 @@ pub const ROWS_SHOWN: usize = 8;
 /// The width of the card in the main window, the same as the search popup.
 pub const CARD_WIDTH: f32 = search_popup::POPUP_SIZE.0;
 
+/// Shared resting position for search, commands and key help. Leave the input
+/// in place as results arrive, reserving room for a full list below it.
+pub fn overlay_layout(window: &Window) -> (f32, f32, f32) {
+    const MARGIN: f32 = 16.0;
+    let viewport = crate::shell::content_size(window);
+    let room = f32::from(viewport.height);
+    let width = CARD_WIDTH.min(f32::from(viewport.width) - 2.0 * MARGIN);
+    let top = (room * 0.2).min(room - height(ROWS_SHOWN, true) - MARGIN).max(MARGIN);
+    (top, width, (room - top - MARGIN).max(0.0))
+}
+
 /// The colour of error messages.
 const ERROR_TEXT: Rgba = Rgba { r: 1.0, g: 0.56, b: 0.52, a: 1.0 };
 
@@ -707,7 +718,7 @@ impl RenderOnce for PaletteCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
         let shown = self.shown.clamp(0.0, 1.0);
-        let rise = if self.reduce_motion { 0.0 } else { (1.0 - shown) * search_popup::POPUP_RISE };
+        let rise = search_popup::popup_rise(shown, self.reduce_motion);
         div().pt(px(rise)).w_full().child(
             div()
                 .occlude()

@@ -363,6 +363,9 @@ static COMMANDS: &[CommandSpec] = &[
         a.choice(args::VERTICALS).map(Command::HalfPage)
     }),
     spec("visual", &[], Navigation, NO_ARGS, "Mark or unmark one album or track", |_| Ok(Command::Visual)),
+    spec("selection-order", &[], Navigation, NO_ARGS, "Show or hide the play order of marked items", |_| {
+        Ok(Command::SelectionOrder)
+    }),
     spec("visual-range", &[], Navigation, NO_ARGS, "Start or finish a range of albums or tracks", |_| {
         Ok(Command::VisualRange)
     }),
@@ -1117,7 +1120,16 @@ mod tests {
         assert_eq!(complete("queue-r"), vec!["queue-random-album", "queue-remove"]);
         assert_eq!(
             complete("se"),
-            vec!["search", "search-next", "search-popup", "search-prev", "search-previous", "seek", "seek-line"]
+            vec![
+                "search",
+                "search-next",
+                "search-popup",
+                "search-prev",
+                "search-previous",
+                "seek",
+                "seek-line",
+                "selection-order"
+            ]
         );
         assert!(complete("xyz").is_empty());
         assert_eq!(complete("").len(), commands().iter().map(|s| 1 + s.aliases.len()).sum::<usize>());

@@ -1,5 +1,7 @@
 //! The command line: starting the app, and controlling the running one.
 
+mod completions;
+
 use std::path::Path;
 
 use clap::{Parser, Subcommand};
@@ -108,6 +110,11 @@ enum CliCommand {
     },
     /// List the commands that `cmd`, the `:` command line and key bindings accept
     Commands,
+    /// Print a shell script that completes honeyamp commands on Tab
+    Completions {
+        #[arg(value_enum)]
+        shell: completions::Shell,
+    },
     /// Print a config file with every setting at its default, to start from
     DefaultConfig,
     /// Quit the running player
@@ -189,6 +196,7 @@ impl Cli {
                 if show_window { Invocation::Send(Request::ShowAndCommand(text)) } else { send(text) }
             }
             Some(CliCommand::Commands) => Invocation::Print(command::help_text()),
+            Some(CliCommand::Completions { shell }) => Invocation::Print(shell.script()),
             Some(CliCommand::DefaultConfig) => Invocation::Print(honeyamp_core::config::default_config_text()),
         })
     }
@@ -307,6 +315,20 @@ mod tests {
     fn printing_commands_need_no_player() {
         assert!(matches!(invocation(&["commands"]), Invocation::Print(text) if text.contains("play-pause")));
         assert!(matches!(invocation(&["default-config"]), Invocation::Print(text) if text.contains("[library]")));
+    }
+
+    #[test]
+    fn completions_include_the_player_registry() {
+        for shell in ["bash", "zsh", "fish"] {
+            let Invocation::Print(script) = invocation(&["completions", shell]) else {
+                panic!("expected a script");
+            };
+            for spec in command::commands() {
+                assert!(script.contains(spec.name), "{shell} is missing {}", spec.name);
+            }
+        }
+        assert!(Cli::try_parse_from(["honeyamp", "completions"]).is_err());
+        assert!(Cli::try_parse_from(["honeyamp", "completions", "unknown"]).is_err());
     }
 
     #[test]

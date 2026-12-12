@@ -629,6 +629,8 @@ pub enum Command {
     Visual,
     /// Start or finish adding a range to the selection.
     VisualRange,
+    /// Show or hide the ordered list of marked albums and tracks.
+    SelectionOrder,
     /// Switch to the view that arranges by `facet` and go to the playing album there:
     /// its album artist's, year's or first genre's group open in a view that groups by
     /// it, or for [`Facet::Album`] the album open in a view that groups nothing, with the
@@ -811,6 +813,7 @@ impl Command {
             Command::ContextMenu => "context-menu",
             Command::Visual => "visual",
             Command::VisualRange => "visual-range",
+            Command::SelectionOrder => "selection-order",
             Command::OpenFolder => "open-folder",
             Command::GotoCursor(_) => "goto-cursor",
             Command::TogglePanel(_) => "toggle-panel",

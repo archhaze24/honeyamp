@@ -111,7 +111,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | `<leader>w` | `toggle-waveform` | Waveform in the seek bar |
 | `<leader>v` | `toggle-spectrum` | Spectrum in the player bar |
 | `<D-S-f>` | `search` | Open library search |
-| `<leader>f` | `search-popup` | Open or close library search over the player |
+| `<leader>f` | `search-popup` | Open or close library search inside the player |
 | `<leader>o`, `<D-,>` | `open-config` | Open the config file |
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan-library` | Scan the library again |
@@ -131,6 +131,9 @@ The same applies to opening the folder and fetching lyrics for an album (`:lyric
 `v` and `V` first reveal a hidden cursor even if you have marks.
 
 With items marked, Enter opens an album. Shift+Enter and `p` play the selection in marking order.
+Press Shift+Space (`selection-order`) in the grid or an open album to review the order.
+Use the arrows or `j` and `k` to move through the list. Shift+Space or Esc closes it and keeps your marks.
+Space still pauses or resumes playback.
 `i` plays it next in that order. `a` appends it, shuffling tracks if track shuffle is on.
 Esc closes the selection list or open album first. Clear marks before opening a folder or copying a single item.
 
@@ -197,8 +200,8 @@ The block stays marked after each move.
 | Key | Command | What it does |
 |---|---|---|
 | `<Enter>` | `activate` | Play from this synced line in the left panel |
-| `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier |
-| `<BS>` | `lyrics-offset 0` | Reset the offset |
+| `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier. Also works in the grid and an open album |
+| `<BS>` (Backspace) | `lyrics-offset 0` | Reset the offset |
 | `v` | `lyrics-visual next` | Switch to the next visual behind the full-screen lyrics, or off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
 | `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |

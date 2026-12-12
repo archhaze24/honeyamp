@@ -5,8 +5,9 @@ Press Option+Space on macOS or Ctrl+Alt+Space on Windows and Linux to open or cl
 [`[hotkeys]`](configuration.md#hotkeys), or see [Linux](linux.md#global-hotkeys) for desktop bindings on Wayland.
 
 In the main window, click the magnifying glass in the title bar or press Command+Shift+F on macOS or Alt+Shift+F
-by default on Windows and Linux. Press comma then `f`, or run `:search-popup`, to open or close search over the
-player on its current display. The global shortcut and `honeyamp search-popup` open it on the primary display.
+by default on Windows and Linux. Search opens inside the player, in the same place as `:` and `?`.
+Press comma then `f`, or run `:search-popup`, to toggle it. Esc returns the keyboard to where you were.
+The global shortcut and `honeyamp search-popup` open a separate window on the primary display.
 The command `search [query]` optionally fills in the query, as in `honeyamp cmd search slowdive`.
 
 Use the [live filter](browsing.md#the-live-filter) (`/` or `filter`) to narrow the current view by the same matching
@@ -14,8 +15,8 @@ rules.
 
 ## The popup
 
-The popup goes away on Esc, after a choice,
-when it loses the keyboard focus, or on a click around it. Results come as you type, in sections: albums, artists,
+Press Esc, choose a result or click outside the popup to close it. The separate window also closes
+when it loses focus by default. Results come as you type, in sections: albums, artists,
 tracks and lyrics, up to 20 in each, with the matched parts marked. With nothing typed it shows what you listened to
 lately: the playing track first, then the albums played last.
 
@@ -50,8 +51,8 @@ Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy selected text in the 
 With no text selected, this copies the highlighted result. In **Lyrics**, you get just the matching line,
 without a timestamp or track details.
 
-To copy a title or line while keeping the query text selected, you need the mouse even for the highlighted result.
-Right-click the result and press the same shortcut or click the title at the top of its menu.
+To copy a title or line while keeping the query text selected, press Shift+F10 on the highlighted
+result or right-click any result. Press the same copy shortcut or click the title at the top of the menu.
 The highlight stays where it was.
 
 Click a result or press Enter on the selected result to play:

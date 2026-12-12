@@ -530,10 +530,11 @@ fn window_closed(cx: &mut App, id: WindowId) {
         state.panel = None;
         state.panel_closed = Some(Instant::now());
     }
+    let search_closed = popup_closed || (main_closed && state.popup.is_none());
     if popup_closed || main_closed {
         crate::file_share::windows_changed(cx);
     }
-    if popup_closed {
+    if search_closed {
         player::with(cx, |player, _| player.end_search());
     }
     if main_closed {
@@ -696,6 +697,13 @@ pub(crate) fn notify_main_window(text: String, cx: &mut App) {
 
 /// Shows the search popup, or hides it if it is shown.
 pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx: &mut App) -> Outcome {
+    if from_player
+        && state(cx)
+            .main
+            .is_some_and(|main| main.update(cx, |view, window, cx| view.close_search(window, cx)).unwrap_or(false))
+    {
+        return Ok(None);
+    }
     // A popup that is fading out counts as hidden: the key brings it back.
     let shown = state(cx).popup.and_then(|open| {
         open.update(cx, |popup, window, cx| {
@@ -713,11 +721,6 @@ pub(crate) fn toggle_popup(from_player: bool, activation_token: Option<&str>, cx
     show_popup(None, from_player, activation_token, cx)
 }
 
-fn search_anchor(from_player: bool, cx: &mut App) -> Option<honeyamp_ui::search_popup::PopupAnchor> {
-    let main = state(cx).main.filter(|_| from_player)?;
-    main.update(cx, |_, window, cx| honeyamp_ui::search_popup::PopupAnchor::from_window(window, cx)).ok().flatten()
-}
-
 /// Shows the search popup, with `query` typed in it if one is given.
 pub(crate) fn show_popup(
     query: Option<String>,
@@ -726,19 +729,28 @@ pub(crate) fn show_popup(
     cx: &mut App,
 ) -> Outcome {
     let shown = || Ok((!from_player).then(|| "popup shown".into()));
-    let anchor = search_anchor(from_player, cx);
+    // Both hosts use the same search worker. Retire the previous host before
+    // submitting the new query, so its close callback cannot clear new results.
+    if let Some(main) = state(cx).main {
+        if from_player {
+            if let Some(open) = cx.global_mut::<AppState>().popup.take() {
+                open.update(cx, |popup, window, cx| popup.hide(window, cx)).ok();
+                player::with(cx, |player, _| player.end_search());
+                crate::file_share::windows_changed(cx);
+            }
+            main.update(cx, |view, window, cx| view.open_search(query, window, cx))
+                .map_err(|_| DispatchError::NoWindow)?;
+            return shown();
+        }
+        main.update(cx, |view, window, cx| view.close_search(window, cx)).ok();
+    }
     if let Some(open) = state(cx).popup {
         let reused = open.update(cx, |popup, window, cx| {
-            if popup.anchor != anchor {
-                window.remove_window();
-                return false;
-            }
             popup.reappear(cx);
             popup.show_search(query.as_deref(), window, cx);
             crate::platform::activate_window(window, activation_token);
-            true
         });
-        if matches!(reused, Ok(true)) {
+        if reused.is_ok() {
             return shown();
         }
         // The retiring window's close notification must not end the new search.
@@ -746,7 +758,7 @@ pub(crate) fn show_popup(
         player::with(cx, |player, _| player.end_search());
     }
     let autohide = state(cx).options.autohide;
-    let popup = popup::open(query, autohide, anchor, activation_token, cx).map_err(DispatchError::Popup)?;
+    let popup = popup::open(query, autohide, activation_token, cx).map_err(DispatchError::Popup)?;
     cx.global_mut::<AppState>().popup = Some(popup);
     crate::file_share::windows_changed(cx);
     shown()
@@ -774,6 +786,13 @@ fn toggle_panel(activation_token: Option<&str>, cx: &mut App) {
 pub fn update_search_results(query: &str, results: SearchResults, cx: &mut App) {
     if let Some(open) = state(cx).popup {
         open.update(cx, |popup, _, cx| popup.update_results(query, results, cx)).ok();
+    } else if let Some(main) = state(cx).main {
+        main.update(cx, |view, _, cx| {
+            if let Some(search) = view.active_search(cx).cloned() {
+                search.update(cx, |popup, cx| popup.update_results(query, results, cx));
+            }
+        })
+        .ok();
     }
 }
 
