@@ -159,6 +159,15 @@ impl Catalog {
         self.track_by_key.get(&key).copied()
     }
 
+    /// The position in the chosen album and the matching track in that same copy.
+    pub fn track_in_album(&self, key: TrackKey) -> Option<(usize, &Track)> {
+        let id = self.track(key)?;
+        let track = self.library.track(id)?;
+        let album = self.library.album(track.album)?;
+        let at = id.0.checked_sub(album.first_track)?;
+        (at < album.track_count).then_some((at as usize, track))
+    }
+
     /// The track for a key in its text form, as the queue and the user data hold it.
     pub fn track_by_text(&self, key: &str) -> Option<(TrackId, &Track)> {
         let id = self.track(key.parse().ok()?)?;
@@ -359,6 +368,10 @@ mod tests {
         assert_eq!(catalog.albums().len(), 1);
         let away = Catalog::with_available_roots(library.clone(), Arc::from([false, true]));
         assert_eq!(away.album(key), Some(AlbumId(1)), "the first root cannot be reached");
+        let track = library.tracks[0].key;
+        let (place, selected) = away.track_in_album(track).unwrap();
+        assert_eq!((place, selected.album), (0, AlbumId(1)));
+        assert_eq!(catalog.track_in_album(track).unwrap().1.album, AlbumId(0));
         assert!(!away.same_availability(&catalog));
         assert!(!away.is_reachable(Path::new("/music/x/01.flac")));
         assert!(away.is_reachable(Path::new("/opus/x/01.flac")));

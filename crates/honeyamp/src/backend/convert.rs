@@ -356,7 +356,10 @@ pub(crate) fn album_details(
     }
     meta.push(MetaPart::text(count_text(tracks.len(), "track", "tracks")));
     meta.push(MetaPart::text(format::duration(album.duration_ms as f32 / 1000.0)));
-    let mark = |key: TrackKey| match matched.and_then(|found| found.tracks.iter().find(|track| track.key == key)) {
+    // Matches are a subsequence in album order. Compare IDs so a match on one
+    // occurrence does not also light up another with the same stable key.
+    let mut hits = matched.into_iter().flat_map(|found| &found.tracks).peekable();
+    let mut mark = |index: usize| match hits.next_if(|hit| hit.id.index() == index) {
         Some(track) if track.title || track.artist => TrackMark::Match,
         Some(track) if track.lyrics => TrackMark::Lyrics,
         _ => TrackMark::None,
@@ -369,12 +372,13 @@ pub(crate) fn album_details(
         meta,
         tracks: tracks
             .iter()
-            .map(|track| AlbumTrack {
+            .enumerate()
+            .map(|(index, track)| AlbumTrack {
                 disc: u32::from(track.disc),
                 number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
                 title: track.title.clone().into(),
                 duration: format::duration(track.duration_ms as f32 / 1000.0).into(),
-                mark: mark(track.key),
+                mark: mark(album.first_track as usize + index),
             })
             .collect(),
         playing: playing.and_then(|key| tracks.iter().position(|track| track.key == key)),
@@ -403,9 +407,10 @@ pub(crate) fn match_reasons(found: &AlbumMatch) -> Vec<SharedString> {
 /// the live filter `matched` with the reasons.
 pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[AlbumMatch]) -> GroupDetails {
     let albums: Vec<&Album> = group.albums.iter().filter_map(|id| library.album(*id)).collect();
-    let years: Vec<u16> = albums.iter().filter_map(|album| album.year).collect();
+    let mut hits = matched.iter().peekable();
+    let years = albums.iter().filter_map(|album| album.year);
     let mut meta = count_text(albums.len(), "album", "albums");
-    match (years.iter().min(), years.iter().max()) {
+    match (years.clone().min(), years.max()) {
         // A year's albums all have that year, which is the group's name.
         _ if matches!(group.key, GroupKey::Year(_)) => {}
         (Some(first), Some(last)) if first == last => meta.push_str(&format!(" · {first}")),
@@ -427,7 +432,7 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
                     None => album.artist.clone().into(),
                 },
                 colors: colors(album.cover.as_ref().and_then(|cover| cover.colour), place),
-                reasons: matched.iter().find(|found| found.key == album.key).map(match_reasons).unwrap_or_default(),
+                reasons: hits.next_if(|found| found.key == album.key).map(match_reasons).unwrap_or_default(),
             })
             .collect(),
     }

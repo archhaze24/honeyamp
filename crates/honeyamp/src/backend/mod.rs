@@ -356,12 +356,10 @@ impl Shared {
         target: &Target,
     ) -> Option<(honeyamp_core::library::AlbumId, Option<(usize, &honeyamp_core::library::Track)>)> {
         let view = self.view.as_ref()?;
-        let library = view.catalog.library();
         match target {
             Target::Album(key) => Some((view.catalog.album(*key)?, None)),
             Target::Track(key) | Target::LyricLine { track: key, .. } => {
-                let track = library.tracks.iter().find(|track| track.key == *key)?;
-                let place = library.album_tracks(track.album).iter().position(|candidate| candidate.key == *key)?;
+                let (place, track) = view.catalog.track_in_album(*key)?;
                 Some((track.album, Some((place, track))))
             }
             Target::Artist(_) | Target::Year(_) | Target::Genre(_) => None,
@@ -497,7 +495,7 @@ impl Shared {
 
     /// The queue entry of a track of a queue block.
     fn entry(&self, block: u64, track: usize) -> Option<EntryId> {
-        self.block_entries(block)?.get(track).copied()
+        Some(self.queue_block(block)?.tracks.get(track)?.entry)
     }
 
     /// The queue entries of the tracks of a queue block.
@@ -1492,12 +1490,16 @@ impl Player for LivePlayer {
             .map(|now| now.track);
         let matched = library.album(id).and_then(|record| {
             let filter = shared.current_filter()?;
-            filter.units.iter().flat_map(|unit| unit.albums.iter()).find(|found| found.key == record.key).cloned()
+            filter
+                .units
+                .iter()
+                .flat_map(|unit| unit.albums.iter())
+                .find(|found| found.id == id && found.key == record.key)
         });
         // The links lead to the group views the config has.
         let views = link_views(cx);
         let (details, links) =
-            convert::album_details(&library, id, playing, matched.as_ref(), &views, note_filter(&shared, cx))?;
+            convert::album_details(&library, id, playing, matched, &views, note_filter(&shared, cx))?;
         shared.links.extend(links);
         Some(details)
     }
@@ -1683,9 +1685,7 @@ impl Player for LivePlayer {
         let library = shared.view.as_ref()?.catalog.library().clone();
         let target = shared.target(pick)?;
         match &target {
-            Target::Artist(key) => {
-                library.artists.iter().find(|artist| artist.key == *key).map(|artist| artist.name.clone())
-            }
+            Target::Artist(key) => library.artist(library.artist_by_key(*key)?).map(|artist| artist.name.clone()),
             Target::Year(year) => Some(year.to_string()),
             Target::Genre(genre) => Some(genre.clone()),
             Target::Album(_) | Target::Track(_) | Target::LyricLine { .. } => match shared.album_of(&target)? {
