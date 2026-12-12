@@ -23,6 +23,8 @@ pub enum TrackMark {
 /// A track of an open album, as text ready to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlbumTrack {
+    /// Identifies this song within the album when a rescan changes its row.
+    pub id: u128,
     /// The disc the track is on. Albums whose tracks are on several discs get a
     /// separator before each disc.
     pub disc: u32,
@@ -603,6 +605,7 @@ mod tests {
 
     fn track(disc: u32, number: u32) -> AlbumTrack {
         AlbumTrack {
+            id: u128::from(number),
             disc,
             number: number.to_string().into(),
             title: "Title".into(),

@@ -745,7 +745,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
             && !Arc::ptr_eq(old.catalog.library(), view.catalog.library())
         {
             with_window(shared, cx, |window, cx| {
-                window.retain_grid_covers(
+                window.library_changed(
                     |key| {
                         let version = |view: &ArrangedView, keys: &KeyTable| {
                             Some(view.catalog.library().album(keys.album(key)?)?.cover.as_ref()?.key)

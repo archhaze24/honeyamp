@@ -188,7 +188,22 @@ impl AlbumBody {
     fn refresh(&mut self, mut details: AlbumDetails) {
         Self::normalize_meta(&mut details);
         self.lines = panel::lines(&details.tracks);
-        self.cursor = self.cursor.min(details.tracks.len().saturating_sub(1));
+        // A newly inserted track must not take the cursor from its neighbour.
+        // When identical copies share a key, prefer the nearest occurrence.
+        self.cursor = self
+            .details
+            .tracks
+            .get(self.cursor)
+            .and_then(|selected| {
+                details
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, track)| track.id == selected.id)
+                    .map(|(index, _)| index)
+                    .min_by_key(|index| index.abs_diff(self.cursor))
+            })
+            .unwrap_or_else(|| self.cursor.min(details.tracks.len().saturating_sub(1)));
         if !details.meta.iter().any(|part| part.foldable) {
             self.meta_open = false;
             self.meta_room = Tween::fixed(0.0);
@@ -2162,11 +2177,15 @@ impl Model {
 
     /// Gives an open album new details (a new filter marks other tracks, say)
     /// without opening it again. Returns whether the album is open.
-    pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails) -> bool {
+    pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, clock: &Clock) -> bool {
+        let cursor = self.track_cursor();
         let mut found = false;
         for body in self.panels.iter_mut().filter_map(Panel::album_body_mut).filter(|body| body.key == album) {
             body.refresh(details.clone());
             found = true;
+        }
+        if found && self.focus() == GridFocus::Tracks && self.selection_on_screen && cursor != self.track_cursor() {
+            self.reveal_cursor(clock, clock.now());
         }
         found
     }
@@ -2749,6 +2768,7 @@ mod tests {
             meta: vec![MetaPart::link("Artist", 1), MetaPart::link("1991", 2), MetaPart::text("9 tracks")],
             tracks: (0..tracks)
                 .map(|number| AlbumTrack {
+                    id: number as u128,
                     disc: 1,
                     number: number.to_string().into(),
                     title: "Track".into(),
@@ -3134,6 +3154,23 @@ mod tests {
         let layout = model.layout(Time(2.1)).expect("laid out");
         assert!(model.scroll.target() <= layout.max_scroll(true) + 1e-3);
         assert!(model.scroll.target() < bottom);
+    }
+
+    #[test]
+    fn the_track_cursor_follows_a_song_when_a_rescan_inserts_an_earlier_row() {
+        let (mut model, clock) = grid();
+        let key = AlbumKey(1);
+        model.open(key, details(3), &clock, Time(1.0));
+        model.move_track_cursor(1, &clock, Time(2.0));
+        assert_eq!(model.track_cursor(), Some((key, 1)));
+        let mut inserted = details(4);
+        inserted.tracks.rotate_right(1);
+        model.refresh(key, inserted, &clock);
+        assert_eq!(model.track_cursor(), Some((key, 2)));
+        model.refresh(key, details(3), &clock);
+        assert_eq!(model.track_cursor(), Some((key, 1)));
+        model.refresh(key, details(1), &clock);
+        assert_eq!(model.track_cursor(), Some((key, 0)));
     }
 
     #[test]

@@ -702,6 +702,7 @@ impl Player for DemoPlayer {
                 .iter()
                 .enumerate()
                 .map(|(number, (title, seconds))| AlbumTrack {
+                    id: number as u128,
                     disc: 1,
                     number: (number + 1).to_string().into(),
                     title: title.clone().into(),

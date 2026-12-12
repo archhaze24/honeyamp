@@ -376,6 +376,7 @@ pub(crate) fn album_details(
             .iter()
             .enumerate()
             .map(|(index, track)| AlbumTrack {
+                id: u128::from_le_bytes(*track.key.0.bytes()),
                 disc: u32::from(track.disc),
                 number: track.number.map(|number| number.to_string()).unwrap_or_default().into(),
                 title: track.title.clone().into(),

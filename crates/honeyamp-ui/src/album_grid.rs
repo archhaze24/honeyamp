@@ -916,7 +916,7 @@ impl AlbumGrid {
     /// Gives an open album new details without opening it again, for instance other
     /// tracks marked by a new filter.
     pub fn refresh(&mut self, album: AlbumKey, details: AlbumDetails, cx: &mut Context<Self>) {
-        self.apply(cx, |model, _| model.refresh(album, details));
+        self.apply(cx, |model, clock| model.refresh(album, details, clock));
     }
 
     /// Closes the open panel.

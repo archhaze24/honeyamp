@@ -760,6 +760,7 @@ impl Gallery {
                 .tracks
                 .iter()
                 .map(|track| AlbumTrack {
+                    id: u128::from(track.number),
                     disc: track.disc,
                     number: track.number.to_string().into(),
                     title: track.title.clone().into(),

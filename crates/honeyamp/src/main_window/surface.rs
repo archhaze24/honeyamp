@@ -254,7 +254,15 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn retain_grid_covers(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+    pub(crate) fn library_changed(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+        // Track and selection actions capture row numbers. After a rescan
+        // the same positions may play or copy entirely different songs.
+        if matches!(
+            self.context_menu.as_ref().and_then(|menu| menu.target_kind()),
+            Some("Track" | "Selected" | "Album" | "Group")
+        ) {
+            self.dismiss_menu(cx);
+        }
         self.grid.update(cx, |grid, cx| grid.retain_covers(keep, cx));
     }
 
