@@ -814,11 +814,11 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
             command
         };
         if times > 1
-            && let Command::SeekLine(step) = command
+            && matches!(command, Command::Move(_) | Command::Page(_) | Command::HalfPage(_) | Command::SeekLine(_))
+            && let Some(main) = app::main_window(cx)
+            && let Ok(Some(outcome)) =
+                main.update(cx, |main, window, cx| main.counted_navigation(&command, times, window, cx))
         {
-            let outcome = app::main_window(cx)
-                .and_then(|main| main.update(cx, |main, _, cx| main.seek_line(step, times, cx)).ok())
-                .ok_or(DispatchError::NoWindow);
             report(outcome, origin, cx);
             return;
         }

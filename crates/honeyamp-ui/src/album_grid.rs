@@ -990,6 +990,15 @@ impl AlbumGrid {
         }
     }
 
+    /// Handle a count in one move when there is no panel to enter or leave.
+    pub fn try_counted_tiles(&mut self, step: GridStep, count: u32, cx: &mut Context<Self>) -> bool {
+        if self.model.open_panel().is_some() {
+            return false;
+        }
+        self.apply(cx, |model, clock| model.counted_tiles(step, count as usize, clock));
+        true
+    }
+
     /// Moves the keyboard cursor one step over the tiles and the open panel
     /// ([`GridStep`]). Returns whether it moved: `false` means it stands at the
     /// grid's edge in that direction, where the owner may take the cursor elsewhere

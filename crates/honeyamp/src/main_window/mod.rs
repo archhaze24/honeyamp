@@ -1292,7 +1292,7 @@ impl MainWindow {
     /// when the song reaches the line. Lines asked for in a row (a count, keys pressed
     /// quickly or held) go on from the line asked for last, not from where the seek has
     /// not arrived yet. At either end nothing moves. Says why without synced lyrics.
-    pub(crate) fn seek_line(&mut self, step: LineStep, count: u32, cx: &mut Context<Self>) -> Option<String> {
+    fn seek_line(&mut self, step: LineStep, count: u32, cx: &mut Context<Self>) -> Option<String> {
         if self.screen_shown {
             let reader = self.screen.read(cx).reader().clone();
             if reader.update(cx, |lyrics, cx| lyrics.step_reader(matches!(step, LineStep::Next), count, cx)) {
@@ -1613,6 +1613,46 @@ impl MainWindow {
         Ok(())
     }
 
+    /// Only batch moves whose route stays within the same list. Entering
+    /// a panel or jumping between lyric links still requires individual steps.
+    pub(crate) fn counted_navigation(
+        &mut self,
+        command: &Command,
+        count: u32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Outcome> {
+        let context = self.key_context(window, cx);
+        if context.is_text_input() {
+            return None;
+        }
+        if let Command::SeekLine(step) = command {
+            return Some(Ok(self.seek_line(*step, count, cx)));
+        }
+        match context {
+            KeyContext::Grid => {
+                let Command::Move(direction) = command else { return None };
+                let step = grid_step(*direction);
+                self.grid.update(cx, |grid, cx| grid.try_counted_tiles(step, count, cx)).then_some(Ok(None))
+            }
+            KeyContext::Queue => {
+                let half = self.queue.read(cx).half_page();
+                let delta = match command {
+                    Command::Move(Direction::Down) => 1,
+                    Command::Move(Direction::Up) => -1,
+                    Command::HalfPage(Vertical::Down) => half,
+                    Command::HalfPage(Vertical::Up) => -half,
+                    Command::Page(Vertical::Down) => 2 * half,
+                    Command::Page(Vertical::Up) => -2 * half,
+                    _ => return None,
+                };
+                self.queue.update(cx, |queue, cx| queue.move_cursor(delta * count as isize, cx));
+                Some(Ok(None))
+            }
+            _ => None,
+        }
+    }
+
     /// Moves the keyboard cursor one step within `area`; it never leaves the area by
     /// itself (the focus keys move between areas). In the left panel the cursor goes
     /// from the first lyric line up to the links of the track, and back down.
@@ -1624,12 +1664,7 @@ impl MainWindow {
         };
         match area {
             Area::Grid => {
-                let step = match direction {
-                    Direction::Left => GridStep::Left,
-                    Direction::Right => GridStep::Right,
-                    Direction::Up => GridStep::Up,
-                    Direction::Down => GridStep::Down,
-                };
+                let step = grid_step(direction);
                 self.grid.update(cx, |grid, cx| grid.step(step, cx));
             }
             Area::Queue => {
@@ -3101,6 +3136,15 @@ fn set_queue_shortcut(queue: &mut QueueView, cx: &mut Context<QueueView>) {
 fn set_lyrics_back_shortcut(screen: &mut LyricsScreen, cx: &mut Context<LyricsScreen>) {
     let back = mouse::shortcut_hint(cx, KeyContext::LyricsFullscreen, &Command::Close);
     screen.set_back_shortcut(back, cx);
+}
+
+fn grid_step(direction: Direction) -> GridStep {
+    match direction {
+        Direction::Left => GridStep::Left,
+        Direction::Right => GridStep::Right,
+        Direction::Up => GridStep::Up,
+        Direction::Down => GridStep::Down,
+    }
 }
 
 /// How far into a lyric line `seek-line previous` restarts it rather than going to the

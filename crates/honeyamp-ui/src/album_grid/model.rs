@@ -1746,6 +1746,22 @@ impl Model {
         true
     }
 
+    /// A count on a closed grid selects once. Clamp to the last row before
+    /// clamping the column, just like individual moves into a partial row.
+    pub fn counted_tiles(&mut self, step: GridStep, count: usize, clock: &Clock) -> bool {
+        let Some(last) = self.albums.len().checked_sub(1) else { return false };
+        let cols = self.cols.max(1);
+        let row = self.selected / cols;
+        let col = self.selected % cols;
+        let target = match step {
+            GridStep::Left => row * cols + col.saturating_sub(count),
+            GridStep::Right => row * cols + col.saturating_add(count).min(cols - 1),
+            GridStep::Up => row.saturating_sub(count) * cols + col,
+            GridStep::Down => row.saturating_add(count).min(last / cols) * cols + col,
+        };
+        self.select(target.min(last), clock, clock.now())
+    }
+
     fn is_group_open(&self) -> bool {
         self.open_panel().is_some_and(|panel| panel.group().is_some())
     }
@@ -3681,6 +3697,32 @@ mod tests {
         model.set_view_albums("Albums", albums(0..50), Time(0.0));
         model.take_events();
         (model, clock)
+    }
+
+    #[test]
+    fn counted_tile_moves_match_single_steps_and_emit_only_the_destination() {
+        for step in [GridStep::Left, GridStep::Right, GridStep::Up, GridStep::Down] {
+            for at in [0, 3, 5, 14, 17] {
+                for count in [2, 4, 9999] {
+                    let clock = Clock::new();
+                    let mut single = Model::new(albums(0..18));
+                    let mut counted = Model::new(albums(0..18));
+                    for grid in [&mut single, &mut counted] {
+                        grid.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+                        grid.select(at, &clock, Time(0.0));
+                        grid.take_events();
+                    }
+                    for _ in 0..count {
+                        if !single.step(step, &clock, Time(0.0)) {
+                            break;
+                        }
+                    }
+                    counted.counted_tiles(step, count, &clock);
+                    assert_eq!(single.selected, counted.selected, "{at} {step:?} {count}");
+                    assert!(counted.take_events().len() <= 1);
+                }
+            }
+        }
     }
 
     #[test]
