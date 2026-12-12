@@ -10,7 +10,7 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
-use honeyamp_library::{AlbumId, AlbumKind, ArtistKey, Library, TrackId};
+use honeyamp_library::{AlbumId, AlbumKind, ArtistKey, FileStamp, Library, TrackId};
 use tempfile::NamedTempFile;
 use unicode_normalization::UnicodeNormalization;
 use zip::write::SimpleFileOptions;
@@ -59,6 +59,7 @@ pub enum ArchiveError {
 
 #[derive(Debug, PartialEq, Eq)]
 struct Entry {
+    stamp: FileStamp,
     source: PathBuf,
     name: String,
 }
@@ -99,12 +100,12 @@ impl ArchivePlan {
         let mut entries = Vec::new();
         let mut sources = HashSet::new();
         let mut names = ArchiveNames::default();
-        let mut add = |source: PathBuf, file_name: &str| {
+        let mut add = |source: PathBuf, file_name: &str, stamp: FileStamp| {
             if !is_leaf_name(file_name) || source.parent() != Some(directory.as_path()) {
                 return Err(ArchiveError::InvalidPath(source));
             }
             if sources.insert(source.clone()) {
-                entries.push(Entry { source, name: names.assign(file_name) });
+                entries.push(Entry { source, stamp, name: names.assign(file_name) });
             }
             Ok(())
         };
@@ -118,15 +119,15 @@ impl ArchivePlan {
             let track =
                 library.track(id).filter(|track| track.album == album_id).ok_or(ArchiveError::InvalidTrack(id))?;
             let path = library.track_path(id).ok_or(ArchiveError::InvalidTrack(id))?;
-            add(path, &track.file_name)?;
+            add(path, &track.file_name, track.stamp)?;
             if let Some(lyrics) = &track.lyrics {
                 let path = library.lyrics_path(id).ok_or(ArchiveError::InvalidTrack(id))?;
-                add(path, &lyrics.file_name)?;
+                add(path, &lyrics.file_name, lyrics.stamp)?;
             }
         }
         if let Some(cover) = album.cover.as_ref().filter(|cover| !cover.embedded) {
             let path = library.cover_path(album_id).ok_or(ArchiveError::UnknownAlbum)?;
-            add(path, &cover.file_name)?;
+            add(path, &cover.file_name, cover.stamp)?;
         }
         Ok(Self { root, directory, folder_name, entries })
     }
@@ -290,6 +291,9 @@ impl Entry {
         let metadata = file.metadata().map_err(|error| self.source_error(error))?;
         if !metadata.is_file() {
             return Err(self.source_error(io::Error::other("expected a regular file")));
+        }
+        if FileStamp::from_metadata(&metadata) != self.stamp {
+            return Err(self.source_error(io::Error::other("file changed since the library scan")));
         }
         Ok((file, metadata))
     }
@@ -634,6 +638,24 @@ mod tests {
         album: AlbumId,
     }
 
+    fn record_stamps(library: &mut Library) {
+        let stamp = |path: PathBuf| FileStamp::from_metadata(&fs::metadata(path).unwrap());
+        for index in 0..library.tracks.len() {
+            let id = TrackId(index as u32);
+            library.tracks[index].stamp = stamp(library.track_path(id).unwrap());
+            if let Some(path) = library.lyrics_path(id) {
+                library.tracks[index].lyrics.as_mut().unwrap().stamp = stamp(path);
+            }
+        }
+        for index in 0..library.albums.len() {
+            if let Some(path) = library.cover_path(AlbumId(index as u32))
+                && path.is_file()
+            {
+                library.albums[index].cover.as_mut().unwrap().stamp = stamp(path);
+            }
+        }
+    }
+
     impl Fixture {
         fn new() -> Self {
             let temp = tempfile::tempdir().unwrap();
@@ -649,6 +671,7 @@ mod tests {
             for id in library.album(album).unwrap().track_ids() {
                 fs::write(library.track_path(id).unwrap(), [id.0 as u8; 8]).unwrap();
             }
+            record_stamps(&mut library);
             Self { _temp: temp, root, output, library, album }
         }
 
@@ -701,8 +724,7 @@ mod tests {
         let mut library = (**catalog.library()).clone();
         library.roots[0] = fixture.root.join("artists");
         library.albums[3].kind = AlbumKind::NonAlbumTracks;
-        let catalog = Catalog::new(Arc::new(library));
-        let library = catalog.library();
+        let catalog = Catalog::new(Arc::new(library.clone()));
         let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
         assert_eq!(plan.file_name(), "Artist.zip");
         assert!(matches!(
@@ -719,6 +741,9 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, [id.0 as u8]).unwrap();
         }
+        record_stamps(&mut library);
+        let catalog = Catalog::new(Arc::new(library));
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
         let destination = fixture.destination();
         assert_eq!(plan.write(&destination, || false).unwrap().skipped_releases, 0);
         assert_eq!(
@@ -746,11 +771,13 @@ mod tests {
         // Same-root copies are ordered by directory, independent of their album IDs.
         library.albums[0].dir = "z".into();
         library.albums[2].dir = "a".into();
-        for id in (0..9).map(TrackId) {
+        for id in (0..10).map(TrackId) {
             let path = library.track_path(id).unwrap();
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, [id.0 as u8]).unwrap();
         }
+        record_stamps(&mut library);
+        fs::remove_file(library.track_path(TrackId(9)).unwrap()).unwrap();
         fs::remove_file(library.track_path(TrackId(7)).unwrap()).unwrap();
         let library = Arc::new(library);
         let catalog = Catalog::new(library.clone());
@@ -806,6 +833,7 @@ mod tests {
         ] {
             fs::write(directory.join(name), bytes).unwrap();
         }
+        record_stamps(&mut library);
         let catalog = Catalog::new(Arc::new(library));
         let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
         let destination = fixture.destination();
@@ -826,13 +854,14 @@ mod tests {
 
     #[test]
     fn artist_archive_discards_partial_output_on_cancel_or_source_change_after_preflight() {
-        let fixture = Fixture::new();
-        let catalog = Catalog::new(Arc::new(fixture.library.clone()));
-        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
+        let mut fixture = Fixture::new();
         let destination = fixture.destination();
         let first = fixture.library.track_path(TrackId(0)).unwrap();
         let second = fixture.library.track_path(TrackId(1)).unwrap();
         fs::write(first, vec![7; COPY_BUFFER_SIZE * 3]).unwrap();
+        record_stamps(&mut fixture.library);
+        let catalog = Catalog::new(Arc::new(fixture.library.clone()));
+        let plan = ArtistArchivePlan::new(&catalog, ArtistKey::from_name("Artist")).unwrap();
         assert!(matches!(plan.write(&destination, || true), Err(ArchiveError::Cancelled)));
         fixture.assert_no_output();
 
@@ -927,6 +956,7 @@ mod tests {
         }
         let lyrics_path = fixture.library.lyrics_path(TrackId(0)).unwrap();
         fs::write(lyrics_path, "same sidecar").unwrap();
+        record_stamps(&mut fixture.library);
         let destination = fixture.destination();
         fixture.plan().write(&destination, || false).unwrap();
         let contents = archived_files(&destination);
@@ -975,10 +1005,31 @@ mod tests {
     }
 
     #[test]
-    fn discards_temp_file_after_cancellation_or_a_missing_source() {
+    fn a_replacement_drive_cannot_supply_different_tracks_at_the_same_paths() {
         let fixture = Fixture::new();
         let plan = fixture.plan();
-        fs::write(&plan.entries[0].source, vec![7; COPY_BUFFER_SIZE * 3]).unwrap();
+        let root = &fixture.library.roots[0];
+        let parked = fixture.root.join("disconnected");
+        fs::rename(root, &parked).unwrap();
+        fs::create_dir_all(&plan.directory).unwrap();
+        for entry in &plan.entries {
+            fs::write(&entry.source, b"another album").unwrap();
+        }
+        let destination = fixture.destination();
+        assert!(matches!(plan.write(&destination, || false), Err(ArchiveError::Source { .. })));
+        fixture.assert_no_output();
+        fs::rename(root, fixture.root.join("other")).unwrap();
+        fs::rename(parked, root).unwrap();
+        plan.write(&destination, || false).unwrap();
+        assert_eq!(archived_files(&destination).len(), 2);
+    }
+
+    #[test]
+    fn discards_temp_file_after_cancellation_or_a_missing_source() {
+        let mut fixture = Fixture::new();
+        fs::write(fixture.library.track_path(TrackId(0)).unwrap(), vec![7; COPY_BUFFER_SIZE * 3]).unwrap();
+        record_stamps(&mut fixture.library);
+        let plan = fixture.plan();
         let destination = fixture.destination();
         assert!(matches!(plan.write(&destination, || true), Err(ArchiveError::Cancelled)));
         fixture.assert_no_output();
@@ -1054,10 +1105,16 @@ mod tests {
     #[test]
     #[ignore = "writes and reads a 4 GiB ZIP"]
     fn writes_zip64_for_a_large_source_and_the_following_entry_offset() {
-        let fixture = Fixture::new();
-        let plan = fixture.plan();
+        let mut fixture = Fixture::new();
         let size = u64::from(u32::MAX) + 32;
-        File::options().write(true).open(&plan.entries[0].source).unwrap().set_len(size).unwrap();
+        File::options()
+            .write(true)
+            .open(fixture.library.track_path(TrackId(0)).unwrap())
+            .unwrap()
+            .set_len(size)
+            .unwrap();
+        record_stamps(&mut fixture.library);
+        let plan = fixture.plan();
         let destination = fixture.destination();
         plan.write(&destination, || false).unwrap();
         let mut zip = ZipArchive::new(File::open(destination).unwrap()).unwrap();

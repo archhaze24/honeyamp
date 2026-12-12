@@ -4,7 +4,9 @@ use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
-use honeyamp_library::{Codec, EmbeddedLyrics, EmbeddedPicture, Library, TrackId, covers::CoverSource, export};
+use honeyamp_library::{
+    Codec, EmbeddedLyrics, EmbeddedPicture, FileStamp, Library, TrackId, covers::CoverSource, export,
+};
 
 use super::{SourceVersion, is_leaf_name, open_album_directory};
 
@@ -14,9 +16,9 @@ pub struct TrackPlan {
     path: PathBuf,
     root: PathBuf,
     codec: Codec,
-    stamp: honeyamp_library::FileStamp,
-    cover: Option<CoverSource>,
-    lyrics: Option<PathBuf>,
+    stamp: FileStamp,
+    cover: Option<(CoverSource, FileStamp)>,
+    lyrics: Option<(PathBuf, FileStamp)>,
 }
 
 impl TrackPlan {
@@ -26,14 +28,18 @@ impl TrackPlan {
         let album = library.album(track.album)?;
         let path = library.track_path(id)?;
         let cover = CoverSource::of_album(library, track.album)
-            .filter(|cover| track.picture != EmbeddedPicture::Present && cover.path != path);
+            .filter(|cover| track.picture != EmbeddedPicture::Present && cover.path != path)
+            .zip(album.cover.as_ref().map(|cover| cover.stamp));
         Some(Self {
             path,
             root: library.roots.get(album.root as usize)?.clone(),
             codec: track.audio.codec,
             stamp: track.stamp,
             cover,
-            lyrics: library.lyrics_path(id).filter(|_| track.embedded_lyrics == EmbeddedLyrics::None),
+            lyrics: library
+                .lyrics_path(id)
+                .filter(|_| track.embedded_lyrics == EmbeddedLyrics::None)
+                .zip(track.lyrics.as_ref().map(|lyrics| lyrics.stamp)),
         })
     }
 
@@ -67,29 +73,28 @@ impl TrackPlan {
         }
         let resolved = self.root.canonicalize()?.join(relative);
         let directory = open_album_directory(&resolved)?;
-        let open = |path: &Path| {
+        let open = |path: &Path, stamp: FileStamp| {
             let name = path.file_name().and_then(|n| n.to_str()).filter(|n| is_leaf_name(n)).ok_or_else(invalid)?;
             if path.parent() != Some(parent) {
                 return Err(invalid());
             }
             let file = directory.open_file(&resolved.join(name))?;
-            if !file.metadata()?.is_file() {
+            let metadata = file.metadata()?;
+            if !metadata.is_file() || FileStamp::from_metadata(&metadata) != stamp {
                 return Err(invalid());
             }
             Ok(file)
         };
-        let file = open(&self.path)?;
-        if honeyamp_library::FileStamp::from_metadata(&file.metadata()?) != self.stamp {
-            return Err(io::Error::other("track changed since selection"));
-        }
+        let file = open(&self.path, self.stamp)?;
         let version = SourceVersion::read(&file, &file.metadata()?)?;
-        let lyrics = self.lyrics.as_deref().map(|path| read_limited(open(path)?, 4 << 20)).transpose()?;
+        let lyrics =
+            self.lyrics.as_ref().map(|(path, stamp)| read_limited(open(path, *stamp)?, 4 << 20)).transpose()?;
         check()?;
         let cover = self
             .cover
             .as_ref()
-            .map(|source| {
-                let file = open(&source.path)?;
+            .map(|(source, stamp)| {
+                let file = open(&source.path, *stamp)?;
                 if source.embedded {
                     let ext = source.path.extension().and_then(|s| s.to_str()).ok_or_else(invalid)?;
                     export::embedded_cover(file, ext)
@@ -104,7 +109,7 @@ impl TrackPlan {
         let changed = export::write(self.codec, &mut input, &mut output, lyrics.as_deref(), cover.as_deref())?;
         output.flush()?;
         check()?;
-        let current = open(&self.path)?;
+        let current = open(&self.path, self.stamp)?;
         version.check(&current, &current.metadata()?)?;
         Ok(changed)
     }
@@ -142,7 +147,25 @@ mod tests {
         fs::write(&path, [0xff, 0xfb, 0x90, 0, 0, 0, 0, 0, 0, 0]).unwrap();
         fs::write(&lyrics, "local text").unwrap();
         let stamp = honeyamp_library::FileStamp::from_metadata(&path.metadata().unwrap());
-        TrackPlan { path, stamp, root: dir.to_owned(), codec: Codec::Mp3, cover: None, lyrics: Some(lyrics) }
+        TrackPlan {
+            path,
+            stamp,
+            root: dir.to_owned(),
+            codec: Codec::Mp3,
+            cover: None,
+            lyrics: Some((lyrics.clone(), FileStamp::from_metadata(&lyrics.metadata().unwrap()))),
+        }
+    }
+
+    #[test]
+    fn a_replaced_sidecar_is_not_embedded_in_a_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let plan = plan(root.path());
+        fs::write(root.path().join("song.lrc"), "unrelated words").unwrap();
+        let out = root.path().join("copy.mp3");
+        assert!(plan.write(&out, || false).is_err());
+        assert!(!out.exists());
+        assert!(plan.original_unchanged());
     }
 
     #[test]
@@ -176,8 +199,9 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut plan = plan(root.path());
         let link = root.path().join("other.lrc");
-        std::os::unix::fs::symlink(plan.lyrics.as_ref().unwrap(), &link).unwrap();
-        let sidecar = plan.lyrics.replace(link);
+        let (original, stamp) = plan.lyrics.as_ref().unwrap();
+        std::os::unix::fs::symlink(original, &link).unwrap();
+        let sidecar = plan.lyrics.replace((link, *stamp));
         let out = root.path().join("copy.mp3");
         assert!(plan.write(&out, || false).is_err());
         assert!(!out.exists());

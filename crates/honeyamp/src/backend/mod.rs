@@ -1621,9 +1621,8 @@ impl Player for LivePlayer {
         };
         let audio = |path, id: Option<_>, title: &str, artist: &str, album: &str| {
             let label = [title, artist, album].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-            let additions =
-                id.and_then(|id| TrackPlan::new(library, id)).filter(TrackPlan::has_additions).map(Arc::new);
-            Some(Ok(ShareItem::Track { path, additions, label }))
+            let plan = id.and_then(|id| TrackPlan::new(library, id)).map(Arc::new);
+            Some(Ok(ShareItem::Track { path, plan, label }))
         };
         match pick {
             Pick::QueueTrack { entry, track } => {

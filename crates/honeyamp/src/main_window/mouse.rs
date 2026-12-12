@@ -92,7 +92,7 @@ pub(crate) fn copy_file_menu_items(pick: Pick, context: KeyContext, cx: &mut App
         })
     };
     let mut items = vec![action(label, shortcut_hint(cx, context, &Command::CopyFile), false)];
-    if matches!(item, ShareItem::Track { additions: Some(_), .. }) {
+    if matches!(item, ShareItem::Track { plan: Some(ref plan), .. } if plan.has_additions()) {
         items.push(action("Copy original audio file", None, true));
     }
     items

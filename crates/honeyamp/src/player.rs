@@ -146,8 +146,8 @@ pub enum ShareItem {
         path: PathBuf,
         /// Track, artist and album to identify a prepared copy after the selection changes.
         label: String,
-        /// Local sources to check for missing tags on the worker.
-        additions: Option<Arc<TrackPlan>>,
+        /// Indexed file and any local sources of missing tags.
+        plan: Option<Arc<TrackPlan>>,
     },
     /// A snapshot of the archive inputs.
     Archive(ShareArchive),
