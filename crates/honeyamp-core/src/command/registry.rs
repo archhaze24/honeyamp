@@ -755,6 +755,7 @@ static COMMANDS: &[CommandSpec] = &[
         "Choose between artist pictures and album covers on artist tiles and search results",
         |a| Ok(Command::ArtistPictures(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default())),
     ),
+    spec("settings", &[], App, NO_ARGS, "Open settings", |_| Ok(Command::Settings)),
     spec("about", &[], App, NO_ARGS, "Show the app version, project links and credits", |_| Ok(Command::About)),
     spec("debug", &[], App, DEBUG_ARGS, "Show performance statistics or record a performance trace", |a| {
         let action = a.optional(|word| match word.to_ascii_lowercase().as_str() {
@@ -1146,6 +1147,7 @@ mod tests {
             Command::LaunchAtLogin(Switch::On),
             Command::LaunchAtLogin(Switch::Toggle),
             Command::About,
+            Command::Settings,
             Command::Debug(DebugAction::Overlay(Switch::On)),
             Command::Debug(DebugAction::Trace(30)),
             Command::OutputDelay(Change::By(-20)),
@@ -1216,7 +1218,8 @@ mod tests {
                 "search-previous",
                 "seek",
                 "seek-line",
-                "selection-order"
+                "selection-order",
+                "settings"
             ]
         );
         assert!(complete("xyz").is_empty());

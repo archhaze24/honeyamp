@@ -27,6 +27,8 @@ pub fn default_config_text() -> String {
 [library]
 # Folders with music. They are only ever read. A leading ~ is the home folder.
 roots = []
+# Turn off access to playlists without deleting them.
+playlists = true
 # Note albums whose tags lack MusicBrainz IDs (no release ID, artists without an ID or matched
 # by name). Set it to
 # false for a library that was never tagged with MusicBrainz; the other tag notes stay. The
@@ -36,7 +38,7 @@ musicbrainz_warnings = true
 [network]
 # Fetch synced lyrics from LRCLIB when local lyrics lack timestamps or are missing.
 # Fetch artist pictures from MusicBrainz, Wikidata and Wikimedia Commons.
-# This sets the initial preference. After you use :network, the saved choice wins.
+# Each provider also needs permission on this device. The :network command updates this setting.
 # Use :network off to disable all online lookups.
 enabled = true
 

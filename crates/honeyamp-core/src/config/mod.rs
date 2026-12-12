@@ -8,9 +8,12 @@
 //!
 //! Where the file lives is decided by [`paths::config_file`](crate::paths::config_file).
 
+mod advanced;
+mod edit;
 mod hotkeys;
 mod links;
 mod locate;
+mod preferences;
 mod roots;
 mod template;
 mod views;
@@ -28,10 +31,13 @@ use crate::keymap::{Keymap, KeymapError, RawKeymap};
 use crate::paths::expand_home;
 use crate::queue::QueueEndPolicy;
 
+pub use advanced::{AdvancedSetting, advanced_settings, edit_advanced, edit_advanced_checked};
+pub use edit::{SettingEdit, SettingValue, edit_settings, edit_settings_and_roots};
 pub use hotkeys::{HOTKEY_EXAMPLES, HotkeyError, Hotkeys, default_popup_hotkey};
 pub use links::{LinkTemplate, Tag, TemplateError, UrlTemplate};
 pub use locate::Location;
-pub use roots::{RootChange, RootsChanged, change_library_roots};
+pub use preferences::{Preference, PreferenceKind};
+pub use roots::{RootChange, RootsChanged, change_library_roots, replace_library_roots};
 pub use template::default_config_text;
 pub use views::{GroupBy, SortKey, SortOrder, View, default_views, find_view, resolve_view};
 
@@ -43,6 +49,8 @@ use locate::{Segment, Target};
 pub struct LibraryConfig {
     /// The library folders, as written; see [`LibraryConfig::resolved_roots`].
     pub roots: Vec<PathBuf>,
+    /// Allow access to playlists without deleting them when disabled.
+    pub playlists: bool,
     /// Show the tag notes about missing MusicBrainz IDs (no release ID, artists without
     /// an ID), until `musicbrainz-warnings` changes it.
     pub musicbrainz_warnings: bool,
@@ -50,7 +58,7 @@ pub struct LibraryConfig {
 
 impl Default for LibraryConfig {
     fn default() -> Self {
-        LibraryConfig { roots: Vec::new(), musicbrainz_warnings: true }
+        LibraryConfig { roots: Vec::new(), playlists: true, musicbrainz_warnings: true }
     }
 }
 
@@ -442,6 +450,15 @@ pub enum ConfigError {
     /// The file exists but cannot be read.
     #[error("cannot read the config file {path}: {source}")]
     Read {
+        /// The file.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The edited file could not be saved.
+    #[error("cannot save the config file {path}: {source}")]
+    Write {
         /// The file.
         path: PathBuf,
         /// The underlying error.

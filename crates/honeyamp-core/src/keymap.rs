@@ -206,7 +206,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     // The app modifier.
     (Context::Global, "<D-q>", "quit"),
     (Context::Global, "<D-w>", "close-window"),
-    (Context::Global, "<D-,>", "open-config"),
+    (Context::Global, "<D-,>", "settings"),
     (Context::Global, "<D-f>", "filter"),
     (Context::Global, "<D-S-f>", "search"),
     (Context::Global, "<D-S-p>", "command-palette"),
@@ -341,7 +341,7 @@ const PC_CTRL_BINDINGS: &[Binding] = &[
     (Context::Global, "<C-q>", "quit"),
     (Context::Global, "<C-w>", "close-window"),
     (Context::Global, "<C-f>", "filter"),
-    (Context::Global, "<C-,>", "open-config"),
+    (Context::Global, "<C-,>", "settings"),
     (Context::Global, "<C-=>", "zoom in"),
     (Context::Global, "<C-+>", "zoom in"),
     (Context::Global, "<C-->", "zoom out"),
@@ -379,7 +379,7 @@ enum CommandModifier {
     Super,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Platform {
     Mac,
     Pc(CommandModifier),
@@ -575,6 +575,7 @@ pub struct Continuation<'a> {
 /// The keymap: bindings per context, with the leader resolved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keymap {
+    platform: Platform,
     leader: KeyStroke,
     bindings: BTreeMap<Context, BTreeMap<KeySequence, Command>>,
 }
@@ -600,7 +601,7 @@ impl Keymap {
                 bindings.entry(context).or_default().insert(platform.sequence(tokens.resolve(leader)), command);
             }
         }
-        Keymap { leader: platform.stroke(leader), bindings }
+        Keymap { platform, leader: platform.stroke(leader), bindings }
     }
 
     /// Builds the keymap of the config file: the defaults, with the file's leader, changed
@@ -664,6 +665,21 @@ impl Keymap {
     /// The leader key.
     pub fn leader(&self) -> KeyStroke {
         self.leader
+    }
+
+    /// The configurable app modifier. macOS always uses Command.
+    pub fn command_modifier(&self) -> Option<&'static str> {
+        match self.platform {
+            Platform::Mac => None,
+            Platform::Pc(CommandModifier::Alt) => Some("alt"),
+            Platform::Pc(CommandModifier::Ctrl) => Some("ctrl"),
+            Platform::Pc(CommandModifier::Super) => Some("super"),
+        }
+    }
+
+    /// Resolve a shortcut entered in the same notation as the config file.
+    pub(crate) fn resolve(&self, text: &str) -> Result<KeySequence, KeyError> {
+        Ok(self.platform.sequence(text.parse::<KeyTokens>()?.resolve(self.leader)))
     }
 
     /// The bindings of one context (without the global ones), in key order.

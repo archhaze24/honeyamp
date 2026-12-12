@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, DocumentMut, Item, Value};
 
-use super::{ConfigError, ConfigProblem, LoadedConfig, parse};
+use super::edit::edit_file;
+use super::{ConfigError, ConfigProblem, LoadedConfig};
 use crate::paths::expand_home;
 
 /// A change to `[library] roots`.
@@ -36,17 +37,38 @@ pub struct RootsChanged {
 /// When the file cannot be read or written, or does not hold a valid config (before or
 /// after the change).
 pub fn change_library_roots(path: &Path, change: &RootChange) -> Result<RootsChanged, ConfigError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(source) => return Err(ConfigError::Read { path: path.to_path_buf(), source }),
-    };
-    // A file that is not a valid config is left alone, with the error that says where.
-    parse(&text, Some(path))?;
-    let mut document: DocumentMut = text.parse().map_err(|error: toml_edit::TomlError| ConfigError::Invalid {
-        location: None,
-        problem: ConfigProblem::Value(error.message().to_string()),
+    let (loaded, changed) = edit_file(path, |document| edit_roots(document, change))?;
+    Ok(RootsChanged { loaded, changed })
+}
+
+/// Replace the ordered list the user saw, preserving the spelling of retained
+/// folders. A concurrent change to the roots requires a fresh selection.
+pub fn replace_library_roots(path: &Path, old: &[PathBuf], new: &[PathBuf]) -> Result<LoadedConfig, ConfigError> {
+    let (loaded, _) = edit_file(path, |document| {
+        let current = super::Config::from_toml(&document.to_string())?.config.library.resolved_roots();
+        if current != old {
+            return Err(ConfigError::Invalid {
+                location: None,
+                problem: ConfigProblem::Value("The music folders changed. Reopen Settings and try again.".into()),
+            });
+        }
+        let mut kept = 0;
+        for folder in old {
+            if new.get(kept) == Some(folder) {
+                kept += 1;
+            } else {
+                edit_roots(document, &RootChange::Remove(folder.clone()))?;
+            }
+        }
+        for folder in &new[kept..] {
+            edit_roots(document, &RootChange::Add(folder.clone()))?;
+        }
+        Ok(old != new)
     })?;
+    Ok(loaded)
+}
+
+pub(super) fn edit_roots(document: &mut DocumentMut, change: &RootChange) -> Result<bool, ConfigError> {
     let invalid = |what: &str| ConfigError::Invalid {
         location: None,
         problem: ConfigProblem::Value(format!("`library.roots` cannot be changed: {what}")),
@@ -77,26 +99,7 @@ pub fn change_library_roots(path: &Path, change: &RootChange) -> Result<RootsCha
             roots.len() != before
         }
     };
-    let new_text = if changed { document.to_string() } else { text };
-    let loaded = parse(&new_text, Some(path))?;
-    if changed {
-        write_replacing(path, &new_text).map_err(|source| ConfigError::Read { path: path.to_path_buf(), source })?;
-    }
-    Ok(RootsChanged { loaded, changed })
-}
-
-/// Writes `text` to a file next to `path` and moves it over `path`.
-fn write_replacing(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".new");
-    let temporary = PathBuf::from(temporary);
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&temporary);
-    })
+    Ok(changed)
 }
 
 #[cfg(test)]
@@ -110,6 +113,17 @@ mod tests {
         let path = dir.path().join("config.toml");
         std::fs::write(&path, text).expect("written");
         (dir, path)
+    }
+
+    #[test]
+    fn reordering_changes_priority_and_rejects_stale_removals() {
+        let (_dir, path) = file("[library]\nroots = ['one','two']\n");
+        let old = [PathBuf::from("one"), PathBuf::from("two")];
+        let new = [old[1].clone(), old[0].clone()];
+        let loaded = replace_library_roots(&path, &old, &new).unwrap();
+        assert_eq!(loaded.config.library.roots, new);
+        assert!(replace_library_roots(&path, &old, &[]).is_err());
+        assert_eq!(super::super::Config::load(&path).unwrap().config.library.roots, new);
     }
 
     #[test]
