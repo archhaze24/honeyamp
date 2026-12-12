@@ -361,6 +361,8 @@ impl<'de> Deserialize<'de> for InactiveFps {
 /// The whole config.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    /// Startup could not read the user's settings. Missing roots do not revoke consent.
+    pub startup_fallback: bool,
     /// `[library]`.
     pub library: LibraryConfig,
     /// `[playback]`.
@@ -382,6 +384,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            startup_fallback: false,
             library: LibraryConfig::default(),
             playback: PlaybackConfig::default(),
             appearance: AppearanceConfig::default(),
@@ -474,6 +477,11 @@ fn location_prefix(location: &Option<Location>) -> String {
 }
 
 impl Config {
+    /// Use conservative defaults while the user's network and library settings are unknown.
+    pub fn after_load_error() -> Self {
+        Self { startup_fallback: true, network: NetworkConfig { enabled: false }, ..Self::default() }
+    }
+
     /// Reads the config file at `path`. A missing file gives the defaults.
     pub fn load(path: &Path) -> Result<LoadedConfig, ConfigError> {
         match std::fs::read_to_string(path) {
@@ -560,6 +568,7 @@ fn parse(text: &str, file: Option<&Path>) -> Result<LoadedConfig, ConfigError> {
     // Serde visits keys in sorted order; the file order reads better.
     warnings.sort_by_key(|warning| warning.location.as_ref().map_or((usize::MAX, 0), |l| (l.line, l.column)));
     let config = Config {
+        startup_fallback: false,
         library: raw.library,
         playback: raw.playback,
         appearance: raw.appearance,

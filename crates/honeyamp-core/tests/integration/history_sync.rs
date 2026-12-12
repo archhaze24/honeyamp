@@ -36,6 +36,34 @@ fn wait_for_files(root: &Path, expected: usize) {
 }
 
 #[test]
+fn broken_startup_config_pauses_sync_until_reload_and_respects_an_explicit_stop() {
+    require_encoders!();
+    let fixture = Fixture::new(TRACK_MS);
+    let root = &fixture.flac_root;
+    let store = UserStore::open(&fixture.user_store).unwrap();
+    store.set_setting("history_sync.root", root.to_str().unwrap()).unwrap();
+    drop(store);
+    for stop in [false, true] {
+        let fallback = honeyamp_core::config::Config::after_load_error();
+        let (mut h, _audio) = Harness::start_manual(&fixture, fallback);
+        h.wait("initial scan", |h| {
+            h.events.iter().any(|e| matches!(e, honeyamp_core::player::PlayerEvent::LibraryScanned(_)))
+        });
+        assert!(!h.state.ui.network);
+        assert!(h.state.history_sync.root.is_none());
+        if stop {
+            h.player.send(Request::HistorySync(None));
+        }
+        let mut config = fixture.config();
+        config.network.enabled = false;
+        h.player.send(Request::SetConfig(Box::new(config)));
+        h.wait("applied config", |h| h.state.library_roots.contains(root));
+        assert_eq!(h.state.history_sync.root.as_ref(), (!stop).then_some(root));
+        h.player.shutdown();
+    }
+}
+
+#[test]
 fn a_locked_store_never_enables_network_or_loses_the_first_synced_play() {
     require_encoders!();
     let fixture = Fixture::new(TRACK_MS);

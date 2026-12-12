@@ -433,6 +433,7 @@ impl RenderOnce for CommandPalette {
 
         let count = content.items.len();
         let mut hint = content.hint.clone().map(|hint| {
+            let error = matches!(hint, PaletteHint::Error(_));
             let (text, color) = match hint {
                 PaletteHint::Usage(text) => (text, palette.text_3),
                 PaletteHint::Error(text) => (text, ERROR_TEXT),
@@ -446,7 +447,15 @@ impl RenderOnce for CommandPalette {
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
                 .text_color(color)
-                .child(div().truncate().child(LiveLabel::new("palette-message", text)))
+                .child(if error {
+                    div().flex_1().min_w_0().h(px(text::SMALL.line)).child(crate::marquee::marquee_when(
+                        "palette-error",
+                        text,
+                        true,
+                    ))
+                } else {
+                    div().truncate().child(LiveLabel::new("palette-message", text))
+                })
         });
 
         let cursor = content.selected;

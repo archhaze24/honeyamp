@@ -16,8 +16,16 @@ and key bindings. `[hotkeys]` takes effect at the next start.
 
 A file honeyamp cannot use (a TOML syntax error, a value of the wrong type or out of range, an unknown command in a
 binding) is reported with its line and column, for example `config.toml:2:8: …`. On `reload-config` the message
-appears in the window and the settings in use stay. At start honeyamp starts with the defaults, and says so in the
-window when it opens and on standard error.
+appears in the window. A failed reload leaves all settings unchanged, including network access and history sync.
+Run `:history-sync` to check the status and folder after a failed reload.
+
+If the file is broken at startup, honeyamp shows the error and uses defaults with network access off.
+A saved `:network on` still takes precedence, even after a restart. Type `:network` in the palette to see the
+current value without pressing Enter. Run `:network off` to disable network requests.
+
+At startup with a broken file, honeyamp also pauses [sharing new plays through a music folder](playback.md#sync-listening-history).
+No plays are exchanged until sync resumes. Plays made during the pause always stay local. Fix the file and
+run `:reload-config` to resume sharing automatically if the library still includes the folder you chose for sync. Run `:history-sync off` before reloading to keep sharing off.
 
 A key honeyamp does not know (`gian` for `gain`, say) is not an error: it is ignored, and standard error says
 where it is:

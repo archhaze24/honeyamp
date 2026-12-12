@@ -730,6 +730,11 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
             if command == Command::HistorySyncOff {
                 player::with(cx, |player, _| player.set_history_sync(None));
             } else {
+                if app::state(cx).config.startup_fallback {
+                    return Err(DispatchError::NotHere(
+                        "Fix the config file and run :reload-config before setting up history sync",
+                    ));
+                }
                 if roots.is_empty() && status.root.is_none() {
                     return Err(DispatchError::NotHere("Add a music folder before setting up history sync"));
                 }

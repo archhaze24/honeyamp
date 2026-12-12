@@ -399,8 +399,10 @@ fn load_config() -> (Config, Option<PathBuf>, Option<ConfigNotice>) {
         }
         Err(error) => {
             log::warn(format_args!("{error}; using the default settings"));
-            let text = format!("the config has an error, so the default settings are in use: {error}");
-            (Config::default(), Some(path), Some(ConfigNotice { text, error: true }))
+            let text = format!(
+                "{error}. History sync paused. Network uses your saved choice or defaults to off. Fix the file and run :reload-config."
+            );
+            (Config::after_load_error(), Some(path), Some(ConfigNotice { text, error: true }))
         }
     }
 }
@@ -468,12 +470,7 @@ pub(crate) fn reload_config(shown_by_dispatcher: bool, cx: &mut App) -> Outcome 
     let outcome = load_and_apply_config(cx);
     if !shown_by_dispatcher && let Some(main) = state(cx).main {
         let shown = outcome.clone();
-        main.update(cx, |view, window, cx| match shown {
-            Ok(Some(text)) => view.notify_user(text, window, cx),
-            Ok(None) => {}
-            Err(error) => view.notify_error(error.to_string(), cx),
-        })
-        .ok();
+        main.update(cx, |view, window, cx| view.show_reload_result(shown, window, cx)).ok();
     }
     outcome
 }

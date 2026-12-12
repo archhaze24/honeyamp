@@ -2480,9 +2480,25 @@ impl MainWindow {
         }
     }
 
-    /// Shows the palette as it is: the dimmed completion of the selected (or the best)
-    /// suggestion in the field, the rest at the next frame. What it shows is made here,
-    /// on a change, not with every frame of its animations.
+    /// A reload from another window or the terminal can supersede an error still visible here.
+    pub(crate) fn show_reload_result(
+        &mut self,
+        outcome: dispatch::Outcome,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let message = match outcome {
+            Ok(Some(text)) if self.command_open => PaletteHint::Done(feedback::sentence(&text).into()),
+            Err(error) if self.command_open => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
+            Ok(Some(text)) => return self.notify_user(text, window, cx),
+            Err(error) => return self.notify_error(error.to_string(), cx),
+            Ok(None) => return,
+        };
+        self.palette.set_message(message);
+        self.show_palette(cx);
+    }
+
+    /// Refresh the field and the next frame's suggestions once per change.
     fn show_palette(&mut self, cx: &mut Context<Self>) {
         let text = self.command.read(cx).text().to_string();
         let completion = self.palette.completion(&text);

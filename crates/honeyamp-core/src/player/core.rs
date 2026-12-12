@@ -456,6 +456,9 @@ impl Core {
             self.set_history_sync(None, true);
             return;
         }
+        if self.config.startup_fallback {
+            return;
+        }
         if let Some(root) = self.data.setting(HISTORY_ROOT).filter(|root| !root.is_empty()) {
             let root = PathBuf::from(root);
             if self.can_sync_to(&root) {
@@ -2323,7 +2326,11 @@ impl Core {
         }
         let views_changed = config.views != self.config.views;
         let view_name = self.view.name.clone();
+        let recovering = self.config.startup_fallback;
         self.config = config;
+        if recovering {
+            self.restore_history_sync();
+        }
         if self.history_worker.as_ref().is_some_and(|worker| !self.can_sync_to(Path::new(&worker.root))) {
             self.set_history_sync(None, true);
         }
