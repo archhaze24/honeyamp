@@ -518,6 +518,7 @@ impl QueueView {
             self.capture(cx);
             self.match_blocks(&albums);
             self.cancel_drag(cx);
+            self.reorder.begin_frame(self.reorder.scroll);
             self.visual.relocate(&self.albums, &albums);
             let present: std::collections::HashSet<_> = albums.iter().map(|album| album.id).collect();
             self.unfolded.retain(|id, _| present.contains(id));
@@ -1016,7 +1017,7 @@ impl QueueView {
         self.tick_reflow(now, window, cx);
         self.cover_fades.retain(|_, fade| !fade.done(now));
         self.visual.tick();
-        let line = self.drag_line(bounds, now, window, cx);
+        self.scroll_drag(bounds, now, window, cx);
         let total = self.painted_total(now);
         let scroll = self.scroll.value(now).clamp(0.0, (total - height).max(0.0));
         let bars = self.bars.frame(window, cx);
@@ -1027,7 +1028,7 @@ impl QueueView {
         // The cursor shows only while the queue has the keyboard.
         let cursor = self.cursor_stop().filter(|_| self.focus.is_focused(window));
         let mut content: Vec<AnyElement> = Vec::new();
-        self.reorder.begin_frame();
+        self.reorder.begin_frame(scroll);
         if highlight_target.is_some() && self.reflow.is_none() {
             content.push(
                 div()
@@ -1373,12 +1374,12 @@ impl QueueView {
             self.cursor_ring = None;
         }
 
-        if let Some(y) = line {
+        if let Some(y) = self.drag_line(window.mouse_position()) {
             content.push(
                 div()
                     .absolute()
                     .left(px(PAD_X))
-                    .top(px(y - scroll - 1.0))
+                    .top(px(y - 1.0))
                     .w(px(block_width))
                     .h(px(2.0))
                     .rounded(px(1.0))

@@ -24,16 +24,48 @@ pub(super) struct Reorder {
     last_frame: Option<Time>,
     pub(super) dragged: bool,
     pub(super) reveal: bool,
+    pub(super) scroll: f32,
     painted: Vec<(Range<f32>, Selection)>,
 }
 
 impl Reorder {
-    pub(super) fn begin_frame(&mut self) {
+    pub(super) fn begin_frame(&mut self, scroll: f32) {
+        self.scroll = scroll;
         self.painted.clear();
     }
 
     pub(super) fn record(&mut self, area: Range<f32>, album: usize, row: Option<usize>) {
         self.painted.push((area, Selection { album, row }));
+    }
+
+    // During a fold or move, final layout coordinates may point at a different
+    // album. Resolve overlaps in paint order, padding by the nearest visible row.
+    fn painted_gap(&self, y: f32, track_count: impl FnOnce(usize) -> usize) -> Option<(Gap, f32)> {
+        let distance = |area: &Range<f32>| (area.start - y).max(y - area.end).max(0.0);
+        let (area, hit) = self.painted.iter().rev().min_by(|(a, _), (b, _)| distance(a).total_cmp(&distance(b)))?;
+        let album = hit.album;
+        let tracks = track_count(album);
+        let (row, line) = if let Some(track) = hit.row {
+            let below = y >= (area.start + area.end) * 0.5;
+            let row = track + usize::from(below);
+            let line = if row == 0 {
+                area.start - BLOCK_TOP - BLOCK_HEAD - BLOCK_GAP * 0.5
+            } else if row == tracks {
+                area.end + BLOCK_BOTTOM + BLOCK_GAP * 0.5
+            } else if below {
+                area.end
+            } else {
+                area.start
+            };
+            (row, line)
+        } else if y >= area.start + FOLDED * 0.5
+            && !self.painted.iter().any(|(_, other)| other.album == album && other.row.is_some())
+        {
+            (tracks, area.start + FOLDED + BLOCK_GAP * 0.5)
+        } else {
+            (0, area.start - BLOCK_GAP * 0.5)
+        };
+        Some((Gap { album, row }, line))
     }
 
     pub(super) fn opacity(&self, album: usize, row: Option<usize>) -> f32 {
@@ -177,21 +209,16 @@ impl QueueView {
         }
     }
 
-    fn content_y(&self, position: Point<Pixels>, now: Time) -> f32 {
-        f32::from(position.y - self.reorder.bounds.origin.y)
-            + self.scroll.value(now).clamp(0.0, (self.painted_total(now) - self.viewport).max(0.0))
-    }
-
     pub(super) fn press_queue(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.reorder.dragged = false;
         self.reorder.cancel();
-        let hit = if self.reflow.is_some() {
+        let y = f32::from(event.position.y - self.reorder.bounds.origin.y);
+        let hit = if !self.reorder.painted.is_empty() {
             // Mouse-down belongs to the last frame the user saw, including an
             // interrupted fold. The final geometry can be several rows away.
-            let y = f32::from(event.position.y - self.reorder.bounds.origin.y);
             self.reorder.painted.iter().rev().find(|(area, _)| area.contains(&y)).map(|(_, hit)| *hit)
         } else {
-            self.geometry.hit(self.content_y(event.position, Clock::global(cx).now()))
+            self.geometry.hit(y + self.reorder.scroll)
         };
         let marking = event.modifiers.shift || visual::toggle_modifier(event.modifiers);
         if marking || self.visual_active() {
@@ -222,18 +249,23 @@ impl QueueView {
         }
     }
 
-    fn destination(&self, position: Point<Pixels>, now: Time) -> Option<(Gap, f32)> {
+    fn destination(&self, position: Point<Pixels>) -> Option<(Gap, f32)> {
         if !self.reorder.bounds.contains(&position) {
             return None;
         }
-        let y = self.content_y(position, now);
+        let local = f32::from(position.y - self.reorder.bounds.origin.y);
+        if !self.reorder.painted.is_empty() {
+            return self.reorder.painted_gap(local, |i| self.albums[i].tracks.len());
+        }
+        let y = local + self.reorder.scroll;
         let album = self
             .geometry
             .tops
             .partition_point(|top| *top - BLOCK_GAP / 2.0 <= y)
             .saturating_sub(1)
             .min(self.albums.len().checked_sub(1)?);
-        Some(self.geometry.gap_at(y, self.albums[album].tracks.len(), album))
+        let (gap, line) = self.geometry.gap_at(y, self.albums[album].tracks.len(), album);
+        Some((gap, line - self.reorder.scroll))
     }
 
     pub(super) fn release_queue(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -241,7 +273,7 @@ impl QueueView {
         let Some((_, source)) = self.reorder.press else { return };
         self.reorder.cancel();
         if self.reorder.dragged {
-            if let Some((gap, _)) = self.destination(event.position, Clock::global(cx).now())
+            if let Some((gap, _)) = self.destination(event.position)
                 && let Some(movement) = self.request_move(source, gap)
             {
                 self.place(movement, false, cx);
@@ -250,30 +282,55 @@ impl QueueView {
         }
     }
 
-    pub(super) fn drag_line(&mut self, bounds: Bounds<Pixels>, now: Time, window: &Window, cx: &App) -> Option<f32> {
+    pub(super) fn scroll_drag(&mut self, bounds: Bounds<Pixels>, now: Time, window: &Window, cx: &App) {
         self.reorder.bounds = bounds;
-        let (_, source) = self.reorder.press?;
+        let previous = self.reorder.last_frame.take();
         let pointer = window.mouse_position();
-        if !self.reorder.dragged || !bounds.contains(&pointer) {
-            return None;
+        if self.reorder.press.is_none() || !self.reorder.dragged || !bounds.contains(&pointer) {
+            return;
         }
         let y = f32::from(pointer.y - bounds.origin.y);
-        let elapsed = self.reorder.last_frame.replace(now).map_or(0.0, |last| now.since(last).min(0.05));
         let speed = ((y - self.viewport + 40.0).max(0.0) - (40.0 - y).max(0.0)) * 12.0;
-        let max = self.geometry.max_scroll(self.viewport);
+        let max = (self.painted_total(now) - self.viewport).max(0.0);
         let scroll = self.scroll.value(now).clamp(0.0, max);
         if (speed < 0.0 && scroll > 0.0) || (speed > 0.0 && scroll < max) {
+            self.reorder.last_frame = Some(now);
+            let elapsed = previous.map_or(0.0, |last| now.since(last).min(0.05));
             self.scroll.snap((scroll + speed * elapsed).clamp(0.0, max));
             crate::debug::animate(window, cx, "queue drag");
         }
-        let (gap, line) = self.destination(pointer, now)?;
-        self.movement(source, gap).map(|_| line)
+    }
+
+    pub(super) fn drag_line(&self, pointer: Point<Pixels>) -> Option<f32> {
+        let (_, source) = self.reorder.press?;
+        if !self.reorder.dragged {
+            return None;
+        }
+        let (gap, line) = self.destination(pointer)?;
+        self.movement(source, gap).map(|_| line.clamp(2.0, (self.viewport - 2.0).max(2.0)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropping_during_a_fold_uses_the_visible_rows_and_header() {
+        let mut drag = Reorder::default();
+        drag.record(0.0..70.0, 0, None);
+        drag.record(70.0..95.0, 0, Some(0));
+        drag.record(95.0..120.0, 0, Some(1));
+        drag.record(134.0..204.0, 1, None);
+        let target = |y| {
+            let (gap, line) = drag.painted_gap(y, |_| 12).unwrap();
+            (gap.album, gap.row, line)
+        };
+        assert_eq!(target(91.0), (0, 1, 95.0));
+        assert_eq!(target(97.0), (0, 1, 95.0));
+        assert_eq!(target(136.0), (1, 0, 129.0));
+        assert_eq!(target(200.0), (1, 12, 211.0));
+    }
 
     #[test]
     fn drag_hit_testing_distinguishes_headers_tracks_and_padding() {
