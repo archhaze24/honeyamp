@@ -926,12 +926,38 @@ mod tests {
         .expect("custom keymap")
         .config;
         let command = field_shortcuts(&config.keymap, KeyContext::CommandLine);
-        assert!(command.close.is_none() && !command.tab);
+        assert!(!command.tab);
+        // macOS keeps Control-C as a second way out after unbinding Escape.
+        if cfg!(target_os = "macos") {
+            let close = command.close.expect("Control-C");
+            assert!(close.modifiers.control);
+            assert_eq!(close.keys.last().expect("key").as_ref(), "C");
+        } else {
+            assert!(command.close.is_none());
+        }
         assert_eq!(command.activate.expect("run").keys.last().expect("key").as_ref(), "Y");
         let search = field_shortcuts(&config.keymap, KeyContext::Search);
         assert!(search.alternate.is_empty());
         assert_eq!(search.select.len(), 2);
         assert!(search.select[0].ends_with('P') && search.select[1].ends_with('N'));
+    }
+
+    #[test]
+    fn an_alternate_close_binding_only_appears_when_escape_is_removed() {
+        let config = honeyamp_core::config::Config::from_toml(
+            r#"
+[keymap.command-line]
+"<C-c>" = "close"
+[keymap.search]
+"<C-c>" = "close"
+"<Esc>" = ""
+"#,
+        )
+        .expect("custom keymap")
+        .config;
+        let close = |context| field_shortcuts(&config.keymap, context).close.expect("close");
+        assert_eq!(close(KeyContext::CommandLine).keys, ["escape"]);
+        assert!(close(KeyContext::Search).modifiers.control);
     }
 
     #[test]
