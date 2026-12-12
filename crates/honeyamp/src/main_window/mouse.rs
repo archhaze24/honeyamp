@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{App, ClipboardItem, Context, Entity, Focusable, Pixels, Point, SharedString, Window};
 use honeyamp_core::command::{Area, Change, Command, Facet, LyricsChoice};
-use honeyamp_core::keymap::Context as KeyContext;
+use honeyamp_core::keymap::{Context as KeyContext, KeyMatch};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::album_grid::{GridEvent, GridFocus, GridMenuTarget, TrackMark};
@@ -18,16 +18,31 @@ use crate::dispatch::{self, Action, Origin};
 use crate::player::{self, Pick, ShareArchive, ShareItem};
 
 /// The main window and search keep their focus while the menu takes keys.
-pub(crate) fn menu_key(menu: &mut ContextMenu, stroke: KeyStroke, window: &mut Window, cx: &mut App) {
-    if stroke != KeyStroke::plain(stroke.key) {
-        return;
+pub(crate) fn menu_key(
+    menu: &mut ContextMenu,
+    stroke: KeyStroke,
+    context: KeyContext,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if stroke == KeyStroke::plain(stroke.key) {
+        match stroke.key {
+            Key::Down | Key::Char('j') => return menu.navigate(true),
+            Key::Up | Key::Char('k') => return menu.navigate(false),
+            Key::Escape => return menu.close(cx),
+            Key::Enter => {
+                if menu.activate(window, cx) {
+                    menu.close(cx);
+                }
+                return;
+            }
+            _ => {}
+        }
     }
-    match stroke.key {
-        Key::Down | Key::Char('j') => menu.navigate(true),
-        Key::Up | Key::Char('k') => menu.navigate(false),
-        Key::Escape => menu.close(cx),
-        Key::Enter if menu.activate(window, cx) => menu.close(cx),
-        _ => {}
+    if matches!(app::state(cx).config.keymap.lookup(context, &[stroke]), KeyMatch::Command(Command::CopySelection))
+        && menu.copy_title(window, cx)
+    {
+        menu.close(cx);
     }
 }
 
@@ -499,7 +514,10 @@ impl MainWindow {
             Some(title) if !title.trim().is_empty() => {
                 Self::copyable_menu(menu.with_title(title.clone(), "Lyrics"), title.to_string(), cx)
             }
-            _ => menu.with_title("Lyrics", "Lyrics"),
+            _ => {
+                let title = self.shown_track.as_ref().map(|(_, _, title)| title.clone()).unwrap_or_default();
+                menu.with_title(title, "Lyrics")
+            }
         });
         cx.notify();
     }

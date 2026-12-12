@@ -46,9 +46,13 @@ actions, with the current shortcuts shown on the right.
 If you scroll the highlighted result out of sight, Enter shortcuts and **Open folder** bring it back first.
 Press the shortcut again to act on it. Clicking a result or using its number still works immediately.
 
-Click the title at the top of a result's menu to copy it. Use ⌘C on macOS or Ctrl+C on Windows and Linux to copy
-selected text in the search field. With no text selected, this copies the highlighted result. Use ↑ and ↓ to choose
-which result is highlighted.
+Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy selected text in the search field.
+With no text selected, this copies the highlighted result. In **Lyrics**, you get just the matching line,
+without a timestamp or track details.
+
+To copy a title or line while keeping the query text selected, you need the mouse even for the highlighted result.
+Right-click the result and press the same shortcut or click the title at the top of its menu.
+The highlight stays where it was.
 
 Click a result or press Enter on the selected result to play:
 

@@ -214,7 +214,7 @@ artists, album and year) and then the buttons of your [`[[links]]`](configuratio
 through all of them, up and down between the rows as they are on screen (the links of the track, then each row of
 buttons, which wrap when the panel is narrow), and Enter follows a link or opens the button's page.
 
-Over the whole window the lyrics have no cursor. In a narrow window, and for a track without lyrics, the artists,
+Full-screen lyrics have no cursor. In a narrow window, and for a track without lyrics, the artists,
 the album and its year are links there, with the buttons under them: `K` or the arrow up takes the cursor to the
 lowest row of them, `h`, `l` or the arrows left and right to the first link. Then `h` `l` (or Tab, Shift+Tab) walk
 them, `j` `k` go between their rows (`j` below the last row back to the lyrics), Enter follows the link or opens the
@@ -222,20 +222,26 @@ page, and Esc takes the cursor back to the lyrics; another Esc leaves the full s
 
 ## Copying titles and lyrics
 
-Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy the item under the keyboard cursor. You can also right-click
-an item and click the title at the top of its menu. In full-screen lyrics, right-click the line you want to copy and
-click its title. Albums and tracks copy as `Title - Artist`, and a lyric line copies as plain text.
+Press ⌘C on macOS or Ctrl+C on Windows and Linux to copy the item under the keyboard cursor.
+With a context menu open, the shortcut copies the item you right-clicked, even if the cursor is elsewhere.
+You can also click the title at the top of the menu. Albums and tracks copy as `Title - Artist`.
+In full-screen lyrics, right-click a line and use either method to copy its text. For keyboard-only selection,
+use the left panel instead. Move there with Ctrl+H or Tab, select a line with the arrows and press ⌘C or Ctrl+C.
 
-In search the shortcut copies selected query text first. With no text selected, it copies the highlighted result.
+With the menu closed, search copies selected query text first. With no text selected, it copies the highlighted result.
+A lyrics result copies only the matching line of text. The timestamp stays out of the clipboard.
 The filter and command fields use the shortcut for text only.
 
 ## Copying music files
 
 Press ⌘⇧C on macOS or Ctrl+Shift+C on Windows and Linux, or right-click a track and choose **Copy audio file**.
+In search, close the menu before using the file shortcut. It acts on the highlighted result even when query
+text is selected. On a lyric line it copies the song’s audio file.
 For Opus, Ogg Vorbis, FLAC and MP3, honeyamp fills in missing artwork and lyrics in a temporary copy.
 It uses the [album cover and matching lyrics file](library.md#files), for example `cover.jpg` and
 `Song.lrc` beside `Song.flac`. It keeps existing artwork and lyrics and makes no network requests for the copy.
-When there’s something to add, **Copy original audio file** lets you skip preparation. Otherwise
+When there’s something to add, **Copy original audio file** lets you skip preparation.
+Use ↑ or ↓ and Enter to choose it in the menu. Otherwise
 **Copy audio file** copies the original directly. If preparation fails, honeyamp tells you and uses the original.
 
 Select an album and use the same shortcut or **Copy album as ZIP** to prepare a ZIP with the original

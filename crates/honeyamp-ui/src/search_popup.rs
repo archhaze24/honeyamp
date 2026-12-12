@@ -67,6 +67,8 @@ pub fn bind_default_keys(cx: &mut App) {
 pub enum SearchMeta {
     /// Nothing.
     None,
+    /// A lyric line with no timestamp. Playback starts at the track's beginning.
+    PlainLyrics,
     /// A plain note: a track count, a duration.
     Text(SharedString),
     /// A position inside a track, for lyric hits: shown as a chip with a play mark.
@@ -1068,7 +1070,7 @@ impl SearchPopup {
                             .child(subtitle.flex_shrink_1().min_w(px(40.0)).relative().top(px(subtitle_shift)))
                     };
                     let meta = match &data.meta {
-                        SearchMeta::None => None,
+                        SearchMeta::None | SearchMeta::PlainLyrics => None,
                         SearchMeta::Text(label) => Some(
                             div()
                                 .flex_none()

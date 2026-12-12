@@ -284,6 +284,16 @@ impl ContextMenu {
         true
     }
 
+    /// Copy the clicked target, even when the keyboard cursor or search
+    /// selection is elsewhere. Notify the host after it releases its borrow.
+    pub fn copy_title(&self, window: &mut Window, cx: &mut App) -> bool {
+        let Some((text, copied)) = &self.title_copy else { return false };
+        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        let copied = copied.clone();
+        window.defer(cx, move |window, cx| copied(window, cx));
+        true
+    }
+
     /// Begin dismissing from the current opacity, even during the first frame.
     pub fn close(&mut self, cx: &App) {
         let clock = Clock::global(cx);
@@ -387,10 +397,11 @@ impl RenderOnce for ContextMenu {
                         .border_color(palette.white(0.12))
                         .child(
                             heading
-                                .truncate()
+                                .w_full()
+                                .h(px(text::BODY.line))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(palette.text)
-                                .child(title)
+                                .child(crate::marquee::marquee_when("menu-title", title, true))
                                 .when_some(self.title_copy.filter(|_| !closing), |title, (text, copied)| {
                                     let dismiss = dismiss.clone();
                                     title

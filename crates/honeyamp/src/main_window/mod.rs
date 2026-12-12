@@ -1809,9 +1809,10 @@ impl MainWindow {
 
     fn overlay_key(&mut self, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let stroke = keyseq::read(key, keyseq::layout(cx), false);
-        if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
-            if let Some((stroke, _)) = stroke {
-                mouse::menu_key(menu, stroke, window, cx);
+        if self.context_menu.as_ref().is_some_and(ContextMenu::is_open) {
+            let context = self.key_context(window, cx);
+            if let (Some((stroke, _)), Some(menu)) = (stroke, self.context_menu.as_mut()) {
+                mouse::menu_key(menu, stroke, context, window, cx);
                 cx.notify();
             }
             return true;

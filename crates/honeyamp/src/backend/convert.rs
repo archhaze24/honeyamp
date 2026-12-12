@@ -547,10 +547,15 @@ pub(crate) fn split_format(format: &str) -> (SharedString, SharedString) {
 
 /// A result's id: the same for the same target within its section, so that the
 /// selection stays on it while the results change.
-fn result_id(section: SectionKind, target: &Target) -> u64 {
+fn result_id(section: SectionKind, target: &Target, title: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     std::mem::discriminant(&section).hash(&mut hasher);
     target.hash(&mut hasher);
+    // Plain lines of one song have the same playback target. Timed lines
+    // can also share a timestamp, e.g. a translation beside the original.
+    if section == SectionKind::Lyrics {
+        title.hash(&mut hasher);
+    }
     hasher.finish()
 }
 
@@ -588,7 +593,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                 .iter()
                 .enumerate()
                 .map(|(place, hit)| {
-                    let id = result_id(section.kind, &hit.target);
+                    let id = result_id(section.kind, &hit.target, &hit.title);
                     targets.insert(id, hit.target.clone());
                     if let Some(album) = hit.album {
                         albums.insert(id, album);
@@ -600,6 +605,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                         (Target::LyricLine { time, .. }, _) => {
                             SearchMeta::Timestamp(format::position(seconds(*time)).into())
                         }
+                        _ if section.kind == SectionKind::Lyrics => SearchMeta::PlainLyrics,
                         (Target::Album(_), Some(year)) => SearchMeta::Text(year.to_string().into()),
                         _ => SearchMeta::None,
                     };
@@ -757,10 +763,13 @@ mod tests {
     fn result_ids_follow_the_target() {
         let key: TrackKey = "h:0102030405060708090a0b0c0d0e0f10".parse().expect("key");
         let track = Target::Track(key);
-        assert_ne!(result_id(SectionKind::Tracks, &track), result_id(SectionKind::Lyrics, &track));
+        let lyric = |target: &Target, text: &str| result_id(SectionKind::Lyrics, target, text);
+        assert_ne!(result_id(SectionKind::Tracks, &track, "a"), lyric(&track, "a"));
+        assert_ne!(lyric(&track, "first"), lyric(&track, "second"));
         let line = |time| Target::LyricLine { track: key, time: Duration::from_secs(time) };
-        assert_eq!(result_id(SectionKind::Lyrics, &line(5)), result_id(SectionKind::Lyrics, &line(5)));
-        assert_ne!(result_id(SectionKind::Lyrics, &line(5)), result_id(SectionKind::Lyrics, &line(6)));
+        assert_eq!(lyric(&line(5), "a"), lyric(&line(5), "a"));
+        assert_ne!(lyric(&line(5), "a"), lyric(&line(6), "a"));
+        assert_ne!(lyric(&line(5), "a"), lyric(&line(5), "b"));
     }
 
     #[test]

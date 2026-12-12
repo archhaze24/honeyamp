@@ -442,7 +442,7 @@ impl PopupWindow {
         let Some(row) = self.popup.read(cx).result(id) else { return };
         let title = row.title.clone();
         let from_line = matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
-        let kind = if from_line {
+        let kind = if from_line || matches!(row.meta, search_popup::SearchMeta::PlainLyrics) {
             "Lyrics"
         } else if row.round {
             "Artist"
@@ -505,7 +505,8 @@ impl PopupWindow {
     fn result_copy_text(&self, id: u64, cx: &mut App) -> Option<String> {
         let row = self.popup.read(cx).result(id)?;
         let title = row.title.clone();
-        let plain_title = row.round || matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
+        let plain_title = row.round
+            || matches!(row.meta, search_popup::SearchMeta::Timestamp(_) | search_popup::SearchMeta::PlainLyrics);
         Some(if plain_title {
             title.to_string()
         } else {
@@ -583,7 +584,7 @@ impl PopupWindow {
         let layout = keyseq::layout(cx);
         if let Some(menu) = self.context_menu.as_mut().filter(|menu| menu.is_open()) {
             if let Some((stroke, _)) = keyseq::read(keystroke, layout, false) {
-                mouse::menu_key(menu, stroke, window, cx);
+                mouse::menu_key(menu, stroke, KeyContext::Search, window, cx);
                 cx.notify();
             }
             return true;
@@ -663,6 +664,7 @@ impl PopupWindow {
                 | Command::QueueAdd
                 | Command::PlayNext
                 | Command::PlayFromLine
+                | Command::CopyFile
                 | Command::OpenFolder
                 | Command::ShowInWindow(_)
         ) && popup.update(cx, |popup, cx| popup.reveal_selection(cx))
@@ -688,11 +690,7 @@ impl PopupWindow {
                 }
             }
             Command::CopyFile => {
-                let input = popup.read(cx).input().clone();
-                if !input.update(cx, |input, cx| input.copy_selection(cx))
-                    && !popup.update(cx, |popup, cx| popup.reveal_selection(cx))
-                    && let Some(id) = popup.read(cx).selected_id()
-                {
+                if let Some(id) = popup.read(cx).selected_id() {
                     crate::file_share::copy_at(Pick::SearchResult { id }, window, cx);
                 }
             }
