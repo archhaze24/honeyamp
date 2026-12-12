@@ -153,7 +153,10 @@ impl FromStr for StableKey {
         if let Some(uuid) = text.strip_prefix("mb:") {
             return Mbid::parse(uuid).map(StableKey::Mbid).ok_or_else(error);
         }
-        let hex = text.strip_prefix("h:").filter(|hex| hex.len() == 32 && hex.is_ascii()).ok_or_else(error)?;
+        let hex = text
+            .strip_prefix("h:")
+            .filter(|hex| hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or_else(error)?;
         let mut hash = [0u8; 16];
         for (i, byte) in hash.iter_mut().enumerate() {
             *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).map_err(|_| error())?;
@@ -349,7 +352,15 @@ mod tests {
         assert!(text.starts_with("h:") && text.len() == 34, "{text}");
         assert_eq!(text.parse::<AlbumKey>(), Ok(key));
 
-        for bad in ["", "mb:", "mb:xyz", "h:12", "x:0f1e", "h:zz1e2d3c4b5a69788796a5b4c3d2e1f0"] {
+        for bad in [
+            "",
+            "mb:",
+            "mb:xyz",
+            "h:12",
+            "x:0f1e",
+            "h:+f1e2d3c4b5a69788796a5b4c3d2e1f0",
+            "h:zz1e2d3c4b5a69788796a5b4c3d2e1f0",
+        ] {
             assert!(bad.parse::<StableKey>().is_err(), "{bad:?}");
         }
     }
