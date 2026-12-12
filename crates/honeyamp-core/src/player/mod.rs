@@ -171,6 +171,9 @@ pub enum Target {
 pub enum Request {
     /// A command of the registry; the player ignores the ones that are not its own.
     Command(Command),
+    /// A single key binding with a count. Only track steps, previous view
+    /// and relative zoom use the count. Other commands run once.
+    Counted(Command, u16),
     /// Replace the queue with the target and play it.
     Play(Target),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the

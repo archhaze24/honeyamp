@@ -1586,13 +1586,20 @@ impl Core {
         self.state_dirty = true;
         // Only the volume keeps saying that it paused the track: anything else the listener
         // asks for next (playing on, another track) is the newer reason for what is heard.
-        if matches!(request, Request::Command(_) | Request::Play(_) | Request::PlayFromLine(_) | Request::JumpTo(_))
-            && !matches!(request, Request::Command(Command::Volume(_)))
+        if matches!(
+            request,
+            Request::Command(_)
+                | Request::Counted(..)
+                | Request::Play(_)
+                | Request::PlayFromLine(_)
+                | Request::JumpTo(_)
+        ) && !matches!(request, Request::Command(Command::Volume(_)) | Request::Counted(Command::Volume(_), _))
         {
             self.paused_at_zero_volume = false;
         }
         match request {
-            Request::Command(command) => self.command(command),
+            Request::Command(command) => self.command(command, 1),
+            Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
             Request::Play(target) => self.play_target(target, false),
             Request::PlayFromLine(target) => self.play_target(target, true),
             Request::SaveWindowFrame(_)
@@ -1696,7 +1703,7 @@ impl Core {
         }
     }
 
-    fn command(&mut self, command: Command) {
+    fn command(&mut self, command: Command, steps: u16) {
         match command {
             Command::PlayPause => {
                 if self.engine_active {
@@ -1712,12 +1719,12 @@ impl Core {
                 }
             }
             Command::Stop => self.stop_engine(),
-            Command::Next => self.next(),
-            Command::Previous => self.previous(false),
+            Command::Next => self.next(steps),
+            Command::Previous => self.previous(false, steps),
             Command::NextAlbum => self.next_album(),
             Command::Rescan => self.job(LibraryJob::Rescan(None)),
             Command::CacheBuild(action) => self.cache_build(action),
-            Command::PreviousAlbum => self.previous(true),
+            Command::PreviousAlbum => self.previous(true, 1),
             Command::Seek(change) => self.seek(change),
             Command::Volume(change) => {
                 self.volume = change.apply(i64::from(self.volume)).clamp(0, 100) as u8;
@@ -1771,7 +1778,7 @@ impl Core {
             }
             Command::NextView | Command::PreviousView => {
                 let count = self.config.views.len();
-                let step = if command == Command::NextView { 1 } else { count - 1 };
+                let step = if command == Command::NextView { 1 } else { count - usize::from(steps) % count };
                 self.view_index = (self.view_index + step) % count;
                 self.publish_view(true);
             }
@@ -1799,9 +1806,10 @@ impl Core {
                 self.save_setting(SPECTRUM_SETTING, self.ui.spectrum.to_string());
             }
             Command::Zoom(zoom) => {
+                let delta = UiSettings::ZOOM_STEP.saturating_mul(steps);
                 self.ui.zoom = match zoom {
-                    Zoom::In => self.ui.zoom.saturating_add(UiSettings::ZOOM_STEP).min(UiSettings::MAX_ZOOM),
-                    Zoom::Out => self.ui.zoom.saturating_sub(UiSettings::ZOOM_STEP).max(UiSettings::MIN_ZOOM),
+                    Zoom::In => self.ui.zoom.saturating_add(delta).min(UiSettings::MAX_ZOOM),
+                    Zoom::Out => self.ui.zoom.saturating_sub(delta).max(UiSettings::MIN_ZOOM),
                     Zoom::Reset => UiSettings::DEFAULT_ZOOM,
                 };
                 self.save_setting(ZOOM_SETTING, self.ui.zoom.to_string());
@@ -1920,17 +1928,22 @@ impl Core {
         self.start_current(Duration::ZERO, false);
     }
 
-    fn next(&mut self) {
+    fn next(&mut self, mut steps: u16) {
         let paused = self.is_paused();
         if self.pending_start.as_ref().is_some_and(|pending| pending.shown.is_some()) {
-            // The engine has started the next track, but what is heard is still the one
-            // before it: going to the next track means hearing that one from its start.
+            // The engine is already one track ahead of what the listener hears.
             self.pending_start = None;
-            self.start_current(Duration::ZERO, paused);
-            return;
+            steps -= 1;
         }
-        let advance = self.queue.next(self.config.playback.queue_end);
-        self.advance(advance, paused);
+        // Walk in playback order, including automatic continuation. Only
+        // prepare the engine and load lyrics once, at the destination.
+        for _ in 0..steps {
+            let advance = self.queue.next(self.config.playback.queue_end);
+            if !self.resolve_advance(advance) {
+                return;
+            }
+        }
+        self.start_current(Duration::ZERO, paused);
     }
 
     /// Goes to the first track of the next album of the queue.
@@ -1944,30 +1957,26 @@ impl Core {
             }
         }
         let advance = self.queue.next_album(self.config.playback.queue_end);
-        self.advance(advance, paused);
-    }
-
-    /// Plays what the queue moved on to, or continues or stops at its end.
-    fn advance(&mut self, advance: Advance, paused: bool) {
-        match advance {
-            Advance::Play(_) => self.start_current(Duration::ZERO, paused),
-            Advance::End(end) => {
-                let album = self.album_to_continue_with(end);
-                let continued = album.is_some_and(|album| {
-                    self.continue_with(album) && matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_))
-                });
-                if continued {
-                    self.start_current(Duration::ZERO, paused);
-                } else {
-                    self.stop_engine();
-                    self.queue_changed();
-                }
-            }
+        if self.resolve_advance(advance) {
+            self.start_current(Duration::ZERO, paused);
         }
     }
 
+    /// Resolve an automatic continuation before starting the destination.
+    fn resolve_advance(&mut self, advance: Advance) -> bool {
+        let Advance::End(end) = advance else { return true };
+        if self.album_to_continue_with(end).is_some_and(|album| {
+            self.continue_with(album) && matches!(self.queue.next(QueueEndPolicy::Stop), Advance::Play(_))
+        }) {
+            return true;
+        }
+        self.stop_engine();
+        self.queue_changed();
+        false
+    }
+
     /// Goes back by a track, or by an album with `by_album`.
-    fn previous(&mut self, by_album: bool) {
+    fn previous(&mut self, by_album: bool, steps: u16) {
         let paused = self.is_paused();
         let played = self.position().unwrap_or_default();
         // While the engine's newest track is not heard yet, "previous" is about the one
@@ -1984,10 +1993,19 @@ impl Core {
             None => true,
         };
         let restart_after = self.config.playback.previous_restarts_after;
-        let back = match by_album {
+        let mut back = match by_album {
             true => self.queue.previous_album(played, restart_after),
             false => self.queue.previous(played, restart_after),
         };
+        // Only the first step can use the elapsed time. The engine may
+        // still report that same time until it processes the next seek.
+        for _ in 1..steps {
+            let earlier = self.queue.previous(Duration::ZERO, restart_after);
+            if !matches!(earlier, Back::Play(_)) {
+                break;
+            }
+            back = earlier;
+        }
         self.go_back(back, paused, engine_on_current);
     }
 

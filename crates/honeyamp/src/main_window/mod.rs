@@ -2946,8 +2946,8 @@ impl MainWindow {
 /// Takes `steps` zoom steps, positive in, as the keys would: same limits, same toast.
 fn zoom_by(steps: i32, cx: &mut App) {
     let zoom = if steps > 0 { Zoom::In } else { Zoom::Out };
-    for _ in 0..steps.unsigned_abs() {
-        dispatch::post(Action::Command(Command::Zoom(zoom)), Origin::Gesture, cx);
+    if steps != 0 {
+        dispatch::post_counted(Command::Zoom(zoom), steps.unsigned_abs(), true, Origin::Gesture, cx);
     }
 }
 

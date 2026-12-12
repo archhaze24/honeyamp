@@ -207,6 +207,47 @@ fn removing_a_range_across_albums_advances_once_and_keeps_other_occurrences() {
 }
 
 #[test]
+fn counted_steps_keep_pause_and_only_restart_once() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let mut config = fixture.config();
+    config.playback.previous_restarts_after = Duration::from_millis(500);
+    config.playback.queue_end = QueueEndPolicy::NextAlbum;
+    let mut h = Harness::start(fixture.paced_options(config));
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.wait("Alpha 1", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Playing);
+    h.player.command(Command::Pause).expect("pause");
+    h.wait("paused", |h| h.state.playback == Playback::Paused);
+    h.player.send(Request::Counted(Command::Next, 3));
+    h.wait("across the album boundary", |h| h.now() == Some("Bravo 1") && h.state.playback == Playback::Paused);
+    h.player.command(Command::Seek(Change::To(1_000))).expect("seek");
+    let bravo = h.entry("Bravo 1");
+    h.sync_playback();
+    assert_eq!(
+        h.player.position(),
+        Some((bravo, Duration::from_secs(1))),
+        "state {:?}, latest {:?}",
+        h.state.position,
+        h.position
+    );
+    h.player.send(Request::Counted(Command::Previous, 3));
+    h.wait("restart, then back twice", |h| h.now() == Some("Alpha 2") && h.state.playback == Playback::Paused);
+    h.player.send(Request::Counted(Command::Previous, 9999));
+    h.wait("clamp to the first song", |h| h.now() == Some("Alpha 1") && h.state.playback == Playback::Paused);
+    assert_eq!(h.plays_counted(), 0);
+
+    h.player.send(Request::Counted(Command::Zoom(Zoom::In), 9999));
+    h.wait("maximum zoom", |h| h.state.ui.zoom == UiSettings::MAX_ZOOM);
+    h.player.send(Request::Counted(Command::Zoom(Zoom::Out), 3));
+    h.wait("three zoom steps", |h| h.state.ui.zoom == UiSettings::MAX_ZOOM - 3 * UiSettings::ZOOM_STEP);
+    h.player.command(Command::View("3".into())).expect("third view");
+    h.wait("third view", |h| h.state.view == "Years");
+    h.player.send(Request::Counted(Command::PreviousView, 2));
+    h.wait("first view", |h| h.state.view == "Albums");
+}
+
+#[test]
 fn transport_queueing_and_gain() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

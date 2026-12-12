@@ -597,6 +597,10 @@ pub(crate) fn dispatch_with_activation(
     activation_token: Option<&str>,
     cx: &mut App,
 ) -> Outcome {
+    dispatch_steps(action, origin, activation_token, 1, cx)
+}
+
+fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>, steps: u32, cx: &mut App) -> Outcome {
     if let Action::Command(command) = &action {
         if changes_view(command) && origin == Origin::Remote && !app::main_window_open(cx) {
             return Err(DispatchError::NoWindow);
@@ -663,9 +667,9 @@ pub(crate) fn dispatch_with_activation(
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
             match PlayerCommand::new(command) {
-                Ok(command) => {
-                    player::with(cx, |player, cx| player.run(command, cx)).map(|()| None).map_err(Into::into)
-                }
+                Ok(command) => player::with(cx, |player, cx| player.run(command.with_count(steps), cx))
+                    .map(|()| None)
+                    .map_err(Into::into),
                 Err(command) => match route(&command) {
                     Route::Window => app::run_in_main_window(command, cx),
                     Route::App | Route::Player => run_app_command(command, origin, activation_token, cx),
@@ -819,6 +823,12 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
             && let Ok(Some(outcome)) =
                 main.update(cx, |main, window, cx| main.counted_navigation(&command, times, window, cx))
         {
+            report(outcome, origin, cx);
+            return;
+        }
+        if times > 1 && matches!(command, Command::Next | Command::Previous | Command::Zoom(_) | Command::PreviousView)
+        {
+            let outcome = dispatch_steps(Action::Command(command), origin, None, times, cx);
             report(outcome, origin, cx);
             return;
         }

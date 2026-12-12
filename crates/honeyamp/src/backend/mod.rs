@@ -1334,7 +1334,11 @@ impl Player for LivePlayer {
         }
         if let Some(core) = &shared.core {
             // The dispatcher sends only the player's commands.
-            let _ = core.command(command.command().clone());
+            if command.count() > 1 {
+                core.send(Request::Counted(command.command().clone(), command.count()));
+            } else {
+                let _ = core.command(command.command().clone());
+            }
         }
         Ok(())
     }
