@@ -271,7 +271,11 @@ impl LyricShape {
 
 /// An element filling its parent with `shape` drawn as `look` says: rows of
 /// `look.line_height` from `look.top`.
-pub(crate) fn lyric_text(shape: Rc<LyricShape>, look: LyricLook) -> Canvas<()> {
+pub(crate) fn lyric_text(
+    shape: Rc<LyricShape>,
+    look: LyricLook,
+    opacity: impl Fn(usize) -> f32 + 'static,
+) -> Canvas<()> {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -297,12 +301,15 @@ pub(crate) fn lyric_text(shape: Rc<LyricShape>, look: LyricLook) -> Canvas<()> {
             // above and below it.
             let mask = window.content_mask().bounds;
             let (shown_top, shown_bottom) = (f32::from(mask.top()), f32::from(mask.bottom()));
-            let row_shown = |row: usize| {
-                let row_top = top + look.top + row as f32 * look.line_height;
-                row_top + look.line_height + size > shown_top && row_top - size < shown_bottom
-            };
+            let row_top = |row: usize| top + look.top + row as f32 * look.line_height;
             let baseline = top + shape.baseline(&look, 0);
             for (face, alpha, between) in faces {
+                if alpha <= 0.002 {
+                    continue;
+                }
+                // Face::new emits rows in order. Skip the hidden prefix of long paragraphs.
+                let start = face.glyphs.partition_point(|g| row_top(g.row) + look.line_height + size <= shown_top);
+                let visible = face.glyphs[start..].iter().take_while(|g| row_top(g.row) - size < shown_bottom);
                 // Each face from the two image sizes around the size of the moment, the
                 // larger over the smaller. Emoji take no opacity: they come from the
                 // nearer size alone.
@@ -312,13 +319,18 @@ pub(crate) fn lyric_text(shape: Rc<LyricShape>, look: LyricLook) -> Canvas<()> {
                         continue;
                     }
                     let raster = px(raster);
-                    let color: Hsla = Rgba { a: alpha, ..look.color }.into();
-                    for (at, glyph) in face.glyphs.iter().enumerate() {
-                        if !row_shown(glyph.row) || (glyph.emoji && !emoji) {
+                    let mut row = None;
+                    let mut color = Hsla::default();
+                    for (offset, glyph) in visible.clone().enumerate() {
+                        if row != Some(glyph.row) {
+                            row = Some(glyph.row);
+                            color = Rgba { a: alpha * opacity(glyph.row), ..look.color }.into();
+                        }
+                        if color.a <= 0.002 || (glyph.emoji && !emoji) {
                             continue;
                         }
                         let origin = point(
-                            px(left + shape.glyph_left(face, at, &look, between, box_width)),
+                            px(left + shape.glyph_left(face, start + offset, &look, between, box_width)),
                             px(baseline + glyph.row as f32 * look.line_height + glyph.y * size),
                         );
                         // A glyph that cannot be drawn is left out; the rest of the line stays.

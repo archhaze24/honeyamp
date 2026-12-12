@@ -224,12 +224,18 @@ To see the reported value, start honeyamp from a terminal (on macOS
 ## Lyrics
 
 The left panel shows [local lyrics](library.md#lyrics) from a neighbouring file or the track’s tags.
-With plain text you can scroll or press `gl` and move with ↑ and ↓.
-To copy a line, right-click it and click the text at the top of the menu. If synced lyrics arrive while
-you’re reading, honeyamp keeps your place until you stop scrolling or moving between lines, then glides to the current line.
+With plain text you can scroll or press `g` then `l` to focus the lyrics and move with ↑ and ↓. Press `f` for full-screen lyrics.
+There, `j` scrolls down and `k` scrolls up without changing playback. You keep your place when you
+resize the window or switch between the panel and full-screen lyrics.
+To copy a line, right-click it and click the text at the top of the menu.
 
-With synced lyrics, the line being sung stands out. Click a line, or move to it and press Enter, to
-play from it. `gl` takes the keyboard to the lyrics at the current line.
+**To read without seeking in full screen**, use Page Down and Page Up, Ctrl+D and Ctrl+U for half pages,
+or the mouse wheel. With synced lyrics, the view returns to the music after 2.5 seconds of inactivity.
+If synced lyrics arrive while you’re reading, holding `j` or `k` keeps scrolling. Once the view follows
+the music again, the current line stands out. From then on, `j` and `k` seek even just after a page scroll.
+
+In the left panel, `gl` and ↑ or ↓ move the cursor without seeking. Press Enter there or click a synced
+line to play from it. [Copy a line](keyboard.md#copying-titles-and-lyrics) with ⌘C or Ctrl+C in the panel.
 
 If you have local words and the online ones are wrong, right-click the lyrics and choose **Use local lyrics**, or run
 `:lyrics-source local`. Honeyamp remembers the choice for this track, even after a restart.
@@ -248,14 +254,13 @@ timed line with no words, or one that only marks the music, such as `♪` or `(i
 half. The dots of a gap count as a line, and so does the start of the track before the first line, so holding `(`
 walks back to the very beginning and stops there.
 
-Press `f`, open the title-bar ellipsis and choose **Full-screen lyrics**, or right-click the lyrics for the same action. This shows the cover
-and the track on the left, the song in large lines, what plays next on the right when there is room, and a slim
-transport row with the waveform. In a window narrower than 980 points the cover and the track stand at the top,
+You can also open **Full-screen lyrics** from the title-bar ellipsis or by right-clicking the lyrics. This shows the cover
+and the track on the left, the song in large lines, what plays next on the right when there is room, and
+playback controls with the waveform. In a window narrower than 980 points the cover and the track stand at the top,
 with the artists, the album and its year as links and your [`[[links]]`](configuration.md#links) as buttons below.
 If the window cannot fit the left panel beside the album grid, opening that panel also shows this view. A track
 without lyrics shows its cover large in the middle, with the track, its links and
-buttons under it. When the window is resized across that width, or the next track has lyrics where this one has none,
-the cover glides to its new place. Click **Back** in the top-right corner or press Esc to return to the grid.
+buttons under it. Click **Back** in the top-right corner or press Esc to return to the grid.
 
 Behind the lyrics moves a visual in the cover's colours that follows the music; `v` there goes from one to the next,
 a short note names it:
@@ -267,7 +272,7 @@ a short note names it:
 - `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
 - `off`: the lyrics alone.
 
-The visuals stay above the transport row and faint enough to read the lyrics over. Paused, they settle and stop
+The visuals stay above the playback controls and faint enough to read the lyrics over. Paused, they settle and stop
 drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
 `>`, `<` and Backspace shift the lyrics there too. Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key

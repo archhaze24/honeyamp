@@ -629,6 +629,15 @@ impl LyricsScreen {
         cx.notify();
     }
 
+    /// The reader in the active layout, including during a resize.
+    pub fn reader(&self) -> &Entity<LyricsView> {
+        if self.layout.as_ref().is_some_and(|layout| layout.shape == Shape::Stacked) {
+            &self.stacked_lyrics
+        } else {
+            &self.lyrics
+        }
+    }
+
     /// Whether the layout shown (or being changed to) has the artists and the album as
     /// links, with the buttons under them: in a narrow window, or without lyrics.
     fn shows_links(&self) -> bool {

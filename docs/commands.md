@@ -44,7 +44,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 | `next-album` | | Go to the first track of the next album in the queue |
 | `previous-album` | `prev-album` | Restart the album, or skip to the previous album in the queue if near the start |
 | `seek <SECS\|+SECS\|-SECS\|[H:]M:SS>` | | `seek +10` jumps 10 seconds ahead and `seek -10` jumps 10 seconds back. `seek 1:30` and `seek 90` both jump to 1:30 |
-| `seek-line <next\|previous>` | | Jump to the next line of synced lyrics. `previous` jumps to the start of the current line, or to the previous line within its first 1.5 seconds. Instrumental gaps and the start of the track also count as lines |
+| `seek-line <next\|previous>` | | Jump to the next line of synced lyrics. `previous` jumps to the start of the current line, or to the previous line within its first 1.5 seconds. Instrumental gaps and the start of the track also count as lines. In full-screen lyrics without timestamps, scroll down or up instead |
 | `volume <0-100\|+N\|-N>` | `vol` | Set the volume in percent, or change it by +N or -N |
 | `mute` | | Mute or unmute |
 | `shuffle [off\|tracks\|albums]` | | Choose track shuffle, album shuffle or no shuffle. Without an argument, cycle through the modes |

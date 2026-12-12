@@ -423,6 +423,13 @@ impl MainWindow {
         .detach();
         for view in [&lyrics, &screen_lyrics[0], &screen_lyrics[1]] {
             cx.subscribe(view, |this, view, event: &LyricsEvent, cx| match *event {
+                LyricsEvent::Reading(place) => {
+                    for other in [&this.lyrics, &this.screen_lyrics[0], &this.screen_lyrics[1]] {
+                        if other != &view {
+                            other.update(cx, |lyrics, cx| lyrics.follow_reader(place, cx));
+                        }
+                    }
+                }
                 LyricsEvent::LineActivated { time, .. } => {
                     let position = Command::Seek(Change::To((f64::from(time) * 1000.0).round() as i64));
                     dispatch::post(Action::Command(position), Origin::Window, cx);
@@ -796,6 +803,7 @@ impl MainWindow {
     pub(crate) fn screen_takes(&self, command: &Command, cx: &App) -> bool {
         match command {
             Command::Move(_) => self.screen.read(cx).has_links(),
+            Command::HalfPage(_) | Command::Page(_) => !self.lyrics.read(cx).is_empty(),
             Command::FocusPanel(Panel::Left) => self.screen_in_narrow_window(cx),
             Command::FocusNext | Command::FocusPrevious => self.screen_is_left_panel(cx),
             _ => false,
@@ -981,6 +989,11 @@ impl MainWindow {
             Command::HalfPage(direction) | Command::Page(direction) => {
                 let pages = if matches!(command, Command::Page(_)) { 2 } else { 1 };
                 let sign = if direction == Vertical::Down { 1 } else { -1 };
+                if self.screen_shown {
+                    let reader = self.screen.read(cx).reader().clone();
+                    reader.update(cx, |lyrics, cx| lyrics.page_reader(pages * sign, cx));
+                    return Ok(None);
+                }
                 match area {
                     Area::Grid if in_tracks => self.grid.update(cx, |grid, cx| {
                         let lines = grid.half_track_page() * pages * sign;
@@ -1250,6 +1263,12 @@ impl MainWindow {
     /// quickly or held) go on from the line asked for last, not from where the seek has
     /// not arrived yet. At either end nothing moves. Says why without synced lyrics.
     fn seek_line(&mut self, step: LineStep, cx: &mut Context<Self>) -> Option<String> {
+        if self.screen_shown {
+            let reader = self.screen.read(cx).reader().clone();
+            if reader.update(cx, |lyrics, cx| lyrics.step_reader(matches!(step, LineStep::Next), cx)) {
+                return None;
+            }
+        }
         let lines = self.lyrics.read(cx).line_starts();
         if !lines.iter().any(|(_, sung)| *sung) {
             return Some("No synced lyrics".into());

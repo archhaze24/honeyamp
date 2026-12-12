@@ -184,20 +184,20 @@ Only a continuous block after the current track can move, with shuffle off. The 
 
 ## The lyrics
 
-In the left panel and over the whole window.
-
 | Key | Command | What it does |
 |---|---|---|
-| `<Enter>` | `activate` | Play from this line (in the left panel) |
-| `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show the lyrics 0.1 seconds later, earlier |
+| `<Enter>` | `activate` | Play from this synced line in the left panel |
+| `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier |
 | `<BS>` | `lyrics-offset 0` | Reset the offset |
 | `v` | `lyrics-visual next` | Switch to the next visual behind the full-screen lyrics, or off |
-| `j`, `k` | `seek-line next`, `seek-line previous` | Over the whole window, which has no cursor: the next or previous line, as `)` and `(` |
+| `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
+| `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |
 | `K` | `move up` | Over the whole window: up to the links of the track, where they show |
 | `<Esc>` | `focus grid`, `close` | Back to the grid; out of full screen |
 
 Moving into the left panel (`<C-h>`, Tab) puts no cursor on the lyrics: they go on following the song. The first
-`h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
+arrow key or `h` `j` `k` `l` shows the cursor on the line sung now, and the lyrics stay with it until the panel loses the keyboard.
+With plain lyrics, the cursor starts on the first line or near the middle of the visible text if you’ve scrolled.
 Above the lyrics (`k` on the first line goes up to them), the cursor walks the links of the playing track (its
 artists, album and year) and then the buttons of your [`[[links]]`](configuration.md#links): left and right go
 through all of them, up and down between the rows as they are on screen (the links of the track, then each row of

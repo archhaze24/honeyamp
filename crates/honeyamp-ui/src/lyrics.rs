@@ -156,9 +156,18 @@ impl LyricsStyle {
     }
 }
 
+/// A position in plain lyrics, independent of wrapping, font size and viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReadingPlace {
+    line: usize,
+    fraction: f32,
+}
+
 /// What the user did in the lyrics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LyricsEvent {
+    /// Carry the current verse to other layouts of the same plain lyrics.
+    Reading(ReadingPlace),
     /// A line was clicked: play from its time.
     LineActivated {
         /// Index of the line.
@@ -366,6 +375,18 @@ impl Geometry {
         Some(self.prefix[1..].partition_point(|bottom| *bottom <= scroll + viewport * anchor).min(last))
     }
 
+    fn place(&self, offset: f32) -> Option<ReadingPlace> {
+        let line = self.reading_line(offset, 0.0, 0.0)?;
+        let fraction = ((offset - self.prefix[line]) / self.normal[line].height.max(1.0)).clamp(0.0, 1.0);
+        Some(ReadingPlace { line, fraction })
+    }
+
+    fn restore(&self, place: ReadingPlace, viewport: f32) -> f32 {
+        let Some(row) = self.normal.get(place.line) else { return 0.0 };
+        let offset = self.prefix[place.line] + row.height * place.fraction;
+        self.device(offset.clamp(0.0, self.max_scroll(None, viewport)))
+    }
+
     fn reading_scroll(&self, index: usize, viewport: f32, anchor: f32) -> f32 {
         let focus = self.prefix[index] + self.normal[index].height / 2.0;
         self.device((focus - viewport * anchor).clamp(0.0, self.max_scroll(None, viewport)))
@@ -416,6 +437,7 @@ pub struct LyricsView {
     timing: Timing,
     /// Line and offset to restore after measuring the synced text.
     reading_line: Option<(usize, f32)>,
+    place: Option<ReadingPlace>,
     style: LyricsStyle,
     current: Option<usize>,
     /// Lines that are gaining or losing the emphasis: `(index, emphasis)`.
@@ -490,6 +512,7 @@ impl LyricsView {
             lines: Vec::new(),
             timing: Timing::Synced,
             reading_line: None,
+            place: None,
             style,
             current: None,
             emphasis: Vec::new(),
@@ -552,6 +575,7 @@ impl LyricsView {
         if self.timing == Timing::Holding {
             self.return_after_idle(cx);
         }
+        self.share_place(cx);
         cx.notify();
     }
 
@@ -643,7 +667,7 @@ impl LyricsView {
         let holding = self.is_plain()
             && position.is_some()
             && !lines.is_empty()
-            && (self.cursor.is_some() || scroll > 0.0 || self.manual.target() > 0.0);
+            && (self.cursor.is_some() || self.place.is_some() || scroll > 0.0 || self.manual.target() > 0.0);
         self.reading_line = None;
         if holding {
             self.cursor = self.cursor.and_then(|index| matching_line(index, &self.lines, &lines));
@@ -685,6 +709,7 @@ impl LyricsView {
             }
         }
         self.lines = lines;
+        self.place = None;
         self.timing = match position {
             None => Timing::Plain,
             Some(_) if holding => Timing::Holding,
@@ -767,6 +792,74 @@ impl LyricsView {
         cx.notify();
     }
 
+    /// Consume line keys while reading, including during the handoff to timed lyrics.
+    /// Once the current line lights up, the keys can seek again.
+    pub fn step_reader(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+        if self.timing == Timing::Synced {
+            // A line seek ends manual browsing immediately. Absorb the wheel
+            // offset before the playback feed retargets the glide.
+            let clock = Clock::global(cx);
+            let now = clock.now();
+            if self.scroll.absorb_manual(&mut self.manual, now) {
+                self.manual_generation += 1;
+                self.scroll.glide_to(
+                    clock,
+                    now,
+                    self.geometry.scroll_for(self.current, self.viewport, self.style.anchor),
+                );
+                cx.notify();
+            }
+            return false;
+        }
+        if self.viewport <= 0.0 {
+            return true;
+        }
+        let step = (self.style.line.line + 2.0 * self.style.gap).min(self.viewport);
+        self.scroll_reader(if next { step } else { -step }, cx);
+        true
+    }
+
+    /// Page through either kind of lyrics without moving playback. Leave a
+    /// row of context where there is room, even in a short stacked window.
+    pub fn page_reader(&mut self, half_pages: isize, cx: &mut Context<Self>) {
+        let half = self.viewport * 0.5;
+        let page = (self.viewport - self.style.line.line).max(half);
+        let step = if half_pages.unsigned_abs() == 1 { half } else { page };
+        self.scroll_reader(step * half_pages.signum() as f32, cx);
+    }
+
+    fn scroll_reader(&mut self, delta: f32, cx: &mut Context<Self>) {
+        let base = self.scroll.target();
+        let most = self.geometry.max_scroll(self.current, self.viewport);
+        let offset = (self.manual.target() + delta).clamp(-base, most - base);
+        Clock::global(cx).spring_to(&mut self.manual, offset, Spring::SCROLL);
+        self.reader_moved(cx);
+    }
+
+    fn share_place(&mut self, cx: &mut Context<Self>) {
+        if self.timing != Timing::Synced
+            && let Some(place) = self.geometry.place(self.manual.target())
+        {
+            self.place = Some(place);
+            cx.emit(LyricsEvent::Reading(place));
+        }
+    }
+
+    /// Keep a hidden layout at the same verse, including before its first measurement.
+    pub fn follow_reader(&mut self, place: ReadingPlace, cx: &mut Context<Self>) {
+        if self.timing != Timing::Synced && place.line < self.lines.len() {
+            self.place = Some(place);
+            self.reading_line = None;
+            if self.timing == Timing::Holding {
+                self.manual_generation += 1;
+                self.return_after_idle(cx);
+            }
+            self.cursor = None;
+            self.manual = Spring::rest(self.geometry.restore(place, self.viewport));
+            cx.notify();
+        }
+    }
+
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: lyrics scroll");
         let clock = Clock::global(cx);
@@ -786,7 +879,12 @@ impl LyricsView {
                 clock.spring_to_at(now, &mut self.manual, offset, Spring::SCROLL);
             }
         }
+        self.reader_moved(cx);
+    }
+
+    fn reader_moved(&mut self, cx: &mut Context<Self>) {
         self.manual_generation += 1;
+        self.share_place(cx);
         if !self.is_plain() {
             self.return_after_idle(cx);
         }
@@ -804,6 +902,7 @@ impl LyricsView {
                 }
                 if this.timing == Timing::Holding {
                     this.timing = Timing::Synced;
+                    this.place = None;
                     this.reading_line = None;
                     this.cursor = None;
                     let clock = Clock::global(cx);
@@ -898,6 +997,8 @@ impl LyricsView {
                 self.manual = Spring::rest(scroll.clamp(0.0, self.geometry.max_scroll(None, height)));
             } else if self.cursor.is_some() {
                 self.manual = Spring::rest(self.manual_rest());
+            } else if let Some(place) = self.place {
+                self.manual = Spring::rest(self.geometry.restore(place, height));
             } else if self.timing != Timing::Synced {
                 self.manual = Spring::rest(self.manual.target().clamp(0.0, self.geometry.max_scroll(None, height)));
             }
@@ -939,7 +1040,8 @@ impl LyricsView {
 
         if let Some(old) = &self.outgoing {
             let emphasized: Vec<(usize, f32)> = old.current.map(|current| (current, 1.0)).into_iter().collect();
-            let lines = Placed::all(&old.geometry, &emphasized, old.scroll + drift * gone, height, old.style);
+            let lines =
+                Placed::all(&old.geometry, &emphasized, old.scroll + drift * gone, height, old.style, old.plain);
             for placed in lines {
                 let index = placed.index;
                 if old.plain && is_gap(&old.lines[index]) {
@@ -965,7 +1067,8 @@ impl LyricsView {
             }
         }
 
-        let placed = Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style);
+        let placed =
+            Placed::all(&self.geometry, &emphasized, scroll - drift * (1.0 - come), height, style, self.is_plain());
         // A gap that is the current line counts down to the next line: it moves while
         // it is on screen, and only then. Its dots light up over seconds, so a few frames
         // a second are enough; in the saver tier they follow the playback feed alone.
@@ -1149,6 +1252,7 @@ impl ListScroll {
 /// A line on screen in one frame: where it is, how far it is emphasized and how
 /// much the edges of the view fade it.
 struct Placed {
+    fade: EdgeFade,
     index: usize,
     /// The top of its element, on whole device pixels.
     top: f32,
@@ -1162,6 +1266,29 @@ struct Placed {
     edge: f32,
 }
 
+#[derive(Clone, Copy)]
+struct EdgeFade {
+    height: f32,
+    top: f32,
+    bottom: f32,
+    style: LyricsStyle,
+}
+
+impl EdgeFade {
+    fn at(self, middle: f32) -> f32 {
+        let center = middle / self.height.max(1.0);
+        let top = 1.0 - self.top * (1.0 - smoothstep(0.0, self.style.fade_top, center));
+        let bottom = 1.0 - self.bottom * smoothstep(1.0 - self.style.fade_bottom, 1.0, center);
+        let above = if self.style.pad_top > 0.0 { smoothstep(-self.style.pad_top, 0.0, middle) } else { 1.0 };
+        let below = if self.style.pad_bottom > 0.0 {
+            1.0 - smoothstep(self.height, self.height + self.style.pad_bottom, middle)
+        } else {
+            1.0
+        };
+        top * bottom * above * below
+    }
+}
+
 impl Placed {
     /// The lines of `geometry` that show in a column `height` high at `scroll`, with
     /// the lines in `emphasized` emphasized as far as they are. Their tops are counted
@@ -1171,8 +1298,15 @@ impl Placed {
         emphasized: &[(usize, f32)],
         scroll: f32,
         height: f32,
-        style: LyricsStyle,
+        mut style: LyricsStyle,
+        plain: bool,
     ) -> Vec<Self> {
+        if plain {
+            // No highlighted line in the reader: keep whole rows legible even in a tall window.
+            let limit = (style.line.line * 0.75) / height.max(1.0);
+            style.fade_top = style.fade_top.min(limit);
+            style.fade_bottom = style.fade_bottom.min(limit);
+        }
         let emphasis_of =
             |line: usize| emphasized.iter().find(|(index, _)| *index == line).map_or(0.0, |(_, emphasis)| *emphasis);
         let slack: f32 = emphasized.iter().map(|(index, _)| geometry.growth(*index).abs()).sum();
@@ -1200,18 +1334,15 @@ impl Placed {
                 if top > height + pad_bottom || top + line_height < -pad_top {
                     return None;
                 }
-                // Lines fade towards the top and bottom edges of the column.
-                let middle = top + line_height / 2.0;
-                let center = middle / height.max(1.0);
-                let top_edge = 1.0 - fade_top * (1.0 - smoothstep(0.0, style.fade_top, center));
-                let bottom_edge = 1.0 - fade_bottom * smoothstep(1.0 - style.fade_bottom, 1.0, center);
-                // And out in the room around it.
-                let above = if pad_top > 0.0 { smoothstep(-pad_top, 0.0, middle) } else { 1.0 };
-                let below = if pad_bottom > 0.0 { 1.0 - smoothstep(height, height + pad_bottom, middle) } else { 1.0 };
-                let edge = top_edge * bottom_edge * above * below;
+                // A wrapped line can span the whole screen. Only its individual
+                // rows may fade off the edges, even when its centre is far outside.
+                let fade = EdgeFade { height, top: fade_top, bottom: fade_bottom, style };
+                let wrapped = geometry.normal[index].height > style.line.line + 2.0 * style.gap + 0.5;
+                let edge = if wrapped { 1.0 } else { fade.at(top + line_height / 2.0) };
                 let exact = top + pad_top;
                 let drawn = geometry.device(exact);
                 (edge > 0.004).then_some(Placed {
+                    fade,
                     index,
                     top: drawn,
                     offset: exact - drawn,
@@ -1311,7 +1442,13 @@ fn line_element(
                 .child(looks.text),
         );
     };
-    line.child(lyric_text(shape.clone(), text_look(placed, style, color, shape.rows())))
+    let rows = shape.rows();
+    let look = text_look(placed, style, color, rows);
+    let fade = placed.fade;
+    let first = placed.top + look.top - style.pad_top + look.line_height / 2.0;
+    line.child(lyric_text(shape.clone(), look, move |row| {
+        if rows > 1 { fade.at(first + row as f32 * look.line_height) } else { 1.0 }
+    }))
 }
 
 /// How the text of a placed line of `rows` rows is drawn in its element: at the size
@@ -1448,6 +1585,32 @@ mod tests {
         assert_eq!(matching_line(2, &words, &timed), Some(3));
         assert_eq!(matching_line(2, &words, &timed[..2]), Some(1));
         assert_eq!(matching_line(2, &words, &[]), None);
+    }
+
+    #[test]
+    fn plain_reading_keeps_the_same_part_of_a_wrapped_line_after_resize() {
+        let old = geometry();
+        let place = old.place(45.0).unwrap();
+        assert_eq!(place, ReadingPlace { line: 1, fraction: 0.5 });
+        let new = measured(LyricsStyle::stacked(), &[2, 3, 1, 1, 1], 1.0);
+        assert_eq!(new.restore(place, 80.0), 84.0 + 57.0);
+        assert_eq!(new.restore(place, 1000.0), 0.0);
+        assert_eq!(old.restore(place, 60.0), 45.0);
+        assert_eq!(Geometry::default().place(0.0), None);
+    }
+
+    #[test]
+    fn a_paragraph_taller_than_the_reader_keeps_its_visible_rows() {
+        let style = LyricsStyle::stacked();
+        let geometry = measured(style, &[35], 1.0);
+        for scroll in [0.0, 360.0, 954.0] {
+            let placed = Placed::all(&geometry, &[], scroll, 120.0, style, true);
+            assert_eq!(placed.len(), 1);
+            let line = &placed[0];
+            assert_eq!(line.fade.at(60.0), 1.0);
+            assert_eq!(line.fade.at(160.0), 0.0);
+            assert_eq!(line.fade.at(-30.0), 0.0);
+        }
     }
 
     #[test]
@@ -1598,7 +1761,7 @@ mod tests {
         let grid = |value: f32| ((value * scale).abs() - 0.5).ceil().copysign(value) / scale;
         let color = Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
         let mut drawn = Drawn::new();
-        for placed in Placed::all(geometry, emphasized, scroll, VIEW - style.pad_top - style.pad_bottom, style) {
+        for placed in Placed::all(geometry, emphasized, scroll, VIEW - style.pad_top - style.pad_bottom, style, false) {
             let rows = rows[placed.index];
             // The faces of a heading and a text family differ in their metrics.
             let shape = LyricShape::metrics_only(rows, (0.93, 0.24), (1.02, 0.27));
