@@ -8,7 +8,7 @@ use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::player::HistorySync;
 use honeyamp_ui::confirm_card::{CardAction, ConfirmCard};
 use honeyamp_ui::controls::{Button, palette};
-use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
+use honeyamp_ui::motion::{Clock, Motion, Spring, Time, Tween};
 use honeyamp_ui::theme::size as sizes;
 
 use super::MainWindow;
@@ -20,7 +20,19 @@ pub(super) struct HistoryCard {
     labels: [honeyamp_ui::fades::ChangingLabel; 4],
     status: HistorySync,
     scroll: ScrollHandle,
+    glide: Option<Spring>,
+    facts_height: Option<Spring>,
     pub(super) shown: Tween,
+}
+
+const LINE: f32 = honeyamp_ui::theme::text::SMALL.line + 2.0;
+
+/// Reserve the disclosure, folder chooser and both buttons before sizing the path.
+fn card_layout(height: f32, choosing: bool) -> (f32, f32) {
+    let bottom = (sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0).min((height - 308.0).max(8.0));
+    // Four lines of disclosure plus the title, controls, padding and a top margin.
+    let room = height - bottom - 140.0 - 4.0 * LINE - if choosing { 36.0 } else { 0.0 };
+    (bottom, (room / LINE).floor().max(2.0) * LINE)
 }
 
 impl HistoryCard {
@@ -36,6 +48,7 @@ impl HistoryCard {
         if self.choosing() {
             let count = self.roots.len();
             self.selected = (self.selected + if forward { 1 } else { count - 1 }) % count;
+            self.glide = None;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
         }
     }
@@ -55,6 +68,8 @@ impl MainWindow {
             labels: Default::default(),
             status,
             scroll: ScrollHandle::new(),
+            glide: None,
+            facts_height: None,
             shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW),
         });
         cx.notify();
@@ -99,9 +114,11 @@ impl MainWindow {
             Key::Enter => self.finish_history_card(true, cx),
             Key::Escape => self.finish_history_card(false, cx),
             Key::Up | Key::Down if card.scroll.max_offset().y > px(0.0) => {
-                let dy = if stroke.key == Key::Up { 36.0 } else { -36.0 };
-                let y = (card.scroll.offset().y + px(dy)).clamp(-card.scroll.max_offset().y, px(0.0));
-                card.scroll.set_offset(point(px(0.0), y));
+                let dy = if stroke.key == Key::Up { -2.0 * LINE } else { 2.0 * LINE };
+                let at = -f32::from(card.scroll.offset().y);
+                let glide = card.glide.get_or_insert_with(|| Spring::rest(at));
+                let goal = (glide.target() + dy).clamp(0.0, f32::from(card.scroll.max_offset().y));
+                Clock::global(cx).spring_to(glide, goal, Spring::SCROLL);
                 cx.notify();
             }
             Key::Left | Key::Right | Key::Up | Key::Down if card.choosing() => {
@@ -119,6 +136,7 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
+        let owner = cx.entity().downgrade();
         let card = self.history_card.as_mut()?;
         if !card.shown.done(now) {
             honeyamp_ui::debug::animate(window, cx, "history sync card");
@@ -155,26 +173,73 @@ impl MainWindow {
             honeyamp_ui::debug::animate(window, cx, "history folder");
         }
         let height = f32::from(window.viewport_size().height);
-        let bottom = (sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0).min((height - 270.0).max(8.0));
-        // Keep both the folder buttons and confirmation reachable in a short window.
-        let room = height - bottom - 132.0 - if card.choosing() { 36.0 } else { 0.0 };
+        let (bottom, limit) = card_layout(height, card.choosing());
+        if let Some(glide) = &mut card.glide {
+            let moving = glide.settle(now);
+            card.scroll.set_offset(point(px(0.0), px(-glide.value(now))));
+            if moving {
+                honeyamp_ui::debug::animate(window, cx, "history folder scroll");
+            } else {
+                card.glide = None;
+            }
+        }
+        // Measure the natural height of the one scrolling child. Retarget
+        // from the visible height when switching folders in quick succession.
+        let mut view = None;
+        if let Some(bounds) = card.scroll.bounds_for_item(0) {
+            let content = f32::from(bounds.size.height);
+            let wanted = content.clamp(LINE, limit);
+            let size = card.facts_height.get_or_insert_with(|| Spring::rest(wanted));
+            if size.target() != wanted {
+                clock.spring_to_at(now, size, wanted, Spring::SCROLL);
+            }
+            if size.settle(now) {
+                honeyamp_ui::debug::animate(window, cx, "history folder height");
+            }
+            if !clock.reduce_motion() {
+                view = Some(size.value(now).clamp(LINE, limit));
+            }
+        }
+        let visible = f32::from(card.scroll.bounds().size.height);
+        let total = visible + f32::from(card.scroll.max_offset().y);
+        let thumb = honeyamp_ui::scrollbar::thumb(visible, total, -f32::from(card.scroll.offset().y));
         let facts = div()
             .id("history-sync-facts")
-            .max_h(px(room.max(38.0)))
+            .max_h(px(limit))
+            .when_some(view, |facts, height| facts.h(px(height)))
             .overflow_y_scroll()
             .track_scroll(&card.scroll)
+            .on_scroll(move |_, _, cx| {
+                owner
+                    .update(cx, |this, _| {
+                        if let Some(card) = this.history_card.as_mut() {
+                            card.glide = None;
+                        }
+                    })
+                    .ok();
+            })
             .child(
                 div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colors.accent_soft)
-                    .child(card.labels[0].element(now)),
+                    .pr(px(10.0))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colors.accent_soft)
+                            .child(card.labels[0].element(now)),
+                    )
+                    .when(card.status.problem.is_some(), |facts| {
+                        facts.child(div().pt(px(6.0)).text_color(colors.text).child(card.labels[3].element(now)))
+                    }),
+            );
+        let mut body = div()
+            .child(
+                div()
+                    .relative()
+                    .child(facts)
+                    .when_some(thumb, |area, thumb| area.child(honeyamp_ui::scrollbar::bar(thumb, colors.white(0.24)))),
             )
-            .when(card.status.problem.is_some(), |facts| {
-                facts.child(div().pt(px(6.0)).text_color(colors.text).child(card.labels[3].element(now)))
-            })
             .child(div().pt(px(6.0)).text_color(colors.text_2).child(card.labels[2].element(now)))
             .child(div().pt(px(4.0)).text_color(colors.text_3).child(note));
-        let mut body = div().child(facts);
         if card.choosing() {
             let step = |forward| {
                 cx.listener(move |this, _, _, cx| {
@@ -215,6 +280,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_short_window_keeps_the_disclosure_outside_the_scroll_area() {
+        let (bottom, limit) = card_layout(420.0, true);
+        assert!(bottom > sizes::PLAYER_BAR + sizes::GAP);
+        assert_eq!(limit, 3.0 * LINE);
+        assert_eq!(card_layout(420.0, false).1, limit + 2.0 * LINE);
+        assert!(card_layout(780.0, true).1 > limit);
+    }
+
+    #[test]
     fn folder_selection_wraps_and_an_enabled_folder_stays_fixed() {
         let mut card = HistoryCard {
             roots: vec!["First/Music".into(), "Second/Music".into(), "Third/Music".into()],
@@ -222,6 +296,8 @@ mod tests {
             labels: Default::default(),
             status: HistorySync::default(),
             scroll: ScrollHandle::new(),
+            glide: None,
+            facts_height: None,
             shown: Tween::fixed(1.0),
         };
         card.step(false);
