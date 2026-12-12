@@ -20,13 +20,23 @@ use crate::{
 const EDGE: Pixels = px(8.0);
 const GAP: Pixels = px(4.0);
 const WIDTH: Pixels = px(264.0);
-const ROOM_BELOW: Pixels = px(260.0);
 const ACTION_HEIGHT: Pixels = px(29.0);
 const INSET: Pixels = px(5.0);
 const TITLE_HEIGHT: Pixels = px(44.0);
 const SECTION_GAP: Pixels = px(4.0);
 const DESTRUCTIVE_TEXT: Rgba = Rgba { r: 0.96, g: 0.65, b: 0.67, a: 1.0 };
 const SHOW: Motion = Motion { seconds: 0.15, easing: Easing::OutCubic, moves: false };
+
+/// Prefer the clicked corner. If neither side fits, slide along the
+/// pointer's side before making any actions scroll out of sight.
+fn vertical_placement(y: Pixels, edge: Pixels, bottom: Pixels, wanted: Pixels) -> (bool, Pixels, Pixels) {
+    let below = bottom - y - GAP;
+    let above = y - edge - GAP;
+    let down = below >= wanted || below >= above;
+    let height = wanted.min(bottom - edge);
+    let top = if down { (y + GAP).min(bottom - height) } else { (y - GAP - height).max(edge) };
+    (down, top, height)
+}
 
 type Select = Rc<dyn Fn(&mut Window, &mut App)>;
 type Dismiss = Rc<dyn Fn(&(), &mut Window, &mut App)>;
@@ -291,15 +301,9 @@ impl RenderOnce for ContextMenu {
         let y = self.position.y.clamp(edge, bottom);
         let opens_right = x + GAP + width <= right;
         let left = if opens_right { x + GAP } else { (x - GAP - width).max(edge) };
-        let below = bottom - y - GAP;
-        let above = y - GAP - edge;
-        // The pointer chooses the side. Adding a title or changing the menu items
-        // only changes how far the menu extends from the same edge.
-        let down = below >= ROOM_BELOW || below >= above;
-        let height = (if down { below } else { above }).max(px(0.0));
         let title_height = if self.title.is_some() { TITLE_HEIGHT + SECTION_GAP } else { px(0.0) };
         let actions = self.items.iter().fold(px(0.0), |sum, item| sum + item.height());
-        let height = height.min(actions + title_height + INSET * 2.0);
+        let (down, top, height) = vertical_placement(y, edge, bottom, actions + title_height + INSET * 2.0);
         // Stay inside the horizontal padding, even when opening to the left.
         let shown_width = width - px(12.0).min(width) * (1.0 - extent);
         let shown_height = height * (0.32 + 0.68 * extent);
@@ -410,8 +414,7 @@ impl RenderOnce for ContextMenu {
             .id("context-menu")
             .absolute()
             .left(if opens_right { left } else { left + width - shown_width })
-            .when(down, |menu| menu.top(y + GAP))
-            .when(!down, |menu| menu.bottom(viewport.height - y + GAP))
+            .top(if down { top } else { top + height - shown_height })
             .opacity(opacity)
             .w(shown_width)
             .h(shown_height)
@@ -460,6 +463,16 @@ impl RenderOnce for ContextMenu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_windows_use_both_sides_of_the_click_before_scrolling() {
+        let place = |y, h| vertical_placement(px(y), EDGE, px(412.0), px(h));
+        assert_eq!(place(40.0, 320.0), (true, px(44.0), px(320.0)));
+        assert_eq!(place(400.0, 320.0), (false, px(76.0), px(320.0)));
+        assert_eq!(place(289.0, 320.0), (false, EDGE, px(320.0)));
+        assert_eq!(place(155.0, 320.0), (true, px(92.0), px(320.0)));
+        assert_eq!(place(210.0, 540.0), (true, EDGE, px(404.0)));
+    }
 
     #[test]
     fn menu_navigation_wraps_past_dividers_and_disabled_actions() {
