@@ -731,21 +731,51 @@ impl RenderOnce for Tabs {
 /// The view shown as a tooltip.
 pub struct Tooltip {
     text: SharedString,
+    shown: Tween,
 }
 
 impl Tooltip {
     /// A tooltip view for GPUI's `tooltip` hook.
     pub fn view(text: impl Into<SharedString>, cx: &mut App) -> AnyView {
         let text = text.into();
-        cx.new(|_| Tooltip { text }).into()
+        cx.new(|cx| Self::new(text, cx)).into()
+    }
+
+    fn new(text: SharedString, cx: &App) -> Self {
+        Self { text, shown: Clock::global(cx).tween(0.0, 1.0, Motion::POPUP_SHOW) }
+    }
+
+    /// The hover delay can outlast the action that changed the button. Read its
+    /// label on opening and keep it current while the pointer stays still.
+    pub(crate) fn observing<T: 'static>(
+        source: &gpui::Entity<T>,
+        label: fn(&T) -> SharedString,
+        cx: &mut App,
+    ) -> AnyView {
+        cx.new(|cx| {
+            cx.observe(source, move |this: &mut Self, source, cx| {
+                let text = label(source.read(cx));
+                if this.text != text {
+                    this.text = text;
+                    cx.notify();
+                }
+            })
+            .detach();
+            Self::new(label(source.read(cx)), cx)
+        })
+        .into()
     }
 }
 
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = palette(window, cx);
+        let now = Clock::global(cx).now();
+        if !self.shown.done(now) {
+            crate::debug::animate(window, cx, "tooltip");
+        }
         let theme = Theme::global(cx);
-        div().pt(px(6.0)).child(
+        div().pt(px(6.0)).opacity(self.shown.value(now)).child(
             div()
                 .px(px(9.0))
                 .py(px(5.0))
@@ -758,7 +788,7 @@ impl Render for Tooltip {
                 .text_color(palette.text_2)
                 .text_size(px(text::SMALL.size))
                 .line_height(px(text::SMALL.line))
-                .child(self.text.clone()),
+                .child(crate::fades::LiveLabel::new("tip-label", self.text.clone())),
         )
     }
 }

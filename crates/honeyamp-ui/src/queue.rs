@@ -21,12 +21,12 @@ use gpui::{
 };
 
 use crate::{
-    controls::hover_surface,
+    controls::{Button, hover_surface},
     fades::ChangingLabel,
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee_when,
-    motion::{Clock, Motion, Spring, Time},
+    motion::{Clock, Motion, Spring, Time, Tween},
     playing_bars::{self, PlayingBars},
     scrollbar,
     sized::sized,
@@ -96,6 +96,8 @@ pub enum QueueMenuTarget {
 /// What the user did in the queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueEvent {
+    /// Return from an empty queue to the library.
+    BrowseLibrary,
     /// A track was clicked, or chosen with [`QueueView::activate_cursor`]: play it.
     TrackActivated {
         /// The [`QueueAlbum::id`] of the entry.
@@ -357,6 +359,9 @@ pub struct QueueView {
     playing: Option<(u64, usize)>,
     remaining: SharedString,
     heading: ChangingLabel,
+    empty_shown: Tween,
+    browse_shown: Tween,
+    browse_shortcut: Option<SharedString>,
     showing_marks: bool,
     /// Albums queued whole that the user unfolded, with when they last had the user's
     /// attention (the pointer over them, a click, the cursor in them): each folds
@@ -414,6 +419,9 @@ impl QueueView {
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
+            empty_shown: Tween::fixed(0.0),
+            browse_shown: Tween::fixed(0.0),
+            browse_shortcut: None,
             showing_marks: false,
             unfolded: HashMap::new(),
             hovered: None,
@@ -505,6 +513,14 @@ impl QueueView {
         }
         self.reorder.reveal |= changed;
         cx.notify();
+    }
+
+    /// The active binding for returning to the library from an empty queue.
+    pub fn set_browse_shortcut(&mut self, shortcut: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.browse_shortcut != shortcut {
+            self.browse_shortcut = shortcut;
+            cx.notify();
+        }
     }
 
     /// Whether the queue holds no tracks.
@@ -760,6 +776,7 @@ impl QueueView {
         match self.cursor() {
             Some((entry, Some(track))) => cx.emit(QueueEvent::TrackActivated { entry, track }),
             Some((entry, None)) => self.toggle_fold(entry, cx),
+            None if self.is_empty() => cx.emit(QueueEvent::BrowseLibrary),
             None => {}
         }
     }
@@ -1329,6 +1346,21 @@ impl Render for QueueView {
         if self.heading.is_animating(frame.now) {
             crate::debug::animate(window, cx, "queue heading");
         }
+        let empty = self.is_empty();
+        if self.empty_shown.target() != f32::from(empty) {
+            self.empty_shown =
+                clock.tween_at(frame.now, self.empty_shown.value(frame.now), f32::from(empty), Motion::FADE);
+        }
+        let browse = empty && self.keyboard_focus;
+        if self.browse_shown.target() != f32::from(browse) {
+            self.browse_shown =
+                clock.tween_at(frame.now, self.browse_shown.value(frame.now), f32::from(browse), Motion::FADE);
+        }
+        let amount = self.empty_shown.value(frame.now);
+        let button = self.browse_shown.value(frame.now);
+        if !self.empty_shown.done(frame.now) || !self.browse_shown.done(frame.now) {
+            crate::debug::animate(window, cx, "empty queue");
+        }
         let panel = div()
             // The focus handle lives on the parent. Suppress its automatic pointer focus.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
@@ -1371,6 +1403,7 @@ impl Render for QueueView {
             .child(
                 div()
                     .id("queue-list")
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
@@ -1379,9 +1412,43 @@ impl Render for QueueView {
                     .on_mouse_move(cx.listener(Self::drag_queue))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::release_queue))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_queue))
-                    .child(sized(move |bounds, window, cx| {
+                    .child(div().size_full().opacity(1.0 - amount * 0.3).child(sized(move |bounds, window, cx| {
                         entity.update(cx, |this, cx| this.build(bounds, window, cx))
-                    })),
+                    })))
+                    .when(empty, |list| {
+                        list.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .pb(px(HEADER))
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(12.0))
+                                .opacity(amount)
+                                .child(
+                                    div()
+                                        .max_w(px(210.0))
+                                        .text_center()
+                                        .text_color(palette.text_3)
+                                        .text_size(px(text::BODY.size))
+                                        .line_height(px(text::BODY.line))
+                                        .child("Play an album or add a track to start your queue."),
+                                )
+                                .child(div().h(px(28.0)).opacity(button).when(browse || button > 0.0, |row| {
+                                    row.child(
+                                        Button::new("browse-library", "Browse library")
+                                            .shortcut(self.browse_shortcut.clone())
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                if this.is_empty() && this.keyboard_focus {
+                                                    cx.emit(QueueEvent::BrowseLibrary);
+                                                }
+                                            })),
+                                    )
+                                })),
+                        )
+                    }),
             );
         div().track_focus(&self.focus).size_full().child(panel)
     }

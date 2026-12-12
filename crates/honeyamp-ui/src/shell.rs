@@ -439,6 +439,17 @@ fn swipe_to_rest(clock: &Clock, now: Time, from: f32, to: f32, velocity: f32) ->
     clock.tween_at(now, from, to, Motion { seconds, easing: Easing::ToRest { initial_slope }, moves: true })
 }
 
+fn queue_slide(clock: &Clock, now: Time, current: Tween, open: bool) -> Tween {
+    let to = u8::from(open) as f32;
+    if clock.reduce_motion() {
+        Tween::fixed(to)
+    } else if current.target() == to {
+        current
+    } else {
+        swipe_to_rest(clock, now, current.value(now), to, 0.0)
+    }
+}
+
 struct Side {
     /// Whether the user wants the panel.
     open: bool,
@@ -526,9 +537,11 @@ pub struct Shell {
     overlay: Option<AnyView>,
     overlay_shown: Tween,
     /// The side panel shown in place of the content because the window is too narrow
-    /// for it beside the content, with its fade.
+    /// for it beside the content. Keyboard focus follows this state immediately.
     takeover: Option<ShellSide>,
-    takeover_shown: Tween,
+    left_fade: Tween,
+    /// The queue can still be sliding out after the grid gets focus back.
+    queue_slide: Tween,
     /// Whether a left panel in place of the content is drawn there; when not, its owner
     /// shows something of its own for it (over the window).
     left_in_place: bool,
@@ -586,7 +599,8 @@ impl Shell {
             overlay: None,
             overlay_shown: Tween::fixed(0.0),
             takeover: None,
-            takeover_shown: Tween::fixed(0.0),
+            left_fade: Tween::fixed(0.0),
+            queue_slide: Tween::fixed(0.0),
             left_in_place: true,
             width_hint: WidthHint::new(),
             window_width: 0.0,
@@ -772,6 +786,8 @@ impl Shell {
             } else {
                 SwipeLayout::Takeover
             };
+            // From here the gesture owns the movement, including its release.
+            self.queue_slide = Tween::fixed(u8::from(takeover == Some(ShellSide::Right)) as f32);
             self.panel_swipe = Some(PanelSwipe {
                 side,
                 open,
@@ -857,6 +873,13 @@ impl Shell {
     }
 
     fn set_open(&mut self, side: ShellSide, open: bool, cx: &mut Context<Self>) {
+        let clock = Clock::global(cx);
+        let now = clock.now();
+        let queue = self
+            .panel_swipe
+            .as_ref()
+            .filter(|swipe| swipe.side == ShellSide::Right && matches!(swipe.layout, SwipeLayout::Takeover))
+            .map_or(self.queue_slide, |swipe| Tween::fixed(swipe.exposure.value(now)));
         let swipe = self
             .panel_swipe
             .as_mut()
@@ -884,18 +907,23 @@ impl Shell {
             let (_, fits) = panels_that_fit(self.window_width, open);
             self.right.set(self.right.open, fits, false, cx);
         }
-        let clock = Clock::global(cx);
-        let now = clock.now();
         if open && !fits {
             // No room beside the content: the panel takes its place.
             if self.takeover != Some(side) {
                 self.takeover = Some(side);
-                self.takeover_shown =
-                    if committing { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::FADE) };
+                if side == ShellSide::Left {
+                    self.queue_slide = Tween::fixed(0.0);
+                    self.left_fade =
+                        if committing { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::FADE) };
+                }
             }
         } else if !open && self.takeover == Some(side) {
             self.takeover = None;
-            self.takeover_shown = Tween::fixed(0.0);
+            self.left_fade = Tween::fixed(0.0);
+        }
+        if side == ShellSide::Right && !fits && self.takeover != Some(ShellSide::Left) {
+            self.queue_slide =
+                if committing { Tween::fixed(u8::from(open) as f32) } else { queue_slide(clock, now, queue, open) };
         }
         if changed {
             cx.emit(match side {
@@ -910,6 +938,9 @@ impl Shell {
     /// window opens in.
     pub fn set_panels_immediately(&mut self, left: bool, right: bool, cx: &mut Context<Self>) {
         self.panel_swipe = None;
+        self.takeover = None;
+        self.queue_slide = Tween::fixed(0.0);
+        self.left_fade = Tween::fixed(0.0);
         self.left = Side::new(left);
         self.right = Side::new(right);
         self.laid_out = false;
@@ -963,11 +994,14 @@ impl Render for Shell {
         // A panel that now fits beside the content gives the content its place back.
         if self.takeover.is_some() && self.takeover().is_none() {
             self.takeover = None;
-            self.takeover_shown = Tween::fixed(0.0);
+            self.left_fade = Tween::fixed(0.0);
         }
         let takeover = self.takeover();
 
         let reduce_motion = Clock::global(cx).reduce_motion();
+        if self.right.fits || reduce_motion {
+            self.queue_slide = Tween::fixed(u8::from(takeover == Some(ShellSide::Right)) as f32);
+        }
         if let Some(swipe) = self.panel_swipe.as_mut()
             && swipe.phase == SwipePhase::AwaitingToggle
         {
@@ -984,7 +1018,7 @@ impl Render for Shell {
         let mut left_swipe = false;
         let mut right_swipe = false;
         let mut center_width = None;
-        let mut takeover_swipe = None;
+        let mut takeover_slide = (!self.queue_slide.done(now)).then(|| (ShellSide::Right, self.queue_slide.value(now)));
         let mut lyrics_swipe = None;
         if let Some(swipe) = swipe {
             let exposure = swipe.exposure.value(now);
@@ -1012,17 +1046,20 @@ impl Render for Shell {
                     }
                 }
                 SwipeLayout::Takeover => {
-                    takeover_swipe = Some((swipe.side, exposure));
-                    match swipe.side {
-                        ShellSide::Left => left = 0.0,
-                        ShellSide::Right => right = 0.0,
-                    }
+                    takeover_slide = Some((swipe.side, exposure));
                 }
                 SwipeLayout::Lyrics(view) => {
                     left = 0.0;
                     lyrics_swipe = Some((view.clone(), exposure, swipe.lyrics_chrome.value(now)));
                 }
             }
+        }
+        // A sidebar may still be collapsing after a resize. Never mount its
+        // view both at the edge and in the middle, even for one frame.
+        match takeover_slide.map(|(side, _)| side).or(takeover) {
+            Some(ShellSide::Left) => left = 0.0,
+            Some(ShellSide::Right) => right = 0.0,
+            None => {}
         }
         // The clipped centre keeps its initial width during a swipe. During a
         // transition, predict its final width from the same rooms used for layout.
@@ -1047,7 +1084,8 @@ impl Render for Shell {
             || self.right.moving(now)
             || self.backdrop.is_animating(now)
             || !self.overlay_shown.done(now)
-            || !self.takeover_shown.done(now)
+            || !self.left_fade.done(now)
+            || !self.queue_slide.done(now)
             || swipe.is_some_and(|swipe| swipe.settling(now));
         if animating {
             crate::debug::animate(window, cx, "panels");
@@ -1165,14 +1203,15 @@ impl Render for Shell {
             )
         };
         let drawn_in_place =
-            takeover.filter(|side| takeover_swipe.is_none() && (*side == ShellSide::Right || self.left_in_place));
+            takeover.filter(|side| takeover_slide.is_none() && (*side == ShellSide::Right || self.left_in_place));
         let middle = div()
             .flex_1()
             .min_w_0()
             .h_full()
             .relative()
             .child(match drawn_in_place {
-                Some(side) => panel_in_place(side).h_full().opacity(self.takeover_shown.value(now)),
+                Some(ShellSide::Right) => panel_in_place(ShellSide::Right).h_full(),
+                Some(ShellSide::Left) => panel_in_place(ShellSide::Left).h_full().opacity(self.left_fade.value(now)),
                 None => div()
                     .h_full()
                     .pb(px(sizes::GAP))
@@ -1188,15 +1227,19 @@ impl Render for Shell {
                         center.child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
                     }),
             })
-            .when_some(takeover_swipe, |middle, (side, exposure)| {
+            .when_some(takeover_slide, |middle, (side, exposure)| {
                 let x = sizes::GAP + left_width;
                 let room = (width - x - sizes::GAP - right_width).max(0.0);
                 let offset = snap((1.0 - exposure) * room) * if side == ShellSide::Left { -1.0 } else { 1.0 };
+                // During a toggle only the visible part of the destination
+                // accepts clicks. A gesture keeps the whole middle covered.
+                let opening = takeover == Some(side);
                 middle.child(
                     div()
                         .absolute()
                         .inset_0()
                         .overflow_hidden()
+                        .when(swipe.is_none() && opening, |clip| clip.child(div().absolute().inset_0().occlude()))
                         .child(
                             div()
                                 .absolute()
@@ -1213,9 +1256,12 @@ impl Render for Shell {
                                         .h(viewport.height)
                                         .child(self.backdrop.ground(now, palette.ground)),
                                 )
-                                .child(panel_in_place(side).h_full()),
+                                .child(panel_in_place(side).h_full())
+                                .when(swipe.is_none() && !opening, |panel| {
+                                    panel.child(div().absolute().inset_0().occlude())
+                                }),
                         )
-                        .child(div().absolute().inset_0().occlude()),
+                        .when(swipe.is_some(), |clip| clip.child(div().absolute().inset_0().occlude())),
                 )
             });
         let body = div()
@@ -1369,6 +1415,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn queue_toggles_reverse_in_place_and_repeated_focus_keeps_the_same_landing_time() {
+        let clock = Clock::new();
+        let start = Time(0.0);
+        let opening = queue_slide(&clock, start, Tween::fixed(0.0), true);
+        let now = start.after(0.1);
+        let shown = opening.value(now);
+        assert!(shown > 0.0 && shown < 1.0);
+        assert_eq!(queue_slide(&clock, now, opening, true), opening);
+        let closing = queue_slide(&clock, now, opening, false);
+        assert_eq!(closing.value(now), shown);
+        assert_eq!(closing.value(closing.end()), 0.0);
+        let now = now.after(0.05);
+        let reopened = queue_slide(&clock, now, closing, true);
+        assert_eq!(reopened.value(now), closing.value(now));
+        assert!(reopened.value(now) < shown);
+        assert_eq!(reopened.value(reopened.end()), 1.0);
+    }
+
+    #[test]
+    fn reduced_motion_skips_both_queue_transitions_even_mid_slide() {
+        let mut clock = Clock::new();
+        let start = Time(0.0);
+        let opening = queue_slide(&clock, start, Tween::fixed(0.0), true);
+        clock.set_reduce_motion(true);
+        let now = start.after(0.1);
+        assert_eq!(queue_slide(&clock, now, opening, true), Tween::fixed(1.0));
+        assert_eq!(queue_slide(&clock, now, opening, false), Tween::fixed(0.0));
     }
 
     #[test]

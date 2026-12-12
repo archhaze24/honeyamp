@@ -330,6 +330,8 @@ impl MainWindow {
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.enter = Default::default();
+                this.keys.cancel(Clock::global(cx));
+                this.title.update(cx, TitleView::close_more);
                 this.set_details(false, cx);
                 this.dismiss_menu(cx);
                 this.queue.update(cx, |queue, cx| queue.cancel_drag(cx));
@@ -347,6 +349,7 @@ impl MainWindow {
         let filter = cx.new(|cx| TextInput::new("Filter", window, cx));
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let queue = cx.new(QueueView::new);
+        queue.update(cx, set_queue_shortcut);
         let player_bar = cx.new(PlayerBar::new);
         let lyrics = cx.new(|cx| LyricsView::new(LyricsStyle::panel(), cx));
         let screen_lyrics = [
@@ -394,6 +397,7 @@ impl MainWindow {
         .detach();
         cx.subscribe(&queue, |this, _, event: &QueueEvent, cx| {
             let action = match *event {
+                QueueEvent::BrowseLibrary => Action::Command(Command::Focus(Area::Grid)),
                 QueueEvent::TrackActivated { entry, track } => Action::Play(Pick::QueueTrack { entry, track }),
                 QueueEvent::RemoveRequested { entry, track: Some(track) } => {
                     Action::Remove(Pick::QueueTrack { entry, track })
@@ -687,7 +691,7 @@ impl MainWindow {
         self.shell.update(cx, |shell, cx| shell.fit_width(width, cx));
         let shell = self.shell.read(cx);
         let gave_way = beside_before && !shell.left_visible() && shell.left_open() && shell.takeover().is_none();
-        if gave_way && !self.screen_shown {
+        if gave_way && !self.screen_shown && self.shown_track.is_some() {
             self.screen_return = Some(area);
             self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
         }
@@ -970,7 +974,12 @@ impl MainWindow {
                 }
             }
             Command::Open | Command::Activate => match area {
-                Area::Grid if self.grid.read(cx).is_empty() => return Err(DispatchError::NothingSelected),
+                Area::Grid if self.grid.read(cx).is_empty() => {
+                    let action = self.center.read(cx).empty_action();
+                    if !action.run(cx) {
+                        return Err(DispatchError::NothingSelected);
+                    }
+                }
                 Area::Grid => {
                     self.focus_grid(window, cx);
                     self.grid.update(cx, |grid, cx| grid.activate(cx));
@@ -1432,6 +1441,7 @@ impl MainWindow {
         self.title.update(cx, |title, cx| title.set_views(views, cx));
         self.center.update(cx, |center, cx| center.set_folders(folders, cx));
         self.screen.update(cx, set_lyrics_back_shortcut);
+        self.queue.update(cx, set_queue_shortcut);
         self.refresh_web_links(cx);
     }
 
@@ -2884,6 +2894,10 @@ impl Render for MainWindow {
             .children(context_menu);
         shell::decorate(window, content)
     }
+}
+
+fn set_queue_shortcut(queue: &mut QueueView, cx: &mut Context<QueueView>) {
+    queue.set_browse_shortcut(mouse::shortcut_hint(cx, KeyContext::Queue, &Command::Activate), cx);
 }
 
 fn set_lyrics_back_shortcut(screen: &mut LyricsScreen, cx: &mut Context<LyricsScreen>) {

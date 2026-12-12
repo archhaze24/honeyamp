@@ -390,6 +390,44 @@ impl LetterMark {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EmptyAction {
+    Clear,
+    AddFolder,
+    Reading,
+    Rescan,
+}
+
+impl EmptyAction {
+    pub(super) fn run(self, cx: &mut App) -> bool {
+        match self {
+            Self::Clear => dispatch::post(Action::Command(Command::FilterClear), Origin::Window, cx),
+            Self::AddFolder => crate::platform::menu::add_music_folder(cx),
+            Self::Reading => return false,
+            Self::Rescan => dispatch::post(Action::Command(Command::Rescan), Origin::Window, cx),
+        }
+        true
+    }
+
+    fn content(self) -> (&'static str, &'static str, Option<Button>) {
+        let button = |id: &'static str, label: &'static str| {
+            Some(Button::new(id, label).on_click(move |_, _, cx| {
+                self.run(cx);
+            }))
+        };
+        match self {
+            Self::Clear => ("No matches", "Try a different filter.", button("reset-filter", "Clear filter")),
+            Self::AddFolder => {
+                ("No library yet", "Choose a folder to browse your music.", button("add-folder", "Add music folder…"))
+            }
+            Self::Reading => ("Reading the library", "Looking for music in your folders…", None),
+            Self::Rescan => {
+                ("No music found", "Check that your music folders are available.", button("rescan", "Rescan"))
+            }
+        }
+    }
+}
+
 /// The album grid with the letter index beside it, and a message while there is no
 /// library. (The command palette, notes and errors float over the whole window, over
 /// the full-screen lyrics too.)
@@ -400,6 +438,8 @@ pub(crate) struct CenterView {
     index_visible: bool,
     index_shown: Tween,
     view_shown: Tween,
+    empty: Option<EmptyAction>,
+    empty_shown: Tween,
     pub(super) filtered: bool,
     pub(super) loaded: bool,
     pub(super) scanning: bool,
@@ -423,12 +463,26 @@ impl CenterView {
             index_visible: false,
             index_shown: Tween::fixed(0.0),
             view_shown: Tween::fixed(1.0),
+            empty: None,
+            empty_shown: Tween::fixed(1.0),
             filtered: false,
             loaded: false,
             scanning: false,
             folders: 0,
             letters: Vec::new(),
             mark: LetterMark::default(),
+        }
+    }
+
+    pub(super) fn empty_action(&self) -> EmptyAction {
+        if self.filtered {
+            EmptyAction::Clear
+        } else if self.folders == 0 {
+            EmptyAction::AddFolder
+        } else if self.scanning || !self.loaded {
+            EmptyAction::Reading
+        } else {
+            EmptyAction::Rescan
         }
     }
 
@@ -480,6 +534,17 @@ impl Render for CenterView {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let empty = self.grid.read(cx).is_empty();
+        let message = empty.then(|| self.empty_action());
+        if self.empty != message {
+            self.empty = message;
+            let clock = Clock::global(cx);
+            if self.empty_shown.done(frame.now) {
+                self.empty_shown = clock.tween_at(frame.now, if empty { 0.65 } else { 0.85 }, 1.0, Motion::FADE);
+            }
+        }
+        if !self.empty_shown.done(frame.now) {
+            honeyamp_ui::debug::animate(window, cx, "library contents");
+        }
 
         let starts = self.starts();
         let letter = self.mark.current(&starts);
@@ -534,44 +599,17 @@ impl Render for CenterView {
                             .flex_1()
                             .min_h_0()
                             .w_full()
-                            .opacity(self.view_shown.value(frame.now))
+                            .opacity(self.view_shown.value(frame.now).min(self.empty_shown.value(frame.now)))
                             .child(self.grid.clone().cached(StyleRefinement::default().size_full())),
                     )
                     .children(selection),
             )
             .children(index)
-            .when(empty, |center| {
-                let (heading, detail, action) =
-                    if self.filtered {
-                        (
-                            "No matches",
-                            "Try a different filter.",
-                            Some(Button::new("reset-filter", "Clear filter").on_click(|_, _, cx| {
-                                dispatch::post(Action::Command(Command::FilterClear), Origin::Window, cx)
-                            })),
-                        )
-                    } else if self.folders == 0 {
-                        (
-                            "No library yet",
-                            "Choose a folder to browse your music.",
-                            Some(
-                                Button::new("add-folder", "Add music folder…")
-                                    .on_click(|_, _, cx| crate::platform::menu::add_music_folder(cx)),
-                            ),
-                        )
-                    } else if self.scanning || !self.loaded {
-                        ("Reading the library", "Looking for music in your folders…", None)
-                    } else {
-                        (
-                            "No music found",
-                            "Check that your music folders are available.",
-                            Some(Button::new("rescan", "Rescan").on_click(|_, _, cx| {
-                                dispatch::post(Action::Command(Command::Rescan), Origin::Window, cx)
-                            })),
-                        )
-                    };
+            .when_some(message, |center, message| {
+                let (heading, detail, action) = message.content();
                 center.child(
                     div()
+                        .opacity(self.empty_shown.value(frame.now))
                         .absolute()
                         .inset_0()
                         .flex()

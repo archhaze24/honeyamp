@@ -17,7 +17,7 @@ use crate::player;
 pub(super) struct HistoryCard {
     roots: Vec<PathBuf>,
     selected: usize,
-    labels: [honeyamp_ui::fades::ChangingLabel; 2],
+    labels: [honeyamp_ui::fades::ChangingLabel; 4],
     status: HistorySync,
     scroll: ScrollHandle,
     pub(super) shown: Tween,
@@ -149,6 +149,8 @@ impl MainWindow {
         let clock = Clock::global(cx);
         card.labels[0].set(path.into(), clock);
         card.labels[1].set(format!("Folder {} of {}", card.selected + 1, card.roots.len()).into(), clock);
+        card.labels[2].set(detail.into(), clock);
+        card.labels[3].set(card.status.problem.clone().unwrap_or_default().into(), clock);
         if card.labels.iter().any(|label| label.is_animating(now)) {
             honeyamp_ui::debug::animate(window, cx, "history folder");
         }
@@ -167,10 +169,10 @@ impl MainWindow {
                     .text_color(colors.accent_soft)
                     .child(card.labels[0].element(now)),
             )
-            .when_some(card.status.problem.clone(), |facts, problem| {
-                facts.child(div().pt(px(6.0)).text_color(colors.text).child(problem))
+            .when(card.status.problem.is_some(), |facts| {
+                facts.child(div().pt(px(6.0)).text_color(colors.text).child(card.labels[3].element(now)))
             })
-            .child(div().pt(px(6.0)).text_color(colors.text_2).child(detail))
+            .child(div().pt(px(6.0)).text_color(colors.text_2).child(card.labels[2].element(now)))
             .child(div().pt(px(4.0)).text_color(colors.text_3).child(note));
         let mut body = div().child(facts);
         if card.choosing() {

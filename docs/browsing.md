@@ -68,7 +68,7 @@ found, while the [network](configuration.md#network) is on. honeyamp looks for t
 first, in the background: by the artist's MusicBrainz ID it finds the artist on Wikidata and the picture there on
 Wikimedia Commons. An artist without an ID (a library not tagged with MusicBrainz) is first looked up on MusicBrainz
 by name, and only a single, unambiguous match is taken: two artists of the same name get no picture rather than the
-wrong one. The photo fades in over the covers, cropped to a square from its upper part, where faces are.
+wrong one. The photo fades in over the covers, cropped to a square from its upper part.
 
 Pictures are kept in honeyamp's cache ([The cache](library.md#the-cache)) and shown from there, also with the network
 off; they are looked up again after half a year. An artist without a picture keeps the tile of covers and is looked up
@@ -131,7 +131,8 @@ label = "Lyrics on Genius"
 url = "https://genius.com/search?q={artist}%20{title}"
 ```
 
-`gp` selects the playing album in the current view. `gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
+`gp` selects the playing album or its group in the current view. If the filter hides it, `gp` clears the filter first.
+`gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
 or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item under the cursor. On a track in an
 open album or the queue, `gcr` follows that track's artist, including a guest artist on a compilation.
 
@@ -171,23 +172,26 @@ The keyboard is in one area at a time: the grid, the queue or the left panel. Th
 | Control+H, Control+L | The left panel, the right panel (Control on every system) |
 | Control+J, Control+K | The grid |
 | Tab, Shift+Tab | The next or previous area |
-| Esc | Back to the grid, from a panel |
+| Esc | Back to the grid from a panel. Clears queue marks first. |
 | `gq` | The queue, at the playing track |
 | `gl` | The lyrics, at the line sung now |
 | `zz` | Scroll back to the cursor |
 
 When the window is too narrow for a side panel next to the grid, the panel takes the grid's place, and the keyboard
 with it, however it was opened. The left panel then becomes the [full-screen lyrics](playback.md#lyrics), with the
-cover and the track at the top; the queue shows as it does beside the grid. Esc, the panel's toggle or its key
-(Control+H, `,h`) brings the grid back, and so does anything that shows something of the grid: `gp`, `gA` and the
-other `g` keys to the playing album, a link followed, a view switched to, the filter.
+cover and track at the top. Press Esc to return to the grid. If you have marked queue entries, the first Esc
+clears the marks and the second returns to the grid. You can also close the left panel with `,h` or the queue
+with `,l`. Switching views, following a library link, using the filter or jumping to the playing album brings
+the grid back too.
 
-Narrowing the window while the left panel is open beside the grid turns the panel into the full-screen lyrics;
+With a track loaded, narrowing the window while the left panel is open beside the grid turns the panel into the full-screen lyrics;
 widening it again puts the panel back beside the grid, with the keyboard where it was.
 
 Right-click a synced lyric line to seek to it, adjust lyric timing or switch full-screen lyrics.
 
 ## The queue
+
+With the keyboard in an empty queue, press Enter or click **Browse library** to return to the grid.
 
 The queue panel lists the albums that will play, each with its tracks. An album queued whole is folded into one row
 (its cover, title, artist, number of tracks and length), except the album that is playing, which always shows its

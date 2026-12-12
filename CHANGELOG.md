@@ -7,7 +7,7 @@ All notable changes to honeyamp are documented here. The format follows
 ## [Unreleased]
 
 **Before updating**, quit honeyamp and back up [`user-data.sqlite`](docs/getting-started.md#where-honeyamp-keeps-its-files)
-if you might go back to 0.2.0. The first launch upgrades the database even with sync off. Version 0.2.0
+if you might go back to 0.2.0. The first launch upgrades the database even with listening history sync off. Version 0.2.0
 cannot open the upgraded file.
 
 ### Added
@@ -30,6 +30,9 @@ cannot open the upgraded file.
 
 ### Changed
 
+- In an empty library grid, Enter activates **Add music folder…**, **Rescan** or **Clear filter**, whichever is shown.
+  With the keyboard in an empty queue, Enter takes you back to the library.
+- In narrow windows, the queue slides over the grid and the speaker button stays beside the waveform.
 - Queue entries slide into place when you move or remove music, expand an album or fold it away.
 - Use ↑ and ↓ or `k` and `j` in right-click menus and **More**, then Enter to choose or Esc to close.
 - If you scroll the selection out of sight in search or the command palette, Enter brings it back
@@ -37,6 +40,11 @@ cannot open the upgraded file.
 
 ### Fixed
 
+- If another program locks the settings database at startup, honeyamp keeps the network off and sound muted
+  until it can read your preferences. If playback has already started in silence, unmute it yourself with `m`.
+- After a seek while paused, reopening honeyamp restores the new position. On a Bluetooth track change,
+  the saved position belongs to the track you were hearing.
+- Opening a menu or switching apps cancels an unfinished shortcut such as the first `d` of `dd`.
 - Long album titles in Now Playing leave room for the year. Hover over the title to read the rest.
 - Enter now runs suggested commands with optional arguments, including `history-sync` and `shuffle`.
 - Tabs stay in place when you open a side panel. In borderless full screen on a Mac with a notch,

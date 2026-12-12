@@ -168,7 +168,7 @@ impl RenderOnce for ConfirmCard {
                         .line_height(px(text::BODY.line))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(palette.text)
-                        .child(self.title),
+                        .child(crate::fades::LiveLabel::new("confirmation-title", self.title)),
                 )
                 .child(self.body.unwrap_or_else(|| facts.into_any_element()))
                 .child(

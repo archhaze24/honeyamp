@@ -17,12 +17,12 @@ use gpui::{
 use crate::{
     album_grid::MetaPart,
     controls::Tooltip,
-    fades::{self, CoverPicture, Layers, Swap, cover_layer},
+    fades::{self, ChangingLabel, CoverPicture, Layers, Swap, cover_layer},
     format,
     icon::{Icon, icon},
     images::ImageStore,
     marquee::marquee,
-    motion::{Clock, Motion, SwipeFeedback, Tween},
+    motion::{Clock, Easing, Motion, SwipeFeedback, Tween},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
@@ -106,6 +106,8 @@ pub struct PlayerBar {
     /// it: each changes in two steps (out, then in), and only when it differs.
     title: Swap<Option<(SharedString, bool)>>,
     line: Swap<Vec<MetaPart>>,
+    codec: ChangingLabel,
+    detail: ChangingLabel,
     playing: bool,
     position: f32,
     volume: f32,
@@ -197,6 +199,8 @@ impl PlayerBar {
             cover: Layers::new(),
             title: Swap::new(None),
             line: Swap::new(Vec::new()),
+            codec: ChangingLabel::default(),
+            detail: ChangingLabel::default(),
             playing: false,
             position: 0.0,
             volume: 1.0,
@@ -257,10 +261,16 @@ impl PlayerBar {
         let clock = Clock::global(cx);
         match &self.track {
             Some(track) => {
+                self.codec.set(track.codec.to_uppercase().into(), clock);
+                self.detail.set(track.detail.to_uppercase().into(), clock);
                 ImageStore::track_option(cx, track.cover.as_ref());
                 fades::show_cover(&mut self.cover, CoverPicture::new(track.cover.clone(), track.colors.primary), clock);
             }
-            None => self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock),
+            None => {
+                self.codec = ChangingLabel::default();
+                self.detail = ChangingLabel::default();
+                self.cover.clear(clock.now(), Motion::TRACK_CHANGE, clock);
+            }
         }
         let title = self.track.as_ref().map(|track| (track.title.clone(), track.no_gain));
         self.title.set(title, |a, b| a == b, clock);
@@ -334,7 +344,10 @@ impl PlayerBar {
         if self.muted.target() != f32::from(muted) {
             let clock = Clock::global(cx);
             let now = clock.now();
-            self.muted = clock.tween_at(now, self.muted.value(now), f32::from(muted), Motion::FADE);
+            let from = self.muted.value(now);
+            let target = f32::from(muted);
+            let motion = Motion { seconds: (target - from).abs() * 0.13, easing: Easing::Linear, moves: true };
+            self.muted = clock.tween_at(now, from, target, motion);
             cx.notify();
         }
     }
@@ -457,12 +470,11 @@ impl PlayerBar {
 
         let now = frame.now;
 
-        // What fits: the seek bar keeps at least a third of the width. The saver mode
-        // takes the spectrum away as switching it off does.
+        // The speaker stays available even when the slider no longer fits.
         let show_spectrum = self.spectrum_enabled && width >= 1180.0 && power::shows_spectrum(cx);
         let show_format = self.format_shown && width >= 1040.0;
-        let show_volume = width >= 860.0;
-        if !show_volume {
+        let show_slider = width >= 860.0;
+        if !show_slider {
             self.volume_drag = false;
         }
         let show_title = width >= 620.0;
@@ -484,7 +496,10 @@ impl PlayerBar {
         };
         let total = SharedString::from(format::duration(duration));
         let time_size = 11.5;
-        let time_pad = px(9.0);
+        // Restore spacing gradually after the title reappears.
+        let room = ((width - 620.0) / 80.0).clamp(0.0, 1.0);
+        let time_pad = px(6.0 + 3.0 * room);
+        let seek_gap = px(8.0 + 4.0 * room);
         let elapsed_width = elapsed_width(&total, &frame.font, time_size, FontWeight::SEMIBOLD, window);
         let time_chip = |label: SharedString, color: Rgba| {
             div()
@@ -514,10 +529,12 @@ impl PlayerBar {
             crate::debug::animate(window, cx, "player bar swipe");
         }
         let metadata_inset = px(14.0);
+        // Allow the marquee to give space to long time labels or the task chip.
         let mut now_playing = div()
             .w(px(now_playing_width))
             .relative()
-            .flex_none()
+            .min_w(px(if show_title { 120.0 } else { 78.0 }))
+            .flex_shrink(1.0)
             .flex()
             .items_center()
             .gap(px(13.0))
@@ -575,24 +592,12 @@ impl PlayerBar {
         if show_skip {
             transport = transport.child(skip("next", Icon::Next, PlayerBarEvent::Next, window, cx));
         }
-        let seek = div()
+        let waveform = div()
             .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(12.0))
-            .pl(px(18.0))
-            .pr(px(8.0))
-            .child(transport)
-            .child(time_chip(elapsed.into(), elapsed_color).min_w(elapsed_width + time_pad * 2.0).justify_end())
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(56.0))
-                    .child(self.waveform.clone().cached(StyleRefinement::default().size_full())),
-            )
-            .child(time_chip(total, palette.text_2));
+            .min_w(px(80.0))
+            .mx(seek_gap)
+            .h(px(56.0))
+            .child(self.waveform.clone().cached(StyleRefinement::default().size_full()));
 
         // ---- work in the background, spectrum, format, volume --------------------
         let mut aux = div().flex().flex_none().items_center().gap(px(AUX_GAP)).pl(px(14.0)).pr(px(18.0));
@@ -601,7 +606,7 @@ impl PlayerBar {
         }
         // The chip brings its own gap, which opens and closes with it; the volume after
         // it keeps the group's width from jumping as it does.
-        if show_volume && let Some(chip) = self.task.element(now, &palette) {
+        if show_slider && let Some(chip) = self.task.element(now, &palette) {
             aux = aux.child(div().flex_none().mr(px(-14.0)).child(chip));
         }
         if show_spectrum {
@@ -613,7 +618,10 @@ impl PlayerBar {
                     .child(self.spectrum.clone().cached(StyleRefinement::default().size_full())),
             );
         }
-        if show_format && let Some(track) = &self.track {
+        if show_format && self.track.is_some() {
+            if self.codec.is_animating(now) || self.detail.is_animating(now) {
+                crate::debug::animate(window, cx, "player bar format");
+            }
             aux = aux.child(
                 div()
                     .flex_none()
@@ -622,25 +630,29 @@ impl PlayerBar {
                     .line_height(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .font_features(tabular())
-                    .child(
-                        div()
-                            .truncate()
-                            .text_color(palette.text_2)
-                            .child(SharedString::from(track.codec.to_uppercase())),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_color(palette.text_3)
-                            .child(SharedString::from(track.detail.to_uppercase())),
-                    ),
+                    .child(div().truncate().text_color(palette.text_2).child(self.codec.element(now)))
+                    .child(div().truncate().text_color(palette.text_3).child(self.detail.element(now))),
             );
         }
-        if show_volume {
-            if !self.muted.done(now) || !self.level.done(now) {
-                crate::debug::animate(window, cx, "volume");
-            }
-            let mute = self.muted.value(now);
+        if !self.muted.done(now) || (show_slider && !self.level.done(now)) {
+            crate::debug::animate(window, cx, "volume");
+        }
+        let mute = self.muted.value(now);
+        let (glyph, opacity) = mute_glyph(mute);
+        let speaker = crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
+            .size(px(28.0))
+            .rounded(px(radius::ROW))
+            .flex()
+            .items_center()
+            .justify_center()
+            .tooltip({
+                let bar = entity.clone();
+                move |_, cx| Tooltip::observing(&bar, |bar| if bar.muted() { "Unmute" } else { "Mute" }.into(), cx)
+            })
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
+            .child(icon(glyph, 16.0, Rgba { a: palette.text_2.a * opacity, ..palette.text_2 }));
+        let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0)).child(speaker);
+        if show_slider {
             let (volume, filled, empty) = (self.level.value(now), palette.text, palette.white(0.2));
             let slider = canvas(
                 |bounds, window, _| pointer::hitbox(bounds, window),
@@ -661,29 +673,7 @@ impl PlayerBar {
             )
             .w(px(58.0))
             .h(px(20.0));
-            aux = aux.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(1.0))
-                    .ml(px(-6.0))
-                    .child(
-                        crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
-                            .size(px(28.0))
-                            .rounded(px(radius::ROW))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .tooltip({
-                                let label = if self.muted() { "Unmute" } else { "Mute" };
-                                move |_, cx| Tooltip::view(label, cx)
-                            })
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
-                            .child(icon(if self.muted() { Icon::Muted } else { Icon::Volume }, 16.0, palette.text_2)),
-                    )
-                    .child(div().cursor_pointer().opacity(1.0 - 0.6 * mute).child(slider)),
-            );
+            volume_control = volume_control.child(div().cursor_pointer().opacity(1.0 - 0.6 * mute).child(slider));
         }
 
         div()
@@ -696,8 +686,16 @@ impl PlayerBar {
             .text_size(px(text::BODY.size))
             .line_height(px(text::BODY.line))
             .child(now_playing)
-            .child(seek)
-            .child(aux)
+            .child(transport.ml(px(18.0)))
+            .child(
+                time_chip(elapsed.into(), elapsed_color)
+                    .ml(seek_gap)
+                    .min_w(elapsed_width + time_pad * 2.0)
+                    .justify_end(),
+            )
+            .child(waveform)
+            .child(time_chip(total, palette.text_2).mr(px(8.0)))
+            .child(aux.child(volume_control))
             .into_any_element()
     }
 }
@@ -707,6 +705,11 @@ impl Render for PlayerBar {
         let entity: Entity<Self> = cx.entity();
         sized(move |bounds, window, cx| entity.update(cx, |this, cx| this.build(bounds, window, cx)))
     }
+}
+
+fn mute_glyph(mute: f32) -> (Icon, f32) {
+    let phase = mute * 2.0 - 1.0;
+    (if phase < 0.0 { Icon::Volume } else { Icon::Muted }, Easing::OutCubic.apply(phase.abs()))
 }
 
 /// The line under the title of a track: its artists and album as links, or as plain
@@ -760,6 +763,14 @@ pub fn transport_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speaker_changes_shape_only_at_zero_opacity() {
+        assert_eq!(mute_glyph(0.0), (Icon::Volume, 1.0));
+        assert_eq!(mute_glyph(0.5).1, 0.0);
+        assert_eq!(mute_glyph(1.0), (Icon::Muted, 1.0));
+        assert_eq!(mute_glyph(0.25).1, mute_glyph(0.75).1);
+    }
 
     #[test]
     fn seeking_needs_a_known_duration() {
