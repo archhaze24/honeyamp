@@ -204,6 +204,7 @@ pub(crate) enum Command {
     Next,
     JumpTo(TrackId),
     Seek(Place),
+    SeekByMillis(i64),
     SetGain(TrackId, f32),
     SetDeviceChange(DeviceChange),
     Sync(SyncSender<()>),
@@ -414,6 +415,11 @@ impl Engine {
     /// the start would deliver at that position.
     pub fn seek(&self, position: Duration) {
         self.send(Command::Seek(Place::Time(position)));
+    }
+
+    /// Move relative to the position reached by earlier commands on the engine thread.
+    pub fn seek_by_millis(&self, delta: i64) {
+        self.send(Command::SeekByMillis(delta));
     }
 
     /// Like [`seek`](Self::seek), with the position as a frame of the current track.

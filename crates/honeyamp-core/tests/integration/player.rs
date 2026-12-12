@@ -533,6 +533,34 @@ fn repeated_device_loss_keeps_one_listen() {
 }
 
 #[test]
+fn rapid_relative_seeks_start_from_the_last_requested_position() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    audio.advance(&mut h, 500);
+    h.player.command(Command::Pause).expect("pause");
+    h.sync_playback();
+    for change in [Change::To(1000), Change::By(500), Change::By(-200), Change::By(100)] {
+        h.player.command(Command::Seek(change)).expect("seek");
+    }
+    h.sync_playback();
+    assert_eq!(h.state.position, Duration::from_millis(1400));
+    audio.set_unavailable(true);
+    h.sync_playback();
+    for change in [Change::By(-2000), Change::By(300), Change::By(200)] {
+        h.player.command(Command::Seek(change)).expect("seek without a device");
+    }
+    h.sync_playback();
+    assert_eq!(h.state.position, Duration::from_millis(500));
+    audio.set_unavailable(false);
+    h.player.command(Command::Play).expect("resume");
+    audio.advance(&mut h, 100);
+    assert_eq!(h.player.position(), Some((h.entry("Alpha 1"), Duration::from_millis(600))));
+}
+
+#[test]
 fn the_session_keeps_a_seek_while_paused_after_a_save() {
     require_encoders!();
     let fixture = Fixture::new(3_000);

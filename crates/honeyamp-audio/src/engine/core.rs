@@ -896,6 +896,15 @@ impl Core {
                 Command::Next => self.skip_to(None),
                 Command::JumpTo(id) => self.skip_to(Some(id)),
                 Command::Seek(place) => self.seek(place),
+                Command::SeekByMillis(delta) => {
+                    let at = match self.upcoming.front().and_then(|queued| queued.start) {
+                        Some(Place::Time(at)) if self.flights.is_empty() => at,
+                        _ => self.current_position(),
+                    };
+                    let step = Duration::from_millis(delta.unsigned_abs());
+                    let to = if delta < 0 { at.saturating_sub(step) } else { at.saturating_add(step) };
+                    self.seek(Place::Time(to));
+                }
                 Command::SetGain(id, gain) => self.set_gain(id, gain),
                 Command::SetDeviceChange(policy) => self.config.device_change = policy,
                 // Answered once the commands before it have had their effect.

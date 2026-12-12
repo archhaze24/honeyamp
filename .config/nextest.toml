@@ -1,5 +1,9 @@
 # Timing tests measure wall-clock time: run them alone, so that the encoders of the
 # format tests do not share the CPU with them.
 [[profile.default.overrides]]
-filter = "test(speed_on_a_hundred_thousand_tracks)"
+filter = """
+test(speed_on_a_hundred_thousand_tracks)
+| test(corrupted_audio_decodes_or_returns_an_error_within_the_deadline)
+| test(a_panic_on_the_player_thread_is_reported_and_ends_the_other_threads)
+"""
 threads-required = "num-test-threads"

@@ -1995,7 +1995,7 @@ impl Core {
         match back {
             Back::Restart if self.engine_active && engine_on_current => {
                 self.restart_listen();
-                self.seek_to(Duration::ZERO);
+                self.seek(Change::To(0));
             }
             Back::Restart | Back::Play(_) => {
                 let paused = self.engine_active && paused;
@@ -2018,16 +2018,6 @@ impl Core {
         }
     }
 
-    fn seek(&mut self, change: Change) {
-        if !self.engine_active {
-            return;
-        }
-        self.reach_pending();
-        let now = self.position().unwrap_or_default();
-        let target = change.apply(i64::try_from(now.as_millis()).unwrap_or(i64::MAX)).max(0);
-        self.seek_to(Duration::from_millis(target.unsigned_abs()));
-    }
-
     /// A seek acts on the track the engine plays: when that one is not heard yet, its
     /// listen begins now, so that the seek is not counted as heard.
     fn reach_pending(&mut self) {
@@ -2036,16 +2026,31 @@ impl Core {
         }
     }
 
-    fn seek_to(&mut self, target: Duration) {
+    fn seek(&mut self, change: Change) {
+        if !self.engine_active {
+            return;
+        }
         self.reach_pending();
         let now = self.position();
         if let Some(listening) = self.listening.as_mut() {
             listening.listen.seek_from(now);
         }
+        // Once started, let the engine apply relative seeks in command order.
+        // Its previous seek may not have been reported to the player yet.
+        if self.awaiting_start.is_none() {
+            match change {
+                Change::To(ms) => self.engine.seek(Duration::from_millis(ms.max(0).unsigned_abs())),
+                Change::By(delta) => self.engine.seek_by_millis(delta),
+            }
+            return;
+        }
+
         // Until the first stream opens the engine can queue a seek but
         // cannot report a position. Keep the same target for relative seeks,
         // the saved session and the beginning of the listen.
-        let mut target = target;
+        let start = self.start_position.map(|(_, at)| at).unwrap_or_default();
+        let ms = change.apply(i64::try_from(start.as_millis()).unwrap_or(i64::MAX));
+        let mut target = Duration::from_millis(ms.max(0).unsigned_abs());
         if let Some(entry) = self.awaiting_start
             && self.shown_entry() == Some(entry)
         {
