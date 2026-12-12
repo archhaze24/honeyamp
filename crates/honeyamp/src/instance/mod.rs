@@ -23,8 +23,6 @@ use std::fs::Permissions;
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, BufReader, Read, Write};
 #[cfg(unix)]
-use std::net::Shutdown;
-#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -45,8 +43,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a client waits for the reply.
 #[cfg(unix)]
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
-/// The longest request line read; anything longer is cut off.
+/// Maximum wire size including the terminating newline.
 const MAX_REQUEST: u64 = 64 * 1024;
+const REQUEST_TOO_LONG: &str = "Command not run. Shorten it so the entire request fits in 64 KiB.";
+const REPLY_TOO_LONG: &str =
+    "Reply exceeds 1 MiB. The command may have run. Retry only if the expected change is missing in the player.";
 /// The longest reply read.
 const MAX_REPLY: u64 = 1024 * 1024;
 
@@ -182,6 +183,10 @@ impl Endpoint {
     }
 
     fn exchange(&self, request: &Request) -> Result<Reply, SendError> {
+        let line = format!("{request}\n");
+        if line.len() as u64 > MAX_REQUEST {
+            return Ok(Reply::Error(REQUEST_TOO_LONG.into()));
+        }
         let path = self.socket_path();
         let stream = match connect(&path) {
             Ok(stream) => stream,
@@ -197,15 +202,18 @@ impl Endpoint {
                 stream.set_read_timeout(Some(REPLY_TIMEOUT))?;
                 stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
             }
-            writeln!(&stream, "{request}")?;
-            // The instance reads one line; the pipe of Windows cannot be half closed.
-            #[cfg(unix)]
-            stream.shutdown(Shutdown::Write)?;
+            // The newline completes the request. A fast peer may already
+            // have answered and closed by the time shutdown(Write) runs,
+            // which can discard a perfectly good reply on macOS.
+            (&stream).write_all(line.as_bytes())?;
             let mut reply = String::new();
-            (&stream).take(MAX_REPLY).read_to_string(&mut reply)?;
+            (&stream).take(MAX_REPLY + 1).read_to_string(&mut reply)?;
             Ok(reply)
         };
         let reply = exchange().map_err(|source| SendError::Io { path: path.clone(), source })?;
+        if reply.len() as u64 > MAX_REPLY {
+            return Ok(Reply::Error(REPLY_TOO_LONG.into()));
+        }
         Ok(Reply::decode(&reply)?)
     }
 
@@ -321,12 +329,19 @@ where
 {
     let mut stream = stream;
     let mut line = String::new();
-    BufReader::new((&mut stream).take(MAX_REQUEST)).read_line(&mut line)?;
+    BufReader::new((&mut stream).take(MAX_REQUEST + 1)).read_line(&mut line)?;
+    if line.len() as u64 > MAX_REQUEST {
+        return writeln!(stream, "error {REQUEST_TOO_LONG}");
+    }
     let reply = match Request::decode(&line) {
         Ok(request) => handler(request),
         Err(error) => Reply::Error(error.to_string()),
     };
-    writeln!(stream, "{reply}")
+    let response = format!("{reply}\n");
+    if response.len() as u64 > MAX_REPLY {
+        return writeln!(stream, "error {REPLY_TOO_LONG}");
+    }
+    stream.write_all(response.as_bytes())
 }
 
 /// Keeps this process the instance: holds the lock while it lives and removes the
@@ -467,6 +482,49 @@ mod tests {
         guard.release();
         assert!(matches!(endpoint.send(&Request::Show), Err(SendError::NotRunning)));
         assert!(matches!(endpoint.claim().expect("claim"), Claim::Running));
+    }
+
+    #[test]
+    fn oversized_requests_never_run_as_partial_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let endpoint = Endpoint::in_dir(dir.path());
+        let _guard = primary(&endpoint).serve(echo).unwrap();
+        let fits = "x".repeat(MAX_REQUEST as usize - "cmd \n".len());
+        assert_eq!(endpoint.send(&Request::Command(fits.clone())).unwrap(), Reply::Ok(Some(fits.clone())));
+        let oversized = Request::Command(format!("{fits}y"));
+        assert!(matches!(endpoint.send(&oversized), Ok(Reply::Error(_))));
+        // The server also rejects a line from a client without a size check.
+        let stream = connect(&endpoint.socket_path()).unwrap();
+        writeln!(&stream, "{oversized}").unwrap();
+        let mut reply = String::new();
+        (&stream).read_to_string(&mut reply).unwrap();
+        assert!(matches!(Reply::decode(&reply), Ok(Reply::Error(_))));
+    }
+
+    #[test]
+    fn oversized_replies_are_not_reported_as_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let endpoint = Endpoint::in_dir(dir.path());
+        let _guard = primary(&endpoint).serve(|_| Reply::Ok(Some("x".repeat(MAX_REPLY as usize)))).unwrap();
+        assert_eq!(endpoint.send(&Request::Show).unwrap(), Reply::Error(REPLY_TOO_LONG.into()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn quick_replies_are_delivered_once_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let endpoint = Endpoint::in_dir(dir.path());
+        let index = std::cell::Cell::new(0);
+        let _guard = primary(&endpoint)
+            .serve(move |_| {
+                let count = index.get() + 1;
+                index.set(count);
+                Reply::Ok(Some(count.to_string()))
+            })
+            .unwrap();
+        for count in 1..=128 {
+            assert_eq!(endpoint.send(&Request::Show).unwrap(), Reply::Ok(Some(count.to_string())));
+        }
     }
 
     #[test]
