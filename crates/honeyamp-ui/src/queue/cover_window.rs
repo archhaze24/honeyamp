@@ -50,10 +50,6 @@ impl QueueView {
             return;
         }
         ImageStore::track(cx, &cover);
-        if album.cover.is_none() && self.viewport > 0.0 {
-            let clock = super::Clock::global(cx);
-            self.cover_fades.insert(entry, clock.tween(0.0, 1.0, super::Motion::FADE));
-        }
         album.cover = Some(cover);
         self.covered.insert(index);
         cx.notify();

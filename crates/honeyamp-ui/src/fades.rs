@@ -337,6 +337,68 @@ impl CoverPicture {
     }
 }
 
+/// A visible row keeps its own transition. A recycled row starts with the
+/// picture already available, without replaying the fade on every scroll.
+#[derive(Default)]
+struct Thumbnail(Layers<Option<CoverPicture>>);
+
+impl Thumbnail {
+    fn update(&mut self, next: Option<CoverPicture>, clock: &Clock) {
+        let Some(previous) = self.0.top() else {
+            self.0.snap(next);
+            return;
+        };
+        let same = |a: &Option<CoverPicture>, b: &Option<CoverPicture>| match (a, b) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        };
+        if same(previous, &next) {
+            return;
+        }
+        // While a replacement loads, keep the old artwork for a short grace
+        // period. A known missing cover has its own mark and needs no delay.
+        let now = clock.now();
+        let start = if next.is_none() { now.after(COVER_GRACE) } else { now };
+        self.0.show(next, same, start, Motion::COVER, clock);
+    }
+}
+
+pub(crate) fn thumbnail(
+    id: impl Into<gpui::ElementId>,
+    picture: Option<CoverPicture>,
+    fill: Rgb,
+    side: f32,
+    corner: Pixels,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> Div {
+    let state = window.use_keyed_state(id, cx, |_, _| Thumbnail::default());
+    state.update(cx, |state, cx| {
+        let clock = Clock::global(cx);
+        state.update(picture, clock);
+        let now = clock.now();
+        let layers = &mut state.0;
+        if layers.is_animating(now) {
+            crate::debug::animate(window, cx, "thumbnail");
+        }
+        layers.prune(now);
+        let mut tile = div().relative().size(px(side)).flex_none().rounded(corner).bg(placeholder(fill));
+        for layer in &layers.layers {
+            let opacity = layer.opacity.value(now);
+            if opacity <= 0.0 {
+                continue;
+            }
+            if let Some(picture) = &layer.value {
+                tile = tile.child(cover_layer(picture, side, corner, opacity));
+            } else {
+                tile = tile.child(div().absolute().inset_0().rounded(corner).bg(placeholder(fill)).opacity(opacity));
+            }
+        }
+        tile
+    })
+}
+
 /// The same quiet three bars as the tray panel, scaled to the cover.
 pub(crate) fn cover_mark(side: f32) -> impl IntoElement {
     icon(Icon::Playing, (side * 0.34).min(118.0), Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.24 })
@@ -544,6 +606,39 @@ mod tests {
         assert_eq!(reveal.room(fading), 1.0);
         let end = start.after(Motion::FADE.seconds + 0.001);
         assert!(reveal.is_closed(end), "the room closes in one step once it has faded");
+    }
+
+    #[test]
+    fn visible_thumbnails_replace_art_without_restarting_or_flashing_a_loading_fill() {
+        let clock = Clock::new();
+        let image = || {
+            let pixels = crate::images::render_image(1, 1, vec![0; 4]).unwrap();
+            Some(CoverPicture::new(Some(pixels), Rgb::new(0, 0, 0)))
+        };
+        let mut tile = Thumbnail::default();
+        tile.update(image(), &clock);
+        assert!(!tile.0.is_animating(clock.now()));
+        tile.update(None, &clock);
+        assert_eq!(tile.0.layers.len(), 2);
+        let replacement = image();
+        tile.update(replacement.clone(), &clock);
+        tile.update(replacement, &clock);
+        assert_eq!(tile.0.layers.len(), 2);
+        assert!(tile.0.layers.iter().all(|layer| layer.value.is_some()));
+        let end = clock.now().after(Motion::COVER.seconds);
+        assert_eq!(tile.0.frame(end).len(), 1);
+    }
+
+    #[test]
+    fn a_thumbnail_that_arrives_after_its_row_fades_in() {
+        let clock = Clock::new();
+        let mut tile = Thumbnail::default();
+        tile.update(None, &clock);
+        tile.update(None, &clock);
+        assert_eq!(tile.0.layers.len(), 1);
+        tile.update(Some(CoverPicture::new(None, Rgb::new(1, 2, 3))), &clock);
+        assert_eq!(tile.0.layers.len(), 2);
+        assert!(tile.0.layers.last().unwrap().opacity.target() > 0.0);
     }
 
     #[test]

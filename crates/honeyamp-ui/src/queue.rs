@@ -17,8 +17,8 @@ pub use reorder::QueueMove;
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
-    MouseUpEvent, ObjectFit, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window,
-    div, img, prelude::*, px,
+    MouseUpEvent, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window, div,
+    prelude::*, px,
 };
 
 use crate::{
@@ -32,7 +32,7 @@ use crate::{
     scrollbar,
     sized::sized,
     theme::{self, Frame, TextSize, Theme, radius, tabular, text},
-    tint::{ColorFade, CoverColors, Palette, mix, placeholder},
+    tint::{ColorFade, CoverColors, Palette, mix},
 };
 
 /// Paint the moving item last. Hit testing scans the painted order in reverse.
@@ -424,7 +424,6 @@ pub struct QueueView {
     albums: Vec<QueueAlbum>,
     cover_window: Option<Range<usize>>,
     covered: std::collections::HashSet<usize>,
-    cover_fades: HashMap<u64, Tween>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
@@ -489,7 +488,6 @@ impl QueueView {
             albums: Vec::new(),
             cover_window: None,
             covered: Default::default(),
-            cover_fades: HashMap::new(),
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
@@ -1079,7 +1077,6 @@ impl QueueView {
             crate::debug::animate(window, cx, "queue scroll");
         }
         self.tick_reflow(now, window, cx);
-        self.cover_fades.retain(|_, fade| !fade.done(now));
         self.visual.tick();
         self.scroll_drag(bounds, now, window, cx);
         let total = self.painted_total(now);
@@ -1136,23 +1133,17 @@ impl QueueView {
             }
             let entry = album.id;
             let target = QueueMenuTarget::Album(entry);
-            let mut cover = div()
-                .size(px(COVER))
-                .flex_none()
-                .rounded(px(radius::COVER_SMALL))
-                .bg(placeholder(album.colors.primary))
-                .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7));
-            if let Some(image) = &album.cover {
-                let mut picture =
-                    img(image.clone()).size(px(COVER)).rounded(px(radius::COVER_SMALL)).object_fit(ObjectFit::Cover);
-                if let Some(fade) = self.cover_fades.get(&entry) {
-                    crate::debug::animate(window, cx, "queue cover");
-                    picture = picture.opacity(fade.value(now));
-                }
-                cover = cover.child(picture);
-            } else if album.missing_cover {
-                cover = crate::fades::missing_art(cover, COVER, album.colors.primary);
-            }
+            let cover = crate::fades::thumbnail(
+                ("queue-cover", entry),
+                (album.cover.is_some() || album.missing_cover)
+                    .then(|| crate::fades::CoverPicture::new(album.cover.clone(), album.colors.primary)),
+                album.colors.primary,
+                COVER,
+                px(radius::COVER_SMALL),
+                window,
+                cx,
+            )
+            .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7));
             // A folded album says how much it holds instead of listing it.
             let count = (layout.fold > 0.0).then(|| {
                 let tracks = match album.tracks.len() {
