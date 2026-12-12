@@ -138,6 +138,7 @@ pub(super) struct AlbumBody {
     pub link: usize,
     /// Whether the line under the title is open: its foldable parts on a second line.
     pub meta_open: bool,
+    pub meta_room: Tween,
     /// How many foldable parts of the line under the title did not fit it in the last
     /// frame: they fold into a `+N` chip. Written while drawing, where the text is
     /// measured.
@@ -170,6 +171,7 @@ impl AlbumBody {
             cursor,
             link: 0,
             meta_open: false,
+            meta_room: Tween::fixed(0.0),
             folded: Cell::new(0),
             shown_at: now,
             notes_shown: Tween::fixed(0.0),
@@ -187,6 +189,10 @@ impl AlbumBody {
         Self::normalize_meta(&mut details);
         self.lines = panel::lines(&details.tracks);
         self.cursor = self.cursor.min(details.tracks.len().saturating_sub(1));
+        if !details.meta.iter().any(|part| part.foldable) {
+            self.meta_open = false;
+            self.meta_room = Tween::fixed(0.0);
+        }
         self.details = details;
         self.link = self.link.min(self.meta_stops().len().saturating_sub(1));
     }
@@ -1992,6 +1998,8 @@ impl Model {
         let height = panel.heights(now, width, row_gap).0;
         let Some(body) = panel.album_body_mut().filter(|body| body.key == album) else { return false };
         body.meta_open = !body.meta_open;
+        body.meta_room =
+            clock.tween_at(now, body.meta_room.value(now), if body.meta_open { 1.0 } else { 0.0 }, Motion::PANEL);
         body.link = body.meta_stops().iter().position(|stop| *stop == MetaStop::More).unwrap_or(0);
         panel.from_height = height;
         panel.progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);

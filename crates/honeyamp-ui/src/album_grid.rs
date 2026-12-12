@@ -1867,12 +1867,14 @@ impl AlbumGrid {
         let notes = &body.details.notes;
         let badge_room = if notes.is_empty() { 0.0 } else { NOTES_BADGE_GAP + NOTES_BADGE_INLINE };
         let text_width = (text_width - badge_room).max(0.0);
-        let chip_width = |count| measure(&format!("+{count}")) + 2.0 * CHIP_PAD + 2.0;
+        let chip_width = |count| measure(&format!("+{count}")).max(measure("less")) + 2.0 * CHIP_PAD + 2.0;
         body.folded.set(panel::fold_count(meta_parts, &widths, separator, text_width, chip_width));
-        let layout = body.meta_layout();
+        let room = body.meta_room.value(frame.now);
+        let shift = (room - if body.meta_open { 1.0 } else { 0.0 }) * panel::META;
+        let layout = panel::MetaLayout::new(meta_parts, body.folded.get(), body.meta_open || room > 0.0);
+        let chip_size = if layout.first.contains(&None) { chip_width(body.folded.get()) } else { 0.0 };
         let chip = if body.meta_open { "less".to_owned() } else { format!("+{}", body.folded.get()) };
-        let fixed = separator * layout.first.len().saturating_sub(1) as f32
-            + if layout.first.contains(&None) { measure(&chip) + 2.0 * CHIP_PAD + 2.0 } else { 0.0 };
+        let fixed = separator * layout.first.len().saturating_sub(1) as f32 + chip_size;
         let first_widths = || layout.first.iter().flatten().map(|&i| widths[i]);
         let line_width = (first_widths().sum::<f32>() + fixed).min(text_width);
         let first_limit = panel::label_limit(first_widths(), text_width - fixed - 2.0);
@@ -1893,7 +1895,7 @@ impl AlbumGrid {
                 .whitespace_nowrap()
         };
         let mut stop = 0;
-        let mut part_element = |index: Option<usize>, stop: &mut usize| -> AnyElement {
+        let mut part_element = |index: Option<usize>, stop: &mut usize, extra: bool| -> AnyElement {
             let under_cursor = in_meta && body.link == *stop;
             let mut pill = |id: usize, rest: f32, hover: f32| {
                 button_surface((meta_id.clone(), id), white(rest), white(hover), window, cx)
@@ -1905,7 +1907,7 @@ impl AlbumGrid {
             match index {
                 Some(index) => {
                     let part = &meta_parts[index];
-                    let limit = if part.foldable && body.meta_open { second_limit } else { first_limit };
+                    let limit = if extra { second_limit } else { first_limit };
                     let label = if widths[index] > limit {
                         div()
                             .w(px(limit))
@@ -1919,7 +1921,7 @@ impl AlbumGrid {
                     } else {
                         part.text.clone().into_any_element()
                     };
-                    let Some(link) = part.link else {
+                    let Some(link) = part.link.filter(|_| !extra || body.meta_open) else {
                         return div().flex_none().child(label).into_any_element();
                     };
                     *stop += 1;
@@ -1949,7 +1951,10 @@ impl AlbumGrid {
                     let rest = if under_cursor && !morphing { 0.3 } else { 0.14 };
                     pill(meta_parts.len(), rest, rest + 0.08)
                         .mx(px(0.0))
-                        .px(px(CHIP_PAD))
+                        .w(px(chip_size))
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .when(under_cursor && !morphing, |chip| chip.text_color(white(1.0)))
                         .when(under_cursor, |chip| {
                             let radius = (panel::META - 3.0) / 2.0;
@@ -1964,7 +1969,7 @@ impl AlbumGrid {
                             window.focus(&this.focus, cx);
                             this.apply(cx, |model, clock| model.toggle_meta(key, clock, clock.now()));
                         }))
-                        .child(label)
+                        .child(crate::fades::LiveLabel::new("genre-count", label))
                         .into_any_element()
                 }
             }
@@ -1974,7 +1979,7 @@ impl AlbumGrid {
             if place > 0 {
                 first = first.child(div().flex_none().px(px(META_SEPARATOR)).child("·"));
             }
-            first = first.child(part_element(*part, &mut stop));
+            first = first.child(part_element(*part, &mut stop, false));
         }
         let second = (!layout.second.is_empty()).then(|| {
             let mut second = line();
@@ -1982,11 +1987,11 @@ impl AlbumGrid {
                 if place > 0 {
                     second = second.child(div().flex_none().px(px(META_SEPARATOR)).child("·"));
                 }
-                second = second.child(part_element(Some(*index), &mut stop));
+                second = second.child(part_element(Some(*index), &mut stop, true));
             }
-            second
+            let alpha = ((room - 0.45) / 0.55).clamp(0.0, 1.0);
+            div().h(px(panel::META * room)).overflow_hidden().opacity(alpha).child(second)
         });
-        let has_second = second.is_some();
         let notes_open = body.notes_open();
         if !notes.is_empty() {
             first = first.child(
@@ -2050,7 +2055,7 @@ impl AlbumGrid {
         );
 
         // Only the lines on screen are built, whatever the length of the album.
-        let rows = geometry.visible_rows(at.screen_top + at.top, at.shown - at.top, at.viewport);
+        let rows = geometry.visible_rows(at.screen_top + at.top + shift, at.shown - at.top - shift, at.viewport);
         // A track's grey number and duration stand on the baseline of its title.
         let dim = theme::TextSize { size: text::SMALL.size, line: text::BODY.line };
         let dim_shift = theme::baseline_shift(window, &frame.font, text::BODY, dim);
@@ -2059,8 +2064,9 @@ impl AlbumGrid {
         let column_width = (list_width - (columns - 1.0) * panel::COLUMN_GAP) / columns;
         let column_left = |column: usize| text_left - 8.0 + column as f32 * (column_width + panel::COLUMN_GAP);
         let opacity_at = |row: usize| appear(LINES_DELAY + row as f32 * stagger);
-        let line_top =
-            |row: usize| at.top + geometry.list_top() + row as f32 * panel::LINE + (1.0 - opacity_at(row)) * 6.0;
+        let line_top = |row: usize| {
+            at.top + geometry.list_top() + shift + row as f32 * panel::LINE + (1.0 - opacity_at(row)) * 6.0
+        };
         // Keep the destination while scrolling virtualizes the row, clipped to
         // the part of the panel that has unfolded.
         if in_tracks && let Some(line) = body.cursor_line() {
@@ -2153,12 +2159,12 @@ impl AlbumGrid {
                 notes: notes.clone(),
                 left,
                 above: row - 4.0,
-                below: row + panel::META + 6.0 + if has_second { panel::META - 3.0 } else { 0.0 },
+                below: row + panel::META + 6.0 + room * panel::META,
                 width,
                 shown: body.notes_shown,
             });
         }
-        settling || notes_moving
+        settling || notes_moving || !body.meta_room.done(frame.now)
     }
 
     /// The title of an album shown in a panel: its tile's, or its title in the row of

@@ -136,18 +136,10 @@ pub(crate) fn label_limit(widths: impl Iterator<Item = f32>, room: f32) -> f32 {
 }
 
 impl MetaLayout {
-    /// The layout of `meta` with the last `folded` foldable parts folded into the
-    /// chip, or, `open`, with every foldable part on a second line and the chip at the
-    /// end of the first to fold them again.
+    /// Keep the chip under the pointer. Only the hidden genres need a second line.
     pub fn new(meta: &[MetaPart], folded: usize, open: bool) -> Self {
         let foldable: Vec<usize> = (0..meta.len()).filter(|index| meta[*index].foldable).collect();
-        if open && !foldable.is_empty() {
-            let mut first: Vec<Option<usize>> =
-                (0..meta.len()).filter(|index| !meta[*index].foldable).map(Some).collect();
-            first.push(None);
-            return Self { first, second: foldable };
-        }
-        let hidden = folded.min(foldable.len());
+        let hidden = folded.max(usize::from(open)).min(foldable.len());
         let shown = foldable.len() - hidden;
         let mut first = Vec::with_capacity(meta.len() + 1);
         let mut seen = 0;
@@ -164,7 +156,7 @@ impl MetaLayout {
             }
             first.push(Some(index));
         }
-        Self { first, second: Vec::new() }
+        Self { first, second: if open { foldable[shown..].to_vec() } else { Vec::new() } }
     }
 
     /// The stops of the keyboard cursor in order: the links of the first line with
@@ -568,6 +560,21 @@ impl GroupGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanding_genres_keeps_the_same_first_row_and_links() {
+        let meta = [
+            MetaPart::link("Artist", 0),
+            MetaPart::link("Rock", 1).foldable(),
+            MetaPart::link("Jazz", 2).foldable(),
+            MetaPart::text("9 tracks"),
+        ];
+        let closed = MetaLayout::new(&meta, 1, false);
+        let open = MetaLayout::new(&meta, 1, true);
+        assert_eq!(open.first, closed.first);
+        assert_eq!(open.second, [2]);
+        assert_eq!(open.stops(&meta), [MetaStop::Link(0), MetaStop::Link(1), MetaStop::More, MetaStop::Link(2)]);
+    }
 
     #[test]
     fn short_facts_keep_their_width_next_to_long_names() {
