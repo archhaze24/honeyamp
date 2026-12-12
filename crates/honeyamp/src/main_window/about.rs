@@ -53,6 +53,11 @@ const RISE: f32 = 6.0;
 /// One card giving way to the other: the old one goes in the first half, the new one
 /// comes in the second.
 const PAGE_SWAP: Motion = Motion { seconds: 0.34, easing: Easing::Linear, moves: false };
+/// Allow for rounding at a fractional scale.
+fn row_visible(top: f32, bottom: f32, height: f32) -> bool {
+    height > 0.0 && top >= -0.5 && bottom <= height + 0.5
+}
+
 /// The room kept around a row the cursor is on when the list follows it.
 const ROW_MARGIN: f32 = 28.0;
 
@@ -239,6 +244,8 @@ pub(super) struct AboutState {
     /// For each row of the Thanks card, its place among the children of the list, to
     /// find it on screen.
     row_children: Vec<usize>,
+    link_fades: Vec<Tween>,
+    row_fades: Vec<Tween>,
     scroll: ScrollHandle,
     /// Where the list is going, while the keys move it.
     glide: Option<Spring>,
@@ -265,6 +272,8 @@ impl Default for AboutState {
             link: None,
             row: None,
             row_children: Vec::new(),
+            link_fades: Vec::new(),
+            row_fades: Vec::new(),
             scroll: ScrollHandle::new(),
             glide: None,
             opened: None,
@@ -366,12 +375,21 @@ impl AboutState {
         self.opened = Some(clock.now().after(PAGE_SWAP.seconds / 2.0));
         if page == Page::Thanks {
             self.row = None;
+            self.row_fades.clear();
             self.glide = None;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
         } else {
             // Back on the About card, Thanks stays chosen.
             self.link = Some(2);
         }
+    }
+
+    fn selected_row_visible(&self) -> bool {
+        let Some(child) = self.row.and_then(|row| self.row_children.get(row)).copied() else { return false };
+        let Some(bounds) = self.scroll.bounds_for_item(child) else { return false };
+        let view = self.scroll.bounds();
+        let top = bounds.top() - view.top() + self.scroll.offset().y;
+        row_visible(top.into(), (top + bounds.size.height).into(), view.size.height.into())
     }
 
     /// Moves the list so that the row chosen shows whole, with some room around it.
@@ -471,7 +489,11 @@ impl MainWindow {
                     };
                     state.follow_row(cx);
                 } else if plain(Key::Enter) {
-                    if let Some(url) =
+                    // A wheel scroll can hide the chosen link. Reveal it before
+                    // handing anything to the browser on a fresh press.
+                    if !state.selected_row_visible() {
+                        state.follow_row(cx);
+                    } else if let Some(url) =
                         state.row.and_then(|row| ThanksRow::all().get(row).copied()).and_then(ThanksRow::url)
                     {
                         cx.open_url(&url);
@@ -569,7 +591,7 @@ impl MainWindow {
             }
         }
         // One card gives way to the other in two halves.
-        let state = &self.about_state;
+        let state = &mut self.about_state;
         let change = state.change.value(now);
         if !state.change.done(now) {
             honeyamp_ui::debug::animate(window, cx, "about page");
@@ -580,14 +602,30 @@ impl MainWindow {
             (state.page, Easing::InOutCubic.apply(change * 2.0 - 1.0))
         };
         let rise = if reduce { 0.0 } else { (1.0 - shown * presence) * RISE };
+        let (fades, count, selected) = match page {
+            Page::About => (&mut state.link_fades, LINKS.len(), state.link),
+            Page::Thanks => (&mut state.row_fades, ThanksRow::all().len(), state.row),
+        };
+        fades.resize(count, Tween::fixed(0.0));
+        let clock = Clock::global(cx);
+        for (index, fade) in fades.iter_mut().enumerate() {
+            let target = f32::from(selected == Some(index));
+            if fade.target() != target {
+                *fade = clock.tween_at(now, fade.value(now), target, Motion { seconds: 0.11, ..Motion::FADE });
+            }
+        }
+        if fades.iter().any(|fade| !fade.done(now)) {
+            honeyamp_ui::debug::animate(window, cx, "about links");
+        }
+        let highlight = |index: usize| fades[index].value(now);
         let entity = cx.entity();
         let card = match page {
-            Page::About => about_card(image, state.link, ambience, &palette, &frame.display_font, entity),
+            Page::About => about_card(image, highlight, ambience, &palette, &frame.display_font, entity),
             Page::Thanks => {
                 let room = f32::from(window.viewport_size().height) - 2.0 * 24.0 - 120.0;
                 let (card, children) = thanks_card(
                     image,
-                    (state.row, &state.scroll),
+                    (highlight, &state.scroll),
                     room.clamp(160.0, BODY_HEIGHT),
                     ambience,
                     &palette,
@@ -779,18 +817,18 @@ fn app_icon(image: Option<Arc<RenderImage>>, side: f32, shadow: f32, lift: f32) 
 
 /// The outline of what the keys chose: the accent of the window's colours (neutral for
 /// a colourless cover), with a faint glow.
-fn chosen(element: gpui::Stateful<gpui::Div>, chosen: bool, palette: &Palette) -> gpui::Stateful<gpui::Div> {
+fn chosen(element: gpui::Stateful<gpui::Div>, chosen: f32, palette: &Palette) -> gpui::Stateful<gpui::Div> {
     let accent = palette.accent_soft;
     element
         .border_1()
-        .border_color(Rgba { a: if chosen { 0.8 } else { 0.0 }, ..accent })
-        .when(chosen, |element| element.shadow(theme::glow(Rgba { a: 0.2, ..accent }, 8.0, 0.0)))
+        .border_color(Rgba { a: 0.8 * chosen, ..accent })
+        .when(chosen > 0.0, |element| element.shadow(theme::glow(Rgba { a: 0.2 * chosen, ..accent }, 8.0, 0.0)))
 }
 
-/// The About card: `link` is the link chosen by the keys.
+/// The About card with the current highlight of each link.
 fn about_card(
     image: Option<Arc<RenderImage>>,
-    link: Option<usize>,
+    highlight: impl Fn(usize) -> f32,
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
@@ -812,14 +850,14 @@ fn about_card(
                     .text_size(px(13.0))
                     .line_height(px(18.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(if link == Some(index) { palette.text } else { palette.text_2 })
+                    .text_color(honeyamp_ui::tint::mix(palette.text_2, palette.text, highlight(index)))
                     .on_click(move |_, window, cx| {
                         entity.update(cx, |this, cx| {
                             this.about_state.link = Some(index);
                             this.open_about_link(index, window, cx);
                         });
                     }),
-                link == Some(index),
+                highlight(index),
                 palette,
             )
             .child(*label);
@@ -882,16 +920,16 @@ fn about_card(
 /// place among the children of the list.
 fn thanks_card(
     image: Option<Arc<RenderImage>>,
-    list: (Option<usize>, &ScrollHandle),
+    list: (impl Fn(usize) -> f32, &ScrollHandle),
     body: f32,
     ambience: Ambience,
     palette: &Palette,
     display: &SharedString,
     entity: gpui::Entity<MainWindow>,
 ) -> (gpui::Div, Vec<usize>) {
-    let (row, scroll) = list;
+    let (highlight, scroll) = list;
     let rows = ThanksRow::all();
-    let chosen_row = row.and_then(|row| rows.get(row)).copied();
+    let strength = |target| rows.iter().position(|row| *row == target).map_or(0.0, &highlight);
     let hover = palette.white(0.05);
     let pill_hover = Rgba { a: 0.26, ..palette.accent_soft };
     // Opens a row's page and puts the cursor on it.
@@ -901,6 +939,7 @@ fn thanks_card(
         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
             entity.update(cx, |this, cx| {
                 this.about_state.row = at;
+                this.about_state.glide = None;
                 cx.notify();
             });
             if let Some(url) = target.url() {
@@ -937,7 +976,7 @@ fn thanks_card(
             if linked {
                 place(target, &children);
             }
-            let fill = Rgba { a: if chosen_row == Some(target) { 0.3 } else { 0.16 }, ..palette.accent_soft };
+            let fill = Rgba { a: 0.16 + 0.14 * strength(target), ..palette.accent_soft };
             let pill = chosen(
                 div()
                     .id(("friend", index))
@@ -951,12 +990,16 @@ fn thanks_card(
                     .line_height(px(16.0))
                     .text_color(palette.text)
                     .when(linked, |pill| pill.cursor_pointer().on_click(opener(target))),
-                chosen_row == Some(target),
+                strength(target),
                 palette,
             )
             .child(SharedString::from(friend.name.clone()));
-            pills = if linked && chosen_row != Some(target) {
-                pills.child(honeyamp_ui::controls::HoverTint::new(pill, fill, pill_hover))
+            pills = if linked {
+                pills.child(honeyamp_ui::controls::HoverTint::new(
+                    pill,
+                    fill,
+                    Rgba { a: fill.a.max(pill_hover.a), ..pill_hover },
+                ))
             } else {
                 pills.child(pill)
             };
@@ -975,19 +1018,16 @@ fn thanks_card(
                 .gap(px(8.0))
                 .rounded(px(8.0))
                 .cursor_pointer()
-                .when(chosen_row == Some(target), |row| row.bg(palette.white(0.06)))
                 .on_click(opener(target)),
-            chosen_row == Some(target),
+            strength(target),
             palette,
         )
     };
 
     let link_row = |row: gpui::Stateful<gpui::Div>, target| {
-        if chosen_row == Some(target) {
-            row.into_any_element()
-        } else {
-            honeyamp_ui::controls::HoverTint::new(row, palette.white(0.0), hover).into_any_element()
-        }
+        let alpha = 0.06 * strength(target);
+        honeyamp_ui::controls::HoverTint::new(row, palette.white(alpha), palette.white(alpha.max(hover.a)))
+            .into_any_element()
     };
     children.push(heading("Inspired by").into_any_element());
     for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
@@ -1041,7 +1081,10 @@ fn thanks_card(
         );
     }
 
-    // The bottom edge fades while there is more below.
+    // Both clipped edges fade. A wheel gesture takes over from the
+    // keyboard glide immediately, even before its spring has settled.
+    let scrolling = entity.clone();
+    let above = (-f32::from(scroll.offset().y) / 20.0).clamp(0.0, 1.0);
     let left = f32::from(scroll.max_offset().y) + f32::from(scroll.offset().y);
     let fade = (left / 24.0).clamp(0.0, 1.0);
     let list = div()
@@ -1053,10 +1096,18 @@ fn thanks_card(
                 .max_h(px(body))
                 .overflow_y_scroll()
                 .track_scroll(scroll)
+                .on_scroll(move |_, _, cx| {
+                    scrolling.update(cx, |this, _| this.about_state.glide = None);
+                })
                 .pb(px(6.0))
                 .children(children),
         )
-        .child(div().absolute().left_0().right_0().bottom_0().h(px(40.0)).opacity(fade).bg(linear_gradient(
+        .child(div().absolute().left_0().right_0().top_0().h(px(20.0)).opacity(above).bg(linear_gradient(
+            180.0,
+            linear_color_stop(ground(palette), 0.0),
+            linear_color_stop(Rgba { a: 0.0, ..ground(palette) }, 1.0),
+        )))
+        .child(div().absolute().left_0().right_0().bottom_0().h(px(28.0)).opacity(fade).bg(linear_gradient(
             180.0,
             linear_color_stop(Rgba { a: 0.0, ..ground(palette) }, 0.0),
             linear_color_stop(ground(palette), 1.0),
@@ -1107,6 +1158,15 @@ fn thanks_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_visible_link_can_open() {
+        assert!(row_visible(0.0, 32.0, 100.0));
+        assert!(row_visible(68.0, 100.0, 100.0));
+        assert!(!row_visible(-8.0, 24.0, 100.0));
+        assert!(!row_visible(69.0, 101.0, 100.0));
+        assert!(!row_visible(0.0, 0.0, 0.0));
+    }
 
     #[test]
     fn a_beat_above_the_recent_loudness_lifts_the_glow_most() {
