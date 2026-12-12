@@ -491,6 +491,10 @@ impl CenterView {
         }
     }
 
+    pub(super) fn selection_height(&self, now: Time) -> f32 {
+        self.selection.height(now)
+    }
+
     pub(super) fn empty_action(&self) -> EmptyAction {
         if self.filtered {
             EmptyAction::Clear

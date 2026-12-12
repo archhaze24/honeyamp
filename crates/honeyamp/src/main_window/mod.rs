@@ -2859,6 +2859,16 @@ impl MainWindow {
         self.grid.read(cx).cover_usage()
     }
 
+    /// Keep transient feedback clear of the buttons while the selection bar slides.
+    fn notice_bottom(&self, now: honeyamp_ui::motion::Time, cx: &App) -> f32 {
+        let bar = if self.screen_shown || self.shell.read(cx).takeover().is_some() {
+            0.0
+        } else {
+            self.center.read(cx).selection_height(now)
+        };
+        sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0 + self.share_room.value(now) + bar
+    }
+
     fn toast_element(
         &mut self,
         now: honeyamp_ui::motion::Time,
@@ -2886,7 +2896,7 @@ impl MainWindow {
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0 + self.share_room.value(now)))
+                .bottom(px(self.notice_bottom(now, cx)))
                 .px(px(16.0))
                 .flex()
                 .justify_center()
@@ -2948,14 +2958,17 @@ impl Render for MainWindow {
         };
         let toast = (share.is_none() || ready).then(|| self.toast_element(now, window, cx)).flatten();
         let share = share.map(|share| {
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0))
-                .flex()
-                .justify_center()
-                .child(share.into_element())
+            // Only persistent controls have reserved space. A short preparation
+            // should not resize the library twice on an automatic copy.
+            let bottom = if ready
+                || (self.share_room.value(now) > 0.0
+                    && matches!(share, crate::file_share::FeedbackElement::Controls(_)))
+            {
+                sizes::PLAYER_BAR + sizes::GAP * 2.0 + 6.0
+            } else {
+                self.notice_bottom(now, cx)
+            };
+            div().absolute().left_0().right_0().bottom(px(bottom)).flex().justify_center().child(share.into_element())
         });
         let dim = self.cache_card.shown.value(now).max(self.history_card.as_ref().map_or(0.0, |c| c.shown.value(now)));
         let backdrop = (confirming || dim > 0.0).then(|| {

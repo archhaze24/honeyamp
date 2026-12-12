@@ -28,6 +28,10 @@ impl SelectionBar {
         Self { last: None, outgoing: None, shown: Tween::fixed(0.0) }
     }
 
+    pub(super) fn height(&self, now: Time) -> f32 {
+        HEIGHT * self.shown.value(now)
+    }
+
     fn change_count(&mut self, next: VisualCount, now: Time, clock: &Clock) -> Option<(VisualCount, f32)> {
         let last = self.last.replace(next);
         if clock.reduce_motion() {
@@ -155,7 +159,7 @@ impl SelectionBar {
             }
             row.into_any_element()
         });
-        Some(div().flex_none().w_full().h(px(HEIGHT * shown)).overflow_hidden().opacity(shown).child(bar))
+        Some(div().flex_none().w_full().h(px(self.height(now))).overflow_hidden().opacity(shown).child(bar))
     }
 }
 
