@@ -86,6 +86,55 @@ pub(crate) struct MetaLayout {
     pub second: Vec<usize>,
 }
 
+/// Hide trailing genres until the row fits, accounting for the new chip
+/// and its separator. Avoid rebuilding the entire layout for each genre.
+pub(crate) fn fold_count(
+    meta: &[MetaPart],
+    widths: &[f32],
+    separator: f32,
+    room: f32,
+    chip: impl Fn(usize) -> f32,
+) -> usize {
+    let mut width = widths.iter().sum::<f32>() + separator * meta.len().saturating_sub(1) as f32;
+    if width <= room {
+        return 0;
+    }
+    let mut folded = 0;
+    for (part, size) in meta.iter().zip(widths).rev() {
+        if !part.foldable {
+            continue;
+        }
+        width -= size;
+        if folded > 0 {
+            width -= separator;
+        }
+        folded += 1;
+        if width + chip(folded) <= room {
+            break;
+        }
+    }
+    folded
+}
+
+/// Share the available width between the longest labels. A short year or
+/// duration keeps its full width even when a name is unusually long.
+pub(crate) fn label_limit(widths: impl Iterator<Item = f32>, room: f32) -> f32 {
+    let mut widths: Vec<_> = widths.collect();
+    if widths.iter().sum::<f32>() <= room {
+        return f32::INFINITY;
+    }
+    widths.sort_unstable_by(f32::total_cmp);
+    let mut left = room.max(0.0);
+    for (index, width) in widths.iter().enumerate() {
+        let share = left / (widths.len() - index) as f32;
+        if *width > share {
+            return share;
+        }
+        left -= width;
+    }
+    f32::INFINITY
+}
+
 impl MetaLayout {
     /// The layout of `meta` with the last `folded` foldable parts folded into the
     /// chip, or, `open`, with every foldable part on a second line and the chip at the
@@ -519,6 +568,29 @@ impl GroupGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_facts_keep_their_width_next_to_long_names() {
+        assert_eq!(label_limit([410.0, 28.0, 48.0, 30.0].into_iter(), 210.0), 104.0);
+        assert_eq!(label_limit([200.0, 20.0, 120.0].into_iter(), 100.0), 40.0);
+        assert_eq!(label_limit([14.0, 26.0].into_iter(), 40.0), f32::INFINITY);
+        assert_eq!(label_limit([14.0].into_iter(), -5.0), 0.0);
+    }
+
+    #[test]
+    fn folding_accounts_for_the_chip_replacing_the_last_visible_genre() {
+        let meta = [
+            MetaPart::text("artist"),
+            MetaPart::text("rock").foldable(),
+            MetaPart::text("jazz").foldable(),
+            MetaPart::text("time"),
+        ];
+        let count = |room| fold_count(&meta, &[60.0, 50.0, 40.0, 30.0], 10.0, room, |_| 20.0);
+        assert_eq!(count(210.0), 0);
+        assert_eq!(count(190.0), 1);
+        assert_eq!(count(189.0), 2);
+        assert_eq!(count(20.0), 2);
+    }
 
     fn track(disc: u32, number: u32) -> AlbumTrack {
         AlbumTrack {

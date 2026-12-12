@@ -1727,32 +1727,23 @@ impl AlbumGrid {
         let measure = |text: &str| text_width_of(window, text, &frame.font, META_SIZE);
         let separator = measure("·") + 2.0 * META_SEPARATOR;
         let widths: Vec<f32> = meta_parts.iter().map(|part| measure(&part.text)).collect();
-        let foldable: Vec<usize> = (0..meta_parts.len()).filter(|index| meta_parts[*index].foldable).collect();
         // The warning of an album with tag notes ends the line; its room is kept.
         let notes = &body.details.notes;
         let badge_room = if notes.is_empty() { 0.0 } else { NOTES_BADGE_GAP + NOTES_BADGE_INLINE };
         let text_width = (text_width - badge_room).max(0.0);
-        let mut folded = 0;
-        let mut line_width;
-        loop {
-            let layout = panel::MetaLayout::new(meta_parts, folded, false);
-            let width: f32 = layout
-                .first
-                .iter()
-                .map(|part| match part {
-                    Some(index) => widths[*index],
-                    None => measure(&format!("+{folded}")) + 2.0 * CHIP_PAD,
-                })
-                .sum::<f32>()
-                + separator * layout.first.len().saturating_sub(1) as f32;
-            line_width = width.min(text_width);
-            if width <= text_width || folded >= foldable.len() {
-                break;
-            }
-            folded += 1;
-        }
-        body.folded.set(folded);
+        let chip_width = |count| measure(&format!("+{count}")) + 2.0 * CHIP_PAD + 2.0;
+        body.folded.set(panel::fold_count(meta_parts, &widths, separator, text_width, chip_width));
         let layout = body.meta_layout();
+        let chip = if body.meta_open { "less".to_owned() } else { format!("+{}", body.folded.get()) };
+        let fixed = separator * layout.first.len().saturating_sub(1) as f32
+            + if layout.first.contains(&None) { measure(&chip) + 2.0 * CHIP_PAD + 2.0 } else { 0.0 };
+        let first_widths = || layout.first.iter().flatten().map(|&i| widths[i]);
+        let line_width = (first_widths().sum::<f32>() + fixed).min(text_width);
+        let first_limit = panel::label_limit(first_widths(), text_width - fixed - 2.0);
+        let second_limit = panel::label_limit(
+            layout.second.iter().map(|&i| widths[i]),
+            text_width + badge_room - separator * layout.second.len().saturating_sub(1) as f32 - 2.0,
+        );
         let line = || {
             // The line reaches past the text by the links' padding on both sides, so
             // that the pill of a link at either end is not cut.
@@ -1778,8 +1769,22 @@ impl AlbumGrid {
             match index {
                 Some(index) => {
                     let part = &meta_parts[index];
+                    let limit = if part.foldable && body.meta_open { second_limit } else { first_limit };
+                    let label = if widths[index] > limit {
+                        div()
+                            .w(px(limit))
+                            .h(px(panel::META - 3.0))
+                            .child(marquee::marquee_when(
+                                (meta_id.clone(), meta_parts.len() + 1 + index),
+                                part.text.clone(),
+                                part.link.is_some() && under_cursor,
+                            ))
+                            .into_any_element()
+                    } else {
+                        part.text.clone().into_any_element()
+                    };
                     let Some(link) = part.link else {
-                        return div().flex_none().child(part.text.clone()).into_any_element();
+                        return div().flex_none().child(label).into_any_element();
                     };
                     *stop += 1;
                     let rest = if under_cursor && !morphing { 0.22 } else { 0.0 };
@@ -1798,12 +1803,12 @@ impl AlbumGrid {
                                 false
                             });
                         }))
-                        .child(part.text.clone())
+                        .child(label)
                         .into_any_element()
                 }
                 None => {
                     *stop += 1;
-                    let label: SharedString = if body.meta_open { "less".into() } else { format!("+{folded}").into() };
+                    let label: SharedString = chip.clone().into();
                     // An id no part has: parts are counted from zero.
                     let rest = if under_cursor && !morphing { 0.3 } else { 0.14 };
                     pill(meta_parts.len(), rest, rest + 0.08)
