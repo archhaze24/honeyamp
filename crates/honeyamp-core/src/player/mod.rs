@@ -526,6 +526,7 @@ pub(crate) enum Input {
     CacheBuilt(cache_build::BuildReport),
     /// LRCLIB answered for a track, or did not.
     LyricsFetched(crate::net::lyrics::LyricsDone),
+    PlayingLyrics(honeyamp_library::TrackId, honeyamp_library::LyricsStore),
     CacheLyrics(honeyamp_library::TrackKey),
     Shutdown,
     /// Makes the player thread panic, to test what follows.
@@ -589,9 +590,11 @@ impl Player {
         let search = search::SearchClient::start(search_shared.clone(), publish.clone())?;
         let waveform_dir = options.cache_dir.join("waveforms");
         let peak_input = input.clone();
+        let decoding_waveform = Arc::new(AtomicBool::new(false));
         let waveforms = waveform::WaveformWorker::start(
             waveform_dir.clone(),
             options.waveform_buckets,
+            decoding_waveform.clone(),
             {
                 let publish = publish.clone();
                 move |update| publish(update)
@@ -630,6 +633,7 @@ impl Player {
             rescan: options.rescan_on_start,
             watch: options.watch,
             search: search_shared,
+            decoding_waveform,
             stopping: stopping.clone(),
         };
         let library_input = input.clone();

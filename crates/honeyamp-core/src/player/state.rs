@@ -35,7 +35,7 @@ pub struct PlayerState {
     pub playback: Playback,
     /// The current track, also while paused, and after a stop until the queue changes.
     pub now_playing: Option<NowPlaying>,
-    /// Whether LRCLIB is being asked for synced lyrics of the current track.
+    /// Whether the current track is waiting for local lyrics or LRCLIB.
     pub lyrics_fetching: bool,
     /// Whether the current track is set to local lyrics, even if they are missing.
     pub lyrics_local_only: bool,

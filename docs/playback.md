@@ -262,18 +262,18 @@ If the window cannot fit the left panel beside the album grid, opening that pane
 without lyrics shows its cover large in the middle, with the track, its links and
 buttons under it. Click **Back** in the top-right corner or press Esc to return to the grid.
 
-Behind the lyrics moves a visual in the cover's colours that follows the music; `v` there goes from one to the next,
-a short note names it:
+Press `v` in full-screen lyrics to cycle through these visuals. The name appears briefly on screen.
 
 - `glow`: a soft light in the middle that swells with the loudness.
 - `aurora`: three soft clouds drifting slowly across the window, swelling with the bass, the middle and the treble.
 - `halo`: the cover casts its colours around itself, and a ring of short bars stands out from its edges, the bass
   at the top and the treble down the sides; around the smaller cover of a narrow window it is smaller too.
 - `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
+- `bars`: a spectrum below the album details when the cover sits beside the lyrics and there is room above the controls.
 - `off`: the lyrics alone.
 
-The visuals stay above the playback controls and faint enough to read the lyrics over. Paused, they settle and stop
-drawing; with `reduce_motion` they stand still. `:lyrics-visual aurora` picks one directly; the choice is kept.
+The visuals settle when playback pauses. The `reduce_motion` setting keeps them still.
+Power saver hides them. Use `:lyrics-visual aurora` to pick one directly. The choice is kept.
 Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
 that goes somewhere in the library (`gp`, `/`, a view, a link, "Open in window" from the search popup) closes them

@@ -951,8 +951,18 @@ fn track_text(
         .line_height(px(title.line))
         .text_color(palette.text);
     for text in &fades.titles {
-        let title =
-            div().absolute().inset_0().opacity(text.opacity).child(marquee(("title", text.key), text.value.clone()));
+        // Size the link to the title, leaving the marquee the full line only on overflow.
+        let title = div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .h_full()
+            .max_w_full()
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .opacity(text.opacity)
+            .child(div().opacity(0.0).child(text.value.clone()))
+            .child(div().absolute().inset_0().child(marquee(("title", text.key), text.value.clone())));
         titles = if let Some(handler) = on_title.clone().filter(|_| text.current) {
             let link = title
                 .id("playing-title")

@@ -70,7 +70,11 @@ fn tooltip(progress: &TaskProgress) -> String {
     };
     let left = progress.eta.map(|eta| format!(", {} left", task::rough_duration(eta))).unwrap_or_default();
     match progress.kind {
-        TaskKind::Rescan => format!("Scanning the library folders for changes: {done}{left}"),
+        TaskKind::Scan | TaskKind::Rescan => match (progress.total, progress.fraction) {
+            (Some(_), _) => format!("Reading track information: {done} checked{left}"),
+            (None, Some(_)) => "Saving the library".into(),
+            (None, None) => format!("Searching for music: {done} found"),
+        },
         TaskKind::CacheBuild => {
             let progress = if progress.network.is_some() {
                 progress_text(progress)
@@ -88,7 +92,7 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
     let progress = tasks
         .iter()
         .find(|task| task.kind == TaskKind::CacheBuild)
-        .or_else(|| tasks.iter().find(|task| task.kind == TaskKind::Rescan))?;
+        .or_else(|| tasks.iter().find(|task| task.kind.is_scan()))?;
     let on_click = progress.kind.stop_command().map(|command| {
         Rc::new(move |_: &mut Window, cx: &mut App| {
             dispatch::post(Action::Command(command.clone()), Origin::Window, cx);
@@ -161,7 +165,7 @@ impl MainWindow {
     /// Shows the work running in the background in the player bar's chip, or takes the
     /// chip away.
     pub(crate) fn set_tasks(&mut self, tasks: &[TaskProgress], cx: &mut Context<Self>) {
-        let scanning = tasks.iter().any(|task| task.kind == TaskKind::Rescan);
+        let scanning = tasks.iter().any(|task| task.kind.is_scan());
         if self.center.read(cx).scanning != scanning {
             self.center.update(cx, |center, cx| {
                 center.scanning = scanning;
@@ -372,6 +376,20 @@ mod tests {
             stopped: false,
         });
         assert_eq!(progress_text(&progress), "Local 4 of 8 · Pictures 1 of 3 · Lyrics 2 of 9");
+    }
+
+    #[test]
+    fn the_first_scan_has_its_own_label() {
+        let mut scan = TaskProgress { done: 10, ..TaskProgress::started(TaskKind::Scan) };
+        let first = chip(&[scan.clone()]).expect("a chip");
+        assert_eq!(first.label.as_ref(), "Scanning");
+        assert!(first.on_click.is_none());
+        assert_eq!(first.tooltip.as_ref(), "Searching for music: 10 files found");
+        scan.total = Some(20);
+        assert_eq!(tooltip(&scan), "Reading track information: 10 of 20 files checked");
+        scan.total = None;
+        scan.fraction = Some(1.0);
+        assert_eq!(tooltip(&scan), "Saving the library");
     }
 
     #[test]

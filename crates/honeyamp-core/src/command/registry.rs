@@ -232,7 +232,7 @@ const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down"
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
 const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
 const VISUAL_ARG: &[ArgSpec] =
-    &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
+    &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift|bars", optional: true }];
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
 const FPS_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "animation", forms: "spectrum|visual|marquee|markers|gap", optional: true },
@@ -457,7 +457,7 @@ static COMMANDS: &[CommandSpec] = &[
     spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Open or close full-screen lyrics", |_| {
         Ok(Command::ToggleLyricsFullscreen)
     }),
-    spec("lyrics-visual", &[], Layout, VISUAL_ARG, "Choose or cycle the animation behind full-screen lyrics", |a| {
+    spec("lyrics-visual", &[], Layout, VISUAL_ARG, "Choose or cycle the full-screen lyrics visual", |a| {
         a.optional(args::lyrics_visual).map(|visual| Command::LyricsVisual(visual.flatten()))
     }),
     spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
@@ -842,7 +842,8 @@ mod tests {
         assert_eq!(LyricsVisual::from_stored("Spectrum"), Some(LyricsVisual::Glow));
         assert_eq!(LyricsVisual::from_stored("waveform"), Some(LyricsVisual::Glow));
         assert_eq!(LyricsVisual::from_stored("off"), Some(LyricsVisual::Off));
-        assert_eq!(LyricsVisual::from_stored("bars"), None);
+        assert_eq!(LyricsVisual::from_stored("bars"), Some(LyricsVisual::Bars));
+        assert_eq!(LyricsVisual::from_stored("unknown"), None);
         assert_eq!(FilterOrder::Relevance.toggled().toggled(), FilterOrder::Relevance);
         assert_eq!(FilterOrder::from_name("VIEW"), Some(FilterOrder::View));
     }

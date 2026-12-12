@@ -259,13 +259,30 @@ impl LyricsStore {
                 Data::default()
             }
         };
-        build(Arc::new(previous), library, cache_dir, notes, started)
+        build(Arc::new(previous), library, Scope::All(cache_dir, &mut || {}), notes, started)
     }
 
     /// Brings the lyrics in line with a new version of the library, reusing everything
     /// that did not change. Returns a new store; this one stays valid for the old library.
     pub fn refresh(&self, library: &Library, cache_dir: &Path) -> (LyricsStore, LyricsReport) {
-        build(self.data.clone(), library, cache_dir, Vec::new(), Instant::now())
+        self.refresh_with(library, cache_dir, || {})
+    }
+
+    /// Like [`Self::refresh`], but lets the caller yield the disk to playback
+    /// between batches, without sleeping on the shared Rayon pool.
+    pub fn refresh_with(
+        &self,
+        library: &Library,
+        cache_dir: &Path,
+        mut before_batch: impl FnMut(),
+    ) -> (LyricsStore, LyricsReport) {
+        build(self.data.clone(), library, Scope::All(cache_dir, &mut before_batch), Vec::new(), Instant::now())
+    }
+
+    /// Reads only the playing track while the full index is being built. Never
+    /// writes the snapshot. Use the result only for `track`, not for search.
+    pub fn for_track(library: &Library, track: TrackId) -> Self {
+        build(Arc::default(), library, Scope::One(track), Vec::new(), Instant::now()).0
     }
 
     /// Whether the store was made for `library`.
@@ -341,10 +358,15 @@ impl LyricsStore {
     }
 }
 
+enum Scope<'a> {
+    All(&'a Path, &'a mut dyn FnMut()),
+    One(TrackId),
+}
+
 fn build(
     previous: Arc<Data>,
     library: &Library,
-    cache_dir: &Path,
+    mut scope: Scope<'_>,
     notes: Vec<String>,
     started: Instant,
 ) -> (LyricsStore, LyricsReport) {
@@ -371,7 +393,12 @@ fn build(
     let mut wanted_at: HashMap<(u32, &str, &str), u32> = HashMap::new();
     let mut by_track = vec![NONE; library.tracks.len()];
     let mut alternatives = Vec::new();
-    for (position, track) in library.tracks.iter().enumerate() {
+    let positions = match scope {
+        Scope::All(..) => 0..library.tracks.len(),
+        Scope::One(id) => id.index()..(id.index() + 1).min(library.tracks.len()),
+    };
+    for position in positions {
+        let track = &library.tracks[position];
         let Some(album) = library.album(track.album) else { continue };
         let sidecar = track.lyrics.as_ref().map(|file| (file.file_name.as_str(), file.stamp, false));
         let tags = (track.embedded_lyrics != crate::EmbeddedLyrics::None).then_some((
@@ -418,13 +445,26 @@ fn build(
         report.reused = wanted.len();
         previous
     } else {
-        let origins: Vec<Origin> = wanted
-            .par_iter()
-            .map(|file| match file.previous {
-                Some(at) => Origin::Previous(at),
-                None => Origin::Parsed(read_source(library, file.root, file.dir, file.name, file.embedded)),
-            })
-            .collect();
+        let read = |file: &Wanted<'_>| match file.previous {
+            Some(at) => Origin::Previous(at),
+            None => Origin::Parsed(read_source(library, file.root, file.dir, file.name, file.embedded)),
+        };
+        // A foreground request must not queue behind the bulk reads in Rayon.
+        let origins: Vec<Origin> = match &mut scope {
+            Scope::All(_, before_batch) => {
+                let mut origins = Vec::with_capacity(wanted.len());
+                let mut batch = Vec::new();
+                for files in wanted.chunks(64) {
+                    if files.iter().any(|file| file.previous.is_none()) {
+                        before_batch();
+                    }
+                    files.par_iter().map(read).collect_into_vec(&mut batch);
+                    origins.append(&mut batch);
+                }
+                origins
+            }
+            Scope::One(_) => wanted.iter().map(read).collect(),
+        };
 
         let mut data = Data { roots: library.roots.clone(), ..Data::default() };
         data.entries.reserve(wanted.len());
@@ -481,7 +521,9 @@ fn build(
         }
 
         // Files tried again that still cannot be read change nothing worth writing.
-        if data != *previous {
+        if let Scope::All(cache_dir, _) = scope
+            && data != *previous
+        {
             let path = cache_dir.join(SNAPSHOT_FILE);
             match snapshot::write(&path, SNAPSHOT_FORMAT, &data) {
                 Ok(_) => report.snapshot_written = true,
@@ -605,6 +647,21 @@ mod tests {
         let stamp = FileStamp { size: 20, mtime_ns: 30, changed_ns: 40 };
         record.lyrics = Some(Sidecar { file_name: "1-01. A.lrc".to_string(), stamp });
         crate::assemble::assemble(vec![root.to_path_buf()], vec![record], &HashMap::new(), &HashMap::new())
+    }
+
+    #[test]
+    fn foreground_lyrics_read_only_the_requested_track() {
+        let music = tempfile::tempdir().expect("temp dir");
+        let folder = music.path().join("A/2001 - One");
+        fs::create_dir_all(&folder).expect("create");
+        fs::write(folder.join("1-01. A.lrc"), "[00:01.00]line\n").expect("write");
+        let mut library = library_with_lyrics(music.path(), "A");
+        library.tracks.push(library.tracks[0].clone());
+        let store = LyricsStore::for_track(&library, TrackId(1));
+        assert_eq!(store.track_count(), 1);
+        assert!(store.get(&library, TrackId(0)).is_err());
+        let lyrics = store.get(&library, TrackId(1)).unwrap().unwrap();
+        assert_eq!(lyrics.line(0).unwrap().text, "line");
     }
 
     #[test]

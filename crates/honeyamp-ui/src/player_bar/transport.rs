@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Div, Entity, MouseButton, Rgba, Stateful, Window, div, prelude::*, px};
+use gpui::{App, Div, Entity, MouseButton, PathBuilder, Rgba, Stateful, Window, canvas, div, point, prelude::*, px};
 
 use super::PlayerBarEvent;
 use crate::{
@@ -75,8 +75,7 @@ struct Feedback {
     enabled: Tween,
     hover: Tween,
     press: Tween,
-    /// Negative shows Play, positive shows Pause. At zero the old glyph has
-    /// faded away, so the two shapes never overlap, even on a reversal.
+    /// Progress from a single triangle to two pause bars.
     toggle: Tween,
 }
 
@@ -86,7 +85,7 @@ impl Feedback {
             enabled: Tween::fixed(f32::from(enabled)),
             hover: Tween::fixed(0.0),
             press: Tween::fixed(0.0),
-            toggle: Tween::fixed(if glyph == Icon::Pause { 1.0 } else { -1.0 }),
+            toggle: Tween::fixed(f32::from(glyph == Icon::Pause)),
         }
     }
 
@@ -115,24 +114,53 @@ impl Feedback {
         true
     }
 
-    fn glyph(&mut self, glyph: Icon, clock: &Clock, now: Time) -> (Icon, f32) {
-        let target = match glyph {
-            Icon::Play => -1.0,
-            Icon::Pause => 1.0,
-            _ => return (glyph, 1.0),
-        };
+    fn progress(&mut self, glyph: Icon, clock: &Clock, now: Time) -> f32 {
+        let target = f32::from(glyph == Icon::Pause);
         if self.toggle.target() != target {
-            let from = self.toggle.value(now);
-            let motion = Motion { seconds: (target - from).abs() * 0.065, easing: Easing::Linear, moves: true };
-            self.toggle = clock.tween_at(now, from, target, motion);
+            self.toggle = transition(self.toggle.value(now), target, clock, now);
         }
-        let phase = self.toggle.value(now);
-        (if phase < 0.0 { Icon::Play } else { Icon::Pause }, Easing::OutCubic.apply(phase.abs()))
+        self.toggle.value(now)
     }
 
     fn animating(&self, now: Time) -> bool {
         !self.enabled.done(now) || !self.hover.done(now) || !self.press.done(now) || !self.toggle.done(now)
     }
+}
+
+pub(super) fn transition(from: f32, target: f32, clock: &Clock, now: Time) -> Tween {
+    let motion = Motion { seconds: (target - from).abs() * 0.19, easing: Easing::InOutCubic, moves: true };
+    clock.tween_at(now, from, target, motion)
+}
+
+fn play_symbol(progress: f32, size: f32, ink: Rgba) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let at = |x, y| bounds.origin + point(px(x * size / 16.0), px(y * size / 16.0));
+            let lerp = |a: f32, b: f32| a + (b - a) * progress;
+            // Each half of the triangle grows into a bar. At rest draw a single
+            // contour so antialiasing cannot leave a hairline down the middle.
+            let mut path = PathBuilder::fill();
+            let mut half = |left, top, right, tip| {
+                path.move_to(at(left, top));
+                path.line_to(at(right, tip));
+                path.line_to(at(right, 16.0 - tip));
+                path.line_to(at(left, 16.0 - top));
+                path.close();
+            };
+            if progress == 0.0 {
+                half(4.0, 2.4, 13.6, 8.0);
+            } else {
+                let edge = lerp(4.733333, 2.6);
+                half(lerp(4.0, 3.4), lerp(2.4, 2.6), lerp(8.0, 6.6), edge);
+                half(lerp(8.0, 9.4), edge, lerp(13.6, 12.6), lerp(8.0, 2.6));
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, ink);
+            }
+        },
+    )
+    .size(px(size))
 }
 
 fn pointer(state: &Entity<Feedback>, event: Pointer, cx: &mut App) {
@@ -155,13 +183,13 @@ pub(super) fn button(
 ) -> Stateful<Div> {
     let state = window.use_keyed_state(id, cx, |_, _| Feedback::new(glyph, enabled));
     let now = Clock::global(cx).now();
-    let (glyph, opacity) = state.update(cx, |feedback, cx| {
+    let progress = state.update(cx, |feedback, cx| {
         // A release in another application may never reach this button.
         if !window.is_window_active() {
             feedback.press = Tween::fixed(0.0);
         }
         feedback.set_enabled(enabled, Clock::global(cx), now);
-        feedback.glyph(glyph, Clock::global(cx), now)
+        feedback.progress(glyph, Clock::global(cx), now)
     });
     let feedback = state.read(cx);
     if feedback.animating(now) {
@@ -177,7 +205,6 @@ pub(super) fn button(
         (false, false) => (32.0, 19.0, palette.text),
         (false, true) => (30.0, 18.0, palette.text_2),
     };
-    ink.a *= opacity;
     // Fade the disc independently so the dark play symbol stays legible.
     let mut background = if play { mix(palette.text, palette.white(0.88), hover) } else { palette.white(0.09 * hover) };
     let strength = 0.32 + 0.68 * active;
@@ -202,7 +229,11 @@ pub(super) fn button(
             button.shadow(theme::glow(Rgba { a: 0.55 * active, ..palette.accent }, 30.0, -2.0))
         })
         .opacity(1.0 - 0.15 * pressed)
-        .child(icon(glyph, size, ink))
+        .child(if play {
+            play_symbol(progress, size, ink).into_any_element()
+        } else {
+            icon(glyph, size, ink).into_any_element()
+        })
         .when(enabled, |button| {
             button
                 .cursor_pointer()
@@ -237,18 +268,18 @@ mod tests {
     }
 
     #[test]
-    fn a_reversal_keeps_the_visible_glyph_and_its_opacity() {
+    fn a_reversal_keeps_the_current_shape() {
         let clock = Clock::new();
         for seconds in [0.03, 0.09] {
             let mut feedback = Feedback::new(Icon::Play, true);
             let start = Time(0.0);
-            assert_eq!(feedback.glyph(Icon::Pause, &clock, start), (Icon::Play, 1.0));
+            assert_eq!(feedback.progress(Icon::Pause, &clock, start), 0.0);
             let now = start.after(seconds);
-            let before = feedback.glyph(Icon::Pause, &clock, now);
-            assert!(before.1 > 0.0 && before.1 < 1.0);
-            assert_eq!(feedback.glyph(Icon::Play, &clock, now), before);
-            let end = now.after(0.14);
-            assert_eq!(feedback.glyph(Icon::Play, &clock, end), (Icon::Play, 1.0));
+            let before = feedback.progress(Icon::Pause, &clock, now);
+            assert!(before > 0.0 && before < 1.0);
+            assert_eq!(feedback.progress(Icon::Play, &clock, now), before);
+            let end = now.after(0.2);
+            assert_eq!(feedback.progress(Icon::Play, &clock, end), 0.0);
             assert!(!feedback.animating(end));
         }
     }
@@ -276,7 +307,7 @@ mod tests {
         let now = Time(0.0);
         feedback.pointer(Pointer::Hover(true), &clock, now);
         feedback.pointer(Pointer::Press, &clock, now);
-        assert_eq!(feedback.glyph(Icon::Play, &clock, now), (Icon::Play, 1.0));
+        assert_eq!(feedback.progress(Icon::Play, &clock, now), 0.0);
         assert!(!feedback.animating(now));
     }
 }

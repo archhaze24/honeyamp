@@ -121,10 +121,14 @@ tracks 5 through 3 to play 8, 3, 4, 5.
 Press Shift+Space or click the covers below the grid to see the full playing order.
 Drag a row to the insertion line. Hold near the top or bottom to scroll. Esc cancels a drag.
 You can also click a row or use ↑ and ↓ or `k` and `j`. Shift+↑ and Shift+↓ move that item. Press `x` to remove it
-from the selection. These edits leave the current queue alone. Esc closes the list,
-then the open album, then clears the marks. Click × to clear them in one step.
+from the selection. These edits leave the current queue alone.
+
+Marks stay in play order when you switch tabs, leave a group, edit the filter or
+open a search result. In search, press ⌘+O on macOS or Alt+O on Windows and Linux
+to show the result in the grid. Press `v` there to change its mark.
+Esc closes the list, backs out of open albums and groups and clears the filter
+before clearing the marks. Click × to clear them in one step.
 Playing or queuing the selection leaves the cursor in place and clears the marks.
-Changing views, leaving the group or editing the filter also clears them.
 
 ## Links
 

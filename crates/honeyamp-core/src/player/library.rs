@@ -142,6 +142,7 @@ pub(crate) struct LibrarySetup {
     pub(crate) rescan: bool,
     pub(crate) watch: bool,
     pub(crate) search: Arc<SearchShared>,
+    pub(crate) decoding_waveform: Arc<AtomicBool>,
     /// Set when the player shuts down: work not started yet is skipped.
     pub(crate) stopping: Arc<AtomicBool>,
 }
@@ -376,7 +377,15 @@ impl Worker {
         if lyrics.is_for(&outcome.library) || self.stopping() {
             return None;
         }
-        let (fresh, report) = lyrics.refresh(&outcome.library, &self.setup.cache_dir);
+        // Bound the total pause even for a long recording or rapid track changes.
+        let mut budget = Duration::from_secs(2);
+        let (fresh, report) = lyrics.refresh_with(&outcome.library, &self.setup.cache_dir, || {
+            while !budget.is_zero() && self.setup.decoding_waveform.load(Ordering::Relaxed) && !self.stopping() {
+                let start = Instant::now();
+                std::thread::sleep(budget.min(Duration::from_millis(10)));
+                budget = budget.saturating_sub(start.elapsed());
+            }
+        });
         lyrics_notes(send, &report);
         send(LibraryMessage::Lyrics(fresh.clone()));
         Some(fresh)
@@ -385,6 +394,7 @@ impl Worker {
     /// Rescans, reporting how far it is a couple of times a second once it has run for
     /// [`SCAN_REPORT_EVERY`], and that it is over if it reported anything.
     fn scan(&mut self, dirs: Option<Vec<PathBuf>>) -> ScanOutcome {
+        let kind = if self.store.library().roots.is_empty() { TaskKind::Scan } else { TaskKind::Rescan };
         let options = ScanOptions::default();
         let reports = Mutex::new(ScanReports { started: Instant::now(), last: None, eta: None });
         let player = self.player.clone();
@@ -408,7 +418,7 @@ impl Worker {
                 (_, Some((done, total))) => {
                     let fraction = if total == 0 { 1.0 } else { done as f32 / total as f32 };
                     TaskProgress {
-                        kind: TaskKind::Rescan,
+                        kind,
                         done: done as u64,
                         total: Some(total as u64),
                         fraction: Some(fraction),
@@ -418,9 +428,9 @@ impl Worker {
                     }
                 }
                 (ScanProgress::Walking { files, .. }, None) => {
-                    TaskProgress { done: files as u64, ..TaskProgress::started(TaskKind::Rescan) }
+                    TaskProgress { done: files as u64, ..TaskProgress::started(kind) }
                 }
-                (_, None) => TaskProgress { fraction: Some(1.0), ..TaskProgress::started(TaskKind::Rescan) },
+                (_, None) => TaskProgress { fraction: Some(1.0), ..TaskProgress::started(kind) },
             };
             let _ = player.send(Input::Library(LibraryMessage::Task(task)));
         };
@@ -430,7 +440,7 @@ impl Worker {
         };
         // Only a rescan that said it runs says that it is over.
         if reports.lock().unwrap_or_else(PoisonError::into_inner).last.is_some() {
-            let _ = self.player.send(Input::Library(LibraryMessage::Task(TaskProgress::finished(TaskKind::Rescan))));
+            let _ = self.player.send(Input::Library(LibraryMessage::Task(TaskProgress::finished(kind))));
         }
         outcome
     }
@@ -545,6 +555,7 @@ mod tests {
             rescan: false,
             watch: false,
             search: Arc::new(SearchShared::new(Some(1)).expect("search")),
+            decoding_waveform: Arc::new(AtomicBool::new(false)),
             stopping: Arc::new(AtomicBool::new(false)),
         };
         let available = available_roots(store.library()).into();

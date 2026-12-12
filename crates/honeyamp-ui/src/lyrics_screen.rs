@@ -138,6 +138,14 @@ fn wide_cover(height: f32) -> f32 {
     (height - ROW_HEIGHT - UNDER_COVER - 2.0 * 20.0).clamp(HEADER_COVER.0, COVER)
 }
 
+/// Place the spectrum in the spare space below the album line.
+fn spectrum_place(shape: Shape, cover: Bounds<Pixels>, bottom: Pixels) -> Option<Bounds<Pixels>> {
+    let top = cover.bottom() + px(UNDER_COVER + 12.0);
+    let room = bottom - top - px(12.0);
+    (shape == Shape::Wide && room >= px(16.0))
+        .then(|| Bounds::new(gpui::point(cover.left(), top), gpui::size(cover.size.width, room.min(px(48.0)))))
+}
+
 /// Where the cover stands as the column on the right opens or closes.
 fn cover_place(shape: Shape, width: f32, height: f32, up_next_width: f32) -> Bounds<Pixels> {
     let pad = edge_pad(width);
@@ -1153,7 +1161,11 @@ impl Render for LyricsScreen {
             self.link_cursor = (total > 0).then(|| cursor.min(total - 1));
         }
         let presence = self.cover.presence(now);
-        self.visual.update(cx, |visual, _| visual.set_cover((presence > 0.0).then_some(cover_now)));
+        let bars = spectrum_place(shape, cover_now, viewport.height - px(ROW_HEIGHT));
+        self.visual.update(cx, |visual, _| {
+            visual.set_cover((presence > 0.0).then_some(cover_now));
+            visual.set_bars(bars.filter(|_| progress >= 1.0 && shown >= 1.0 && presence > 0.0));
+        });
 
         let swipe_region = self.track.as_ref().map(|_| {
             let right = column_width.max(SWIPE_EDGE_INSET);
@@ -1437,6 +1449,23 @@ mod tests {
                     assert_eq!(visible, 4);
                 } else if height >= 630.0 {
                     assert_eq!(visible, UP_NEXT_ROWS);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spectrum_stays_between_the_album_and_the_controls() {
+        for shape in [Shape::Wide, Shape::Centered, Shape::Stacked] {
+            for height in [480.0, 900.0] {
+                let cover = cover_place(shape, 1280.0, height, 0.0);
+                let bottom = px(height - ROW_HEIGHT);
+                let bars = spectrum_place(shape, cover, bottom);
+                assert_eq!(bars.is_some(), shape == Shape::Wide && height == 900.0);
+                if let Some(bars) = bars {
+                    assert_eq!(bars.size.width, cover.size.width);
+                    assert!(bars.top() > cover.bottom() + px(UNDER_COVER));
+                    assert!(bars.bottom() < bottom);
                 }
             }
         }

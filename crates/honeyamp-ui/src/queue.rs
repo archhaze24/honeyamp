@@ -180,6 +180,28 @@ const BLOCK_HEAD: f32 = 60.0;
 const FOLDED: f32 = BLOCK_TOP + 52.0 + BLOCK_TOP;
 const COVER: f32 = 52.0;
 const ROW: f32 = 25.0;
+
+// A single skip glides one row. If another arrives before the first settles,
+// start inside the new row rather than chasing a growing backlog of skips.
+fn follow_track(highlight: &mut Spring, target: f32, now: Time, clock: &Clock) {
+    let distance = highlight.value(now) - target;
+    if !highlight.settled(now) || distance.abs() > ROW {
+        let limit = ROW * 0.2;
+        highlight.snap(target + distance.clamp(-limit, limit));
+    }
+    clock.spring_to_at(now, highlight, target, Spring::RING);
+}
+
+// Only the destination can light up, even when skipping over several rows.
+// During a reflow the background is attached directly to the playing row.
+fn playing_emphasis(highlight: &Spring, now: Time, reflow: bool) -> f32 {
+    if reflow {
+        return 1.0;
+    }
+    let remaining = (highlight.target() - highlight.value(now)).abs();
+    (1.0 - remaining / ROW).clamp(0.0, 1.0)
+}
+
 /// A track's title, and its grey number and duration beside it.
 const TRACK_TITLE: TextSize = TextSize { size: 12.5, line: 17.0 };
 const TRACK_DIM: TextSize = TextSize { size: 11.5, line: 17.0 };
@@ -1111,7 +1133,7 @@ impl QueueView {
             && target != self.highlight.target()
         {
             if std::mem::take(&mut self.highlight_glides) {
-                Clock::global(cx).spring_to(&mut self.highlight, target, Spring::RING);
+                follow_track(&mut self.highlight, target, now, Clock::global(cx));
             } else {
                 self.highlight.snap(target);
             }
@@ -1137,6 +1159,7 @@ impl QueueView {
         let cursor = self.cursor_stop().filter(|_| self.focus.is_focused(window));
         let mut content: Vec<AnyElement> = Vec::new();
         self.reorder.begin_frame(scroll);
+        let emphasis = playing_emphasis(&self.highlight, now, self.reflow.is_some());
         if highlight_target.is_some() && self.reflow.is_none() {
             content.push(
                 div()
@@ -1392,7 +1415,7 @@ impl QueueView {
                 let past = playing.is_some() && !is_playing && track.upcoming.is_none();
                 let dim = if past { palette.text_4 } else { palette.text_3 };
                 let title_color = if is_playing {
-                    palette.text
+                    mix(palette.text_2, palette.text, emphasis)
                 } else if past {
                     palette.text_4
                 } else {
@@ -1461,7 +1484,7 @@ impl QueueView {
                                 .min_w_0()
                                 .h(px(TRACK_TITLE.line))
                                 .text_color(title_color)
-                                .when(is_playing, |title| title.font_weight(FontWeight::SEMIBOLD))
+                                .when(is_playing && emphasis >= 0.75, |title| title.font_weight(FontWeight::SEMIBOLD))
                                 .child(marquee_when("queue-track-title", track.title.clone(), track_cursor)),
                         )
                         .child(
@@ -1704,6 +1727,32 @@ impl Render for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_skip_keys_do_not_light_up_titles_ahead_of_the_highlight() {
+        let mut clock = Clock::new();
+        for direction in [-1.0, 1.0] {
+            let mut highlight = Spring::rest(10.0 * ROW);
+            let mut now = Time(0.0);
+            for step in 0..8 {
+                let target = highlight.target() + direction * ROW;
+                follow_track(&mut highlight, target, now, &clock);
+                if step == 0 {
+                    assert_eq!(playing_emphasis(&highlight, now, false), 0.0);
+                } else {
+                    assert!((target - highlight.value(now)).abs() <= ROW * 0.2);
+                    assert!(playing_emphasis(&highlight, now, false) >= 0.75);
+                }
+                now = now.after(0.033);
+            }
+            assert_eq!(playing_emphasis(&highlight, now, true), 1.0);
+            assert!(playing_emphasis(&highlight, now.after(0.25), false) > 0.99);
+        }
+        clock.set_reduce_motion(true);
+        let mut highlight = Spring::rest(0.0);
+        follow_track(&mut highlight, ROW, Time(0.0), &clock);
+        assert_eq!(playing_emphasis(&highlight, Time(0.0), false), 1.0);
+    }
 
     fn open(counts: &[usize]) -> Geometry {
         Geometry::new(counts.iter().map(|count| Block { tracks: *count, folded: false }).collect())

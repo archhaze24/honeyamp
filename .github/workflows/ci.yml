@@ -15,6 +15,10 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # Avoid caching and linking debug sections for every macOS test binary.
+    # This leaves debug assertions and overflow checks on.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.os == 'macos-15-intel' && '0' || 'line-tables-only' }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,6 +82,8 @@ jobs:
   macos-lints:
     name: macos-15-intel lints
     runs-on: macos-15-intel
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

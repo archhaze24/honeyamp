@@ -15,6 +15,7 @@ pub(crate) fn toggle_modifier(modifiers: gpui::Modifiers) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Scope {
+    Hidden(AlbumKey),
     Tiles,
     Strip(AlbumKey),
     Tracks(AlbumKey),
@@ -105,14 +106,6 @@ impl Selection {
             self.marks.rank(list.album).is_some_and(|rank| self.marks.order[rank - 1].0 == scope)
                 || self.range.is_some_and(|span| span.scope == scope)
         });
-    }
-
-    fn container(&self) -> Option<Scope> {
-        let scope = self.marks.order.first().map(|row| row.0).or_else(|| self.range.map(|span| span.scope))?;
-        match scope {
-            Scope::Tracks(key) => self.lists.get(&key).map(|list| list.album.0),
-            other => Some(other),
-        }
     }
 
     fn whole(&self, album: Row) -> bool {
@@ -253,6 +246,12 @@ impl EventEmitter<VisualChanged> for AlbumGrid {}
 #[derive(Default)]
 pub(super) struct Visual {
     pub groups: bool,
+    pub albums_changed: bool,
+    // Snapshot the keys and labels while marks are active. A group can
+    // disappear before the next cursor event reaches the selection.
+    container: Option<Scope>,
+    albums: Vec<(AlbumKey, SharedString)>,
+    hidden: std::collections::HashMap<AlbumKey, SharedString>,
     selection: Option<Selection>,
     // A few weighted ranges, independent of the number of selected albums.
     previous: Vec<(Selection, f32)>,
@@ -260,29 +259,55 @@ pub(super) struct Visual {
 }
 
 impl Visual {
-    /// A rescan or a new play can reorder the same view. Keep the chosen
-    /// items in playback order. Freeze a range before newly inserted rows
-    /// can become part of it. Explicit view and filter changes clear it first.
-    pub fn prepare_rows<T, K: Copy + Eq + std::hash::Hash>(
-        &mut self,
-        scope: Scope,
-        old: &[T],
-        new: &[T],
-        key: impl Fn(&T) -> K,
-    ) -> bool {
-        let affected = |s: &Selection| {
-            s.range.is_some_and(|span| span.scope == scope)
-                || s.marks.order.iter().any(|row| row.0 == scope)
-                || s.lists.values().any(|list| list.album.0 == scope)
-        };
-        if self.selection.as_ref().is_none_or(|s| !affected(s)) && !self.previous.iter().any(|(s, _)| affected(s)) {
+    fn project(&mut self, container: Option<Scope>, albums: Vec<(AlbumKey, SharedString)>) -> bool {
+        self.albums_changed = false;
+        let old_scope = std::mem::replace(&mut self.container, container);
+        let old = std::mem::replace(&mut self.albums, albums);
+        if old_scope == container && old.iter().map(|a| a.0).eq(self.albums.iter().map(|a| a.0)) {
             return false;
         }
-        if old.iter().map(&key).eq(new.iter().map(&key)) {
-            return false;
+        self.previous.clear();
+        self.fade = None;
+        let Some(selection) = &mut self.selection else { return false };
+        selection.commit();
+        let mut positions = std::collections::HashMap::new();
+        if let Some(scope) = container {
+            for (i, (key, _)) in self.albums.iter().enumerate() {
+                positions.entry(*key).or_insert((scope, i));
+            }
         }
-        self.previous.retain(|(s, _)| !affected(s));
-        let Some(selection) = self.selection.as_mut().filter(|s| affected(s)) else { return false };
+        let lookup = |key| positions.get(&key).copied().unwrap_or((Scope::Hidden(key), 0));
+        for (&key, list) in &mut selection.lists {
+            list.album = lookup(key);
+        }
+        let mut hidden = std::collections::HashMap::new();
+        let order = selection
+            .rows()
+            .map(|row| {
+                let (key, title) = match row.0 {
+                    Scope::Tracks(_) => return row,
+                    Scope::Hidden(key) => (key, &self.hidden[&key]),
+                    _ => (old[row.1].0, &old[row.1].1),
+                };
+                let next = lookup(key);
+                if matches!(next.0, Scope::Hidden(_)) {
+                    hidden.insert(key, title.clone());
+                }
+                next
+            })
+            .collect();
+        self.hidden = hidden;
+        selection.set_order(order);
+        true
+    }
+
+    /// Keep surviving track IDs in playback order after a rescan.
+    fn refresh_tracks(&mut self, scope: Scope, old: &[(u128, SharedString)], new: &[(u128, SharedString)]) {
+        let Some(selection) = &mut self.selection else { return };
+        let key = |track: &(u128, SharedString)| track.0;
+        if old.iter().map(key).eq(new.iter().map(key)) {
+            return;
+        }
         let mut positions = std::collections::HashMap::with_capacity(new.len());
         for (index, item) in new.iter().enumerate() {
             positions.entry(key(item)).and_modify(|slot| *slot = None).or_insert(Some(index));
@@ -301,17 +326,7 @@ impl Visual {
             }
             positions.get(&key(old.get(row.1)?)).copied().flatten().map(|index| (scope, index))
         };
-        let mut removed = std::collections::BTreeSet::new();
-        selection.lists.retain(|key, list| {
-            if let Some(album) = remap(list.album) {
-                list.album = album;
-                true
-            } else {
-                removed.insert(Scope::Tracks(*key));
-                false
-            }
-        });
-        let order = selection.rows().filter(|row| !removed.contains(&row.0)).filter_map(remap).collect();
+        let order = selection.rows().filter_map(remap).collect();
         selection.set_order(order);
         selection.prune_lists();
         if selection.count() == 0 {
@@ -319,7 +334,6 @@ impl Visual {
         }
         self.previous.clear();
         self.fade = None;
-        true
     }
 
     fn change(&mut self, mut selection: Option<Selection>, cx: &mut Context<AlbumGrid>) {
@@ -330,6 +344,11 @@ impl Visual {
             return;
         }
         let clock = Clock::global(cx);
+        if selection.is_none() {
+            self.hidden.clear();
+            self.albums = Vec::new();
+            self.albums_changed = true;
+        }
         self.retarget(selection, clock, clock.now());
         cx.emit(VisualChanged);
         cx.notify();
@@ -428,6 +447,10 @@ impl AlbumGrid {
         self.visual.groups = groups;
     }
 
+    pub(super) fn navigating_visual(&self) -> bool {
+        self.visual.selection.is_some() && self.visual_cursor().is_some()
+    }
+
     fn visual_cursor(&self) -> Option<(Scope, usize)> {
         let model = &self.model;
         match model.focus() {
@@ -451,16 +474,58 @@ impl AlbumGrid {
         }
     }
 
-    pub(super) fn sync_visual(&mut self, cx: &mut Context<Self>) {
-        let Some(selection) = self.visual.selection.as_ref() else { return };
-        if self.visual.groups {
-            let group = self.model.open_panel().map(|panel| Scope::Strip(panel.key));
-            let root = selection.container();
-            if root.is_none() || group != root {
-                self.clear_visual(cx);
-                return;
-            }
+    fn sync_albums(&mut self, cx: &mut Context<Self>) {
+        let group = self.model.open_panel().and_then(|p| p.group().map(|g| (p.key, g)));
+        let scope = if self.visual.groups { group.map(|(key, _)| Scope::Strip(key)) } else { Some(Scope::Tiles) };
+        if !self.visual.albums_changed && scope == self.visual.container {
+            return;
         }
+        let albums = match (self.visual.groups, group) {
+            (false, _) => self.model.albums.iter().map(|a| (a.key, a.title.clone())).collect(),
+            (true, Some((_, group))) => group.details.albums.iter().map(|a| (a.key, a.title.clone())).collect(),
+            (true, None) => Vec::new(),
+        };
+        if self.visual.project(scope, albums) {
+            cx.emit(VisualChanged);
+        }
+    }
+
+    /// Finish an active range before a navigation command moves the cursor.
+    pub fn commit_visual_range(&mut self, cx: &mut Context<Self>) {
+        if let Some(mut selection) = self.visual.selection.as_ref().filter(|s| s.range.is_some()).cloned() {
+            selection.commit();
+            self.visual.change(Some(selection), cx);
+        }
+    }
+
+    /// Discard marks only for albums that disappeared from the library.
+    pub fn retain_visual_albums(&mut self, present: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+        let Some(mut selection) = self.visual.selection.clone() else { return };
+        let order = selection
+            .rows()
+            .filter(|&(scope, i)| {
+                let key = match scope {
+                    Scope::Hidden(key) | Scope::Tracks(key) => key,
+                    _ => self.visual.albums[i].0,
+                };
+                present(key)
+            })
+            .collect();
+        selection.range = None;
+        selection.set_order(order);
+        self.visual.change((selection.count() > 0).then_some(selection), cx);
+    }
+
+    pub(super) fn sync_visual(&mut self, cx: &mut Context<Self>) {
+        if self.visual.selection.is_none() {
+            if self.visual.albums_changed || self.visual.groups {
+                self.visual.previous.clear();
+                self.visual.fade = None;
+            }
+            return;
+        }
+        self.sync_albums(cx);
+        let Some(selection) = self.visual.selection.as_ref() else { return };
         let Some(span) = selection.range else { return };
         let mut next = selection.clone();
         if let Some((_, end)) = self.visual_cursor().filter(|(scope, _)| *scope == span.scope) {
@@ -502,6 +567,7 @@ impl AlbumGrid {
     /// Toggle a single mark, or start/finish an additive range.
     pub fn toggle_visual(&mut self, range: bool, cx: &mut Context<Self>) -> bool {
         let Some((scope, at)) = self.visual_cursor() else { return false };
+        self.sync_albums(cx);
         let Some(mut next) = self.marks_in(scope) else { return false };
         if !range {
             next.toggle(at);
@@ -532,6 +598,7 @@ impl AlbumGrid {
 
     fn visual_row(&self, (scope, i): Row) -> Option<(AlbumKey, Option<usize>, &SharedString)> {
         match scope {
+            Scope::Hidden(key) => Some((key, None, self.visual.hidden.get(&key)?)),
             Scope::Tiles => {
                 let album = self.model.albums.get(i)?;
                 Some((album.key, None, &album.title))
@@ -584,7 +651,7 @@ impl AlbumGrid {
         }
         let old = old.tracks.clone();
         let tracks = new.as_ref().map_or(&[][..], |list| &*list.tracks);
-        self.visual.prepare_rows(Scope::Tracks(album), &old, tracks, |track| track.0);
+        self.visual.refresh_tracks(Scope::Tracks(album), &old, tracks);
         if let Some(list) = new
             && let Some(old) = self.visual.selection.as_mut().and_then(|s| s.lists.get_mut(&album))
         {
@@ -634,6 +701,7 @@ impl AlbumGrid {
             }
             return false;
         }
+        self.sync_albums(cx);
         let Some(mut next) = self.marks_in(scope) else { return false };
         if range {
             next.commit();
@@ -649,6 +717,7 @@ impl AlbumGrid {
         let scroll = self.model.scroll;
         self.visual.change((next.count() > 0).then_some(next), cx);
         self.apply(cx, |model, clock| match scope {
+            Scope::Hidden(_) => false,
             Scope::Tiles => model.focus_tile(index, clock, clock.now()),
             Scope::Strip(_) => model.select_in_group(index, clock, clock.now()),
             Scope::Tracks(_) => model.put_track_cursor(index, clock, clock.now()),
@@ -659,10 +728,14 @@ impl AlbumGrid {
 
     /// Jumps and pages stay within the current strip or list.
     pub fn visual_jump(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some((scope, cursor)) = self.visual_cursor() else { return };
+        let Some((scope, cursor)) = self.visual_cursor() else {
+            self.select(if delta < 0 { 0 } else { usize::MAX }, cx);
+            return;
+        };
         self.apply(cx, |model, clock| {
             let now = clock.now();
             match scope {
+                Scope::Hidden(_) => false,
                 Scope::Tracks(_) => model.move_track_cursor(delta, clock, now),
                 Scope::Tiles => model.select(cursor.saturating_add_signed(delta), clock, now),
                 Scope::Strip(_) => {
@@ -676,6 +749,7 @@ impl AlbumGrid {
     pub(super) fn visual_rows(&mut self, rows: isize, cx: &mut Context<Self>) {
         let Some((scope, _)) = self.visual_cursor() else { return };
         match scope {
+            Scope::Hidden(_) => (),
             Scope::Tracks(_) => self.move_track(rows, cx),
             Scope::Tiles => self.apply(cx, |model, clock| {
                 let step = if rows < 0 { GridStep::Up } else { GridStep::Down };
@@ -729,47 +803,56 @@ mod tests {
         assert!(toggle_modifier(mark_modifiers(&ClickEvent::Mouse(click))));
     }
 
-    #[test]
-    fn visual_marks_survive_a_repaint_but_never_move_to_another_album() {
-        let tile = |id| GridAlbum {
-            missing_cover: false,
-            key: AlbumKey(id),
-            title: SharedString::default(),
-            artist: SharedString::default(),
-            colors: fallback_colors(0),
-            collage: Vec::new(),
-            notes: Vec::new(),
-        };
-        let old = [tile(1), tile(2)];
-        let mut new = old.clone();
-        new[0].colors = fallback_colors(1);
-        let mut selection = Selection::new(Scope::Tiles);
-        selection.toggle(0);
-        let mut visual = Visual { selection: Some(selection.clone()), ..Default::default() };
-        assert!(!visual.prepare_rows(Scope::Tiles, &old, &new, |album| album.key));
-        assert_eq!(visual.selection, Some(selection));
-        new.swap(0, 1);
-        assert!(visual.prepare_rows(Scope::Tiles, &old, &new, |album| album.key));
-        assert_eq!(visual.alpha(Scope::Tiles, 0, Time(0.0)), 0.0);
-        assert_eq!(visual.alpha(Scope::Tiles, 1, Time(0.0)), 1.0);
-        assert!(visual.prepare_rows(Scope::Tiles, &new, &new[..1], |album| album.key));
-        assert!(visual.selection.is_none());
+    fn albums(ids: &[u64]) -> Vec<(AlbumKey, SharedString)> {
+        ids.iter().map(|&id| (AlbumKey(id), format!("Album {id}").into())).collect()
+    }
+
+    fn tracks(ids: &[u128]) -> Vec<(u128, SharedString)> {
+        ids.iter().map(|&id| (id, SharedString::default())).collect()
     }
 
     #[test]
-    fn inserted_rows_never_join_a_live_range_on_refresh() {
-        for scope in [Scope::Tiles, Scope::Strip(AlbumKey(2)), Scope::Tracks(AlbumKey(3))] {
-            let mut marks = Selection::new(scope);
-            marks.toggle(3);
-            marks.range = Some(Span { scope, anchor: 2, end: 0 });
-            let mut visual = Visual { selection: Some(marks), ..Default::default() };
-            assert!(visual.prepare_rows(scope, &[10, 20, 30, 40], &[40, 30, 15, 20, 10], |&id| id));
-            let selection = visual.selection.as_ref().unwrap();
-            assert!(selection.range.is_none());
-            assert_eq!(selection.indices().collect::<Vec<_>>(), [0, 4, 3, 1]);
-            assert!(visual.prepare_rows(scope, &[40, 30, 15, 20, 10], &[20, 30, 20], |&id| id));
-            assert_eq!(visual.selection.as_ref().unwrap().indices().collect::<Vec<_>>(), [1]);
-        }
+    fn filters_and_groups_keep_hidden_picks_and_freeze_the_original_range() {
+        let mut visual = Visual::default();
+        let tiles = Scope::Tiles;
+        visual.project(Some(tiles), albums(&[10, 20, 30, 40]));
+        let mut s = Selection::new(tiles);
+        s.toggle(3);
+        s.range = Some(Span { scope: tiles, anchor: 2, end: 0 });
+        visual.selection = Some(s);
+        assert!(!visual.project(Some(tiles), albums(&[10, 20, 30, 40])));
+        assert!(visual.project(Some(tiles), albums(&[40, 30, 15, 20])));
+        let s = visual.selection.as_ref().unwrap();
+        assert!(s.range.is_none());
+        assert_eq!(s.rank(tiles, 0), Some(1));
+        assert_eq!(s.rank(tiles, 1), Some(4));
+        assert_eq!(s.rank(tiles, 2), None);
+        assert_eq!(visual.hidden[&AlbumKey(10)].as_ref(), "Album 10");
+        assert!(visual.project(None, Vec::new()));
+        assert_eq!(visual.hidden.len(), 4);
+        let group = Scope::Strip(AlbumKey(10));
+        assert!(visual.project(Some(group), albums(&[50, 20])));
+        let s = visual.selection.as_mut().unwrap();
+        assert_eq!(s.rank(group, 1), Some(3));
+        s.scope = group;
+        s.toggle(0);
+        assert!(visual.project(Some(tiles), albums(&[10, 20, 30, 40, 50])));
+        assert_eq!(visual.selection.unwrap().indices().collect::<Vec<_>>(), [3, 0, 1, 2, 4]);
+    }
+
+    #[test]
+    fn inserted_and_ambiguous_tracks_never_join_a_live_range_on_refresh() {
+        let scope = Scope::Tracks(AlbumKey(3));
+        let mut marks = Selection::new(scope);
+        marks.toggle(3);
+        marks.range = Some(Span { scope, anchor: 2, end: 0 });
+        let mut visual = Visual { selection: Some(marks), ..Default::default() };
+        visual.refresh_tracks(scope, &tracks(&[10, 20, 30, 40]), &tracks(&[40, 30, 15, 20, 10]));
+        let selection = visual.selection.as_ref().unwrap();
+        assert!(selection.range.is_none());
+        assert_eq!(selection.indices().collect::<Vec<_>>(), [0, 4, 3, 1]);
+        visual.refresh_tracks(scope, &tracks(&[40, 30, 15, 20, 10]), &tracks(&[20, 30, 20]));
+        assert_eq!(visual.selection.as_ref().unwrap().indices().collect::<Vec<_>>(), [1]);
     }
 
     #[test]
@@ -848,6 +931,31 @@ mod tests {
     }
 
     #[test]
+    fn excluding_a_track_in_another_view_keeps_the_rest_in_place() {
+        let mut visual = Visual::default();
+        visual.project(Some(Scope::Tiles), albums(&[1, 2]));
+        let mut s = Selection::new(Scope::Tiles);
+        s.toggle(1);
+        s.toggle(0);
+        visual.selection = Some(s);
+        let group = Scope::Strip(AlbumKey(9));
+        visual.project(Some(group), albums(&[2]));
+        let s = visual.selection.as_mut().unwrap();
+        let key = AlbumKey(2);
+        let scope = Scope::Tracks(key);
+        assert!(s.whole((group, 0)));
+        s.scope = scope;
+        s.lists.insert(key, TrackList { album: (group, 0), tracks: tracks(&[10, 11, 12]).into() });
+        s.toggle(1);
+        visual.project(None, Vec::new());
+        visual.project(Some(Scope::Tiles), albums(&[1, 2]));
+        let s = visual.selection.unwrap();
+        assert_eq!(s.rows().collect::<Vec<_>>(), [(scope, 0), (scope, 2), (Scope::Tiles, 0)]);
+        assert_eq!(s.rank(Scope::Tiles, 1), Some(1));
+        assert!(!s.whole((Scope::Tiles, 1)));
+    }
+
+    #[test]
     fn mixed_picks_keep_their_order_across_track_and_album_refreshes() {
         let root = Scope::Strip(AlbumKey(8));
         let a = Scope::Tracks(AlbumKey(1));
@@ -872,17 +980,21 @@ mod tests {
         assert_eq!(s.count(), 4);
         assert_eq!(s.rank(root, 1), Some(3));
         assert_eq!(s.rows().collect::<Vec<_>>(), [(a, 1), (root, 2), (b, 2), (a, 0)]);
-        let mut visual = Visual { selection: Some(s), ..Default::default() };
-        assert!(visual.prepare_rows(a, &[0, 1, 2], &[1, 2, 0], |&id| id));
-        assert!(visual.prepare_rows(root, &[1, 2, 3], &[2, 3, 1], |&id| id));
+        let mut visual = Visual::default();
+        visual.project(Some(root), albums(&[1, 2, 3]));
+        visual.selection = Some(s);
+        visual.refresh_tracks(a, &tracks(&[0, 1, 2]), &tracks(&[1, 2, 0]));
+        assert!(visual.project(Some(root), albums(&[2, 3, 1])));
         let s = visual.selection.as_ref().unwrap();
         assert_eq!(s.rows().collect::<Vec<_>>(), [(a, 0), (root, 1), (b, 2), (a, 2)]);
         assert_eq!(s.rank(root, 2), Some(1));
-        assert!(visual.prepare_rows(root, &[2, 3, 1], &[2, 3], |&id| id));
+        assert!(visual.project(Some(root), albums(&[2, 3])));
         let s = visual.selection.as_ref().unwrap();
-        assert_eq!(s.container(), Some(root));
-        assert_eq!(s.rows().collect::<Vec<_>>(), [(root, 1), (b, 2)]);
-        assert_eq!(s.rank(root, 0), Some(2));
+        assert_eq!(s.rank(root, 0), Some(3));
+        assert!(visual.project(Some(Scope::Tiles), albums(&[3, 1, 2])));
+        let s = visual.selection.as_ref().unwrap();
+        assert_eq!(s.rank(Scope::Tiles, 1), Some(1));
+        assert_eq!(s.rank(Scope::Tiles, 2), Some(3));
     }
 
     #[test]

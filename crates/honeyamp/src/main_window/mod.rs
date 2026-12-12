@@ -262,7 +262,7 @@ pub struct MainWindow {
     lyrics_track: Option<(AlbumKey, usize, SharedString)>,
     /// Shows that the track has no lyrics after a moment; replaced by new lyrics.
     lyrics_note_timer: Option<Task<()>>,
-    /// Whether LRCLIB is being asked for the lyrics of the playing track.
+    /// Whether local or online lyrics are still being looked up.
     lyrics_fetching: bool,
     /// Tells the player where the listener is a moment after the last change.
     save_timer: Option<Task<()>>,
@@ -877,8 +877,7 @@ impl MainWindow {
             return;
         }
         let area = self.area(window, cx);
-        let filtering = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        if !keep_grid_marks(area, self.screen_shown, filtering) {
+        if !keep_grid_marks(area, self.screen_shown) {
             self.grid.update(cx, |grid, cx| {
                 grid.clear_visual(cx);
             });
@@ -1007,14 +1006,7 @@ impl MainWindow {
             match command {
                 Command::Close => {
                     if !self.center.update(cx, |center, cx| center.collapse_selection(cx)) {
-                        let groups = self.view_groups;
-                        self.grid.update(cx, |grid, cx| {
-                            if grid.group_album().is_some() || (!groups && grid.open_album().is_some()) {
-                                grid.close_innermost(cx);
-                            } else {
-                                grid.clear_visual(cx);
-                            }
-                        });
+                        self.close(area, window, cx);
                     }
                     return Ok(None);
                 }
@@ -1439,8 +1431,8 @@ impl MainWindow {
     }
 
     /// Esc: closes what lies on top, in this order: the full-screen lyrics, a panel in
-    /// place of the grid, the keyboard in a side panel (back to the grid), the view a
-    /// link led to, the innermost open panel of the grid, and last the filter.
+    /// place of the grid, the keyboard in a side panel (back to the grid), an album
+    /// inside a group, the view a link led to, the remaining grid panels and the filter.
     fn close(&mut self, area: Area, window: &mut Window, cx: &mut Context<Self>) {
         if self.details.open() {
             self.set_details(false, cx);
@@ -1449,11 +1441,15 @@ impl MainWindow {
         } else if self.end_takeover(window, cx) {
         } else if area != Area::Grid {
             self.focus_grid(window, cx);
-        } else if let Some(place) = self.back.pop() {
+        } else if self.grid.read(cx).group_album().is_none()
+            && let Some(place) = self.back.pop()
+        {
             self.go_to(place, window, cx);
         } else if self.grid.update(cx, |grid, cx| grid.close_innermost(cx)) {
         } else if self.filtered {
             self.clear_filter(window, cx);
+        } else {
+            self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
         }
     }
 
@@ -2049,7 +2045,7 @@ impl MainWindow {
         self.close_cache_card(cx);
         self.finish_history_card(false, cx);
         self.set_about(false, cx);
-        self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
+        self.grid.update(cx, |grid, cx| grid.commit_visual_range(cx));
         self.focus_grid(window, cx);
     }
 
@@ -3422,8 +3418,8 @@ fn grid_cursor_action(command: &Command) -> bool {
 
 // Explicit full-screen lyrics use the grid as their fallback area. Esc must
 // close the screen without first acting on a hidden selection.
-fn keep_grid_marks(area: Area, screen_shown: bool, filtering: bool) -> bool {
-    area == Area::Grid && !screen_shown && !filtering
+fn keep_grid_marks(area: Area, screen_shown: bool) -> bool {
+    area == Area::Grid && !screen_shown
 }
 
 /// What of the side panels is on screen, for [`focus_home`].
@@ -3483,11 +3479,10 @@ mod tests {
 
     #[test]
     fn visual_marks_leave_with_the_grid_even_when_lyrics_use_its_area() {
-        assert!(keep_grid_marks(Area::Grid, false, false));
-        assert!(!keep_grid_marks(Area::Grid, true, false));
-        assert!(!keep_grid_marks(Area::Grid, false, true));
-        assert!(!keep_grid_marks(Area::Queue, false, false));
-        assert!(!keep_grid_marks(Area::Lyrics, false, false));
+        assert!(keep_grid_marks(Area::Grid, false));
+        assert!(!keep_grid_marks(Area::Grid, true));
+        assert!(!keep_grid_marks(Area::Queue, false));
+        assert!(!keep_grid_marks(Area::Lyrics, false));
     }
 
     #[test]

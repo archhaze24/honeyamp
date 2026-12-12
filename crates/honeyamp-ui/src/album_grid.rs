@@ -621,9 +621,7 @@ impl AlbumGrid {
     /// gone is closed ([`GridEvent::Closed`]); a selection whose tile is gone moves to
     /// the tile now at its place ([`GridEvent::Selected`]).
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
-        if self.visual.prepare_rows(Scope::Tiles, &self.model.albums, &albums, |album| album.key) {
-            cx.emit(VisualChanged);
-        }
+        self.visual.albums_changed = true;
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -649,9 +647,7 @@ impl AlbumGrid {
         filtered: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.visual.prepare_rows(Scope::Tiles, &self.model.albums, &albums, |album| album.key) {
-            cx.emit(VisualChanged);
-        }
+        self.visual.albums_changed = true;
         if albums.is_empty() {
             self.swipe.clear();
         }
@@ -927,11 +923,7 @@ impl AlbumGrid {
 
     /// Update the albums inside a group that stays open after a rescan.
     pub fn refresh_group(&mut self, group: AlbumKey, details: GroupDetails, cx: &mut Context<Self>) {
-        if let Some(old) = self.model.open_panel().filter(|panel| panel.key == group).and_then(Panel::group)
-            && self.visual.prepare_rows(Scope::Strip(group), &old.details.albums, &details.albums, |album| album.key)
-        {
-            cx.emit(VisualChanged);
-        }
+        self.visual.albums_changed = true;
         self.apply(cx, |model, clock| model.refresh_group(group, details, clock, clock.now()));
     }
 
@@ -1029,7 +1021,7 @@ impl AlbumGrid {
     /// Keep a counted move inside one grid update, including when it crosses
     /// into or out of a panel. A Visual range stays in its original list.
     pub fn counted_steps(&mut self, step: GridStep, count: u32, cx: &mut Context<Self>) {
-        if self.visual_count().is_some() && matches!(step, GridStep::Up | GridStep::Down) {
+        if self.navigating_visual() && matches!(step, GridStep::Up | GridStep::Down) {
             let count = count as isize;
             self.visual_rows(if matches!(step, GridStep::Up) { -count } else { count }, cx);
             return;
@@ -1042,7 +1034,7 @@ impl AlbumGrid {
     /// grid's edge in that direction, where the owner may take the cursor elsewhere
     /// (a side panel).
     pub fn step(&mut self, step: GridStep, cx: &mut Context<Self>) -> bool {
-        if self.visual_count().is_some() && matches!(step, GridStep::Up | GridStep::Down) {
+        if self.navigating_visual() && matches!(step, GridStep::Up | GridStep::Down) {
             self.visual_rows(if matches!(step, GridStep::Up) { -1 } else { 1 }, cx);
             return true;
         }
@@ -1150,7 +1142,7 @@ impl AlbumGrid {
             cx.notify();
             return;
         }
-        if self.visual_count().is_some() {
+        if self.navigating_visual() {
             self.visual_rows(rows, cx);
             return;
         }

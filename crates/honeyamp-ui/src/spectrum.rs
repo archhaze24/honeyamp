@@ -360,15 +360,26 @@ impl Render for Spectrum {
     }
 }
 
+/// Interpolate between measured bands on wide displays. Keep peak levels when
+/// several bands share a bar in a small meter.
+fn bar_level(bands: &[f32; BANDS], bar: usize, count: usize) -> f32 {
+    if count > BANDS {
+        let at = bar as f32 * (BANDS - 1) as f32 / (count - 1) as f32;
+        let left = at.floor() as usize;
+        return lerp(bands[left], bands[(left + 1).min(BANDS - 1)], at.fract());
+    }
+    let start = bar * BANDS / count;
+    let end = (bar + 1) * BANDS / count;
+    bands[start..end].iter().copied().fold(0.0, f32::max)
+}
+
 /// `count` bars of `levels` rising from a floor, filling their parent, coloured from
 /// `low` at the bottom to `high` at the top: the look of the player bar's spectrum.
 pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> {
     let count = count.max(1);
     let heights: Vec<f32> = (0..count)
         .map(|bar| {
-            let start = bar * BANDS / count;
-            let end = ((bar + 1) * BANDS / count).max(start + 1).min(BANDS);
-            let level = levels.bands[start..end].iter().copied().fold(0.0, f32::max);
+            let level = bar_level(&levels.bands, bar, count);
             lerp(FLOOR, meter_target(level, FLOOR), levels.live)
         })
         .collect();
@@ -400,6 +411,16 @@ pub fn bars(levels: &Levels, count: usize, low: Rgba, high: Rgba) -> Canvas<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wide_bars_interpolate_and_compact_bars_keep_peaks() {
+        let mut bands = [0.0; BANDS];
+        bands[0] = 1.0;
+        bands[BANDS - 1] = 0.75;
+        assert_eq!(bar_level(&bands, 1, 2 * BANDS - 1), 0.5);
+        assert_eq!(bar_level(&bands, 39, 40), 0.75);
+        assert_eq!(bar_level(&bands, 0, 1), 1.0);
+    }
 
     /// Runs the meter for `seconds` at 60 frames a second, an analysis per frame.
     fn run(meter: &mut Meter, start: f64, seconds: f64, analysis: impl Fn(f64) -> Option<Analysis>) -> f64 {

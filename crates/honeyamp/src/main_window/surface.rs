@@ -50,9 +50,6 @@ const NO_LYRICS: &str = "No lyrics";
 /// they go away: the player rereads them after the library changed, which takes some
 /// tens of milliseconds (about 25 for 12 thousand tracks, 200 for 100 thousand).
 const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
-/// How long a new track whose lyrics are being fetched from LRCLIB waits before it
-/// says it has none, unless the answer comes first.
-const LYRICS_FETCH_WAIT: Duration = Duration::from_secs(4);
 
 /// The track that plays, as the window shows it.
 #[derive(Clone)]
@@ -182,7 +179,7 @@ impl MainWindow {
         let jump = new_text && self.filtered;
         self.grid.update(cx, |grid, cx| {
             if switching || new_text {
-                grid.clear_visual(cx);
+                grid.commit_visual_range(cx);
             }
             grid.set_group_tiles(filtered.groups);
             grid.set_view_albums(&filtered.view, filtered.tiles, filtered.generation, self.filtered, cx);
@@ -245,6 +242,7 @@ impl MainWindow {
             CoreVisual::Aurora => LyricsVisual::Aurora,
             CoreVisual::Halo => LyricsVisual::Halo,
             CoreVisual::Drift => LyricsVisual::Drift,
+            CoreVisual::Bars => LyricsVisual::Bars,
         };
         self.screen.update(cx, |screen, cx| {
             screen.set_waveform_enabled(ui.waveform, cx);
@@ -258,7 +256,12 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn library_changed(&mut self, keep: impl Fn(AlbumKey) -> bool, cx: &mut Context<Self>) {
+    pub(crate) fn library_changed(
+        &mut self,
+        keep: impl Fn(AlbumKey) -> bool,
+        present: impl Fn(AlbumKey) -> bool,
+        cx: &mut Context<Self>,
+    ) {
         // Track and selection actions capture row numbers. After a rescan
         // the same positions may play or copy entirely different songs.
         if matches!(
@@ -267,7 +270,10 @@ impl MainWindow {
         ) {
             self.dismiss_menu(cx);
         }
-        self.grid.update(cx, |grid, cx| grid.retain_covers(keep, cx));
+        self.grid.update(cx, |grid, cx| {
+            grid.retain_covers(keep, cx);
+            grid.retain_visual_albums(present, cx);
+        });
     }
 
     /// Gives an album of the grid its cover, and its measured colours if they came
@@ -576,25 +582,18 @@ impl MainWindow {
         self.lyrics.update(cx, |lyrics, cx| update(lyrics, lines, cx));
         // The left panel shows the lyrics only when there are some.
         self.now_playing.update(cx, |_, cx| cx.notify());
-        // A track without lyrics says so quietly, in the panel and on the full-screen
-        // lyrics, which take their layout without lyrics. The player reads a track's
-        // lyrics before it shows the track, so a new track without them has none: it
-        // says so at once. Lyrics that go away from a track already shown (the library
-        // is being reread, or the lyrics of the next track came first) may be back in a
-        // moment: the line waits for that, and never flashes up.
-        // Lyrics being fetched from LRCLIB for a new track wait like that too, longer:
-        // the line shows when the answer is that there are none.
+        // An empty view during a lookup is not a negative result. On a rescan
+        // the same track's lines may also disappear briefly between updates.
         let new_track = changed;
         self.lyrics_track = self.shown_track.clone();
         self.lyrics_note_timer = None;
-        if !none {
+        if !none || self.lyrics_fetching {
             self.show_lyrics_note(false, cx);
-        } else if new_track && !self.lyrics_fetching {
+        } else if new_track {
             self.show_lyrics_note(true, cx);
         } else {
-            let wait = if self.lyrics_fetching { LYRICS_FETCH_WAIT } else { LYRICS_BACK_WITHIN };
             self.lyrics_note_timer = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(wait).await;
+                cx.background_executor().timer(LYRICS_BACK_WITHIN).await;
                 this.update(cx, |this, cx| {
                     let _work = honeyamp_ui::debug::ui_work(cx, "timer: lyrics availability");
                     this.show_lyrics_note(true, cx);
@@ -604,17 +603,14 @@ impl MainWindow {
         }
     }
 
-    /// Says whether LRCLIB is being asked for the lyrics of the playing track: until it
-    /// answers, a track without lyrics does not say so yet. Give it before the lyrics of
-    /// a new track.
+    /// Give the lookup state before the lyrics of a new track.
     pub fn set_lyrics_fetching(&mut self, fetching: bool, cx: &mut Context<Self>) {
-        let answered = self.lyrics_fetching && !fetching;
-        self.lyrics_fetching = fetching;
-        // The answer was that there are none: the line need not wait any longer.
-        if answered && self.lyrics_note_timer.is_some() && self.lyrics.read(cx).is_empty() {
-            self.lyrics_note_timer = None;
-            self.show_lyrics_note(true, cx);
+        if self.lyrics_fetching == fetching {
+            return;
         }
+        self.lyrics_fetching = fetching;
+        self.lyrics_note_timer = None;
+        self.show_lyrics_note(!fetching && self.lyrics.read(cx).is_empty(), cx);
     }
 
     /// Says where the lyrics shown come from, when not from the track's own file: a

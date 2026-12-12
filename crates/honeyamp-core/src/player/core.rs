@@ -237,6 +237,9 @@ struct Core {
     history_problem: Option<String>,
     catalog: Arc<Catalog>,
     lyrics: Option<LyricsStore>,
+    /// At most one foreground read, even when skipping through a long queue.
+    reading_lyrics: bool,
+    playing_lyrics: Option<(honeyamp_library::TrackId, LyricsStore)>,
     /// Only the currently displayed synced lyrics can be shifted.
     synced_track: Option<TrackKey>,
     lyrics_local_only: bool,
@@ -390,6 +393,8 @@ impl Core {
             history_problem: None,
             catalog,
             lyrics: None,
+            reading_lyrics: false,
+            playing_lyrics: None,
             synced_track: None,
             lyrics_local_only: false,
             network: setup.network,
@@ -553,6 +558,17 @@ impl Core {
                     Input::Library(message) => self.library(message),
                     Input::Peak(path, peak) => self.peaks.get_mut().insert(path, peak),
                     Input::LyricsFetched(done) => self.lyrics_fetched(&done),
+                    Input::PlayingLyrics(id, lyrics) => {
+                        self.reading_lyrics = false;
+                        if self.lyrics.is_none() {
+                            if lyrics.is_for(self.catalog.library()) {
+                                self.playing_lyrics = Some((id, lyrics));
+                            }
+                            // Recheck the current track: it may have changed during the read.
+                            self.publish_lyrics();
+                            self.state_dirty = true;
+                        }
+                    }
                     Input::CacheLyrics(track) => {
                         if let Some(online) = &mut self.online_lyrics {
                             online.forget(&track);
@@ -754,10 +770,10 @@ impl Core {
     fn build_state(&self) -> PlayerState {
         let current = self.shown_index();
         let now_playing = current.and_then(|index| self.now_playing(index));
-        let lyrics_fetching = now_playing
-            .as_ref()
-            .zip(self.online_lyrics.as_ref())
-            .is_some_and(|(now, online)| online.is_asking(&now.track));
+        let lyrics_fetching = now_playing.as_ref().is_some_and(|now| {
+            (self.lyrics.is_none() && self.reading_lyrics)
+                || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
+        });
         PlayerState {
             playback: self.playback(),
             now_playing,
@@ -903,7 +919,28 @@ impl Core {
         let entry = self.queue.entry_id(index)?;
         let (id, track) = self.catalog.queued(self.queue.track(index)?)?;
         let key = track.key;
-        let lyrics = self.lyrics.as_ref()?.get(self.catalog.library(), id).ok()?;
+        let library = self.catalog.library();
+        let store = self.lyrics.as_ref().or_else(|| {
+            self.playing_lyrics.as_ref().filter(|(read, store)| *read == id && store.is_for(library)).map(|(_, s)| s)
+        });
+        let lyrics = if let Some(store) = store {
+            store.get(library, id).ok()?
+        } else if track.lyrics.is_none() && track.embedded_lyrics == honeyamp_library::EmbeddedLyrics::None {
+            None
+        } else {
+            if !self.reading_lyrics {
+                let input = self.input.clone();
+                let library = library.clone();
+                self.reading_lyrics = std::thread::Builder::new()
+                    .name("ha-playing-lyrics".into())
+                    .spawn(move || {
+                        let _ = input.send(Input::PlayingLyrics(id, LyricsStore::for_track(&library, id)));
+                    })
+                    .is_ok();
+                self.state_dirty = true;
+            }
+            return None;
+        };
         if let Some(lyrics) = lyrics.filter(|lines| lines.is_synced()) {
             let offset = self.data.lyric_offset(&key.to_string());
             return Some(CurrentLyrics::new(entry, key, &lyrics, offset, self.lyrics_local_only));
@@ -2554,6 +2591,8 @@ impl Core {
             LibraryMessage::Lyrics(lyrics) => {
                 if lyrics.is_for(self.catalog.library()) {
                     self.lyrics = Some(lyrics);
+                    self.playing_lyrics = None;
+                    self.state_dirty = true;
                     self.publish_lyrics();
                     self.request_index();
                 }

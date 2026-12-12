@@ -13,6 +13,8 @@ use crate::command::{CacheBuildAction, Command};
 /// What runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TaskKind {
+    /// The first music folders are being indexed.
+    Scan,
     /// The library folders are scanned for changes.
     Rescan,
     /// The caches of the whole library are built (`cache-build`).
@@ -20,9 +22,15 @@ pub enum TaskKind {
 }
 
 impl TaskKind {
+    /// Whether this task scans music folders.
+    pub fn is_scan(self) -> bool {
+        matches!(self, Self::Scan | Self::Rescan)
+    }
+
     /// What the task does, for a status indicator: `Rescanning`, `Building caches`.
     pub fn label(self) -> &'static str {
         match self {
+            TaskKind::Scan => "Scanning",
             TaskKind::Rescan => "Rescanning",
             TaskKind::CacheBuild => "Building caches",
         }
@@ -31,7 +39,7 @@ impl TaskKind {
     /// What its count counts, plural: `files`, `items`.
     pub fn unit(self) -> &'static str {
         match self {
-            TaskKind::Rescan => "files",
+            TaskKind::Scan | TaskKind::Rescan => "files",
             TaskKind::CacheBuild => "items",
         }
     }
@@ -39,7 +47,7 @@ impl TaskKind {
     /// The command that stops the task, for one that can be stopped.
     pub fn stop_command(self) -> Option<Command> {
         match self {
-            TaskKind::Rescan => None,
+            TaskKind::Scan | TaskKind::Rescan => None,
             TaskKind::CacheBuild => Some(Command::CacheBuild(CacheBuildAction::Stop)),
         }
     }

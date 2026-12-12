@@ -132,13 +132,14 @@ impl WaveformWorker {
     pub(crate) fn start(
         dir: PathBuf,
         buckets: usize,
+        decoding: Arc<AtomicBool>,
         publish: impl Fn(Update) + Send + 'static,
         peak: impl Fn(PathBuf, f32) + Send + 'static,
     ) -> io::Result<WaveformWorker> {
         let (jobs, receiver) = mpsc::channel::<Job>();
         let thread = thread::Builder::new()
             .name("ha-waveform".into())
-            .spawn(move || run(&receiver, &dir, buckets.max(1), &publish, &peak))?;
+            .spawn(move || run(&receiver, &dir, buckets.max(1), &decoding, &publish, &peak))?;
         Ok(WaveformWorker { jobs: Some(jobs), current: None, thread: Some(thread) })
     }
 
@@ -171,7 +172,14 @@ impl Drop for WaveformWorker {
     }
 }
 
-fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update), peak: &dyn Fn(PathBuf, f32)) {
+fn run(
+    jobs: &Receiver<Job>,
+    dir: &Path,
+    buckets: usize,
+    decoding: &AtomicBool,
+    publish: &dyn Fn(Update),
+    peak: &dyn Fn(PathBuf, f32),
+) {
     while let Ok(mut job) = jobs.recv() {
         // Only the newest request matters.
         while let Ok(newer) = jobs.try_recv() {
@@ -184,18 +192,19 @@ fn run(jobs: &Receiver<Job>, dir: &Path, buckets: usize, publish: &dyn Fn(Update
         let cached = cache_file.as_deref().and_then(|file| read_cache(file, buckets));
         let columns = match cached {
             Some(columns) => columns,
-            None => match waveform_peaks(&job.path, buckets, &job.cancel) {
-                Ok(peaks) => {
-                    let columns = Columns { min: peaks.min, max: peaks.max, rms: peaks.rms };
-                    if let Some(file) = &cache_file {
-                        // A cache that cannot be written only costs computing it again.
-                        let _ = write_cache(file, &columns);
-                    }
-                    columns
-                }
+            None => {
+                decoding.store(true, Ordering::Relaxed);
+                let result = waveform_peaks(&job.path, buckets, &job.cancel);
+                decoding.store(false, Ordering::Relaxed);
                 // Cancelled, or a file that cannot be decoded (the engine reports that).
-                Err(_) => continue,
-            },
+                let Ok(peaks) = result else { continue };
+                let columns = Columns { min: peaks.min, max: peaks.max, rms: peaks.rms };
+                if let Some(file) = &cache_file {
+                    // A cache that cannot be written only costs computing it again.
+                    let _ = write_cache(file, &columns);
+                }
+                columns
+            }
         };
         peak(job.path.clone(), peak_of(&columns.min, &columns.max));
         if !job.cancel.load(Ordering::Relaxed) {

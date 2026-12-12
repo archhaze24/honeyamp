@@ -128,12 +128,20 @@ pub enum LyricsVisual {
     Halo,
     /// Specks of light rising slowly, faster and brighter with the music.
     Drift,
+    /// Spectrum bars under the track in the wide lyrics layout.
+    Bars,
 }
 
 impl LyricsVisual {
     /// Every visualization, in the order `lyrics-visual next` goes through them.
-    pub const ALL: [LyricsVisual; 5] =
-        [LyricsVisual::Off, LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift];
+    pub const ALL: [LyricsVisual; 6] = [
+        LyricsVisual::Off,
+        LyricsVisual::Glow,
+        LyricsVisual::Aurora,
+        LyricsVisual::Halo,
+        LyricsVisual::Drift,
+        LyricsVisual::Bars,
+    ];
 
     /// The name used by the `lyrics-visual` command and in the user data.
     pub fn name(self) -> &'static str {
@@ -143,6 +151,7 @@ impl LyricsVisual {
             LyricsVisual::Aurora => "aurora",
             LyricsVisual::Halo => "halo",
             LyricsVisual::Drift => "drift",
+            LyricsVisual::Bars => "bars",
         }
     }
 

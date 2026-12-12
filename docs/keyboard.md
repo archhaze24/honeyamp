@@ -159,7 +159,7 @@ the entire selection in the order shown by Shift+Space. `i` plays them next in t
 |---|---|---|
 | `v` | `visual` | [Mark or unmark](browsing.md#selecting-several-albums-or-tracks) one album or track |
 | `V` | `visual-range` | Start or finish adding a range |
-| `<Enter>` | `activate` | Play the album from this track |
+| `<Enter>` | `activate` | Play the album from this track, or close the album if there are marks |
 | `o`, ⌘⇧O (macOS), Ctrl+Shift+O (Windows and Linux) | `open-folder` | Open the track’s folder |
 | `p`, `<S-Enter>` | `play-album` | Play the whole album |
 | `i` | `play-next` | Play this track next |
@@ -203,7 +203,7 @@ The block stays marked after each move.
 | `<Enter>` | `activate` | Play from this synced line in the left panel |
 | `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier. Also works in the grid and an open album |
 | `<BS>` (Backspace) | `lyrics-offset 0` | Reset the offset |
-| `v` | `lyrics-visual next` | Switch to the next visual behind the full-screen lyrics, or off |
+| `v` | `lyrics-visual next` | Cycle through full-screen lyrics visuals, including off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
 | `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |
 | `K` | `move up` | Over the whole window: up to the links of the track, where they show |

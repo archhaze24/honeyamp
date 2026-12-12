@@ -22,7 +22,7 @@ use crate::{
     format,
     icon::{Icon, icon},
     images::ImageStore,
-    motion::{Clock, Easing, Motion, SwipeFeedback, Tween},
+    motion::{Clock, Motion, SwipeFeedback, Tween},
     now_playing::{LinkHandler, link_row},
     pointer::{self, Pointer},
     power,
@@ -385,8 +385,7 @@ impl PlayerBar {
             let now = clock.now();
             let from = self.muted.value(now);
             let target = f32::from(muted);
-            let motion = Motion { seconds: (target - from).abs() * 0.13, easing: Easing::Linear, moves: true };
-            self.muted = clock.tween_at(now, from, target, motion);
+            self.muted = transport::transition(from, target, clock, now);
             cx.notify();
         }
     }
@@ -763,7 +762,6 @@ impl PlayerBar {
             crate::debug::animate(window, cx, "volume");
         }
         let mute = self.muted.value(now);
-        let (glyph, opacity) = mute_glyph(mute);
         let speaker = crate::controls::button_surface("mute", palette.white(0.0), palette.white(0.1), window, cx)
             .size(px(28.0))
             .rounded(px(radius::ROW))
@@ -775,7 +773,7 @@ impl PlayerBar {
                 move |_, cx| Tooltip::observing(&bar, |bar| if bar.muted() { "Unmute" } else { "Mute" }.into(), cx)
             })
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
-            .child(icon(glyph, 16.0, Rgba { a: palette.text_2.a * opacity, ..palette.text_2 }));
+            .child(speaker_icon(mute, palette.text_2));
         let mut volume_control = div().flex().flex_none().items_center().gap(px(1.0)).ml(px(-6.0)).child(speaker);
         if show_slider {
             let (volume, filled, empty) = (self.level.value(now), palette.text, palette.white(0.2));
@@ -836,9 +834,23 @@ fn metadata_width(width: f32) -> f32 {
     78.0 + 132.0 * span(width, 530.0, 700.0) + 62.0 * span(width, 1040.0, 1110.0)
 }
 
-fn mute_glyph(mute: f32) -> (Icon, f32) {
-    let phase = mute * 2.0 - 1.0;
-    (if phase < 0.0 { Icon::Volume } else { Icon::Muted }, Easing::OutCubic.apply(phase.abs()))
+fn speaker_icon(mute: f32, color: Rgba) -> impl IntoElement {
+    // Reveal the slash from the top left. Clip both SVGs at the same edge
+    // so the speaker stays visible and the gaps around the stroke follow it.
+    let split = px(16.0 * mute);
+    div()
+        .relative()
+        .size(px(16.0))
+        .child(div().absolute().top_0().w_full().h(split).overflow_hidden().child(icon(Icon::Muted, 16.0, color)))
+        .child(
+            div()
+                .absolute()
+                .top(split)
+                .bottom_0()
+                .w_full()
+                .overflow_hidden()
+                .child(icon(Icon::Volume, 16.0, color).absolute().bottom_0()),
+        )
 }
 
 /// The line under the title of a track: its artists and album as links, or as plain
@@ -910,11 +922,17 @@ mod tests {
     }
 
     #[test]
-    fn speaker_changes_shape_only_at_zero_opacity() {
-        assert_eq!(mute_glyph(0.0), (Icon::Volume, 1.0));
-        assert_eq!(mute_glyph(0.5).1, 0.0);
-        assert_eq!(mute_glyph(1.0), (Icon::Muted, 1.0));
-        assert_eq!(mute_glyph(0.25).1, mute_glyph(0.75).1);
+    fn mute_reverses_at_the_current_length_and_respects_reduced_motion() {
+        let mut clock = Clock::new();
+        let start = clock.now();
+        let now = start.after(0.095);
+        let halfway = transport::transition(0.0, 1.0, &clock, start).value(now);
+        assert!((halfway - 0.5).abs() < 0.001);
+        let reverse = transport::transition(halfway, 0.0, &clock, now);
+        assert_eq!(reverse.value(now), halfway);
+        assert_eq!(reverse.value(now.after(0.1)), 0.0);
+        clock.set_reduce_motion(true);
+        assert_eq!(transport::transition(0.0, 1.0, &clock, now).value(now), 1.0);
     }
 
     #[test]

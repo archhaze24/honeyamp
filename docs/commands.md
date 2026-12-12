@@ -103,7 +103,7 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `toggle-panel <left\|right>` | `panel` | Show or hide a side panel |
 | `toggle-format-info` | | Show or hide the format of the playing track in the player bar |
 | `toggle-lyrics-fullscreen` | | Open or close full-screen lyrics |
-| `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the animation behind full-screen lyrics, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
+| `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift\|bars]` | | Choose the full-screen lyrics visual, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
 | `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` uses the chosen animation rates without power-saving limits, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |

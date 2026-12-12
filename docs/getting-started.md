@@ -50,12 +50,22 @@ own Mac opens normally. [packaging/README.md](../packaging/README.md) has the de
 
 ### Linux
 
-Linux support is experimental and has not been tried in depth yet: see [Linux](linux.md).
+Linux support is [experimental](linux.md).
 
 The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has packages for x86_64 and arm64
-(also called aarch64). They need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later) and a Vulkan
-driver, which Mesa provides for most graphics cards.
+(also called aarch64). You need a Vulkan driver, which Mesa provides for most graphics cards. The native packages
+also need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later).
 
+- **Flatpak:** download the `.flatpak` file for your architecture. In the download folder, with only one matching
+  file, run the following commands. Flatpak may download the Freedesktop runtime on the first install.
+
+  ```sh
+  flatpak install --user ./honeyamp-*-linux-"$(uname -m)".flatpak
+  flatpak run io.github.archhaze24.honeyamp
+  ```
+
+  Choose your music folder in the app. If changes to the folder do not appear, run `:rescan-library`.
+  To update, install the new file the same way.
 - **Debian and Ubuntu:** `sudo apt install ./honeyamp_*_amd64.deb` (`arm64` on ARM).
 - **Fedora:** `sudo dnf install ./honeyamp-*.x86_64.rpm` (`aarch64` on ARM).
 - **Other systems:** the `.tar.gz` is laid out like `/usr/local`, with `bin/` and `share/`. To install it for your

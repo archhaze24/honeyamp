@@ -149,10 +149,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang dpkg-dev
+            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev pkg-config cmake clang dpkg-dev flatpak
 
       - name: Build the packages
-        run: sh packaging/linux/package.sh dist
+        run: |
+          sh packaging/linux/package.sh dist
+          sh packaging/linux/flatpak.sh dist
+
+      - name: Install and run the Flatpak bundle
+        run: |
+          flatpak install --user --noninteractive --no-related --bundle ./dist/*.flatpak
+          flatpak run --user io.github.archhaze24.honeyamp --version
 
       - name: Check the packages
         run: |

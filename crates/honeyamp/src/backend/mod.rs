@@ -318,7 +318,7 @@ impl Shared {
     fn shown_tasks(&self) -> Vec<TaskProgress> {
         self.tasks
             .values()
-            .filter(|(since, progress)| progress.kind != TaskKind::Rescan || since.elapsed() >= RESCAN_SHOWN_AFTER)
+            .filter(|(since, progress)| !progress.kind.is_scan() || since.elapsed() >= RESCAN_SHOWN_AFTER)
             .map(|(_, progress)| progress.clone())
             .collect()
     }
@@ -752,6 +752,7 @@ fn show_view(shared: &Rc<RefCell<Shared>>, view: Arc<ArrangedView>, cx: &mut App
                         };
                         version(old, &state.keys) == version(&view, &table)
                     },
+                    |key| table.album(key).is_some(),
                     cx,
                 );
             });
