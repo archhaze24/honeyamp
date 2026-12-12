@@ -39,7 +39,11 @@ fn is_gap_marker(text: &str) -> bool {
             || matches!(c, '♪' | '♫' | '♩' | '♬' | '🎵' | '🎶' | '…' | '–' | '—')
     };
     let words = text.trim_matches(decoration);
-    words.is_empty() || GAP_WORDS.iter().any(|gap| words.eq_ignore_ascii_case(gap) || words.to_lowercase() == *gap)
+    // Most lines differ from every marker in the first few characters.
+    // Avoid allocating a lowercase copy of the entire verse for each candidate.
+    let mut lower = words.chars().flat_map(char::to_lowercase);
+    let Some(first) = lower.next() else { return true };
+    GAP_WORDS.iter().any(|gap| gap.strip_prefix(first).is_some_and(|tail| lower.clone().eq(tail.chars())))
 }
 
 /// One timed line.
@@ -163,6 +167,9 @@ fn parse_metadata(inner: &str) -> Option<(String, String)> {
 
 /// Copies `text` without its word-level `<mm:ss.xx>` marks. Returns whether any was found.
 fn strip_word_marks(text: &str, out: &mut String) -> bool {
+    if !text.contains('<') {
+        return false;
+    }
     out.clear();
     let mut found = false;
     let mut rest = text;
@@ -282,9 +289,10 @@ pub fn parse(input: &str) -> Lrc {
         let cost = std::mem::size_of::<LrcLine>() + text.len();
         let copies = (times.len() - 1).min(repeat_budget / cost);
         repeat_budget -= copies * cost;
-        for &time_ms in &times[..=copies] {
+        for &time_ms in &times[..copies] {
             lrc.lines.push(LrcLine { time_ms, text: text.clone() });
         }
+        lrc.lines.push(LrcLine { time_ms: times[copies], text });
     }
 
     // A stable sort: lines sharing a timestamp keep their file order.
@@ -392,14 +400,24 @@ mod tests {
 
     #[test]
     fn lines_that_only_mark_an_instrumental_part_are_gaps() {
-        for marker in
-            ["♪", "♪ ♪", "(Instrumental)", "[instrumental break]", "*Music*", "...", "…", "(проигрыш)", "- Solo -"]
-        {
+        for marker in [
+            "♪",
+            "♪ ♪",
+            "(Instrumental)",
+            "[instrumental break]",
+            "*Music*",
+            "...",
+            "…",
+            "(проигрыш)",
+            "[ПРОИГРЫШ]",
+            "- Solo -",
+        ] {
             let lrc = parse(&format!("[00:01.00]one\n[00:05.00]{marker}\n"));
             assert_eq!(lrc.lines[1], line(5_000, ""), "{marker}");
         }
         // Words around a note, or a word that merely contains one of them, stay lyrics.
-        for text in ["♪ Hey Jude ♪", "Music is my life", "So low", "Ah!"] {
+        for text in ["♪ Hey Jude ♪", "Music is my life", "So low", "Ah!", "Музыка играет", "соловей", "♪ 明日"]
+        {
             let lrc = parse(&format!("[00:05.00]{text}\n"));
             assert_eq!(lrc.lines[0].text, text);
         }
