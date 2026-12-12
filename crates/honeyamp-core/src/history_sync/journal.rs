@@ -88,7 +88,15 @@ fn journal(root: &Path, mode: Open) -> io::Result<(Directory, Directory, Directo
         Open::Initialize { allow_empty: true } => true,
         Open::Initialize { allow_empty: false } => {
             let mut names = root.names()?;
-            names.find(|entry| !matches!(entry.as_deref(), Ok("." | ".." | ".honeyamp"))).transpose()?.is_some()
+            names
+                .find(|entry| match entry {
+                    Ok(name) => {
+                        !matches!(name.as_str(), "." | "..") && !honeyamp_library::names::is_root_metadata(name)
+                    }
+                    Err(_) => true,
+                })
+                .transpose()?
+                .is_some()
         }
     };
     let app = root.child(".honeyamp", create)?;

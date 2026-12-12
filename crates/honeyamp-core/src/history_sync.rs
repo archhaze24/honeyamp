@@ -176,7 +176,12 @@ mod tests {
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         assert_eq!(store.pending_plays(root, 1).unwrap(), pending);
 
-        fs::remove_dir(&folder).unwrap();
+        fs::write(folder.join("desktop.ini"), b"").unwrap();
+        assert_eq!(sync(&mut allow_empty).unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert!(!folder.join(".honeyamp").exists());
+        assert_eq!(store.pending_plays(root, 1).unwrap(), pending);
+
+        fs::rename(&folder, temp.path().join("unmounted")).unwrap();
         fs::rename(&drive, &folder).unwrap();
         sync(&mut allow_empty).unwrap();
         assert!(store.pending_plays(root, 1).unwrap().is_empty());

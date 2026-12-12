@@ -120,10 +120,10 @@ pub(crate) enum RootState {
 pub(crate) fn probe_root(root: &Path) -> RootState {
     match fs::read_dir(root) {
         Ok(entries) => {
-            // A journal left on the bare mount point cannot vouch for the drive.
+            // Use the same evidence of a mounted drive as history sync.
             for entry in entries {
                 match entry {
-                    Ok(entry) if entry.file_name() == ".honeyamp" => {}
+                    Ok(entry) if entry.file_name().to_str().is_some_and(crate::names::is_root_metadata) => {}
                     Ok(_) => return RootState::Available,
                     Err(error) => return RootState::Unavailable(error.to_string()),
                 }
@@ -579,6 +579,10 @@ mod tests {
         assert_eq!(probe_root(temp.path()), RootState::Empty);
         touch(&temp.path().join(".honeyamp/history/ab/play.json"));
         assert_eq!(probe_root(temp.path()), RootState::Empty);
+        for file in [".DS_Store", "Thumbs.db", "DESKTOP.INI", ".directory", "._cover.jpg", ".Trash-1000/file"] {
+            touch(&temp.path().join(file));
+            assert_eq!(probe_root(temp.path()), RootState::Empty);
+        }
         touch(&temp.path().join(".stfolder/marker"));
         assert_eq!(probe_root(temp.path()), RootState::Available);
         assert!(matches!(probe_root(&temp.path().join("missing")), RootState::Unavailable(_)));

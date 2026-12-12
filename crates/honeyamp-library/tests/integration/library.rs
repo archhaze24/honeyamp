@@ -1005,6 +1005,11 @@ fn several_roots_and_roots_that_go_away() {
     let outcome = rescan(&mut store);
     assert_eq!(outcome.library.tracks.len(), 5);
     assert!(outcome.problems.iter().any(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_))));
+    // Desktop metadata at the mount point doesn't bring the drive back.
+    fs::write(fixture.other_root.join(".DS_Store"), b"").unwrap();
+    let outcome = rescan(&mut store);
+    assert_eq!(outcome.library.tracks.len(), 5);
+    assert!(outcome.problems.iter().any(|problem| matches!(problem.kind, ProblemKind::RootUnavailable(_))));
     // A journal left behind at the mount point doesn't bring the drive back.
     fs::create_dir_all(fixture.other_root.join(".honeyamp/history")).expect("create a journal");
     let outcome = rescan(&mut store);

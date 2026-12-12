@@ -14,13 +14,9 @@ use unicode_normalization::{UnicodeNormalization, is_nfc};
 /// folder that contains it is skipped together with everything below it.
 pub const INCOMPLETE_MARKER: &str = ".korg-incomplete";
 
-/// Names that file systems, operating systems and synchronization tools create next to
-/// the music. They are skipped without a word.
-const KNOWN_HIDDEN: &[&str] = &[
+/// Files a desktop can leave behind even on a bare mount point.
+const DESKTOP_METADATA: &[&str] = &[
     ".honeyamp",
-    ".stfolder",
-    ".stversions",
-    ".stignore",
     ".DS_Store",
     ".AppleDouble",
     ".AppleDB",
@@ -35,6 +31,16 @@ const KNOWN_HIDDEN: &[&str] = &[
     ".directory",
 ];
 
+/// A journal and desktop metadata alone don't show that the music drive is
+/// present. A Syncthing folder marker, in contrast, identifies a sync folder.
+pub fn is_root_metadata(name: &str) -> bool {
+    name.starts_with("._")
+        || name.starts_with(".Trash-")
+        || name.eq_ignore_ascii_case("Thumbs.db")
+        || name.eq_ignore_ascii_case("desktop.ini")
+        || DESKTOP_METADATA.contains(&name)
+}
+
 /// Whether the scanner skips a file or folder of this name silently, because a tool
 /// created it: Syncthing's folder marker, version archive, ignore file and temporary
 /// files (`.stfolder`, `.stversions`, `.stignore`, `.syncthing.*`, `~syncthing~*`), its
@@ -47,13 +53,10 @@ const KNOWN_HIDDEN: &[&str] = &[
 pub fn is_ignored(name: &str) -> bool {
     name.starts_with(".syncthing.")
         || name.starts_with("~syncthing~")
-        || name.starts_with("._")
-        || name.starts_with(".Trash-")
         || name.contains(".sync-conflict-")
         || name == INCOMPLETE_MARKER
-        || name.eq_ignore_ascii_case("Thumbs.db")
-        || name.eq_ignore_ascii_case("desktop.ini")
-        || KNOWN_HIDDEN.contains(&name)
+        || matches!(name, ".stfolder" | ".stversions" | ".stignore")
+        || is_root_metadata(name)
 }
 
 /// Splits a file name into stem and extension. A name without a dot, or with nothing but
