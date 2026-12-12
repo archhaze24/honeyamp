@@ -520,7 +520,9 @@ impl PopupWindow {
 
     fn copy_selection(&mut self, cx: &mut Context<Self>) {
         let input = self.popup.read(cx).input().clone();
-        if input.update(cx, |input, cx| input.copy_selection(cx)) {
+        if input.update(cx, |input, cx| input.copy_selection(cx))
+            || self.popup.update(cx, |popup, cx| popup.reveal_selection(cx))
+        {
             return;
         }
         let Some(id) = self.popup.read(cx).selected_id() else { return };
@@ -617,8 +619,10 @@ impl PopupWindow {
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
-                    if matches!(resolved.command, Command::CopyFile | Command::OpenFolder)
-                        && !crate::file_share::claim_file_key(&keystroke.key, window, cx)
+                    if matches!(
+                        resolved.command,
+                        Command::CopyFile | Command::CopySelection | Command::OpenFolder | Command::ShowInWindow(_)
+                    ) && !crate::file_share::claim_file_key(&keystroke.key, window, cx)
                     {
                         continue;
                     }
@@ -652,13 +656,25 @@ impl PopupWindow {
     /// use for goes to the dispatcher.
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         let popup = self.popup.clone();
+        // Cover remapped bindings as well as Enter. Numbered shortcuts name
+        // visible rows directly, while copy first belongs to selected input text.
+        if matches!(
+            command,
+            Command::Activate
+                | Command::QueueAdd
+                | Command::PlayNext
+                | Command::PlayFromLine
+                | Command::OpenFolder
+                | Command::ShowInWindow(_)
+        ) && popup.update(cx, |popup, cx| popup.reveal_selection(cx))
+        {
+            return;
+        }
         match command {
             Command::CommandLine => self.enter_command_mode("", window, cx),
             Command::CopySelection => self.copy_selection(cx),
             Command::OpenFolder => {
-                if !popup.update(cx, |popup, cx| popup.reveal_selection(cx))
-                    && let Some(id) = popup.read(cx).selected_id()
-                {
+                if let Some(id) = popup.read(cx).selected_id() {
                     let pick = Pick::SearchResult { id };
                     match dispatch::open_folder(pick, cx) {
                         Ok(_) => self.hide(window, cx),
@@ -675,6 +691,7 @@ impl PopupWindow {
             Command::CopyFile => {
                 let input = popup.read(cx).input().clone();
                 if !input.update(cx, |input, cx| input.copy_selection(cx))
+                    && !popup.update(cx, |popup, cx| popup.reveal_selection(cx))
                     && let Some(id) = popup.read(cx).selected_id()
                 {
                     crate::file_share::copy_at(Pick::SearchResult { id }, window, cx);

@@ -665,17 +665,26 @@ impl SearchPopup {
         cx: &mut Context<Self>,
     ) {
         let now = Clock::global(cx).now();
+        // Index the previous layout once. Searching the full list and its
+        // geometry for every arriving picture made each refresh quadratic.
+        let mut previous = HashMap::with_capacity(self.layout.rows);
+        for &(entry, top, height) in &self.layout.entries {
+            if let Entry::Row { section, row, .. } = entry {
+                let old = &self.sections[section].rows[row];
+                let visible = top < self.scroll + self.viewport && top + height > self.scroll;
+                previous.entry(old.id).or_insert((old, visible));
+            }
+        }
         let mut cover_fades = HashMap::new();
         for row in sections.iter_mut().flat_map(|section| &mut section.rows) {
             ImageStore::track_option(cx, row.cover.as_ref());
             if let Some(picture) = &row.artist_picture {
                 ImageStore::track(cx, &picture.image);
             }
-            let flat = self.flat_of(row.id);
-            let before = flat.and_then(|flat| self.row(flat));
-            let visible = flat
-                .and_then(|flat| self.layout.row_span(flat))
-                .is_some_and(|(top, bottom)| top < self.scroll + self.viewport && bottom > self.scroll);
+            let (before, visible) = match previous.get(&row.id) {
+                Some(&(old, visible)) => (Some(old), visible),
+                None => (None, false),
+            };
             if let Some(picture) = &mut row.artist_picture {
                 picture.fade_from = picture_fade(before.and_then(|row| row.artist_picture.as_ref()), picture, visible);
             }
@@ -1180,7 +1189,11 @@ impl Render for SearchPopup {
             FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
         } else {
             let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
-            search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line)
+            if self.wheeled && self.layout.hidden_selection(self.selected, self.scroll, self.viewport).is_some() {
+                hidden_hints(&self.shortcuts, self.held, visible)
+            } else {
+                search_hints(&self.shortcuts, &self.related, self.held, visible, action, from_line)
+            }
         };
 
         div()
@@ -1363,6 +1376,26 @@ fn row_shortcut(
     shortcuts.get(row)?.as_ref().filter(|hint| hint.modifiers == held)
 }
 
+/// Keep direct row shortcuts available, but don't promise playback or
+/// navigation when the next press only brings the selection back.
+fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -> FooterHints {
+    let mut hints = Vec::new();
+    for (bindings, label) in [
+        (&shortcuts.row_play, "Play with the keys shown on each row"),
+        (&shortcuts.row_enqueue, "Queue with the keys shown on each row"),
+    ] {
+        if (0..rows.min(QUICK_PICKS)).any(|row| row_shortcut(bindings, row, held).is_some()) {
+            hints.push(FooterHint::new(0, Vec::new(), label));
+        }
+    }
+    let bindings = [&shortcuts.play, &shortcuts.enqueue, &shortcuts.play_next, &shortcuts.show_in_window];
+    if let Some(binding) = bindings.into_iter().flatten().next() {
+        hints.push(FooterHint::new(0, binding.caps().collect(), "Scroll to selected result"));
+    }
+    hints.push(FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"));
+    FooterHints { hints, name_rank: 5 }
+}
+
 /// A held modifier can reveal per-row shortcuts, related facets, or both.
 fn search_hints(
     shortcuts: &SearchShortcutHints,
@@ -1379,10 +1412,10 @@ fn search_hints(
     let contextual = held.modified() && (show_related || row_play || row_enqueue);
     let mut hints = Vec::new();
     if row_play {
-        hints.push(FooterHint::new(0, Vec::new(), "Play that row"));
+        hints.push(FooterHint::new(0, Vec::new(), "Play with the keys shown on each row"));
     }
     if row_enqueue {
-        hints.push(FooterHint::new(0, Vec::new(), "Queue that row"));
+        hints.push(FooterHint::new(0, Vec::new(), "Queue with the keys shown on each row"));
     }
     let active_hint = |binding: &Option<SearchShortcutHint>, rank, label: SharedString| {
         binding
@@ -2022,6 +2055,19 @@ mod tests {
     }
 
     #[test]
+    fn hidden_selection_keeps_the_same_reveal_hint_beside_direct_shortcuts() {
+        let ctrl = Modifiers { control: true, ..Modifiers::default() };
+        let mut shortcuts = selected_shortcuts();
+        shortcuts.row_play[0] = shortcut(&["ctrl", "1"], ctrl);
+        let plain = hidden_hints(&shortcuts, Modifiers::default(), 2);
+        let numbered = hidden_hints(&shortcuts, ctrl, 2);
+        assert_eq!(plain.hints[0].label.as_ref(), "Scroll to selected result");
+        assert_eq!(plain.hints, numbered.hints[1..]);
+        assert_eq!(hidden_hints(&shortcuts, ctrl, 0).hints, plain.hints);
+        assert_eq!(hidden_hints(&SearchShortcutHints::default(), ctrl, 2).hints.len(), 1);
+    }
+
+    #[test]
     fn row_shortcuts_follow_their_effective_binding_and_modifier() {
         let ctrl = Modifiers { control: true, ..Modifiers::default() };
         let ctrl_shift = Modifiers { shift: true, ..ctrl };
@@ -2034,9 +2080,9 @@ mod tests {
         assert_eq!(row_shortcut(&shortcuts.row_play, 0, ctrl_shift), None);
         let action = Some("Play track".into());
         let play = search_hints(&shortcuts, &[], ctrl, 1, action.clone(), false);
-        assert_eq!(play.hints, [FooterHint::new(0, Vec::new(), "Play that row")]);
+        assert_eq!(play.hints, [FooterHint::new(0, Vec::new(), "Play with the keys shown on each row")]);
         let enqueue = search_hints(&shortcuts, &[], ctrl_shift, 1, action, false);
-        assert_eq!(enqueue.hints, [FooterHint::new(0, Vec::new(), "Queue that row")]);
+        assert_eq!(enqueue.hints, [FooterHint::new(0, Vec::new(), "Queue with the keys shown on each row")]);
     }
 
     #[test]
@@ -2076,7 +2122,7 @@ mod tests {
         assert_eq!(labels, ["Play next", "Open in window", "Select", "Close"]);
         assert_eq!(usual.hints[0].keys, [HintKey::Text("ctrl".into()), HintKey::Text("P".into())]);
         let picks = search_hints(&shortcuts, &related, ctrl, 1, action.clone(), false);
-        assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Play that row"));
+        assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Play with the keys shown on each row"));
         assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Open"));
         assert!(picks.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
         let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
