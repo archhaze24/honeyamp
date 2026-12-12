@@ -184,6 +184,29 @@ fn between(from: Bounds<Pixels>, to: Bounds<Pixels>, t: f32) -> Bounds<Pixels> {
 const UP_NEXT_WIDTH: f32 = 290.0;
 /// How many of the next tracks it lists at most.
 const UP_NEXT_ROWS: usize = 8;
+const NEXT_GAP: f32 = 4.0;
+const NEXT_HEADING: f32 = text::TINY.line + 10.0;
+const NEXT_ROW: f32 = 12.0 + 19.0 + text::SMALL.line;
+
+struct NextSpace {
+    top: f32,
+    bottom: f32,
+}
+
+impl NextSpace {
+    fn new(height: f32, back_bottom: f32, rows: f32) -> Self {
+        let bottom = height - ROW_HEIGHT;
+        let list = NEXT_HEADING + rows * (NEXT_GAP + NEXT_ROW);
+        Self { top: ((bottom - list) / 2.0).max(back_bottom + 12.0), bottom }
+    }
+
+    /// Keep the heading still as the window shrinks. Bring in another
+    /// song only once its title and detail both fit above the waveform.
+    fn fits(&self, index: usize, margin: f32) -> bool {
+        let end = self.top + NEXT_HEADING + (index + 1) as f32 * (NEXT_GAP + NEXT_ROW);
+        end + margin <= self.bottom
+    }
+}
 
 /// The track shown on the screen.
 #[derive(Clone)]
@@ -342,7 +365,9 @@ pub struct LyricsScreen {
     format_label: ChangingLabel,
     format_text: SharedString,
     format_reveal: Reveal,
-    up_next: Swap<Vec<UpNextTrack>>,
+    up_next: [Swap<Option<UpNextTrack>>; UP_NEXT_ROWS],
+    next_rows: Tween,
+    next_visible: [Tween; UP_NEXT_ROWS],
     /// The quiet line shown under the track when it has no lyrics, such as `No lyrics`.
     lyrics_note: Swap<Option<SharedString>>,
     /// A note at the top right, such as the lyrics offset.
@@ -420,7 +445,9 @@ impl LyricsScreen {
             format_label: ChangingLabel::default(),
             format_text: SharedString::default(),
             format_reveal: Reveal::new(false),
-            up_next: Swap::new(Vec::new()),
+            up_next: std::array::from_fn(|_| Swap::new(None)),
+            next_rows: Tween::fixed(0.0),
+            next_visible: [Tween::fixed(0.0); UP_NEXT_ROWS],
             lyrics_note: Swap::new(None),
             note: SharedString::default(),
             note_label: ChangingLabel::default(),
@@ -519,12 +546,25 @@ impl LyricsScreen {
 
     /// Lists the tracks that play next, in order; the screen shows the first few in a
     /// column at the right where the window has room for it.
-    pub fn set_up_next(&mut self, mut tracks: Vec<UpNextTrack>, cx: &mut Context<Self>) {
-        tracks.truncate(UP_NEXT_ROWS);
-        if self.up_next.current() != &tracks {
-            self.up_next.set(tracks, PartialEq::eq, Clock::global(cx));
-            cx.notify();
+    pub fn set_up_next(&mut self, tracks: Vec<UpNextTrack>, cx: &mut Context<Self>) {
+        let count = tracks.len().min(UP_NEXT_ROWS);
+        if self.up_next.iter().enumerate().all(|(i, row)| row.current().as_ref() == tracks.get(i)) {
+            return;
         }
+        let clock = Clock::global(cx);
+        if count > 0 && self.next_rows.target() != count as f32 {
+            let now = clock.now();
+            self.next_rows = if self.up_next[0].current().is_none() {
+                Tween::fixed(count as f32)
+            } else {
+                clock.tween_at(now, self.next_rows.value(now), count as f32, Motion::SIDEBAR)
+            };
+        }
+        let mut tracks = tracks.into_iter();
+        for row in &mut self.up_next {
+            row.set(tracks.next(), PartialEq::eq, clock);
+        }
+        cx.notify();
     }
 
     /// Says that the track has no lyrics, with a quiet line such as `No lyrics`, or that
@@ -914,26 +954,26 @@ impl LyricsScreen {
     }
 
     /// The column of what plays next.
-    fn up_next_column(&mut self, frame: &Frame, reveal: Reveal) -> gpui::Div {
+    fn up_next_column(&mut self, frame: &Frame, reveal: Reveal, space: &NextSpace) -> gpui::Div {
         let column = div().w(px(UP_NEXT_WIDTH * reveal.room(frame.now))).flex_none().h_full().overflow_hidden();
         let opacity = reveal.opacity(frame.now);
         if opacity <= 0.0 {
             return column;
         }
-        let Some(rows) = self.up_next.frame(frame.now).into_iter().next().filter(|rows| !rows.value.is_empty()) else {
+        if !space.fits(0, 0.0) {
             return column;
-        };
+        }
         let palette = &frame.palette;
         let list = div()
-            .opacity(opacity.min(rows.opacity))
+            .opacity(opacity)
             .w(px(UP_NEXT_WIDTH))
             .flex_none()
             .h_full()
             .pr(px(40.0))
+            .pt(px(space.top))
             .flex()
             .flex_col()
-            .justify_center()
-            .gap(px(4.0))
+            .gap(px(NEXT_GAP))
             .child(
                 div()
                     .pb(px(10.0))
@@ -943,52 +983,56 @@ impl LyricsScreen {
                     .text_color(palette.text_3)
                     .child("UP NEXT"),
             )
-            .children(rows.value.iter().enumerate().map(|(index, track)| {
-                // The tracks further down fade a little: the next one matters most.
-                let fade = 1.0 - index as f32 * 0.07;
-                div()
-                    .py(px(6.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(12.0))
-                    .opacity(fade)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(text::BODY.size + 1.0))
-                                    .line_height(px(19.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(if index == 0 { palette.text } else { palette.text_2 })
-                                    .h(px(19.0))
-                                    .child(marquee(("up-next-title", index), track.title.clone())),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(text::SMALL.size))
-                                    .line_height(px(text::SMALL.line))
-                                    .text_color(palette.text_3)
-                                    .h(px(text::SMALL.line))
-                                    .child(marquee(("up-next-detail", index), track.detail.clone())),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(text::SMALL.size))
-                            .font_features(tabular())
-                            .text_color(palette.text_4)
-                            .child(track.duration.clone()),
-                    )
-            }));
+            .children(self.up_next.iter_mut().enumerate().take_while(|(i, _)| space.fits(*i, 0.0)).map(
+                |(index, row)| {
+                    let slot = div().h(px(NEXT_ROW)).flex_none();
+                    let Some(shown) = row.frame(frame.now).into_iter().next() else { return slot };
+                    let Some(track) = &shown.value else { return slot };
+                    // The tracks further down fade a little: the next one matters most.
+                    let fade = (1.0 - index as f32 * 0.07) * shown.opacity;
+                    slot.py(px(6.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.0))
+                        .opacity(fade * self.next_visible[index].value(frame.now))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .text_size(px(text::BODY.size + 1.0))
+                                        .line_height(px(19.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(if index == 0 { palette.text } else { palette.text_2 })
+                                        .h(px(19.0))
+                                        .child(marquee(("up-next-title", index), track.title.clone())),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(text::SMALL.size))
+                                        .line_height(px(text::SMALL.line))
+                                        .text_color(palette.text_3)
+                                        .h(px(text::SMALL.line))
+                                        .child(marquee(("up-next-detail", index), track.detail.clone())),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(text::SMALL.size))
+                                .font_features(tabular())
+                                .text_color(palette.text_4)
+                                .child(track.duration.clone()),
+                        )
+                },
+            ));
         column.child(list)
     }
 
     /// Whether the column of what plays next shows in `shape` on a screen `width` wide.
     fn up_next_in(&self, shape: Shape, width: f32) -> bool {
-        !self.up_next.current().is_empty()
+        self.up_next[0].current().is_some()
             && match shape {
                 Shape::Wide => width >= 1560.0,
                 Shape::Centered => centered_up_next(width),
@@ -1078,12 +1122,26 @@ impl Render for LyricsScreen {
         let entity = cx.entity();
         let track = self.track.clone();
         let duration = track.as_ref().map_or(0.0, |track| track.duration);
+        let space =
+            NextSpace::new(height, f32::from(back_top - self.safe_top) + BACK_HEIGHT, self.next_rows.value(now));
+        if up_next.wanted() {
+            let clock = Clock::global(cx);
+            for (index, fade) in self.next_visible.iter_mut().enumerate() {
+                let target = f32::from(space.fits(index, 10.0));
+                if fade.target() != target {
+                    *fade = clock.tween_at(now, fade.value(now), target, Motion::FADE);
+                }
+            }
+        }
         let changing = self.cover.is_animating(now)
             || self.note_label.is_animating(now)
             || self.format_reveal.is_animating(now)
             || (show_format && self.format_label.is_animating(now))
             || self.lyrics_note.is_animating(now)
-            || (up_next.wanted() && self.up_next.is_animating(now))
+            || (up_next.wanted()
+                && (!self.next_rows.done(now)
+                    || self.next_visible.iter().any(|fade| !fade.done(now))
+                    || self.up_next.iter().any(|row| row.is_animating(now))))
             || self.title.is_animating(now)
             || self.artist.is_animating(now)
             || self.album.is_animating(now)
@@ -1177,7 +1235,7 @@ impl Render for LyricsScreen {
                             .relative()
                             .child(div().absolute().left(px(left) + swipe).top(px(top)).child(text)),
                     )
-                    .child(self.up_next_column(&frame, up_next))
+                    .child(self.up_next_column(&frame, up_next, &space))
             }
             Shape::Stacked => {
                 // The cover's place and the track beside it at the top, the lyrics below,
@@ -1237,7 +1295,7 @@ impl Render for LyricsScreen {
                             .left(swipe)
                             .child(self.lyrics.clone().cached(StyleRefinement::default().size_full())),
                     )
-                    .child(self.up_next_column(&frame, up_next))
+                    .child(self.up_next_column(&frame, up_next, &space))
             }
         };
 
@@ -1312,6 +1370,24 @@ impl Render for LyricsScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_windows_keep_the_first_song_clear_of_back_and_transport() {
+        for back in [58.0, 80.0] {
+            for height in [380.0, 420.0, 540.0, 630.0, 900.0] {
+                let space = NextSpace::new(height, back, UP_NEXT_ROWS as f32);
+                assert!(space.top >= back + 12.0);
+                assert!(space.fits(0, 10.0));
+                let visible = (0..UP_NEXT_ROWS).take_while(|i| space.fits(*i, 10.0)).count();
+                assert!(space.top + NEXT_HEADING + visible as f32 * (NEXT_GAP + NEXT_ROW) <= height - ROW_HEIGHT);
+                if height == 420.0 {
+                    assert_eq!(visible, 4);
+                } else if height >= 630.0 {
+                    assert_eq!(visible, UP_NEXT_ROWS);
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_wide_cover_leaves_room_for_the_track_and_transport() {
