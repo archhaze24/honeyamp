@@ -899,6 +899,28 @@ fn lyrics_source_survives_restart_and_can_restore_the_cached_version() {
 }
 
 #[test]
+fn lyrics_are_requested_for_the_next_song_queued_after_playback_starts() {
+    require_encoders!();
+    let fixture = Fixture::with_copper_lyrics(1_500, [None, Some("[00:00] Evening")]);
+    let http = Arc::new(FakeLrclib::default());
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    h.player.send(Request::Selection(vec![Target::Track(h.track("Charlie 2"))], None));
+    audio.advance(&mut h, 1);
+    h.wait("playing with local lyrics", |h| h.lyrics.as_ref().is_some_and(|l| l.lines[0].text == "Evening"));
+    assert!(http.asked.lock().expect("lock").is_empty());
+
+    h.player.send(Request::Enqueue(Target::Track(h.track("Charlie 1")), Placement::End));
+    h.wait("new next song", |h| h.queue_titles().len() == 2);
+    let asked = http.asked.lock().expect("lock");
+    let (asked, _) = http.queried.wait_timeout_while(asked, common::patience(), |urls| urls.is_empty()).expect("wait");
+    assert!(asked.iter().any(|url| url.contains("Charlie%201")), "{asked:?}");
+    assert_eq!(h.now(), Some("Charlie 2"));
+}
+
+#[test]
 fn local_lyrics_source_blocks_playback_and_preview_lookups_even_if_the_file_empties() {
     require_encoders!();
     let fixture = Fixture::with_copper_lyrics(1_500, [Some("[00:00] Evening"), None]);

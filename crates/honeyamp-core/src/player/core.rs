@@ -313,6 +313,7 @@ struct Core {
     queue_view: Arc<QueueView>,
     up_next: Arc<Vec<EntryId>>,
     queue_dirty: bool,
+    next_lyrics_dirty: bool,
     state_dirty: bool,
     published: Option<Arc<PlayerState>>,
     pending_start: Option<PendingStart>,
@@ -432,6 +433,7 @@ impl Core {
             queue_view: Arc::default(),
             up_next: Arc::default(),
             queue_dirty: true,
+            next_lyrics_dirty: false,
             state_dirty: true,
             published: None,
             pending_start: None,
@@ -713,9 +715,16 @@ impl Core {
                 up_next.extend(self.queue.entry_id(current));
             }
             up_next.extend(self.queue.upcoming().filter_map(|index| self.queue.entry_id(index)));
+            self.next_lyrics_dirty |= self.up_next.first() != up_next.first();
             self.up_next = Arc::new(up_next);
             self.queue_dirty = false;
             self.state_dirty = true;
+        }
+        // Queue edits can replace the next song without touching the current lyrics.
+        // Look up only the final choice after all pending commands have run.
+        if self.next_lyrics_dirty {
+            self.next_lyrics_dirty = false;
+            self.want_next_lyrics();
         }
         *self.position_slot.lock().unwrap_or_else(PoisonError::into_inner) = self.shown_entry().zip(self.position());
         if !self.state_dirty {
@@ -867,7 +876,7 @@ impl Core {
         let lyrics = self.current_lyrics().map(Arc::new);
         self.synced_track = lyrics.as_ref().filter(|lyrics| lyrics.is_synced()).map(|lyrics| lyrics.track);
         self.send(Update::Lyrics(lyrics));
-        self.want_next_lyrics();
+        self.next_lyrics_dirty = true;
     }
 
     /// Prefer synced local lyrics, then LRCLIB. Show plain local lyrics while waiting.
@@ -911,9 +920,8 @@ impl Core {
         {
             return;
         }
-        let query = self.lyrics_query(id);
         if let Some(online) = self.online_lyrics.as_mut() {
-            online.want(key, || query, Urgency::Soon);
+            online.want(key, || Some(LyricsQuery::for_track(self.catalog.library(), track)), Urgency::Soon);
         }
     }
 
