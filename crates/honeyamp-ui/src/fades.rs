@@ -22,9 +22,10 @@ pub use digits::changing_digits;
 pub use label::ChangingLabel;
 pub(crate) use label::LiveLabel;
 
-use gpui::{Div, ObjectFit, Pixels, RenderImage, div, img, prelude::*, px};
+use gpui::{Div, ObjectFit, Pixels, RenderImage, Rgba, div, img, linear_color_stop, linear_gradient, prelude::*, px};
 
 use crate::{
+    icon::{Icon, icon},
     motion::{Clock, Easing, Motion, Time, Tween},
     tint::{Rgb, placeholder},
 };
@@ -336,13 +337,29 @@ impl CoverPicture {
     }
 }
 
+/// The same quiet three bars as the tray panel, scaled to the cover.
+pub(crate) fn cover_mark(side: f32) -> impl IntoElement {
+    icon(Icon::Playing, (side * 0.34).min(118.0), Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.24 })
+}
+
 /// One picture of a cover's place, `side` wide, at `opacity`: the image, or a fill of
 /// its colour while it is missing. It fills its parent, which should be `relative`.
 pub fn cover_layer(picture: &CoverPicture, side: f32, corner: Pixels, opacity: f32) -> Div {
     let layer = div().absolute().inset_0().rounded(corner).opacity(opacity);
     match &picture.image {
         Some(image) => layer.child(img(image.clone()).size(px(side)).rounded(corner).object_fit(ObjectFit::Cover)),
-        None => layer.bg(placeholder(picture.color)),
+        None => {
+            let base = placeholder(picture.color);
+            let stop = |offset, scale| {
+                linear_color_stop(Rgba { r: base.r * scale, g: base.g * scale, b: base.b * scale, a: 1.0 }, offset)
+            };
+            layer
+                .bg(linear_gradient(150.0, stop(0.0, 1.16), stop(1.0, 0.78)))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(cover_mark(side))
+        }
     }
 }
 

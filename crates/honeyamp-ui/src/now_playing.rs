@@ -858,6 +858,10 @@ fn hero_cover(cover: &PanelCover, side: f32, left: f32, opacity: f32) -> AnyElem
                     linear_color_stop(tint, 0.3),
                     linear_color_stop(gpui::Rgba { a: 0.0, ..tint }, 1.0),
                 ))
+                .flex()
+                .justify_center()
+                .pt(px(side * 0.21))
+                .child(fades::cover_mark(side))
                 .into_any_element()
         }
     }
