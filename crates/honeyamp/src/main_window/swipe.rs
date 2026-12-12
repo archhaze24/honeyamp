@@ -63,6 +63,8 @@ impl MainWindow {
 
     pub(super) fn trackpad_swipe_allowed(&self, window: &Window, cx: &App) -> bool {
         window.is_window_active()
+            && self.welcome.is_none()
+            && self.settings.is_none()
             && !self.command_open
             && self.search.is_none()
             && !self.context_menu.as_ref().is_some_and(ContextMenu::is_open)

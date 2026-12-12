@@ -353,6 +353,9 @@ pub trait Player: 'static {
     /// settings and views may have changed.
     fn config_changed(&mut self, _config: &Config, _cx: &mut App) {}
 
+    /// Permissions can be revoked even if a config reload would fail.
+    fn permissions_changed(&mut self) {}
+
     /// The app is about to end: save what must outlive it. The process may end without
     /// running destructors (macOS), so this is the last chance.
     fn quitting(&mut self, _cx: &mut App) {}

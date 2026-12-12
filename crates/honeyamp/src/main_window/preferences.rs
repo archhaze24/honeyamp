@@ -1,0 +1,146 @@
+//! Settings and first-run setup share the config editor and local permission store.
+
+use gpui::{App, Context, PathPromptOptions, Window};
+use honeyamp_core::{
+    command::Switch,
+    config::{self, Config, Preference, PreferenceKind, SettingValue},
+};
+
+use super::{
+    MainWindow,
+    settings::{Action, Extra, Settings},
+    setup,
+};
+use crate::{
+    app,
+    platform::{login, window_actions},
+};
+
+fn extras(config: &Config) -> Vec<Extra> {
+    let mut rows = vec![Extra {
+        category: "general",
+        key: "launch-at-login".into(),
+        kind: PreferenceKind::Toggle,
+        value: SettingValue::Bool(login::state().is_set()),
+        default: SettingValue::Bool(false),
+    }];
+    rows.extend(config::advanced_settings(config).into_iter().map(|row| Extra {
+        key: row.key,
+        category: row.category,
+        kind: row.kind,
+        value: row.value,
+        default: row.default,
+    }));
+    rows
+}
+
+fn current(cx: &App) -> Result<Config, String> {
+    let path = app::config_path(cx).ok_or("No config path")?;
+    Config::load(&path).map(|file| file.config).map_err(|error| error.to_string())
+}
+
+impl MainWindow {
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.is_some() || self.welcome.is_some() {
+            return;
+        }
+        self.prepare_modal(cx);
+        self.set_about(false, cx);
+        self.cache_card = Default::default();
+        self.history_card = None;
+        let (config, error) = match current(cx) {
+            Ok(config) => (config, None),
+            Err(error) => (app::state(cx).config.clone(), Some(error)),
+        };
+        let mut settings = Settings::new(&config, setup::grants(cx), extras(&config), window, cx);
+        settings.error = error;
+        self.settings = Some(settings);
+        cx.notify();
+    }
+
+    pub(super) fn settings_action(&mut self, action: Action, _: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            Action::Close => self.settings = None,
+            Action::Setup => {
+                self.settings = None;
+                self.welcome = Some(Self::setup_dialog(false, cx));
+            }
+            Action::OpenConfig => {
+                if let Err(error) = window_actions::open_config(cx)
+                    && let Some(view) = &mut self.settings
+                {
+                    view.error = Some(error.to_string());
+                }
+            }
+            Action::PickFolders => {
+                let picked = cx.prompt_for_paths(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: true,
+                    prompt: Some(honeyamp_i18n::tr("platform-add-to-library").into()),
+                });
+                cx.spawn(async move |this, cx| {
+                    let Ok(result) = picked.await else { return };
+                    this.update(cx, |this, cx| {
+                        let Some(view) = &mut this.settings else { return };
+                        match result {
+                            Ok(Some(paths)) => view.add_folders(paths),
+                            Ok(None) => return,
+                            Err(error) => view.error = Some(error.to_string()),
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+            edit => {
+                if let Some(view) = &mut self.settings {
+                    let reload = !matches!(edit, Action::Permission(..));
+                    let result = save(edit, &view.original, cx);
+                    match result {
+                        Ok(config) => {
+                            view.refresh(&config, setup::grants(cx), extras(&config));
+                            if !reload {
+                                cx.notify();
+                                return;
+                            }
+                            cx.defer(|cx| {
+                                if let Err(error) = app::reload_config(true, cx) {
+                                    app::notify_main_window(error.to_string(), cx);
+                                }
+                            });
+                        }
+                        Err(error) => view.error = Some(error),
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+}
+
+fn save(action: Action, original: &Config, cx: &mut App) -> Result<Config, String> {
+    let path = app::config_path(cx).ok_or("No config path")?;
+    let loaded = match action {
+        Action::Edit(edit) => config::edit_settings(&path, &[edit]),
+        Action::Folders(folders) => config::replace_library_roots(&path, &original.library.resolved_roots(), &folders),
+        Action::Permission(index, allow) => {
+            setup::set_grant(index, allow, cx)?;
+            return Ok(original.clone());
+        }
+        Action::Extra(key, value) if key == "launch-at-login" => {
+            let switch = if value.as_deref() == Some("true") { Switch::On } else { Switch::Off };
+            app::set_launch_at_login(switch, cx).map_err(|e| e.to_string())?;
+            return current(cx);
+        }
+        Action::Extra(key, value) => config::edit_advanced_checked(&path, original, &key, value.as_deref()),
+        Action::ResetAll => {
+            let edits: Vec<_> =
+                Preference::ALL.iter().filter(|&&pref| pref != Preference::Network).map(|pref| pref.reset()).collect();
+            config::edit_settings(&path, &edits)
+        }
+        _ => unreachable!("only edits are saved"),
+    };
+    loaded.map(|file| file.config).map_err(|e| e.to_string())
+}

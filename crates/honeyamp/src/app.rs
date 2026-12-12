@@ -400,9 +400,8 @@ fn load_config() -> (Config, Option<PathBuf>, Option<ConfigNotice>) {
         }
         Err(error) => {
             log::warn(format_args!("{error}; using the default settings"));
-            let text = format!(
-                "{error}. History sync paused. Network uses your saved choice or defaults to off. Fix the file and run :reload-config."
-            );
+            let text =
+                format!("{error}. History sync paused. Network access is off. Fix the file and run :reload-config.");
             (Config::after_load_error(), Some(path), Some(ConfigNotice { text, error: true }))
         }
     }
@@ -539,6 +538,7 @@ fn window_closed(cx: &mut App, id: WindowId) {
         player::with(cx, |player, _| player.end_search());
     }
     if main_closed {
+        crate::main_window::setup::cancel_preview(cx);
         log::info("the main window is closed; honeyamp keeps running until `quit`");
         // Out of the Dock and the app switcher until the window opens again (macOS),
         // once the menu bar has gone to the next application.
@@ -602,7 +602,7 @@ pub(crate) fn show_main_window_with_browse_restore(restore_browse: bool, cx: &mu
 
 /// Runs a command in the main window, opening it for commands that show a card or palette.
 pub(crate) fn run_in_main_window(command: Command, cx: &mut App) -> Outcome {
-    if matches!(command, Command::CommandLine | Command::About) && !main_window_open(cx) {
+    if matches!(command, Command::CommandLine | Command::About | Command::Settings) && !main_window_open(cx) {
         show_main_window(cx)?;
     }
     let main = state(cx).main.ok_or(DispatchError::NoWindow)?;

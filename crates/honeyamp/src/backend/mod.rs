@@ -97,6 +97,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     let (events, receiver) = async_channel::unbounded::<Event>();
 
     let mut player_options = PlayerOptions::new(config.clone())?;
+    crate::main_window::setup::initialize(&player_options, cx);
     if options.null_audio {
         player_options.output = OutputChoice::Null;
     }
@@ -879,7 +880,10 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
 }
 
 fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut App) {
-    let language_changed = honeyamp_i18n::select(state.ui.language);
+    let (first, language_changed) = crate::main_window::setup::sync(&state, cx);
+    if first {
+        with_window(shared, cx, MainWindow::show_initial_setup);
+    }
     if language_changed {
         crate::app::refresh_language(cx);
         let tasks = shared.borrow().shown_tasks();
@@ -919,7 +923,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let (folders, online) = shared.borrow().state.as_ref().map_or((false, false), |old| {
         (
             old.library_roots != state.library_roots,
-            old.ui.network != state.ui.network || old.ui.artist_pictures != state.ui.artist_pictures,
+            old.setup != state.setup
+                || old.ui.network != state.ui.network
+                || old.ui.artist_pictures != state.ui.artist_pictures,
         )
     });
     if folders || online {
@@ -948,7 +954,8 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     let (changed, now, peaks, lyrics, albums, playback_changed) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
-        let network_on = state.ui.network && shared.state.as_ref().is_none_or(|previous| !previous.ui.network);
+        let network_on = state.ui.network
+            && shared.state.as_ref().is_none_or(|previous| !previous.ui.network || previous.setup != state.setup);
         // Tags, format and gain warnings can change without replacing the queue entry.
         let changed = shared.shown_entry != entry
             || shared.state.as_ref().is_none_or(|old| {
@@ -1185,6 +1192,9 @@ fn tell_power(shared: &Rc<RefCell<Shared>>, cx: &App) {
 
 fn show_task(shared: &Rc<RefCell<Shared>>, progress: TaskProgress, cx: &mut App) {
     tell_power(shared, cx);
+    if progress.kind.is_scan() {
+        with_window(shared, cx, |window, cx| window.set_scan_progress(&progress, cx));
+    }
     let (shown, watched) = {
         let mut state = shared.borrow_mut();
         if progress.finished {
@@ -1900,6 +1910,10 @@ impl Player for LivePlayer {
 
     fn task(&mut self, kind: TaskKind, _: &mut App) -> Option<TaskProgress> {
         self.shared.borrow().tasks.get(&kind).map(|(_, progress)| progress.clone())
+    }
+
+    fn permissions_changed(&mut self) {
+        self.shared.borrow().send(Request::ReloadPermissions);
     }
 
     fn config_changed(&mut self, config: &Config, _: &mut App) {

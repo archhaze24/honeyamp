@@ -42,10 +42,14 @@ mod gesture;
 mod history_sync;
 pub(crate) mod key_sheet;
 pub(crate) mod mouse;
+mod preferences;
+mod settings;
+pub(crate) mod setup;
 mod surface;
 mod swipe;
 pub(crate) mod tasks;
 mod views;
+mod welcome;
 
 use std::time::{Duration, Instant};
 
@@ -239,12 +243,16 @@ pub struct MainWindow {
     /// Whether the About card lies over the window, and its fade; which card shows and
     /// what its keys chose.
     about: bool,
+    welcome: Option<welcome::Welcome>,
+    settings: Option<settings::Settings>,
     about_shown: Tween,
     about_state: about::AboutState,
     /// The toast at the bottom, while there is one.
     toast: Option<ToastSlot>,
     /// The card that asks before the cache build.
     cache_card: tasks::CacheCard,
+    scan: Option<(String, Option<Tween>)>,
+    scan_finished: Option<honeyamp_ui::motion::Time>,
     history_card: Option<history_sync::HistoryCard>,
     /// How far the toast is let show: it gives way to the which-key panel and the
     /// command line, which take its place.
@@ -532,10 +540,14 @@ impl MainWindow {
             palette_height: None,
             palette_content: PaletteContent::default(),
             about: false,
+            welcome: Self::initial_setup(cx),
+            settings: None,
             about_shown: Tween::fixed(0.0),
             about_state: about::AboutState::default(),
             toast: None,
             cache_card: tasks::CacheCard::default(),
+            scan: None,
+            scan_finished: None,
             history_card: None,
             toast_room: Tween::fixed(1.0),
             share_room: Tween::fixed(0.0),
@@ -770,7 +782,9 @@ impl MainWindow {
         if wanted {
             let prepared_by_swipe = self.panel_swipe_preview == Some((ShellSide::Left, true)) && self.left_in_place(cx);
             self.prepare_lyrics_screen(!prepared_by_swipe, cx);
-            window.focus(&screen_focus, cx);
+            if self.settings.is_none() && self.welcome.is_none() {
+                window.focus(&screen_focus, cx);
+            }
         } else {
             self.screen.update(cx, |screen, cx| screen.freeze_layout(cx));
             let back = self.screen_return.take();
@@ -1052,6 +1066,7 @@ impl MainWindow {
             }
             Command::CommandLine => self.open_command_line(window, cx),
             Command::About => self.set_about(true, cx),
+            Command::Settings => self.open_settings(window, cx),
             Command::Filter(query) => {
                 if let Some(query) = query {
                     self.filter.update(cx, |input, cx| input.set_text(&query, window, cx));
@@ -1949,6 +1964,9 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
+        if this.welcome.is_some() || this.settings.is_some() {
+            return;
+        }
         if let Some(search) = this.active_search(cx).cloned() {
             if search.update(cx, |popup, cx| popup.on_keystroke(&event.keystroke, window, cx)) {
                 cx.stop_propagation();
@@ -2075,6 +2093,29 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(settings) = &self.settings {
+            let editing = settings.editing_text();
+            if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), editing) {
+                if self.settings_key(stroke, event.is_held, window, cx) {
+                    cx.stop_propagation();
+                } else if !editing && stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
+                    self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
+                    cx.stop_propagation();
+                }
+            }
+            return;
+        }
+        if self.welcome.is_some() {
+            if let Some((stroke, _)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false) {
+                if stroke == honeyamp_core::keys::KeyStroke::plain(honeyamp_core::keys::Key::Space) {
+                    self.handle_key(&event.keystroke, event.is_held, KeyContext::Grid, window, cx);
+                } else {
+                    self.welcome_key(stroke, event.is_held, window, cx);
+                }
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.active_search(cx).is_some() {
             return;
         }
@@ -3290,7 +3331,14 @@ impl Render for MainWindow {
                 crate::file_share::release_file_key(Some(&event.keystroke.key), window, cx);
             }))
             .child(Self::phase_marks())
-            .when(!self.about && !confirming && self.search.is_none(), |content| content.child(self.zoom_gestures(cx)))
+            .when(
+                !self.about
+                    && !confirming
+                    && self.search.is_none()
+                    && self.settings.is_none()
+                    && self.welcome.is_none(),
+                |content| content.child(self.zoom_gestures(cx)),
+            )
             .child(self.shell.clone())
             .children(playing_details)
             .children(share)
@@ -3304,7 +3352,9 @@ impl Render for MainWindow {
             .children(about)
             .children(debug)
             .child(painted)
-            .children(context_menu);
+            .children(context_menu)
+            .when(self.settings.is_some(), |content| content.child(self.settings_element(window, cx)))
+            .when(self.welcome.is_some(), |content| content.child(self.welcome_element(window, cx)));
         shell::decorate(window, content)
     }
 }

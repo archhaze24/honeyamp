@@ -1,0 +1,625 @@
+//! Settings are displayed from the active configuration. Edits go back through
+//! the window, which refreshes the list only after the change succeeds.
+
+mod rows;
+mod view;
+
+use std::{cell::Cell, path::PathBuf, rc::Rc};
+
+use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, ScrollHandle, Window};
+use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
+use honeyamp_core::keys::{Key, KeyStroke};
+use honeyamp_i18n::tr;
+use honeyamp_ui::motion::{Clock, Time};
+use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
+
+use super::MainWindow;
+use rows::{Item, Rows, raw};
+
+pub(super) enum Action {
+    Close,
+    Setup,
+    OpenConfig,
+    Edit(SettingEdit),
+    Extra(String, Option<String>),
+    PickFolders,
+    Folders(Vec<PathBuf>),
+    Permission(usize, bool),
+    ResetAll,
+}
+
+pub(super) struct Extra {
+    pub category: &'static str,
+    pub key: String,
+    pub kind: PreferenceKind,
+    pub value: SettingValue,
+    pub default: SettingValue,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Focus {
+    Sidebar,
+    Search,
+    Row,
+    Edit,
+}
+
+#[derive(Clone, Copy)]
+enum Event {
+    Close,
+    Search,
+    Config,
+    Section(usize),
+    Sections,
+    Row(usize),
+    Activate(usize),
+    Reset(usize),
+    Choose(usize),
+    Dialog(usize),
+    Cancel,
+}
+
+struct Menu {
+    index: usize,
+    selected: Option<usize>,
+    choices: Vec<&'static str>,
+    scroll: ScrollHandle,
+    sections: bool,
+}
+
+impl Menu {
+    fn new(choices: Vec<&'static str>, selected: Option<usize>, sections: bool) -> Self {
+        let index = selected.unwrap_or(0);
+        let scroll = ScrollHandle::new();
+        scroll.scroll_to_item(index);
+        Self { index, selected, choices, scroll, sections }
+    }
+}
+
+enum Prompt {
+    Permission(usize),
+    Reset,
+    ClearFolders,
+    Folders(Vec<PathBuf>),
+    AddLink,
+    RemoveLink(String),
+}
+
+struct Dialog {
+    prompt: Prompt,
+    index: usize,
+    scroll: ScrollHandle,
+}
+
+impl Dialog {
+    // The title and introduction share the first child. Interactive body
+    // rows follow in keyboard order. The action buttons stay outside the pane.
+    fn reveal(&self) {
+        match &self.prompt {
+            Prompt::Folders(folders) => self.scroll.scroll_to_item(self.index.min(folders.len()) + 1),
+            Prompt::AddLink => self.scroll.scroll_to_item(self.index.min(2) + 1),
+            _ if self.index == 0 => self.scroll.set_offset(Default::default()),
+            _ => self.scroll.set_offset(-self.scroll.max_offset()),
+        }
+    }
+
+    fn cancel(&self) -> usize {
+        match &self.prompt {
+            Prompt::Folders(folders) => folders.len() + 1,
+            Prompt::AddLink => 2,
+            _ => 0,
+        }
+    }
+}
+
+pub(super) struct Settings {
+    pub(super) original: Config,
+    pub(super) error: Option<String>,
+    rows: Rows,
+    section: &'static str,
+    visible: Vec<Item>,
+    index: usize,
+    focus: Focus,
+    handle: FocusHandle,
+    prior: Option<FocusHandle>,
+    query: String,
+    input: Entity<TextInput>,
+    link_url: Entity<TextInput>,
+    menu: Option<Menu>,
+    dialog: Option<Dialog>,
+    section_bounds: Rc<Cell<Bounds<Pixels>>>,
+    sidebar: ScrollHandle,
+    scroll: ScrollHandle,
+    opened: Option<Time>,
+    changed: Option<Time>,
+    closing: Option<Time>,
+}
+
+fn destination(at: usize, count: usize, key: Key, shift: bool) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    match key {
+        Key::Home => 0,
+        Key::End => count - 1,
+        Key::Up | Key::Left | Key::Char('k' | 'h') => (at + count - 1) % count,
+        Key::Tab if shift => (at + count - 1) % count,
+        _ => (at + 1) % count,
+    }
+}
+
+impl Settings {
+    pub(super) fn new(
+        config: &Config,
+        grants: [bool; 2],
+        extras: Vec<Extra>,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) -> Self {
+        let rows = Rows::new(config, grants, extras);
+        let section = "general";
+        let visible = rows.visible(section, "");
+        let prior = window.focused(cx);
+        let handle = cx.focus_handle();
+        window.focus(&handle, cx);
+        let input = cx.new(|cx| TextInput::new("", window, cx));
+        let link_url = cx.new(|cx| TextInput::new("", window, cx));
+        cx.subscribe_in(&input, window, |this, input, event: &TextInputEvent, _, cx| {
+            if let Some(state) = &mut this.settings
+                && state.focus == Focus::Search
+                && *event == TextInputEvent::Changed
+            {
+                state.query = input.read(cx).text().into();
+                state.update_list();
+                cx.notify();
+            }
+        })
+        .detach();
+        Self {
+            rows,
+            original: config.clone(),
+            section,
+            visible,
+            prior,
+            handle,
+            input,
+            link_url,
+            error: None,
+            index: 0,
+            focus: Focus::Sidebar,
+            query: String::new(),
+            menu: None,
+            dialog: None,
+            section_bounds: Rc::default(),
+            sidebar: ScrollHandle::new(),
+            scroll: ScrollHandle::new(),
+            opened: None,
+            changed: None,
+            closing: None,
+        }
+    }
+
+    pub(super) fn refresh(&mut self, config: &Config, grants: [bool; 2], extras: Vec<Extra>) {
+        self.rows = Rows::new(config, grants, extras);
+        self.original = config.clone();
+        self.error = None;
+        self.dialog = None;
+        self.reselect();
+    }
+
+    fn reselect(&mut self) {
+        let selected = self.visible.get(self.index).copied();
+        self.visible = self.rows.visible(self.section, &self.query);
+        if self.visible.is_empty() {
+            self.index = 0;
+            if self.focus == Focus::Row {
+                self.focus = Focus::Sidebar;
+            }
+        } else {
+            self.index = self
+                .visible
+                .iter()
+                .position(|item| Some(*item) == selected)
+                .unwrap_or_else(|| self.index.min(self.visible.len() - 1));
+            if self.focus == Focus::Row {
+                self.reveal();
+            }
+        }
+    }
+
+    pub(super) fn add_folders(&mut self, paths: Vec<PathBuf>) {
+        if let Some(dialog) = &mut self.dialog
+            && let Prompt::Folders(folders) = &mut dialog.prompt
+        {
+            for path in paths {
+                if !folders.contains(&path) {
+                    folders.push(path);
+                }
+            }
+            dialog.index = folders.len() + 2;
+            dialog.reveal();
+        }
+    }
+
+    pub(super) fn editing_text(&self) -> bool {
+        matches!(self.focus, Focus::Search | Focus::Edit)
+            || matches!(self.dialog, Some(Dialog { prompt: Prompt::AddLink, index: 0 | 1, .. }))
+    }
+
+    fn update_list(&mut self) {
+        self.visible = self.rows.visible(self.section, &self.query);
+        self.index = 0;
+        self.scroll.set_offset(Default::default());
+    }
+
+    fn section_index(&self) -> usize {
+        self.rows.sections.iter().position(|name| *name == self.section).unwrap_or_default()
+    }
+
+    fn reveal(&self) {
+        // The title is the first child. Each following child holds one
+        // navigable row together with any heading that precedes it.
+        self.scroll.scroll_to_item(self.index + 1);
+    }
+
+    fn select(&mut self, index: usize) {
+        if index < self.visible.len() {
+            self.index = index;
+            self.focus = Focus::Row;
+            self.reveal();
+        }
+    }
+
+    fn prompt(&mut self, prompt: Prompt, index: usize) {
+        let dialog = Dialog { prompt, index, scroll: ScrollHandle::new() };
+        dialog.reveal();
+        self.dialog = Some(dialog);
+    }
+
+    fn edit_input(&self, value: &str, window: &mut Window, cx: &mut Context<MainWindow>) {
+        self.input.update(cx, |input, cx| input.set_text(value, window, cx));
+        let focus = self.input.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+        window.on_next_frame(move |window, cx| {
+            if focus.is_focused(window) {
+                focus.dispatch_action(&SelectAll, window, cx);
+            }
+        });
+    }
+
+    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
+        let item = *self.visible.get(index)?;
+        self.select(index);
+        match item {
+            Item::Setup => return Some(Action::Setup),
+            Item::ResetAll => self.prompt(Prompt::Reset, 0),
+            Item::Folders => self.prompt(Prompt::Folders(self.rows.folders.clone()), self.rows.folders.len()),
+            Item::Permission(i) => self.prompt(Prompt::Permission(i), 0),
+            _ => {
+                let field = self.rows.get(item)?;
+                match field.kind {
+                    PreferenceKind::Choice(choices) => {
+                        let current = raw(&field.value);
+                        let selected = choices.iter().position(|s| *s == current);
+                        self.menu = Some(Menu::new(choices.to_vec(), selected, false));
+                    }
+                    PreferenceKind::Toggle => return self.change(Some((!field.checked()).to_string())),
+                    _ if field.key == "link-add" => {
+                        self.prompt(Prompt::AddLink, 0);
+                        self.link_url.update(cx, |input, cx| input.set_text("", window, cx));
+                        self.edit_input("", window, cx);
+                    }
+                    _ if field.key.starts_with("link-remove:") => self.prompt(Prompt::RemoveLink(field.key.clone()), 0),
+                    _ => {
+                        self.focus = Focus::Edit;
+                        self.edit_input(&raw(&field.value), window, cx);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn change(&mut self, value: Option<String>) -> Option<Action> {
+        let field = self.rows.get(*self.visible.get(self.index)?)?;
+        match field.change(value) {
+            Ok(action) => Some(action),
+            Err(_) => {
+                self.error = Some(tr("settings-invalid").into());
+                None
+            }
+        }
+    }
+
+    fn dialog_action(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
+        let dialog = self.dialog.as_mut()?;
+        let cancel = dialog.cancel();
+        let mut action = None;
+        match &mut dialog.prompt {
+            Prompt::Folders(folders) if index < cancel => {
+                if index == folders.len() {
+                    return Some(Action::PickFolders);
+                }
+                folders.remove(index);
+                dialog.index = index;
+                dialog.reveal();
+                return None;
+            }
+            Prompt::Folders(folders) if index > cancel => action = Some(Action::Folders(folders.clone())),
+            Prompt::Permission(i) if index > cancel => {
+                let grant = self.rows.get(Item::Permission(*i))?.checked();
+                action = Some(Action::Permission(*i, !grant));
+            }
+            Prompt::Reset if index > cancel => action = Some(Action::ResetAll),
+            Prompt::ClearFolders if index > cancel => action = Some(Action::Folders(Vec::new())),
+            Prompt::RemoveLink(key) if index > cancel => action = Some(Action::Extra(key.clone(), None)),
+            Prompt::AddLink if index < cancel => {
+                let input = if index == 0 { &self.input } else { &self.link_url };
+                window.focus(&input.read(cx).focus_handle(cx), cx);
+                dialog.index = index;
+                dialog.reveal();
+                return None;
+            }
+            Prompt::AddLink if index > cancel => {
+                let label = self.input.read(cx).text().trim();
+                let url = self.link_url.read(cx).text().trim();
+                if label.is_empty() || url.is_empty() {
+                    self.error = Some(tr("settings-invalid").into());
+                    dialog.reveal();
+                    return None;
+                }
+                action = Some(Action::Extra("link-add".into(), Some(format!("{label}\n{url}"))));
+            }
+            _ => {}
+        }
+        // Keep drafts while saving. A failed edit leaves the user in the
+        // prompt, with both the original text and the validation error.
+        if action.is_none() {
+            self.dialog = None;
+            window.focus(&self.handle, cx);
+        }
+        action
+    }
+
+    fn event(&mut self, event: Event, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
+        if self.closing.is_some() {
+            return None;
+        }
+        self.error = None;
+        if !matches!(event, Event::Dialog(_)) {
+            window.focus(&self.handle, cx);
+        }
+        match event {
+            Event::Close => self.closing = Some(Clock::global(cx).now()),
+            Event::Search => {
+                self.focus = Focus::Search;
+                self.edit_input(&self.query, window, cx);
+            }
+            Event::Config => {
+                self.focus = Focus::Sidebar;
+                return Some(Action::OpenConfig);
+            }
+            Event::Sections => {
+                self.focus = Focus::Sidebar;
+                self.menu = Some(Menu::new(self.rows.sections.clone(), Some(self.section_index()), true));
+            }
+            Event::Section(index) => {
+                if self.section != self.rows.sections[index] || !self.query.is_empty() {
+                    self.changed = Some(Clock::global(cx).now());
+                }
+                self.section = self.rows.sections[index];
+                self.query.clear();
+                self.focus = Focus::Sidebar;
+                self.update_list();
+                self.sidebar.scroll_to_item(index);
+            }
+            Event::Row(index) => self.select(index),
+            Event::Activate(index) => return self.activate(index, window, cx),
+            Event::Reset(index) => {
+                self.select(index);
+                let item = *self.visible.get(index)?;
+                if self.rows.get(item)?.resettable() {
+                    match item {
+                        Item::Folders => self.prompt(Prompt::ClearFolders, 0),
+                        Item::Permission(i) => self.prompt(Prompt::Permission(i), 0),
+                        _ => return self.change(None),
+                    }
+                }
+            }
+            Event::Dialog(index) => return self.dialog_action(index, window, cx),
+            Event::Choose(index) => {
+                let menu = self.menu.take()?;
+                if menu.sections {
+                    return self.event(Event::Section(index), window, cx);
+                }
+                return self.change(Some(menu.choices.get(index)?.to_string()));
+            }
+            Event::Cancel => {
+                if self.menu.take().is_some() || self.dialog.take().is_some() {
+                    return None;
+                }
+                if self.focus == Focus::Edit {
+                    self.focus = Focus::Row;
+                } else if self.focus == Focus::Search || !self.query.is_empty() {
+                    return self.event(Event::Section(self.section_index()), window, cx);
+                } else if self.focus == Focus::Row {
+                    self.focus = Focus::Sidebar;
+                    self.sidebar.scroll_to_item(self.section_index());
+                } else {
+                    return self.event(Event::Close, window, cx);
+                }
+            }
+        }
+        None
+    }
+
+    fn key(
+        &mut self,
+        stroke: KeyStroke,
+        repeat: bool,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) -> (bool, Option<Action>) {
+        let KeyStroke { key, modifiers } = stroke;
+        let shift = modifiers.shift;
+        let vertical = matches!(key, Key::Up | Key::Down | Key::Char('j' | 'k') | Key::Home | Key::End);
+        let left = matches!(key, Key::Left | Key::Char('h'));
+        let right = matches!(key, Key::Right | Key::Char('l'));
+        let activate = key == Key::Enter;
+        let handled = (true, None);
+        if self.closing.is_some() || repeat && matches!(key, Key::Enter | Key::Escape) {
+            return handled;
+        }
+        if key == Key::Space {
+            return (false, None);
+        }
+        let event = if key == Key::Char(',') && (modifiers.ctrl || modifiers.cmd) && !shift && !modifiers.alt {
+            if repeat {
+                return handled;
+            }
+            self.menu = None;
+            self.dialog = None;
+            Event::Close
+        } else if key == Key::Escape {
+            Event::Cancel
+        } else if let Some(menu) = &mut self.menu {
+            if key == Key::Enter {
+                Event::Choose(menu.index)
+            } else {
+                if vertical || key == Key::Tab || left || right {
+                    menu.index = destination(menu.index, menu.choices.len(), key, shift);
+                    menu.scroll.scroll_to_item(menu.index);
+                }
+                return handled;
+            }
+        } else if let Some(dialog) = &mut self.dialog {
+            let link = matches!(dialog.prompt, Prompt::AddLink);
+            if link && dialog.index < 2 && !matches!(key, Key::Enter | Key::Tab) {
+                return (false, None);
+            }
+            if key == Key::Enter && link && dialog.index < 2 {
+                Event::Dialog(if dialog.index == 0 { 1 } else { 3 })
+            } else if activate && !repeat {
+                Event::Dialog(dialog.index)
+            } else if vertical || left || right || key == Key::Tab {
+                dialog.index = destination(dialog.index, dialog.cancel() + 2, key, shift);
+                if link && dialog.index < 2 {
+                    Event::Dialog(dialog.index)
+                } else {
+                    window.focus(&self.handle, cx);
+                    dialog.reveal();
+                    return handled;
+                }
+            } else {
+                return handled;
+            }
+        } else if self.focus == Focus::Search {
+            if !matches!(key, Key::Enter | Key::Down | Key::Tab) {
+                return (false, None);
+            }
+            if self.visible.is_empty() {
+                return handled;
+            }
+            Event::Row(0)
+        } else if self.focus == Focus::Edit {
+            if !matches!(key, Key::Enter | Key::Tab) {
+                return (false, None);
+            }
+            self.error = None;
+            let action = self.change(Some(self.input.read(cx).text().into()));
+            return (true, action);
+        } else if key == Key::Char('/') || key == Key::Char('f') && (modifiers.ctrl || modifiers.cmd) {
+            Event::Search
+        } else if modifiers.ctrl || modifiers.cmd || modifiers.alt || repeat && !vertical && !left && !right {
+            return handled;
+        } else if key == Key::Char('c') {
+            Event::Config
+        } else if self.focus == Focus::Sidebar {
+            if vertical {
+                Event::Section(destination(self.section_index(), self.rows.sections.len(), key, shift))
+            } else if right || activate || key == Key::Tab {
+                Event::Row(0)
+            } else {
+                return handled;
+            }
+        } else if left {
+            self.focus = Focus::Sidebar;
+            self.sidebar.scroll_to_item(self.section_index());
+            return handled;
+        } else if vertical || key == Key::Tab {
+            Event::Row(destination(self.index, self.visible.len(), key, shift))
+        } else if key == Key::Char('r') {
+            Event::Reset(self.index)
+        } else if right
+            || activate
+            || key == Key::Char('p') && matches!(self.visible.get(self.index), Some(Item::Permission(_)))
+        {
+            Event::Activate(self.index)
+        } else {
+            return handled;
+        };
+        (true, self.event(event, window, cx))
+    }
+}
+
+impl MainWindow {
+    fn settings_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(state) = self.settings.as_mut() {
+            let action = state.event(event, window, cx);
+            self.settings_dispatch(action, window, cx);
+        }
+    }
+
+    fn settings_dispatch(&mut self, action: Option<Action>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(action) = action {
+            if matches!(action, Action::Close | Action::Setup)
+                && let Some(prior) = self.settings.as_ref().and_then(|state| state.prior.as_ref())
+            {
+                window.focus(prior, cx);
+            }
+            let editing =
+                self.settings.as_ref().is_some_and(|state| state.focus == Focus::Edit || state.dialog.is_some());
+            self.settings_action(action, window, cx);
+            if editing
+                && let Some(state) = self.settings.as_mut()
+                && state.error.is_none()
+                && state.dialog.is_none()
+            {
+                if state.focus == Focus::Edit {
+                    state.focus = if state.visible.is_empty() { Focus::Sidebar } else { Focus::Row };
+                    state.reveal();
+                }
+                window.focus(&state.handle, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn settings_key(
+        &mut self,
+        stroke: KeyStroke,
+        repeat: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(state) = self.settings.as_mut() else { return false };
+        let (handled, action) = state.key(stroke, repeat, window, cx);
+        if handled {
+            self.settings_dispatch(action, window, cx);
+        }
+        handled
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigation_wraps_in_either_direction_and_handles_empty_results() {
+        assert_eq!(destination(0, 3, Key::Char('k'), false), 2);
+        assert_eq!(destination(2, 3, Key::Down, false), 0);
+        assert_eq!(destination(0, 3, Key::Tab, true), 2);
+        assert_eq!(destination(0, 0, Key::Down, false), 0);
+    }
+}

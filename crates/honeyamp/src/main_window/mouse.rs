@@ -239,6 +239,7 @@ impl MainWindow {
         items.extend([
             MenuItem::separator(),
             MenuItem::new(honeyamp_i18n::tr("app-add"), None, |_, cx| crate::platform::menu::add_music_folder(cx)),
+            command(honeyamp_i18n::tr("platform-settings"), Command::Settings),
             command(honeyamp_i18n::tr("app-config"), Command::OpenConfig),
             MenuItem::separator(),
             command(honeyamp_i18n::tr("app-palette"), Command::CommandLine),

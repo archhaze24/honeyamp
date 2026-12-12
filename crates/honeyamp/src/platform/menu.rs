@@ -272,7 +272,7 @@ fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: b
         Menu::new("honeyamp").items([
             b.command(tr("platform-about-honeyamp"), Command::About),
             MenuItem::separator(),
-            b.command(tr("platform-settings"), Command::OpenConfig),
+            b.command(tr("platform-settings"), Command::Settings),
             MenuItem::submenu(Menu::new(tr("platform-language")).items(languages)),
             b.command(tr("platform-reload-config"), Command::ReloadConfig),
             b.command(tr("platform-launch-at-login"), Command::LaunchAtLogin(Switch::Toggle)).checked(launch_at_login),
@@ -495,7 +495,7 @@ mod tests {
             assert_eq!(shown(Command::Minimize), chord("cmd-m"));
             assert_eq!(shown(Command::Hide), chord("cmd-h"));
             assert_eq!(shown(Command::ToggleFullscreen), chord("ctrl-cmd-f"));
-            assert_eq!(shown(Command::OpenConfig), chord("cmd-,"));
+            assert_eq!(shown(Command::Settings), chord("cmd-,"));
             assert_eq!(shown(Command::Filter(None)), chord("cmd-f"));
             assert_eq!(shown(Command::Next), chord("cmd-right"));
             assert_eq!(shown(Command::NextAlbum), chord("shift-cmd-right"));
@@ -503,7 +503,7 @@ mod tests {
         } else {
             assert_eq!(shown(Command::Quit), chord("ctrl-q"));
             assert_eq!(shown(Command::CloseWindow), chord("ctrl-w"));
-            assert_eq!(shown(Command::OpenConfig), chord("ctrl-,"));
+            assert_eq!(shown(Command::Settings), chord("ctrl-,"));
             assert_eq!(shown(Command::Filter(None)), chord("ctrl-f"));
             assert_eq!(shown(Command::Next), None, "Alt shortcuts stay with the window");
         }
