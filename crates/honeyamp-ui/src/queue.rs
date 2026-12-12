@@ -367,13 +367,43 @@ impl Geometry {
     }
 }
 
+/// Interpolate all four edges and the corner together, including when a
+/// header changes shape halfway through a keyboard move.
+struct CursorRing {
+    shape: [Spring; 4],
+    shown: Tween,
+}
+
+impl CursorRing {
+    fn new(shape: [f32; 4]) -> Self {
+        Self { shape: shape.map(Spring::rest), shown: Tween::fixed(0.0) }
+    }
+
+    fn update(&mut self, shape: [f32; 4], visible: bool, clock: &Clock, now: Time) -> bool {
+        if self.shown.target() != f32::from(visible) {
+            let motion = if visible { Motion::POPUP_SHOW } else { Motion::POPUP_HIDE };
+            self.shown = clock.tween_at(now, self.shown.value(now), f32::from(visible), motion);
+        }
+        let mut moving = !self.shown.done(now);
+        for (spring, target) in self.shape.iter_mut().zip(shape) {
+            if clock.reduce_motion() {
+                spring.snap(target);
+            } else if spring.target() != target {
+                clock.spring_to_at(now, spring, target, Spring::RING);
+            }
+            moving |= spring.settle(now);
+        }
+        moving
+    }
+}
+
 /// The queue view: a heading with the time left, and the albums below it.
 pub struct QueueView {
     visual: visual::Visual,
     reorder: reorder::Reorder,
     reflow: Option<reflow::Reflow>,
     moving: Option<reflow::Moved>,
-    cursor_ring: Option<(Spring, Spring)>,
+    cursor_ring: Option<CursorRing>,
     albums: Vec<QueueAlbum>,
     cover_window: Option<Range<usize>>,
     covered: std::collections::HashSet<usize>,
@@ -1320,7 +1350,8 @@ impl QueueView {
         }
 
         self.visual.painted_cursor = None;
-        if let Some((album, stop)) = cursor {
+        let fading = self.cursor_ring.as_ref().is_some_and(|ring| ring.shown.value(now) > 0.0);
+        if let Some((album, stop)) = cursor.or_else(|| fading.then(|| self.cursor_stop()).flatten()) {
             let header = self.geometry.track_of(album, stop).is_none();
             let closed = header && self.geometry.folded[album];
             let inset = if closed { 0.0 } else { 4.0 };
@@ -1330,26 +1361,27 @@ impl QueueView {
                 offset += self.row_frame(album, row, now).0 - (BLOCK_TOP + BLOCK_HEAD + row as f32 * ROW);
             }
             let h = if header && !closed { COVER + 10.0 } else { self.geometry.stop_height(album, stop) };
-            let (top, size) = self.cursor_ring.get_or_insert_with(|| (Spring::rest(y), Spring::rest(h)));
-            // Block motion already carries the cursor. A second spring over
-            // the same distance would briefly send it past the selected item.
-            if offset != 0.0 {
-                top.snap(y);
+            let corner = if closed {
+                14.0
+            } else if header {
+                10.0
+            } else {
+                radius::ROW
+            };
+            let shape = [y, h, inset, corner];
+            let ring = self.cursor_ring.get_or_insert_with(|| CursorRing::new(shape));
+            // Reflow carries the cursor. A second spring would send it past
+            // the selected item. Skip long jumps across the viewport too.
+            if offset != 0.0 || (ring.shape[0].target() - y).abs() > height {
+                ring.shape[0].snap(y);
             }
-            let clock = Clock::global(cx);
-            for (spring, target) in [(&mut *top, y), (&mut *size, h)] {
-                if clock.reduce_motion() || (spring.target() - target).abs() > height {
-                    spring.snap(target);
-                } else if spring.target() != target {
-                    clock.spring_to_at(now, spring, target, Spring::RING);
-                }
-            }
-            if top.settle(now) | size.settle(now) {
+            if ring.update(shape, cursor.is_some(), Clock::global(cx), now) {
                 crate::debug::animate(window, cx, "queue cursor");
             }
             // Shift-click starts at the visible ring, including during reflow.
-            let ring_top = top.value(now) + offset - scroll;
-            if ring_top < height && ring_top + size.value(now) > 0.0 {
+            let [top, size, inset, corner] = ring.shape.each_ref().map(|spring| spring.value(now));
+            let ring_top = top + offset - scroll;
+            if cursor.is_some() && ring_top < height && ring_top + size > 0.0 {
                 self.visual.painted_cursor = self.cursor;
             }
             content.push(
@@ -1358,16 +1390,10 @@ impl QueueView {
                     .left(px(PAD_X + inset))
                     .top(px(ring_top))
                     .w(px(block_width - 2.0 * inset))
-                    .h(px(size.value(now)))
-                    .rounded(px(if closed {
-                        14.0
-                    } else if header {
-                        10.0
-                    } else {
-                        radius::ROW
-                    }))
+                    .h(px(size))
+                    .rounded(px(corner))
                     .border_1()
-                    .border_color(palette.white(0.6))
+                    .border_color(palette.white(0.6 * ring.shown.value(now)))
                     .into_any_element(),
             );
         } else {
@@ -1536,6 +1562,28 @@ mod tests {
 
     fn open(counts: &[usize]) -> Geometry {
         Geometry::new(counts.iter().map(|count| Block { tracks: *count, folded: false, foldable: false }).collect())
+    }
+
+    #[test]
+    fn ring_reverses_without_jumping_and_respects_reduced_motion() {
+        let mut clock = Clock::new();
+        let closed = [10.0, FOLDED, 0.0, 14.0];
+        let open = [15.0, COVER + 10.0, 4.0, 10.0];
+        let mut ring = CursorRing::new(closed);
+        assert!(ring.update(open, true, &clock, Time(0.0)));
+        let now = Time(0.04);
+        let before = ring.shape.each_ref().map(|spring| spring.value(now));
+        assert!(before[2] > 0.0 && before[2] < 4.0);
+        assert!(before[3] < 14.0 && before[3] > 10.0);
+        assert!(ring.update(closed, false, &clock, now));
+        for (spring, previous) in ring.shape.iter().zip(before) {
+            assert!((spring.value(now) - previous).abs() < 0.001);
+        }
+        assert!(!ring.update(closed, false, &clock, Time(1.0)));
+        assert_eq!(ring.shown.value(Time(1.0)), 0.0);
+        clock.set_reduce_motion(true);
+        ring.update(open, true, &clock, Time(2.0));
+        assert_eq!(ring.shape.each_ref().map(|spring| spring.value(Time(2.0))), open);
     }
 
     #[test]
