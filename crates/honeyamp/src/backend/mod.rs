@@ -39,7 +39,7 @@ use honeyamp_ui::album_grid::{AlbumDetails, AlbumKey, GroupDetails};
 
 use crate::app::{self, Backend};
 use crate::covers::{Cover, CoverProvider, CoverSink, QueueCover};
-use crate::main_window::{Feeder, Filtered, FrameFeed, LinkTags, MainWindow, NowPlaying, Watched, scanned};
+use crate::main_window::{Filtered, LinkTags, MainWindow, NowPlaying, Watched, scanned};
 use crate::platform::media;
 use crate::player::{
     BrowsePlace, EstimateDone, LinkTarget, Pick, Player, PlayerCommand, PlayerError, SearchResults, ShareArchive,
@@ -132,7 +132,7 @@ pub fn start(config: &Config, options: BackendOptions, cx: &mut App) -> Result<B
     honeyamp_ui::spectrum::set_source(cx, move || {
         let shared = levels.upgrade()?;
         let mut shared = shared.try_borrow_mut().ok()?;
-        shared.fed.then(|| shared.analyser.analysis())
+        shared.analysing.then(|| shared.analyser.analysis())
     });
     let drained = shared.clone();
     cx.spawn(async move |cx| {
@@ -231,8 +231,8 @@ struct Shared {
     search_pictures: search_pictures::SearchPictures,
     /// The spectrum of the player bar.
     analyser: Analyser,
-    /// Whether the main window has a feeder, which it has while music plays.
-    fed: bool,
+    /// Whether the spectrum should read live analysis from the engine.
+    analysing: bool,
     /// Whether the user asked for a rescan that has not finished yet: its end is told.
     rescan_asked: bool,
     /// The last query sent to the search and to the filter, and when: the debug overlay
@@ -303,7 +303,7 @@ impl Shared {
             thumbs: thumbs::Thumbs::default(),
             search_query: String::new(),
             search_pictures: search_pictures::SearchPictures::new(cache_dir),
-            fed: false,
+            analysing: false,
             rescan_asked: false,
             search_sent: None,
             filter_sent: None,
@@ -879,7 +879,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         .as_ref()
         .is_some_and(|old| old.ui.artist_pictures != state.ui.artist_pictures)
         .then_some(state.ui.artist_pictures);
-    let (changed, now, peaks, lyrics, albums, feeder) = {
+    let (changed, now, peaks, lyrics, albums, playback_changed) = {
         let mut shared = shared.borrow_mut();
         shared.position = state.position;
         let network_on = state.ui.network && shared.state.as_ref().is_none_or(|previous| !previous.ui.network);
@@ -908,11 +908,10 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             shared.request_thumbs();
             Some(albums)
         };
-        // The window is fed while music plays, and only then.
-        let feeder = (shared.fed != playing_now).then_some(playing_now);
-        shared.fed = playing_now;
+        let playback_changed = shared.analysing != playing_now;
+        shared.analysing = playing_now;
         let views = link_views(cx);
-        (changed, shared.now_playing(&views), peaks, lyrics, albums, feeder)
+        (changed, shared.now_playing(&views), peaks, lyrics, albums, playback_changed)
     };
     // The menu bar panel offers the same links as the window's player bar.
     if let (Some(entry), Some(now)) = (entry, now.as_ref()) {
@@ -928,17 +927,13 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     crate::platform::power::apply_setting(state.ui.power, cx);
     crate::platform::power::apply_rates(state.ui.fps, cx);
     tell_power(shared, cx);
-    if feeder.is_some() {
+    if playback_changed {
         // Music started or stopped: the spectra on screen follow it, or settle.
         honeyamp_ui::spectrum::wake(cx);
     }
-    let feeder = feeder.map(|playing| playing.then(|| frame_feeder(shared)));
     let remaining = shared.borrow().queue_time.remaining(state.position, state.shuffle);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
-        if let Some(feeder) = feeder {
-            window.set_feeder(feeder, cx);
-        }
         if let Some((albums, playing)) = albums {
             window.set_queue(albums, playing, remaining, cx);
         } else {
@@ -977,22 +972,9 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
     }
 }
 
-/// What feeds the main window while music plays: the player's latest position,
-/// fresher than the updates it sends.
-fn frame_feeder(shared: &Rc<RefCell<Shared>>) -> Feeder {
-    let shared = Rc::downgrade(shared);
-    Rc::new(move || {
-        let Some(shared) = shared.upgrade() else { return FrameFeed::default() };
-        let mut shared = shared.borrow_mut();
-        let latest = shared.core.as_ref().and_then(CorePlayer::position);
-        let position = latest.filter(|(entry, _)| Some(*entry) == shared.shown_entry).map(|(_, position)| position);
-        if let Some(position) = position {
-            shared.position = position;
-        }
-        FrameFeed { position: position.map(convert::seconds) }
-    })
-}
-
+// The core already sends positions at about 30 Hz. Polling its latest
+// position on another timer can advance the clock before the matching
+// event reaches the queue, making the remaining time skip a second.
 fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duration, cx: &mut App) {
     media::position(entry, position, cx);
     let remaining = {
@@ -1008,7 +990,7 @@ fn show_position(shared: &Rc<RefCell<Shared>>, entry: EntryId, position: Duratio
             .flatten()
     };
     with_window(shared, cx, |window, cx| {
-        window.set_position(convert::seconds(position), cx);
+        window.follow_position(convert::seconds(position), cx);
         if let Some(remaining) = remaining {
             window.set_queue_remaining(remaining, cx);
         }
@@ -1307,10 +1289,18 @@ impl Player for LivePlayer {
             shared.shown_entry = None;
             shared.shown_path = None;
             shared.shown_queue = None;
-            // A new window has no feeder yet.
-            shared.fed = false;
+            // Wake the spectrum when the new window receives its first playing state.
+            shared.analysing = false;
             let browse = shared.browse.clone();
-            (shared.view.clone(), shared.state.clone(), shared.lyrics.clone(), shared.waveform.clone(), browse)
+            // Position events continue while closed. The last full snapshot
+            // can be minutes behind, so don't paint it or publish it to media controls.
+            let mut state = shared.state.clone();
+            if let Some(snapshot) = &mut state
+                && snapshot.position != shared.position
+            {
+                Arc::make_mut(snapshot).position = shared.position;
+            }
+            (shared.view.clone(), state, shared.lyrics.clone(), shared.waveform.clone(), browse)
         };
         // Filling the window asks the player again (album details for the place it
         // comes back to), and the player is busy with this very call: fill it right

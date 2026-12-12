@@ -31,8 +31,7 @@
 //! view, filtered or not), [`MainWindow::set_cover`], [`MainWindow::set_queue`],
 //! [`MainWindow::set_now_playing`], [`MainWindow::set_playing`],
 //! [`MainWindow::set_position`], [`MainWindow::set_volume`], [`MainWindow::set_peaks`],
-//! [`MainWindow::set_lyrics`] and [`MainWindow::set_ui_settings`]; while music plays,
-//! [`MainWindow::set_feeder`] hands it the position at a steady pace. The spectra
+//! [`MainWindow::set_lyrics`] and [`MainWindow::set_ui_settings`]. The spectra
 //! follow the shared engine of [`honeyamp_ui::spectrum`] on their own. Every key
 //! and click comes back to it through the [dispatcher](crate::dispatch).
 
@@ -82,7 +81,7 @@ use crate::palette::{self, Palette, Taken};
 use crate::player::{self, BrowsePlace, LinkTarget, Pick};
 use feedback::{Feedback, NOTE_TIME, STATE_TIME, ToastSlot};
 pub(crate) use feedback::{Topic, Watched, queued, scanned};
-pub use surface::{Feeder, Filtered, FrameFeed, LinkTags, NowPlaying};
+pub use surface::{Filtered, LinkTags, NowPlaying};
 use views::{CenterEvent, CenterView, NowPlayingEvent, NowPlayingView, TitleMenu, TitleView};
 
 /// The size the window opens with, in logical pixels.
@@ -256,9 +255,6 @@ pub struct MainWindow {
     feedback_timer: Option<Task<()>>,
     /// What had the keyboard before the palette opened, to give it back when it closes.
     palette_return: Option<gpui::FocusHandle>,
-    /// What feeds the window while music plays, and the task that takes the feeds.
-    feeder: Option<Feeder>,
-    feed_task: Option<Task<()>>,
     /// The track shown as playing: its album, its place and its title.
     shown_track: Option<(AlbumKey, usize, SharedString)>,
     /// The track shown when the lyrics last came, as `shown_track` names it.
@@ -531,8 +527,6 @@ impl MainWindow {
             feedback: Feedback::default(),
             feedback_timer: None,
             palette_return: None,
-            feeder: None,
-            feed_task: None,
             shown_track: None,
             lyrics_track: None,
             lyrics_note_timer: None,

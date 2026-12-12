@@ -2,7 +2,6 @@
 //! into the views. Each takes plain data; none does work beyond handing it on, so
 //! [`MainWindow::set_position`] may be called many times a second.
 
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,22 +53,6 @@ const LYRICS_BACK_WITHIN: Duration = Duration::from_millis(250);
 /// How long a new track whose lyrics are being fetched from LRCLIB waits before it
 /// says it has none, unless the answer comes first.
 const LYRICS_FETCH_WAIT: Duration = Duration::from_secs(4);
-
-/// How many times a second the window takes a feed of the position: enough for the lit
-/// edge of the waveform and the lyrics to move smoothly. The feeds land on the frames
-/// the animations draw anyway ([`honeyamp_ui::power::until_tick`]). The spectra draw at
-/// their own rates ([`honeyamp_ui::spectrum`]).
-pub const POSITION_FEED_FPS: u32 = 15;
-
-/// What the player has for one feed of the window while it plays.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct FrameFeed {
-    /// The playback position in seconds, if it is known for the shown track.
-    pub position: Option<f32>,
-}
-
-/// Gives the window a [`FrameFeed`] each time it asks.
-pub type Feeder = Rc<dyn Fn() -> FrameFeed>;
 
 /// The track that plays, as the window shows it.
 #[derive(Clone)]
@@ -523,36 +506,16 @@ impl MainWindow {
         }
     }
 
-    /// Feeds the window the position from `feeder` at a steady pace
-    /// ([`POSITION_FEED_FPS`]), or stops with `None`. Give it one while music plays and
-    /// take it away when it stops: a window without a feeder draws no frames for it.
-    /// Every feed that changes something costs a frame of the whole window, and the
-    /// eye asks no more.
-    pub fn set_feeder(&mut self, feeder: Option<Feeder>, cx: &mut Context<Self>) {
-        self.feeder = feeder;
-        self.feed_task = self.feeder.is_some().then(|| {
-            cx.spawn(async move |this, cx| {
-                while let Ok(Some(wait)) = this.update(cx, |this, cx| this.feed(cx)) {
-                    cx.background_executor().timer(wait).await;
-                }
-            })
-        });
-    }
-
-    /// Takes one feed and says how long until the next, or `None` without a feeder.
-    fn feed(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
-        let _work = honeyamp_ui::debug::ui_work(cx, "task: playback feed");
-        let feeder = self.feeder.clone()?;
-        let feed = feeder();
-        // The next feed is due after `until_tick`, which is as long as the frame it makes
-        // may take: the trace judges that frame by it.
-        let wait = honeyamp_ui::power::until_tick(POSITION_FEED_FPS);
-        let interval = honeyamp_ui::power::interval(POSITION_FEED_FPS);
-        honeyamp_ui::debug::frame_for_paced(self.window_handle.window_id(), cx, "playback feed: position", interval);
-        if let Some(position) = feed.position {
-            self.set_position(position, cx);
-        }
-        Some(wait)
+    /// Follow the core's position events. Only a position that changes
+    /// something visible will cause a draw.
+    pub fn follow_position(&mut self, position: f32, cx: &mut Context<Self>) {
+        honeyamp_ui::debug::frame_for_paced(
+            self.window_handle.window_id(),
+            cx,
+            "playback position",
+            Duration::from_millis(33),
+        );
+        self.set_position(position, cx);
     }
 
     /// Shows the volume, from 0 to 1.
