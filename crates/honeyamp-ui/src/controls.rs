@@ -472,7 +472,7 @@ impl Tabs {
         let occupied = if hidden == 0 {
             visible + TAB_GAP * kept.len().saturating_sub(1) as f32
         } else {
-            let chip = SharedString::from(format!("More · {hidden}"));
+            let chip = SharedString::from(honeyamp_i18n::format("ui-more", &[("count", hidden.into())]));
             visible + tab_label_width(&chip, FontWeight::NORMAL, window, cx) + TAB_GAP * kept.len() as f32
         };
         occupied <= width
@@ -586,7 +586,7 @@ impl RenderOnce for Tabs {
         let room = self.fit.as_ref().map_or(f32::INFINITY, |fit| fit.width);
         let kept = tabs_that_fit(&widths, current, room);
         let hidden: Vec<_> = (0..widths.len()).filter(|index| !kept.contains(index)).collect();
-        let chip = SharedString::from(format!("More · {}", hidden.len()));
+        let chip = SharedString::from(honeyamp_i18n::format("ui-more", &[("count", hidden.len().into())]));
         let mut clipped = false;
         if let [index] = kept.as_slice() {
             let reserved =

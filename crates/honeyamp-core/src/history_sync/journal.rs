@@ -8,6 +8,7 @@ use std::{
     path::{Component, Path},
 };
 
+use honeyamp_i18n::tr;
 use honeyamp_library::{AlbumKey, TrackKey};
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +43,7 @@ fn validate(event: &Event) -> io::Result<()> {
         || !(0..LIMIT_MS).contains(&event.started_at_ms)
         || !(1..LIMIT_MS - event.started_at_ms).contains(&event.heard_ms)
     {
-        return Err(invalid("invalid listening history event"));
+        return Err(invalid(tr("card-event-invalid")));
     }
     Ok(())
 }
@@ -51,20 +52,20 @@ fn load(shard: &Directory, name: &str) -> io::Result<Event> {
     let file = shard.file(name)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > MAX_BYTES {
-        return Err(invalid("expected a small regular history file"));
+        return Err(invalid(tr("card-file-size")));
     }
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 != metadata.len() {
-        return Err(invalid("history file changed while reading"));
+        return Err(invalid(tr("card-file-changed")));
     }
-    let record: Record = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid history file"))?;
+    let record: Record = serde_json::from_slice(&bytes).map_err(|_| invalid(tr("card-file-invalid")))?;
     if record.version != VERSION {
-        return Err(invalid("unsupported history version"));
+        return Err(invalid(tr("card-unsupported")));
     }
     validate(&record.event)?;
     if !name.starts_with(&record.event.id) {
-        return Err(invalid("history event does not match its filename"));
+        return Err(invalid(tr("card-mismatch")));
     }
     Ok(record.event)
 }
@@ -78,7 +79,7 @@ enum Open {
 // prevents directories being renamed while their children are opened by path.
 fn journal(root: &Path, mode: Open) -> io::Result<(Directory, Directory, Directory)> {
     if root.components().any(|c| c == Component::ParentDir) {
-        return Err(invalid("expected a resolved music folder"));
+        return Err(invalid(tr("card-resolved")));
     }
     let root = Directory::root(root)?;
     // Check the same pinned directory that would receive the journal. An empty
@@ -123,7 +124,7 @@ pub(super) fn publish(root: &Path, event: &Event) -> io::Result<()> {
             if load(&shard, &name)? == *event {
                 Ok(())
             } else {
-                Err(invalid("conflicting history event"))
+                Err(invalid(tr("card-conflict")))
             }
         }
         result => result,
@@ -376,7 +377,7 @@ mod windows {
         let file = options.custom_flags(flags).open(path)?;
         let meta = file.metadata()?;
         if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 || meta.is_dir() != directory {
-            return Err(invalid("unexpected history file type"));
+            return Err(invalid(tr("card-type")));
         }
         Ok(file)
     }
@@ -412,12 +413,19 @@ mod windows {
         }
 
         pub(super) fn publish(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-            let mut temp = tempfile::NamedTempFile::new_in(&self.path)
-                .map_err(|error| io::Error::new(error.kind(), format!("creating history file: {error}")))?;
+            let mut temp = tempfile::NamedTempFile::new_in(&self.path).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    honeyamp_i18n::format("card-creating", &[("error", error.to_string().into())]),
+                )
+            })?;
             temp.write_all(bytes)?;
             temp.as_file().sync_all()?;
             temp.into_temp_path().persist_noclobber(self.path.join(name)).map_err(|error| {
-                io::Error::new(error.error.kind(), format!("publishing history file: {}", error.error))
+                io::Error::new(
+                    error.error.kind(),
+                    honeyamp_i18n::format("card-publishing", &[("error", error.error.to_string().into())]),
+                )
             })?;
             Ok(())
         }

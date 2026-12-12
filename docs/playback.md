@@ -269,11 +269,14 @@ Press `v` in full-screen lyrics to cycle through these visuals. The name appears
 - `halo`: the cover casts its colours around itself, and a ring of short bars stands out from its edges, the bass
   at the top and the treble down the sides; around the smaller cover of a narrow window it is smaller too.
 - `drift`: specks of light rising slowly, faster and brighter as the music gets busier.
-- `bars`: a spectrum below the album details when the cover sits beside the lyrics and there is room above the controls.
 - `off`: the lyrics alone.
 
 The visuals settle when playback pauses. The `reduce_motion` setting keeps them still.
 Power saver hides them. Use `:lyrics-visual aurora` to pick one directly. The choice is kept.
+
+Press `b` to toggle spectrum bars below the album details, even with the background off. In a narrow window the bars
+sit beside the cover. You can also use `:lyrics-bars on` or `:lyrics-bars off`.
+
 Where the links show, `K`, the arrow up, `h` or `l` takes the
 cursor to them ([keys](keyboard.md#the-lyrics)); a click works too. Playback keys, `:` and `?` work over them; a key
 that goes somewhere in the library (`gp`, `/`, a view, a link, "Open in window" from the search popup) closes them

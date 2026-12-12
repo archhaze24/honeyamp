@@ -484,6 +484,9 @@ pub fn is_player_command(command: &Command) -> bool {
             | Command::ToggleFormatInfo
             | Command::ToggleWaveform
             | Command::ToggleSpectrum
+            | Command::Language(_)
+            | Command::UiScale(_)
+            | Command::LyricsBars(_)
             | Command::Zoom(_)
             | Command::LyricsVisual(_)
             | Command::FilterOrder(_)

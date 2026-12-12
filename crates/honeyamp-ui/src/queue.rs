@@ -24,6 +24,7 @@ use gpui::{
     MouseUpEvent, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Task, Window, div,
     prelude::*, px,
 };
+use honeyamp_i18n::tr;
 
 use crate::{
     controls::{Button, HoverTint, hover_surface},
@@ -200,6 +201,41 @@ fn playing_emphasis(highlight: &Spring, now: Time, reflow: bool) -> f32 {
     }
     let remaining = (highlight.target() - highlight.value(now)).abs();
     (1.0 - remaining / ROW).clamp(0.0, 1.0)
+}
+
+/// Ramp both weights over time. Consecutive skips can place the highlight
+/// inside its destination on the first frame, before the title should be bold.
+#[derive(Clone, Copy)]
+struct TitleFade {
+    previous: Option<(u64, usize)>,
+    outgoing: f32,
+    incoming: Tween,
+}
+
+impl TitleFade {
+    fn new() -> Self {
+        Self { previous: None, outgoing: 0.0, incoming: Tween::fixed(1.0) }
+    }
+
+    fn change(&mut self, previous: Option<(u64, usize)>, clock: &Clock, now: Time) {
+        self.outgoing = self.incoming.value(now);
+        self.previous = previous;
+        self.incoming = if previous.is_none() || clock.reduce_motion() {
+            Tween::fixed(1.0)
+        } else {
+            clock.tween_at(now, 0.0, 1.0, Motion { seconds: 0.15, ..Motion::PLAYING_TITLE })
+        };
+    }
+
+    fn amount(&self, row: (u64, usize), current: bool, coverage: f32, now: Time) -> f32 {
+        if current {
+            self.incoming.value(now).min(coverage)
+        } else if self.previous == Some(row) {
+            self.outgoing * (1.0 - self.incoming.value(now))
+        } else {
+            0.0
+        }
+    }
 }
 
 /// A track's title, and its grey number and duration beside it.
@@ -497,6 +533,7 @@ pub struct QueueView {
     /// The top of the playing track's highlight in content coordinates: it glides
     /// to the next track instead of jumping.
     highlight: Spring,
+    title_fade: TitleFade,
     /// Whether the highlight glides to where the playing track is now (it changed)
     /// rather than jumping there (the rows moved).
     highlight_glides: bool,
@@ -556,6 +593,7 @@ impl QueueView {
             keyboard_focus: false,
             cursor: None,
             highlight: Spring::rest(0.0),
+            title_fade: TitleFade::new(),
             highlight_glides: false,
             bars: PlayingBars::default(),
             playing_accent: None,
@@ -1019,6 +1057,8 @@ impl QueueView {
             self.capture(cx);
         }
         let anchor = self.anchor().filter(|_| self.keyboard_focus && self.cursor.is_some());
+        let clock = Clock::global(cx);
+        self.title_fade.change(self.playing.filter(|_| playing.is_some()), clock, clock.now());
         self.playing = playing;
         self.relayout(cx);
         // An unfolded album that stopped playing may fold by itself again.
@@ -1141,6 +1181,9 @@ impl QueueView {
         if self.scroll.settle(now) | self.highlight.settle(now) {
             crate::debug::animate(window, cx, "queue scroll");
         }
+        if !self.title_fade.incoming.done(now) {
+            crate::debug::animate(window, cx, "queue title");
+        }
         self.tick_reflow(now, window, cx);
         self.visual.tick();
         self.scroll_drag(bounds, now, window, cx);
@@ -1240,10 +1283,7 @@ impl QueueView {
                 .filter(|(index, _)| *index == block && layout.fold > 0.5)
                 .and_then(|(_, track)| album.tracks.get(track).map(|row| (track, row)));
             let count = (!current && layout.fold > 0.0).then(|| {
-                let tracks = match album.tracks.len() {
-                    1 => "1 track".to_string(),
-                    count => format!("{count} tracks"),
-                };
+                let tracks = crate::format::tracks(album.tracks.len());
                 let prefix: SharedString =
                     if album.detail.is_empty() { tracks.into() } else { format!("{tracks} · ").into() };
                 let mut line = div()
@@ -1414,13 +1454,10 @@ impl QueueView {
                 let selected = self.visual.alpha(block, Some(row), now, window, cx);
                 let past = playing.is_some() && !is_playing && track.upcoming.is_none();
                 let dim = if past { palette.text_4 } else { palette.text_3 };
-                let title_color = if is_playing {
-                    mix(palette.text_2, palette.text, emphasis)
-                } else if past {
-                    palette.text_4
-                } else {
-                    palette.text_2
-                };
+                let strength = self.title_fade.amount((entry, row), is_playing, emphasis, now);
+                let title_color = mix(if past { palette.text_4 } else { palette.text_2 }, palette.text, strength);
+                // Reinforce the same glyphs without changing their advances.
+                // A different face would shift the end of long titles during a fade.
                 let number = div()
                     .w(px(16.0))
                     .flex_none()
@@ -1484,8 +1521,20 @@ impl QueueView {
                                 .min_w_0()
                                 .h(px(TRACK_TITLE.line))
                                 .text_color(title_color)
-                                .when(is_playing && emphasis >= 0.75, |title| title.font_weight(FontWeight::SEMIBOLD))
-                                .child(marquee_when("queue-track-title", track.title.clone(), track_cursor)),
+                                .relative()
+                                .child(marquee_when("queue-track-title", track.title.clone(), track_cursor))
+                                .when(strength > 0.0, |title| {
+                                    title.child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .bottom_0()
+                                            .left(px(0.5))
+                                            .w_full()
+                                            .opacity(strength * 0.8)
+                                            .child(marquee_when("queue-track-bold", track.title.clone(), track_cursor)),
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -1644,7 +1693,7 @@ impl Render for QueueView {
                             .line_height(px(text::TITLE.line))
                             // The heading takes the accent while the queue has the keyboard.
                             .text_color(if self.focus.is_focused(window) { palette.accent_soft } else { palette.text })
-                            .child("Queue"),
+                            .child(tr("ui-queue")),
                     )
                     .child(
                         div()
@@ -1704,11 +1753,11 @@ impl Render for QueueView {
                                         .text_color(palette.text_3)
                                         .text_size(px(text::BODY.size))
                                         .line_height(px(text::BODY.line))
-                                        .child("Play an album or add a track to start your queue."),
+                                        .child(tr("ui-queue-empty")),
                                 )
                                 .child(div().h(px(28.0)).opacity(button).when(browse || button > 0.0, |row| {
                                     row.child(
-                                        Button::new("browse-library", "Browse library")
+                                        Button::new("browse-library", tr("ui-browse"))
                                             .shortcut(self.browse_shortcut.clone())
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 if this.is_empty() && this.keyboard_focus {
@@ -1727,6 +1776,28 @@ impl Render for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_weight_ramps_on_single_and_repeated_skips() {
+        let mut clock = Clock::new();
+        let mut fade = TitleFade::new();
+        let start = Time(0.0);
+        fade.change(Some((1, 0)), &clock, start);
+        assert_eq!(fade.amount((1, 0), false, 0.0, start), 1.0);
+        assert_eq!(fade.amount((1, 1), true, 1.0, start), 0.0);
+        let half = start.after(0.075);
+        assert!((fade.amount((1, 1), true, 1.0, half) - 0.5).abs() < 0.01);
+        assert_eq!(fade.amount((1, 1), true, 0.2, half), 0.2);
+        assert_eq!(fade.amount((1, 1), true, 1.0, start.after(0.2)), 1.0);
+        for i in 1..8 {
+            let time = start.after(i as f32 * 0.033);
+            assert!(fade.amount((1, i), true, 1.0, time) < 0.1);
+            fade.change(Some((1, i)), &clock, time);
+        }
+        clock.set_reduce_motion(true);
+        fade.change(Some((1, 8)), &clock, start);
+        assert_eq!(fade.amount((1, 9), true, 1.0, start), 1.0);
+    }
 
     #[test]
     fn held_skip_keys_do_not_light_up_titles_ahead_of_the_highlight() {

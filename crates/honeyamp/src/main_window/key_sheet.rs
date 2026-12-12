@@ -266,19 +266,24 @@ fn default_rows(rows: Vec<KeyRow>, context: Context, usage: &CommandUsage, now: 
 /// The contexts of the keymap shown, in order, with the names their rows say.
 const CONTEXTS: [(Context, &str); 9] = [
     (Context::Global, ""),
-    (Context::Grid, "grid"),
-    (Context::Album, "open album"),
-    (Context::Queue, "queue"),
-    (Context::Lyrics, "lyrics"),
-    (Context::LyricsFullscreen, "full-screen lyrics"),
-    (Context::Filter, "filter field"),
-    (Context::CommandLine, "command line"),
-    (Context::Search, "search popup"),
+    (Context::Grid, "app-ctx-grid"),
+    (Context::Album, "app-ctx-album"),
+    (Context::Queue, "app-ctx-queue"),
+    (Context::Lyrics, "app-ctx-lyrics"),
+    (Context::LyricsFullscreen, "app-ctx-full"),
+    (Context::Filter, "app-ctx-filter"),
+    (Context::CommandLine, "app-ctx-command"),
+    (Context::Search, "app-ctx-search"),
 ];
 
 /// Where the keys of a row work, as the row says it: `None` for everywhere.
 pub(crate) fn context_name(context: Context) -> Option<&'static str> {
-    CONTEXTS.iter().find(|(known, _)| *known == context).map(|(_, name)| *name).filter(|name| !name.is_empty())
+    CONTEXTS
+        .iter()
+        .find(|(known, _)| *known == context)
+        .map(|(_, name)| *name)
+        .filter(|name| !name.is_empty())
+        .map(honeyamp_i18n::tr)
 }
 
 /// A key sequence as the palette shows it on one cap: its keys apart (`g p`), a chord
@@ -360,7 +365,7 @@ pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStrok
                 None => SharedString::from(format!("{} keys", next.longer)),
             },
             more: next.command.is_none() && next.longer > 0,
-            group: next.command.map_or("other", group_of).into(),
+            group: next.command.map_or(honeyamp_i18n::tr("app-ctx-other"), group_of).into(),
         })
         .collect()
 }
@@ -369,7 +374,7 @@ pub(super) fn continuations(keymap: &Keymap, context: Context, typed: &[KeyStrok
 /// window it goes to, the views it switches to, or the rest.
 fn group_of(command: &Command) -> &'static str {
     match command {
-        Command::View(_) | Command::NextView | Command::PreviousView => "views",
+        Command::View(_) | Command::NextView | Command::PreviousView => honeyamp_i18n::tr("app-ctx-views"),
         Command::Focus(_)
         | Command::FocusPanel(_)
         | Command::GotoPlaying
@@ -378,8 +383,8 @@ fn group_of(command: &Command) -> &'static str {
         | Command::GotoLyricsCurrent
         | Command::Back
         | Command::Top
-        | Command::Filter(None) => "places",
-        _ => "other",
+        | Command::Filter(None) => honeyamp_i18n::tr("app-ctx-places"),
+        _ => honeyamp_i18n::tr("app-ctx-other"),
     }
 }
 
@@ -605,9 +610,9 @@ mod tests {
         assert!(next.iter().all(|key| !key.label.is_empty()));
         // The keys after `g` come in groups: places, views, the rest.
         let group = |key: &str| next.iter().find(|next| next.key.as_ref() == key).map(|next| next.group.clone());
-        assert_eq!(group("q").as_deref(), Some("places"));
-        assert_eq!(group("r").as_deref(), Some("views"));
-        assert_eq!(group("c").as_deref(), Some("other"));
+        assert_eq!(group("q").as_deref(), Some(honeyamp_i18n::tr("app-ctx-places")));
+        assert_eq!(group("r").as_deref(), Some(honeyamp_i18n::tr("app-ctx-views")));
+        assert_eq!(group("c").as_deref(), Some(honeyamp_i18n::tr("app-ctx-other")));
         assert!(next.iter().any(|key| key.key.as_ref() == "c" && key.more));
         assert!(continuations(&keymap, Context::Grid, &[KeyStroke::plain(Key::Char('q'))]).is_empty());
     }

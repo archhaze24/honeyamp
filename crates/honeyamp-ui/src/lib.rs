@@ -33,6 +33,9 @@ use std::borrow::Cow;
 
 use gpui::{App, Application};
 
+mod scale;
+pub use scale::set_ui_scale;
+
 pub mod album_grid;
 pub mod backdrop;
 pub mod command_line;
@@ -93,5 +96,5 @@ pub fn init(cx: &mut App) {
 
 /// A GPUI application on the platform this binary was built for.
 pub fn application() -> Application {
-    Application::with_platform(gpui_platform::current_platform(false))
+    scale::application()
 }

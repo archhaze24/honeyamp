@@ -1152,6 +1152,9 @@ fn interface_settings_survive_a_restart() {
         Command::ToggleFormatInfo,
         Command::ToggleSpectrum,
         Command::Zoom(Zoom::In),
+        Command::Language(honeyamp_i18n::Language::parse("ru").unwrap()),
+        Command::UiScale(125),
+        Command::LyricsBars(Switch::On),
         Command::Zoom(Zoom::In),
         Command::LyricsVisual(Some(LyricsVisual::Off)),
         Command::FilterOrder(None),
@@ -1166,6 +1169,9 @@ fn interface_settings_survive_a_restart() {
         format_info: true,
         spectrum: false,
         zoom: 120,
+        language: honeyamp_i18n::Language::parse("ru").unwrap(),
+        ui_scale: 125,
+        lyrics_bars: true,
         lyrics_visual: LyricsVisual::Off,
         filter_order: FilterOrder::View,
         power: PowerSetting::Full,
@@ -1209,6 +1215,8 @@ fn interface_settings_survive_a_restart() {
     assert_eq!(h.state.view, "Years", "started in the saved view");
     h.player.command(Command::Zoom(Zoom::Reset)).expect("a player command");
     h.wait("the zoom reset", |h| h.state.ui.zoom == 100);
+    assert_eq!(h.state.ui.language.code(), "ru");
+    assert_eq!(h.state.ui.ui_scale, 125);
     h.player.command(Command::LyricsVisual(None)).expect("a player command");
     h.wait("round to the first", |h| h.state.ui.lyrics_visual == LyricsVisual::Glow);
     h.player.shutdown();

@@ -12,6 +12,7 @@ use gpui::{
     RenderImage, ResizeEdge, Rgba, Size, StyleRefinement, Tiling, TitlebarOptions, Window, WindowControlArea,
     WindowOptions, div, point, prelude::*, px, size,
 };
+use honeyamp_i18n::tr;
 
 use crate::{
     backdrop::Backdrop,
@@ -166,7 +167,7 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> imp
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .tooltip(move |_, cx| Tooltip::view(label, cx))
+            .tooltip(move |_, cx| Tooltip::view(tr(label), cx))
             .on_click(move |_, _, cx| shell.update(cx, |_, cx| cx.emit(event)))
             .child(
                 div()
@@ -191,9 +192,15 @@ fn borderless_window_buttons(window: &Window, shell: gpui::Entity<Shell>) -> imp
         .group("traffic-lights")
         .block_mouse_except_scroll()
         .flex()
-        .child(button("Close window", 0xff5f57, Icon::WindowClose, 0x990000, ShellEvent::CloseRequested))
-        .child(button("Minimize window", 0xfebc2e, Icon::WindowMinimize, 0x985600, ShellEvent::MinimizeRequested))
-        .child(button("Exit full screen", 0x28c840, Icon::WindowFullscreen, 0x036200, ShellEvent::FullscreenRequested))
+        .child(button("ui-close-window", 0xff5f57, Icon::WindowClose, 0x990000, ShellEvent::CloseRequested))
+        .child(button("ui-minimize", 0xfebc2e, Icon::WindowMinimize, 0x985600, ShellEvent::MinimizeRequested))
+        .child(button(
+            "ui-exit-fullscreen",
+            0x28c840,
+            Icon::WindowFullscreen,
+            0x036200,
+            ShellEvent::FullscreenRequested,
+        ))
 }
 
 /// An empty stretch of the title strip: dragging it moves the window, a double click
@@ -1195,7 +1202,7 @@ impl Render for Shell {
                 div().flex().flex_none().child(
                     IconButton::new("toggle-left", Icon::PanelLeft)
                         .active(self.left_visible() || takeover == Some(ShellSide::Left))
-                        .tooltip("Left panel")
+                        .tooltip(tr("ui-left-panel"))
                         .on_click(move |_, _, cx| {
                             toggle_left.update(cx, |shell, cx| shell.toggle(ShellSide::Left, cx))
                         }),
@@ -1207,7 +1214,7 @@ impl Render for Shell {
                 div().flex().flex_none().child(
                     IconButton::new("toggle-right", Icon::PanelRight)
                         .active(self.right_visible() || takeover == Some(ShellSide::Right))
-                        .tooltip("Right panel")
+                        .tooltip(tr("ui-right-panel"))
                         .on_click(move |_, _, cx| {
                             toggle_right.update(cx, |shell, cx| shell.toggle(ShellSide::Right, cx))
                         }),

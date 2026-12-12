@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use honeyamp_audio::loudness::{LoudnessSource, MeasuredPeaks};
 use honeyamp_audio::{Engine, Event, OutputDelay, PlaybackState};
+use honeyamp_i18n::tr;
 use honeyamp_library::{AlbumId, AlbumKey, Library, LyricsStore, TrackKey};
 
 use crate::browse::{ArrangedView, arrange};
@@ -81,6 +82,9 @@ const MUTED_SETTING: &str = "muted";
 const FORMAT_INFO_SETTING: &str = "ui.format_info";
 const WAVEFORM_SETTING: &str = "ui.waveform";
 const SPECTRUM_SETTING: &str = "ui.spectrum";
+const LANGUAGE_SETTING: &str = "ui.language";
+const UI_SCALE_SETTING: &str = "ui.scale";
+const LYRICS_BARS_SETTING: &str = "ui.lyrics_bars";
 const ZOOM_SETTING: &str = "ui.zoom";
 const LYRICS_VISUAL_SETTING: &str = "ui.lyrics_visual";
 const FILTER_ORDER_SETTING: &str = "ui.filter_order";
@@ -389,7 +393,7 @@ impl Core {
             data,
             history_worker: None,
             history_revision: 0,
-            history_status: "Off",
+            history_status: "card-disabled",
             history_problem: None,
             catalog,
             lyrics: None,
@@ -625,11 +629,11 @@ impl Core {
         let revision = self.history_revision.wrapping_add(1);
         let worker = if let Some(root) = root.as_deref() {
             if !self.can_sync_to(root) {
-                self.notice("Choose a music folder from the library for history sync".into());
+                self.notice(tr("card-choose").into());
                 return;
             }
             let Some(folder) = root.to_str() else {
-                self.error("History sync requires a folder with a Unicode name".into());
+                self.error(tr("card-unicode").into());
                 return;
             };
             if !save && let Some(worker) = self.history_worker.as_ref().filter(|worker| worker.root == folder) {
@@ -637,7 +641,7 @@ impl Core {
                 return;
             }
             let Some(path) = self.data.file() else {
-                self.error("History sync requires a writable user data file".into());
+                self.error(tr("card-writable").into());
                 return;
             };
             let input = self.input.clone();
@@ -647,7 +651,7 @@ impl Core {
             }) {
                 Ok(worker) => Some(worker),
                 Err(error) => {
-                    self.error(format!("Could not start history sync ({error})"));
+                    self.error(honeyamp_i18n::format("card-sync-start", &[("error", error.to_string().into())]));
                     return;
                 }
             }
@@ -656,13 +660,13 @@ impl Core {
         };
         self.history_revision = revision;
         self.history_worker = worker;
-        self.history_status = if root.is_some() { "Checking…" } else { "Off" };
+        self.history_status = if root.is_some() { "card-checking" } else { "card-disabled" };
         self.history_problem = None;
         self.state_dirty = true;
         if save {
             let folder = self.history_worker.as_ref().map(|worker| worker.root.clone()).unwrap_or_default();
             self.save_setting(HISTORY_ROOT, folder);
-            self.notice(if root.is_some() { "History sync on" } else { "History sync off" }.into());
+            self.notice(if root.is_some() { tr("card-history-on") } else { tr("card-history-off") }.into());
         }
     }
 
@@ -678,14 +682,14 @@ impl Core {
         {
             return;
         }
-        let recovering = matches!(self.history_status, "Waiting for folder" | "Needs attention");
+        let recovering = self.history_problem.is_some();
         self.history_status = report.status;
         self.history_problem.clone_from(&report.problem);
         self.state_dirty = true;
         if let Some(error) = report.problem {
-            self.notice(format!("History sync will retry automatically ({error})"));
+            self.notice(honeyamp_i18n::format("card-sync-error", &[("error", error.into())]));
         } else if recovering {
-            self.notice("History sync resumed".into());
+            self.notice(tr("card-resumed").into());
         }
     }
 
@@ -812,7 +816,7 @@ impl Core {
             library_roots: self.config.library.resolved_roots(),
             history_sync: super::HistorySync {
                 root: self.history_worker.as_ref().map(|worker| PathBuf::from(&worker.root)),
-                status: self.history_status.into(),
+                status: tr(self.history_status).into(),
                 problem: self.history_problem.clone(),
             },
         }
@@ -1928,6 +1932,18 @@ impl Core {
                 self.ui.spectrum = !self.ui.spectrum;
                 self.save_setting(SPECTRUM_SETTING, self.ui.spectrum.to_string());
             }
+            Command::Language(language) => {
+                self.ui.language = language;
+                self.save_setting(LANGUAGE_SETTING, language.code().to_string());
+            }
+            Command::UiScale(percent) => {
+                self.ui.ui_scale = percent.clamp(75, 150);
+                self.save_setting(UI_SCALE_SETTING, self.ui.ui_scale.to_string());
+            }
+            Command::LyricsBars(switch) => {
+                self.ui.lyrics_bars = switch.apply(self.ui.lyrics_bars);
+                self.save_setting(LYRICS_BARS_SETTING, self.ui.lyrics_bars.to_string());
+            }
             Command::Zoom(zoom) => {
                 let delta = UiSettings::ZOOM_STEP.saturating_mul(steps);
                 self.ui.zoom = match zoom {
@@ -2876,8 +2892,20 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         .setting(ZOOM_SETTING)
         .and_then(|value| value.parse::<u16>().ok())
         .map_or(UiSettings::DEFAULT_ZOOM, |zoom| zoom.clamp(UiSettings::MIN_ZOOM, UiSettings::MAX_ZOOM));
-    let lyrics_visual =
-        data.setting(LYRICS_VISUAL_SETTING).and_then(|name| LyricsVisual::from_stored(&name)).unwrap_or_default();
+    let ui_scale = data
+        .setting(UI_SCALE_SETTING)
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(config.appearance.ui_scale)
+        .clamp(75, 150);
+    let visual_name = data.setting(LYRICS_VISUAL_SETTING);
+    let mut lyrics_visual = visual_name.as_deref().and_then(LyricsVisual::from_stored).unwrap_or_default();
+    if visual_name.as_deref() == Some("bars") {
+        lyrics_visual = LyricsVisual::Off;
+        if data.setting(LYRICS_BARS_SETTING).is_none() {
+            let _ = data.write(Write::Setting { key: LYRICS_BARS_SETTING.into(), value: "true".into() });
+        }
+    }
+    let lyrics_bars = data.setting(LYRICS_BARS_SETTING).as_deref() == Some("true");
     let filter_order = data
         .setting(FILTER_ORDER_SETTING)
         .and_then(|name| FilterOrder::from_name(&name))
@@ -2901,6 +2929,13 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
         spectrum,
         zoom,
         lyrics_visual,
+        lyrics_bars,
+        language: data
+            .setting(LANGUAGE_SETTING)
+            .as_deref()
+            .and_then(honeyamp_i18n::Language::parse)
+            .unwrap_or(config.appearance.language),
+        ui_scale,
         filter_order,
         power,
         network,

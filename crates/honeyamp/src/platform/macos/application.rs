@@ -32,3 +32,20 @@ pub(crate) fn unhide_without_activation() {
         app.unhideWithoutActivation();
     }
 }
+use objc2_foundation::NSString;
+
+/// Keep the English titles while GPUI registers the windows menu and AppKit
+/// installs its full-screen item, then translate both titles in place.
+pub(crate) fn localize_menus() {
+    let Some(main_thread) = MainThreadMarker::new() else { return };
+    let Some(menu) = NSApplication::sharedApplication(main_thread).mainMenu() else { return };
+    for (name, key) in [("View", "platform-view"), ("Window", "platform-window")] {
+        if let Some(item) = menu.itemWithTitle(&NSString::from_str(name)) {
+            let title = NSString::from_str(honeyamp_i18n::tr(key));
+            item.setTitle(&title);
+            if let Some(submenu) = item.submenu() {
+                submenu.setTitle(&title);
+            }
+        }
+    }
+}

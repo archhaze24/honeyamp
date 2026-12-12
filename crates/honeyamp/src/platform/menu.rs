@@ -30,6 +30,7 @@ use honeyamp_core::command::{Change, Command, LyricsVisual, Panel, Switch, Zoom}
 use honeyamp_core::keymap::{Context, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::queue::Shuffle;
+use honeyamp_i18n::{Language, tr};
 use honeyamp_ui::text_input;
 
 use crate::dispatch::{self, Action, Origin, Outcome};
@@ -111,6 +112,8 @@ fn set_menus(cx: &mut App) {
         bind_shortcuts(shortcuts, cx);
     }
     cx.set_menus(menus);
+    #[cfg(target_os = "macos")]
+    super::macos::application::localize_menus();
 }
 
 /// Replaces the menu's key bindings with `shortcuts` (keys in GPUI's notation),
@@ -225,149 +228,166 @@ fn gpui_keystroke(stroke: &KeyStroke) -> Option<String> {
     Some(parts.join("-"))
 }
 
-/// A command's argument as a menu item's name: `glow` as `Glow`.
-fn title_case(name: &str) -> String {
-    let mut chars = name.chars();
-    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
-}
-
 /// The menu bar, left to right; `launch_at_login` checks its item.
 fn menus(b: &mut Builder, views: &[String], roots: &[String], launch_at_login: bool) -> Vec<Menu> {
     let remove_folders: Vec<MenuItem> = if roots.is_empty() {
-        vec![MenuItem::action("No Music Folders", RunCommand { command: Command::ShowWindow }).disabled(true)]
+        vec![
+            MenuItem::action(tr("platform-no-music-folders"), RunCommand { command: Command::ShowWindow })
+                .disabled(true),
+        ]
     } else {
         roots.iter().map(|root| b.command(root, Command::LibraryRemove(root.clone()))).collect()
     };
     let view_items: Vec<MenuItem> = views
         .iter()
         .enumerate()
-        .map(|(index, name)| b.command_or(name, Command::View(name.clone()), &[Command::View((index + 1).to_string())]))
+        .map(|(index, name)| {
+            b.command_or(
+                honeyamp_i18n::view_name(name),
+                Command::View(name.clone()),
+                &[Command::View((index + 1).to_string())],
+            )
+        })
         .collect();
-    let visual_items: Vec<MenuItem> = [b.command("Next", Command::LyricsVisual(None)), MenuItem::separator()]
-        .into_iter()
-        .chain(
-            LyricsVisual::ALL.map(|visual| b.command(&title_case(visual.name()), Command::LyricsVisual(Some(visual)))),
-        )
+    let visual_items: Vec<MenuItem> =
+        [b.command(tr("platform-next"), Command::LyricsVisual(None)), MenuItem::separator()]
+            .into_iter()
+            .chain(LyricsVisual::ALL.map(|visual| {
+                let name = match visual {
+                    LyricsVisual::Off => tr("platform-off"),
+                    LyricsVisual::Glow => tr("platform-glow"),
+                    LyricsVisual::Aurora => tr("platform-aurora"),
+                    LyricsVisual::Halo => tr("platform-halo"),
+                    LyricsVisual::Drift => tr("platform-drift"),
+                };
+                b.command(name, Command::LyricsVisual(Some(visual)))
+            }))
+            .collect();
+    let languages: Vec<_> = Language::choices()
+        .map(|language| {
+            b.command(language.name(), Command::Language(language)).checked(language == honeyamp_i18n::selected())
+        })
         .collect();
     vec![
         Menu::new("honeyamp").items([
-            b.command("About honeyamp", Command::About),
+            b.command(tr("platform-about-honeyamp"), Command::About),
             MenuItem::separator(),
-            b.command("Settings…", Command::OpenConfig),
-            b.command("Reload Config", Command::ReloadConfig),
-            b.command("Launch at Login", Command::LaunchAtLogin(Switch::Toggle)).checked(launch_at_login),
+            b.command(tr("platform-settings"), Command::OpenConfig),
+            MenuItem::submenu(Menu::new(tr("platform-language")).items(languages)),
+            b.command(tr("platform-reload-config"), Command::ReloadConfig),
+            b.command(tr("platform-launch-at-login"), Command::LaunchAtLogin(Switch::Toggle)).checked(launch_at_login),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(tr("platform-services"), SystemMenuType::Services),
             MenuItem::separator(),
-            b.command("Hide honeyamp", Command::Hide),
-            b.item("Hide Others", HideOtherApps, Some("alt-cmd-h".into())),
-            b.action("Show All", ShowAllApps, &[]),
+            b.command(tr("platform-hide-honeyamp"), Command::Hide),
+            b.item(tr("platform-hide-others"), HideOtherApps, Some("alt-cmd-h".into())),
+            b.action(tr("platform-show-all"), ShowAllApps, &[]),
             MenuItem::separator(),
-            b.command("Quit honeyamp", Command::Quit),
+            b.command(tr("platform-quit-honeyamp"), Command::Quit),
         ]),
-        Menu::new("File").items([
-            b.action("Add Music Folder…", AddMusicFolder, &[]),
-            MenuItem::submenu(Menu::new("Remove Music Folder").items(remove_folders)),
+        Menu::new(tr("platform-file")).items([
+            b.action(tr("platform-add-music-folder"), AddMusicFolder, &[]),
+            MenuItem::submenu(Menu::new(tr("platform-remove-music-folder")).items(remove_folders)),
             MenuItem::separator(),
-            b.command("Run Command…", Command::CommandLine),
+            b.command(tr("platform-run-command"), Command::CommandLine),
             MenuItem::separator(),
-            b.command("Close Window", Command::CloseWindow),
+            b.command(tr("platform-close-window"), Command::CloseWindow),
         ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Undo", text_input::Undo, OsAction::Undo),
-            MenuItem::os_action("Redo", text_input::Redo, OsAction::Redo),
+        Menu::new(tr("platform-edit")).items([
+            MenuItem::os_action(tr("platform-undo"), text_input::Undo, OsAction::Undo),
+            MenuItem::os_action(tr("platform-redo"), text_input::Redo, OsAction::Redo),
             MenuItem::separator(),
-            MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+            MenuItem::os_action(tr("platform-cut"), text_input::Cut, OsAction::Cut),
+            MenuItem::os_action(tr("platform-copy"), text_input::Copy, OsAction::Copy),
+            MenuItem::os_action(tr("platform-paste"), text_input::Paste, OsAction::Paste),
+            MenuItem::os_action(tr("platform-select-all"), text_input::SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
-            b.command("Filter View", Command::Filter(None)),
-            b.command("Next Match", Command::SearchNext),
-            b.command("Previous Match", Command::SearchPrevious),
-            b.command("Clear Filter", Command::FilterClear),
-            b.command("Search Everywhere…", Command::ToggleSearchPopup),
+            b.command(tr("platform-filter-view"), Command::Filter(None)),
+            b.command(tr("platform-next-match"), Command::SearchNext),
+            b.command(tr("platform-previous-match"), Command::SearchPrevious),
+            b.command(tr("platform-clear-filter"), Command::FilterClear),
+            b.command(tr("platform-search-everywhere"), Command::ToggleSearchPopup),
         ]),
         Menu::new("View").items(
             view_items
                 .into_iter()
                 .chain([
-                    b.command("Next View", Command::NextView),
-                    b.command("Previous View", Command::PreviousView),
+                    b.command(tr("platform-next-view"), Command::NextView),
+                    b.command(tr("platform-previous-view"), Command::PreviousView),
                     MenuItem::separator(),
-                    b.command("Toggle Left Panel", Command::TogglePanel(Panel::Left)),
-                    b.command("Toggle Right Panel", Command::TogglePanel(Panel::Right)),
-                    b.command("Full-Screen Lyrics", Command::ToggleLyricsFullscreen),
-                    MenuItem::submenu(Menu::new("Lyrics Background").items(visual_items)),
-                    b.command("Toggle Waveform", Command::ToggleWaveform),
-                    b.command("Toggle Spectrum", Command::ToggleSpectrum),
-                    b.command("Toggle Format Info", Command::ToggleFormatInfo),
+                    b.command(tr("platform-toggle-left-panel"), Command::TogglePanel(Panel::Left)),
+                    b.command(tr("platform-toggle-right-panel"), Command::TogglePanel(Panel::Right)),
+                    b.command(tr("platform-full-screen-lyrics"), Command::ToggleLyricsFullscreen),
+                    MenuItem::submenu(Menu::new(tr("platform-lyrics-background")).items(visual_items)),
+                    b.command(tr("platform-toggle-waveform"), Command::ToggleWaveform),
+                    b.command(tr("platform-toggle-spectrum"), Command::ToggleSpectrum),
+                    b.command(tr("platform-toggle-format-info"), Command::ToggleFormatInfo),
                     MenuItem::separator(),
-                    b.command("Zoom In", Command::Zoom(Zoom::In)),
-                    b.command("Zoom Out", Command::Zoom(Zoom::Out)),
-                    b.command("Actual Size", Command::Zoom(Zoom::Reset)),
+                    b.command(tr("platform-zoom-in"), Command::Zoom(Zoom::In)),
+                    b.command(tr("platform-zoom-out"), Command::Zoom(Zoom::Out)),
+                    b.command(tr("platform-actual-size"), Command::Zoom(Zoom::Reset)),
                     MenuItem::separator(),
-                    b.command("Go to Playing Album", Command::GotoPlaying),
-                    b.command("Go to Queue", Command::GotoQueueCurrent),
-                    b.command("Go to Lyrics", Command::GotoLyricsCurrent),
-                    b.command("Scroll to Selection", Command::RevealCursor),
-                    b.command("Back", Command::Back),
+                    b.command(tr("platform-go-to-playing-album"), Command::GotoPlaying),
+                    b.command(tr("platform-go-to-queue"), Command::GotoQueueCurrent),
+                    b.command(tr("platform-go-to-lyrics"), Command::GotoLyricsCurrent),
+                    b.command(tr("platform-scroll-to-selection"), Command::RevealCursor),
+                    b.command(tr("platform-back"), Command::Back),
                     MenuItem::separator(),
                     // macOS adds "Enter Full Screen" after these.
-                    b.action("Keyboard Shortcuts", ShowKeys, &[Command::Help(None)]),
+                    b.action(tr("platform-keyboard-shortcuts"), ShowKeys, &[Command::Help(None)]),
                 ])
                 .collect::<Vec<_>>(),
         ),
-        Menu::new("Controls").items([
-            b.command("Play/Pause", Command::PlayPause),
-            b.command("Stop", Command::Stop),
+        Menu::new(tr("platform-controls")).items([
+            b.command(tr("platform-play-pause"), Command::PlayPause),
+            b.command(tr("platform-stop"), Command::Stop),
             MenuItem::separator(),
-            b.command("Next Track", Command::Next),
-            b.command("Previous Track", Command::Previous),
-            b.command("Next Album", Command::NextAlbum),
-            b.command("Previous Album", Command::PreviousAlbum),
+            b.command(tr("platform-next-track"), Command::Next),
+            b.command(tr("platform-previous-track"), Command::Previous),
+            b.command(tr("platform-next-album"), Command::NextAlbum),
+            b.command(tr("platform-previous-album"), Command::PreviousAlbum),
             MenuItem::separator(),
-            b.command("Seek Forward 10 s", Command::Seek(Change::By(SEEK_STEP_MS))),
-            b.command("Seek Back 10 s", Command::Seek(Change::By(-SEEK_STEP_MS))),
+            b.command(tr("platform-seek-forward-10-s"), Command::Seek(Change::By(SEEK_STEP_MS))),
+            b.command(tr("platform-seek-back-10-s"), Command::Seek(Change::By(-SEEK_STEP_MS))),
             MenuItem::separator(),
-            b.command("Volume Up", Command::Volume(Change::By(VOLUME_STEP))),
-            b.command("Volume Down", Command::Volume(Change::By(-VOLUME_STEP))),
-            b.command("Mute", Command::ToggleMute),
+            b.command(tr("platform-volume-up"), Command::Volume(Change::By(VOLUME_STEP))),
+            b.command(tr("platform-volume-down"), Command::Volume(Change::By(-VOLUME_STEP))),
+            b.command(tr("ui-mute"), Command::ToggleMute),
             MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Shuffle").items([
-                b.command("Next Mode", Command::Shuffle(None)),
+            MenuItem::submenu(Menu::new(tr("platform-shuffle")).items([
+                b.command(tr("platform-next-mode"), Command::Shuffle(None)),
                 MenuItem::separator(),
-                b.command("Off", Command::Shuffle(Some(Shuffle::Off))),
-                b.command("Tracks", Command::Shuffle(Some(Shuffle::Tracks))),
-                b.command("Albums", Command::Shuffle(Some(Shuffle::Albums))),
+                b.command(tr("platform-off"), Command::Shuffle(Some(Shuffle::Off))),
+                b.command(tr("platform-tracks"), Command::Shuffle(Some(Shuffle::Tracks))),
+                b.command(tr("platform-albums"), Command::Shuffle(Some(Shuffle::Albums))),
             ])),
-            b.command("Add Random Album", Command::QueueRandomAlbum),
+            b.command(tr("platform-add-random-album"), Command::QueueRandomAlbum),
             MenuItem::separator(),
-            b.command("Play Next", Command::PlayNext),
-            b.command("Add to Queue", Command::QueueAdd),
-            b.command("Clear Queue", Command::QueueClear),
+            b.command(tr("platform-play-next"), Command::PlayNext),
+            b.command(tr("platform-add-to-queue"), Command::QueueAdd),
+            b.command(tr("platform-clear-queue"), Command::QueueClear),
             MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Lyrics Offset").items([
-                b.command("Later by 0.1 s", Command::LyricsOffset(Change::By(LYRICS_OFFSET_STEP_MS))),
-                b.command("Earlier by 0.1 s", Command::LyricsOffset(Change::By(-LYRICS_OFFSET_STEP_MS))),
-                b.command("Reset", Command::LyricsOffset(Change::To(0))),
+            MenuItem::submenu(Menu::new(tr("platform-lyrics-offset")).items([
+                b.command(tr("platform-later-by-0-1-s"), Command::LyricsOffset(Change::By(LYRICS_OFFSET_STEP_MS))),
+                b.command(tr("platform-earlier-by-0-1-s"), Command::LyricsOffset(Change::By(-LYRICS_OFFSET_STEP_MS))),
+                b.command(tr("platform-reset"), Command::LyricsOffset(Change::To(0))),
             ])),
         ]),
         // AppKit lists the open windows in the menu named "Window".
         Menu::new("Window").items([
-            b.command("Minimize", Command::Minimize),
-            b.action("Zoom", ZoomWindow, &[]),
+            b.command(tr("platform-minimize"), Command::Minimize),
+            b.action(tr("platform-zoom"), ZoomWindow, &[]),
             MenuItem::separator(),
             b.command("honeyamp", Command::ShowWindow),
-            b.command("Search", Command::ToggleSearchPopup),
+            b.command(tr("ui-search"), Command::ToggleSearchPopup),
             MenuItem::separator(),
-            b.action("Bring All to Front", BringAllToFront, &[]),
+            b.action(tr("platform-bring-all-to-front"), BringAllToFront, &[]),
         ]),
-        Menu::new("Help").items([
-            b.action("Keyboard Shortcuts", ShowKeys, &[Command::Help(None)]),
-            b.command("All Commands…", Command::CommandLine),
+        Menu::new(tr("platform-help")).items([
+            b.action(tr("platform-keyboard-shortcuts"), ShowKeys, &[Command::Help(None)]),
+            b.command(tr("platform-all-commands"), Command::CommandLine),
             MenuItem::separator(),
-            b.action("honeyamp on GitHub", OpenWebsite, &[]),
+            b.action(tr("platform-honeyamp-on-github"), OpenWebsite, &[]),
         ]),
     ]
 }
@@ -404,7 +424,7 @@ pub(crate) fn add_music_folder(cx: &mut App) {
         files: false,
         directories: true,
         multiple: true,
-        prompt: Some("Add to Library".into()),
+        prompt: Some(tr("platform-add-to-library").into()),
     });
     cx.spawn(async move |cx: &mut AsyncApp| {
         let folders: Vec<PathBuf> = match picked.await {

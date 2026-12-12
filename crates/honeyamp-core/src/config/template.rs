@@ -94,6 +94,10 @@ trackpad_track_swipes = {trackpad_track_swipes}
 # The waveform in the seek bar and the spectrum visualiser.
 waveform = {waveform}
 spectrum = {spectrum}
+# Interface size in percent (75 to 150). Grid zoom is separate.
+ui_scale = {ui_scale}
+# Use the system language or a code listed by :language.
+language = "{language}"
 # What the / filter keeps, in what order: "relevance" (the best matches first) or "view" (the
 # order of the view). The filter-order command switches it, and the choice is kept.
 filter_order = {filter_order}
@@ -150,6 +154,8 @@ inactive_fps = {inactive_fps}
         trackpad_track_swipes = appearance.trackpad_track_swipes,
         waveform = appearance.waveform,
         spectrum = appearance.spectrum,
+        language = appearance.language.code(),
+        ui_scale = appearance.ui_scale,
         filter_order = quoted(appearance.filter_order.name()),
         power = quoted(appearance.power.name()),
         artist_pictures = appearance.artist_pictures,

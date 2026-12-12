@@ -26,6 +26,8 @@
 
 use std::path::{Path, PathBuf};
 
+use honeyamp_i18n::tr;
+
 use crate::app::APP_ID;
 
 /// Whether honeyamp starts at login.
@@ -50,9 +52,9 @@ impl LoginState {
     /// The state in a word or two, for the command palette and messages.
     pub(crate) fn text(self) -> &'static str {
         match self {
-            LoginState::On => "on",
-            LoginState::Off => "off",
-            LoginState::Blocked => "blocked",
+            LoginState::On => tr("platform-login-on"),
+            LoginState::Off => tr("platform-login-off"),
+            LoginState::Blocked => tr("platform-login-blocked"),
         }
     }
 }
@@ -89,15 +91,21 @@ pub(crate) fn set(on: bool) -> Result<LoginState, String> {
 }
 
 fn set_entry(on: bool) -> Result<LoginState, String> {
-    let path = entry_path().ok_or("no home folder is known")?;
+    let path = entry_path().ok_or(tr("platform-home-unknown"))?;
     if on {
-        let program = std::env::current_exe().map_err(|error| format!("cannot tell where honeyamp is: {error}"))?;
+        let program =
+            std::env::current_exe().map_err(|error| format!("{}: {error}", tr("platform-program-unknown")))?;
         write_entry(&path, &program)?;
     } else {
         match std::fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("cannot remove {}: {error}", path.display())),
+            Err(error) => {
+                return Err(honeyamp_i18n::format(
+                    "platform-remove-failed",
+                    &[("path", path.display().to_string().into()), ("error", error.to_string().into())],
+                ));
+            }
         }
     }
     Ok(state())
@@ -156,29 +164,31 @@ fn entry_program(text: &str) -> Option<PathBuf> {
 /// What a login start says: whether it is set and allowed.
 pub(crate) fn describe(state: LoginState) -> String {
     match state {
-        LoginState::On if cfg!(windows) => {
-            "honeyamp starts at login, in the notification area without its window".into()
-        }
-        LoginState::On => "honeyamp starts at login, in the menu bar without its window".into(),
-        LoginState::Off => "honeyamp does not start at login".into(),
-        LoginState::Blocked if cfg!(windows) => {
-            "honeyamp is set to start at login, but the system has it switched off: allow it in Task Manager, \
-             Startup apps"
-                .into()
-        }
-        LoginState::Blocked => {
-            "honeyamp is set to start at login, but the system has it switched off: allow it in System Settings, \
-             General, Login Items"
-                .into()
-        }
+        LoginState::On if cfg!(windows) => tr("platform-login-windows"),
+        LoginState::On if cfg!(target_os = "linux") => tr("platform-login-linux"),
+        LoginState::On => tr("platform-login-macos"),
+        LoginState::Off => tr("platform-login-disabled"),
+        LoginState::Blocked if cfg!(windows) => tr("platform-login-blocked-windows"),
+        LoginState::Blocked => tr("platform-login-blocked-macos"),
     }
+    .into()
 }
 
 fn write_entry(path: &Path, program: &Path) -> Result<(), String> {
     if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| format!("cannot create {}: {error}", folder.display()))?;
+        std::fs::create_dir_all(folder).map_err(|error| {
+            honeyamp_i18n::format(
+                "platform-create-failed",
+                &[("path", folder.display().to_string().into()), ("error", error.to_string().into())],
+            )
+        })?;
     }
-    std::fs::write(path, entry_text(program)).map_err(|error| format!("cannot write {}: {error}", path.display()))
+    std::fs::write(path, entry_text(program)).map_err(|error| {
+        honeyamp_i18n::format(
+            "platform-write-failed",
+            &[("path", path.display().to_string().into()), ("error", error.to_string().into())],
+        )
+    })
 }
 
 /// Where the login entry is.

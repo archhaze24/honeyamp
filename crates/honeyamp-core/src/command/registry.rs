@@ -29,14 +29,14 @@ pub enum Category {
 impl Category {
     /// The heading of the category in help text.
     pub fn title(self) -> &'static str {
-        match self {
-            Category::Playback => "Playback",
-            Category::Queue => "Queue",
-            Category::Navigation => "Navigation",
-            Category::Layout => "Panels and views",
-            Category::SearchAndLyrics => "Search and lyrics",
-            Category::App => "App",
-        }
+        honeyamp_i18n::tr(match self {
+            Category::Playback => "key-category-playback",
+            Category::Queue => "key-category-queue",
+            Category::Navigation => "key-category-navigation",
+            Category::Layout => "key-category-panels-and-views",
+            Category::SearchAndLyrics => "key-category-search-and-lyrics",
+            Category::App => "key-category-app",
+        })
     }
 }
 
@@ -75,6 +75,11 @@ impl std::fmt::Debug for CommandSpec {
 }
 
 impl CommandSpec {
+    /// Description in the active interface language.
+    pub fn localized_description(&self) -> &'static str {
+        honeyamp_i18n::lookup(&format!("command-{}", self.name)).unwrap_or(self.description)
+    }
+
     /// The usage line: `seek <+SECS|-SECS|[H:]M:SS>`, `shuffle [off|tracks|albums]`.
     pub fn usage(&self) -> String {
         let mut usage = self.name.to_string();
@@ -165,13 +170,11 @@ impl<'a> Args<'a> {
 }
 
 /// A command line that is not a valid command.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
     /// Nothing but whitespace.
-    #[error("no command given")]
     Empty,
     /// The first word is no command's name or alias.
-    #[error("unknown command `{name}`{}", suggest(.suggestions))]
     UnknownCommand {
         /// The word as written.
         name: String,
@@ -179,7 +182,6 @@ pub enum ParseError {
         suggestions: Vec<&'static str>,
     },
     /// A required argument is missing.
-    #[error("`{command}` needs a {argument}: {usage}")]
     MissingArgument {
         /// The command's name.
         command: &'static str,
@@ -189,7 +191,6 @@ pub enum ParseError {
         usage: String,
     },
     /// An argument has a value the command does not accept.
-    #[error("`{command}`: `{value}` is not a valid {argument}; expected {expected}")]
     InvalidArgument {
         /// The command's name.
         command: &'static str,
@@ -201,7 +202,6 @@ pub enum ParseError {
         expected: &'static str,
     },
     /// Text after the last argument.
-    #[error("`{command}` does not take `{extra}`: {usage}")]
     UnexpectedArgument {
         /// The command's name.
         command: &'static str,
@@ -212,13 +212,48 @@ pub enum ParseError {
     },
 }
 
-fn suggest(suggestions: &[&'static str]) -> String {
-    match suggestions {
-        [] => String::new(),
-        [one] => format!("; did you mean `{one}`?"),
-        many => {
-            format!("; did you mean one of {}?", many.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", "))
-        }
+impl std::error::Error for ParseError {}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use honeyamp_i18n::format;
+
+        let argument_label =
+            |name: &'static str| honeyamp_i18n::lookup(&format!("key-arg-{}", name.replace(' ', "-"))).unwrap_or(name);
+        let text = match self {
+            Self::Empty => return f.write_str(honeyamp_i18n::tr("key-empty")),
+            Self::UnknownCommand { name, suggestions } => {
+                let key = match suggestions.len() {
+                    0 => "key-unknown",
+                    1 => "key-suggest",
+                    _ => "key-suggest-many",
+                };
+                let names = suggestions.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ");
+                format(key, &[("name", name.as_str().into()), ("names", names.into())])
+            }
+            Self::MissingArgument { command, argument, usage } => format(
+                "key-missing",
+                &[
+                    ("command", (*command).into()),
+                    ("argument", argument_label(argument).into()),
+                    ("usage", usage.as_str().into()),
+                ],
+            ),
+            Self::InvalidArgument { command, argument, value, expected } => format(
+                "key-invalid",
+                &[
+                    ("command", (*command).into()),
+                    ("argument", argument_label(argument).into()),
+                    ("value", value.as_str().into()),
+                    ("expected", (*expected).into()),
+                ],
+            ),
+            Self::UnexpectedArgument { command, extra, usage } => format(
+                "key-extra",
+                &[("command", (*command).into()), ("extra", extra.as_str().into()), ("usage", usage.as_str().into())],
+            ),
+        };
+        f.write_str(&text)
     }
 }
 
@@ -232,7 +267,7 @@ const VERTICAL_ARG: &[ArgSpec] = &[ArgSpec { name: "direction", forms: "up|down"
 const AREA_ARG: &[ArgSpec] = &[ArgSpec { name: "area", forms: "grid|queue|lyrics|left|right", optional: false }];
 const ORDER_ARG: &[ArgSpec] = &[ArgSpec { name: "order", forms: "relevance|view", optional: true }];
 const VISUAL_ARG: &[ArgSpec] =
-    &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift|bars", optional: true }];
+    &[ArgSpec { name: "visualization", forms: "next|off|glow|aurora|halo|drift", optional: true }];
 const POWER_ARG: &[ArgSpec] = &[ArgSpec { name: "setting", forms: "next|auto|full|saver", optional: true }];
 const FPS_ARGS: &[ArgSpec] = &[
     ArgSpec { name: "animation", forms: "spectrum|visual|marquee|markers|gap", optional: true },
@@ -342,7 +377,9 @@ static COMMANDS: &[CommandSpec] = &[
     spec("queue-random-album", &["random"], Queue, NO_ARGS, "Add a random album to the end of the queue", |_| {
         Ok(Command::QueueRandomAlbum)
     }),
-    spec("queue-remove", &[], Queue, NO_ARGS, "Remove the selected entry from the queue", |_| Ok(Command::QueueRemove)),
+    spec("queue-remove", &[], Queue, NO_ARGS, "Remove all marked entries or the entry under the cursor", |_| {
+        Ok(Command::QueueRemove)
+    }),
     spec("queue-move-up", &[], Queue, NO_ARGS, "Move the selected track or album up in the queue", |_| {
         Ok(Command::QueueMoveUp)
     }),
@@ -457,8 +494,34 @@ static COMMANDS: &[CommandSpec] = &[
     spec("toggle-lyrics-fullscreen", &[], Layout, NO_ARGS, "Open or close full-screen lyrics", |_| {
         Ok(Command::ToggleLyricsFullscreen)
     }),
+    spec(
+        "language",
+        &[],
+        Layout,
+        &[ArgSpec { name: "language", forms: "CODE", optional: false }],
+        "Choose the interface language",
+        |a| a.required(honeyamp_i18n::Language::parse).map(Command::Language),
+    ),
+    spec(
+        "ui-scale",
+        &[],
+        Layout,
+        &[ArgSpec { name: "percent", forms: "75-150", optional: false }],
+        "Set the interface size in percent",
+        |a| a.required(|s| s.parse::<u16>().ok().filter(|n| (75..=150).contains(n))).map(Command::UiScale),
+    ),
+    spec("lyrics-bars", &[], Layout, SWITCH_ARG, "Show or hide spectrum bars in full-screen lyrics", |a| {
+        Ok(Command::LyricsBars(a.optional(|name| args::choice(args::SWITCHES, name))?.unwrap_or_default()))
+    }),
     spec("lyrics-visual", &[], Layout, VISUAL_ARG, "Choose or cycle the full-screen lyrics visual", |a| {
-        a.optional(args::lyrics_visual).map(|visual| Command::LyricsVisual(visual.flatten()))
+        Ok(a.optional(|name| {
+            if name.eq_ignore_ascii_case("bars") {
+                Some(Command::LyricsBars(Switch::On))
+            } else {
+                args::lyrics_visual(name).map(Command::LyricsVisual)
+            }
+        })?
+        .unwrap_or(Command::LyricsVisual(None)))
     }),
     spec("toggle-waveform", &["waveform"], Layout, NO_ARGS, "Show or hide the waveform in the seek bar", |_| {
         Ok(Command::ToggleWaveform)
@@ -813,7 +876,7 @@ pub fn help_text() -> String {
             category = Some(spec.category);
             let _ = writeln!(text, "{}", spec.category.title());
         }
-        let _ = writeln!(text, "  {left:width$}  {}", spec.description);
+        let _ = writeln!(text, "  {left:width$}  {}", spec.localized_description());
     }
     text
 }
@@ -842,7 +905,11 @@ mod tests {
         assert_eq!(LyricsVisual::from_stored("Spectrum"), Some(LyricsVisual::Glow));
         assert_eq!(LyricsVisual::from_stored("waveform"), Some(LyricsVisual::Glow));
         assert_eq!(LyricsVisual::from_stored("off"), Some(LyricsVisual::Off));
-        assert_eq!(LyricsVisual::from_stored("bars"), Some(LyricsVisual::Bars));
+        assert_eq!(ok("lyrics-visual bars"), Command::LyricsBars(Switch::On));
+        assert_eq!(ok("lyrics-bars"), Command::LyricsBars(Switch::Toggle));
+        assert_eq!(ok("ui-scale 125"), Command::UiScale(125));
+        assert!(parse("ui-scale 74").is_err());
+        assert!(parse("ui-scale 151").is_err());
         assert_eq!(LyricsVisual::from_stored("unknown"), None);
         assert_eq!(FilterOrder::Relevance.toggled().toggled(), FilterOrder::Relevance);
         assert_eq!(FilterOrder::from_name("VIEW"), Some(FilterOrder::View));
@@ -995,7 +1062,7 @@ mod tests {
         );
 
         let missing = parse("seek").expect_err("missing");
-        assert_eq!(missing.to_string(), "`seek` needs a position: seek <+SECS|-SECS|[H:]M:SS>");
+        assert_eq!(missing.to_string(), "`seek` requires an argument for position. Usage: seek <+SECS|-SECS|[H:]M:SS>");
         let invalid = parse("volume loud").expect_err("invalid");
         assert_eq!(invalid.to_string(), "`volume`: `loud` is not a valid volume; expected 0-100|+N|-N");
         assert!(matches!(parse("toggle-panel middle"), Err(ParseError::InvalidArgument { argument: "panel", .. })));
@@ -1054,6 +1121,8 @@ mod tests {
             Command::LyricsOffset(Change::By(100)),
             Command::Help(None),
             Command::Zoom(crate::command::Zoom::Out),
+            Command::UiScale(125),
+            Command::LyricsBars(Switch::Toggle),
             Command::Filter(Some("year:1997 water".into())),
             Command::Filter(None),
             Command::LaunchAtLogin(Switch::On),
@@ -1083,7 +1152,7 @@ mod tests {
     fn every_command_parses_and_names_itself() {
         let examples = [
             "+1", "50", "off", "down", "up", "grid", "left", "in", "Albums", "query", "0", "seek", "next", "album",
-            "local",
+            "local", "100", "system",
         ];
         let mut seen = std::collections::HashSet::new();
         for spec in commands() {

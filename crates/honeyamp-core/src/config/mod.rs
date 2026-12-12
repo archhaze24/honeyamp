@@ -241,6 +241,10 @@ pub struct AppearanceConfig {
     pub waveform: bool,
     /// Show the spectrum visualiser.
     pub spectrum: bool,
+    /// Preferred interface language.
+    pub language: honeyamp_i18n::Language,
+    /// Interface size in percent.
+    pub ui_scale: u16,
     /// The order of what the live filter keeps, until `filter-order` changes it.
     pub filter_order: crate::command::FilterOrder,
     /// How often what moves with the music draws, until `power` changes it.
@@ -263,6 +267,8 @@ impl Default for AppearanceConfig {
             trackpad_track_swipes: cfg!(any(target_os = "macos", windows)),
             waveform: true,
             spectrum: true,
+            language: Default::default(),
+            ui_scale: 100,
             filter_order: crate::command::FilterOrder::Relevance,
             power: crate::command::PowerSetting::Auto,
             artist_pictures: true,

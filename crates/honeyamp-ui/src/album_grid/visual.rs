@@ -228,14 +228,11 @@ impl VisualCount {
     /// Item count with the appropriate singular or plural noun.
     pub fn label(self) -> String {
         if self.track_count > 0 && self.track_count < self.count {
-            let albums = self.count - self.track_count;
-            let a = if albums == 1 { "album" } else { "albums" };
-            let t = if self.track_count == 1 { "track" } else { "tracks" };
-            return format!("{albums} {a} + {} {t}", self.track_count);
+            let albums = crate::format::albums(self.count - self.track_count);
+            let tracks = crate::format::tracks(self.track_count);
+            return format!("{albums} + {tracks}");
         }
-        let item = if self.tracks { "track" } else { "album" };
-        let plural = if self.count == 1 { "" } else { "s" };
-        format!("{} {item}{plural}", self.count)
+        if self.tracks { crate::format::tracks(self.count) } else { crate::format::albums(self.count) }
     }
 }
 

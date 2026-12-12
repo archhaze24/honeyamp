@@ -343,7 +343,7 @@ impl MainWindow {
         let views = config.views.iter().map(|view| SharedString::from(view.name.clone())).collect();
 
         let grid = cx.new(|cx| AlbumGrid::new(Vec::new(), cx));
-        let filter = cx.new(|cx| TextInput::new("Filter", window, cx));
+        let filter = cx.new(|cx| TextInput::new(honeyamp_i18n::tr("app-filter"), window, cx));
         let command = cx.new(|cx| TextInput::new("", window, cx));
         let queue = cx.new(QueueView::new);
         queue.update(cx, set_queue_shortcut);
@@ -823,7 +823,7 @@ impl MainWindow {
             Direction::Left | Direction::Right => self.screen.update(cx, |screen, cx| screen.enter_links(false, cx)),
             Direction::Down => true,
         };
-        if entered { Ok(None) } else { Err(DispatchError::NotHere("the playing track has no links")) }
+        if entered { Ok(None) } else { Err(DispatchError::NotHere(honeyamp_i18n::tr("app-no-links"))) }
     }
 
     /// What the full-screen lyrics take themselves instead of going first or doing
@@ -1037,14 +1037,14 @@ impl MainWindow {
         match command {
             Command::SelectionOrder => {
                 if area != Area::Grid || !self.center.update(cx, |center, cx| center.toggle_selection_order(cx)) {
-                    return Err(DispatchError::NotHere("mark albums or tracks first"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-mark")));
                 }
             }
             Command::Visual | Command::VisualRange => {
                 if area != Area::Grid
                     || !self.grid.update(cx, |grid, cx| grid.toggle_visual(command == Command::VisualRange, cx))
                 {
-                    return Err(DispatchError::NotHere("select an album or track first"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-choose")));
                 }
             }
             Command::CommandLine => self.open_command_line(window, cx),
@@ -1123,7 +1123,7 @@ impl MainWindow {
                 Area::Lyrics if !self.on_links(window, cx) => {
                     self.lyrics.update(cx, |lyrics, cx| lyrics.activate_cursor(cx));
                 }
-                _ => return Err(DispatchError::NotHere("playing from a lyric line works on a track or a lyric line")),
+                _ => return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-only-line"))),
             },
             Command::RevealCursor => match area {
                 Area::Grid => self.grid.update(cx, |grid, cx| grid.reveal_cursor(cx)),
@@ -1161,27 +1161,27 @@ impl MainWindow {
             Command::ContextMenu => self.open_cursor_menu(area, window, cx),
             Command::ShowPlayingDetails => {
                 if self.player_bar.read(cx).track().is_none() {
-                    return Err(DispatchError::NotHere("nothing is playing"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-silent")));
                 }
                 self.set_details(!self.details.open(), cx);
             }
             Command::PlayAlbum | Command::PlaySelection => {
                 if area != Area::Grid {
-                    return Err(DispatchError::NotHere("playing an album works in the grid"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-grid")));
                 }
                 let pick = self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)?;
                 if command == Command::PlayAlbum && matches!(pick, Pick::Group { .. }) {
-                    return Err(DispatchError::NotHere("open the group and pick an album to play"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-pick")));
                 }
                 dispatch::post(Action::Play(pick), Origin::Window, cx);
             }
             Command::LyricsFetch(_) => {
                 if area != Area::Grid {
-                    return Err(DispatchError::NotHere("fetching an album's lyrics works on an album of the grid"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-fetch")));
                 }
                 let pick = match self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)? {
                     Pick::Group { .. } => {
-                        return Err(DispatchError::NotHere("open the group and pick one of its albums"));
+                        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-pick-one")));
                     }
                     pick => pick,
                 };
@@ -1197,32 +1197,32 @@ impl MainWindow {
                     }),
                     Area::Grid => match self.cursor_pick(cx).ok_or(DispatchError::NothingSelected)? {
                         Pick::Group { .. } => {
-                            return Err(DispatchError::NotHere("open the group to queue one of its albums"));
+                            return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-pick-add")));
                         }
                         pick => dispatch::post(Action::Enqueue(pick, placement), Origin::Window, cx),
                     },
                     Area::Queue | Area::Lyrics => {
-                        return Err(DispatchError::NotHere("queueing works in the grid and in an open album"));
+                        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-pick-grid")));
                     }
                 }
             }
             Command::QueueMoveUp | Command::QueueMoveDown => {
                 if area != Area::Queue {
-                    return Err(DispatchError::NotHere("Select a track or album in the queue first"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-choose-queue")));
                 }
                 let queue = self.queue.read(cx);
                 if !queue.can_reorder() {
-                    return Err(DispatchError::NotHere("Turn off shuffle to reorder the queue"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-shuffle-off")));
                 }
                 let (entry, track) = queue.cursor().ok_or(DispatchError::NothingSelected)?;
                 let movement = queue
                     .step_move(entry, track, command == Command::QueueMoveDown)
-                    .ok_or(DispatchError::NotHere("Already at the edge of the queue"))?;
+                    .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-edge")))?;
                 self.queue.update(cx, |queue, cx| queue.request_reorder(movement, cx));
             }
             Command::QueueRemove => match area {
                 Area::Queue => self.queue.update(cx, |queue, cx| queue.remove_at_cursor(cx)),
-                _ => return Err(DispatchError::NotHere("removing works in the queue: move there with l or Tab")),
+                _ => return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-goto-queue"))),
             },
             Command::SearchNext | Command::SearchPrevious => {
                 self.step_match(command == Command::SearchNext, window, cx)?;
@@ -1267,13 +1267,13 @@ impl MainWindow {
             }
             Command::GotoPlayingIn(facet) => {
                 let target = player::with(cx, |player, cx| player.playing_target(facet, cx))
-                    .ok_or(DispatchError::NotHere("nothing plays, or no view shows that"))?;
+                    .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-missing")))?;
                 self.show_target(target, window, cx);
             }
             Command::GotoCursor(facet) => {
                 let pick = self.navigation_pick(area, cx).ok_or(DispatchError::NothingSelected)?;
                 let target = player::with(cx, |player, cx| player.locate_related(pick, facet, cx))
-                    .ok_or(DispatchError::NotHere("no view shows that part of the selection"))?;
+                    .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-no-view")))?;
                 self.show_target(target, window, cx);
             }
             Command::TogglePanel(panel) => {
@@ -1305,10 +1305,10 @@ impl MainWindow {
             Command::TagNotes => {
                 // On a tile, or in the open album's panel (its track list included).
                 if area != Area::Grid {
-                    return Err(DispatchError::NotHere("tag notes open on an album of the grid"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-tag-grid")));
                 }
                 if !self.grid.update(cx, |grid, cx| grid.toggle_notes(cx)) {
-                    return Ok(Some("This album has no tag notes".into()));
+                    return Ok(Some(honeyamp_i18n::tr("app-no-notes").into()));
                 }
             }
             Command::GotoQueueCurrent => {
@@ -1330,7 +1330,7 @@ impl MainWindow {
                 self.sync_focus(window, cx);
             }
             Command::Back => {
-                let place = self.back.pop().ok_or(DispatchError::NotHere("there is nowhere to go back to"))?;
+                let place = self.back.pop().ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-no-back")))?;
                 self.go_to(place, window, cx);
             }
             Command::SeekLine(step) => return Ok(self.seek_line(step, 1, cx)),
@@ -1357,7 +1357,7 @@ impl MainWindow {
         }
         let lines = self.lyrics.read(cx).line_starts();
         if !lines.iter().any(|(_, sung)| *sung) {
-            return Some("No synced lyrics".into());
+            return Some(honeyamp_i18n::tr("app-unsynced").into());
         }
         let stops = line_stops(&lines);
         // The line asked for last, if that was a moment ago and on these lines.
@@ -1394,14 +1394,14 @@ impl MainWindow {
             }
             Command::QueueMoveUp | Command::QueueMoveDown => {
                 if !queue.can_reorder() {
-                    return Err(DispatchError::NotHere("Turn off shuffle to reorder the queue"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-shuffle-off")));
                 }
                 if !queue.visual_contiguous() {
-                    return Err(DispatchError::NotHere("Only adjacent tracks or albums can move together"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-adjacent")));
                 }
                 let movement = queue
                     .visual_move(command == Command::QueueMoveDown)
-                    .ok_or(DispatchError::NotHere("Already at the edge of the queue"))?;
+                    .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-edge")))?;
                 self.queue.update(cx, |queue, cx| queue.move_visual(movement, cx));
                 return Ok(None);
             }
@@ -1668,7 +1668,7 @@ impl MainWindow {
             }
             Area::Lyrics => {
                 if self.lyrics.read(cx).is_empty() && !self.now_playing.read(cx).has_links(cx) {
-                    return Err(DispatchError::NotHere("nothing plays: the left panel has nothing to go to"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-empty-panel")));
                 }
                 self.shell.update(cx, |shell, cx| shell.set_left_open(true, cx));
                 self.focus_left(window, cx);
@@ -2381,7 +2381,7 @@ impl MainWindow {
     /// its track under the cursor, or to the filter for a guest artist. Esc comes back.
     fn follow_link(&mut self, link: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = player::with(cx, |player, cx| player.follow_link(link, cx)) else {
-            dispatch::report(Err(DispatchError::NotHere("that link leads nowhere now")), Origin::Window, cx);
+            dispatch::report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-broken"))), Origin::Window, cx);
             return;
         };
         self.show_target(target, window, cx);
@@ -2780,7 +2780,7 @@ impl MainWindow {
         self.palette_content = self.palette.content(&text, cx);
         // The field says what to do while it is empty; a key pressed stands there instead.
         let placeholder = match self.palette.mode() {
-            PaletteMode::Keys if !self.palette.has_chord() => KEYS_PLACEHOLDER,
+            PaletteMode::Keys if !self.palette.has_chord() => keys_placeholder(),
             _ => "",
         };
         self.command.update(cx, |input, cx| {
@@ -2848,7 +2848,9 @@ impl MainWindow {
                     // shows in it instead.
                     let message = match &outcome {
                         Ok(Some(message)) => PaletteHint::Done(feedback::sentence(message).into()),
-                        Ok(None) => PaletteHint::Done(format!("Ran “{ran}”").into()),
+                        Ok(None) => PaletteHint::Done(
+                            honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into(),
+                        ),
                         Err(error) => PaletteHint::Error(feedback::sentence(&error.to_string()).into()),
                     };
                     if let Err(error) = &outcome {
@@ -2991,7 +2993,9 @@ impl MainWindow {
 }
 
 /// What the empty field of the palette's keys mode says.
-const KEYS_PLACEHOLDER: &str = "What it does, or its keys";
+pub(crate) fn keys_placeholder() -> &'static str {
+    honeyamp_i18n::tr("app-key-query")
+}
 
 impl MainWindow {
     /// Takes trackpad pinches, and Control-scroll on Windows and Linux, as zoom steps
@@ -3266,6 +3270,7 @@ impl Render for MainWindow {
         // lyrics, which are the shell's top layer: the toast, the which-key panel, the
         // palette (commands and keys) and the About card.
         let content = div()
+            .opacity(crate::app::language_opacity(window, cx))
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::on_key_down))
@@ -3383,7 +3388,7 @@ fn line_target(stops: &[f32], position: f32, pending: Option<usize>, step: LineS
 /// Whether a key pressed in the palette looking up the keys is looked up rather than
 /// typed or used to edit the text: a chord with Control, Alt or Command, Shift with a
 /// key that moves, or a key that neither types nor edits (Page Down, a function key).
-fn is_chord(stroke: KeyStroke) -> bool {
+pub(crate) fn is_chord(stroke: KeyStroke) -> bool {
     let held = stroke.modifiers;
     if held.ctrl || held.alt || held.cmd {
         return true;

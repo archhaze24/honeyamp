@@ -107,6 +107,12 @@ pub struct UiSettings {
     /// The zoom level of the library grid in percent, from [`UiSettings::MIN_ZOOM`] to
     /// [`UiSettings::MAX_ZOOM`] in steps of [`UiSettings::ZOOM_STEP`].
     pub zoom: u16,
+    /// Preferred interface language.
+    pub language: honeyamp_i18n::Language,
+    /// Interface size in percent.
+    pub ui_scale: u16,
+    /// Spectrum bars in full-screen lyrics.
+    pub lyrics_bars: bool,
     /// How often what moves with the music draws. Until `power` changes it, the
     /// config's `appearance.power`.
     pub power: PowerSetting,
@@ -145,6 +151,9 @@ impl Default for UiSettings {
             waveform: true,
             spectrum: true,
             zoom: UiSettings::DEFAULT_ZOOM,
+            language: Default::default(),
+            ui_scale: 100,
+            lyrics_bars: false,
             lyrics_visual: LyricsVisual::default(),
             filter_order: FilterOrder::default(),
             power: PowerSetting::default(),

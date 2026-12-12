@@ -17,6 +17,7 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{App, Entity, FontWeight, IntoElement, Rgba, ScrollDelta, SharedString, Window, div, prelude::*, px};
+use honeyamp_i18n::tr;
 
 use crate::{
     controls::{button_surface, palette},
@@ -27,7 +28,7 @@ use crate::{
     search_popup::{self, EQUALIZER_BARS, FooterHint, FooterHints, HintKey},
     sized::sized,
     text_input::TextInput,
-    theme::{self, Frame, TextSize, radius, tabular, text},
+    theme::{Frame, TextSize, radius, tabular, text},
 };
 
 /// A suggestion of the palette: a command or an argument value that fits what is
@@ -343,16 +344,15 @@ pub(crate) fn footer_hints(
     stay_open: bool,
     shortcuts: &search_popup::FieldShortcuts,
 ) -> FooterHints {
-    let runs = stay_open && enter.as_ref() == "Run";
     let mut hints = Vec::new();
     if let Some(key) = &shortcuts.activate {
         hints.push(FooterHint::new(0, key.caps().collect(), enter));
     }
-    if runs {
-        hints.push(FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"));
+    if stay_open {
+        hints.push(FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], tr("ui-run-open")));
     }
     if mode == PaletteMode::Commands && shortcuts.tab {
-        hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"));
+        hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], tr("ui-next")));
     }
     hints.extend(shortcuts.select_hint(5));
     hints.extend(shortcuts.close_hint(7));
@@ -384,13 +384,16 @@ impl RenderOnce for CommandPalette {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let frame = Frame::begin(window, cx);
         let palette = frame.palette;
-        let description_shift = theme::baseline_shift(window, &frame.font, ROW_NAME, ROW_DESCRIPTION);
         let mut content = self.content;
         // Keys mode handles Escape before command-line bindings, even when rebound.
         let keys_escape = (content.mode == PaletteMode::Keys).then(|| {
             content.shortcuts.close = None;
             let searched = content.chord.is_some() || !self.input.read(cx).text().is_empty();
-            FooterHint::new(7, vec![HintKey::Text("esc".into())], if searched { "Clear" } else { "Close" })
+            FooterHint::new(
+                7,
+                vec![HintKey::Text("esc".into())],
+                if searched { tr("ui-clear") } else { tr("ui-close") },
+            )
         });
         let on_pick = self.on_pick;
         let scroll = content
@@ -510,8 +513,6 @@ impl RenderOnce for CommandPalette {
                                     .flex_none()
                                     .text_size(px(ROW_DESCRIPTION.size))
                                     .line_height(px(ROW_DESCRIPTION.line))
-                                    .relative()
-                                    .top(px(if stacked { 0.0 } else { description_shift }))
                                     .text_color(palette.text_3)
                                     .child(item.arguments.clone()),
                             )
@@ -525,8 +526,6 @@ impl RenderOnce for CommandPalette {
                                 .when(!stacked, |label| label.pl(px(4.0)))
                                 .text_size(px(ROW_DESCRIPTION.size))
                                 .line_height(px(ROW_DESCRIPTION.line))
-                                .relative()
-                                .top(px(if stacked { 0.0 } else { description_shift }))
                                 .text_color(palette.text_3)
                                 .h(px(ROW_DESCRIPTION.line))
                                 .child(crate::marquee::marquee_when(
@@ -587,7 +586,7 @@ impl RenderOnce for CommandPalette {
                         .child(LiveLabel::new(
                             "palette-empty",
                             if content.empty.is_empty() {
-                                SharedString::from("No command fits what is typed")
+                                SharedString::from(tr("ui-command-empty"))
                             } else {
                                 content.empty.clone()
                             },
@@ -647,7 +646,7 @@ impl RenderOnce for CommandPalette {
             FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
             footer_hints(
-                if content.enter.is_empty() { "Run".into() } else { content.enter.clone() },
+                if content.enter.is_empty() { tr("ui-run").into() } else { content.enter.clone() },
                 content.mode,
                 content.stay_open,
                 &content.shortcuts,

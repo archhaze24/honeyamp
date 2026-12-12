@@ -17,6 +17,7 @@ use gpui::{
     Modifiers, ObjectFit, Pixels, Point, RenderImage, Rgba, ScrollDelta, ScrollEvent, SharedString, Window, actions,
     div, img, linear_color_stop, linear_gradient, prelude::*, px,
 };
+use honeyamp_i18n::tr;
 
 use crate::{
     command_palette::{self, CommandPalette, PaletteContent, RowHighlight},
@@ -228,7 +229,7 @@ pub struct FieldShortcuts {
 
 impl FieldShortcuts {
     pub(crate) fn close_hint(&self, rank: u8) -> Option<FooterHint> {
-        self.close.as_ref().map(|key| FooterHint::new(rank, key.caps().collect(), "Close"))
+        self.close.as_ref().map(|key| FooterHint::new(rank, key.caps().collect(), tr("ui-close")))
     }
 
     pub(crate) fn select_hint(&self, rank: u8) -> Option<FooterHint> {
@@ -244,7 +245,7 @@ impl FieldShortcuts {
         if self.select.is_empty() {
             return None;
         }
-        let hint = FooterHint::new(rank, caps(&self.select), "Select");
+        let hint = FooterHint::new(rank, caps(&self.select), tr("ui-select"));
         Some(if self.alternate.is_empty() { hint } else { hint.or(rank + 1, caps(&self.alternate)) })
     }
 }
@@ -517,7 +518,7 @@ impl SearchPopup {
     /// An empty popup.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        let input = cx.new(|cx| TextInput::new("Search", window, cx));
+        let input = cx.new(|cx| TextInput::new(tr("ui-search"), window, cx));
         cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
             TextInputEvent::Changed => cx.emit(SearchPopupEvent::QueryChanged(input.read(cx).text().to_string())),
             TextInputEvent::Submitted => this.choose(SearchChoice::Play, cx),
@@ -1146,8 +1147,8 @@ impl SearchPopup {
                             .child(cover)
                             .child(main)
                             .children(meta)
-                            .children(row_play.or(selected_play).map(|hint| badge(hint, "Play")))
-                            .children(row_enqueue.map(|hint| badge(hint, "Add to queue")))
+                            .children(row_play.or(selected_play).map(|hint| badge(hint, tr("ui-play"))))
+                            .children(row_enqueue.map(|hint| badge(hint, tr("ui-enqueue"))))
                             .into_any_element(),
                     );
                 }
@@ -1229,7 +1230,8 @@ impl Render for SearchPopup {
         let command = self.command.clone();
         let command_mode = command.is_some();
         if !command_mode {
-            let summary = if self.row_opacity.target() < 1.0 { "Searching…".into() } else { self.summary.clone() };
+            let summary =
+                if self.row_opacity.target() < 1.0 { tr("ui-searching").into() } else { self.summary.clone() };
             self.summary_label.set(summary, Clock::global(cx));
             if self.summary_label.is_animating(frame.now) {
                 crate::debug::animate(window, cx, "popup summary");
@@ -1437,17 +1439,16 @@ fn row_shortcut(
 /// navigation when the next press only brings the selection back.
 fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -> FooterHints {
     let mut hints = Vec::new();
-    for (bindings, label) in [
-        (&shortcuts.row_play, "Play with the keys shown on each row"),
-        (&shortcuts.row_enqueue, "Queue with the keys shown on each row"),
-    ] {
+    for (bindings, label) in
+        [(&shortcuts.row_play, tr("ui-play-keys")), (&shortcuts.row_enqueue, tr("ui-enqueue-keys"))]
+    {
         if (0..rows.min(QUICK_PICKS)).any(|row| row_shortcut(bindings, row, held).is_some()) {
             hints.push(FooterHint::new(0, Vec::new(), label));
         }
     }
     let bindings = [&shortcuts.play, &shortcuts.enqueue, &shortcuts.play_next, &shortcuts.show_in_window];
     if let Some(binding) = bindings.into_iter().flatten().next() {
-        hints.push(FooterHint::new(0, binding.caps().collect(), "Scroll to selected result"));
+        hints.push(FooterHint::new(0, binding.caps().collect(), tr("ui-reveal")));
     }
     hints.extend(shortcuts.field.close_hint(8));
     FooterHints { hints, name_rank: 5 }
@@ -1469,10 +1470,10 @@ fn search_hints(
     let contextual = held.modified() && (show_related || row_play || row_enqueue);
     let mut hints = Vec::new();
     if row_play {
-        hints.push(FooterHint::new(0, Vec::new(), "Play with the keys shown on each row"));
+        hints.push(FooterHint::new(0, Vec::new(), tr("ui-play-keys")));
     }
     if row_enqueue {
-        hints.push(FooterHint::new(0, Vec::new(), "Queue with the keys shown on each row"));
+        hints.push(FooterHint::new(0, Vec::new(), tr("ui-enqueue-keys")));
     }
     let active_hint = |binding: &Option<SearchShortcutHint>, rank, label: SharedString| {
         binding
@@ -1486,11 +1487,11 @@ fn search_hints(
             hints.extend(active_hint(
                 &shortcuts.play_from_line,
                 if contextual { 5 } else { 1 },
-                "From the line".into(),
+                tr("ui-from-line").into(),
             ));
         }
-        hints.extend(active_hint(&shortcuts.enqueue, 2, "Add to queue".into()));
-        hints.extend(active_hint(&shortcuts.play_next, if contextual { 5 } else { 4 }, "Play next".into()));
+        hints.extend(active_hint(&shortcuts.enqueue, 2, tr("ui-enqueue").into()));
+        hints.extend(active_hint(&shortcuts.play_next, if contextual { 5 } else { 4 }, tr("ui-play-next").into()));
     }
     if show_related {
         for (index, hint) in related.iter().filter(|hint| hint.modifiers == held).enumerate() {
@@ -1499,7 +1500,7 @@ fn search_hints(
             hints.push(FooterHint { dimmed: !hint.available, ..FooterHint::new(rank, keys, hint.label.clone()) });
         }
     }
-    let (open_rank, open) = if contextual { (6, "Open") } else { (3, "Open in window") };
+    let (open_rank, open) = if contextual { (6, tr("ui-open")) } else { (3, tr("ui-open-window")) };
     hints.extend(active_hint(&shortcuts.show_in_window, open_rank, open.into()));
     if !contextual {
         if rows > 0 {
@@ -1713,9 +1714,13 @@ fn window_size() -> gpui::Size<Pixels> {
 /// Where the popup's window goes on a screen with these usable bounds: centred, with
 /// the popup's top a fifth of the way down.
 fn window_bounds_on(screen: Bounds<Pixels>) -> Bounds<Pixels> {
-    let size = window_size();
+    let scale = crate::scale::factor();
+    let mut size = window_size().map(|value| value * scale);
+    size.width = size.width.min(screen.size.width);
+    size.height = size.height.min(screen.size.height);
     let x = screen.origin.x + (screen.size.width - size.width) / 2.0;
-    let y = screen.origin.y + screen.size.height * SCREEN_POSITION - px(MARGIN_TOP);
+    let y = screen.origin.y + screen.size.height * SCREEN_POSITION - px(MARGIN_TOP * scale);
+    let y = y.min(screen.bottom() - size.height);
     Bounds { origin: gpui::point(x, y.max(screen.origin.y)), size }
 }
 
@@ -1804,7 +1809,7 @@ pub fn window_candidates(app_id: &str, gnome_overlay: bool, cx: &App) -> Vec<(&'
 /// Finishes the popup's window once it is open: names it, and on macOS hides the
 /// remains of the system title bar, window buttons included.
 pub fn prepare_window(window: &mut Window) {
-    window.set_window_title("honeyamp search");
+    window.set_window_title(tr("ui-search-window"));
     #[cfg(target_os = "macos")]
     window.set_native_titlebar_visibility(false);
 }
@@ -1865,7 +1870,8 @@ fn popup_content(
         crate::command_palette::overlay_layout(window)
     } else {
         let top = if gnome_overlay { (viewport_height * SCREEN_POSITION).max(MARGIN_TOP) } else { MARGIN_TOP };
-        (top, POPUP_SIZE.0, viewport_height - top - MARGIN_BOTTOM)
+        let width = (f32::from(window.viewport_size().width) - 24.0).clamp(1.0, POPUP_SIZE.0);
+        (top, width, viewport_height - top - MARGIN_BOTTOM)
     };
     let controls_height = if controls.is_some() { 48.0 } else { 0.0 };
     let mut room = available - controls_height;
@@ -2196,6 +2202,20 @@ mod tests {
         let usual = search_hints(&shortcuts, &[], Modifiers::default(), 1, action, false);
         let sized: Vec<(u8, f32)> = usual.hints.iter().map(|hint| (hint.rank, 200.0)).collect();
         assert!(fit(&sized, &[], (usual.name_rank, 70.0), 100.0).shown[0]);
+    }
+
+    #[test]
+    fn stay_open_hint_is_independent_of_the_enter_label() {
+        let shortcuts = selected_shortcuts();
+        for stay_open in [true, false] {
+            let hints = crate::command_palette::footer_hints(
+                "Execute".into(),
+                crate::command_palette::PaletteMode::Commands,
+                stay_open,
+                &shortcuts.field,
+            );
+            assert_eq!(hints.hints.iter().any(|hint| hint.label.as_ref() == tr("ui-run-open")), stay_open);
+        }
     }
 
     #[test]

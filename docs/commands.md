@@ -51,7 +51,7 @@ can find commands by typing what they do or by pressing a key. `:help seek` show
 
 ## Queue
 
-With items marked in the library, `play-album` and `play-selection` replace the queue and play only those items in the order marked.
+With items marked in the library, `play-album` and `play-selection` replace the queue and play them in the order shown by `selection-order`, including any changes you made.
 `play-next` and `queue-add` queue all marked items. In the [queue](browsing.md#the-queue), `activate` plays from the topmost marked track.
 
 | Command | Aliases | What it does |
@@ -103,13 +103,16 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `toggle-panel <left\|right>` | `panel` | Show or hide a side panel |
 | `toggle-format-info` | | Show or hide the format of the playing track in the player bar |
 | `toggle-lyrics-fullscreen` | | Open or close full-screen lyrics |
-| `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift\|bars]` | | Choose the full-screen lyrics visual, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
+| `language <CODE>` | | Switch languages without restarting. Try `language ru` or `language system` to follow your device. Type `:language ` to see the choices. |
+| `ui-scale <75-150>` | | Set the interface size in percent. Use `ui-scale 100` to reset it. |
+| `lyrics-bars [on\|off\|toggle]` | | Show or hide the spectrum in full-screen lyrics. Without an argument, toggle it. |
+| `lyrics-visual [next\|off\|glow\|aurora\|halo\|drift]` | | Choose the full-screen lyrics visual, or switch it off. Without an argument or with `next`, go to the next animation. [Lyrics](playback.md#lyrics) |
 | `toggle-waveform` | `waveform` | Show or hide the waveform in the seek bar |
 | `toggle-spectrum` | `spectrum` | Show or hide the spectrum visualiser |
 | `power-mode [next\|auto\|full\|saver]` | `power` | `auto` follows the power source, `full` uses the chosen animation rates without power-saving limits, and `saver` limits motion and hides the spectrum. Without an argument or with `next`, cycle modes. [Frame rates and battery](playback.md#frame-rates-and-battery) |
 | `fps [ANIMATION default\|vsync\|vsync/N\|1-240]` | | Set the frame rate of `spectrum`, `visual`, `marquee`, `markers` or `gap`. `vsync/2` draws every other refresh. Without arguments, show all rates. [Frame rates and battery](playback.md#frame-rates-and-battery) |
 | `zoom <in\|out\|reset>` | | Adjust cover size in the library grid from 50% to 200% in steps of 10 percentage points, or reset to 100% |
-| `view <NAME\|N>` | | Switch to a library view by name or number, starting at 1. Try `view Recently added` or `view 2` |
+| `view <NAME\|N>` | | Switch to a library view by name or number, starting at 1. Use the original view name even when its label is translated. Try `view Recently added` or `view 2` |
 | `next-view` | | Switch to the next library view |
 | `previous-view` | `prev-view` | Switch to the previous library view |
 

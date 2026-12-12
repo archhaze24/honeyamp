@@ -14,6 +14,7 @@ use honeyamp_core::{
     paths,
     share_archive::{ArchiveError, TrackPlan},
 };
+use honeyamp_i18n::tr;
 use honeyamp_ui::controls::{Button, IconButton, Tooltip, palette};
 use honeyamp_ui::icon::Icon;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
@@ -36,7 +37,6 @@ const ALBUM_ARCHIVE_PREFIX: &str = "album-";
 const ARTIST_ARCHIVE_PREFIX: &str = "artist-";
 const ARCHIVE_GRACE: Duration = Duration::from_secs(24 * 60 * 60);
 const NOTICE_TIME: Duration = Duration::from_secs(3);
-const NO_ARTIST_ALBUMS: &str = "No albums by this artist are available";
 
 enum SharedFile {
     Audio,
@@ -109,7 +109,7 @@ impl FileToShare {
     #[cfg(not(target_os = "linux"))]
     fn publish(&mut self, window: &Window, generation: Option<u64>) -> Result<(), String> {
         if generation.is_some() && !self.available() {
-            return Err("the file is no longer available".into());
+            return Err(tr("card-missing").into());
         }
         clipboard::write_file(&self.path, window, generation)?;
         self.keep();
@@ -118,10 +118,10 @@ impl FileToShare {
 
     fn copied(&self) -> SharedString {
         self.with_skipped(match self.kind {
-            SharedFile::Audio => "Audio file copied to clipboard",
-            SharedFile::OriginalFallback => "Couldn’t add tags · Original copied",
-            SharedFile::AlbumZip => "Album ZIP copied to clipboard",
-            SharedFile::ArtistZip { .. } => "Artist ZIP copied to clipboard",
+            SharedFile::Audio => tr("card-copied"),
+            SharedFile::OriginalFallback => tr("card-copied-original"),
+            SharedFile::AlbumZip => tr("card-copied-album"),
+            SharedFile::ArtistZip { .. } => tr("card-copied-artist"),
         })
     }
 
@@ -131,12 +131,22 @@ impl FileToShare {
         {
             // A large offline drive can account for thousands of missing albums.
             if skipped.len() > 5 || skipped.iter().map(String::len).sum::<usize>() > 200 {
-                return format!("{label} · {} albums skipped · Check ZIP contents", skipped.len()).into();
+                return honeyamp_i18n::format(
+                    "card-skipped-many",
+                    &[("label", label.into()), ("count", skipped.len().into())],
+                )
+                .into();
             }
             let titles = skipped.join(", ").replace(['\n', '\r'], " ");
             return match skipped.len() {
-                1 => format!("{label} · Skipped {titles}").into(),
-                count => format!("{label} · {count} albums skipped ({titles})").into(),
+                1 => {
+                    honeyamp_i18n::format("card-skipped", &[("label", label.into()), ("titles", titles.into())]).into()
+                }
+                count => honeyamp_i18n::format(
+                    "card-skipped-list",
+                    &[("label", label.into()), ("count", count.into()), ("titles", titles.into())],
+                )
+                .into(),
             };
         }
         label.to_owned().into()
@@ -278,14 +288,14 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
         }
         Ok(ShareItem::Archive(plan)) => prepare(Preparation::Archive(plan), owner, cx),
         Err(ArchiveError::LooseTracks) => {
-            notice(owner, ToastText::Note("Select an album for a ZIP or a track for an audio file".into()), cx);
+            notice(owner, ToastText::Note(tr("card-pick").into()), cx);
         }
         Err(ArchiveError::NoArtistReleases | ArchiveError::UnknownArtist) => {
-            notice(owner, ToastText::Error(NO_ARTIST_ALBUMS.into()), cx);
+            notice(owner, ToastText::Error(tr("card-no-albums").into()), cx);
         }
         Err(error) => {
             crate::log::warn(format_args!("album ZIP: {error}"));
-            notice(owner, ToastText::Error("Could not prepare the album ZIP".into()), cx);
+            notice(owner, ToastText::Error(tr("card-album-error").into()), cx);
         }
     }
 }
@@ -294,7 +304,7 @@ pub(crate) fn copy_item(item: Result<ShareItem, ArchiveError>, original: bool, w
 fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
     if !file.available() {
-        notice(owner, ToastText::Error("The file is no longer available".into()), cx);
+        notice(owner, ToastText::Error(tr("card-missing").into()), cx);
         return;
     }
     match file.publish(window, None) {
@@ -310,14 +320,14 @@ fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
 fn publish(mut file: FileToShare, window: &Window, cx: &mut App) {
     let owner = window.window_handle();
     if !file.available() {
-        notice(owner, ToastText::Error("The file is no longer available".into()), cx);
+        notice(owner, ToastText::Error(tr("card-missing").into()), cx);
         return;
     }
     let cancelled = Arc::new(AtomicBool::new(false));
     let label = match file.kind {
-        SharedFile::Audio | SharedFile::OriginalFallback => "Copying audio file…",
-        SharedFile::AlbumZip => "Copying album ZIP…",
-        SharedFile::ArtistZip { .. } => "Copying artist ZIP…",
+        SharedFile::Audio | SharedFile::OriginalFallback => tr("card-copying"),
+        SharedFile::AlbumZip => tr("card-copying-album"),
+        SharedFile::ArtistZip { .. } => tr("card-copying-artist"),
     };
     let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
     match clipboard::write_file(&file.path, window, cancelled) {
@@ -366,9 +376,9 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
     let generation = clipboard::generation();
     let cancelled = Arc::new(AtomicBool::new(false));
     let (label, error_message) = match &plan {
-        Preparation::Track(_) => ("Preparing audio file…", "Audio file is no longer available"),
-        Preparation::Archive(ShareArchive::Album(_)) => ("Preparing album ZIP…", "Could not prepare the album ZIP"),
-        Preparation::Archive(ShareArchive::Artist(_)) => ("Preparing artist ZIP…", "Could not prepare the artist ZIP"),
+        Preparation::Track(_) => (tr("card-preparing"), tr("card-audio-missing")),
+        Preparation::Archive(ShareArchive::Album(_)) => (tr("card-preparing-album"), tr("card-album-error")),
+        Preparation::Archive(ShareArchive::Artist(_)) => (tr("card-preparing-artist"), tr("card-artist-error")),
     };
     let id = replace(owner, Feedback::Working { label, cancelled: cancelled.clone() }, cx);
     let build = cx.background_spawn(async move {
@@ -420,7 +430,9 @@ fn prepare(plan: Preparation, owner: AnyWindowHandle, cx: &mut App) {
                     }
                     replace(recipient, Feedback::Ready { file, failed: false }, cx);
                 }
-                Err(ArchiveError::NoArtistReleases) => notice(recipient, ToastText::Error(NO_ARTIST_ALBUMS.into()), cx),
+                Err(ArchiveError::NoArtistReleases) => {
+                    notice(recipient, ToastText::Error(tr("card-no-albums").into()), cx)
+                }
                 Err(error) => {
                     crate::log::warn(format_args!("file sharing: {error}"));
                     notice(recipient, ToastText::Error(error_message.into()), cx);
@@ -527,7 +539,7 @@ fn show_file(id: u64, window: &Window, cx: &mut App) {
         && let Some(Feedback::Ready { file, .. }) = share.feedback.as_mut()
     {
         if !file.available() {
-            notice(window.window_handle(), ToastText::Error("The file is no longer available".into()), cx);
+            notice(window.window_handle(), ToastText::Error(tr("card-missing").into()), cx);
             return;
         }
         file.keep();
@@ -585,12 +597,12 @@ impl Feedback {
             Self::Working { label, .. } => Message::Working(label),
             Self::Ready { file, failed } => {
                 let label = match (&file.kind, failed) {
-                    (SharedFile::Audio, false) => "Audio file ready",
-                    (SharedFile::OriginalFallback, false) => "Couldn’t add artwork or lyrics · Original ready",
-                    (SharedFile::AlbumZip, false) => "Album ZIP ready",
-                    (SharedFile::ArtistZip { .. }, false) => "Artist ZIP ready",
-                    _ if file.is_zip() => "Copy failed · Use Show ZIP to copy manually",
-                    _ => "Copy failed · Use Show file to copy manually",
+                    (SharedFile::Audio, false) => tr("card-audio-ready"),
+                    (SharedFile::OriginalFallback, false) => tr("card-original-ready"),
+                    (SharedFile::AlbumZip, false) => tr("card-album-ready"),
+                    (SharedFile::ArtistZip { .. }, false) => tr("card-artist-ready"),
+                    _ if file.is_zip() => tr("card-zip-failed"),
+                    _ => tr("card-copy-failed"),
                 };
                 let name = match item {
                     Some(ShareItem::Track { label, .. }) if !label.is_empty() => label.clone(),
@@ -657,12 +669,16 @@ pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Opt
             None,
             SharedString::from(label),
             div().child(
-                Button::new("cancel-file-share", "Cancel")
+                Button::new("cancel-file-share", tr("card-cancel"))
                     .when(active, |button| button.on_click(move |_, _, cx| dismiss(id, cx))),
             ),
         ),
         Message::Ready { name, label, zip } => {
-            let (copy, show) = if zip { ("Copy ZIP", "Show ZIP") } else { ("Copy file", "Show file") };
+            let (copy, show) = if zip {
+                (tr("card-copy-zip"), tr("card-show-zip"))
+            } else {
+                (tr("card-copy-file"), tr("card-show-file"))
+            };
             (
                 Some(name),
                 label,
@@ -678,10 +694,9 @@ pub(crate) fn feedback(controls: bool, window: &mut Window, cx: &mut App) -> Opt
                         Button::new("share-reveal-file", show)
                             .when(active, |button| button.on_click(move |_, window, cx| show_file(id, window, cx))),
                     )
-                    .child(
-                        IconButton::new("share-dismiss", Icon::Close)
-                            .when(active, |button| button.tooltip("Dismiss").on_click(move |_, _, cx| dismiss(id, cx))),
-                    ),
+                    .child(IconButton::new("share-dismiss", Icon::Close).when(active, |button| {
+                        button.tooltip(tr("card-dismiss")).on_click(move |_, _, cx| dismiss(id, cx))
+                    })),
             )
         }
     };

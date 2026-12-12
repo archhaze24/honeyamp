@@ -40,18 +40,18 @@ impl Mark {
     /// or `development release`.
     pub(crate) fn label(self) -> String {
         match self {
-            Mark::Source(Some(commit)) => format!("dev build {commit}"),
-            Mark::Source(None) => "dev build".to_string(),
-            Mark::EarlyRelease => "development release".to_string(),
+            Mark::Source(Some(commit)) => format!("{} {commit}", honeyamp_i18n::tr("app-dev")),
+            Mark::Source(None) => honeyamp_i18n::tr("app-dev").to_string(),
+            Mark::EarlyRelease => honeyamp_i18n::tr("app-release").to_string(),
         }
     }
 
     /// The sentence that explains the mark, for a tooltip.
     pub(crate) fn explanation(self) -> String {
         match self {
-            Mark::Source(Some(commit)) => format!("Development build from commit {commit}"),
-            Mark::Source(None) => "Development build, not a release".to_string(),
-            Mark::EarlyRelease => "honeyamp is in early development: things will change".to_string(),
+            Mark::Source(Some(commit)) => honeyamp_i18n::format("app-commit", &[("commit", commit.into())]),
+            Mark::Source(None) => honeyamp_i18n::tr("app-development").to_string(),
+            Mark::EarlyRelease => honeyamp_i18n::tr("app-preview").to_string(),
         }
     }
 }

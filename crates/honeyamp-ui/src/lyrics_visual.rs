@@ -50,8 +50,6 @@ pub enum LyricsVisual {
     Halo,
     /// Specks of light rising slowly.
     Drift,
-    /// A spectrum below the album information.
-    Bars,
 }
 
 impl LyricsVisual {
@@ -84,7 +82,6 @@ pub struct LyricsVisualView {
     flowed: Option<Time>,
     /// Where the cover stands, from the view's top left corner, for the halo.
     cover: Option<Bounds<Pixels>>,
-    bars: Option<Bounds<Pixels>>,
     /// The spectrum as the visuals follow it: calmer than the bars ([`SWELL`],
     /// [`EBB`]), so that large soft lights breathe with the music instead of flickering.
     calm: [f32; BANDS],
@@ -110,7 +107,6 @@ impl LyricsVisualView {
             flow: 0.0,
             flowed: None,
             cover: None,
-            bars: None,
             calm: [0.0; BANDS],
             calmed: None,
         }
@@ -137,10 +133,6 @@ impl LyricsVisualView {
     /// the view is drawn in the same frame.
     pub fn set_cover(&mut self, cover: Option<Bounds<Pixels>>) {
         self.cover = cover;
-    }
-
-    pub(crate) fn set_bars(&mut self, bounds: Option<Bounds<Pixels>>) {
-        self.bars = bounds;
     }
 
     /// Shows another variant: the one shown fades out as the new one fades in.
@@ -227,8 +219,7 @@ impl Render for LyricsVisualView {
         if !fading {
             self.previous = None;
         }
-        let invisible = |visual| visual == LyricsVisual::None || (visual == LyricsVisual::Bars && self.bars.is_none());
-        if invisible(self.drawn) && self.previous.is_none_or(invisible) {
+        if self.drawn == LyricsVisual::None && self.previous.is_none_or(|v| v == LyricsVisual::None) {
             self.flowed = None;
             self.calmed = None;
             return root;
@@ -250,24 +241,6 @@ impl Render for LyricsVisualView {
         let shown = self.fade.value(now);
         let layers = [(self.previous, 1.0 - shown), (Some(self.drawn), shown)];
         let cover = self.cover;
-        let mut root = root;
-        for (visual, alpha) in layers {
-            if visual == Some(LyricsVisual::Bars)
-                && alpha > 0.0
-                && let Some(area) = self.bars
-            {
-                root = root.child(
-                    div()
-                        .absolute()
-                        .left(area.origin.x)
-                        .top(area.origin.y)
-                        .w(area.size.width)
-                        .h(area.size.height)
-                        .opacity(alpha)
-                        .child(spectrum::bars(&heard, 40, frame.palette.accent, frame.palette.accent_soft)),
-                );
-            }
-        }
         root.child(
             canvas(
                 |_, _, _| (),
@@ -297,7 +270,7 @@ fn paint(
     window: &mut Window,
 ) {
     match visual {
-        LyricsVisual::None | LyricsVisual::Bars => {}
+        LyricsVisual::None => {}
         LyricsVisual::Glow => glow(scene, alpha, bounds, window),
         LyricsVisual::Aurora => aurora(scene, alpha, bounds, window),
         LyricsVisual::Halo => match cover {
@@ -533,9 +506,7 @@ mod tests {
     #[test]
     fn every_visual_but_none_wants_the_spectrum() {
         assert!(!LyricsVisual::None.wants_spectrum());
-        for visual in
-            [LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift, LyricsVisual::Bars]
-        {
+        for visual in [LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift] {
             assert!(visual.wants_spectrum(), "{visual:?}");
         }
         assert_eq!(LyricsVisual::default(), LyricsVisual::Glow);

@@ -103,7 +103,7 @@ impl Pick {
     pub(crate) fn validate_selection(picks: &[Pick]) -> Result<(), PlayerError> {
         let valid =
             !picks.is_empty() && picks.iter().all(|pick| matches!(pick, Pick::Album { .. } | Pick::AlbumTrack { .. }));
-        valid.then_some(()).ok_or(PlayerError::Gone { what: "that selection" })
+        valid.then_some(()).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-selection") })
     }
 }
 
@@ -194,13 +194,13 @@ pub struct SearchResults {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PlayerError {
     /// No player is wired into the app yet.
-    #[error("{what} is not available yet")]
+    #[error("{} · {what}", honeyamp_i18n::tr("error-not-ready"))]
     NotWired {
         /// What was asked for, for the message.
         what: String,
     },
     /// What was picked is not in the library (any more): it changed meanwhile.
-    #[error("{what} is not in the library any more")]
+    #[error("{} · {what}", honeyamp_i18n::tr("error-gone"))]
     Gone {
         /// What was picked, for the message.
         what: &'static str,
@@ -249,7 +249,7 @@ pub trait Player: 'static {
 
     /// Remove exact queue occurrences, even if album blocks have changed.
     fn remove_entries(&mut self, _: Vec<u64>, _: &mut App) -> Result<(), PlayerError> {
-        Err(PlayerError::NotWired { what: "the queue".into() })
+        Err(PlayerError::NotWired { what: honeyamp_i18n::tr("app-the-queue").into() })
     }
 
     /// Moves queue entries by stable identity. Preview players have no editable queue.
@@ -271,7 +271,7 @@ pub trait Player: 'static {
     /// Asks LRCLIB for the lyrics of the picked album's tracks that have no `.lrc` file
     /// (`lyrics-fetch album`). Only sends the request: safe while a window is updated.
     fn fetch_album_lyrics(&mut self, _pick: Pick, _cx: &mut App) -> Result<(), PlayerError> {
-        Err(PlayerError::NotWired { what: "fetching lyrics".into() })
+        Err(PlayerError::NotWired { what: honeyamp_i18n::tr("app-fetching").into() })
     }
 
     /// The tracks and the line of facts of an album the user opens in the grid (a tile,
@@ -370,7 +370,7 @@ pub trait Player: 'static {
     /// it to `done` (after a second or so), or reports why it failed.
     /// Call it outside of any window update: `done` may run at once.
     fn estimate_caches(&mut self, done: EstimateDone, cx: &mut App) {
-        done(Err("there is no library cache to build".into()), cx);
+        done(Err(honeyamp_i18n::tr("app-cache").into()), cx);
     }
 
     /// Merges the user data and returns a receiver for the result, if supported.
@@ -418,15 +418,15 @@ impl Player for StubPlayer {
     }
 
     fn enqueue(&mut self, _: Pick, _: Placement, _: &mut App) -> Result<(), PlayerError> {
-        Err(PlayerError::NotWired { what: "the queue".into() })
+        Err(PlayerError::NotWired { what: honeyamp_i18n::tr("app-the-queue").into() })
     }
 
     fn selection(&mut self, _: Vec<Pick>, _: Option<Placement>, _: &mut App) -> Result<(), PlayerError> {
-        Err(PlayerError::NotWired { what: "the queue".into() })
+        Err(PlayerError::NotWired { what: honeyamp_i18n::tr("app-the-queue").into() })
     }
 
     fn remove(&mut self, _: Pick, _: &mut App) -> Result<(), PlayerError> {
-        Err(PlayerError::NotWired { what: "the queue".into() })
+        Err(PlayerError::NotWired { what: honeyamp_i18n::tr("app-the-queue").into() })
     }
 
     fn album_details(&mut self, _: AlbumKey, _: &mut App) -> Option<AlbumDetails> {
@@ -434,7 +434,7 @@ impl Player for StubPlayer {
     }
 
     fn search(&mut self, _: &str, _: u32, _: &mut App) -> SearchResults {
-        SearchResults { summary: "no library yet".into(), ..SearchResults::default() }
+        SearchResults { summary: honeyamp_i18n::tr("app-no-library").into(), ..SearchResults::default() }
     }
 }
 

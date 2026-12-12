@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, RenderImage, Rgba, SharedString,
     StyleRefinement, Window, canvas, div, fill, prelude::*, px,
 };
+use honeyamp_i18n::tr;
 
 use crate::{
     album_grid::MetaPart,
@@ -69,9 +70,6 @@ pub struct PlayerTrack {
     /// Empty shows the artist and the album as plain text.
     pub line: Vec<MetaPart>,
 }
-
-/// The tooltip of the mark of a track without loudness tags.
-const NO_GAIN_TIP: &str = "No loudness tags: this track plays at its own volume";
 
 /// What the user asked for in the player bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -770,7 +768,9 @@ impl PlayerBar {
             .justify_center()
             .tooltip({
                 let bar = entity.clone();
-                move |_, cx| Tooltip::observing(&bar, |bar| if bar.muted() { "Unmute" } else { "Mute" }.into(), cx)
+                move |_, cx| {
+                    Tooltip::observing(&bar, |bar| if bar.muted() { tr("ui-unmute") } else { tr("ui-mute") }.into(), cx)
+                }
             })
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PlayerBarEvent::ToggleMute)))
             .child(speaker_icon(mute, palette.text_2));
@@ -887,7 +887,7 @@ fn no_gain_mark(color: Rgba) -> impl IntoElement {
         .font_weight(FontWeight::BOLD)
         .text_color(color)
         .child("!")
-        .tooltip(|_, cx| Tooltip::view(NO_GAIN_TIP, cx))
+        .tooltip(|_, cx| Tooltip::view(tr("ui-no-gain"), cx))
 }
 
 /// A slim transport row for views that show little else, such as full-screen

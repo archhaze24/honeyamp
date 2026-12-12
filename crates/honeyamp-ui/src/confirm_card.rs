@@ -12,6 +12,7 @@
 use std::rc::Rc;
 
 use gpui::{App, FontWeight, IntoElement, SharedString, Window, div, prelude::*, px};
+use honeyamp_i18n::tr;
 
 use crate::{
     controls::{Kbd, button_surface, palette},
@@ -181,7 +182,7 @@ impl RenderOnce for ConfirmCard {
                         .flex_wrap()
                         .justify_end()
                         .gap(px(8.0))
-                        .child(button("confirm-cancel", "Cancel".into(), Kbd::new("esc"), true, self.on_cancel))
+                        .child(button("confirm-cancel", tr("ui-cancel").into(), Kbd::new("esc"), true, self.on_cancel))
                         .child(button("confirm-go", self.confirm, Kbd::icon(Icon::Enter), self.ready, self.on_confirm)),
                 ),
         )

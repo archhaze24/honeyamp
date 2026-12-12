@@ -45,7 +45,7 @@ fn initial_artist_pictures(tiles: &[AlbumKey], cx: &mut App) -> Vec<(AlbumKey, A
 }
 
 /// What a track without lyrics shows where they would be.
-const NO_LYRICS: &str = "No lyrics";
+const NO_LYRICS: &str = "app-no-lyrics";
 /// How long the lyrics of a track that is already shown may take to come back when
 /// they go away: the player rereads them after the library changed, which takes some
 /// tens of milliseconds (about 25 for 12 thousand tracks, 200 for 100 thousand).
@@ -159,6 +159,22 @@ pub struct Filtered {
 }
 
 impl MainWindow {
+    pub(crate) fn refresh_language(&mut self, cx: &mut Context<Self>) {
+        if self.now_playing.read(cx).no_lyrics() {
+            self.show_lyrics_note(true, cx);
+        }
+        self.filter.update(cx, |input, cx| input.set_placeholder(honeyamp_i18n::tr("app-filter"), cx));
+        if let Some(search) = &self.search {
+            search.update(cx, |popup, cx| popup.refresh_language(cx));
+        }
+        if self.command_open {
+            let text = self.command.read(cx).text().to_string();
+            self.palette.refresh(&text, cx);
+            self.show_palette(cx);
+        }
+        self.context_menu = None;
+    }
+
     /// Shows albums in the grid, in order, without a filter or a letter index.
     pub fn set_albums(&mut self, albums: Vec<GridAlbum>, cx: &mut Context<Self>) {
         self.set_filtered(Filtered { tiles: albums, ..Filtered::default() }, cx);
@@ -242,12 +258,12 @@ impl MainWindow {
             CoreVisual::Aurora => LyricsVisual::Aurora,
             CoreVisual::Halo => LyricsVisual::Halo,
             CoreVisual::Drift => LyricsVisual::Drift,
-            CoreVisual::Bars => LyricsVisual::Bars,
         };
         self.screen.update(cx, |screen, cx| {
             screen.set_waveform_enabled(ui.waveform, cx);
             screen.set_format_shown(ui.format_info, cx);
             screen.set_visual(visual, cx);
+            screen.set_bars(ui.lyrics_bars, cx);
         });
         let cover = zoomed_cover(ui.zoom);
         let metrics = self.grid.read(cx).metrics();
@@ -266,7 +282,7 @@ impl MainWindow {
         // the same positions may play or copy entirely different songs.
         if matches!(
             self.context_menu.as_ref().and_then(|menu| menu.target_kind()),
-            Some("Track" | "Selected" | "Album" | "Group")
+            Some(kind) if ["app-track","app-selected","app-album","app-group"].iter().any(|id|honeyamp_i18n::tr(id)==kind)
         ) {
             self.dismiss_menu(cx);
         }
@@ -396,7 +412,7 @@ impl MainWindow {
         }
         if !same {
             self.line_seek = None;
-            if self.context_menu.as_ref().and_then(|menu| menu.target_kind()) == Some("Lyrics") {
+            if self.context_menu.as_ref().and_then(|menu| menu.target_kind()) == Some(honeyamp_i18n::tr("app-lyrics")) {
                 self.dismiss_menu(cx);
             }
             self.details.reset_scroll();
@@ -621,7 +637,7 @@ impl MainWindow {
 
     /// Shows or hides the line that says the track has no lyrics.
     fn show_lyrics_note(&mut self, shown: bool, cx: &mut Context<Self>) {
-        let note = shown.then(|| SharedString::from(NO_LYRICS));
+        let note = shown.then(|| SharedString::from(honeyamp_i18n::tr(NO_LYRICS)));
         self.screen.update(cx, |screen, cx| screen.set_lyrics_note(note, cx));
         self.now_playing.update(cx, |view, cx| view.set_no_lyrics(shown, cx));
     }

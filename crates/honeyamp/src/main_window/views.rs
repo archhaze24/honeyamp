@@ -156,10 +156,15 @@ impl TitleView {
     }
 }
 
+fn translated_views(names: &[SharedString]) -> Vec<SharedString> {
+    names.iter().map(|name| honeyamp_i18n::view_name(name).to_owned().into()).collect()
+}
+
 impl Render for TitleView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filter = self.filter.clone();
-        let views = self.views.clone();
+        let names = self.views.clone();
+        let views = translated_views(&names);
         let current = self.current;
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
@@ -207,7 +212,7 @@ impl Render for TitleView {
             if menu_room.is_some() && !more_open {
                 entity.update(cx, TitleView::close_more);
             }
-            let names = views.clone();
+
             let picked = entity.clone();
             let toggled = entity.clone();
             let pointed = entity.clone();
@@ -234,7 +239,7 @@ impl Render for TitleView {
                             this.close_more(cx);
                             return;
                         }
-                        let hidden = Tabs::hidden(&this.views, this.current, tabs_room, window, cx);
+                        let hidden = Tabs::hidden(&translated_views(&this.views), this.current, tabs_room, window, cx);
                         if !hidden.is_empty() {
                             this.more =
                                 Some(More { room: tabs_room, hidden, cursor: None, scroll: Default::default() });
@@ -256,11 +261,13 @@ impl Render for TitleView {
             }
             let palette = honeyamp_ui::controls::palette(window, cx);
             actions = actions
-                .child(IconButton::new("search-library", Icon::Search).tooltip("Search library").on_click(
-                    |_, _, cx| {
-                        dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
-                    },
-                ))
+                .child(
+                    IconButton::new("search-library", Icon::Search)
+                        .tooltip(honeyamp_i18n::tr("app-search-lib"))
+                        .on_click(|_, _, cx| {
+                            dispatch::post(Action::Command(Command::Search(None)), Origin::Window, cx);
+                        }),
+                )
                 .child(
                     honeyamp_ui::controls::button_surface(
                         "application-menu",
@@ -276,7 +283,7 @@ impl Render for TitleView {
                     .justify_center()
                     .rounded(px(7.0))
                     .text_color(palette.text_2)
-                    .tooltip(|_, cx| Tooltip::view("Application menu", cx))
+                    .tooltip(|_, cx| Tooltip::view(honeyamp_i18n::tr("app-menu"), cx))
                     .on_click(move |event, _, cx| {
                         let position = event.position();
                         entity.update(cx, |_, cx| cx.emit(TitleMenu::Application(position)));
@@ -456,14 +463,22 @@ impl EmptyAction {
             }))
         };
         match self {
-            Self::Clear => ("No matches", "Try a different filter.", button("reset-filter", "Clear filter")),
-            Self::AddFolder => {
-                ("No library yet", "Choose a folder to browse your music.", button("add-folder", "Add music folder…"))
-            }
-            Self::Reading => ("Reading the library", "Looking for music in your folders…", None),
-            Self::Rescan => {
-                ("No music found", "Check that your music folders are available.", button("rescan", "Rescan"))
-            }
+            Self::Clear => (
+                honeyamp_i18n::tr("app-empty"),
+                honeyamp_i18n::tr("app-try"),
+                button("reset-filter", honeyamp_i18n::tr("app-clear")),
+            ),
+            Self::AddFolder => (
+                honeyamp_i18n::tr("app-new"),
+                honeyamp_i18n::tr("app-choose-folder"),
+                button("add-folder", honeyamp_i18n::tr("app-add")),
+            ),
+            Self::Reading => (honeyamp_i18n::tr("app-loading"), honeyamp_i18n::tr("app-looking"), None),
+            Self::Rescan => (
+                honeyamp_i18n::tr("app-not-found"),
+                honeyamp_i18n::tr("app-check"),
+                button("rescan", honeyamp_i18n::tr("app-rescan")),
+            ),
         }
     }
 }
@@ -777,7 +792,7 @@ impl NowPlayingView {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             shown: None,
-            fades: PanelFades::new(&PanelTrack::plain("Nothing playing", NOTHING_PLAYING)),
+            fades: PanelFades::new(&PanelTrack::plain(honeyamp_i18n::tr("app-nothing"), NOTHING_PLAYING)),
             lyrics,
             format_shown: false,
             no_lyrics: false,
@@ -797,6 +812,10 @@ impl NowPlayingView {
     }
 
     /// Says whether the playing track has no lyrics.
+    pub(super) fn no_lyrics(&self) -> bool {
+        self.no_lyrics
+    }
+
     pub(crate) fn set_no_lyrics(&mut self, no_lyrics: bool, cx: &mut Context<Self>) {
         if self.no_lyrics != no_lyrics {
             self.no_lyrics = no_lyrics;
@@ -839,7 +858,7 @@ impl NowPlayingView {
     fn current_track(&self) -> PanelTrack {
         match &self.shown {
             Some(shown) => self.panel_track(shown),
-            None => PanelTrack::plain("Nothing playing", NOTHING_PLAYING),
+            None => PanelTrack::plain(honeyamp_i18n::tr("app-nothing"), NOTHING_PLAYING),
         }
     }
 
@@ -975,7 +994,7 @@ impl Render for NowPlayingView {
             panel
                 .fades(fades)
                 .lyrics(has_lyrics.then(|| AnyView::from(self.lyrics.clone())))
-                .note((self.no_lyrics && self.shown.is_some()).then(|| "No lyrics".into()))
+                .note((self.no_lyrics && self.shown.is_some()).then(|| honeyamp_i18n::tr("app-no-lyrics").into()))
                 .credit(self.lyrics_credit.clone().filter(|_| has_lyrics))
                 .link_cursor(focused.then_some(self.link_cursor))
                 .web_links(web_links, |url, _, cx| cx.open_url(url))

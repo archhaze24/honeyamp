@@ -4,6 +4,7 @@
 //! [command palette](crate::command_palette).
 
 use gpui::{App, Entity, Focusable, IntoElement, MouseButton, SharedString, Window, div, prelude::*, px};
+use honeyamp_i18n::tr;
 
 use crate::{
     controls::{Kbd, Tooltip, button_surface, palette},
@@ -117,7 +118,7 @@ impl RenderOnce for SearchField {
                     .child(icon(Icon::Close, 14.0, palette.text_2))
                     .when(!empty, |button| {
                         button
-                            .when(!selecting, |button| button.tooltip(|_, cx| Tooltip::view("Clear filter", cx)))
+                            .when(!selecting, |button| button.tooltip(|_, cx| Tooltip::view(tr("ui-clear-filter"), cx)))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(move |_, _, cx| input.update(cx, |_, cx| cx.emit(TextInputEvent::Cancelled)))
                     });
@@ -131,7 +132,10 @@ impl RenderOnce for SearchField {
                 .text_size(px(text::TINY.size))
                 .line_height(px(text::TINY.line))
                 .text_color(palette.text_3)
-                .child(LiveLabel::new("filter-correction", SharedString::from(format!("corrected to “{corrected}”"))))
+                .child(LiveLabel::new(
+                    "filter-correction",
+                    SharedString::from(honeyamp_i18n::format("ui-corrected", &[("query", corrected.as_ref().into())])),
+                ))
         });
         let field = div()
             .w(px(self.width))

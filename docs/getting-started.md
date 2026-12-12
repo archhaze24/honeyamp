@@ -14,10 +14,10 @@ This puts `honeyamp.app` in Applications and the `honeyamp` command on your `PAT
 `brew upgrade --cask honeyamp`. honeyamp is not notarized by Apple, so the cask removes the quarantine attribute that
 would make macOS refuse to open it.
 
-Without Homebrew, download `honeyamp-<version>-macos-arm64.zip` (Apple silicon) or
-`honeyamp-<version>-macos-x86_64.zip` (Intel) from the
-[latest release](https://github.com/archhaze24/honeyamp/releases/latest), unzip it and move `honeyamp.app` to
-Applications. macOS blocks a downloaded app that is not notarized: allow it once with Open Anyway in System Settings,
+Without Homebrew, download `honeyamp-<version>-macos-arm64.dmg` (Apple silicon) or
+`honeyamp-<version>-macos-x86_64.dmg` (Intel) from the
+[latest release](https://github.com/archhaze24/honeyamp/releases/latest). Open the disk image, drag `honeyamp.app` to
+Applications and eject the disk image. macOS blocks a downloaded app that is not notarized: allow it once with Open Anyway in System Settings,
 Privacy & Security, or remove the quarantine attribute:
 
 ```sh
@@ -56,7 +56,7 @@ The [latest release](https://github.com/archhaze24/honeyamp/releases/latest) has
 (also called aarch64). You need a Vulkan driver, which Mesa provides for most graphics cards. The native packages
 also need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later).
 
-- **Flatpak:** download the `.flatpak` file for your architecture. In the download folder, with only one matching
+- **Flatpak:** choose the `.flatpak` file matching the output of `uname -m`. In the download folder, with only one matching
   file, run the following commands. Flatpak may download the Freedesktop runtime on the first install.
 
   ```sh
@@ -180,7 +180,7 @@ done. Add more folders the same way. See [The library](library.md) for what belo
 
 Click an album once to open its tracks. Double-click it to play, or right-click it and choose **Play album**.
 
-To try the interface without music, start it with `honeyamp --demo`: made-up albums, simulated playback.
+To try the interface with made-up albums and simulated playback, run `honeyamp --demo` or, for Flatpak, `flatpak run io.github.archhaze24.honeyamp --demo`.
 
 ## The first keys
 

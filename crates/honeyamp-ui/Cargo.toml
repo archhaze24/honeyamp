@@ -16,6 +16,7 @@ workspace = true
 runtime-shaders = ["gpui_platform/runtime_shaders"]
 
 [dependencies]
+honeyamp-i18n = { path = "../honeyamp-i18n" }
 # GPUI changes its API between minor releases: the exact version is pinned.
 gpui = { package = "gpui-unofficial", version = "=1.30.2" }
 # `wayland` and `x11` only reach the Linux backend and `font-kit` only the
@@ -24,6 +25,13 @@ gpui_platform = { package = "gpui-platform-gpui-unofficial", version = "=1.30.2"
 # Pixel buffers handed to GPUI; the same major version as GPUI's own.
 image = { version = "0.25", default-features = false }
 unicode-segmentation = "1"
+futures-channel = "0.3"
+raw-window-handle = "0.6"
+serde_json = "1"
+smallvec = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
 # The gallery decodes covers from a library folder.

@@ -37,6 +37,7 @@ use gpui::{
     ScrollEvent, SharedString, Window, actions, canvas, div, img, linear_color_stop, linear_gradient, point,
     prelude::*, px,
 };
+use honeyamp_i18n::tr;
 
 pub use layout::{GridLayout, GridMetrics, PanelSlot};
 use model::{AlbumBody, Content, GroupBody, Model, Panel, Place};
@@ -462,7 +463,7 @@ fn notes_card(notes: Vec<SharedString>, palette: &Palette) -> Div {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(palette.text_3)
                 .child(icon(Icon::Warning, 11.0, NOTES_AMBER))
-                .child("TAG NOTES"),
+                .child(tr("ui-tag-notes")),
         )
         .children(notes.into_iter().map(|note| div().flex_none().text_color(palette.text_2).child(note)))
 }
@@ -1889,7 +1890,7 @@ impl AlbumGrid {
         let text_left = at.left + geometry.text_left();
         let title = self.album_title(key, place.slot);
         let mut actions = div().flex().flex_none().gap(px(6.0)).child(
-            Button::new(("play", id_base + key.0 as usize % 100_000), "Play")
+            Button::new(("play", id_base + key.0 as usize % 100_000), tr("ui-play"))
                 .icon(Icon::Play)
                 .style(ButtonStyle::Primary)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Play(key)))),
@@ -1897,11 +1898,11 @@ impl AlbumGrid {
         if geometry.all_actions {
             actions = actions
                 .child(
-                    Button::new(("next", id_base), "Next")
+                    Button::new(("next", id_base), tr("ui-play-next-short"))
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::PlayNext(key)))),
                 )
                 .child(
-                    Button::new(("queue", id_base), "Queue")
+                    Button::new(("queue", id_base), tr("ui-enqueue-short"))
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(GridEvent::Enqueue(key)))),
                 );
         }
@@ -1918,13 +1919,14 @@ impl AlbumGrid {
         let notes = &body.details.notes;
         let badge_room = if notes.is_empty() { 0.0 } else { NOTES_BADGE_GAP + NOTES_BADGE_INLINE };
         let text_width = (text_width - badge_room).max(0.0);
-        let chip_width = |count| measure(&format!("+{count}")).max(measure("less")) + 2.0 * CHIP_PAD + 2.0;
+        let less = tr("ui-less");
+        let chip_width = |count| measure(&format!("+{count}")).max(measure(less)) + 2.0 * CHIP_PAD + 2.0;
         body.folded.set(panel::fold_count(meta_parts, &widths, separator, text_width, chip_width));
         let room = body.meta_room.value(frame.now);
         let shift = (room - if body.meta_open { 1.0 } else { 0.0 }) * panel::META;
         let layout = panel::MetaLayout::new(meta_parts, body.folded.get(), body.meta_open || room > 0.0);
         let chip_size = if layout.first.contains(&None) { chip_width(body.folded.get()) } else { 0.0 };
-        let chip = if body.meta_open { "less".to_owned() } else { format!("+{}", body.folded.get()) };
+        let chip = if body.meta_open { less.to_owned() } else { format!("+{}", body.folded.get()) };
         let fixed = separator * layout.first.len().saturating_sub(1) as f32 + chip_size;
         let first_widths = || layout.first.iter().flatten().map(|&i| widths[i]);
         let line_width = (first_widths().sum::<f32>() + fixed).min(text_width);

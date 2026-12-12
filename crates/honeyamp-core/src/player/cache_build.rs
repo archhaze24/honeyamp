@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use honeyamp_i18n::tr;
 use honeyamp_library::covers::{CoverCache, CoverSource, Variant};
 use honeyamp_library::{CoverKey, Rgb};
 
@@ -85,15 +86,18 @@ pub struct CacheEstimate {
     pub dir: PathBuf,
 }
 
-fn counted(n: usize, noun: &str) -> String {
-    let suffix = if n == 1 { "" } else { "s" };
-    format!("{} {noun}{suffix}", task::count(n as u64))
+fn counted(n: usize, id: &str) -> String {
+    honeyamp_i18n::format(id, &[("count", n.into()), ("text", task::count(n as u64).into())])
+}
+
+fn combined(first: &str, second: &str) -> String {
+    format!("{first} {} {second}", tr("card-and"))
 }
 
 impl CacheEstimate {
     /// Counts for the completion notice and terminal output.
     pub fn totals(&self) -> String {
-        format!("{} and {}", counted(self.tracks, "track"), counted(self.covers, "cover"))
+        combined(&counted(self.tracks, "card-track-count"), &counted(self.covers, "card-cover-count"))
     }
 
     /// Whether everything is cached already.
@@ -105,28 +109,24 @@ impl CacheEstimate {
     pub fn network_summary(&self) -> Option<String> {
         let (pictures, lyrics) = (self.pictures_missing, self.lyrics_missing);
         (pictures + lyrics > 0).then(|| {
-            let artists = if pictures == 1 { "artist" } else { "artists" };
-            let tracks = if lyrics == 1 { "track" } else { "tracks" };
             let looked_up = [
-                (pictures > 0).then(|| format!("pictures for {} {artists}", task::count(pictures as u64))),
-                (lyrics > 0).then(|| format!("lyrics for {} {tracks}", task::count(lyrics as u64))),
+                (pictures > 0).then(|| counted(pictures, "card-picture-lookup")),
+                (lyrics > 0).then(|| counted(lyrics, "card-lyrics-lookup")),
             ];
-            format!(
-                "Online lookups · {} · {}",
-                looked_up.into_iter().flatten().collect::<Vec<_>>().join(", "),
-                task::rough_duration(network::estimate_time(pictures, lyrics)),
-            )
+            let lookups = looked_up.into_iter().flatten().collect::<Vec<_>>().join(", ");
+            let time = task::rough_duration(network::estimate_time(pictures, lyrics));
+            honeyamp_i18n::format("card-network-summary", &[("lookups", lookups.into()), ("time", time.into())])
         })
     }
 
     /// What is missing, in a few words: `9,120 waveforms and 40 covers`.
     pub fn missing(&self) -> String {
-        let tracks = (self.tracks_missing > 0).then(|| counted(self.tracks_missing, "waveform"));
-        let covers = (self.covers_missing > 0).then(|| counted(self.covers_missing, "cover"));
+        let tracks = (self.tracks_missing > 0).then(|| counted(self.tracks_missing, "card-wave-count"));
+        let covers = (self.covers_missing > 0).then(|| counted(self.covers_missing, "card-cover-count"));
         match (tracks, covers) {
-            (Some(tracks), Some(covers)) => format!("{tracks} and {covers}"),
+            (Some(tracks), Some(covers)) => combined(&tracks, &covers),
             (Some(one), None) | (None, Some(one)) => one,
-            (None, None) => "nothing".to_string(),
+            (None, None) => tr("card-nothing").to_string(),
         }
     }
 
@@ -180,41 +180,46 @@ impl BuildReport {
     pub(crate) fn message(&self) -> String {
         if let Some(fraction) = self.stopped_at {
             let percent = (fraction.clamp(0.0, 1.0) * 100.0).floor();
-            return format!("the cache build stopped at {percent}%; cache-build goes on from there");
+            return honeyamp_i18n::format("card-cache-paused", &[("percent", percent.into())]);
         }
         if let Some(action) = self.nothing {
             return match action {
-                CacheBuildAction::Pictures => "there are no artist pictures to look up",
-                CacheBuildAction::Lyrics => "there are no lyrics to look up",
-                _ => "every cache is built already",
+                CacheBuildAction::Pictures => tr("card-no-artists"),
+                CacheBuildAction::Lyrics => tr("card-no-text"),
+                _ => tr("card-already"),
             }
             .into();
         }
         let mut made = Vec::new();
         if self.waveforms > 0 {
-            made.push(counted(self.waveforms, "waveform"));
+            made.push(counted(self.waveforms, "card-wave-count"));
         }
         if self.covers > 0 {
-            made.push(counted(self.covers, "cover"));
+            made.push(counted(self.covers, "card-cover-count"));
         }
         if self.pictures > 0 {
-            made.push(counted(self.pictures, "artist picture"));
+            made.push(counted(self.pictures, "card-picture-count"));
         }
         if self.lyrics > 0 {
-            made.push(format!("synced lyrics for {}", counted(self.lyrics, "track")));
+            made.push(counted(self.lyrics, "card-synced-count"));
         }
-        let made = if made.is_empty() { "nothing new".to_string() } else { made.join(" and ") };
-        let failed = match self.failed {
-            0 => String::new(),
-            1 => "; 1 file could not be read".to_string(),
-            n => format!("; {} files could not be read", task::count(n as u64)),
-        };
-        let mut message = format!("caches built: {made} in {}{failed}", task::rough_duration(self.elapsed));
+        let made =
+            if made.is_empty() { tr("card-no-new").to_string() } else { made.join(&format!(" {} ", tr("card-and"))) };
+        let failed = if self.failed == 0 { String::new() } else { counted(self.failed, "card-file-failed") };
+        let mut message = honeyamp_i18n::format(
+            "card-cache-done",
+            &[("made", made.into()), ("time", task::rough_duration(self.elapsed).into()), ("failed", failed.into())],
+        );
         if self.network_failed > 0 {
-            message.push_str(&format!(" · {} failed", counted(self.network_failed, "online lookup")));
+            message.push_str(" · ");
+            message.push_str(&honeyamp_i18n::format(
+                "card-lookup-error",
+                &[("items", counted(self.network_failed, "card-failed-count").into())],
+            ));
         }
         if self.network_stopped {
-            message.push_str(" · network switched off before the lookups finished");
+            message.push_str(" · ");
+            message.push_str(tr("card-network-disabled"));
         }
         message
     }
@@ -334,7 +339,7 @@ fn cover_bytes(covers: &CoverCache, key: CoverKey) -> u64 {
 pub(super) fn estimate_update(probe: impl FnOnce() -> CacheEstimate) -> Update {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(probe))
         .map(Arc::new)
-        .map_err(|_| "The cache estimate stopped unexpectedly. Try again.".to_string());
+        .map_err(|_| tr("card-estimate-error").to_string());
     Update::CacheEstimate(result)
 }
 

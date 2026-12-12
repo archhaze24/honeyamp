@@ -207,6 +207,9 @@ pub fn route(command: &Command) -> Route {
         | Command::ToggleFormatInfo
         | Command::ToggleWaveform
         | Command::ToggleSpectrum
+        | Command::Language(_)
+        | Command::UiScale(_)
+        | Command::LyricsBars(_)
         | Command::LyricsVisual(_)
         | Command::Power(_)
         | Command::Fps(_)
@@ -396,6 +399,9 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::ToggleFormatInfo
         | Command::ToggleWaveform
         | Command::ToggleSpectrum
+        | Command::Language(_)
+        | Command::UiScale(_)
+        | Command::LyricsBars(_)
         | Command::LyricsVisual(_)
         | Command::Power(_)
         | Command::Fps(_)
@@ -541,34 +547,34 @@ pub fn takes_count(command: &Command) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DispatchError {
     /// The command needs the main window, which is closed.
-    #[error("the main window is closed; open it with `honeyamp show`")]
+    #[error("{}", honeyamp_i18n::tr("error-closed"))]
     NoWindow,
     /// No configured view has this name or number.
-    #[error("unknown view {0:?}. Choose a tab by number or name ({1})")]
+    #[error("{label} · {0:?} ({1})",label=honeyamp_i18n::tr("error-unknown-view"))]
     UnknownView(String, String),
     /// The command acts on the selection, and nothing is selected.
-    #[error("nothing is selected")]
+    #[error("{}", honeyamp_i18n::tr("app-none"))]
     NothingSelected,
     /// The command means nothing where the keyboard focus is.
     #[error("{0}")]
     NotHere(&'static str),
     /// The command needs lyrics, and the playing track has none.
-    #[error("there are no lyrics to show")]
+    #[error("{}", honeyamp_i18n::tr("app-no-screen"))]
     NoLyrics,
     /// `n` or `N` without matches of the search field.
-    #[error("nothing matches the search")]
+    #[error("{}", honeyamp_i18n::tr("app-no-result"))]
     NoMatches,
     /// The popup window could not be opened.
-    #[error("cannot open the search popup: {0}")]
+    #[error("{label} · {0}",label=honeyamp_i18n::tr("error-popup"))]
     Popup(String),
     /// The main window could not be opened.
-    #[error("cannot open the main window: {0}")]
+    #[error("{label} · {0}",label=honeyamp_i18n::tr("error-window"))]
     Window(String),
     /// The config file has a problem; the config in use stays.
-    #[error("the config was not reloaded: {0}")]
+    #[error("{label} · {0}",label=honeyamp_i18n::tr("error-config"))]
     Config(String),
     /// The login item could not be made or removed.
-    #[error("launch at login was not changed: {0}")]
+    #[error("{label} · {0}",label=honeyamp_i18n::tr("error-login"))]
     LoginItem(String),
     /// `help` for a command that does not exist.
     #[error("{0}")]
@@ -585,10 +591,10 @@ pub type Outcome = Result<Option<String>, DispatchError>;
 /// first album for navigation, which would open an unrelated folder here.
 pub(crate) fn open_folder(pick: Pick, cx: &mut App) -> Outcome {
     if matches!(pick, Pick::Group { .. }) {
-        return Err(DispatchError::NotHere("select an album or track to open its folder"));
+        return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-open-pick")));
     }
     let folder = player::with(cx, |player, _| player.folder_for(pick))
-        .ok_or(DispatchError::NotHere("select a track or album in your library, or rescan if the folder moved"))?;
+        .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-moved")))?;
     cx.open_with_system(&folder);
     Ok(None)
 }
@@ -649,7 +655,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         Action::FollowLink(link) => {
             let target = player::with(cx, |player, cx| player.follow_link(link, cx));
             if target.is_none() {
-                return Err(DispatchError::NotHere("that link leads nowhere now"));
+                return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-broken")));
             }
             open_target(target, cx)
         }
@@ -669,9 +675,10 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
         Action::Command(command) => {
             // The lyrics menu closes after a click. Report timing and visual changes
             // the same way as for the keyboard.
-            if let Some(topic) = Topic::of(&command)
-                .filter(|topic| origin != Origin::Window || matches!(topic, Topic::LyricsOffset | Topic::LyricsVisual))
-            {
+            if let Some(topic) = Topic::of(&command).filter(|topic| {
+                origin != Origin::Window
+                    || matches!(topic, Topic::LyricsOffset | Topic::LyricsVisual | Topic::LyricsBars | Topic::UiScale)
+            }) {
                 with_main_window(cx, |main, cx| main.expect_feedback(topic, cx));
             }
             match PlayerCommand::new(command) {
@@ -725,7 +732,7 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         // Without a popup to name a result, the window comes forward as it is.
         Command::ShowInWindow(_) => app::show_main_window(cx).map(|()| None),
         // The popup picks its rows itself; anywhere else there are none.
-        Command::PickResult { .. } => Err(DispatchError::NotHere("picking a result works in the search popup")),
+        Command::PickResult { .. } => Err(DispatchError::NotHere(honeyamp_i18n::tr("app-result"))),
         Command::ReloadConfig => app::reload_config(origin.in_main_window(), cx),
         Command::Quit => {
             app::quit(cx);
@@ -753,17 +760,15 @@ fn run_app_command(command: Command, origin: Origin, activation_token: Option<&s
         Command::CacheBuild(_) => app::ask_cache_build(cx),
         Command::HistorySync | Command::HistorySyncOff => {
             let (roots, status) = player::with(cx, |player, _| player.history_sync())
-                .ok_or(DispatchError::NotHere("History sync needs a local library"))?;
+                .ok_or(DispatchError::NotHere(honeyamp_i18n::tr("app-sync-local")))?;
             if command == Command::HistorySyncOff {
                 player::with(cx, |player, _| player.set_history_sync(None));
             } else {
                 if app::state(cx).config.startup_fallback {
-                    return Err(DispatchError::NotHere(
-                        "Fix the config file and run :reload-config before setting up history sync",
-                    ));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-sync-fix")));
                 }
                 if roots.is_empty() && status.root.is_none() {
-                    return Err(DispatchError::NotHere("Add a music folder before setting up history sync"));
+                    return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-sync-add")));
                 }
                 app::show_main_window(cx)?;
                 let main = app::main_window(cx).ok_or(DispatchError::NoWindow)?;
@@ -818,7 +823,7 @@ pub fn post_counted(command: Command, count: u32, count_specified: bool, origin:
         let _work = honeyamp_ui::debug::ui_work(cx, "deferred: counted command");
         let command = if command == Command::NextView && count_specified {
             let Some(view) = app::state(cx).config.views.get(count.saturating_sub(1) as usize) else {
-                report(Err(DispatchError::NotHere("there is no view at that number")), origin, cx);
+                report(Err(DispatchError::NotHere(honeyamp_i18n::tr("app-missing-view"))), origin, cx);
                 return;
             };
             Command::View(view.name.clone())

@@ -855,6 +855,25 @@ fn show_filter(shared: &Rc<RefCell<Shared>>, filter: Arc<ViewFilter>, cx: &mut A
 }
 
 fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut App) {
+    let language_changed = honeyamp_i18n::select(state.ui.language);
+    if language_changed {
+        crate::app::refresh_language(cx);
+        let tasks = shared.borrow().shown_tasks();
+        let credit = lyrics_credit(
+            shared.borrow().lyrics.as_deref().filter(|l| Some(l.entry) == state.now_playing.as_ref().map(|t| t.entry)),
+        );
+        media::tasks(&tasks, cx);
+        with_window(shared, cx, |window, cx| {
+            window.refresh_language(cx);
+            window.set_lyrics_credit(credit, cx);
+            window.set_tasks(&tasks, cx);
+        });
+        let (query, results) = {
+            let data = shared.borrow();
+            (data.search_query.clone(), data.search_results())
+        };
+        app::update_search_results(&query, results, cx);
+    }
     // The place saved before the restart, once: the window goes back there.
     let restore = {
         let mut shared = shared.borrow_mut();
@@ -892,7 +911,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         let shared = shared.borrow();
         let before = shared.state.as_ref().map(|old| old.ui.musicbrainz_warnings);
         before
-            .is_some_and(|before| before != state.ui.musicbrainz_warnings)
+            .is_some_and(|before| language_changed || before != state.ui.musicbrainz_warnings)
             .then(|| (shared.view.clone(), shared.filter.clone().filter(|filter| filter.active)))
     };
     // The tiles and the popup's results change their pictures when those are switched.
@@ -925,14 +944,15 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
             .map(|w| convert::peaks(w));
         let shown_lyrics = shared.lyrics.as_ref().filter(|lyrics| changed && Some(lyrics.entry) == entry);
         let lyrics = shown_lyrics.map(|l| (convert::lyrics(l), lyrics_credit(Some(l)), !l.is_synced()));
-        let albums = if shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
-            None
-        } else {
-            shared.shown_queue = Some(state.queue.clone());
-            let albums = shared.queue_albums(&state.queue, &state.up_next);
-            shared.request_thumbs();
-            Some(albums)
-        };
+        let albums =
+            if !language_changed && shared.shown_queue.as_ref().is_some_and(|queue| Arc::ptr_eq(queue, &state.queue)) {
+                None
+            } else {
+                shared.shown_queue = Some(state.queue.clone());
+                let albums = shared.queue_albums(&state.queue, &state.up_next);
+                shared.request_thumbs();
+                Some(albums)
+            };
         let playback_changed = shared.analysing != playing_now;
         shared.analysing = playing_now;
         let views = link_views(cx);
@@ -957,6 +977,7 @@ fn show_state(shared: &Rc<RefCell<Shared>>, state: Arc<PlayerState>, cx: &mut Ap
         honeyamp_ui::spectrum::wake(cx);
     }
     let remaining = shared.borrow().queue_time.remaining(state.position);
+    honeyamp_ui::set_ui_scale(state.ui.ui_scale, cx);
     let position = convert::seconds(state.position);
     with_window(shared, cx, |window, cx| {
         window.set_transport(media::transport(&state), cx);
@@ -1054,7 +1075,7 @@ fn show_lyrics(shared: &Rc<RefCell<Shared>>, lyrics: Option<Arc<CurrentLyrics>>,
 fn lyrics_credit(lyrics: Option<&CurrentLyrics>) -> Option<gpui::SharedString> {
     match lyrics?.source {
         LyricsSource::File | LyricsSource::Embedded => None,
-        LyricsSource::Lrclib => Some("Lyrics from LRCLIB".into()),
+        LyricsSource::Lrclib => Some(honeyamp_i18n::tr("app-lrclib").into()),
     }
 }
 
@@ -1408,14 +1429,15 @@ impl Player for LivePlayer {
     fn play(&mut self, pick: Pick, _: &mut App) -> Result<(), PlayerError> {
         let shared = self.shared.borrow();
         let request = match pick {
-            Pick::QueueTrack { entry, track } => {
-                Request::JumpTo(shared.entry(entry, track).ok_or(PlayerError::Gone { what: "that track" })?)
-            }
-            Pick::QueueAlbum { entry } => {
-                Request::JumpTo(shared.entry(entry, 0).ok_or(PlayerError::Gone { what: "that album" })?)
-            }
+            Pick::QueueTrack { entry, track } => Request::JumpTo(
+                shared.entry(entry, track).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-track") })?,
+            ),
+            Pick::QueueAlbum { entry } => Request::JumpTo(
+                shared.entry(entry, 0).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?,
+            ),
             pick => {
-                let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
+                let target =
+                    shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
                 shared.note_pick(pick, &target);
                 Request::Play(target)
             }
@@ -1449,7 +1471,7 @@ impl Player for LivePlayer {
                 return self.play(pick, cx);
             }
         };
-        let target = target.ok_or(PlayerError::Gone { what: "that line" })?;
+        let target = target.ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-line") })?;
         shared.note_pick(pick, &target);
         shared.send(Request::PlayFromLine(target));
         Ok(())
@@ -1463,13 +1485,15 @@ impl Player for LivePlayer {
             }
             _ => None,
         };
-        shared.send(Request::FetchAlbumLyrics(album.ok_or(PlayerError::Gone { what: "that album" })?));
+        shared.send(Request::FetchAlbumLyrics(
+            album.ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?,
+        ));
         Ok(())
     }
 
     fn enqueue(&mut self, pick: Pick, placement: Placement, _: &mut App) -> Result<(), PlayerError> {
         let shared = self.shared.borrow();
-        let target = shared.target(pick).ok_or(PlayerError::Gone { what: "that album" })?;
+        let target = shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
         shared.note_pick(pick, &target);
         shared.send(Request::Enqueue(target, placement));
         Ok(())
@@ -1490,7 +1514,7 @@ impl Player for LivePlayer {
                 Some((shared.target(pick)?, path))
             })
             .collect::<Option<Vec<_>>>()
-            .ok_or(PlayerError::Gone { what: "that selection" })?;
+            .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-selection") })?;
         // A range does not express a preference for any one filter result.
         if let [(target, _)] = targets.as_slice() {
             shared.note_pick(picks[0], target);
@@ -1503,11 +1527,15 @@ impl Player for LivePlayer {
         let shared = self.shared.borrow();
         match pick {
             Pick::QueueTrack { entry, track } => {
-                let entry = shared.entry(entry, track).ok_or(PlayerError::Gone { what: "that track" })?;
+                let entry = shared
+                    .entry(entry, track)
+                    .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-track") })?;
                 shared.send(Request::Remove(vec![entry]));
             }
             Pick::QueueAlbum { entry } => {
-                let entries = shared.block_entries(entry).ok_or(PlayerError::Gone { what: "that album" })?;
+                let entries = shared
+                    .block_entries(entry)
+                    .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
                 shared.send(Request::Remove(entries));
             }
             Pick::Album { .. } | Pick::Group { .. } | Pick::AlbumTrack { .. } | Pick::SearchResult { .. } => {}

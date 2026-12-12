@@ -2,6 +2,14 @@
 
 use gpui::SharedString;
 
+pub(crate) fn tracks(count: usize) -> String {
+    honeyamp_i18n::format("ui-tracks", &[("count", count.into())])
+}
+
+pub(crate) fn albums(count: usize) -> String {
+    honeyamp_i18n::format("ui-albums", &[("count", count.into())])
+}
+
 /// Tags, file names and custom labels can contain line breaks. GPUI requires
 /// a single line for shaping. Keep byte offsets valid for match highlighting.
 pub(crate) fn label(text: SharedString) -> SharedString {

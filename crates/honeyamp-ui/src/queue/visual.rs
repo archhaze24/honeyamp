@@ -305,10 +305,12 @@ impl Visual {
                 }
             }
         }
-        let (count, unit) = if singles == 0 { (headers, "album") } else { (tracks, "track") };
-        let plural = if count == 1 { "" } else { "s" };
-        let prefix = if self.span.is_some() { "Range · " } else { "" };
-        self.label = (count != 0).then(|| format!("{prefix}{count} {unit}{plural} selected").into());
+        let count = if singles == 0 { headers } else { tracks };
+        self.label = (count != 0).then(|| {
+            let items = if singles == 0 { crate::format::albums(count) } else { crate::format::tracks(count) };
+            let id = if self.span.is_some() { "ui-range" } else { "ui-selected" };
+            honeyamp_i18n::format(id, &[("items", items.into())]).into()
+        });
     }
 
     fn contains(&self, at: Stop) -> bool {

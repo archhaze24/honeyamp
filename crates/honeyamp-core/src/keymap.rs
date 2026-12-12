@@ -270,6 +270,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Lyrics, "<Esc>", "focus grid"),
     // The lyrics over the whole window.
     (Context::LyricsFullscreen, "v", "lyrics-visual next"),
+    (Context::LyricsFullscreen, "b", "lyrics-bars"),
     // No cursor here: `j` and `k` go through the song by its lines.
     (Context::LyricsFullscreen, "j", "seek-line next"),
     (Context::LyricsFullscreen, "k", "seek-line previous"),

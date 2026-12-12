@@ -39,7 +39,7 @@ pub(crate) fn colors(colour: Option<LibraryRgb>, place: usize) -> CoverColors {
 /// The title shown for an album; loose tracks of an artist have none of their own.
 pub(crate) fn album_title(album: &Album) -> String {
     match album.kind {
-        AlbumKind::NonAlbumTracks if album.title.is_empty() => "Tracks without an album".to_string(),
+        AlbumKind::NonAlbumTracks if album.title.is_empty() => honeyamp_i18n::tr("app-no-album").to_string(),
         _ => album.title.clone(),
     }
 }
@@ -99,7 +99,52 @@ impl NoteFilter {
 
 /// The tag notes of an album as lines to read, without those `filter` leaves out.
 pub(crate) fn tag_notes(notes: &[TagNote], filter: NoteFilter) -> Vec<SharedString> {
-    notes.iter().filter(|note| filter.keeps(note)).map(|note| SharedString::from(note.to_string())).collect()
+    notes.iter().filter(|note| filter.keeps(note)).map(|note| SharedString::from(note_text(note))).collect()
+}
+
+fn note_text(note: &TagNote) -> String {
+    use honeyamp_i18n::tr;
+    fn list<T: std::fmt::Display>(items: &[T]) -> String {
+        items.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+    }
+    let count = |id, n, total| format!("{} · {n}/{total}", tr(id));
+    match note {
+        TagNote::ArtistMergedByName { name } => format!("{} · {name}", tr("note-merged")),
+        TagNote::AmbiguousArtistName { name } => format!("{} · {name}", tr("note-ambiguous")),
+        TagNote::NoArtistMbid { names } => format!("{} · {}", tr("note-artist"), list(names)),
+        TagNote::NoAlbumMbid => tr("note-release").into(),
+        TagNote::MissingYear { folder_year: Some(year) } => format!("{} · {year}", tr("note-year")),
+        TagNote::MissingYear { folder_year: None } => tr("note-no-year").into(),
+        TagNote::MissingCover => tr("note-cover").into(),
+        TagNote::MissingLoudness { tracks, total } => count("note-gain", tracks, total),
+        TagNote::MixedAlbumArtists { artists, untagged, total } => {
+            let mut parts = Vec::new();
+            if artists.len() > 1 {
+                parts.push(format!("{} · {}", tr("note-mixed"), list(artists)));
+            }
+            if *untagged > 0 {
+                parts.push(count("note-untagged", untagged, total));
+            }
+            parts.join(". ")
+        }
+        TagNote::InconsistentTrackNumbers { duplicates, missing, missing_discs, unnumbered, total } => {
+            let mut parts = Vec::new();
+            for (id, values) in [
+                ("note-repeated", list(duplicates)),
+                ("note-missing", list(missing)),
+                ("note-discs", list(missing_discs)),
+            ] {
+                if !values.is_empty() {
+                    parts.push(format!("{} · {values}", tr(id)));
+                }
+            }
+            if *unnumbered > 0 {
+                parts.push(count("note-number", unnumbered, total));
+            }
+            parts.join(". ")
+        }
+        _ => note.to_string(),
+    }
 }
 
 /// The grid key of a group tile. Group keys are hashed apart from album keys, so that
@@ -136,7 +181,7 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
                     missing_cover: group.covers.is_empty(),
                     key: group_key(&group.key),
                     title: group.title.clone().into(),
-                    artist: count_text(group.album_count(), "album", "albums").into(),
+                    artist: honeyamp_i18n::format("ui-albums", &[("count", group.album_count().into())]).into(),
                     colors: colors(colour, place),
                     collage,
                     // A group's tile is no album: its albums carry their own notes.
@@ -145,11 +190,6 @@ pub(crate) fn tiles(view: &ArrangedView, notes: NoteFilter) -> Vec<GridAlbum> {
             })
             .collect(),
     }
-}
-
-/// `1 album`, `12 albums`.
-fn count_text(count: usize, one: &str, many: &str) -> String {
-    if count == 1 { format!("1 {one}") } else { format!("{count} {many}") }
 }
 
 /// The entries of the letter index for the units of a view at `places`, in that order:
@@ -356,7 +396,7 @@ pub(crate) fn album_details(
     for (index, genre) in album.genres.iter().filter_map(|genre| library.genre(*genre)).enumerate() {
         meta.push(part(genre.to_string(), GroupBy::Genre, genre_keys.get(index).cloned()).foldable());
     }
-    meta.push(MetaPart::text(count_text(tracks.len(), "track", "tracks")));
+    meta.push(MetaPart::text(honeyamp_i18n::format("ui-tracks", &[("count", tracks.len().into())])));
     meta.push(MetaPart::text(format::duration(album.duration_ms as f32 / 1000.0)));
     // Matches are a subsequence in album order. Compare IDs so a match on one
     // occurrence does not also light up another with the same stable key.
@@ -395,12 +435,25 @@ pub(crate) fn album_details(
 /// 2020`, `genre Shoegaze`, `artist …`), then `title`, `track`, `guest` and `lyrics`
 /// for what else matched.
 pub(crate) fn match_reasons(found: &AlbumMatch) -> Vec<SharedString> {
-    let mut reasons: Vec<SharedString> = found.fields.iter().map(|field| field.to_string().into()).collect();
+    use honeyamp_core::player::FieldMatch;
+    use honeyamp_i18n::tr;
+    let mut reasons: Vec<SharedString> = found
+        .fields
+        .iter()
+        .map(|field| {
+            match field {
+                FieldMatch::Year(value) => format!("{} {value}", tr("app-year-label")),
+                FieldMatch::Genre(value) => format!("{} {value}", tr("app-genre-label")),
+                FieldMatch::Artist(value) => format!("{} {value}", tr("app-artist")),
+            }
+            .into()
+        })
+        .collect();
     let words = [
-        (found.name && found.fields.is_empty(), "title"),
-        (found.by_track(), "track"),
-        (found.by_track_artist(), "guest"),
-        (found.by_lyrics(), "lyrics"),
+        (found.name && found.fields.is_empty(), tr("note-title")),
+        (found.by_track(), tr("app-track")),
+        (found.by_track_artist(), tr("note-guest")),
+        (found.by_lyrics(), tr("app-lyrics")),
     ];
     reasons.extend(words.into_iter().filter(|(matched, _)| *matched).map(|(_, word)| SharedString::from(word)));
     reasons
@@ -412,7 +465,7 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
     let albums: Vec<&Album> = group.albums.iter().filter_map(|id| library.album(*id)).collect();
     let mut hits = matched.iter().peekable();
     let years = albums.iter().filter_map(|album| album.year);
-    let mut meta = count_text(albums.len(), "album", "albums");
+    let mut meta = honeyamp_i18n::format("ui-albums", &[("count", albums.len().into())]);
     match (years.clone().min(), years.max()) {
         // A year's albums all have that year, which is the group's name.
         _ if matches!(group.key, GroupKey::Year(_)) => {}
@@ -518,15 +571,19 @@ impl QueueTime {
         if self.empty {
             return SharedString::default();
         }
-        format!("{} left", format::duration_seconds(self.remaining_seconds(position))).into()
+        honeyamp_i18n::format(
+            "app-time-left",
+            &[("time", format::duration_seconds(self.remaining_seconds(position)).into())],
+        )
+        .into()
     }
 }
 
 pub(crate) fn shuffle_mode(shuffle: Shuffle) -> &'static str {
     match shuffle {
         Shuffle::Off => "",
-        Shuffle::Tracks => "Shuffle tracks",
-        Shuffle::Albums => "Shuffle albums",
+        Shuffle::Tracks => honeyamp_i18n::tr("app-shuffle-tracks"),
+        Shuffle::Albums => honeyamp_i18n::tr("app-shuffle-albums"),
     }
 }
 
@@ -595,11 +652,11 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
         .map(|section| {
             total += section.total;
             let (title, action) = match section.kind {
-                SectionKind::Albums => ("Albums", "Play album"),
-                SectionKind::Artists => ("Artists", "Play artist"),
-                SectionKind::Tracks => ("Tracks", "Play track"),
-                SectionKind::Lyrics => ("Lyrics", "Play track"),
-                SectionKind::Recent => ("Recently played", "Play album"),
+                SectionKind::Albums => (honeyamp_i18n::tr("app-albums"), honeyamp_i18n::tr("app-play-album")),
+                SectionKind::Artists => (honeyamp_i18n::tr("app-artists"), honeyamp_i18n::tr("app-play-artist")),
+                SectionKind::Tracks => (honeyamp_i18n::tr("app-tracks"), honeyamp_i18n::tr("app-play-track")),
+                SectionKind::Lyrics => (honeyamp_i18n::tr("app-lyrics"), honeyamp_i18n::tr("app-play-track")),
+                SectionKind::Recent => (honeyamp_i18n::tr("app-played"), honeyamp_i18n::tr("app-play-album")),
             };
             let rows = section
                 .hits
@@ -636,8 +693,8 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                         meta,
                         // Recent listening mixes albums and tracks.
                         action: match (&hit.target, section.kind) {
-                            (Target::Album(_), SectionKind::Recent) => "Play album",
-                            (_, SectionKind::Recent) => "Play track",
+                            (Target::Album(_), SectionKind::Recent) => honeyamp_i18n::tr("app-play-album"),
+                            (_, SectionKind::Recent) => honeyamp_i18n::tr("app-play-track"),
                             _ => action,
                         }
                         .into(),
@@ -645,7 +702,7 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
                 })
                 .collect::<Vec<_>>();
             let count = if section.total > rows.len() {
-                format!("{} of {}", rows.len(), section.total)
+                honeyamp_i18n::format("app-out-of", &[("shown", rows.len().into()), ("total", section.total.into())])
             } else {
                 section.total.to_string()
             };
@@ -666,15 +723,14 @@ pub(crate) fn search(response: &SearchResponse) -> Search {
 /// The note at the right of the popup's field: how many results, and the spelling a
 /// typo was corrected to, worded as the filter field of the main window words it.
 fn summary(query: &str, total: usize, correction: Option<String>) -> String {
-    let matches = match total {
-        1 => "1 match".to_string(),
-        count => format!("{count} matches"),
-    };
+    let matches = honeyamp_i18n::format("app-matches", &[("count", total.into())]);
     match (total, correction) {
         // Before anything is typed the popup shows what was played lately.
         _ if query.trim().is_empty() => String::new(),
-        (0, _) => "no matches".to_string(),
-        (_, Some(corrected)) => format!("corrected to “{corrected}” · {matches}"),
+        (0, _) => honeyamp_i18n::tr("app-no-match").to_string(),
+        (_, Some(corrected)) => {
+            format!("{} · {matches}", honeyamp_i18n::format("ui-corrected", &[("query", corrected.into())]))
+        }
         (_, None) => matches,
     }
 }
@@ -699,12 +755,15 @@ mod tests {
         assert_eq!(lines[0].as_ref(), TagNote::NoAlbumMbid.to_string());
         let without = tag_notes(&notes, NoteFilter { without_loudness: true, ..NoteFilter::default() });
         assert_eq!(without.len(), 5);
-        assert!(!without.contains(&SharedString::from(notes[1].to_string())));
+        assert!(!without.contains(&lines[1]));
         // Without the MusicBrainz notes, the other notes stay.
         let untagged = tag_notes(&notes, NoteFilter { without_musicbrainz: true, ..NoteFilter::default() });
         assert_eq!(
             untagged,
-            vec![SharedString::from(notes[1].to_string()), SharedString::from(TagNote::MissingCover.to_string())]
+            vec![
+                SharedString::from("Missing loudness tags · 2/9"),
+                SharedString::from("No cover file or embedded artwork")
+            ]
         );
         assert!(tag_notes(&[], NoteFilter::default()).is_empty());
     }

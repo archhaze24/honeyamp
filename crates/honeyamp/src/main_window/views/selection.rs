@@ -278,10 +278,10 @@ impl SelectionBar {
             let context = if model.in_tracks() { Context::Album } else { Context::Grid };
             let play = if model.in_tracks() { Command::PlayAlbum } else { Command::PlaySelection };
             let actions = [
-                ("selection-play", "Play", play, Some(Icon::Play)),
-                ("selection-next", "Play next", Command::PlayNext, Some(Icon::Next)),
-                ("selection-add", "Add to queue", Command::QueueAdd, None),
-                ("selection-cancel", "Cancel selection", Command::Close, Some(Icon::Close)),
+                ("selection-play", honeyamp_i18n::tr("app-play"), play, Some(Icon::Play)),
+                ("selection-next", honeyamp_i18n::tr("app-play-next"), Command::PlayNext, Some(Icon::Next)),
+                ("selection-add", honeyamp_i18n::tr("app-enqueue"), Command::QueueAdd, None),
+                ("selection-cancel", honeyamp_i18n::tr("app-cancel"), Command::Close, Some(Icon::Close)),
             ]
             .map(|(id, label, command, glyph)| {
                 let hint = if command == Command::Close { None } else { shortcut_hint(cx, context, &command) };
@@ -306,9 +306,9 @@ impl SelectionBar {
                 })
                 .sum();
             let back = if expanded {
-                Some("Close list")
+                Some(honeyamp_i18n::tr("app-close-list"))
             } else if model.in_tracks() {
-                Some("Close album")
+                Some(honeyamp_i18n::tr("app-close-album"))
             } else {
                 None
             };
@@ -332,12 +332,14 @@ impl SelectionBar {
                 let selected = model
                     .track_cursor()
                     .is_some_and(|(album, track)| model.visual_contains(GridMenuTarget::Track { album, track }));
-                let action = if selected { "Exclude track" } else { "Include track" };
+                let action = if selected { honeyamp_i18n::tr("app-exclude") } else { honeyamp_i18n::tr("app-include") };
                 shortcut_hint(cx, context, &Command::Visual).map(|key| format!("{key}  {action}"))
             } else {
                 shortcut_hint(cx, context, &Command::Open).map(|key| format!("{key}  Open album"))
             };
-            let mut tooltip = if expanded { "Hide play order" } else { "Show play order" }.to_owned();
+            let mut tooltip =
+                if expanded { honeyamp_i18n::tr("app-hide-order") } else { honeyamp_i18n::tr("app-show-order") }
+                    .to_owned();
             if let Some(key) = shortcut_hint(cx, context, &Command::SelectionOrder) {
                 tooltip.push_str(&format!("  {key}"));
             }
@@ -491,7 +493,11 @@ impl SelectionBar {
                         .child(div().min_w(px(18.0)).font_features(tabular()).child((i + 1).to_string()))
                         .child(cover(grid.read(cx), key, &palette))
                         .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
-                        .child(if track.is_some() { "Track" } else { "Album" })
+                        .child(if track.is_some() {
+                            honeyamp_i18n::tr("app-track")
+                        } else {
+                            honeyamp_i18n::tr("app-album")
+                        })
                 });
                 panel = panel.child(
                     div()
@@ -532,9 +538,19 @@ impl SelectionBar {
                     .text_size(px(text::TINY.size))
                     .text_color(palette.text_2);
                 for (id, label, key, delta) in [
-                    ("order-up", "Move up", if cfg!(target_os = "macos") { "⇧↑" } else { "Shift+↑" }, Some(-1)),
-                    ("order-down", "Move down", if cfg!(target_os = "macos") { "⇧↓" } else { "Shift+↓" }, Some(1)),
-                    ("order-remove", "Remove", "x", None),
+                    (
+                        "order-up",
+                        honeyamp_i18n::tr("app-up"),
+                        if cfg!(target_os = "macos") { "⇧↑" } else { "Shift+↑" },
+                        Some(-1),
+                    ),
+                    (
+                        "order-down",
+                        honeyamp_i18n::tr("app-down"),
+                        if cfg!(target_os = "macos") { "⇧↓" } else { "Shift+↓" },
+                        Some(1),
+                    ),
+                    ("order-remove", honeyamp_i18n::tr("app-delete"), "x", None),
                 ] {
                     let center = center.clone();
                     let enabled = cursor.is_some_and(|at| match delta {
@@ -544,9 +560,9 @@ impl SelectionBar {
                     });
                     let label = if width < 360.0 {
                         match delta {
-                            Some(-1) => "Up",
-                            Some(_) => "Down",
-                            None => "Remove",
+                            Some(-1) => honeyamp_i18n::tr("app-higher"),
+                            Some(_) => honeyamp_i18n::tr("app-lower"),
+                            None => honeyamp_i18n::tr("app-delete"),
                         }
                     } else {
                         label

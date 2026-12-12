@@ -343,10 +343,10 @@ impl Palette {
 
     fn enter_hint(&self, text: &str) -> (&'static str, bool) {
         match self.resolve(text) {
-            Ok(Taken::Run(command)) => ("Run", crate::dispatch::keeps_palette(&command)),
-            Ok(Taken::Fill(_)) => ("Complete", false),
-            Ok(Taken::Nothing) => ("Close", false),
-            Ok(Taken::Invalid) | Err(_) => ("Run", false),
+            Ok(Taken::Run(command)) => (honeyamp_i18n::tr("app-run"), crate::dispatch::keeps_palette(&command)),
+            Ok(Taken::Fill(_)) => (honeyamp_i18n::tr("app-complete"), false),
+            Ok(Taken::Nothing) => (honeyamp_i18n::tr("app-close"), false),
+            Ok(Taken::Invalid) | Err(_) => (honeyamp_i18n::tr("app-run"), false),
         }
     }
 
@@ -372,7 +372,7 @@ impl Palette {
             .map(|suggestion| {
                 let keys = shortcuts(keymap, self.context, suggestion);
                 let mut item = item(suggestion, keys);
-                if argument_list {
+                if argument_list && !suggestion.line.starts_with("language ") {
                     item.description = SharedString::default();
                 }
                 item.state = state_of(suggestion, live, login).map(Into::into);
@@ -388,12 +388,11 @@ impl Palette {
         let (enter, stay_open) = self.enter_hint(text);
         let found = self.suggestions.len() - self.recent;
         let summary: SharedString = if text.trim().is_empty() {
-            format!("{} commands", command::commands().len()).into()
+            honeyamp_i18n::format("app-commands", &[("count", command::commands().len().into())]).into()
         } else {
             match found {
                 0 => SharedString::default(),
-                1 => "1 match".into(),
-                found => format!("{found} matches").into(),
+                found => honeyamp_i18n::format("app-matches", &[("count", found.into())]).into(),
             }
         };
         PaletteContent {
@@ -439,11 +438,10 @@ impl Palette {
         let searched = !text.trim().is_empty() || self.chord.is_some();
         let (enter, stay_open) = self.enter_hint(text);
         let summary: SharedString = match (searched, self.rows.len()) {
-            _ if self.reference_only() => "Not available here".into(),
-            (false, _) => "type, or press a key".into(),
+            _ if self.reference_only() => honeyamp_i18n::tr("app-unavailable").into(),
+            (false, _) => honeyamp_i18n::tr("app-type").into(),
             (true, 0) => SharedString::default(),
-            (true, 1) => "1 found".into(),
-            (true, found) => format!("{found} found").into(),
+            (true, found) => honeyamp_i18n::format("app-found", &[("count", found.into())]).into(),
         };
         PaletteContent {
             scroll: self.scroll.clone(),
@@ -456,7 +454,12 @@ impl Palette {
             shortcuts: Default::default(),
             mode: PaletteMode::Keys,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
-            empty: if self.chord.is_some() { "No command is bound to this key" } else { "No key does that" }.into(),
+            empty: if self.chord.is_some() {
+                honeyamp_i18n::tr("app-unbound")
+            } else {
+                honeyamp_i18n::tr("app-no-key")
+            }
+            .into(),
         }
     }
 }
@@ -495,7 +498,7 @@ fn recent(usage: &CommandUsage, now: SystemTime) -> Vec<Suggestion> {
                 ranges: Vec::new(),
                 line: line.to_string(),
                 usage: spec.usage(),
-                description: spec.description,
+                description: spec.localized_description(),
             })
         })
         .take(RECENT_SHOWN)
@@ -555,13 +558,16 @@ fn state_of(suggestion: &Suggestion, live: Option<&Watched>, login: LoginState) 
         "lyrics-source" => match live.lyrics_local {
             Some(true) => "local".to_string(),
             Some(false) => "auto".to_string(),
-            None => "no local lyrics".to_string(),
+            None => honeyamp_i18n::tr("app-no-local").to_string(),
         },
         "lyrics-offset" => match live.lyrics_offset {
             Some(offset) => format!("{} this track", seconds(offset)),
-            None => "no synced lyrics".to_string(),
+            None => honeyamp_i18n::tr("app-no-sync").to_string(),
         },
         "output-delay" => output_delay(&live.output, false),
+        "lyrics-bars" => on_off(live.ui.lyrics_bars),
+        "language" => live.ui.language.name().to_owned(),
+        "ui-scale" => format!("{}%", live.ui.ui_scale),
         "zoom" => format!("{}%", live.ui.zoom),
         "toggle-waveform" => on_off(live.ui.waveform),
         "toggle-spectrum" => on_off(live.ui.spectrum),

@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use honeyamp_i18n::tr;
+
 use super::registry;
 use crate::platform::login::{BACKGROUND_FLAG, LoginState};
 
@@ -30,10 +32,11 @@ pub(crate) fn state() -> LoginState {
 /// Makes honeyamp start at login, or stop doing so. Returns the state afterwards.
 pub(crate) fn set(on: bool) -> Result<LoginState, String> {
     if on {
-        let program = std::env::current_exe().map_err(|error| format!("cannot tell where honeyamp is: {error}"))?;
+        let program =
+            std::env::current_exe().map_err(|error| format!("{}: {error}", tr("platform-program-unknown")))?;
         write(&program)?;
     } else {
-        registry::delete(RUN, NAME).map_err(|error| format!("cannot remove the login entry: {error}"))?;
+        registry::delete(RUN, NAME).map_err(|error| format!("{}: {error}", tr("platform-login-remove-failed")))?;
     }
     // Switched on or off here, the system's own switch has no say any more.
     let _ = registry::delete(APPROVED, NAME);
@@ -53,7 +56,7 @@ pub(crate) fn refresh() {
 
 fn write(program: &Path) -> Result<(), String> {
     registry::write_string(RUN, NAME, &command_line(program))
-        .map_err(|error| format!("cannot write the login entry: {error}"))
+        .map_err(|error| format!("{}: {error}", tr("platform-login-write-failed")))
 }
 
 /// The command of the login entry. A Windows path holds no `"`, so quoting is enough.

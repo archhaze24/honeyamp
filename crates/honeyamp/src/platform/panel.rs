@@ -21,6 +21,7 @@ use gpui::{
     WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use honeyamp_core::command::{Change, Command};
+use honeyamp_i18n::tr;
 use honeyamp_ui::fades::{self, ChangingLabel, CoverPicture, Layers};
 use honeyamp_ui::format;
 use honeyamp_ui::icon::{Icon, icon};
@@ -396,7 +397,11 @@ impl Render for TrayPanel {
         }
         let (title, subtitle, album): (SharedString, SharedString, SharedString) = match &track {
             Some(track) => (track.title.clone().into(), track.artist.clone().into(), track.album.clone().into()),
-            None => ("Nothing is playing".into(), "Pick an album in honeyamp".into(), SharedString::default()),
+            None => (
+                tr("ui-nothing-playing").into(),
+                tr("platform-pick-an-album-in-honeyamp").into(),
+                SharedString::default(),
+            ),
         };
         // The track's links, as in the window's player bar: the title and the cover
         // lead to its album with the track under the cursor, each artist to the artist,
@@ -591,7 +596,7 @@ impl Render for TrayPanel {
             match &next {
                 Some(next) if next.artist.is_empty() => next.title.clone(),
                 Some(next) => format!("{} · {}", next.title, next.artist).into(),
-                None => SharedString::from("Nothing after this track"),
+                None => SharedString::from(tr("platform-nothing-after-this-track")),
             },
             clock,
         );
@@ -616,7 +621,7 @@ impl Render for TrayPanel {
                     .line_height(px(text::TINY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.text_3)
-                    .child(div().flex_none().child("UP NEXT"))
+                    .child(div().flex_none().child(tr("ui-up-next")))
                     .child(div().min_w_0().truncate().font_features(tabular()).child(self.task.element(frame.now))),
             )
             .child(

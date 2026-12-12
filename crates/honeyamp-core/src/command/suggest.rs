@@ -186,7 +186,7 @@ fn command_suggestion(spec: &CommandSpec, ranges: Vec<Range<usize>>) -> Suggesti
         ranges,
         line,
         usage: spec.usage(),
-        description: spec.description,
+        description: spec.localized_description(),
     }
 }
 
@@ -201,7 +201,8 @@ fn command_score(spec: &CommandSpec, typed: &str) -> Option<(u32, Vec<Range<usiz
         .filter_map(|alias| score(word, alias))
         .map(|(points, _)| (points.saturating_sub(20), Vec::new()))
         .max_by_key(|(points, _)| *points);
-    let by_description = describes(typed, spec.description).then_some((DESCRIPTION, Vec::new()));
+    let by_description = (describes(typed, spec.description) || describes(typed, spec.localized_description()))
+        .then_some((DESCRIPTION, Vec::new()));
     [by_name, by_alias, by_description].into_iter().flatten().max_by_key(|(points, _)| *points)
 }
 
@@ -220,6 +221,9 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
     }
     let arg = spec.args.get(index);
     let values: Vec<String> = match arg {
+        Some(_) if spec.name == "language" => {
+            honeyamp_i18n::Language::choices().map(|l| l.code().to_string()).collect()
+        }
         Some(_) if spec.name == "help" => commands().iter().map(|spec| spec.name.to_string()).collect(),
         Some(arg) if arg.forms == "NAME|N" => views.iter().map(|view| view.to_string()).collect(),
         Some(arg) => words(arg.forms).map(str::to_string).collect(),
@@ -247,10 +251,12 @@ fn argument_suggestions(spec: &'static CommandSpec, typed: &str, views: &[&str])
             let suggestion = Suggestion {
                 kind: SuggestionKind::Argument,
                 line: format!("{before} {value}"),
-                label: value,
+                label: value.clone(),
                 ranges,
                 usage: spec.usage(),
-                description: spec.description,
+                description: honeyamp_i18n::Language::parse(&value)
+                    .filter(|_| spec.name == "language")
+                    .map_or_else(|| spec.localized_description(), |lang| lang.name()),
             };
             Some((points, order, suggestion))
         })

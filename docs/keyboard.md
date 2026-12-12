@@ -116,7 +116,7 @@ With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses th
 | `<leader>r` | `reload-config` | Read the config file again |
 | `<leader>R` | `rescan-library` | Scan the library again |
 | `<leader>D` | `debug` | The [debug overlay](commands.md#the-debug-overlay) of frame times, CPU and memory |
-| `<D-=>`, `<D-+>`, `<D-->`, `<D-0>` | `zoom in`, `out`, `reset` | Larger, smaller, 100 % |
+| `<D-=>`, `<D-+>`, `<D-->`, `<D-0>` | `zoom in`, `out`, `reset` | Resize album covers or reset them to 100%. For the whole interface, use `:ui-scale 125`. |
 | `<D-q>` | `quit` | Quit |
 | `<D-w>` | `close-window` | Close the window; the music goes on |
 | `<D-m>` | `minimize` | Minimize (macOS) |
@@ -136,7 +136,7 @@ Use the arrows or `j` and `k` to move through the list. Shift+↑ and Shift+↓ 
 `x` removes it from the selection. Shift+Space or Esc closes the list and keeps your edits.
 Space still pauses or resumes playback.
 `i` plays the whole selection next in that order. `a` appends it, shuffling tracks if track shuffle is on.
-Clear marks before opening a folder or copying a single item.
+With the list closed, press Esc to clear marks before opening a folder or copying a single item.
 
 | Key | Command | What it does |
 |---|---|---|
@@ -203,6 +203,7 @@ The block stays marked after each move.
 | `<Enter>` | `activate` | Play from this synced line in the left panel |
 | `>`, `<lt>` (`<`) | `lyrics-offset +0.1`, `-0.1` | Show synced lyrics 0.1 seconds later, earlier. Also works in the grid and an open album |
 | `<BS>` (Backspace) | `lyrics-offset 0` | Reset the offset |
+| `b` | `lyrics-bars` | Show or hide the spectrum independently of the background |
 | `v` | `lyrics-visual next` | Cycle through full-screen lyrics visuals, including off |
 | `j`, `k` | `seek-line next`, `seek-line previous` | In full-screen lyrics, scroll plain text down or up. Once the lyrics follow the music, these keys seek like `)` and `(` |
 | `<PageDown>`, `<PageUp>`, `<C-d>`, `<C-u>` | `page`, `half-page` | In full-screen lyrics, scroll a page or half a page without seeking, even with synced lyrics |
@@ -308,6 +309,7 @@ On Windows and Linux, Ctrl+C copies selected text. On macOS, Command+C copies an
 | `<Down>`, `<C-n>`, `<C-j>` | `move down` | Next result |
 | `<Up>`, `<C-p>`, `<C-k>` | `move up` | Previous result |
 | `<Esc>` | `close` | Close the popup |
+| `?` typed first | | Look up shortcuts by key or action |
 | `:` typed first | | Turn the popup into the [command palette](search.md#commands-in-the-popup) |
 
 With Ctrl as the app modifier, use Alt+1 to Alt+4 for related views and Alt+Enter for playing from a lyric line.

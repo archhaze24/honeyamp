@@ -22,6 +22,7 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
+use honeyamp_i18n::tr;
 use honeyamp_ui::highlight::highlighted;
 use honeyamp_ui::images::{self, ImageStore};
 use honeyamp_ui::motion::{Clock, Easing, Motion, Spring, Time, Tween};
@@ -64,12 +65,12 @@ const ROW_MARGIN: f32 = 28.0;
 const GITHUB: &str = "https://github.com/archhaze24/honeyamp";
 const LICENSE: &str = "https://github.com/archhaze24/honeyamp/blob/main/LICENSE";
 /// The links of the About card, in the order the keys walk them.
-const LINKS: [&str; 3] = ["GitHub", "License", "Thanks"];
+const LINKS: [&str; 3] = ["card-github", "card-license", "card-thanks"];
 
 /// What inspired honeyamp: the name, what it is, its site.
 const INSPIRED: [(&str, &str, &str); 2] = [
-    ("MusicBee", "music manager and player for Windows", "https://getmusicbee.com/"),
-    ("Poweramp", "music player for Android", "https://powerampapp.com/"),
+    ("MusicBee", "card-musicbee", "https://getmusicbee.com/"),
+    ("Poweramp", "card-poweramp", "https://powerampapp.com/"),
 ];
 
 /// A library honeyamp is built with, as the Thanks card names it.
@@ -86,70 +87,70 @@ struct Library {
 const BUILT_WITH: [Library; 10] = [
     Library {
         name: "GPUI",
-        role: "the interface, by the Zed team",
+        role: "card-gpui",
         license: "Apache-2.0",
         url: "https://github.com/zed-industries/zed",
         includes: |name| name == "gpui-unofficial" || name.ends_with("-gpui-unofficial"),
     },
     Library {
         name: "Symphonia",
-        role: "decodes FLAC, MP3 and Ogg",
+        role: "card-symphonia",
         license: "MPL-2.0",
         url: "https://github.com/pdeljanov/Symphonia",
         includes: |name| name.starts_with("symphonia") && name != "symphonia-adapter-libopus",
     },
     Library {
         name: "libopus",
-        role: "decodes Opus",
+        role: "card-opus",
         license: "BSD-3-Clause",
         url: "https://opus-codec.org/",
         includes: |name| matches!(name, "opusic-sys" | "symphonia-adapter-libopus"),
     },
     Library {
         name: "cpal",
-        role: "plays the sound",
+        role: "card-cpal",
         license: "Apache-2.0",
         url: "https://github.com/RustAudio/cpal",
         includes: |name| name == "cpal",
     },
     Library {
         name: "Rubato",
-        role: "resamples",
+        role: "card-rubato",
         license: "MIT/Apache-2.0",
         url: "https://github.com/HEnquist/rubato",
         includes: |name| name == "rubato",
     },
     Library {
         name: "Lofty",
-        role: "reads the tags",
+        role: "card-lofty",
         license: "MIT/Apache-2.0",
         url: "https://github.com/Serial-ATA/lofty-rs",
         includes: |name| name.starts_with("lofty"),
     },
     Library {
         name: "nucleo",
-        role: "the fuzzy matching of search",
+        role: "card-nucleo",
         license: "MPL-2.0",
         url: "https://github.com/helix-editor/nucleo",
         includes: |name| name.starts_with("nucleo"),
     },
     Library {
         name: "SQLite",
-        role: "the library and your history",
-        license: "public domain, MIT",
+        role: "card-sqlite",
+        license: "card-domain",
         url: "https://sqlite.org/",
         includes: |name| matches!(name, "rusqlite" | "libsqlite3-sys"),
     },
     Library {
         name: "image",
-        role: "decodes the covers",
+        role: "card-image",
         license: "MIT/Apache-2.0",
         url: "https://github.com/image-rs/image",
         includes: |name| name == "image",
     },
     Library {
         name: "notify",
-        role: "watches the library folders",
+        role: "card-notify",
         license: "CC0-1.0",
         url: "https://github.com/notify-rs/notify",
         includes: |name| name.starts_with("notify"),
@@ -860,7 +861,7 @@ fn about_card(
                 highlight(index),
                 palette,
             )
-            .child(*label);
+            .child(tr(label));
             honeyamp_ui::controls::HoverTint::new(button, palette.white(0.0), hover)
         },
     ));
@@ -887,7 +888,10 @@ fn about_card(
                 .line_height(px(16.0))
                 .font_features(tabular())
                 .text_color(palette.text_3)
-                .child(SharedString::from(format!("Version {} · GPL-3.0-or-later", build_info::CRATE_VERSION))),
+                .child(SharedString::from(honeyamp_i18n::format(
+                    "card-version",
+                    &[("version", build_info::CRATE_VERSION.into())],
+                ))),
         )
         // A build that will still change says what it is, as the title strip's badge does.
         .children(
@@ -901,7 +905,7 @@ fn about_card(
                 .text_size(px(13.0))
                 .line_height(px(18.0))
                 .text_color(palette.text_2)
-                .child("Probably the most opinionated, nerdy and beautiful music player ever created."),
+                .child(tr("card-about-slogan")),
         )
         .child(
             div()
@@ -910,7 +914,7 @@ fn about_card(
                 .text_size(px(12.5))
                 .line_height(px(17.0))
                 .text_color(palette.text_3)
-                .child("For people who listen to albums."),
+                .child(tr("card-about-albums")),
         )
         .child(links)
 }
@@ -967,7 +971,7 @@ fn thanks_card(
     };
 
     if !FRIENDS.is_empty() {
-        children.push(heading("Friends who tested it").into_any_element());
+        children.push(heading(tr("card-friends")).into_any_element());
         // The pills wrap; the cursor finds the row of pills they are in.
         let mut pills = div().flex().flex_wrap().gap(px(6.0)).px(px(8.0));
         for (index, friend) in FRIENDS.iter().enumerate() {
@@ -1029,7 +1033,7 @@ fn thanks_card(
         honeyamp_ui::controls::HoverTint::new(row, palette.white(alpha), palette.white(alpha.max(hover.a)))
             .into_any_element()
     };
-    children.push(heading("Inspired by").into_any_element());
+    children.push(heading(tr("card-inspired")).into_any_element());
     for (index, (name, what, _)) in INSPIRED.iter().enumerate() {
         let target = ThanksRow::Inspired(index);
         place(target, &children);
@@ -1038,12 +1042,12 @@ fn thanks_card(
                 .child(div().flex_none().text_size(px(13.0)).text_color(palette.text).child(*name))
                 .child(div().flex_none().text_size(px(12.0)).text_color(palette.accent_soft).child("↗"))
                 .child(div().flex_1().min_w_0())
-                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(*what)),
+                .child(div().flex_none().text_size(px(11.5)).text_color(palette.text_3).child(tr(what))),
             target,
         ));
     }
 
-    children.push(heading("Built with").into_any_element());
+    children.push(heading(tr("card-built")).into_any_element());
     for (index, library) in BUILT_WITH.iter().enumerate() {
         let target = ThanksRow::Library(index);
         place(target, &children);
@@ -1051,7 +1055,7 @@ fn thanks_card(
             row_frame(("library", index), target)
                 .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(palette.text_3).child(
                     highlighted(
-                        format!("{} — {}", library.name, library.role),
+                        format!("{} — {}", library.name, tr(library.role)),
                         std::slice::from_ref(&(0..library.name.len())),
                         palette.text,
                     ),
@@ -1062,7 +1066,7 @@ fn thanks_card(
                         .text_size(px(11.0))
                         .font_features(tabular())
                         .text_color(palette.text_4)
-                        .child(library.license),
+                        .child(honeyamp_i18n::lookup(library.license).unwrap_or(library.license)),
                 ),
             target,
         ));
@@ -1076,7 +1080,7 @@ fn thanks_card(
                 .text_center()
                 .text_size(px(11.5))
                 .text_color(palette.text_4)
-                .child(SharedString::from(format!("…and {more} more crates")))
+                .child(SharedString::from(honeyamp_i18n::format("card-dependencies", &[("count", more.into())])))
                 .into_any_element(),
         );
     }
@@ -1134,14 +1138,10 @@ fn thanks_card(
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(17.0))
                     .line_height(px(22.0))
-                    .child("Thanks"),
+                    .child(tr("card-thanks")),
             )
             .child(
-                div()
-                    .text_size(px(12.0))
-                    .line_height(px(16.0))
-                    .text_color(palette.text_3)
-                    .child("honeyamp is made possible by these people"),
+                div().text_size(px(12.0)).line_height(px(16.0)).text_color(palette.text_3).child(tr("card-credits")),
             ),
     );
     let card = card_frame(THANKS_WIDTH, palette, ambience.glow(), 0.6)

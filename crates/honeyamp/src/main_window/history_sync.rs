@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, point, prelude::*, px};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::player::HistorySync;
+use honeyamp_i18n::tr;
 use honeyamp_ui::confirm_card::{CardAction, ConfirmCard};
 use honeyamp_ui::controls::{Button, palette};
 use honeyamp_ui::motion::{Clock, Motion, Spring, Time, Tween};
@@ -147,26 +148,26 @@ impl MainWindow {
         let colors = palette(window, cx);
         let (title, action, detail, note) = match &card.status.root {
             Some(_) => (
-                format!("Listening history sync · {}", card.status.status),
-                "Pause sync",
-                if card.status.problem.is_some() {
-                    "Honeyamp will retry automatically."
-                } else {
-                    "Check your folder sync tool for delivery to other devices."
-                },
-                "Pause on this device and keep your history and the shared files.",
+                honeyamp_i18n::format("card-sync-status", &[("status", card.status.status.as_str().into())]),
+                tr("card-sync-pause"),
+                if card.status.problem.is_some() { tr("card-sync-retry") } else { tr("card-sync-check") },
+                tr("card-sync-keep"),
             ),
-            None => (
-                "Sync listening history through this folder?".into(),
-                "Enable sync",
-                "Share future plays from your entire library. Import all plays already shared here and any added later.",
-                "Anyone with access can read and add plays. Sync this folder between trusted devices.",
-            ),
+            None => {
+                (tr("card-sync-title").into(), tr("card-sync-enable"), tr("card-sync-detail"), tr("card-sync-warning"))
+            }
         };
         let path = honeyamp_core::paths::display(&card.root().join(".honeyamp").join("history"));
         let clock = Clock::global(cx);
         card.labels[0].set(path.into(), clock);
-        card.labels[1].set(format!("Folder {} of {}", card.selected + 1, card.roots.len()).into(), clock);
+        card.labels[1].set(
+            honeyamp_i18n::format(
+                "card-sync-folder",
+                &[("number", (card.selected + 1).into()), ("total", card.roots.len().into())],
+            )
+            .into(),
+            clock,
+        );
         card.labels[2].set(detail.into(), clock);
         card.labels[3].set(card.status.problem.clone().unwrap_or_default().into(), clock);
         if card.labels.iter().any(|label| label.is_animating(now)) {

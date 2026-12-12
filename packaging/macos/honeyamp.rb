@@ -12,7 +12,7 @@ cask "honeyamp" do
   sha256 arm:   "@SHA256_ARM64@",
          intel: "@SHA256_X86_64@"
 
-  url "https://github.com/archhaze24/honeyamp/releases/download/v#{version}/honeyamp-#{version}-macos-#{arch}.zip"
+  url "https://github.com/archhaze24/honeyamp/releases/download/v#{version}/honeyamp-#{version}-macos-#{arch}.dmg"
   name "honeyamp"
   desc "Album-centric, keyboard-first music player"
   homepage "https://github.com/archhaze24/honeyamp"

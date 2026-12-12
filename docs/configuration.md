@@ -102,6 +102,8 @@ account, no file names, no play history. The answers are kept in honeyamp's cach
 | `trackpad_view_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Swipe with two fingers over the library grid to switch views. |
 | `trackpad_track_swipes` | boolean | `true` on macOS and Windows, `false` elsewhere | Swipe with two fingers over the playing cover and title, or over full-screen lyrics, to switch tracks. |
 | `waveform` | boolean | `true` | Show the waveform in the seek bar. |
+| `language` | string | `"system"` | Follow the system language, or set a code such as `"en"` or `"ru"`. Type `:language ` in the player to list the available languages. |
+| `ui_scale` | integer, 75 to 150 | `100` | Interface size in percent. Use `:ui-scale 125` to try 125%. Grid zoom stays separate. |
 | `spectrum` | boolean | `true` | Show the spectrum in the player bar. |
 | `filter_order` | `"relevance"` or `"view"` | `"relevance"` | What the [live filter](browsing.md#the-live-filter) keeps comes best match first, or in the order of the view. |
 | `power` | `"auto"`, `"full"` or `"saver"` | `"auto"` | How often what moves with the music draws: by the power source, always at the full rate, or never (the saver mode: it stands still). See [Frame rates and battery](playback.md#frame-rates-and-battery). |
@@ -126,15 +128,15 @@ the same edge. If the panel fills the window, start near the left window edge fo
 for Queue. The panel follows the gesture unless Reduce Motion is on.
 
 With `trackpad_view_swipes = true`, swipe left over the grid to go to the next view or right to go to the previous one.
-This follows the configured order, including views under **More**, and restores each view’s cursor and scroll position. Switching views clears marks.
+This follows the configured order, including views under **More**, and restores each view’s cursor and scroll position. Switching views keeps your marks.
 With `trackpad_track_swipes = true`, the same directions run **Next** and **Previous** over the playing cover and title
 in the player bar, or across the cover and lyrics in full-screen lyrics. The waveform and transport buttons stay
 available for seeking and playback. Where a side panel swipe is enabled, it takes priority at the edges.
 Swipe far enough and the action runs once when scrolling ends. Reverse the motion before releasing to cancel.
 On Wayland, a pause of 140 ms ends a gesture. Windows may keep scrolling briefly after you lift your fingers.
 
-`waveform`, `spectrum`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
-command (`toggle-waveform`, `toggle-spectrum`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
+`waveform`, `spectrum`, `language`, `ui_scale`, `filter_order`, `power` and `artist_pictures` are starting values. Once you change one with its
+command (`toggle-waveform`, `toggle-spectrum`, `language`, `ui-scale`, `filter-order`, `power-mode`, `artist-pictures`), honeyamp keeps your choice
 and no longer reads the file's value for it.
 
 A changed `inactive_fps` applies at once to the animations; the rest of the window's drawing in the background

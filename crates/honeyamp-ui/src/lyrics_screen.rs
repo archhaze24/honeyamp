@@ -29,6 +29,7 @@ use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Pixels, RenderImage,
     SharedString, StyleRefinement, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
+use honeyamp_i18n::tr;
 
 use crate::{
     album_grid::MetaPart,
@@ -140,10 +141,10 @@ fn wide_cover(height: f32) -> f32 {
 
 /// Place the spectrum in the spare space below the album line.
 fn spectrum_place(shape: Shape, cover: Bounds<Pixels>, bottom: Pixels) -> Option<Bounds<Pixels>> {
-    let top = cover.bottom() + px(UNDER_COVER + 12.0);
+    let top = cover.bottom() + px(UNDER_COVER + 26.0);
     let room = bottom - top - px(12.0);
     (shape == Shape::Wide && room >= px(16.0))
-        .then(|| Bounds::new(gpui::point(cover.left(), top), gpui::size(cover.size.width, room.min(px(48.0)))))
+        .then(|| Bounds::new(gpui::point(cover.left(), top), gpui::size(cover.size.width, room.min(px(68.0)))))
 }
 
 /// Where the cover stands as the column on the right opens or closes.
@@ -359,6 +360,7 @@ pub struct LyricsScreen {
     lyrics: Entity<LyricsView>,
     stacked_lyrics: Entity<LyricsView>,
     visual: Entity<LyricsVisualView>,
+    bars: Option<Entity<crate::spectrum::LyricsBars>>,
     waveform: Entity<Waveform>,
     /// The layout and its change; `None` until the next frame takes it at once.
     layout: Option<Layout>,
@@ -438,7 +440,7 @@ impl LyricsScreen {
             swipe: SwipeFeedback::content(44.0),
             cover,
             flight: shell::CoverFlight::default(),
-            title: Swap::new(SharedString::new_static(NOTHING)),
+            title: Swap::new(SharedString::new_static(tr("ui-nothing-playing"))),
             artist: Swap::new(SharedString::default()),
             album: Swap::new(SharedString::default()),
             artist_links: Swap::new(Vec::new()),
@@ -446,6 +448,7 @@ impl LyricsScreen {
             lyrics,
             stacked_lyrics: stacked,
             visual: cx.new(LyricsVisualView::new),
+            bars: None,
             waveform,
             layout: None,
             layout_frozen: false,
@@ -506,7 +509,8 @@ impl LyricsScreen {
         let text = |pick: fn(&ScreenTrack) -> &SharedString| {
             track.as_ref().map(pick).cloned().map(crate::format::label).unwrap_or_default()
         };
-        let title = track.as_ref().map_or(SharedString::new_static(NOTHING), |track| track.title.clone());
+        let title =
+            track.as_ref().map_or(SharedString::new_static(tr("ui-nothing-playing")), |track| track.title.clone());
         self.title.set(crate::format::label(title), |a, b| a == b, clock);
         self.artist.set(text(|track| &track.artist), |a, b| a == b, clock);
         self.album.set(text(|track| &track.album), |a, b| a == b, clock);
@@ -620,6 +624,19 @@ impl LyricsScreen {
     /// Shows the loudness of the track in the waveform, or a plain row of dots.
     pub fn set_waveform_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.waveform.update(cx, |waveform, cx| waveform.set_shape_enabled(enabled, cx));
+    }
+
+    /// Toggle the spectrum independently of the background.
+    pub fn set_bars(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if enabled != self.bars.is_some() {
+            self.bars = enabled.then(|| {
+                cx.new(|cx| {
+                    crate::spectrum::observe(cx);
+                    crate::spectrum::LyricsBars
+                })
+            });
+            cx.notify();
+        }
     }
 
     /// The visual behind the lyrics.
@@ -966,7 +983,12 @@ impl LyricsScreen {
                 )
             }))
         } else {
-            block.flex_1().min_w_0().min_h(px(side)).justify_center()
+            block.flex_1().min_w_0().min_h(px(side)).justify_center().when_some(
+                self.bars.clone().filter(|_| !crate::power::still(cx)),
+                |block, bars| {
+                    block.child(div().mt(px(12.0)).h(px((side * 0.23).clamp(22.0, 48.0))).max_w(px(COVER)).child(bars))
+                },
+            )
         }
     }
 
@@ -1029,7 +1051,7 @@ impl LyricsScreen {
                     .line_height(px(text::TINY.line))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.text_3)
-                    .child("UP NEXT"),
+                    .child(tr("ui-up-next")),
             )
             .children(self.up_next.iter_mut().enumerate().take_while(|(i, _)| space.fits(*i, 0.0)).map(
                 |(index, row)| {
@@ -1088,9 +1110,6 @@ impl LyricsScreen {
             }
     }
 }
-
-/// What the empty screen says in place of a title.
-const NOTHING: &str = "Nothing playing";
 
 impl Render for LyricsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1164,7 +1183,6 @@ impl Render for LyricsScreen {
         let bars = spectrum_place(shape, cover_now, viewport.height - px(ROW_HEIGHT));
         self.visual.update(cx, |visual, _| {
             visual.set_cover((presence > 0.0).then_some(cover_now));
-            visual.set_bars(bars.filter(|_| progress >= 1.0 && shown >= 1.0 && presence > 0.0));
         });
 
         let swipe_region = self.track.as_ref().map(|_| {
@@ -1378,6 +1396,20 @@ impl Render for LyricsScreen {
             // screen has just laid it out.
             .child(self.visual.clone())
             .child(self.cover_shadow(cover_now, now))
+            .when_some(
+                bars.zip(self.bars.clone()).filter(|_| progress >= 1.0 && shown >= 1.0 && !crate::power::still(cx)),
+                |root, (area, bars)| {
+                    root.child(
+                        div()
+                            .absolute()
+                            .left(area.left())
+                            .top(area.top())
+                            .w(area.size.width)
+                            .h(area.size.height)
+                            .child(bars),
+                    )
+                },
+            )
             .child(content)
             .child(row)
             .children(swipe_region)
@@ -1418,7 +1450,7 @@ impl Render for LyricsScreen {
                             .text_color(crate::tint::mix(palette.text_3, palette.text, amount))
                             .active(move |style| style.bg(palette.white(0.16)))
                             .children(self.back_shortcut.clone().map(Kbd::new))
-                            .child("back")
+                            .child(tr("ui-back"))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(LyricsScreenBack))),
                     ),
             );

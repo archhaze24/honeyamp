@@ -16,6 +16,7 @@ use honeyamp_core::command::{CacheBuildAction, Command};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_core::player::CacheEstimate;
 use honeyamp_core::task::{self, TaskKind, TaskProgress};
+use honeyamp_i18n::tr;
 use honeyamp_ui::confirm_card::{CardAction, ConfirmCard};
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::task_chip::{ChipAction, TaskChip};
@@ -26,35 +27,50 @@ use super::MainWindow;
 use super::feedback::NOTE_TIME;
 use crate::dispatch::{self, Action, Origin};
 
+fn progress_counts(done: u64, total: u64) -> String {
+    honeyamp_i18n::format("card-progress", &[("done", task::count(done).into()), ("total", task::count(total).into())])
+}
+
+fn progress_units(progress: &TaskProgress) -> String {
+    let count = progress.total.unwrap_or(progress.done);
+    let text = progress.total.map_or_else(|| task::count(progress.done), |total| progress_counts(progress.done, total));
+    let id = if progress.kind.is_scan() { "card-file-count" } else { "card-item-count" };
+    honeyamp_i18n::format(id, &[("count", count.into()), ("text", text.into())])
+}
+
+fn time_left(eta: std::time::Duration) -> String {
+    honeyamp_i18n::format("card-left", &[("time", task::rough_duration(eta).into())])
+}
+
 /// How far a task is, in a few words: `42% · 12 min left`, `3,412 files`, `starting`;
 /// below one percent, the count: `37 of 12,688 · 2 h left`.
 pub(crate) fn progress_text(progress: &TaskProgress) -> String {
     if let Some(online) = &progress.network {
         let local =
-            progress.total.map(|total| format!("Local {} of {} · ", task::count(progress.done), task::count(total)));
+            progress.total.map(|total| format!("{} {} · ", tr("card-local"), progress_counts(progress.done, total)));
         return format!("{}{}", local.unwrap_or_default(), online_progress(online));
     }
-    let left = |eta| format!(" · {} left", task::rough_duration(eta));
+    let left = |eta| format!(" · {}", time_left(eta));
     if let (Some(0), Some(total)) = (progress.percent(), progress.total) {
         let eta = progress.eta.map(left).unwrap_or_default();
-        return format!("{} of {}{eta}", task::count(progress.done), task::count(total));
+        return format!("{}{eta}", progress_counts(progress.done, total));
     }
     match (progress.percent(), progress.eta) {
-        (Some(percent), Some(eta)) => format!("{percent}% · {} left", task::rough_duration(eta)),
+        (Some(percent), Some(eta)) => format!("{percent}% · {}", time_left(eta)),
         (Some(percent), None) => format!("{percent}%"),
-        (None, _) if progress.done > 0 => format!("{} {}", task::count(progress.done), progress.kind.unit()),
-        (None, _) => "starting".to_string(),
+        (None, _) if progress.done > 0 => progress_units(progress),
+        (None, _) => tr("card-starting").to_string(),
     }
 }
 
 fn online_progress(online: &task::CacheNetworkProgress) -> String {
     if online.stopped {
-        return "Online lookups stopped".into();
+        return tr("card-online-stopped").into();
     }
-    let counts = |label, done, total| format!("{label} {} of {}", task::count(done as u64), task::count(total as u64));
+    let counts = |label, done, total| format!("{label} {}", progress_counts(done as u64, total as u64));
     [
-        (online.pictures_total > 0).then(|| counts("Pictures", online.pictures_done, online.pictures_total)),
-        (online.lyrics_total > 0).then(|| counts("Lyrics", online.lyrics_done, online.lyrics_total)),
+        (online.pictures_total > 0).then(|| counts(tr("card-pictures"), online.pictures_done, online.pictures_total)),
+        (online.lyrics_total > 0).then(|| counts(tr("card-lyrics"), online.lyrics_done, online.lyrics_total)),
     ]
     .into_iter()
     .flatten()
@@ -64,24 +80,21 @@ fn online_progress(online: &task::CacheNetworkProgress) -> String {
 
 /// The tooltip of a task's chip: the whole story, and how to stop it.
 fn tooltip(progress: &TaskProgress) -> String {
-    let done = match progress.total {
-        Some(total) => format!("{} of {} {}", task::count(progress.done), task::count(total), progress.kind.unit()),
-        None => format!("{} {}", task::count(progress.done), progress.kind.unit()),
-    };
-    let left = progress.eta.map(|eta| format!(", {} left", task::rough_duration(eta))).unwrap_or_default();
+    let done = progress_units(progress);
+    let left = progress.eta.map(|eta| format!(", {}", time_left(eta))).unwrap_or_default();
     match progress.kind {
         TaskKind::Scan | TaskKind::Rescan => match (progress.total, progress.fraction) {
-            (Some(_), _) => format!("Reading track information: {done} checked{left}"),
-            (None, Some(_)) => "Saving the library".into(),
-            (None, None) => format!("Searching for music: {done} found"),
+            (Some(_), _) => honeyamp_i18n::format("card-reading", &[("done", done.into()), ("left", left.into())]),
+            (None, Some(_)) => tr("card-saving").into(),
+            (None, None) => honeyamp_i18n::format("card-searching", &[("done", done.into())]),
         },
         TaskKind::CacheBuild => {
             let progress = if progress.network.is_some() {
                 progress_text(progress)
             } else {
-                format!("Waveforms and covers: {done}{left}")
+                honeyamp_i18n::format("card-waveforms", &[("done", done.into()), ("left", left.into())])
             };
-            format!("{progress}. Click to stop. The next cache build picks up where this one stops.")
+            honeyamp_i18n::format("card-stop", &[("progress", progress.into())])
         }
     }
 }
@@ -100,9 +113,10 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
     });
     let label: SharedString = match (progress.kind, progress.fraction, progress.total) {
         // While it is not known how much there is, it is looking for it.
-        (TaskKind::CacheBuild, None, _) => "Preparing caches".into(),
+        (TaskKind::CacheBuild, None, _) => tr("card-preparing-caches").into(),
         (TaskKind::CacheBuild, _, Some(total)) if progress.network.is_some() => {
-            format!("Caches · local {}%", progress.done * 100 / total.max(1)).into()
+            honeyamp_i18n::format("card-local-percent", &[("percent", (progress.done * 100 / total.max(1)).into())])
+                .into()
         }
         (kind, _, _) => kind.label().into(),
     };
@@ -114,11 +128,11 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
         } else {
             let done = online.pictures_done + online.lyrics_done;
             let total = online.pictures_total + online.lyrics_total;
-            format!("Online {} of {}", task::count(done as u64), task::count(total as u64))
+            format!("{} {}", tr("card-online"), progress_counts(done as u64, total as u64))
         }
     } else {
         match (progress.percent(), progress.total) {
-            (Some(0), Some(total)) => format!("{} of {}", task::count(progress.done), task::count(total)),
+            (Some(0), Some(total)) => progress_counts(progress.done, total),
             _ => progress_text(progress),
         }
     };
@@ -209,9 +223,9 @@ impl MainWindow {
         };
         if estimate.is_complete() {
             let text = if estimate.tracks == 0 {
-                "There is no music in the library to build caches for".to_string()
+                tr("card-empty").to_string()
             } else {
-                format!("Cache complete · {}", estimate.totals())
+                honeyamp_i18n::format("card-complete", &[("totals", estimate.totals().into())])
             };
             self.close_cache_card(cx);
             self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
@@ -291,7 +305,7 @@ impl MainWindow {
         if !card.facts.done(now) {
             honeyamp_ui::debug::animate(window, cx, "cache build card");
         }
-        let mut element = ConfirmCard::new("Build caches for the whole library?", "Start")
+        let mut element = ConfirmCard::new(tr("card-build"), tr("card-start"))
             .ready(card.ready())
             .shown(shown)
             .facts_shown(card.facts.value(now))
@@ -301,11 +315,7 @@ impl MainWindow {
             element = element.line(line);
         }
         let online = card.estimate.as_ref().is_some_and(|e| e.pictures_missing > 0 || e.lyrics_missing > 0);
-        element = element.note(if online {
-            "Lookups run alongside the build. For local only, cancel and use :network off."
-        } else {
-            CARD_NOTE
-        });
+        element = element.note(if online { tr("card-online-note") } else { tr("card-stop-note") });
         Some(
             div()
                 .absolute()
@@ -323,29 +333,25 @@ impl MainWindow {
 /// What the card says for an estimate (`None` while it is worked out).
 fn card_lines(estimate: Option<&CacheEstimate>) -> [SharedString; 4] {
     match estimate {
-        None => ["Looking at the library and timing a track…".into(), "".into(), "".into(), "".into()],
-        Some(estimate) if estimate.tracks_missing + estimate.covers_missing == 0 => [
-            "All waveforms and covers are cached.".into(),
-            estimate.network_summary().unwrap_or_default().into(),
-            "".into(),
-            "".into(),
-        ],
+        None => [tr("card-estimate").into(), "".into(), "".into(), "".into()],
+        Some(estimate) if estimate.tracks_missing + estimate.covers_missing == 0 => {
+            [tr("card-cached").into(), estimate.network_summary().unwrap_or_default().into(), "".into(), "".into()]
+        }
         Some(estimate) => [
-            format!("Missing: {}.", estimate.missing()).into(),
-            format!(
-                "Local files · about {} in {}",
-                task::size(estimate.bytes),
-                honeyamp_core::paths::display(&estimate.dir)
+            honeyamp_i18n::format("card-missing-cache", &[("items", estimate.missing().into())]).into(),
+            honeyamp_i18n::format(
+                "card-local-files",
+                &[
+                    ("size", task::size(estimate.bytes).into()),
+                    ("path", honeyamp_core::paths::display(&estimate.dir).into()),
+                ],
             )
             .into(),
-            format!("Local build · {}", task::rough_duration(estimate.time)).into(),
+            honeyamp_i18n::format("card-local-build", &[("time", task::rough_duration(estimate.time).into())]).into(),
             estimate.network_summary().unwrap_or_default().into(),
         ],
     }
 }
-
-/// The note under the facts.
-const CARD_NOTE: &str = "Click the progress indicator to stop · The next build resumes from there";
 
 #[cfg(test)]
 mod tests {

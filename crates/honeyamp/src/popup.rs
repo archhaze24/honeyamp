@@ -12,7 +12,7 @@
 //! a layer-shell overlay on Wayland, an undecorated window on X11. A click on the
 //! transparent room around the popup closes it.
 //!
-//! A `:` typed first turns the popup into the [command palette](crate::palette), keyed
+//! A leading `?` looks up shortcuts. A `:` typed first turns the popup into the [command palette](crate::palette), keyed
 //! by the `command-line` context: the player's commands run in place, the window's open
 //! the window first, and Backspace over the `:` brings the search back.
 
@@ -24,7 +24,7 @@ use honeyamp_core::command::{Command, Direction, Facet};
 use honeyamp_core::keymap::{Context as KeyContext, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
-use honeyamp_ui::command_palette::PaletteHint;
+use honeyamp_ui::command_palette::{PaletteHint, PaletteMode};
 use honeyamp_ui::context_menu::{ContextMenu, MenuItem};
 use honeyamp_ui::motion::Clock;
 use honeyamp_ui::search_popup::{
@@ -199,6 +199,10 @@ impl PopupWindow {
             self.leave_command_mode(window, cx);
         }
         if let Some(query) = query {
+            if let Some(rest) = query.strip_prefix('?') {
+                self.enter_palette(PaletteMode::Keys, rest, window, cx);
+                return;
+            }
             self.popup.update(cx, |popup, cx| popup.input().update(cx, |input, cx| input.set_text(query, window, cx)));
             self.search(query, window, cx);
         }
@@ -206,11 +210,12 @@ impl PopupWindow {
 
     // ---- the command palette -------------------------------------------------------
 
-    /// A `:` typed first: the popup becomes the command palette, with what followed the
-    /// `:` (usually nothing) as the command typed. The `:` itself becomes the palette's
-    /// prompt, so the field holds the command alone, as in the main window.
-    fn enter_command_mode(&mut self, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut opened = Palette::new(KeyContext::Search, cx);
+    /// Replace the leading prompt with the palette's own prompt, keeping pasted text.
+    fn enter_palette(&mut self, mode: PaletteMode, rest: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut opened = match mode {
+            PaletteMode::Commands => Palette::new(KeyContext::Search, cx),
+            PaletteMode::Keys => Palette::keys(KeyContext::Search, cx),
+        };
         opened.refresh(rest, cx);
         self.palette = Some(opened);
         player::with(cx, |player, _| player.end_search());
@@ -219,7 +224,10 @@ impl PopupWindow {
         self.popup.update(cx, |popup, cx| {
             popup.input().update(cx, |input, cx| {
                 input.set_text(&rest, window, cx);
-                input.set_placeholder("", cx);
+                input.set_placeholder(
+                    if mode == PaletteMode::Keys { crate::main_window::keys_placeholder() } else { "" },
+                    cx,
+                );
             })
         });
         self.show_palette(cx);
@@ -232,7 +240,7 @@ impl PopupWindow {
         self.popup.update(cx, |popup, cx| {
             popup.input().update(cx, |input, cx| {
                 input.set_text("", window, cx);
-                input.set_placeholder("Search", cx);
+                input.set_placeholder(honeyamp_i18n::tr("app-search"), cx);
             });
             popup.set_command(None, cx);
         });
@@ -363,7 +371,9 @@ impl PopupWindow {
                 return;
             }
             Ok(Some(message)) => PaletteHint::Done(sentence(&message).into()),
-            Ok(None) => PaletteHint::Done(format!("Ran “{ran}”").into()),
+            Ok(None) => {
+                PaletteHint::Done(honeyamp_i18n::format("app-ran", &[("command", ran.to_string().into())]).into())
+            }
         };
         if let Some(palette) = &mut self.palette {
             palette.set_message(message);
@@ -422,7 +432,10 @@ impl PopupWindow {
             }
             // Only a `:` typed first: `year:1997` in a query is a filter of the search.
             SearchPopupEvent::QueryChanged(query) if query.starts_with(':') => {
-                self.enter_command_mode(&query[1..], window, cx);
+                self.enter_palette(PaletteMode::Commands, &query[1..], window, cx);
+            }
+            SearchPopupEvent::QueryChanged(query) if query.starts_with('?') => {
+                self.enter_palette(PaletteMode::Keys, &query[1..], window, cx);
             }
             SearchPopupEvent::QueryChanged(query) => self.search(query, window, cx),
             SearchPopupEvent::CommandPicked(index) => {
@@ -449,6 +462,20 @@ impl PopupWindow {
         }
     }
 
+    pub(crate) fn refresh_language(&mut self, cx: &mut Context<Self>) {
+        let input = self.popup.read(cx).input().clone();
+        let placeholder = match self.palette.as_mut() {
+            Some(palette) => {
+                let text = input.read(cx).text().to_string();
+                palette.refresh(&text, cx);
+                if palette.mode() == PaletteMode::Keys { crate::main_window::keys_placeholder() } else { "" }
+            }
+            None => honeyamp_i18n::tr("app-search"),
+        };
+        input.update(cx, |field, cx| field.set_placeholder(placeholder, cx));
+        self.refresh_shortcuts(cx);
+    }
+
     /// Updates the search affordances from the same effective bindings that dispatch the keys.
     pub(crate) fn refresh_shortcuts(&mut self, cx: &mut Context<Self>) {
         let keymap = &app::state(cx).config.keymap;
@@ -459,7 +486,12 @@ impl PopupWindow {
                 let hint = shortcut(Command::ShowInWindow(Some(facet)))?;
                 Some((
                     facet,
-                    RelatedHint { keys: hint.keys, modifiers: hint.modifiers, label: label.into(), available: false },
+                    RelatedHint {
+                        keys: hint.keys,
+                        modifiers: hint.modifiers,
+                        label: honeyamp_i18n::tr(label).into(),
+                        available: false,
+                    },
                 ))
             })
             .collect();
@@ -485,15 +517,15 @@ impl PopupWindow {
         let title = row.title.clone();
         let from_line = matches!(row.meta, search_popup::SearchMeta::Timestamp(_));
         let kind = if from_line || matches!(row.meta, search_popup::SearchMeta::PlainLyrics) {
-            "Lyrics"
+            honeyamp_i18n::tr("app-lyrics")
         } else if row.round {
-            "Artist"
-        } else if row.action == "Play album" {
-            "Album"
+            honeyamp_i18n::tr("app-artist")
+        } else if row.action == honeyamp_i18n::tr("app-play-album") {
+            honeyamp_i18n::tr("app-album")
         } else {
-            "Track"
+            honeyamp_i18n::tr("app-track")
         };
-        let play = if from_line { "Play from track start".into() } else { row.action.clone() };
+        let play = if from_line { honeyamp_i18n::tr("app-start").into() } else { row.action.clone() };
         let pick = Pick::SearchResult { id };
         let related = player::with(cx, |player, cx| {
             let target = player.locate(pick, cx);
@@ -521,20 +553,29 @@ impl PopupWindow {
         };
         let mut items = vec![action(play, Command::Activate, Action::Play(pick))];
         if from_line {
-            items.push(action("Play from this line".into(), Command::PlayFromLine, Action::PlayFromLine(pick)));
+            items.push(action(honeyamp_i18n::tr("app-line").into(), Command::PlayFromLine, Action::PlayFromLine(pick)));
         }
         items.extend([
-            action("Play next".into(), Command::PlayNext, Action::Enqueue(pick, Placement::Next)),
-            action("Add to queue".into(), Command::QueueAdd, Action::Enqueue(pick, Placement::End)),
+            action(
+                honeyamp_i18n::tr("app-play-next").into(),
+                Command::PlayNext,
+                Action::Enqueue(pick, Placement::Next),
+            ),
+            action(honeyamp_i18n::tr("app-enqueue").into(), Command::QueueAdd, Action::Enqueue(pick, Placement::End)),
             MenuItem::separator(),
-            action("Open in window".into(), Command::ShowInWindow(None), show_action(id, None)),
+            action(honeyamp_i18n::tr("app-window").into(), Command::ShowInWindow(None), show_action(id, None)),
         ]);
-        items.extend(related.into_iter().flatten().map(|(facet, label)| {
-            let label = format!("Show {}", label.to_lowercase());
+        items.extend(related.into_iter().flatten().map(|(facet, _)| {
+            let label = honeyamp_i18n::tr(match facet {
+                Facet::Album => "app-show-album",
+                Facet::Artist => "app-show-artist",
+                Facet::Year => "app-year",
+                Facet::Genre => "app-genre",
+            });
             action(label.into(), Command::ShowInWindow(Some(facet)), show_action(id, Some(facet)))
         }));
         if has_folder {
-            items.push(action("Open folder".into(), Command::OpenFolder, Action::OpenFolder(pick)));
+            items.push(action(honeyamp_i18n::tr("app-folder").into(), Command::OpenFolder, Action::OpenFolder(pick)));
         }
         items.extend(mouse::copy_file_menu_items(pick, KeyContext::Search, cx));
         self.keys.reset();
@@ -649,6 +690,29 @@ impl PopupWindow {
         }
         if command_mode {
             let text_empty = self.popup.read(cx).input().read(cx).text().is_empty();
+            if let Some(keys) = self.palette.as_mut().filter(|p| p.mode() == PaletteMode::Keys) {
+                if matches!(stroke.key, Key::Backspace | Key::Escape) && keys.clear_chord(cx) {
+                    self.show_palette(cx);
+                    return true;
+                }
+                if stroke == KeyStroke::plain(Key::Escape) && !text_empty {
+                    self.popup.read(cx).input().clone().update(cx, |input, cx| input.set_text("", window, cx));
+                    keys.refresh("", cx);
+                    self.show_palette(cx);
+                    return true;
+                }
+                let bound = app::state(cx)
+                    .config
+                    .keymap
+                    .bindings(KeyContext::CommandLine)
+                    .any(|(keys, _)| keys.strokes() == [stroke]);
+                if !bound && crate::main_window::is_chord(stroke) {
+                    self.popup.read(cx).input().clone().update(cx, |input, cx| input.set_text("", window, cx));
+                    keys.press((stroke, alternate), cx);
+                    self.show_palette(cx);
+                    return true;
+                }
+            }
             if stroke == KeyStroke::plain(Key::Backspace) && text_empty {
                 self.leave_command_mode(window, cx);
                 return true;
@@ -728,7 +792,7 @@ impl PopupWindow {
             return;
         }
         match command {
-            Command::CommandLine => self.enter_command_mode("", window, cx),
+            Command::CommandLine => self.enter_palette(PaletteMode::Commands, "", window, cx),
             Command::ContextMenu => {
                 if let Some((id, position)) = popup.read(cx).selected_menu_target() {
                     self.open_result_menu(id, position, true, cx);
@@ -814,6 +878,7 @@ impl Render for PopupWindow {
             }))
         });
         div()
+            .opacity(app::language_opacity(window, cx))
             .size_full()
             .relative()
             .on_key_up(cx.listener(|_, event: &gpui::KeyUpEvent, window, cx| {
@@ -833,8 +898,12 @@ impl Render for PopupWindow {
 
 /// The facets `show-in-window` shows of a result, in the order the footer lists them,
 /// with their labels.
-const RELATED: [(Facet, &str); 4] =
-    [(Facet::Album, "Album"), (Facet::Artist, "Artist"), (Facet::Year, "Year"), (Facet::Genre, "Genre")];
+const RELATED: [(Facet, &str); 4] = [
+    (Facet::Album, "app-album"),
+    (Facet::Artist, "app-artist"),
+    (Facet::Year, "app-year-label"),
+    (Facet::Genre, "app-genre-label"),
+];
 
 fn shortcut_hint(keymap: &Keymap, context: KeyContext, wanted: Command) -> Option<SearchShortcutHint> {
     let (keys, _) = keymap

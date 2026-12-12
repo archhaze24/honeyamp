@@ -20,6 +20,7 @@ path = "src/main.rs"
 runtime-shaders = ["honeyamp-ui/runtime-shaders"]
 
 [dependencies]
+honeyamp-i18n = { path = "../honeyamp-i18n" }
 honeyamp-core = { path = "../honeyamp-core" }
 honeyamp-ui = { path = "../honeyamp-ui" }
 # The same pinned version as the UI crate: GPUI changes its API between minor releases.
@@ -82,7 +83,7 @@ tray-icon = { version = "0.28", default-features = false }
 objc2 = "0.6"
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSNotification", "NSObject", "NSProcessInfo", "NSString", "NSURL", "NSDictionary", "NSValue", "NSGeometry"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSEvent", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSMenu", "NSMenuItem", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSScreen", "NSEvent", "NSGraphics", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-media-player = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "MPRemoteCommandCenter", "MPRemoteCommand", "MPRemoteCommandEvent", "MPNowPlayingInfoCenter", "MPMediaItem"] }
 block2 = "0.6"

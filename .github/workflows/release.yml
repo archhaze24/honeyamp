@@ -110,13 +110,17 @@ jobs:
             "$app/Contents/MacOS/honeyamp" --version
           fi
 
-      - name: Zip the app
+      - name: Build and verify the disk image
         env:
           VERSION: ${{ needs.version.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           mkdir dist
-          ditto -c -k --keepParent target/release/honeyamp.app "dist/honeyamp-$VERSION-macos-$ARCH.zip"
+          brew install librsvg
+          python3 -m venv "$RUNNER_TEMP/dmg-tools"
+          "$RUNNER_TEMP/dmg-tools/bin/python" -m pip install 'dmgbuild==2.0.0'
+          export PATH="$RUNNER_TEMP/dmg-tools/bin:$PATH"
+          sh packaging/macos/dmg.sh "dist/honeyamp-$VERSION-macos-$ARCH.dmg"
           ls -l dist
 
       - uses: actions/upload-artifact@v7

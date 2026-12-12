@@ -1,0 +1,17 @@
+[package]
+name = "honeyamp-i18n"
+description = "Language selection and Fluent messages shared by honeyamp windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+serde = { version = "1", features = ["derive"] }

@@ -14,10 +14,11 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Task};
-use honeyamp_core::command::{Command, FilterOrder, PowerSetting};
+use honeyamp_core::command::{Command, FilterOrder, LyricsVisual, PowerSetting};
 use honeyamp_core::config::OutputDelaySetting;
 use honeyamp_core::player::{OutputDelayInfo, UiSettings};
 use honeyamp_core::queue::{Placement, Shuffle};
+use honeyamp_i18n::tr;
 use honeyamp_ui::motion::{Clock, Motion, Time, Tween};
 use honeyamp_ui::toast::ToastText;
 
@@ -80,7 +81,7 @@ impl ToastSlot {
 }
 
 pub(crate) fn copied() -> ToastText {
-    ToastText::Note("Copied to clipboard".into())
+    ToastText::Note(tr("card-clipboard").into())
 }
 
 /// A part of the player's state that a key changes without a visible sign.
@@ -94,6 +95,8 @@ pub(crate) enum Topic {
     Mute,
     /// `lyrics-visual`: the glow is subtle, and off over a quiet passage.
     LyricsVisual,
+    LyricsBars,
+    UiScale,
     /// `toggle-waveform`.
     Waveform,
     /// `toggle-spectrum`.
@@ -134,6 +137,8 @@ impl Topic {
             Command::Shuffle(_) => Topic::Shuffle,
             Command::Volume(_) => Topic::Volume,
             Command::ToggleMute => Topic::Mute,
+            Command::LyricsBars(_) => Topic::LyricsBars,
+            Command::UiScale(_) => Topic::UiScale,
             Command::LyricsVisual(_) => Topic::LyricsVisual,
             Command::ToggleWaveform => Topic::Waveform,
             Command::ToggleSpectrum => Topic::Spectrum,
@@ -165,6 +170,8 @@ impl Topic {
             Topic::Shuffle => old.shuffle != new.shuffle,
             Topic::Volume => old.volume != new.volume || old.muted != new.muted,
             Topic::Mute => old.muted != new.muted,
+            Topic::LyricsBars => old.ui.lyrics_bars != new.ui.lyrics_bars,
+            Topic::UiScale => old.ui.ui_scale != new.ui.ui_scale,
             Topic::LyricsVisual => old.ui.lyrics_visual != new.ui.lyrics_visual,
             Topic::Waveform => old.ui.waveform != new.ui.waveform,
             Topic::Spectrum => old.ui.spectrum != new.ui.spectrum,
@@ -189,51 +196,80 @@ impl Topic {
 
     /// What the toast says of this topic in `state`, or nothing to say.
     pub(crate) fn message(self, state: &Watched) -> Option<ToastText> {
-        let on_off = |on: bool| if on { "on" } else { "off" };
+        let on_off = |on: bool| if on { tr("card-on") } else { tr("card-off") };
         Some(match self {
-            Topic::Shuffle => value("Shuffle", state.shuffle.name()),
+            Topic::Shuffle => value(
+                tr("card-shuffle"),
+                match state.shuffle {
+                    Shuffle::Off => tr("card-off"),
+                    Shuffle::Tracks => tr("card-tracks"),
+                    Shuffle::Albums => tr("card-albums"),
+                },
+            ),
             // Said with the level, so the silence that follows is not taken for a fault.
-            Topic::Volume if state.paused_at_zero_volume && state.volume == 0 => value("Volume", "0% · paused"),
-            Topic::Volume => value("Volume", format!("{}%", state.volume)),
-            Topic::Mute if state.muted => value("Muted", ""),
-            Topic::Mute => value("Volume", format!("{}%", state.volume)),
-            Topic::LyricsVisual => value("Lyrics visual", state.ui.lyrics_visual.name()),
-            Topic::Waveform => value("Waveform", on_off(state.ui.waveform)),
-            Topic::Spectrum => value("Spectrum", on_off(state.ui.spectrum)),
-            Topic::FormatInfo => value("Format info", on_off(state.ui.format_info)),
-            Topic::Zoom => value("Grid zoom", format!("{}%", state.ui.zoom)),
+            Topic::Volume if state.paused_at_zero_volume && state.volume == 0 => {
+                value(tr("card-volume"), tr("card-paused"))
+            }
+            Topic::Volume => {
+                value(tr("card-volume"), honeyamp_i18n::format("card-percent", &[("value", state.volume.into())]))
+            }
+            Topic::Mute if state.muted => value(tr("card-muted"), ""),
+            Topic::Mute => {
+                value(tr("card-volume"), honeyamp_i18n::format("card-percent", &[("value", state.volume.into())]))
+            }
+            Topic::LyricsBars => value(tr("card-bars"), on_off(state.ui.lyrics_bars)),
+            Topic::UiScale => {
+                value(tr("card-scale"), honeyamp_i18n::format("card-percent", &[("value", state.ui.ui_scale.into())]))
+            }
+            Topic::LyricsVisual => value(
+                tr("card-visual"),
+                match state.ui.lyrics_visual {
+                    LyricsVisual::Off => tr("card-off"),
+                    LyricsVisual::Glow => tr("card-glow"),
+                    LyricsVisual::Aurora => tr("card-aurora"),
+                    LyricsVisual::Halo => tr("card-halo"),
+                    LyricsVisual::Drift => tr("card-drift"),
+                },
+            ),
+            Topic::Waveform => value(tr("card-waveform"), on_off(state.ui.waveform)),
+            Topic::Spectrum => value(tr("card-spectrum"), on_off(state.ui.spectrum)),
+            Topic::FormatInfo => value(tr("card-format"), on_off(state.ui.format_info)),
+            Topic::Zoom => {
+                value(tr("card-zoom"), honeyamp_i18n::format("card-percent", &[("value", state.ui.zoom.into())]))
+            }
             Topic::FilterOrder => value(
-                "Filter order",
+                tr("card-filter-order"),
                 match state.ui.filter_order {
-                    FilterOrder::Relevance => "by relevance",
-                    FilterOrder::View => "as in the view",
+                    FilterOrder::Relevance => tr("card-relevance"),
+                    FilterOrder::View => tr("card-view-order"),
                 },
             ),
             Topic::Power => value(
-                "Power",
+                tr("card-power"),
                 match state.ui.power {
-                    PowerSetting::Auto => "auto",
-                    PowerSetting::Full => "full frame rate",
-                    PowerSetting::Saver => "saver",
+                    PowerSetting::Auto => tr("card-auto"),
+                    PowerSetting::Full => tr("card-full"),
+                    PowerSetting::Saver => tr("card-saver"),
                 },
             ),
-            Topic::Fps => value("Frame rates", crate::platform::power::rates_text(state.ui.fps)),
+            Topic::Fps => value(tr("card-fps"), crate::platform::power::rates_text(state.ui.fps)),
             Topic::Network => {
-                value("Network", if state.ui.network { "on · lyrics and artist pictures" } else { "off" })
+                value(tr("card-network"), if state.ui.network { tr("card-network-on") } else { tr("card-off") })
             }
-            Topic::MusicbrainzWarnings => {
-                value("MusicBrainz ID notes", if state.ui.musicbrainz_warnings { "shown" } else { "hidden" })
-            }
-            Topic::ArtistPictures => value("Artist pictures", on_off(state.ui.artist_pictures)),
+            Topic::MusicbrainzWarnings => value(
+                tr("card-warnings"),
+                if state.ui.musicbrainz_warnings { tr("card-shown") } else { tr("card-hidden") },
+            ),
+            Topic::ArtistPictures => value(tr("card-artists"), on_off(state.ui.artist_pictures)),
             Topic::LyricsOffset => match state.lyrics_offset {
-                Some(offset) => value("Lyrics offset", seconds(offset)),
-                None => value("No lyrics to shift", ""),
+                Some(offset) => value(tr("card-offset"), seconds(offset)),
+                None => value(tr("card-no-lyrics"), ""),
             },
-            Topic::OutputDelay => value("Output delay", output_delay(&state.output, true)),
-            Topic::RandomAlbum => value("Queued", state.last_queued.as_ref()?.1.clone()),
-            Topic::QueueClear if state.queue_tracks == 0 => value("Queue", "cleared"),
+            Topic::OutputDelay => value(tr("card-delay"), output_delay(&state.output, true)),
+            Topic::RandomAlbum => value(tr("card-queued"), state.last_queued.as_ref()?.1.clone()),
+            Topic::QueueClear if state.queue_tracks == 0 => value(tr("card-queue"), tr("card-cleared")),
             Topic::QueueClear => return None,
-            Topic::Rescan => value("Rescanning the library", ""),
+            Topic::Rescan => value(tr("card-rescan"), ""),
         })
     }
 }
@@ -251,15 +287,21 @@ pub(crate) fn output_delay(info: &OutputDelayInfo, device: bool) -> String {
     let correction = info.correction_ms;
     let signed = |ms: i32| if ms < 0 { format!("− {}", ms.unsigned_abs()) } else { format!("+ {ms}") };
     let mut text = match info.setting {
-        OutputDelaySetting::Fixed(ms) if correction != 0 => {
-            format!("{ms} ms, fixed in the config; the {} ms correction waits", signed(correction).replace(' ', ""))
-        }
-        OutputDelaySetting::Fixed(ms) => format!("{ms} ms, fixed in the config"),
+        OutputDelaySetting::Fixed(ms) if correction != 0 => honeyamp_i18n::format(
+            "card-fixed-wait",
+            &[("ms", ms.into()), ("delta", signed(correction).replace(' ', "").into())],
+        ),
+        OutputDelaySetting::Fixed(ms) => honeyamp_i18n::format("card-fixed", &[("ms", ms.into())]),
         OutputDelaySetting::Auto => match info.reported {
-            Some(reported) if correction != 0 => format!("{} {} ms", reported.as_millis(), signed(correction)),
-            Some(reported) => format!("{} ms", reported.as_millis()),
-            None if correction != 0 => format!("not reported yet {} ms", signed(correction)),
-            None => "not reported yet".to_string(),
+            Some(reported) if correction != 0 => honeyamp_i18n::format(
+                "card-ms",
+                &[("ms", format!("{} {}", reported.as_millis(), signed(correction)).into())],
+            ),
+            Some(reported) => honeyamp_i18n::format("card-ms", &[("ms", reported.as_millis().to_string().into())]),
+            None if correction != 0 => {
+                honeyamp_i18n::format("card-unreported", &[("delta", signed(correction).into())])
+            }
+            None => tr("card-unknown").to_string(),
         },
     };
     if device && let Some(name) = &info.device {
@@ -271,47 +313,54 @@ pub(crate) fn output_delay(info: &OutputDelayInfo, device: bool) -> String {
 /// A lyric offset as the toast says it: `+0.3 s`, `−1.25 s`, `0 s`.
 pub(crate) fn seconds(milliseconds: i64) -> String {
     if milliseconds == 0 {
-        return "0 s".to_string();
+        return honeyamp_i18n::format("card-seconds", &[("time", "0".into())]);
     }
     let sign = if milliseconds > 0 { '+' } else { '−' };
     let magnitude = milliseconds.unsigned_abs();
     let fraction = format!("{:03}", magnitude % 1000);
     let fraction = fraction.trim_end_matches('0');
-    if fraction.is_empty() {
-        format!("{sign}{} s", magnitude / 1000)
+    let time = if fraction.is_empty() {
+        format!("{sign}{}", magnitude / 1000)
     } else {
-        format!("{sign}{}.{fraction} s", magnitude / 1000)
-    }
+        format!("{sign}{}{decimal}{fraction}", magnitude / 1000, decimal = tr("card-decimal"))
+    };
+    honeyamp_i18n::format("card-seconds", &[("time", time.into())])
 }
 
 /// What was queued, by `name` (`Album — Artist`), after the current track or at the
 /// end; without a name the toast only says that something was.
 pub(crate) fn queued(placement: Placement, name: Option<String>) -> ToastText {
     let label = match placement {
-        Placement::Next => "Plays next",
-        Placement::End => "Queued",
+        Placement::Next => tr("card-next"),
+        Placement::End => tr("card-queued"),
     };
     match name {
         Some(name) => value(label, name),
-        None => value(if placement == Placement::Next { "Plays next" } else { "Added to the queue" }, ""),
+        None => value(if placement == Placement::Next { tr("card-next") } else { tr("card-added") }, ""),
     }
 }
 
 /// What a rescan the user asked for found: the albums added, changed and removed.
 pub(crate) fn scanned(added: usize, changed: usize, removed: usize) -> ToastText {
-    let counts = [(added, "added"), (changed, "changed"), (removed, "removed")];
+    let counts = [(added, "card-added-count"), (changed, "card-changed-count"), (removed, "card-removed-count")];
     let parts: Vec<String> = counts
         .iter()
         .filter(|(count, _)| *count > 0)
         .enumerate()
-        .map(|(index, (count, what))| match (index, count) {
-            // The first says what is counted: `2 albums added · 1 changed`.
-            (0, 1) => format!("1 album {what}"),
-            (0, count) => format!("{count} albums {what}"),
-            (_, count) => format!("{count} {what}"),
+        .map(|(index, (count, what))| {
+            let count = if index == 0 {
+                honeyamp_i18n::format("card-album-count", &[("count", (*count).into())])
+            } else {
+                count.to_string()
+            };
+            honeyamp_i18n::format(what, &[("count", count.into())])
         })
         .collect();
-    if parts.is_empty() { value("Library scanned", "no changes") } else { value("Library scanned", parts.join(" · ")) }
+    if parts.is_empty() {
+        value(tr("card-scanned"), tr("card-unchanged"))
+    } else {
+        value(tr("card-scanned"), parts.join(" · "))
+    }
 }
 
 /// The parts of the player's state the toasts speak of, as last published.

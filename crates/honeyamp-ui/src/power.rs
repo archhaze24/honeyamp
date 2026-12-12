@@ -22,6 +22,7 @@ use std::{
 };
 
 use gpui::{App, EntityId, Global, PowerMode, Window};
+use honeyamp_i18n::tr;
 
 /// What the user chose: `appearance.power` and the `power` command.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,9 +52,9 @@ impl Source {
     /// The name the debug overlay shows.
     pub fn name(self) -> &'static str {
         match self {
-            Source::Unknown => "unknown",
-            Source::Ac => "AC",
-            Source::Battery => "battery",
+            Source::Unknown => tr("ui-power-unknown"),
+            Source::Ac => tr("ui-power-ac"),
+            Source::Battery => tr("ui-power-battery"),
         }
     }
 }
@@ -74,9 +75,9 @@ impl Tier {
     /// The name the debug overlay shows.
     pub fn name(self) -> &'static str {
         match self {
-            Tier::Full => "full",
-            Tier::Battery => "battery",
-            Tier::Saver => "saver",
+            Tier::Full => tr("ui-power-full"),
+            Tier::Battery => tr("ui-power-battery"),
+            Tier::Saver => tr("ui-power-saver"),
         }
     }
 
@@ -111,6 +112,8 @@ pub enum Pace {
     Motion,
     /// The player bar's spectrum.
     Spectrum,
+    /// Spectrum shown with full-screen lyrics.
+    LyricsBars,
     /// The small markers that move with the music: the playing track's bars in the
     /// grid and the queue, the popup's equalizer, the menu bar panel's spectrum.
     Marker,
@@ -157,7 +160,7 @@ impl Rates {
     pub fn of(&self, pace: Pace) -> Rate {
         match pace {
             Pace::Motion => Rate::Vsync,
-            Pace::Spectrum => self.spectrum,
+            Pace::Spectrum | Pace::LyricsBars => self.spectrum,
             Pace::Visual => self.visual,
             Pace::Marquee => self.marquee,
             Pace::Marker => self.markers,
@@ -206,7 +209,7 @@ pub fn default_fps(pace: Pace) -> Option<u32> {
     match pace {
         Pace::Motion => None,
         Pace::Marquee => Some(60),
-        Pace::Spectrum | Pace::Visual => Some(AMBIENT_FPS),
+        Pace::Spectrum | Pace::LyricsBars | Pace::Visual => Some(AMBIENT_FPS),
         Pace::Marker => Some(MARKER_FPS),
         Pace::Gap => Some(GAP_FPS),
     }
@@ -391,6 +394,9 @@ fn frame_pacing(window: &Window, cx: &App, pace: Pace, rates: &Rates) -> (Option
     let refresh = window.refresh_interval(cx).filter(|refresh| !refresh.is_zero());
     let divisor = match rates.of(pace) {
         Rate::VsyncDivided(n) => Some(n.max(1)),
+        Rate::Default if pace == Pace::LyricsBars && active && tier == Tier::Full => {
+            refresh.map(|period| if period <= Duration::from_secs_f64(1.0 / 119.5) { 2 } else { 1 })
+        }
         Rate::Default
             if pace == Pace::Marquee
                 && active
@@ -505,7 +511,7 @@ pub fn request_frame(window: &Window, cx: &App, pace: Pace) {
                 }
                 let source = match pace {
                     Pace::Motion => "Pace: motion",
-                    Pace::Spectrum => "Pace: spectrum",
+                    Pace::Spectrum | Pace::LyricsBars => "Pace: spectrum",
                     Pace::Visual => "Pace: visual",
                     Pace::Marquee => "Pace: marquee",
                     Pace::Marker => "Pace: marker",
@@ -530,8 +536,8 @@ pub fn describe(cx: &App) -> String {
         PowerSetting::Saver => "saver",
     };
     let rate = |fps: Option<u32>| match fps {
-        _ if !tier.draws_continuously() => "still".to_string(),
-        None => "full".to_string(),
+        _ if !tier.draws_continuously() => tr("ui-fps-still").to_string(),
+        None => tr("ui-fps-full").to_string(),
         Some(fps) => format!("{fps}"),
     };
     let label = |pace| match rates.of(pace) {
@@ -539,15 +545,16 @@ pub fn describe(cx: &App) -> String {
         _ => rate(max_fps(tier, pace, &rates)),
     };
     format!(
-        "{setting} · {}{} → {}\nfps: spectrum {} · visual {} · marquee {}\nmarkers {} · gap {} · background {}",
+        "{setting} · {}{} → {}\nfps: spectrum {} · visual {} · marquee {}\nmarkers {} · gap {} · {} {}",
         source.name(),
-        if low_power(cx) { " · Low Power Mode" } else { "" },
+        if low_power(cx) { format!(" · {}", tr("ui-power-low")) } else { String::new() },
         tier.name(),
         label(Pace::Spectrum),
         label(Pace::Visual),
         label(Pace::Marquee),
         label(Pace::Marker),
         label(Pace::Gap),
+        tr("ui-background"),
         rate(background_rate(cx)),
     )
 }

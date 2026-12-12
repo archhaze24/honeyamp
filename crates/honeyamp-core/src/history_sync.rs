@@ -55,11 +55,11 @@ impl Worker {
                 let mut imported = 0;
                 let result = exchange(&path, &root, &mut allow_empty, &mut seen, cancelled, &mut imported);
                 let (status, wait, problem) = match result {
-                    Ok(true) => ("Syncing…", Duration::from_millis(250), None),
-                    Ok(false) => ("On", SCAN_INTERVAL, None),
+                    Ok(true) => ("card-syncing", Duration::from_millis(250), None),
+                    Ok(false) => ("card-enabled", SCAN_INTERVAL, None),
                     Err(error) => {
                         let missing = matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotConnected);
-                        let status = if missing { "Waiting for folder" } else { "Needs attention" };
+                        let status = if missing { "card-waiting" } else { "card-attention" };
                         (status, SCAN_INTERVAL, Some(error.to_string()))
                     }
                 };

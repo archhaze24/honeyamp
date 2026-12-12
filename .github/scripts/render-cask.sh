@@ -3,7 +3,7 @@
 #
 #   render-cask.sh vX.Y.Z [ASSET_DIR [OUT_DIR]]
 #
-# The checksums of the two macOS zips come from the release's SHA256SUMS file: read from
+# The checksums of the two macOS disk images come from the release's SHA256SUMS file: read from
 # ASSET_DIR when given, otherwise downloaded from the public GitHub release (no token). Pass
 # "-" as ASSET_DIR to download while still choosing OUT_DIR. Writes honeyamp.rb into OUT_DIR
 # (default: ./packaging-out), ready to commit to archhaze24/homebrew-tap as Casks/honeyamp.rb.
@@ -35,7 +35,7 @@ fi
 
 sed_args=(-e "s|@VERSION@|$version|g")
 for arch in arm64 x86_64; do
-  name="honeyamp-${version}-macos-${arch}.zip"
+  name="honeyamp-${version}-macos-${arch}.dmg"
   # `sha256sum` writes "<hash>  <name>", or "<hash> *<name>" in binary mode.
   hash="$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1; exit }' "$sums")"
   if ! [[ "$hash" =~ ^[0-9a-f]{64}$ ]]; then

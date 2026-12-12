@@ -102,14 +102,18 @@ pub(crate) fn show_all_apps(cx: &mut App) -> Outcome {
 /// Opens the config file in the user's text editor, writing the default one first if
 /// there is none yet. Saved changes take effect with `reload-config`.
 pub(crate) fn open_config(cx: &mut App) -> Outcome {
-    let path = app::config_path(cx).ok_or_else(|| DispatchError::Config("no home folder is known".into()))?;
+    let path =
+        app::config_path(cx).ok_or_else(|| DispatchError::Config(honeyamp_i18n::tr("platform-home-unknown").into()))?;
     if !path.exists() {
         write_default_config(&path).map_err(|error| {
-            DispatchError::Config(format!("cannot write the default config to {}: {error}", path.display()))
+            DispatchError::Config(honeyamp_i18n::format(
+                "platform-config-write-failed",
+                &[("path", path.display().to_string().into()), ("error", error.to_string().into())],
+            ))
         })?;
     }
     open_in_editor(&path, cx);
-    Ok(Some(format!("{} opened; save it and run `reload-config`", app::config_path_text(cx))))
+    Ok(Some(honeyamp_i18n::format("platform-config-opened", &[("path", app::config_path_text(cx).to_string().into())])))
 }
 
 /// Whether a window has the keyboard.

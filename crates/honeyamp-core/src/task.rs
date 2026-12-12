@@ -8,6 +8,8 @@
 
 use std::time::{Duration, Instant};
 
+use honeyamp_i18n::tr;
+
 use crate::command::{CacheBuildAction, Command};
 
 /// What runs.
@@ -30,17 +32,17 @@ impl TaskKind {
     /// What the task does, for a status indicator: `Rescanning`, `Building caches`.
     pub fn label(self) -> &'static str {
         match self {
-            TaskKind::Scan => "Scanning",
-            TaskKind::Rescan => "Rescanning",
-            TaskKind::CacheBuild => "Building caches",
+            TaskKind::Scan => tr("card-scan"),
+            TaskKind::Rescan => tr("card-rescanning"),
+            TaskKind::CacheBuild => tr("card-building"),
         }
     }
 
     /// What its count counts, plural: `files`, `items`.
     pub fn unit(self) -> &'static str {
         match self {
-            TaskKind::Scan | TaskKind::Rescan => "files",
-            TaskKind::CacheBuild => "items",
+            TaskKind::Scan | TaskKind::Rescan => tr("card-files"),
+            TaskKind::CacheBuild => tr("card-items"),
         }
     }
 
@@ -132,13 +134,15 @@ impl TaskProgress {
 pub fn rough_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     if seconds < 60 {
-        return "under a minute".to_string();
+        return tr("card-under-minute").to_string();
     }
     let minutes = seconds.div_ceil(60);
     match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{minutes} min"),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes} min"),
+        (0, minutes) => honeyamp_i18n::format("card-minutes", &[("minutes", minutes.into())]),
+        (hours, 0) => honeyamp_i18n::format("card-hours", &[("hours", hours.into())]),
+        (hours, minutes) => {
+            honeyamp_i18n::format("card-hours-minutes", &[("hours", hours.into()), ("minutes", minutes.into())])
+        }
     }
 }
 
@@ -154,7 +158,7 @@ pub fn count(value: u64) -> String {
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (at, digit) in digits.chars().enumerate() {
         if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            out.push(',');
+            out.push_str(tr("card-group"));
         }
         out.push(digit);
     }
@@ -172,11 +176,14 @@ pub fn count(value: u64) -> String {
 pub fn size(bytes: u64) -> String {
     let bytes = bytes as f64;
     if bytes >= 1e9 {
-        format!("{:.1} GB", bytes / 1e9)
+        honeyamp_i18n::format(
+            "card-gb",
+            &[("size", format!("{:.1}", bytes / 1e9).replace('.', tr("card-decimal")).into())],
+        )
     } else if bytes >= 1e6 {
-        format!("{:.0} MB", bytes / 1e6)
+        honeyamp_i18n::format("card-mb", &[("size", format!("{:.0}", bytes / 1e6).into())])
     } else {
-        format!("{:.0} KB", (bytes / 1e3).max(1.0))
+        honeyamp_i18n::format("card-kb", &[("size", format!("{:.0}", (bytes / 1e3).max(1.0)).into())])
     }
 }
 

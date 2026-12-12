@@ -17,6 +17,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use honeyamp_core::command::{Command, Switch};
+use honeyamp_i18n::tr;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -26,12 +27,12 @@ use crate::dispatch::{Action, Origin};
 use crate::platform::login;
 use crate::platform::panel::Anchor;
 
-/// The menu entries: id, label and the command they run.
+/// The menu entries: id, translation key and the command they run.
 const ENTRIES: [(&str, &str, Command); 4] = [
-    ("show", "Show honeyamp", Command::ShowWindow),
-    ("play-pause", "Play/Pause", Command::PlayPause),
-    ("next", "Next", Command::Next),
-    ("previous", "Previous", Command::Previous),
+    ("show", "platform-show-honeyamp", Command::ShowWindow),
+    ("play-pause", "platform-play-pause", Command::PlayPause),
+    ("next", "platform-next", Command::Next),
+    ("previous", "platform-previous", Command::Previous),
 ];
 const QUIT: &str = "quit";
 const LAUNCH_AT_LOGIN: &str = "launch-at-login";
@@ -57,11 +58,28 @@ const CLICK_STATE: MouseButtonState = MouseButtonState::Up;
 pub(crate) struct Tray {
     #[cfg_attr(target_os = "linux", allow(dead_code, reason = "Linux does not tell where the icon is"))]
     icon: TrayIcon,
+    entries: Vec<(MenuItem, &'static str)>,
+    version: Option<MenuItem>,
     /// The check item of starting at login.
     launch_at_login: CheckMenuItem,
 }
 
+fn version_label() -> Option<String> {
+    build_info::Mark::current().map(|mark| format!("honeyamp {} · {}", build_info::CRATE_VERSION, mark.label()))
+}
+
 impl Tray {
+    /// Update the installed menu without replacing the icon or its event handlers.
+    pub(crate) fn refresh_language(&self) {
+        for (item, key) in &self.entries {
+            item.set_text(tr(key));
+        }
+        self.launch_at_login.set_text(tr("platform-launch-at-login"));
+        if let (Some(item), Some(note)) = (&self.version, version_label()) {
+            item.set_text(note);
+        }
+    }
+
     /// Checks or unchecks the item of starting at login.
     pub(crate) fn set_launch_at_login(&self, on: bool) {
         self.launch_at_login.set_checked(on);
@@ -142,23 +160,23 @@ fn paint(rgba: &mut [u8], light_panel: bool) {
 pub(crate) fn create(events: async_channel::Sender<AppEvent>, light_panel: bool) -> Result<Tray, String> {
     let menu = Menu::new();
     // A build that will still change says so at the top, as a line that does nothing.
-    if let Some(mark) = build_info::Mark::current() {
-        let note = format!("honeyamp {} · {}", build_info::CRATE_VERSION, mark.label());
-        menu.append_items(&[&MenuItem::new(note, false, None), &PredefinedMenuItem::separator()])
-            .map_err(|error| error.to_string())?;
+    let version = version_label().map(|note| MenuItem::new(note, false, None));
+    if let Some(item) = &version {
+        menu.append_items(&[item, &PredefinedMenuItem::separator()]).map_err(|error| error.to_string())?;
     }
-    for (id, label, _) in &ENTRIES {
-        menu.append(&MenuItem::with_id(*id, *label, true, None)).map_err(|error| error.to_string())?;
+    let mut entries = Vec::new();
+    for (id, key, _) in ENTRIES {
+        let item = MenuItem::with_id(id, tr(key), true, None);
+        menu.append(&item).map_err(|error| error.to_string())?;
+        entries.push((item, key));
     }
+    let quit = MenuItem::with_id(QUIT, tr("platform-quit-honeyamp"), true, None);
     let launch_at_login =
-        CheckMenuItem::with_id(LAUNCH_AT_LOGIN, "Launch at Login", true, login::state().is_set(), None);
-    menu.append_items(&[
-        &PredefinedMenuItem::separator(),
-        &launch_at_login,
-        &PredefinedMenuItem::separator(),
-        &MenuItem::with_id(QUIT, "Quit honeyamp", true, None),
-    ])
-    .map_err(|error| error.to_string())?;
+        CheckMenuItem::with_id(LAUNCH_AT_LOGIN, tr("platform-launch-at-login"), true, login::state().is_set(), None);
+    menu.append_items(&[&PredefinedMenuItem::separator(), &launch_at_login, &PredefinedMenuItem::separator(), &quit])
+        .map_err(|error| error.to_string())?;
+
+    entries.push((quit, "platform-quit-honeyamp"));
 
     #[cfg_attr(target_os = "macos", allow(unused_mut, reason = "the template image stays as it is"))]
     let (mut rgba, width, height) = decode_png(ICON)?;
@@ -206,7 +224,7 @@ pub(crate) fn create(events: async_channel::Sender<AppEvent>, light_panel: bool)
         };
         let _ = events.try_send(posted);
     }));
-    Ok(Tray { icon, launch_at_login })
+    Ok(Tray { icon, entries, version, launch_at_login })
 }
 
 /// Decodes an 8-bit RGBA PNG into its pixels, width and height.

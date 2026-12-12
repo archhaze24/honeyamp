@@ -324,7 +324,25 @@ pub fn levels(window: &Window, cx: &App, what: &'static str, pace: Pace) -> Leve
     if meter.is_active() {
         crate::debug::animate_at(window, cx, what, pace);
     }
-    meter.levels()
+    let mut levels = meter.levels();
+    if pace == Pace::LyricsBars && meter.playing {
+        // Follow transients without changing the slower meter in the player bar.
+        for (level, target) in levels.bands.iter_mut().zip(meter.to) {
+            *level = (lerp(*level, target, 0.65) * 1.12).min(1.0);
+        }
+    }
+    levels
+}
+
+/// A separate view keeps fast spectrum frames out of the lyrics layout.
+pub(crate) struct LyricsBars;
+
+impl Render for LyricsBars {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = Frame::begin(window, cx).palette;
+        let heard = levels(window, cx, "lyrics bars", Pace::LyricsBars);
+        bars(&heard, 40, palette.accent, palette.accent_soft)
+    }
 }
 
 /// Space between bars, as a share of a bar's width.

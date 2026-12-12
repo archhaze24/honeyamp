@@ -67,6 +67,8 @@ of the artist's albums for an artist.
 
 ## Commands in the popup
 
+Type `?` first to look up shortcuts by key or action. For example, try `?mute`. Backspace on an empty field returns to music search.
+
 A `:` typed as the first character turns the popup into the [command palette](commands.md). You can also press
 Command+Shift+P on macOS or Alt+Shift+P by default on Windows and Linux, even with text in the field. The palette
 shows suggestions with their descriptions, shortcuts and current setting values. Tab or the arrows move through

@@ -128,20 +128,12 @@ pub enum LyricsVisual {
     Halo,
     /// Specks of light rising slowly, faster and brighter with the music.
     Drift,
-    /// Spectrum bars under the track in the wide lyrics layout.
-    Bars,
 }
 
 impl LyricsVisual {
     /// Every visualization, in the order `lyrics-visual next` goes through them.
-    pub const ALL: [LyricsVisual; 6] = [
-        LyricsVisual::Off,
-        LyricsVisual::Glow,
-        LyricsVisual::Aurora,
-        LyricsVisual::Halo,
-        LyricsVisual::Drift,
-        LyricsVisual::Bars,
-    ];
+    pub const ALL: [LyricsVisual; 5] =
+        [LyricsVisual::Off, LyricsVisual::Glow, LyricsVisual::Aurora, LyricsVisual::Halo, LyricsVisual::Drift];
 
     /// The name used by the `lyrics-visual` command and in the user data.
     pub fn name(self) -> &'static str {
@@ -151,7 +143,6 @@ impl LyricsVisual {
             LyricsVisual::Aurora => "aurora",
             LyricsVisual::Halo => "halo",
             LyricsVisual::Drift => "drift",
-            LyricsVisual::Bars => "bars",
         }
     }
 
@@ -672,6 +663,12 @@ pub enum Command {
     Fps(Option<(Animation, FrameRate)>),
     /// Resize covers in the library grid.
     Zoom(Zoom),
+    /// Change the interface language.
+    Language(honeyamp_i18n::Language),
+    /// Total interface scale in percent.
+    UiScale(u16),
+    /// The spectrum in full-screen lyrics, independent of the background.
+    LyricsBars(Switch),
     /// Switch to the browse view with this name, or with this number (`1` is the first)
     /// when no view has the name.
     View(String),
@@ -835,6 +832,9 @@ impl Command {
             Command::Power(_) => "power-mode",
             Command::Fps(_) => "fps",
             Command::Zoom(_) => "zoom",
+            Command::Language(_) => "language",
+            Command::UiScale(_) => "ui-scale",
+            Command::LyricsBars(_) => "lyrics-bars",
             Command::View(_) => "view",
             Command::NextView => "next-view",
             Command::PreviousView => "previous-view",
@@ -890,79 +890,95 @@ impl Command {
     /// # Ok::<(), honeyamp_core::command::ParseError>(())
     /// ```
     pub fn label(&self) -> String {
-        let fixed = match self {
-            Command::View(name) => return format!("switch to {name}"),
-            Command::Focus(area) => return format!("focus {}", args::area_name(*area)),
-            Command::FocusPanel(Panel::Left) => "focus left panel",
-            Command::FocusPanel(Panel::Right) => "focus right panel",
-            Command::GotoQueueCurrent => "playing track in queue",
-            Command::GotoLyricsCurrent => "sung line in lyrics",
-            Command::GotoPlaying => "find playing album",
-            Command::ShowPlayingDetails => "show full playing title",
-            Command::GotoPlayingIn(Facet::Album) => "open playing album",
-            Command::GotoPlayingIn(facet) => return format!("playing album's {}", facet.name()),
-            Command::GotoCursor(facet) => return format!("selected item's {}", facet.name()),
-            Command::ShowInWindow(Some(facet)) => return format!("open result's {}", facet.name()),
-            Command::ShowInWindow(None) => "open result in main window",
-            Command::Back => "back",
-            Command::RevealCursor => "scroll to cursor",
-            Command::Search(_) => "search the library",
-            Command::ToggleSearchPopup => "toggle search popup",
-            Command::Filter(_) => "filter current view",
-            Command::FilterClear => "clear view filter",
-            Command::FilterOrder(None) => "switch filter order",
-            Command::FilterOrder(Some(order)) => return format!("filter order: {}", order.name()),
-            Command::SearchNext => "next filter match",
-            Command::SearchPrevious => "previous filter match",
-            Command::CommandLine => "open command palette",
-            Command::ToggleLyricsFullscreen => "full-screen lyrics",
-            Command::TagNotes => "toggle album tag warnings",
-            Command::Previous => "previous track or restart",
-            Command::Next => "next track",
-            Command::NextAlbum => "next album",
-            Command::PreviousAlbum => "previous album or restart",
-            Command::PlayAlbum => "play album and replace queue",
-            Command::PlaySelection => "play album or group and replace queue",
-            Command::PlayNext => "queue to play next",
-            Command::QueueAdd => "add to end of queue",
-            Command::QueueRandomAlbum => "queue random album",
-            Command::QueueRemove => "remove from queue",
-            Command::QueueMoveUp => "move up in queue",
-            Command::QueueMoveDown => "move down in queue",
-            Command::QueueClear => "clear queue",
-            Command::Undo => "undo queue change",
-            Command::PlayFromLine => "play from lyric line",
-            Command::SeekLine(LineStep::Next) => "next lyric line",
-            Command::SeekLine(LineStep::Previous) => "previous lyric line",
+        let key = match self {
+            Command::View(name) => return honeyamp_i18n::format("key-view", &[("name", name.as_str().into())]),
+            Command::Focus(Area::Grid) => "key-focus-grid",
+            Command::Focus(Area::Queue) => "key-focus-queue",
+            Command::Focus(Area::Lyrics) => "key-focus-lyrics",
+            Command::FocusPanel(Panel::Left) => "key-focus-left",
+            Command::FocusPanel(Panel::Right) => "key-focus-right",
+            Command::GotoQueueCurrent => "key-goto-queue",
+            Command::GotoLyricsCurrent => "key-goto-lyrics",
+            Command::GotoPlaying => "key-goto-playing",
+            Command::ShowPlayingDetails => "key-playing-details",
+            Command::GotoPlayingIn(Facet::Album) => "key-playing-album",
+            Command::GotoPlayingIn(Facet::Artist) => "key-playing-artist",
+            Command::GotoPlayingIn(Facet::Year) => "key-playing-year",
+            Command::GotoPlayingIn(Facet::Genre) => "key-playing-genre",
+            Command::GotoCursor(Facet::Artist) => "key-selected-artist",
+            Command::GotoCursor(Facet::Year) => "key-selected-year",
+            Command::GotoCursor(Facet::Genre) => "key-selected-genre",
+            Command::GotoCursor(Facet::Album) => "key-selected-album",
+            Command::ShowInWindow(Some(Facet::Artist)) => "key-result-artist",
+            Command::ShowInWindow(Some(Facet::Year)) => "key-result-year",
+            Command::ShowInWindow(Some(Facet::Genre)) => "key-result-genre",
+            Command::ShowInWindow(Some(Facet::Album)) => "key-result-album",
+            Command::ShowInWindow(None) => "key-show-in-window",
+            Command::Back => "key-back",
+            Command::RevealCursor => "key-reveal-cursor",
+            Command::Search(_) => "key-search",
+            Command::ToggleSearchPopup => "key-search-popup",
+            Command::Filter(_) => "key-filter",
+            Command::FilterClear => "key-filter-clear",
+            Command::FilterOrder(None) => "key-filter-order",
+            Command::FilterOrder(Some(FilterOrder::Relevance)) => "key-order-relevance",
+            Command::FilterOrder(Some(FilterOrder::View)) => "key-order-view",
+            Command::SearchNext => "key-filter-next",
+            Command::SearchPrevious => "key-filter-previous",
+            Command::CommandLine => "key-palette",
+            Command::ToggleLyricsFullscreen => "key-lyrics-fullscreen",
+            Command::TagNotes => "key-tag-notes",
+            Command::Previous => "key-previous",
+            Command::Next => "key-next",
+            Command::NextAlbum => "key-next-album",
+            Command::PreviousAlbum => "key-previous-album",
+            Command::PlayAlbum => "key-play-album",
+            Command::PlaySelection => "key-play-selection",
+            Command::PlayNext => "key-play-next",
+            Command::QueueAdd => "key-queue-add",
+            Command::QueueRandomAlbum => "key-queue-random",
+            Command::QueueRemove => "key-queue-remove",
+            Command::QueueMoveUp => "key-queue-up",
+            Command::QueueMoveDown => "key-queue-down",
+            Command::QueueClear => "key-queue-clear",
+            Command::Undo => "key-undo",
+            Command::PlayFromLine => "key-play-from-line",
+            Command::SeekLine(LineStep::Next) => "key-line-next",
+            Command::SeekLine(LineStep::Previous) => "key-line-previous",
             // Commands bound with several arguments: each key says which way it goes.
-            Command::Move(direction) => return format!("move {}", args::direction_name(*direction)),
-            Command::Page(vertical) => return format!("page {}", args::vertical_name(*vertical)),
-            Command::HalfPage(vertical) => return format!("half a page {}", args::vertical_name(*vertical)),
-            Command::Seek(Change::By(step)) if *step > 0 => "seek ahead",
-            Command::Seek(Change::By(_)) => "seek back",
-            Command::Volume(Change::By(step)) if *step > 0 => "volume up",
-            Command::Volume(Change::By(_)) => "volume down",
-            Command::LyricsOffset(Change::By(step)) if *step > 0 => "lyrics later",
-            Command::LyricsOffset(Change::By(_)) => "lyrics earlier",
-            Command::LyricsOffset(Change::To(0)) => "reset lyric timing",
-            Command::LyricsSource(LyricsChoice::Local) => "use local lyrics for this track",
-            Command::LyricsSource(LyricsChoice::Auto) => "choose lyrics automatically for this track",
-            Command::Zoom(Zoom::In) => "zoom in",
-            Command::Zoom(Zoom::Out) => "zoom out",
-            Command::Zoom(Zoom::Reset) => "reset zoom to 100 %",
-            Command::TogglePanel(Panel::Left) => "toggle left panel",
-            Command::TogglePanel(Panel::Right) => "toggle right panel",
-            Command::Top => "first item",
-            Command::Bottom => "last item",
-            Command::NextView => "next view",
-            Command::PreviousView => "previous view",
-            Command::Rescan => "rescan library",
-            Command::HistorySyncOff => "pause history sync",
-            Command::Debug(DebugAction::Overlay(_)) => "debug overlay",
-            Command::Debug(DebugAction::Trace(_)) => "record a trace",
-            _ => registry::find(self.name()).map_or("", |spec| spec.description),
+            Command::Move(Direction::Left) => "key-move-left",
+            Command::Move(Direction::Down) => "key-move-down",
+            Command::Move(Direction::Up) => "key-move-up",
+            Command::Move(Direction::Right) => "key-move-right",
+            Command::Page(Vertical::Up) => "key-page-up",
+            Command::Page(Vertical::Down) => "key-page-down",
+            Command::HalfPage(Vertical::Up) => "key-half-page-up",
+            Command::HalfPage(Vertical::Down) => "key-half-page-down",
+            Command::Seek(Change::By(step)) if *step > 0 => "key-seek-ahead",
+            Command::Seek(Change::By(_)) => "key-seek-back",
+            Command::Volume(Change::By(step)) if *step > 0 => "key-volume-up",
+            Command::Volume(Change::By(_)) => "key-volume-down",
+            Command::LyricsOffset(Change::By(step)) if *step > 0 => "key-lyrics-later",
+            Command::LyricsOffset(Change::By(_)) => "key-lyrics-earlier",
+            Command::LyricsOffset(Change::To(0)) => "key-lyrics-reset",
+            Command::LyricsSource(LyricsChoice::Local) => "key-lyrics-local",
+            Command::LyricsSource(LyricsChoice::Auto) => "key-lyrics-auto",
+            Command::Zoom(Zoom::In) => "key-zoom-in",
+            Command::Zoom(Zoom::Out) => "key-zoom-out",
+            Command::Zoom(Zoom::Reset) => "key-zoom-reset",
+            Command::TogglePanel(Panel::Left) => "key-panel-left",
+            Command::TogglePanel(Panel::Right) => "key-panel-right",
+            Command::Top => "key-top",
+            Command::Bottom => "key-bottom",
+            Command::NextView => "key-next-view",
+            Command::PreviousView => "key-previous-view",
+            Command::Rescan => "key-rescan",
+            Command::HistorySyncOff => "key-sync-off",
+            Command::Debug(DebugAction::Overlay(_)) => "key-debug",
+            Command::Debug(DebugAction::Trace(_)) => "key-trace",
+            _ => return registry::find(self.name()).map_or("", CommandSpec::localized_description).to_string(),
         };
-        fixed.to_string()
+        honeyamp_i18n::tr(key).to_string()
     }
 }
 
@@ -991,8 +1007,11 @@ impl fmt::Display for Command {
                 write!(f, " {}", facet.name())
             }
             Command::PickResult { row, queue } => write!(f, " {row}{}", if *queue { " queue" } else { "" }),
+            Command::Language(lang) => write!(f, " {}", lang.code()),
+            Command::UiScale(percent) => write!(f, " {percent}"),
             Command::Zoom(zoom) => write!(f, " {}", args::zoom_name(*zoom)),
             Command::LaunchAtLogin(switch)
+            | Command::LyricsBars(switch)
             | Command::Network(switch)
             | Command::MusicbrainzWarnings(switch)
             | Command::ArtistPictures(switch)

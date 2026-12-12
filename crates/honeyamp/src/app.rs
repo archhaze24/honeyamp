@@ -174,6 +174,7 @@ pub fn start(options: StartOptions, make_backend: impl FnOnce(&Config, &mut App)
     #[cfg(target_os = "linux")]
     crate::platform::scope::enter();
     let (config, config_path, config_notice) = load_config();
+    honeyamp_i18n::select(config.appearance.language);
 
     let application = honeyamp_ui::application().with_quit_mode(QuitMode::Explicit);
     let reopen = events.clone();
@@ -496,7 +497,7 @@ fn load_and_apply_config(cx: &mut App) -> Outcome {
         popup.update(cx, |view, _, cx| view.refresh_shortcuts(cx)).ok();
     }
     Ok(Some(match ignored_keys(&loaded.warnings) {
-        None => "config reloaded".to_string(),
+        None => honeyamp_i18n::tr("app-reloaded").to_string(),
         Some(ignored) => format!("config reloaded; {ignored}"),
     }))
 }
@@ -679,6 +680,38 @@ pub(crate) fn show_launch_at_login(cx: &mut App) {
         tray.set_launch_at_login(on);
     }
     menu::rebuild(cx);
+}
+
+/// Fade in the new labels without delaying input or dimming the window at startup.
+pub(crate) fn language_opacity(window: &mut gpui::Window, cx: &mut App) -> f32 {
+    use honeyamp_ui::motion::{Motion, Tween};
+    let language = honeyamp_i18n::selected();
+    let state = window.use_keyed_state("language-fade", cx, |_, _| (language, Tween::fixed(1.0)));
+    state.update(cx, |(previous, fade), cx| {
+        let clock = Clock::global(cx);
+        if *previous != language {
+            *previous = language;
+            *fade = clock.tween(0.55, 1.0, Motion::FADE);
+        }
+        let now = clock.now();
+        if !clock.reduce_motion() && !fade.done(now) {
+            honeyamp_ui::debug::animate(window, cx, "language");
+            fade.value(now)
+        } else {
+            1.0
+        }
+    })
+}
+
+pub(crate) fn refresh_language(cx: &mut App) {
+    if let Some(tray) = &state(cx).tray {
+        tray.refresh_language();
+    }
+    menu::rebuild(cx);
+    if let Some(popup) = state(cx).popup {
+        popup.update(cx, |view, _, cx| view.refresh_language(cx)).ok();
+    }
+    cx.refresh_windows();
 }
 
 /// Opens the palette looking up the keys in the main window, or closes it.

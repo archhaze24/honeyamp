@@ -153,7 +153,7 @@ impl RenderOnce for WhichKey {
                         .gap(px(8.0))
                         .text_color(palette.text_3)
                         .child(Kbd::new(self.typed.clone()))
-                        .child("then"),
+                        .child(honeyamp_i18n::tr("ui-then")),
                 )
                 .child(
                     div()

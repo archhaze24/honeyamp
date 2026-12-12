@@ -244,7 +244,7 @@ pub(crate) fn lines(tracks: &[AlbumTrack]) -> Vec<PanelLine> {
     for (index, track) in tracks.iter().enumerate() {
         if multi_disc && disc != Some(track.disc) {
             disc = Some(track.disc);
-            lines.push(PanelLine::Disc(format!("Disc {}", track.disc).into()));
+            lines.push(PanelLine::Disc(honeyamp_i18n::format("ui-disc", &[("number", track.disc.into())]).into()));
         }
         lines.push(PanelLine::Track(index));
     }

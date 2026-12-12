@@ -406,8 +406,11 @@ fn show_queue(state: &Rc<RefCell<State>>, cx: &mut App) {
         })
         .collect();
     let playing = state.current.and_then(|(entry, place)| Some((state.queue.get(entry)?.id, place)));
-    let remaining =
-        if state.queue.is_empty() { String::new() } else { format!("{} left", format::duration(state.time_left())) };
+    let remaining = if state.queue.is_empty() {
+        String::new()
+    } else {
+        honeyamp_i18n::format("app-time-left", &[("time", format::duration(state.time_left()).into())])
+    };
     drop(state);
     window.update(cx, |window, cx| window.set_queue(albums, playing, remaining, cx)).ok();
 }
@@ -423,6 +426,20 @@ impl Player for DemoPlayer {
 
     fn run(&mut self, command: PlayerCommand, cx: &mut App) -> Result<(), PlayerError> {
         match command.command() {
+            Command::Language(language) => {
+                if honeyamp_i18n::select(*language) {
+                    let state = self.state.clone();
+                    cx.defer(move |cx| {
+                        crate::app::refresh_language(cx);
+                        let window = state.borrow().window.clone();
+                        if let Some(window) = window {
+                            window.update(cx, |window, cx| window.refresh_language(cx)).ok();
+                        }
+                        show_queue(&state, cx);
+                    });
+                }
+            }
+            Command::UiScale(percent) => honeyamp_ui::set_ui_scale(*percent, cx),
             Command::PlayPause | Command::Play | Command::Pause | Command::Stop => {
                 let wanted = match command.command() {
                     Command::PlayPause => !self.state.borrow().playing,
@@ -602,8 +619,10 @@ impl Player for DemoPlayer {
     fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError> {
         Pick::validate_selection(&picks)?;
         let state = self.state.clone();
-        let entries =
-            state.borrow_mut().selection_entries(&picks).ok_or(PlayerError::Gone { what: "that selection" })?;
+        let entries = state
+            .borrow_mut()
+            .selection_entries(&picks)
+            .ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-selection") })?;
         // Starting playback and publishing the queue both update the calling window.
         cx.defer(move |cx| {
             if let Some(placement) = placement {
@@ -694,7 +713,7 @@ impl Player for DemoPlayer {
             meta: vec![
                 MetaPart::text(record.artist.clone()),
                 MetaPart::text(record.year.to_string()),
-                MetaPart::text(format!("{} tracks", record.tracks.len())),
+                MetaPart::text(honeyamp_i18n::format("ui-tracks", &[("count", record.tracks.len().into())])),
                 MetaPart::text(format::duration(record.duration())),
             ],
             tracks: record
@@ -744,15 +763,31 @@ impl Player for DemoPlayer {
         let (mut albums, mut tracks) = (Vec::new(), Vec::new());
         for (index, album) in state.albums.iter().enumerate() {
             if let Some(matches) = found(&album.title) {
-                let meta = format!("{} tracks", album.tracks.len());
+                let meta = honeyamp_i18n::format("ui-tracks", &[("count", album.tracks.len().into())]);
                 let subtitle = format!("{} · {}", album.artist, album.year);
-                albums.push(row((index as u64) << 16, album, &album.title, matches, subtitle, meta, "Play album"));
+                albums.push(row(
+                    (index as u64) << 16,
+                    album,
+                    &album.title,
+                    matches,
+                    subtitle,
+                    meta,
+                    honeyamp_i18n::tr("app-play-album"),
+                ));
             }
             for (track, (title, seconds)) in album.tracks.iter().enumerate() {
                 if let Some(matches) = found(title) {
                     let id = ((index as u64) << 16) | (track as u64 + 1);
                     let subtitle = format!("{} · {}", album.artist, album.title);
-                    tracks.push(row(id, album, title, matches, subtitle, format::duration(*seconds), "Play track"));
+                    tracks.push(row(
+                        id,
+                        album,
+                        title,
+                        matches,
+                        subtitle,
+                        format::duration(*seconds),
+                        honeyamp_i18n::tr("app-play-track"),
+                    ));
                 }
             }
         }
@@ -760,7 +795,11 @@ impl Player for DemoPlayer {
         let section = |title: &str, mut rows: Vec<SearchRow>| {
             let found = rows.len();
             rows.truncate(4);
-            let count = if found > rows.len() { format!("{} of {found}", rows.len()) } else { found.to_string() };
+            let count = if found > rows.len() {
+                honeyamp_i18n::format("app-out-of", &[("shown", rows.len().into()), ("total", found.into())])
+            } else {
+                found.to_string()
+            };
             SearchSection { title: title.to_string().into(), count: count.into(), rows }
         };
         SearchResults {
