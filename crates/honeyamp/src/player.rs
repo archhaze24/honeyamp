@@ -363,10 +363,10 @@ pub trait Player: 'static {
     }
 
     /// Works out what building the caches of the whole library would take, and hands
-    /// it to `done` (after a second or so); `None` for a player without a library cache.
+    /// it to `done` (after a second or so), or reports why it failed.
     /// Call it outside of any window update: `done` may run at once.
     fn estimate_caches(&mut self, done: EstimateDone, cx: &mut App) {
-        done(None, cx);
+        done(Err("there is no library cache to build".into()), cx);
     }
 
     /// Merges the user data and returns a receiver for the result, if supported.
@@ -393,7 +393,7 @@ pub(crate) fn clipboard_text(pick: Pick, title: &str, cx: &mut App) -> String {
 }
 
 /// Takes what building the caches would take ([`Player::estimate_caches`]).
-pub type EstimateDone = Box<dyn FnOnce(Option<Arc<CacheEstimate>>, &mut App)>;
+pub type EstimateDone = Box<dyn FnOnce(Result<Arc<CacheEstimate>, String>, &mut App)>;
 
 /// Completion of a user data merge requested by the terminal.
 pub type MergeResult = std::sync::mpsc::Receiver<Result<String, String>>;

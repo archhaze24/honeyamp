@@ -1679,11 +1679,12 @@ impl Core {
         let setup = self.cache_setup();
         let publish = self.publish.clone();
         let spawned = std::thread::Builder::new().name("ha-cache-est".into()).spawn(move || {
-            let estimate = cache_build::estimate(&setup);
-            publish(Update::CacheEstimate(Arc::new(estimate)));
+            publish(cache_build::estimate_update(|| cache_build::estimate(&setup)));
         });
         if let Err(error) = spawned {
-            self.error(format!("the caches cannot be estimated: {error}"));
+            self.send(Update::CacheEstimate(Err(format!(
+                "Could not start the cache estimate. Try again later. ({error})"
+            ))));
         }
     }
 

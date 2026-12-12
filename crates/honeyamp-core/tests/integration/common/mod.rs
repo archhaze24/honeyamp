@@ -390,7 +390,7 @@ impl Harness {
             Update::Filter(filter) => self.filter = Some(filter),
             Update::Event(event) => self.events.push(event),
             Update::Task(progress) => self.tasks.push(progress),
-            Update::CacheEstimate(estimate) => self.estimate = Some(estimate),
+            Update::CacheEstimate(estimate) => self.estimate = Some(estimate.expect("cache estimate")),
             Update::ArtistPicture { .. } => {}
         }
     }

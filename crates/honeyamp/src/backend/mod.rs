@@ -713,7 +713,7 @@ fn handle(shared: &Rc<RefCell<Shared>>, event: Event, cx: &mut App) {
             }
             let waiting = std::mem::take(&mut shared.borrow_mut().estimates);
             for done in waiting {
-                done(Some(estimate.clone()), cx);
+                done(estimate.clone(), cx);
             }
         }
         Event::Update(Update::ArtistPicture { artist, picture, cached }) => {

@@ -333,6 +333,15 @@ fn cover_bytes(covers: &CoverCache, key: CoverKey) -> u64 {
         .sum()
 }
 
+/// Every request must release the waiting windows and command-line clients,
+/// even if a decoder panics while probing a file.
+pub(super) fn estimate_update(probe: impl FnOnce() -> CacheEstimate) -> Update {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(probe))
+        .map(Arc::new)
+        .map_err(|_| "The cache estimate stopped unexpectedly. Try again.".to_string());
+    Update::CacheEstimate(result)
+}
+
 /// Works out what building the caches would take, timing the first missing waveform and
 /// cover (which then stay built). Runs for a second or so: call it on a thread of its
 /// own.
@@ -495,6 +504,26 @@ impl Drop for CacheBuild {
     }
 }
 
+/// Give the first successful worker slot zero. In power-saving mode it may
+/// be the only slot allowed to take work.
+fn start_workers<T>(count: usize, mut spawn: impl FnMut(usize) -> std::io::Result<T>) -> Vec<T> {
+    let mut started = Vec::new();
+    for _ in 0..count {
+        if let Ok(worker) = spawn(started.len()) {
+            started.push(worker);
+        }
+    }
+    started
+}
+
+/// If a worker unwinds, wake any parked peers and report a stopped build
+/// instead of waiting indefinitely for a missing slot.
+fn guard_worker(cancel: &AtomicBool, work: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_err() {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
 /// The build's own thread: surveys, hands the work to the builders and reports.
 fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action: CacheBuildAction) {
     let started = Instant::now();
@@ -543,15 +572,17 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action:
         .collect();
     let shared = Arc::new(Shared::new(jobs, cancel.clone(), covers_left, audio_left_ms));
     let online = network_jobs.start(setup, gate);
-    let mut builders = Vec::new();
-    for number in 0..threads.min(total) {
+    let builders = start_workers(threads.min(total), |number| {
         let shared = shared.clone();
         let setup = setup.clone();
-        let spawned =
-            thread::Builder::new().name(format!("ha-cache-{number}")).spawn(move || build(&setup, &shared, number));
-        if let Ok(builder) = spawned {
-            builders.push(builder);
-        }
+        thread::Builder::new().name(format!("ha-cache-{number}")).spawn(move || {
+            guard_worker(&shared.cancel, || build(&setup, &shared, number));
+        })
+    });
+    if builders.is_empty() && total > 0 {
+        // The coordinator already has a thread. Keep cancellation working even
+        // when the OS cannot provide another one.
+        guard_worker(cancel, || build(setup, &shared, 0));
     }
     // The share done: from the time it took and the time left once the speeds are
     // known, by the work's weight in seconds of audio before.
@@ -597,7 +628,8 @@ fn run(setup: &CacheSetup, cancel: &Arc<AtomicBool>, gate: Option<Gate>, action:
     }
     send_colours(setup, &shared);
     let done_fraction = progress(fraction(&shared, Instant::now()), false);
-    let stopped = cancel.load(Ordering::Relaxed) && done_fraction < 1.0;
+    let stopped =
+        cancel.load(Ordering::Relaxed) && (shared.done.load(Ordering::Relaxed) < total || done_fraction < 1.0);
     let network_stopped = !stopped && (network_interrupted || online.progress().is_some_and(|online| online.stopped));
     let (pictures, lyrics, network_failed) = online.finish();
     finish(BuildReport {
@@ -694,6 +726,24 @@ fn build(setup: &CacheSetup, shared: &Shared, number: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_threads_do_not_leave_holes_in_power_saving_slots() {
+        let mut attempts = [false, true, false, true].into_iter();
+        let slots = start_workers(4, |slot| {
+            if attempts.next() == Some(true) { Ok(slot) } else { Err(std::io::ErrorKind::WouldBlock.into()) }
+        });
+        assert_eq!(slots, [0, 1]);
+        let cancel = AtomicBool::new(false);
+        guard_worker(&cancel, || panic!("worker failed"));
+        assert!(cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_failed_probe_still_answers_the_estimate_request() {
+        let update = estimate_update(|| panic!("probe failed"));
+        assert!(matches!(update, Update::CacheEstimate(Err(_))));
+    }
 
     #[test]
     fn the_time_left_comes_from_the_speed_of_each_kind_of_work() {

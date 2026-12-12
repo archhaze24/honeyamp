@@ -310,7 +310,7 @@ pub enum Update {
     /// at most while it runs, and once with [`TaskProgress::finished`] at its end.
     Task(crate::task::TaskProgress),
     /// What building the caches would take, as asked with [`Request::EstimateCaches`].
-    CacheEstimate(Arc<CacheEstimate>),
+    CacheEstimate(Result<Arc<CacheEstimate>, String>),
     /// The picture of an artist wished for with [`Player::artist_pictures`]: a square JPEG
     /// in the cache folder ([`crate::net::load_picture`] decodes it), or `None` when there
     /// is none to be had.

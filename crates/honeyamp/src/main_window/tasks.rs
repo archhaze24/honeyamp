@@ -132,9 +132,8 @@ fn chip(tasks: &[TaskProgress]) -> Option<TaskChip> {
 pub(super) struct CacheCard {
     /// Whether it is up (or coming up).
     open: bool,
-    /// What the estimate found: `None` while it is being worked out, `Some(None)` when
-    /// there is no library cache to build.
-    estimate: Option<Option<Arc<CacheEstimate>>>,
+    /// Empty while the estimate is being calculated.
+    estimate: Option<Arc<CacheEstimate>>,
     pub(super) shown: Tween,
     /// The facts fading in once the estimate is in.
     facts: Tween,
@@ -154,7 +153,7 @@ impl CacheCard {
 
     /// Whether it can be confirmed: something is missing.
     fn ready(&self) -> bool {
-        matches!(&self.estimate, Some(Some(estimate)) if !estimate.is_complete())
+        self.estimate.as_ref().is_some_and(|estimate| !estimate.is_complete())
     }
 }
 
@@ -191,17 +190,24 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// What building the caches would take, for the card: `None` when there is no
-    /// library cache to build. With nothing missing the card goes and a toast says so.
-    pub(crate) fn set_cache_estimate(&mut self, estimate: Option<Arc<CacheEstimate>>, cx: &mut Context<Self>) {
+    /// Only keep the card open if there is something to build.
+    pub(crate) fn set_cache_estimate(&mut self, result: Result<Arc<CacheEstimate>, String>, cx: &mut Context<Self>) {
         if !self.cache_card.open {
             return;
         }
-        if let Some(complete) = estimate.as_ref().filter(|estimate| estimate.is_complete()) {
-            let text = if complete.tracks == 0 {
+        let estimate = match result {
+            Ok(estimate) => estimate,
+            Err(error) => {
+                self.close_cache_card(cx);
+                self.notify_error(error, cx);
+                return;
+            }
+        };
+        if estimate.is_complete() {
+            let text = if estimate.tracks == 0 {
                 "There is no music in the library to build caches for".to_string()
             } else {
-                format!("Cache complete · {}", complete.totals())
+                format!("Cache complete · {}", estimate.totals())
             };
             self.close_cache_card(cx);
             self.show_toast(ToastText::Note(text.into()), NOTE_TIME, cx);
@@ -287,7 +293,7 @@ impl MainWindow {
             .facts_shown(card.facts.value(now))
             .on_confirm(confirm)
             .on_cancel(cancel);
-        for line in card_lines(card.estimate.as_ref()) {
+        for line in card_lines(card.estimate.as_deref()) {
             element = element.line(line);
         }
         element = element.note(CARD_NOTE);
@@ -306,17 +312,16 @@ impl MainWindow {
 }
 
 /// What the card says for an estimate (`None` while it is worked out).
-fn card_lines(estimate: Option<&Option<Arc<CacheEstimate>>>) -> [SharedString; 4] {
+fn card_lines(estimate: Option<&CacheEstimate>) -> [SharedString; 4] {
     match estimate {
         None => ["Looking at the library and timing a track…".into(), "".into(), "".into(), "".into()],
-        Some(None) => ["There is no library cache to build here.".into(), "".into(), "".into(), "".into()],
-        Some(Some(estimate)) if estimate.tracks_missing + estimate.covers_missing == 0 => [
+        Some(estimate) if estimate.tracks_missing + estimate.covers_missing == 0 => [
             "All waveforms and covers are cached.".into(),
             estimate.network_summary().unwrap_or_default().into(),
             "".into(),
             "".into(),
         ],
-        Some(Some(estimate)) => [
+        Some(estimate) => [
             format!("Missing: {}.", estimate.missing()).into(),
             format!("About {} in {}.", task::size(estimate.bytes), honeyamp_core::paths::display(&estimate.dir)).into(),
             format!("About {} in the background.", task::rough_duration(estimate.time)).into(),
@@ -385,7 +390,7 @@ mod tests {
             lyrics_missing: 120,
             dir: "/var/cache/honeyamp".into(),
         };
-        let lines = card_lines(Some(&Some(Arc::new(estimate))));
+        let lines = card_lines(Some(&estimate));
         assert_eq!(lines[0].as_ref(), "Missing: waveforms of 9,120 tracks and 40 covers.");
         assert_eq!(lines[1].as_ref(), "About 120 MB in /var/cache/honeyamp.");
         assert_eq!(lines[2].as_ref(), "About 25 min in the background.");

@@ -655,12 +655,12 @@ fn answer_cache_estimate(reply: mpsc::SyncSender<Reply>, cx: &mut App) {
         player.estimate_caches(
             Box::new(move |estimate, _| {
                 let answer = match estimate {
-                    Some(estimate) if estimate.is_complete() => Reply::Ok(Some(estimate.describe())),
-                    Some(estimate) => Reply::Ok(Some(format!(
+                    Ok(estimate) if estimate.is_complete() => Reply::Ok(Some(estimate.describe())),
+                    Ok(estimate) => Reply::Ok(Some(format!(
                         "{}\nRun `honeyamp cmd build-caches start` to build them.",
                         estimate.describe()
                     ))),
-                    None => Reply::Error("there is no library cache to build".into()),
+                    Err(error) => Reply::Error(error),
                 };
                 // The client may have given up waiting; nothing to do about that.
                 let _ = reply.send(answer);

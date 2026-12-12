@@ -241,7 +241,8 @@ impl App {
             Update::Event(event) => self.event(event),
             Update::Task(progress) if progress.finished => println!("  {}: done", progress.kind.label()),
             Update::Task(_) => {}
-            Update::CacheEstimate(estimate) => println!("  {}", estimate.describe()),
+            Update::CacheEstimate(Ok(estimate)) => println!("  {}", estimate.describe()),
+            Update::CacheEstimate(Err(error)) => eprintln!("  {error}"),
             Update::ArtistPicture { .. } => {}
         }
     }
