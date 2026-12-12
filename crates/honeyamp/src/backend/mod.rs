@@ -495,6 +495,14 @@ impl Shared {
         Some(self.queue_block(block)?.tracks.get(track)?.entry)
     }
 
+    fn playing_block_entry(&self, pick: Pick) -> Option<EntryId> {
+        let Pick::AlbumTrack { album, track } = pick else { return None };
+        let (library, id) = self.album(album)?;
+        let track = library.album(id)?.track_ids().nth(track)?;
+        let key = library.track(track)?.key.to_string();
+        convert::current_block_entry(&self.state.as_ref()?.queue, &key, &library.track_path(track)?)
+    }
+
     /// The queue entries of the tracks of a queue block.
     fn block_entries(&self, block: u64) -> Option<Vec<EntryId>> {
         Some(self.queue_block(block)?.tracks.iter().map(|track| track.entry).collect())
@@ -1459,7 +1467,7 @@ impl Player for LivePlayer {
                 let target =
                     shared.target(pick).ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-album") })?;
                 shared.note_pick(pick, &target);
-                Request::Play(target)
+                shared.playing_block_entry(pick).map_or(Request::Play(target), Request::JumpTo)
             }
         };
         shared.send(request);

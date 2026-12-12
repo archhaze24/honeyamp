@@ -495,6 +495,12 @@ pub(crate) fn group_details(library: &Library, group: &ViewGroup, matched: &[Alb
     }
 }
 
+/// Keep the current copy of the album, even with repeated albums or reordered tracks.
+pub(super) fn current_block_entry(view: &QueueView, key: &str, file: &std::path::Path) -> Option<EntryId> {
+    let block = view.albums.iter().find(|block| block.tracks.iter().any(|row| row.current))?;
+    block.tracks.iter().find(|row| row.key == key && row.file.as_deref() == Some(file)).map(|row| row.entry)
+}
+
 /// The queue for the queue panel, with the playing track as `(block id, track)`.
 pub(crate) fn queue(view: &QueueView, next: &[EntryId]) -> (Vec<QueueAlbum>, Option<(u64, usize)>, QueueTime) {
     let order: HashMap<_, _> = next.iter().enumerate().map(|(rank, &entry)| (entry, rank)).collect();
@@ -794,6 +800,24 @@ mod tests {
             tracks,
             whole: false,
         }
+    }
+
+    #[test]
+    fn grid_play_reuses_only_the_matching_file_in_the_current_block() {
+        let song =
+            |entry, path: &str| CoreTrack { key: "song".into(), file: Some(path.into()), ..track(entry, 100, false) };
+        let view = QueueView {
+            albums: vec![
+                block(1, vec![song(1, "song.opus")]),
+                block(2, vec![track(2, 100, true), song(3, "song.flac"), song(4, "song.opus")]),
+                block(5, vec![song(5, "other.opus")]),
+            ],
+            current: Some(EntryId(2)),
+            ..QueueView::default()
+        };
+        let find = |path: &str| current_block_entry(&view, "song", std::path::Path::new(path));
+        assert_eq!(find("song.opus"), Some(EntryId(4)));
+        assert_eq!(find("other.opus"), None);
     }
 
     #[test]
