@@ -79,9 +79,9 @@ fn field_fade(id: &'static str, active: bool, window: &mut Window, cx: &mut App)
 impl RenderOnce for SearchField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = palette(window, cx);
-        let (focus, empty) = {
+        let (focus, empty, selecting) = {
             let input = self.input.read(cx);
-            (input.focus_handle(cx), input.text().is_empty())
+            (input.focus_handle(cx), input.text().is_empty(), input.selecting_with_mouse())
         };
         let focused = focus.is_focused(window);
         let focus_amount = field_fade("filter-focus", focused, window, cx);
@@ -117,7 +117,7 @@ impl RenderOnce for SearchField {
                     .child(icon(Icon::Close, 14.0, palette.text_2))
                     .when(!empty, |button| {
                         button
-                            .tooltip(|_, cx| Tooltip::view("Clear filter", cx))
+                            .when(!selecting, |button| button.tooltip(|_, cx| Tooltip::view("Clear filter", cx)))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(move |_, _, cx| input.update(cx, |_, cx| cx.emit(TextInputEvent::Cancelled)))
                     });

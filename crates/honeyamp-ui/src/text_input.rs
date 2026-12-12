@@ -26,7 +26,7 @@ use gpui::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    motion::Clock,
+    motion::{Clock, Time},
     theme::{Frame, Theme},
 };
 
@@ -205,6 +205,9 @@ pub struct TextInput {
     /// How far the text is shifted left so that the caret stays visible.
     scroll_x: Pixels,
     is_selecting: bool,
+    /// Content-space pointer while dragging beyond an edge. Keep sub-glyph
+    /// movement between frames, even if the nearest caret hasn't changed.
+    drag_edge: Option<(Time, Pixels, bool)>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     /// Whether the last edit typed a character, so that the next one joins it.
@@ -228,7 +231,13 @@ impl TextInput {
         })
         .detach();
         // The caret rests while the window is in the background.
-        cx.observe_window_activation(window, |this, window, cx| this.restart_blink(window, cx)).detach();
+        cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.is_selecting = false;
+            }
+            this.restart_blink(window, cx);
+        })
+        .detach();
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         Self {
             focus_handle,
@@ -242,12 +251,17 @@ impl TextInput {
             last_bounds: None,
             scroll_x: px(0.),
             is_selecting: false,
+            drag_edge: None,
             undo: Vec::new(),
             redo: Vec::new(),
             typing: false,
             caret_visible: true,
             blink: None,
         }
+    }
+
+    pub(crate) fn selecting_with_mouse(&self) -> bool {
+        self.is_selecting
     }
 
     /// The current text, including text still being composed.
@@ -326,7 +340,10 @@ impl TextInput {
     }
 
     fn should_blink(&self, window: &Window, cx: &App) -> bool {
-        !Clock::global(cx).reduce_motion() && window.is_window_active() && self.focus_handle.is_focused(window)
+        !self.is_selecting
+            && !Clock::global(cx).reduce_motion()
+            && window.is_window_active()
+            && self.focus_handle.is_focused(window)
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -482,6 +499,8 @@ impl TextInput {
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let _work = crate::debug::ui_work(cx, "input: text selection click");
         window.focus(&self.focus_handle, cx);
+        self.drag_edge = None;
+        self.is_selecting = false;
         let index = self.index_for_mouse_position(event.position);
         match event.click_count {
             // A double click selects the word under the pointer, a triple click everything.
@@ -505,21 +524,58 @@ impl TextInput {
         }
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
-        self.is_selecting = false;
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_selecting {
+            self.is_selecting = false;
+            self.restart_blink(window, cx);
+            cx.notify();
+        }
     }
 
-    fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let _work = crate::debug::ui_work(cx, "input: text selection drag");
-        if self.is_selecting {
-            if event.pressed_button != Some(MouseButton::Left) {
-                self.is_selecting = false;
-                return;
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.is_selecting = false;
+            self.restart_blink(window, cx);
+            cx.notify();
+            return;
+        }
+        let Some(bounds) = self.last_bounds else { return };
+        let x = event.position.x;
+        if x < bounds.left() || x > bounds.right() {
+            if self.drag_edge.is_none_or(|(_, _, left)| left != (x < bounds.left())) {
+                self.drag_edge = None;
+                cx.notify();
             }
-            let index = self.index_for_mouse_position(event.position);
-            if index != self.cursor_offset() {
-                self.select_to(index, window, cx);
-            }
+            return;
+        }
+        self.drag_edge = None;
+        let index = self.index_for_mouse_position(event.position);
+        if index != self.cursor_offset() {
+            self.select_to(index, window, cx);
+        }
+    }
+
+    fn scroll_selection(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let (Some(bounds), Some(line)) = (self.last_bounds, &self.last_layout) else { return };
+        let pointer = window.mouse_position().x;
+        let outside = pointer - pointer.clamp(bounds.left(), bounds.right());
+        if outside == px(0.) || self.content.is_empty() || line.text != self.content {
+            self.drag_edge = None;
+            return;
+        }
+        let now = Clock::global(cx).now();
+        let edge = if outside < px(0.) { self.scroll_x } else { self.scroll_x + bounds.size.width };
+        let left = outside < px(0.);
+        let (last, previous, _) = self.drag_edge.unwrap_or((now, edge, left));
+        let speed = selection_speed(outside.into());
+        let x = (previous + px(speed * now.since(last).min(0.05))).clamp(px(0.), line.width);
+        self.drag_edge = Some((now, x, left));
+        let index = index_in_content(&self.content, &line.text, line.closest_index_for_x(x));
+        if (speed < 0.0 && x > px(0.)) || (speed > 0.0 && x < line.width) {
+            crate::debug::animate(window, cx, "input: drag selection");
+        }
+        if index != self.cursor_offset() {
+            self.select_to(index, window, cx);
         }
     }
 
@@ -575,12 +631,8 @@ impl TextInput {
         let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref()) else {
             return 0;
         };
-        if position.y < bounds.top() {
-            return 0;
-        }
-        if position.y > bounds.bottom() {
-            return self.content.len();
-        }
+        // A single line has no row above or below it. A small vertical
+        // deviation during a drag must not jump to the beginning or end.
         let index = line.closest_index_for_x(position.x - bounds.left() + self.scroll_x);
         index_in_content(&self.content, &line.text, index)
     }
@@ -749,6 +801,14 @@ fn single_line(text: &str) -> std::borrow::Cow<'_, str> {
 fn composition_line(text: &str) -> std::borrow::Cow<'_, str> {
     let breaks = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
     if text.contains(breaks) { text.replace(breaks, " ").into() } else { text.into() }
+}
+
+/// Pixels per second, with a slow start just outside the text field.
+fn selection_speed(outside: f32) -> f32 {
+    if outside == 0.0 {
+        return 0.0;
+    }
+    outside.signum() * (90.0 + 14.0 * outside.abs()).min(1200.0)
 }
 
 /// Keep the caret visible without leaving unused space after a deletion or resize.
@@ -1074,6 +1134,15 @@ impl Element for TextElement {
             let input = self.input.read(cx);
             (input.focus_handle.clone(), input.caret_visible)
         };
+        // Catch drags over neighbouring controls too, including a fast
+        // first motion before the next paint after mouse-down.
+        let input = self.input.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == gpui::DispatchPhase::Capture && input.read(cx).is_selecting {
+                let _work = crate::debug::ui_work(cx, "input: text selection drag");
+                input.update(cx, |input, cx| input.on_mouse_move(event, window, cx));
+            }
+        });
         window.handle_input(&focus_handle, ElementInputHandler::new(bounds, self.input.clone()), cx);
         let scroll_x = prepaint.scroll_x;
         let Some(line) = prepaint.line.take() else { return };
@@ -1111,6 +1180,9 @@ impl Element for TextElement {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Frame::begin(window, cx).palette;
+        if self.is_selecting {
+            self.scroll_selection(window, cx);
+        }
         div()
             .flex()
             .w_full()
@@ -1147,7 +1219,6 @@ impl Render for TextInput {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
             .child(TextElement { input: cx.entity(), caret: palette.accent, dim: palette.text_4 })
     }
 }
@@ -1167,6 +1238,15 @@ mod tests {
         assert_eq!(single_line("one\r\ntwo\nthree\rfour"), "one two three four");
         assert_eq!(composition_line("🎵\r\n猫"), "🎵  猫");
         assert_eq!(single_line("東京\u{2028}abc\u{85}猫\u{2029}🎵"), "東京 abc 猫 🎵");
+    }
+
+    #[test]
+    fn dragging_farther_scrolls_faster_in_either_direction() {
+        assert_eq!(selection_speed(0.0), 0.0);
+        assert!(selection_speed(1.0) > 0.0);
+        assert!(selection_speed(1.0) < selection_speed(20.0));
+        assert_eq!(selection_speed(-20.0), -selection_speed(20.0));
+        assert_eq!(selection_speed(-1000.0), -1200.0);
     }
 
     #[test]
