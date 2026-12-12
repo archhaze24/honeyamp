@@ -1046,13 +1046,13 @@ impl SearchPopup {
                         .text_size(px(title_text.size))
                         .line_height(px(title_text.line))
                         .text_color(if selected { palette.text } else { palette.text_2 })
-                        .child(highlighted(data.title.clone(), &data.matches, palette.text));
+                        .child(highlighted(crate::format::label(data.title.clone()), &data.matches, palette.text));
                     let subtitle = div()
                         .truncate()
                         .text_size(px(subtitle_text.size))
                         .line_height(px(subtitle_text.line))
                         .text_color(palette.text_3)
-                        .child(data.subtitle.clone());
+                        .child(crate::format::label(data.subtitle.clone()));
                     let main = if data.stacked {
                         div().flex_1().min_w_0().child(title).child(subtitle)
                     } else {

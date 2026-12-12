@@ -1525,7 +1525,7 @@ impl AlbumGrid {
                         Title::Marquee { cursor } => {
                             line.child(marquee::marquee_from_rest("cell-title", album.title.clone(), cursor))
                         }
-                        Title::Plain => line.truncate().child(album.title.clone()),
+                        Title::Plain => line.truncate().child(crate::format::label(album.title.clone())),
                     }),
             )
             .child(
@@ -1539,7 +1539,7 @@ impl AlbumGrid {
                         Title::Marquee { cursor } => {
                             line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
                         }
-                        Title::Plain => line.truncate().child(album.artist.clone()),
+                        Title::Plain => line.truncate().child(crate::format::label(album.artist.clone())),
                     }),
             );
         (cell.into_any_element(), fading)

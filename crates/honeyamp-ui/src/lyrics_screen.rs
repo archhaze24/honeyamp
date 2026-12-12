@@ -453,9 +453,11 @@ impl LyricsScreen {
             None => CoverPicture::new(None, NOTHING_PLAYING),
         };
         fades::show_cover(&mut self.cover, picture, clock);
-        let text = |pick: fn(&ScreenTrack) -> &SharedString| track.as_ref().map(pick).cloned().unwrap_or_default();
+        let text = |pick: fn(&ScreenTrack) -> &SharedString| {
+            track.as_ref().map(pick).cloned().map(crate::format::label).unwrap_or_default()
+        };
         let title = track.as_ref().map_or(SharedString::new_static(NOTHING), |track| track.title.clone());
-        self.title.set(title, |a, b| a == b, clock);
+        self.title.set(crate::format::label(title), |a, b| a == b, clock);
         self.artist.set(text(|track| &track.artist), |a, b| a == b, clock);
         self.album.set(text(|track| &track.album), |a, b| a == b, clock);
         if let Some(track) = track.as_ref().filter(|track| !track.format.is_empty()) {
@@ -964,7 +966,7 @@ impl LyricsScreen {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(if index == 0 { palette.text } else { palette.text_2 })
                                     .truncate()
-                                    .child(track.title.clone()),
+                                    .child(crate::format::label(track.title.clone())),
                             )
                             .child(
                                 div()

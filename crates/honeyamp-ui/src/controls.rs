@@ -419,7 +419,7 @@ impl Tabs {
     /// Tabs with the given labels; `current` is the index of the selected one.
     pub fn new(labels: impl IntoIterator<Item = impl Into<SharedString>>, current: usize) -> Self {
         Self {
-            labels: labels.into_iter().map(Into::into).collect(),
+            labels: labels.into_iter().map(|label| crate::format::label(label.into())).collect(),
             current,
             menu_cursor: None,
             on_point: None,
@@ -486,7 +486,8 @@ fn tab_label_width(label: &SharedString, weight: FontWeight, window: &mut Window
         underline: None,
         strikethrough: None,
     };
-    let shaped = window.text_system().shape_line(label.clone(), px(text::BODY.size), &[run], None);
+    let shaped =
+        window.text_system().shape_line(crate::format::label(label.clone()), px(text::BODY.size), &[run], None);
     f32::from(shaped.width).ceil() + 2.0 * TAB_PAD
 }
 

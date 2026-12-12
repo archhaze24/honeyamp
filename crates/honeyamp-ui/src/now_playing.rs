@@ -538,8 +538,9 @@ pub fn link_row(
         // intrinsic-width line keeps short names and their pills snug even
         // when the entire row is centred.
         let fixed = part.text.trim() == "·" || kind == LinkLine::Album && separated && index == 2;
+        let name = crate::format::label(part.text.clone());
         let label = if fixed {
-            div().flex_none().child(part.text.clone())
+            div().flex_none().child(name)
         } else {
             div()
                 .min_w_0()
@@ -547,9 +548,13 @@ pub fn link_row(
                 .when(separated && kind == LinkLine::Bar && index == 0, |name| {
                     name.flex_none().max_w(gpui::relative(0.55))
                 })
-                .child(div().relative().overflow_hidden().child(div().opacity(0.0).child(part.text.clone())).child(
-                    div().absolute().inset_0().child(marquee_when("link-label", part.text.clone(), under_cursor)),
-                ))
+                .child(
+                    div()
+                        .relative()
+                        .overflow_hidden()
+                        .child(div().opacity(0.0).child(name.clone()))
+                        .child(div().absolute().inset_0().child(marquee_when("link-label", name, under_cursor))),
+                )
         };
         let label = label.id((id, index));
         let Some((target, handler)) = linked else {

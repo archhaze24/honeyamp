@@ -150,7 +150,16 @@ pub(super) struct AlbumBody {
 }
 
 impl AlbumBody {
-    fn new(key: AlbumKey, details: AlbumDetails, now: Time) -> Self {
+    // Normalize once when opening or refreshing. The panel measures and
+    // paints the same metadata on every frame of the opening animation.
+    fn normalize_meta(details: &mut AlbumDetails) {
+        for part in &mut details.meta {
+            part.text = crate::format::label(std::mem::take(&mut part.text));
+        }
+    }
+
+    fn new(key: AlbumKey, mut details: AlbumDetails, now: Time) -> Self {
+        Self::normalize_meta(&mut details);
         let lines = panel::lines(&details.tracks);
         // The cursor starts on the playing track, or else on the first.
         let cursor = details.playing.unwrap_or(0).min(details.tracks.len().saturating_sub(1));
@@ -174,7 +183,8 @@ impl AlbumBody {
 
     /// Takes new details of the same album: the lines stay on screen, the cursor in
     /// its place.
-    fn refresh(&mut self, details: AlbumDetails) {
+    fn refresh(&mut self, mut details: AlbumDetails) {
+        Self::normalize_meta(&mut details);
         self.lines = panel::lines(&details.tracks);
         self.cursor = self.cursor.min(details.tracks.len().saturating_sub(1));
         self.details = details;

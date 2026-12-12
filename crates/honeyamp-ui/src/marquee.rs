@@ -417,7 +417,7 @@ fn set_hover(state: &Entity<MarqueeState>, hovered: bool, cx: &mut App) {
 
 fn marquee_from(id: ElementId, text: SharedString, cursor: bool, from_rest: bool) -> impl IntoElement {
     canvas(
-        move |bounds, window, cx| prepare(id, text, cursor, from_rest, bounds, window, cx),
+        move |bounds, window, cx| prepare(id, crate::format::label(text), cursor, from_rest, bounds, window, cx),
         |bounds, drawn: Drawn, window, cx| drawn.paint(bounds, window, cx),
     )
     .size_full()

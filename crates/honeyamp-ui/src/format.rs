@@ -1,4 +1,15 @@
-//! Text for durations and positions.
+//! Single-line labels, durations and positions.
+
+use gpui::SharedString;
+
+/// Tags, file names and custom labels can contain line breaks. GPUI requires
+/// a single line for shaping. Keep byte offsets valid for match highlighting.
+pub(crate) fn label(text: SharedString) -> SharedString {
+    if !text.contains(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}']) {
+        return text;
+    }
+    text.replace(['\r', '\n'], " ").replace('\u{85}', "\u{a0}").replace(['\u{2028}', '\u{2029}'], "\u{2002}").into()
+}
 
 /// A duration as `m:ss`, or `h:mm:ss` from one hour on. Negative and non-finite
 /// values read as zero.
@@ -24,6 +35,15 @@ pub fn position(seconds: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_line_breaks_keep_search_offsets() {
+        let title = "A\r\nB\nC\u{85}D\u{2028}E\u{2029}東京";
+        let flat = label(title.into());
+        assert_eq!(flat.split_whitespace().collect::<Vec<_>>(), ["A", "B", "C", "D", "E", "東京"]);
+        assert_eq!(&flat[title.find('東').unwrap()..], "東京");
+        assert!(!flat.contains(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}']));
+    }
 
     #[test]
     fn durations() {
