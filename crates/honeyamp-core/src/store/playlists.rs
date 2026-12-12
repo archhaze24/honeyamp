@@ -1,0 +1,385 @@
+//! Local playlists. Play history sync and user data merges leave these tables alone.
+//! A playlist entry identifies one occurrence of a track, including duplicates.
+
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+
+use super::{StoreError, TrackKey, UserStore};
+
+// A deleted playlist or entry must never acquire the identity of a later one.
+// NULL provider denotes a library track, so every provider name remains available.
+pub(super) const MIGRATION: &str = "
+CREATE TABLE playlists(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(name) > 0),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision) = 'integer' AND revision > 0));
+CREATE TABLE playlist_entries(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist_id INTEGER NOT NULL REFERENCES playlists(id),
+    position INTEGER NOT NULL,
+    provider TEXT CHECK (provider IS NULL OR length(provider) > 0),
+    track_key TEXT NOT NULL CHECK (length(track_key) > 0),
+    UNIQUE(playlist_id, position));
+CREATE INDEX playlist_local_tracks ON playlist_entries(track_key, playlist_id) WHERE provider IS NULL;
+";
+
+/// A track remains in its playlist even while the source is unavailable.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum PlaylistTrack {
+    Local(TrackKey),
+    Provider { provider: String, id: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaylistEntry {
+    pub id: i64,
+    pub track: PlaylistTrack,
+}
+
+/// Reorder by entry ID or add a new occurrence. Omitted entries are removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaylistItem {
+    Existing(i64),
+    New(PlaylistTrack),
+}
+
+/// Names can repeat. The ID survives renaming and reordering.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlaylistSummary {
+    pub id: i64,
+    pub name: String,
+    pub revision: i64,
+    pub entry_count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Playlist {
+    pub summary: PlaylistSummary,
+    pub entries: Vec<PlaylistEntry>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PlaylistError {
+    #[error("playlists are disabled")]
+    Disabled,
+    #[error("playlist no longer exists")]
+    NotFound,
+    #[error("the playlist has changed since it was opened")]
+    Stale,
+    #[error("a playlist needs a name")]
+    InvalidName,
+    #[error("the provider and track ID must both be present")]
+    InvalidTrack,
+    #[error("playlist entry {0} is unknown or repeated")]
+    InvalidEntry(i64),
+    #[error("invalid local track key in playlist")]
+    InvalidKey,
+    #[error("playlist database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+}
+
+/// Access to the playlist feature for one user store.
+pub struct Playlists<'a> {
+    conn: Option<&'a mut Connection>,
+}
+
+impl UserStore {
+    /// Disabling access leaves every playlist intact.
+    pub fn playlists(&mut self, enabled: bool) -> Playlists<'_> {
+        Playlists { conn: enabled.then_some(&mut self.conn) }
+    }
+}
+
+fn name_of(name: &str) -> Result<&str, PlaylistError> {
+    let name = name.trim();
+    if name.is_empty() || name.contains('\0') {
+        return Err(PlaylistError::InvalidName);
+    }
+    Ok(name)
+}
+
+const SUMMARY: &str = "SELECT id, name, revision,
+    (SELECT COUNT(*) FROM playlist_entries WHERE playlist_id = playlists.id)
+    FROM playlists";
+
+fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlaylistSummary> {
+    Ok(PlaylistSummary {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        revision: row.get(2)?,
+        entry_count: row.get::<_, i64>(3)? as usize,
+    })
+}
+
+fn read(tx: &Transaction<'_>, id: i64) -> Result<Playlist, PlaylistError> {
+    let summary =
+        tx.query_row(&format!("{SUMMARY} WHERE id = ?1"), [id], summary).optional()?.ok_or(PlaylistError::NotFound)?;
+    let mut statement =
+        tx.prepare("SELECT id, provider, track_key FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")?;
+    let mut entries = Vec::with_capacity(summary.entry_count);
+    let mut rows = statement.query([id])?;
+    while let Some(row) = rows.next()? {
+        let key: String = row.get(2)?;
+        let track = match row.get::<_, Option<String>>(1)? {
+            Some(provider) => PlaylistTrack::Provider { provider, id: key },
+            None => PlaylistTrack::Local(key.parse().map_err(|_| PlaylistError::InvalidKey)?),
+        };
+        entries.push(PlaylistEntry { id: row.get(0)?, track });
+    }
+    Ok(Playlist { summary, entries })
+}
+
+impl Playlists<'_> {
+    fn connection(&mut self) -> Result<&mut Connection, PlaylistError> {
+        self.conn.as_deref_mut().ok_or(PlaylistError::Disabled)
+    }
+
+    /// Check the revision under the write lock, before touching any entries.
+    fn begin(&mut self, id: i64, revision: i64) -> Result<Transaction<'_>, PlaylistError> {
+        let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current: i64 = tx
+            .query_row("SELECT revision FROM playlists WHERE id = ?1", [id], |row| row.get(0))
+            .optional()?
+            .ok_or(PlaylistError::NotFound)?;
+        if current != revision {
+            return Err(PlaylistError::Stale);
+        }
+        Ok(tx)
+    }
+
+    /// Summaries in creation order, with no need to read track metadata.
+    pub fn list(&self) -> Result<Vec<PlaylistSummary>, PlaylistError> {
+        let conn = self.conn.as_deref().ok_or(PlaylistError::Disabled)?;
+        let mut statement = conn.prepare(&format!("{SUMMARY} ORDER BY id"))?;
+        Ok(statement.query_map([], summary)?.collect::<Result<_, _>>()?)
+    }
+
+    /// Read the revision and its entries in one snapshot.
+    pub fn get(&mut self, id: i64) -> Result<Playlist, PlaylistError> {
+        let tx = self.connection()?.transaction()?;
+        let playlist = read(&tx, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+
+    pub fn create(&mut self, name: &str) -> Result<Playlist, PlaylistError> {
+        let tx = self.connection()?.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id =
+            tx.query_row("INSERT INTO playlists(name) VALUES (?1) RETURNING id", [name_of(name)?], |row| row.get(0))?;
+        let playlist = read(&tx, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+
+    pub fn rename(&mut self, id: i64, revision: i64, name: &str) -> Result<Playlist, PlaylistError> {
+        let tx = self.begin(id, revision)?;
+        tx.execute(
+            "UPDATE playlists SET name = ?2, revision = revision + 1 WHERE id = ?1",
+            params![id, name_of(name)?],
+        )?;
+        let playlist = read(&tx, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+
+    pub fn delete(&mut self, id: i64, revision: i64) -> Result<(), PlaylistError> {
+        let tx = self.begin(id, revision)?;
+        tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1", [id])?;
+        tx.execute("DELETE FROM playlists WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Commit the complete desired order. An existing entry must belong to this
+    /// playlist and can appear only once. New items may repeat any track.
+    pub fn replace_entries(
+        &mut self,
+        id: i64,
+        revision: i64,
+        items: &[PlaylistItem],
+    ) -> Result<Playlist, PlaylistError> {
+        let tx = self.begin(id, revision)?;
+        // Park previous positions below zero to allow arbitrary swaps under
+        // the unique constraint. Only unclaimed old entries remain there.
+        tx.execute("UPDATE playlist_entries SET position = -1 - position WHERE playlist_id = ?1", [id])?;
+        {
+            let mut retain = tx.prepare(
+                "UPDATE playlist_entries SET position = ?3 WHERE playlist_id = ?1 AND id = ?2 AND position < 0",
+            )?;
+            let mut insert = tx.prepare(
+                "INSERT INTO playlist_entries(playlist_id, position, provider, track_key)
+                 VALUES (?1, ?2, ?3, CASE WHEN ?3 IS NULL THEN
+                    COALESCE((SELECT new_key FROM key_moves WHERE kind = 'track' AND old_key = ?4), ?4)
+                    ELSE ?4 END)",
+            )?;
+            for (position, item) in items.iter().enumerate() {
+                let position = position as i64;
+                match item {
+                    PlaylistItem::Existing(entry) => {
+                        if retain.execute(params![id, entry, position])? != 1 {
+                            return Err(PlaylistError::InvalidEntry(*entry));
+                        }
+                    }
+                    PlaylistItem::New(PlaylistTrack::Local(key)) => {
+                        insert.execute(params![id, position, None::<&str>, key.to_string()])?;
+                    }
+                    PlaylistItem::New(PlaylistTrack::Provider { provider, id: key }) => {
+                        if [provider, key].iter().any(|text| text.trim().is_empty() || text.contains('\0')) {
+                            return Err(PlaylistError::InvalidTrack);
+                        }
+                        insert.execute(params![id, position, provider, key])?;
+                    }
+                }
+            }
+        }
+        tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1 AND position < 0", [id])?;
+        tx.execute("UPDATE playlists SET revision = revision + 1 WHERE id = ?1", [id])?;
+        let playlist = read(&tx, id)?;
+        tx.commit()?;
+        Ok(playlist)
+    }
+}
+
+/// Follow a retag in the library transaction, even if the playlist UI is off.
+/// Provider IDs may happen to match a local key and are always left alone.
+pub(super) fn move_track(tx: &Transaction<'_>, old: &str, new: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "UPDATE playlists SET revision = revision + 1 WHERE id IN
+         (SELECT playlist_id FROM playlist_entries WHERE provider IS NULL AND track_key = ?1)",
+        [old],
+    )?;
+    tx.execute("UPDATE playlist_entries SET track_key = ?2 WHERE provider IS NULL AND track_key = ?1", [old, new])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{APPLICATION_ID, MIGRATIONS};
+    use PlaylistItem::{Existing, New};
+    use PlaylistTrack::{Local, Provider};
+    use honeyamp_library::KeyMoves;
+
+    fn key(title: &str) -> TrackKey {
+        TrackKey::from_names("The Tin Foxes", "Quiet Water", 1, Some(1), title)
+    }
+
+    #[test]
+    fn upgrading_preserves_user_data_and_duplicate_entries_survive_reordering_and_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.db");
+        let raw = Connection::open(&path).unwrap();
+        for migration in &MIGRATIONS[..5] {
+            raw.execute_batch(migration).unwrap();
+        }
+        raw.pragma_update(None, "application_id", APPLICATION_ID).unwrap();
+        raw.pragma_update(None, "user_version", 5).unwrap();
+        raw.execute("INSERT INTO settings(key, value) VALUES ('volume', '35')", []).unwrap();
+        drop(raw);
+        let mut store = UserStore::open(&path).unwrap();
+        assert_eq!(store.setting("volume").unwrap().as_deref(), Some("35"));
+        let mut lists = store.playlists(true);
+        assert!(lists.list().unwrap().is_empty());
+        assert!(matches!(lists.create("   "), Err(PlaylistError::InvalidName)));
+        let a = lists.create("  Mix  ").unwrap().summary;
+        let b = lists.create("Mix").unwrap().summary;
+        assert_eq!(a.name, "Mix");
+        assert_eq!(lists.list().unwrap(), [a.clone(), b.clone()]);
+        let track = Local(key("One"));
+        let added = lists.replace_entries(a.id, a.revision, &[New(track.clone()), New(track.clone())]).unwrap();
+        let first = &added.entries[0];
+        let second = &added.entries[1];
+        assert_ne!(first.id, second.id);
+        let reordered =
+            lists.replace_entries(a.id, added.summary.revision, &[Existing(second.id), Existing(first.id)]).unwrap();
+        assert_eq!(reordered.entries, [second.clone(), first.clone()]);
+        let renamed = lists.rename(a.id, reordered.summary.revision, "Late").unwrap();
+        assert_eq!(renamed.summary.entry_count, 2);
+        assert_eq!(renamed.summary.name, "Late");
+        drop(store);
+        let mut store = UserStore::open(&path).unwrap();
+        let mut lists = store.playlists(true);
+        assert_eq!(lists.get(a.id).unwrap(), renamed);
+        assert_eq!(lists.list().unwrap(), [renamed.summary.clone(), b.clone()]);
+        let replaced = lists.replace_entries(a.id, renamed.summary.revision, &[New(track)]).unwrap();
+        assert!(replaced.entries[0].id > second.id);
+        lists.delete(a.id, replaced.summary.revision).unwrap();
+        assert!(matches!(lists.get(a.id), Err(PlaylistError::NotFound)));
+        lists.delete(b.id, b.revision).unwrap();
+        assert!(lists.create("Mix").unwrap().summary.id > b.id);
+    }
+
+    #[test]
+    fn stale_writers_and_invalid_entries_leave_the_entire_playlist_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.db");
+        let mut first = UserStore::open(&path).unwrap();
+        let mut second = UserStore::open(&path).unwrap();
+        let mut lists = first.playlists(true);
+        let mut other = second.playlists(true);
+        let a = lists.create("A").unwrap().summary;
+        let b = lists.create("B").unwrap().summary;
+        let stale = other.get(a.id).unwrap().summary;
+        let track = New(Local(key("One")));
+        let saved = lists.replace_entries(a.id, a.revision, std::slice::from_ref(&track)).unwrap();
+        let foreign = lists.replace_entries(b.id, b.revision, std::slice::from_ref(&track)).unwrap();
+        assert!(matches!(other.rename(a.id, stale.revision, "Old"), Err(PlaylistError::Stale)));
+        assert!(matches!(other.replace_entries(a.id, stale.revision, &[]), Err(PlaylistError::Stale)));
+        assert!(matches!(other.delete(a.id, stale.revision), Err(PlaylistError::Stale)));
+        let entry = Existing(saved.entries[0].id);
+        for bad in
+            [entry.clone(), Existing(foreign.entries[0].id), New(Provider { provider: " ".into(), id: "1".into() })]
+        {
+            let edit = [track.clone(), entry.clone(), bad];
+            assert!(lists.replace_entries(a.id, saved.summary.revision, &edit).is_err());
+            assert_eq!(other.get(a.id).unwrap(), saved);
+            assert_eq!(other.get(b.id).unwrap(), foreign);
+        }
+        let empty = lists.replace_entries(a.id, saved.summary.revision, &[]).unwrap();
+        assert_eq!(empty.summary.entry_count, 0);
+        assert!(empty.entries.is_empty());
+    }
+
+    #[test]
+    fn disabling_keeps_entries_and_track_moves_only_change_local_keys() {
+        let mut store = UserStore::open(":memory:").unwrap();
+        let old = key("Old");
+        let new = key("New");
+        let remote = Provider { provider: "local".into(), id: old.to_string() };
+        let mut lists = store.playlists(true);
+        let a = lists.create("Mix").unwrap().summary;
+        let entries = [New(Local(old)), New(remote.clone()), New(Local(old))];
+        let before = lists.replace_entries(a.id, a.revision, &entries).unwrap();
+        let mut disabled = store.playlists(false);
+        assert!(matches!(disabled.list(), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.get(a.id), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.create("B"), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.rename(a.id, before.summary.revision, "B"), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.replace_entries(a.id, before.summary.revision, &[]), Err(PlaylistError::Disabled)));
+        assert!(matches!(disabled.delete(a.id, before.summary.revision), Err(PlaylistError::Disabled)));
+        assert_eq!(store.playlists(true).get(a.id).unwrap(), before);
+        store.move_keys(&KeyMoves { tracks: vec![(old, new)], ..Default::default() }).unwrap();
+        let mut lists = store.playlists(true);
+        let after = lists.get(a.id).unwrap();
+        assert_eq!(after.summary.revision, before.summary.revision + 1);
+        for (i, expected) in [Local(new), remote, Local(new)].into_iter().enumerate() {
+            assert_eq!(after.entries[i].id, before.entries[i].id);
+            assert_eq!(after.entries[i].track, expected);
+        }
+        let added = lists.replace_entries(a.id, after.summary.revision, &[New(Local(old))]).unwrap();
+        assert_eq!(added.entries[0].track, Local(new));
+    }
+
+    #[test]
+    fn merging_history_never_transfers_or_replaces_playlists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("other.db");
+        let mut local = UserStore::open(":memory:").unwrap();
+        let own = local.playlists(true).create("Mine").unwrap();
+        let mut source = UserStore::open(&path).unwrap();
+        source.playlists(true).create("Other").unwrap();
+        source.playlists(true).create("Another").unwrap();
+        drop(source);
+        local.merge_from(path).unwrap();
+        assert_eq!(local.playlists(true).list().unwrap(), [own.summary]);
+    }
+}

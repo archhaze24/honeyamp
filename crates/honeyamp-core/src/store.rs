@@ -28,7 +28,11 @@ use crate::queue::{AlbumGroup, Cursor, QueueSnapshot, Shuffle, SnapshotEntry, Tr
 
 mod history_sync;
 mod merge;
+mod playlists;
+mod setup;
 pub use merge::MergeReport;
+pub use playlists::{Playlist, PlaylistEntry, PlaylistError, PlaylistItem, PlaylistSummary, PlaylistTrack, Playlists};
+pub use setup::SetupStatus;
 
 /// Marks the database as honeyamp's user data (`hnyd` in ASCII).
 const APPLICATION_ID: i32 = 0x686e_7964;
@@ -88,6 +92,7 @@ CREATE TABLE key_moves(
     PRIMARY KEY (kind, old_key)) WITHOUT ROWID;
 ",
     history_sync::MIGRATION,
+    playlists::MIGRATION,
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -709,6 +714,7 @@ impl UserStore {
         for (old, new) in &moves.tracks {
             let (old, new) = (old.to_string(), new.to_string());
             remember_key_move(&transaction, "track", &old, &new)?;
+            playlists::move_track(&transaction, &old, &new)?;
             // Only legacy plays use the track and timestamp as their identity.
             transaction.execute(
                 "DELETE FROM plays AS old WHERE track_key = ?1 AND old.event_id IS NULL AND EXISTS (
@@ -1013,6 +1019,9 @@ fn migrate(conn: &mut Connection, path: &Path) -> Result<(), StoreError> {
         let step = step.ok_or_else(|| StoreError::ForeignDatabase { path: path.to_path_buf() })?;
         transaction.execute_batch(step)?;
         version += 1;
+    }
+    if identity.application_id == 0 {
+        setup::mark_new(&transaction)?;
     }
     transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
     transaction.pragma_update(None, "user_version", version)?;
