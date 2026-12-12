@@ -206,6 +206,13 @@ actions!(
 );
 
 fn bind_keys(cx: &mut App) {
+    // The player handles these through its configurable keymap.
+    use honeyamp_ui::text_input::{AcceptCompletion, Cancel, KEY_CONTEXT, Submit};
+    cx.bind_keys([
+        gpui::KeyBinding::new("enter", Submit, Some(KEY_CONTEXT)),
+        gpui::KeyBinding::new("escape", Cancel, Some(KEY_CONTEXT)),
+        gpui::KeyBinding::new("tab", AcceptCompletion, Some(KEY_CONTEXT)),
+    ]);
     album_grid::bind_default_keys(cx);
     search_popup::bind_default_keys(cx);
     // Single letters are bound where no text is typed: in the grid.

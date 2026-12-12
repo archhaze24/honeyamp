@@ -195,6 +195,8 @@ pub enum SearchChoice {
 /// A shortcut that shows something the selected result belongs to in the main window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelatedHint {
+    /// Modifiers that reveal this particular shortcut.
+    pub modifiers: Modifiers,
     /// The caps of its keys, such as `⌘` and `1`.
     pub keys: Vec<SharedString>,
     /// What it shows: `Album`.
@@ -213,9 +215,49 @@ pub struct SearchShortcutHint {
     pub modifiers: Modifiers,
 }
 
+/// Effective keys shared by the search and palette footers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FieldShortcuts {
+    /// Run or complete the selected suggestion.
+    pub activate: Option<SearchShortcutHint>,
+    /// Leave the field.
+    pub close: Option<SearchShortcutHint>,
+    /// Tab advances one suggestion.
+    pub tab: bool,
+    /// One compact key cap per direction.
+    pub select: Vec<SharedString>,
+    /// Additional shortcuts shown only when there is room.
+    pub alternate: Vec<SharedString>,
+}
+
+impl FieldShortcuts {
+    pub(crate) fn close_hint(&self, rank: u8) -> Option<FooterHint> {
+        self.close.as_ref().map(|key| FooterHint::new(rank, key.caps().collect(), "Close"))
+    }
+
+    pub(crate) fn select_hint(&self, rank: u8) -> Option<FooterHint> {
+        let caps = |keys: &[SharedString]| {
+            keys.iter()
+                .map(|key| match key.as_ref() {
+                    "↑" => HintKey::Icon(Icon::ArrowUp),
+                    "↓" => HintKey::Icon(Icon::ArrowDown),
+                    _ => HintKey::Text(key.clone()),
+                })
+                .collect()
+        };
+        if self.select.is_empty() {
+            return None;
+        }
+        let hint = FooterHint::new(rank, caps(&self.select), "Select");
+        Some(if self.alternate.is_empty() { hint } else { hint.or(rank + 1, caps(&self.alternate)) })
+    }
+}
+
 /// The host's effective search shortcuts. `None` leaves an action without a key hint.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchShortcutHints {
+    /// Selection and dismissal.
+    pub field: FieldShortcuts,
     /// Play the selected result.
     pub play: Option<SearchShortcutHint>,
     /// Add the selected result to the end of the queue.
@@ -230,8 +272,6 @@ pub struct SearchShortcutHints {
     pub row_play: [Option<SearchShortcutHint>; QUICK_PICKS],
     /// Enqueue by zero-based position among fully visible results.
     pub row_enqueue: [Option<SearchShortcutHint>; QUICK_PICKS],
-    /// Modifier sets that reveal the related-result hints in the footer.
-    pub related_modifiers: Vec<Modifiers>,
 }
 
 /// Where the selection goes when the results of the same query are shown again:
@@ -1194,7 +1234,7 @@ impl Render for SearchPopup {
             }
         }
         let hints = if self.has_pending_results() {
-            FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
+            FooterHints { hints: self.shortcuts.field.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
             let visible = self.layout.quick_picks(self.scroll, self.viewport).count();
             if self.wheeled && self.layout.hidden_selection(self.selected, self.scroll, self.viewport).is_some() {
@@ -1332,8 +1372,9 @@ impl HintKey {
 }
 
 impl SearchShortcutHint {
-    fn caps(&self) -> impl Iterator<Item = HintKey> + '_ {
+    pub(crate) fn caps(&self) -> impl Iterator<Item = HintKey> + '_ {
         self.keys.iter().map(|key| match key.as_ref() {
+            "escape" => HintKey::Text("esc".into()),
             "enter" | "Enter" | "Return" | "↵" | "⏎" => HintKey::Icon(Icon::Enter),
             "shift" | "Shift" | "⇧" => HintKey::Icon(Icon::Shift),
             _ => HintKey::Text(key.clone()),
@@ -1370,7 +1411,8 @@ impl FooterHint {
 
 /// A key with Control on one key cap, as the palette's rows name such keys: `⌃J` on
 /// macOS, `Ctrl+J` elsewhere.
-pub(crate) fn control_cap(key: &str) -> HintKey {
+#[cfg(test)]
+fn control_cap(key: &str) -> HintKey {
     HintKey::Text(if cfg!(target_os = "macos") { format!("⌃{key}") } else { format!("Ctrl+{key}") }.into())
 }
 
@@ -1405,7 +1447,7 @@ fn hidden_hints(shortcuts: &SearchShortcutHints, held: Modifiers, rows: usize) -
     if let Some(binding) = bindings.into_iter().flatten().next() {
         hints.push(FooterHint::new(0, binding.caps().collect(), "Scroll to selected result"));
     }
-    hints.push(FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"));
+    hints.extend(shortcuts.field.close_hint(8));
     FooterHints { hints, name_rank: 5 }
 }
 
@@ -1421,7 +1463,7 @@ fn search_hints(
     let active_row = |shortcuts| (0..rows.min(QUICK_PICKS)).any(|row| row_shortcut(shortcuts, row, held).is_some());
     let row_play = active_row(&shortcuts.row_play);
     let row_enqueue = active_row(&shortcuts.row_enqueue);
-    let show_related = !related.is_empty() && shortcuts.related_modifiers.contains(&held);
+    let show_related = held.modified() && related.iter().any(|hint| hint.modifiers == held);
     let contextual = held.modified() && (show_related || row_play || row_enqueue);
     let mut hints = Vec::new();
     if row_play {
@@ -1449,7 +1491,7 @@ fn search_hints(
         hints.extend(active_hint(&shortcuts.play_next, if contextual { 5 } else { 4 }, "Play next".into()));
     }
     if show_related {
-        for (index, hint) in related.iter().enumerate() {
+        for (index, hint) in related.iter().filter(|hint| hint.modifiers == held).enumerate() {
             let keys = hint.keys.iter().cloned().map(HintKey::Text).collect();
             let rank = u8::try_from(index).unwrap_or(u8::MAX).saturating_add(1);
             hints.push(FooterHint { dimmed: !hint.available, ..FooterHint::new(rank, keys, hint.label.clone()) });
@@ -1459,12 +1501,9 @@ fn search_hints(
     hints.extend(active_hint(&shortcuts.show_in_window, open_rank, open.into()));
     if !contextual {
         if rows > 0 {
-            hints.push(
-                FooterHint::new(6, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
-                    .or(7, vec![control_cap("J"), control_cap("K")]),
-            );
+            hints.extend(shortcuts.field.select_hint(6));
         }
-        hints.push(FooterHint::new(8, vec![HintKey::Text("esc".into())], "Close"));
+        hints.extend(shortcuts.field.close_hint(8));
     }
     FooterHints { hints, name_rank: if contextual { 7 } else { 5 } }
 }
@@ -1984,6 +2023,7 @@ mod tests {
             .zip(available)
             .enumerate()
             .map(|(index, (label, available))| RelatedHint {
+                modifiers: Modifiers { platform: true, ..Default::default() },
                 keys: vec!["⌘".into(), (index + 1).to_string().into()],
                 label: (*label).into(),
                 available,
@@ -1998,11 +2038,24 @@ mod tests {
     fn selected_shortcuts() -> SearchShortcutHints {
         let platform = Modifiers { platform: true, ..Modifiers::default() };
         SearchShortcutHints {
+            field: FieldShortcuts {
+                close: shortcut(&["escape"], Modifiers::default()),
+                select: vec!["↑".into(), "↓".into()],
+                alternate: ["J", "K"]
+                    .map(|key| {
+                        if cfg!(target_os = "macos") {
+                            format!("⌃{key}").into()
+                        } else {
+                            format!("Ctrl+{key}").into()
+                        }
+                    })
+                    .to_vec(),
+                ..Default::default()
+            },
             play: shortcut(&["enter"], Modifiers::default()),
             enqueue: shortcut(&["shift", "enter"], Modifiers { shift: true, ..Modifiers::default() }),
             show_in_window: shortcut(&["⌘", "O"], platform),
             play_from_line: shortcut(&["⌘", "enter"], platform),
-            related_modifiers: vec![platform],
             ..SearchShortcutHints::default()
         }
     }
@@ -2077,7 +2130,7 @@ mod tests {
         assert_eq!(plain.hints[0].label.as_ref(), "Scroll to selected result");
         assert_eq!(plain.hints, numbered.hints[1..]);
         assert_eq!(hidden_hints(&shortcuts, ctrl, 0).hints, plain.hints);
-        assert_eq!(hidden_hints(&SearchShortcutHints::default(), ctrl, 2).hints.len(), 1);
+        assert_eq!(hidden_hints(&SearchShortcutHints::default(), ctrl, 2).hints.len(), 0);
     }
 
     #[test]
@@ -2101,7 +2154,7 @@ mod tests {
     #[test]
     fn holding_command_lists_what_the_result_belongs_to() {
         let shortcuts = selected_shortcuts();
-        let held = shortcuts.related_modifiers[0];
+        let held = Modifiers { platform: true, ..Default::default() };
         let hints =
             search_hints(&shortcuts, &related([false, true, false, false]), held, 1, Some("Play".into()), false);
         let labels: Vec<&str> = hints.hints.iter().map(|hint| hint.label.as_ref()).collect();
@@ -2124,15 +2177,15 @@ mod tests {
         let mut shortcuts = SearchShortcutHints {
             play_next: shortcut(&["ctrl", "P"], ctrl),
             show_in_window: shortcut(&["ctrl", "O"], ctrl),
-            related_modifiers: vec![alt],
             ..SearchShortcutHints::default()
         };
         shortcuts.row_play[0] = shortcut(&["ctrl", "1"], ctrl);
         let action = Some("Play album".into());
-        let related = related([true; 4]);
+        let mut related = related([true; 4]);
+        related[1].modifiers = alt;
         let usual = search_hints(&shortcuts, &related, Modifiers::default(), 1, action.clone(), true);
         let labels: Vec<&str> = usual.hints.iter().map(|hint| hint.label.as_ref()).collect();
-        assert_eq!(labels, ["Play next", "Open in window", "Select", "Close"]);
+        assert_eq!(labels, ["Play next", "Open in window"]);
         assert_eq!(usual.hints[0].keys, [HintKey::Text("ctrl".into()), HintKey::Text("P".into())]);
         let picks = search_hints(&shortcuts, &related, ctrl, 1, action.clone(), false);
         assert!(picks.hints.iter().any(|hint| hint.label.as_ref() == "Play with the keys shown on each row"));
@@ -2140,15 +2193,21 @@ mod tests {
         assert!(picks.hints.iter().all(|hint| hint.label.as_ref() != "Album"));
         let facets = search_hints(&shortcuts, &related, alt, 1, action, false);
         let labels: Vec<&str> = facets.hints.iter().map(|hint| hint.label.as_ref()).collect();
-        assert_eq!(labels, ["Album", "Artist", "Year", "Genre"]);
+        assert_eq!(labels, ["Artist"]);
     }
 
     #[test]
     fn the_footer_never_overlaps() {
         let shortcuts = selected_shortcuts();
         let action = Some("Play album".into());
-        let hints =
-            search_hints(&shortcuts, &related([true; 4]), shortcuts.related_modifiers[0], 1, action.clone(), true);
+        let hints = search_hints(
+            &shortcuts,
+            &related([true; 4]),
+            Modifiers { platform: true, ..Default::default() },
+            1,
+            action.clone(),
+            true,
+        );
         // Every hint 90 wide, the name 70: what fits is taken by rank.
         let sized: Vec<(u8, f32)> = hints.hints.iter().map(|hint| (hint.rank, 90.0)).collect();
         let used = |shown: &[bool], name: bool| {
@@ -2191,8 +2250,12 @@ mod tests {
         let fitted = fit(&[(0, 100.0), (1, 400.0)], &[(1, 3, 10.0)], (2, 70.0), room(0.0));
         assert_eq!((fitted.shown, fitted.more), (vec![true, false], vec![false, false]));
         // The palette's arrows say that Control with J and K select too, when there is room.
-        let palette =
-            crate::command_palette::footer_hints("Run".into(), crate::command_palette::PaletteMode::Keys, true);
+        let palette = crate::command_palette::footer_hints(
+            "Run".into(),
+            crate::command_palette::PaletteMode::Keys,
+            true,
+            &selected_shortcuts().field,
+        );
         let select = palette.hints.iter().find(|hint| hint.label.as_ref() == "Select").expect("listed");
         let (rank, keys) = select.more.clone().expect("Control keys");
         assert!(rank > select.rank);

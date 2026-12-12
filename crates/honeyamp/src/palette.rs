@@ -344,7 +344,9 @@ impl Palette {
     pub(crate) fn content(&self, text: &str, cx: &App) -> PaletteContent {
         let keymap = &app::state(cx).config.keymap;
         if self.mode == PaletteMode::Keys {
-            return self.keys_content(text);
+            let mut content = self.keys_content(text);
+            content.shortcuts = crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine);
+            return content;
         }
         let live = cx.try_global::<LiveState>().and_then(|live| live.0.as_ref());
         let login = login::state();
@@ -388,6 +390,7 @@ impl Palette {
             enter: enter.into(),
             stay_open,
             summary,
+            shortcuts: crate::popup::field_shortcuts(keymap, honeyamp_core::keymap::Context::CommandLine),
             ..PaletteContent::default()
         }
     }
@@ -435,6 +438,7 @@ impl Palette {
             enter: enter.into(),
             stay_open,
             summary,
+            shortcuts: Default::default(),
             mode: PaletteMode::Keys,
             chord: self.chord.as_ref().map(|(key, _)| key_sheet::chord_text(key)),
             empty: if self.chord.is_some() { "No command is bound to this key" } else { "No key does that" }.into(),

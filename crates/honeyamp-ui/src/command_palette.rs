@@ -79,6 +79,8 @@ pub enum PaletteHint {
 /// What the palette shows besides the text field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaletteContent {
+    /// Keys from the command-line context.
+    pub shortcuts: search_popup::FieldShortcuts,
     /// The scroll position shared with the window handling Enter.
     pub scroll: Option<Entity<PaletteScroll>>,
     /// The suggestions, best first.
@@ -324,20 +326,25 @@ impl CommandPalette {
 /// The footer's hints: what Return does, Shift-Return to stay, completing (not in the
 /// keys mode, where Tab only selects), selecting (with the arrows, and with Control-J
 /// and Control-K while there is room for them) and closing.
-pub(crate) fn footer_hints(enter: SharedString, mode: PaletteMode, stay_open: bool) -> FooterHints {
+pub(crate) fn footer_hints(
+    enter: SharedString,
+    mode: PaletteMode,
+    stay_open: bool,
+    shortcuts: &search_popup::FieldShortcuts,
+) -> FooterHints {
     let runs = stay_open && enter.as_ref() == "Run";
-    let mut hints = vec![FooterHint::new(0, vec![HintKey::Icon(Icon::Enter)], enter)];
+    let mut hints = Vec::new();
+    if let Some(key) = &shortcuts.activate {
+        hints.push(FooterHint::new(0, key.caps().collect(), enter));
+    }
     if runs {
         hints.push(FooterHint::new(1, vec![HintKey::Icon(Icon::Shift), HintKey::Icon(Icon::Enter)], "Run, stay open"));
     }
-    if mode == PaletteMode::Commands {
+    if mode == PaletteMode::Commands && shortcuts.tab {
         hints.push(FooterHint::new(3, vec![HintKey::Text("tab".into())], "Next"));
     }
-    hints.push(
-        FooterHint::new(5, vec![HintKey::Icon(Icon::ArrowUp), HintKey::Icon(Icon::ArrowDown)], "Select")
-            .or(6, vec![search_popup::control_cap("J"), search_popup::control_cap("K")]),
-    );
-    hints.push(FooterHint::new(7, vec![HintKey::Text("esc".into())], "Close"));
+    hints.extend(shortcuts.select_hint(5));
+    hints.extend(shortcuts.close_hint(7));
     // Short of room, the name of the app goes first, then Close (Esc closing goes without
     // saying), then the Control keys.
     FooterHints { hints, name_rank: 8 }
@@ -613,12 +620,13 @@ impl RenderOnce for CommandPalette {
         };
 
         let hints = if count == 0 {
-            FooterHints { hints: vec![FooterHint::new(0, vec![HintKey::Text("esc".into())], "Close")], name_rank: 8 }
+            FooterHints { hints: content.shortcuts.close_hint(0).into_iter().collect(), name_rank: 8 }
         } else {
             footer_hints(
                 if content.enter.is_empty() { "Run".into() } else { content.enter.clone() },
                 content.mode,
                 content.stay_open,
+                &content.shortcuts,
             )
         };
         let equalizer = self.equalizer;

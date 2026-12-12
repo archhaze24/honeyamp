@@ -1795,17 +1795,21 @@ impl MainWindow {
             return;
         }
         let this = root.read(cx);
-        if !(this.about
+        let overlay = this.about
             || this.context_menu.as_ref().is_some_and(ContextMenu::is_open)
             || this.title.read(cx).more_open()
             || this.command_open
             || this.history_card_open()
-            || this.cache_card.is_open())
-        {
+            || this.cache_card.is_open();
+        if overlay && root.update(cx, |this, cx| this.overlay_key(&event.keystroke, window, cx)) {
+            cx.stop_propagation();
             return;
         }
-        if root.update(cx, |this, cx| this.overlay_key(&event.keystroke, window, cx)) {
-            cx.stop_propagation();
+        // Like the search popup, let explicit bindings win over editing actions.
+        // Unhandled keys still reach the field (including its usual undo/redo).
+        let context = root.read(cx).key_context(window, cx);
+        if context.is_text_input() {
+            root.update(cx, |this, cx| this.handle_key(&event.keystroke, false, context, window, cx));
         }
     }
 
@@ -1820,9 +1824,6 @@ impl MainWindow {
         }
         let Some((stroke, alternate)) = stroke else { return self.about || self.confirming() };
         if self.title.read(cx).more_open() && self.title.update(cx, |title, cx| title.more_key(stroke, cx)) {
-            return true;
-        }
-        if self.command_open && stroke.key == Key::Enter && self.palette_content.reveal_selection(cx) {
             return true;
         }
         let handled = if self.about {
@@ -1912,14 +1913,27 @@ impl MainWindow {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
         let context = self.key_context(window, cx);
-        if self.revealed_move_key.as_deref() == Some(event.keystroke.key.as_str()) {
+        if !context.is_text_input() {
+            self.handle_key(&event.keystroke, event.is_held, context, window, cx);
+        }
+    }
+
+    fn handle_key(
+        &mut self,
+        key: &gpui::Keystroke,
+        held: bool,
+        context: KeyContext,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let _work = honeyamp_ui::debug::ui_work(cx, "input: main window key");
+        if self.revealed_move_key.as_deref() == Some(key.key.as_str()) {
             cx.stop_propagation();
             return;
         }
         let layout = keyseq::layout(cx);
-        let Some((stroke, alternate)) = keyseq::read(&event.keystroke, layout, context.is_text_input()) else {
+        let Some((stroke, alternate)) = keyseq::read(key, layout, context.is_text_input()) else {
             return;
         };
         if stroke == KeyStroke::plain(Key::Escape) && self.queue.update(cx, |queue, cx| queue.cancel_drag(cx)) {
@@ -1971,7 +1985,9 @@ impl MainWindow {
             && stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter)
         {
             cx.stop_propagation();
-            self.run_command_line(true, window, cx);
+            if !self.palette_content.reveal_selection(cx) {
+                self.run_command_line(true, window, cx);
+            }
             return;
         }
         // The palette looking up the keys takes the keys it looks up.
@@ -1991,7 +2007,7 @@ impl MainWindow {
             Step::Pending => {
                 // A held first d must not supply the second d of queue removal on X11.
                 if cfg!(target_os = "linux") && context == KeyContext::Queue {
-                    crate::file_share::claim_file_key(&event.keystroke.key, window, cx);
+                    crate::file_share::claim_file_key(&key.key, window, cx);
                 }
                 cx.stop_propagation();
             }
@@ -2005,28 +2021,30 @@ impl MainWindow {
                         && !self.queue.read(cx).visual_active()
                         && self.queue.update(cx, |queue, cx| queue.reveal_hidden_cursor(cx))
                     {
-                        self.revealed_move_key = Some(event.keystroke.key.clone());
+                        self.revealed_move_key = Some(key.key.clone());
                         continue;
                     }
                     // A shortcut's key-up can go to the system menu on macOS.
                     // Use the platform repeat flag. X11 needs the key latch because
                     // GPUI does not mark its repeated key-down events as held.
-                    let once = matches!(
-                        resolved.command,
-                        Command::CopyFile
-                            | Command::CopySelection
-                            | Command::OpenFolder
-                            | Command::Visual
-                            | Command::VisualRange
-                            | Command::QueueRemove
-                    ) || context == KeyContext::Queue
-                        && matches!(resolved.command, Command::Activate | Command::Open)
+                    let once = context.is_text_input() && matches!(resolved.command, Command::Activate)
+                        || matches!(
+                            resolved.command,
+                            Command::CopyFile
+                                | Command::CopySelection
+                                | Command::OpenFolder
+                                | Command::Visual
+                                | Command::VisualRange
+                                | Command::QueueRemove
+                        )
+                        || context == KeyContext::Queue
+                            && matches!(resolved.command, Command::Activate | Command::Open)
                         || matches!(context, KeyContext::Grid | KeyContext::Album)
                             && grid_cursor_action(&resolved.command);
                     if once
-                        && (event.is_held
-                            || cfg!(target_os = "linux")
-                                && !crate::file_share::claim_file_key(&event.keystroke.key, window, cx))
+                        && (held
+                            || (context.is_text_input() || cfg!(target_os = "linux"))
+                                && !crate::file_share::claim_file_key(&key.key, window, cx))
                     {
                         continue;
                     }
@@ -2546,7 +2564,11 @@ impl MainWindow {
         match command {
             Command::CommandLine if self.palette.mode() == PaletteMode::Keys => self.open_command_line(window, cx),
             Command::Close => self.close_command_line(window, cx),
-            Command::Activate => self.run_command_line(false, window, cx),
+            Command::Activate => {
+                if !self.palette_content.reveal_selection(cx) {
+                    self.run_command_line(false, window, cx);
+                }
+            }
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
                 self.palette.step(direction == Direction::Down);
                 self.show_palette(cx);

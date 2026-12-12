@@ -22,7 +22,7 @@ use gpui::{
     Task, Window, WindowHandle, div, prelude::*,
 };
 use honeyamp_core::command::{Command, Direction, Facet};
-use honeyamp_core::keymap::Context as KeyContext;
+use honeyamp_core::keymap::{Context as KeyContext, Keymap};
 use honeyamp_core::keys::{Key, KeyStroke, Modifiers};
 use honeyamp_core::queue::Placement;
 use honeyamp_ui::command_palette::PaletteHint;
@@ -55,6 +55,7 @@ pub struct PopupWindow {
     /// once it has had it.
     was_active: bool,
     keys: KeySequencer,
+    related: Vec<(Facet, RelatedHint)>,
     /// Ends a pending key sequence; replaced by every key.
     key_timer: Option<Task<()>>,
     /// Removes the window once the popup has faded out; dropped if it comes back.
@@ -116,6 +117,7 @@ impl PopupWindow {
             autohide,
             was_active: window.is_window_active(),
             keys: KeySequencer::new(),
+            related: Vec::new(),
             key_timer: None,
             hide_task: None,
             palette: None,
@@ -224,7 +226,11 @@ impl PopupWindow {
     fn run_in_palette(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::Search(query) => self.show_search(query.as_deref(), window, cx),
-            Command::Activate => self.run_command(false, window, cx),
+            Command::Activate => {
+                if !self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)) {
+                    self.run_command(false, window, cx);
+                }
+            }
             Command::Close => self.hide(window, cx),
             Command::Move(direction @ (Direction::Down | Direction::Up)) => {
                 if let Some(palette) = &mut self.palette {
@@ -404,27 +410,19 @@ impl PopupWindow {
     /// Updates the search affordances from the same effective bindings that dispatch the keys.
     pub(crate) fn refresh_shortcuts(&mut self, cx: &mut Context<Self>) {
         let keymap = &app::state(cx).config.keymap;
-        let shortcut = |wanted: Command| {
-            let (keys, _) = keymap
-                .effective_bindings(KeyContext::Search)
-                .filter(|(_, command)| **command == wanted)
-                .min_by_key(|(keys, _)| keys.strokes().len())?;
-            let held = keys.strokes().first()?.modifiers;
-            let modifiers = gpui::Modifiers {
-                control: held.ctrl,
-                alt: held.alt,
-                shift: held.shift,
-                platform: held.cmd,
-                ..gpui::Modifiers::default()
-            };
-            Some(SearchShortcutHint { keys: key_caps(keys.strokes()), modifiers })
-        };
-        let related_modifiers = RELATED
-            .iter()
-            .filter_map(|(facet, _)| shortcut(Command::ShowInWindow(Some(*facet))))
-            .map(|hint| hint.modifiers)
+        let shortcut = |wanted| shortcut_hint(keymap, KeyContext::Search, wanted);
+        self.related = RELATED
+            .into_iter()
+            .filter_map(|(facet, label)| {
+                let hint = shortcut(Command::ShowInWindow(Some(facet)))?;
+                Some((
+                    facet,
+                    RelatedHint { keys: hint.keys, modifiers: hint.modifiers, label: label.into(), available: false },
+                ))
+            })
             .collect();
         let hints = SearchShortcutHints {
+            field: field_shortcuts(keymap, KeyContext::Search),
             play: shortcut(Command::Activate),
             enqueue: shortcut(Command::QueueAdd),
             play_next: shortcut(Command::PlayNext),
@@ -434,9 +432,9 @@ impl PopupWindow {
             row_enqueue: std::array::from_fn(|index| {
                 shortcut(Command::PickResult { row: index as u8 + 1, queue: true })
             }),
-            related_modifiers,
         };
         self.popup.update(cx, |popup, cx| popup.set_shortcut_hints(hints, cx));
+        self.show_palette(cx);
         self.refresh_related(cx);
     }
 
@@ -545,17 +543,15 @@ impl PopupWindow {
     /// from the keymap, and which of them the result has.
     fn refresh_related(&mut self, cx: &mut Context<Self>) {
         let selected = self.popup.read(cx).selected_id();
-        let keymap = app::state(cx).config.keymap.clone();
-        let related = RELATED
+        let related = self
+            .related
             .iter()
-            .filter_map(|(facet, label)| {
-                let wanted = Command::ShowInWindow(Some(*facet));
-                let (keys, _) = keymap.bindings(KeyContext::Search).find(|(_, command)| **command == wanted)?;
+            .map(|(facet, hint)| {
                 let available = selected.is_some_and(|id| {
                     player::with(cx, |player, cx| player.locate_related(Pick::SearchResult { id }, *facet, cx))
                         .is_some()
                 });
-                Some(RelatedHint { keys: key_caps(keys.strokes()), label: (*label).into(), available })
+                RelatedHint { available, ..hint.clone() }
             })
             .collect();
         self.popup.update(cx, |popup, cx| popup.set_related(related, cx));
@@ -594,9 +590,6 @@ impl PopupWindow {
         }
         // The query is text: only shortcuts are read by the place of their key.
         let Some((stroke, alternate)) = keyseq::read(keystroke, layout, true) else { return false };
-        if stroke.key == Key::Enter && self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)) {
-            return true;
-        }
         let command_mode = self.palette.is_some();
         if !command_mode && stroke == KeyStroke::plain(Key::Escape) && crate::file_share::dismiss_pending(window, cx) {
             return true;
@@ -608,21 +601,26 @@ impl PopupWindow {
                 return true;
             }
             if stroke == KeyStroke::new(Modifiers { shift: true, ..Modifiers::NONE }, Key::Enter) {
-                self.run_command(true, window, cx);
+                if !self.popup.update(cx, |popup, cx| popup.reveal_selection(cx)) {
+                    self.run_command(true, window, cx);
+                }
                 return true;
             }
         }
         let context = if command_mode { KeyContext::CommandLine } else { KeyContext::Search };
         let step = self.keys.feed(&app::state(cx).config.keymap, context, stroke, alternate);
         let taken = match step {
-            // The input's standalone Enter action should not bypass a removed binding.
-            Step::Unhandled => !command_mode && stroke == KeyStroke::plain(Key::Enter),
+            Step::Unhandled => false,
             Step::Pending => true,
             Step::Run(resolved) => {
                 for resolved in resolved {
                     if matches!(
                         resolved.command,
-                        Command::CopyFile | Command::CopySelection | Command::OpenFolder | Command::ShowInWindow(_)
+                        Command::Activate
+                            | Command::CopyFile
+                            | Command::CopySelection
+                            | Command::OpenFolder
+                            | Command::ShowInWindow(_)
                     ) && !crate::file_share::claim_file_key(&keystroke.key, window, cx)
                     {
                         continue;
@@ -775,6 +773,58 @@ impl Render for PopupWindow {
 const RELATED: [(Facet, &str); 4] =
     [(Facet::Album, "Album"), (Facet::Artist, "Artist"), (Facet::Year, "Year"), (Facet::Genre, "Genre")];
 
+fn shortcut_hint(keymap: &Keymap, context: KeyContext, wanted: Command) -> Option<SearchShortcutHint> {
+    let (keys, _) = keymap
+        .effective_bindings(context)
+        .filter(|(_, command)| **command == wanted)
+        .min_by_key(|(keys, _)| keys.strokes().len())?;
+    let held = keys.strokes().first()?.modifiers;
+    let modifiers = gpui::Modifiers {
+        control: held.ctrl,
+        alt: held.alt,
+        shift: held.shift,
+        platform: held.cmd,
+        ..gpui::Modifiers::default()
+    };
+    Some(SearchShortcutHint { keys: key_caps(keys.strokes()), modifiers })
+}
+
+/// Keep each direction on one key cap so a pair cannot look like one chord.
+pub(crate) fn field_shortcuts(keymap: &Keymap, context: KeyContext) -> search_popup::FieldShortcuts {
+    let mut hints = search_popup::FieldShortcuts {
+        activate: shortcut_hint(keymap, context, Command::Activate),
+        close: shortcut_hint(keymap, context, Command::Close),
+        ..Default::default()
+    };
+    let mut directions = [Vec::new(), Vec::new()];
+    for (keys, command) in keymap.effective_bindings(context) {
+        let Command::Move(direction @ (Direction::Up | Direction::Down)) = command else { continue };
+        let [stroke] = keys.strokes() else { continue };
+        if *stroke == KeyStroke::plain(Key::Tab) && *direction == Direction::Down && context == KeyContext::CommandLine
+        {
+            hints.tab = true;
+            continue;
+        }
+        directions[usize::from(*direction == Direction::Down)].push(stroke);
+    }
+    for keys in &mut directions {
+        keys.sort_by_key(|stroke| match stroke.key {
+            Key::Up | Key::Down if stroke.modifiers == Modifiers::NONE => 0,
+            Key::Char('j' | 'k') if stroke.modifiers.ctrl => 1,
+            _ => 2,
+        });
+        if let Some(first) = keys.first() {
+            hints.select.push(crate::main_window::key_sheet::chord_text(first));
+        }
+    }
+    if directions.iter().all(|keys| keys.len() > 1) {
+        for keys in directions.iter().rev() {
+            hints.alternate.push(crate::main_window::key_sheet::chord_text(keys[1]));
+        }
+    }
+    hints
+}
+
 /// The key caps of a key sequence for the popup's footer, in its style: a cap per
 /// modifier (`⌘`, or `ctrl` where Command bindings are read with Control) and one
 /// for the key, letters as capitals (`⌘` `1`, `⌘` `O`).
@@ -855,6 +905,33 @@ mod tests {
             key: key.to_string(),
             key_char: None,
         }
+    }
+
+    #[test]
+    fn field_hints_follow_changes_and_removals() {
+        let config = honeyamp_core::config::Config::from_toml(
+            r#"
+[keymap.command-line]
+"<Enter>" = ""
+"<C-y>" = "activate"
+"<Tab>" = ""
+"<Esc>" = ""
+[keymap.search]
+"<Up>" = ""
+"<Down>" = ""
+"<C-j>" = ""
+"<C-k>" = ""
+"#,
+        )
+        .expect("custom keymap")
+        .config;
+        let command = field_shortcuts(&config.keymap, KeyContext::CommandLine);
+        assert!(command.close.is_none() && !command.tab);
+        assert_eq!(command.activate.expect("run").keys.last().expect("key").as_ref(), "Y");
+        let search = field_shortcuts(&config.keymap, KeyContext::Search);
+        assert!(search.alternate.is_empty());
+        assert_eq!(search.select.len(), 2);
+        assert!(search.select[0].ends_with('P') && search.select[1].ends_with('N'));
     }
 
     #[test]

@@ -113,9 +113,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("end", End, context),
         KeyBinding::new("shift-home", SelectToStart, context),
         KeyBinding::new("shift-end", SelectToEnd, context),
-        KeyBinding::new("enter", Submit, context),
-        KeyBinding::new("escape", Cancel, context),
-        KeyBinding::new("tab", AcceptCompletion, context),
     ]);
 
     if cfg!(target_os = "macos") {
