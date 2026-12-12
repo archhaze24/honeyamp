@@ -741,10 +741,12 @@ impl LyricsScreen {
     fn side(&mut self, pad: f32, height: f32, frame: &Frame) -> AnyElement {
         let palette = &frame.palette;
         let now = frame.now;
-        let line = |swap: &mut Swap<SharedString>, color: gpui::Rgba| {
+        let line = |id: &'static str, swap: &mut Swap<SharedString>, color: gpui::Rgba| {
             let mut row = div().w(px(COVER)).h(px(22.0)).relative().text_color(color);
             for text in swap.frame(now) {
-                row = row.child(div().absolute().inset_0().truncate().opacity(text.opacity).child(text.value.clone()));
+                row = row.child(
+                    div().absolute().inset_0().opacity(text.opacity).child(marquee((id, text.key), text.value.clone())),
+                );
             }
             row
         };
@@ -777,20 +779,16 @@ impl LyricsScreen {
             .justify_center()
             .child(div().size(px(wide_cover(height))).flex_none())
             .child(title)
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .text_size(px(16.0))
-                    .line_height(px(22.0))
-                    .child(line(&mut self.artist, palette.text_2)),
-            )
-            .child(
-                div()
-                    .mt(px(2.0))
-                    .text_size(px(16.0))
-                    .line_height(px(22.0))
-                    .child(line(&mut self.album, palette.text_3)),
-            )
+            .child(div().mt(px(8.0)).text_size(px(16.0)).line_height(px(22.0)).child(line(
+                "screen-artist",
+                &mut self.artist,
+                palette.text_2,
+            )))
+            .child(div().mt(px(2.0)).text_size(px(16.0)).line_height(px(22.0)).child(line(
+                "screen-album",
+                &mut self.album,
+                palette.text_3,
+            )))
             .into_any_element()
     }
 
@@ -822,12 +820,11 @@ impl LyricsScreen {
             .text_color(palette.text);
         for text in self.title.frame(now) {
             let layer = div().absolute().inset_0().opacity(text.opacity);
-            title = title.child(if centered {
-                // Centred, a title too long is cut rather than scrolled.
-                layer.text_center().truncate().child(text.value.clone())
-            } else {
-                layer.child(marquee(("stacked-title", text.key), text.value.clone()))
-            });
+            title = title.child(
+                layer
+                    .when(centered, |layer| layer.text_center())
+                    .child(marquee(("stacked-title", text.key), text.value.clone())),
+            );
         }
         let cursor = self.link_cursor;
         let artist_count = self.artist_links.current().iter().filter(|part| part.link.is_some()).count();
@@ -965,16 +962,16 @@ impl LyricsScreen {
                                     .line_height(px(19.0))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(if index == 0 { palette.text } else { palette.text_2 })
-                                    .truncate()
-                                    .child(crate::format::label(track.title.clone())),
+                                    .h(px(19.0))
+                                    .child(marquee(("up-next-title", index), track.title.clone())),
                             )
                             .child(
                                 div()
                                     .text_size(px(text::SMALL.size))
                                     .line_height(px(text::SMALL.line))
                                     .text_color(palette.text_3)
-                                    .truncate()
-                                    .child(track.detail.clone()),
+                                    .h(px(text::SMALL.line))
+                                    .child(marquee(("up-next-detail", index), track.detail.clone())),
                             ),
                     )
                     .child(

@@ -345,8 +345,7 @@ pub fn marquee_from_rest(id: impl Into<ElementId>, text: impl Into<SharedString>
 enum Body {
     /// The text as a plain element, cut off with an ellipsis where it does not fit.
     Still(AnyElement),
-    /// Lines of text, each at its offset from the left edge of the bounds.
-    Lines { lines: Vec<(ShapedLine, f32)>, line_height: Pixels },
+    Moving(Box<MovingLine>),
 }
 
 /// What a marquee prepares in a frame and paints.
@@ -363,13 +362,67 @@ impl Drawn {
         }
         match self.body {
             Body::Still(mut element) => element.paint(window, cx),
-            Body::Lines { lines, line_height } => window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                for (line, x) in &lines {
-                    // A fractional position: GPUI places glyphs on quarter pixels.
-                    let origin = point(bounds.origin.x + px(*x), bounds.origin.y);
-                    line.paint(origin, line_height, TextAlign::Left, None, window, cx).ok();
-                }
+            Body::Moving(line) => window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                line.paint(bounds, window, cx);
             }),
+        }
+    }
+}
+
+/// Keep one shaped line as letters cross the edges. Reshaping differently
+/// coloured runs as the line moves can shift kerning or break ligatures.
+struct MovingLine {
+    line: ShapedLine,
+    size: Pixels,
+    height: Pixels,
+    color: gpui::Hsla,
+    offset: f32,
+    cut: usize,
+    hidden: f32,
+    dots: Option<ShapedLine>,
+}
+
+/// Fade over about one letter, but leave the first and last letters fully
+/// readable when the line rests against that edge.
+fn edge_alpha(center: f32, clipped: f32, fade: f32) -> f32 {
+    let t = (center / fade).clamp(0.0, 1.0);
+    1.0 - (clipped / fade).clamp(0.0, 1.0) * (1.0 - t * t * (3.0 - 2.0 * t))
+}
+
+impl MovingLine {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let width = f32::from(bounds.size.width);
+        let fade = f32::from(self.size).min(width * 0.22).max(1.0);
+        let baseline = (self.height - self.line.ascent - self.line.descent) / 2.0 + self.line.ascent;
+        let origin = point(bounds.left() - px(self.offset), bounds.top());
+        let right = f32::from(self.line.width) - self.offset - width;
+        let mut glyphs =
+            self.line.runs.iter().flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph))).peekable();
+        while let Some((font, glyph)) = glyphs.next() {
+            let x = f32::from(glyph.position.x) - self.offset;
+            if x < -2.0 * f32::from(self.size) || x > width + f32::from(self.size) {
+                continue;
+            }
+            let end = glyphs.peek().map_or(self.line.width, |(_, next)| next.position.x);
+            let center = x + f32::from(end - glyph.position.x) * 0.5;
+            let mut color = self.color;
+            color.a *= edge_alpha(center, self.offset, fade) * edge_alpha(width - center, right, fade);
+            if glyph.index >= self.cut {
+                color.a *= self.hidden;
+            }
+            if color.a <= 0.0 {
+                continue;
+            }
+            let at = origin + glyph.position + point(px(0.0), baseline);
+            if glyph.is_emoji {
+                window.paint_emoji(at, font, glyph.id, self.size).ok();
+            } else {
+                window.paint_glyph(at, font, glyph.id, self.size, color).ok();
+            }
+        }
+        if let Some(dots) = &self.dots {
+            let at = origin + point(self.line.x_for_index(self.cut), px(0.0));
+            dots.paint(at, self.height, TextAlign::Left, None, window, cx).ok();
         }
     }
 }
@@ -513,30 +566,24 @@ fn prepare(
     }
     let line_height = style.line_height_in_pixels(window.rem_size());
     let reveal = reveal.value(now);
-    if reveal >= 1.0 {
-        return Drawn { body: Body::Lines { lines: vec![(shaped, -offset)], line_height }, hover };
-    }
-    // On the way between cut off and whole: one text, its visible part at full
-    // opacity, the hidden part and the ellipsis after the cut fading in turn.
     let (ellipsis, hidden) = reveal_looks(reveal);
-    let cut = cut_index(&text, width, style.font(), size, cx);
-    let cut_x = f32::from(shaped.x_for_index(cut));
-    let faded = |opacity: f32, len: usize| {
-        let mut run = style.to_run(len);
-        run.color.fade_out(1.0 - opacity);
-        run
+    let cut = if reveal >= 1.0 { text.len() } else { cut_index(&text, width, style.font(), size, cx) };
+    let dots = (ellipsis > 0.0).then(|| {
+        let mut run = style.to_run(ELLIPSIS.len());
+        run.color.fade_out(1.0 - ellipsis);
+        window.text_system().shape_line(ELLIPSIS.into(), size, &[run], None)
+    });
+    let moving = MovingLine {
+        line: shaped,
+        size,
+        height: line_height,
+        color: style.to_run(text.len()).color,
+        offset,
+        cut,
+        hidden,
+        dots,
     };
-    let mut runs = Vec::with_capacity(2);
-    if cut > 0 {
-        runs.push(style.to_run(cut));
-    }
-    runs.push(faded(hidden, text.len() - cut));
-    let mut lines = vec![(window.text_system().shape_line(text.clone(), size, &runs, None), -offset)];
-    if ellipsis > 0.0 {
-        let run = faded(ellipsis, ELLIPSIS.len());
-        lines.push((window.text_system().shape_line(ELLIPSIS.into(), size, &[run], None), cut_x - offset));
-    }
-    Drawn { body: Body::Lines { lines, line_height }, hover }
+    Drawn { body: Body::Moving(Box::new(moving)), hover }
 }
 
 /// `motion` over `share` of its time: the rest of a way that was partly gone.
@@ -547,6 +594,18 @@ fn scaled(motion: Motion, share: f32) -> Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edges_clear_at_rest_and_fade_only_near_hidden_letters() {
+        for center in 0..=20 {
+            let center = center as f32;
+            assert_eq!(edge_alpha(center, 0.0, 12.0), 1.0);
+            assert!(edge_alpha(center, 20.0, 12.0) <= edge_alpha(center + 1.0, 20.0, 12.0));
+        }
+        assert_eq!(edge_alpha(12.0, 20.0, 12.0), 1.0);
+        assert_eq!(edge_alpha(0.0, 20.0, 12.0), 0.0);
+        assert_eq!(edge_alpha(0.0, 6.0, 12.0), 0.5);
+    }
 
     #[test]
     fn the_ellipsis_and_the_hidden_letters_take_turns() {
