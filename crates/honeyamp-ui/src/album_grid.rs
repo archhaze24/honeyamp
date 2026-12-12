@@ -1478,12 +1478,11 @@ impl AlbumGrid {
             .font_family(frame.font.clone())
             .text_color(palette.text)
             .children(content);
-        // A committed sidebar swipe releases the shell's clip before the old
-        // columns finish moving into the narrower grid.
+        // Only a horizontal view swipe moves content outside the grid.
         div()
             .w(px(width))
             .h(px(height))
-            .when(swipe != px(0.0) || !self.model.reflow.done(now), |grid| grid.overflow_hidden())
+            .when(swipe != px(0.0), |grid| grid.overflow_hidden())
             .child(content)
             .into_any_element()
     }

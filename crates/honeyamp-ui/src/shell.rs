@@ -365,7 +365,7 @@ const SWIPE_VELOCITY_EXPIRY: f32 = 0.08;
 const LYRICS_CHROME_RELEASE: f32 = 0.2;
 
 enum SwipeLayout {
-    Sidebar { initial_exposure: (f32, f32), right_yields: bool },
+    Sidebar { right_yields: bool },
     Takeover,
     Lyrics(AnyView),
 }
@@ -705,7 +705,7 @@ impl Shell {
     }
 
     /// The width the centre is about to gain or lose while a panel slides. Hand it to
-    /// a grid in the centre so that it lays out for the final width at once.
+    /// a grid in the centre so it can choose its column count once per toggle.
     pub fn width_hint(&self) -> WidthHint {
         self.width_hint.clone()
     }
@@ -841,7 +841,6 @@ impl Shell {
                 let (_, room_without_left) = panels_that_fit(self.window_width, false);
                 let (_, room_with_left) = panels_that_fit(self.window_width, true);
                 SwipeLayout::Sidebar {
-                    initial_exposure: (self.left.room.value(now), self.right.room.value(now)),
                     right_yields: side == ShellSide::Left && self.right.open && room_without_left && !room_with_left,
                 }
             } else if side == ShellSide::Left && !self.left_in_place {
@@ -951,7 +950,7 @@ impl Shell {
         let committing = swipe.is_some();
         let right_yields = if let Some(swipe) = swipe {
             swipe.settle(true, Clock::global(cx));
-            matches!(swipe.layout, SwipeLayout::Sidebar { right_yields: true, .. })
+            matches!(swipe.layout, SwipeLayout::Sidebar { right_yields: true })
         } else {
             self.panel_swipe = None;
             false
@@ -1099,34 +1098,25 @@ impl Render for Shell {
         let (mut left, mut right) = (self.left.room.value(now), self.right.room.value(now));
         let mut left_swipe = false;
         let mut right_swipe = false;
-        let mut center_width = None;
         let mut takeover_slide = (!self.queue_slide.done(now)).then(|| (ShellSide::Right, self.queue_slide.value(now)));
         let mut lyrics_swipe = None;
         if let Some(swipe) = swipe {
             let exposure = swipe.exposure.value(now);
             match &swipe.layout {
-                SwipeLayout::Sidebar { initial_exposure: (initial_left, initial_right), right_yields } => {
-                    // Keep the grid still under the fingers. At commit its existing
-                    // width hint lets it reflow alongside the panel's last movement.
-                    if swipe.phase != SwipePhase::Committed {
-                        let initial = SidebarRooms::new(*initial_left, *initial_right, scale);
-                        center_width = Some((width - 2.0 * sizes::GAP - initial.total() / scale).max(0.0));
-                    }
-                    match swipe.side {
-                        ShellSide::Left => {
-                            left = exposure;
-                            left_swipe = true;
-                            if *right_yields {
-                                right = 1.0 - exposure;
-                                right_swipe = true;
-                            }
-                        }
-                        ShellSide::Right => {
-                            right = exposure;
+                SwipeLayout::Sidebar { right_yields } => match swipe.side {
+                    ShellSide::Left => {
+                        left = exposure;
+                        left_swipe = true;
+                        if *right_yields {
+                            right = 1.0 - exposure;
                             right_swipe = true;
                         }
                     }
-                }
+                    ShellSide::Right => {
+                        right = exposure;
+                        right_swipe = true;
+                    }
+                },
                 SwipeLayout::Takeover => {
                     takeover_slide = Some((swipe.side, exposure));
                 }
@@ -1143,13 +1133,13 @@ impl Render for Shell {
             Some(ShellSide::Right) => right = 0.0,
             None => {}
         }
-        // The clipped centre keeps its initial width during a swipe. During a
-        // transition, predict its final width from the same rooms used for layout.
+        // The centre and letter index follow the live edges. Panel targets
+        // keep the original column count until the gesture commits.
         let rooms = SidebarRooms::new(left, right, scale);
         let target_rooms = SidebarRooms::new(self.left.target(), self.right.target(), scale);
         let left_width = rooms.left / scale;
         let right_width = rooms.right / scale;
-        self.width_hint.set(if center_width.is_some() { 0.0 } else { rooms.pending_center_width(&target_rooms) });
+        self.width_hint.set(rooms.pending_center_width(&target_rooms));
         let slide = if reduce_motion { 0.0 } else { PANEL_SLIDE };
 
         if self.overlay_shown.done(now) && self.overlay_shown.target() == 0.0 {
@@ -1297,17 +1287,7 @@ impl Render for Shell {
                 None => div()
                     .h_full()
                     .pb(px(sizes::GAP))
-                    .when_some(center_width, |center, width| {
-                        center.overflow_hidden().child(
-                            div()
-                                .w(px(width))
-                                .h_full()
-                                .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
-                        )
-                    })
-                    .when(center_width.is_none(), |center| {
-                        center.child(self.slots.center.clone().cached(StyleRefinement::default().size_full()))
-                    }),
+                    .child(self.slots.center.clone().cached(StyleRefinement::default().size_full())),
             })
             .when_some(takeover_slide, |middle, (side, exposure)| {
                 let x = sizes::GAP + left_width;

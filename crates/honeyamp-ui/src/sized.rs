@@ -9,8 +9,8 @@ use gpui::{AnyElement, App, Bounds, Canvas, ContentMask, Pixels, Styled, Window,
 /// A grid decides its column count from its width. While a side panel slides, the
 /// width changes every frame, and the columns would reflow several times on the way.
 /// The container writes the difference between its final and its current width here
-/// each frame, and the grid lays out for the final width from the first frame on: one
-/// reflow, then the cells grow or shrink smoothly.
+/// each frame. The grid uses the final width to choose the column count once and
+/// the current width to size the cells throughout the transition.
 #[derive(Clone, Debug, Default)]
 pub struct WidthHint(Rc<Cell<f32>>);
 

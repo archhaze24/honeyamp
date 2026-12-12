@@ -478,9 +478,8 @@ pub(super) struct Model {
     /// places, and where those on screen were before.
     pub reflow: Tween,
     reflow_from: HashMap<usize, Place>,
-    /// The width the grid was laid out for when its container started to change
-    /// width; kept until the change is over.
-    frozen_width: Option<f32>,
+    /// Width at which the old columns were captured, before the panel settled.
+    reflow_width: f32,
 
     /// Viewport size and column count of the last frame.
     pub viewport: (f32, f32),
@@ -556,7 +555,7 @@ impl Model {
             panels: Vec::new(),
             reflow: Tween::fixed(1.0),
             reflow_from: HashMap::new(),
-            frozen_width: None,
+            reflow_width: 0.0,
             viewport: (0.0, 0.0),
             cols: 0,
             reveal_pending: true,
@@ -2404,14 +2403,24 @@ impl Model {
                 };
                 // A cell still gliding from an earlier change starts from where it is.
                 let here = match previous.get(&index) {
-                    Some(from) if progress < 1.0 => from.towards(here, progress),
+                    Some(from) if progress < 1.0 => self.fit_origin(*from).towards(here, progress),
                     _ => here,
                 };
                 (index, here)
             })
             .collect();
+        self.reflow_width = self.viewport.0;
         self.reflow =
             if clock.reduce_motion() { Tween::fixed(1.0) } else { clock.tween_at(now, 0.0, 1.0, Motion::REFLOW) };
+    }
+
+    // Both ends of the interpolation must fit the current room. Project the
+    // old columns into it too, leaving the shadows free to cross the padding.
+    fn fit_origin(&self, from: Place) -> Place {
+        let pad = self.metrics.pad_x;
+        let span = |width: f32| (width - 2.0 * pad).max(1.0);
+        let ratio = span(self.viewport.0) / span(self.reflow_width);
+        Place { left: pad + (from.left - pad) * ratio, side: from.side * ratio, ..from }
     }
 
     /// Where the cell of tile `index` is drawn while the columns change: between the
@@ -2423,7 +2432,7 @@ impl Model {
             return (target, 1.0);
         }
         match self.reflow_from.get(&index) {
-            Some(from) => (from.towards(target, progress), 1.0),
+            Some(from) => (self.fit_origin(*from).towards(target, progress), 1.0),
             None => (target, progress),
         }
     }
@@ -2504,21 +2513,33 @@ impl Model {
     /// geometry. `target_width` is the container's final width while it animates, or zero at rest.
     pub fn prepare_layout(&mut self, now: Time, width: f32, height: f32, target_width: f32, clock: &Clock) -> Prepared {
         self.follow_notes();
-        // While the container's width animates, the grid keeps one arrangement: the
-        // one for the narrower end, so that nothing is hidden under what slides in and
-        // the cells stay put while room opens beside them. It takes the final width
-        // once the animation is over.
+        // Predict only the column count. Covers and open panels always use the
+        // live width, even while the user holds or reverses a sidebar swipe.
         let first_layout = self.cols == 0;
-        let width = if target_width > 0.0 {
-            let start = *self.frozen_width.get_or_insert(if first_layout { width } else { self.viewport.0 });
-            start.min(target_width)
-        } else {
-            self.frozen_width = None;
-            width
-        };
-        let cols = self.metrics.columns_for(width);
+        let cols = self.metrics.columns_for(if target_width > 0.0 { target_width } else { width });
         let reflowed = !first_layout && cols != self.cols;
         let resized = !first_layout && (width, height) != self.viewport;
+        // A small pitch change accumulates over every preceding row. Keep the
+        // cursor at the same relative height as the covers grow or shrink.
+        let cursor_room = |layout: &GridLayout| {
+            let margin = layout.metrics.pad_top + layout.scrolloff();
+            (margin, (layout.clear_height() - layout.cell_height() - 2.0 * margin).max(0.0))
+        };
+        let anchor = if !reflowed
+            && width != self.viewport.0
+            && self.selection_on_screen
+            && self.focus() == GridFocus::Tiles
+            && !self.albums.is_empty()
+            && self.scroll.target() > 0.0
+        {
+            self.layout(now).map(|layout| {
+                let y = layout.row_top(layout.row_of(self.selected), true) - self.scroll.target();
+                let (margin, room) = cursor_room(&layout);
+                (y - margin) / room.max(1.0)
+            })
+        } else {
+            None
+        };
         // Keep the row being browsed when a zoom, resize or panel toggle
         // changes the grid width while the cursor is elsewhere.
         let browsing = if (reflowed || width != self.viewport.0)
@@ -2604,8 +2625,15 @@ impl Model {
         } else if resized && self.selection_on_screen && !self.albums.is_empty() {
             // A selection that was on screen stays there when the window changes size.
             let layout = self.layout_for(now, width, height, cols);
-            let current = self.scroll.target().min(layout.max_scroll(true));
-            if let Some(goal) = layout.scroll_to_reveal(layout.row_of(self.selected), current) {
+            let row = layout.row_of(self.selected);
+            let current = anchor
+                .map_or(self.scroll.target(), |fraction| {
+                    let (margin, room) = cursor_room(&layout);
+                    layout.row_top(row, true) - margin - fraction * room
+                })
+                .clamp(0.0, layout.max_scroll(true));
+            let goal = layout.scroll_to_reveal(row, current).unwrap_or(current);
+            if goal != self.scroll.target() {
                 self.scroll = ScrollMotion::Spring(Spring::rest(goal));
             }
         }
@@ -2964,6 +2992,57 @@ mod tests {
         // Once closed, the old panel is gone.
         model.prepare(Time(5.0), WIDTH, HEIGHT, 0.0, &clock);
         assert_eq!(model.panels.len(), 1);
+    }
+
+    #[test]
+    fn sidebar_preview_fills_the_live_width_and_reverses_without_reflow() {
+        let (mut model, clock) = grid();
+        for (frame, width) in [920.0, 1050.0, 914.5, WIDTH, 630.0, 507.0, WIDTH].into_iter().enumerate() {
+            let now = Time(1.0).after(frame as f32 / 120.0);
+            let layout = model.prepare(now, width, HEIGHT, WIDTH, &clock).layout;
+            assert_eq!(layout.cols, 5);
+            assert_eq!(layout.width, width);
+            assert!(model.reflow.done(now));
+            let right = layout.column_left(4) + layout.cover + model.metrics.pad_x;
+            assert!((right - width).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn sidebar_preview_keeps_the_selected_row_anchored_deep_in_the_grid() {
+        let (mut model, clock) = grid();
+        model.select(31, &clock, Time(0.1));
+        let initial = model.prepare(Time(1.0), WIDTH, HEIGHT, WIDTH, &clock).layout;
+        let row = initial.row_of(31);
+        let fraction = |layout: &GridLayout, scroll: f32| {
+            let margin = layout.metrics.pad_top + layout.scrolloff();
+            (layout.row_top(row, true) - scroll - margin)
+                / (layout.clear_height() - layout.cell_height() - 2.0 * margin)
+        };
+        let before = fraction(&initial, model.scroll.target());
+        for width in [WIDTH + 140.0, WIDTH + 70.0, WIDTH] {
+            let layout = model.prepare(Time(1.1), width, HEIGHT, WIDTH, &clock).layout;
+            assert!((fraction(&layout, model.scroll.target()) - before).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn sidebar_commit_keeps_moving_covers_inside_the_grid_even_on_reversal() {
+        let (mut model, clock) = grid();
+        model.prepare(Time(0.5), 715.0, HEIGHT, WIDTH, &clock);
+        for (frame, (width, goal)) in
+            [(715.0, 475.0), (600.0, 475.0), (475.0, 475.0), (480.0, WIDTH), (620.0, WIDTH)].into_iter().enumerate()
+        {
+            let now = Time(1.0).after(frame as f32 / 60.0);
+            let layout = model.prepare(now, width, HEIGHT, goal, &clock).layout;
+            assert_eq!(layout.cols, model.metrics.columns_for(goal));
+            for index in 0..10 {
+                let target = Place { left: layout.column_left(index % layout.cols), top: 0.0, side: layout.cover };
+                let (place, _) = model.reflow_place(index, target, now);
+                assert!(place.left >= model.metrics.pad_x - 0.001);
+                assert!(place.left + place.side <= width - model.metrics.pad_x + 0.001);
+            }
+        }
     }
 
     #[test]

@@ -29,7 +29,7 @@ All notable changes to honeyamp are documented here. The format follows
 - Pressing `gp` inside the playing album moves the cursor to its cover and leaves the track list open.
 - Switching tracks within the same queued album from the grid keeps the queue open. The highlight follows the title during rapid track changes.
 - Cover art stays visible when you scroll through albums selected from a group.
-- Album covers stay inside the grid as it rearranges after you swipe open a sidebar.
+- Covers and the alphabet index follow your fingers as you swipe either sidebar open or closed. Cover shadows stay visible as the grid rearranges.
 - The search window title updates when you change languages. Undo, lyrics and cache notifications now use the selected language.
 - After a scan, honeyamp looks for the playing track’s lyrics and builds its waveform while the rest of the library loads.
 

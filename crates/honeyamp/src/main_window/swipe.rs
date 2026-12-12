@@ -238,6 +238,9 @@ impl MainWindow {
                 self.shell.update(cx, |shell, cx| shell.finish_panel_swipe(side, open, commit, cx));
                 if commit {
                     self.run(Command::TogglePanel(panel), window, cx).ok();
+                    // A fully dragged panel can commit without changing bounds.
+                    // The cached grid still needs to read its new column target.
+                    self.grid.update(cx, |_, cx| cx.notify());
                 }
                 self.panel_swipe_preview = None;
             }
