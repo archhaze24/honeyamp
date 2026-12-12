@@ -1152,7 +1152,10 @@ impl QueueView {
                 };
                 let prefix: SharedString =
                     if album.detail.is_empty() { tracks.into() } else { format!("{tracks} · ").into() };
-                let mut line = div().flex_none().whitespace_nowrap().child(prefix.clone());
+                let mut line = div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .child(crate::fades::LiveLabel::row(("queue-count", entry), prefix.clone()));
                 if layout.fold < 1.0 {
                     let mut run = window.text_style().to_run(prefix.len());
                     run.font = gpui::Font { features: tabular(), ..gpui::font(frame.font.clone()) };
@@ -1209,7 +1212,10 @@ impl QueueView {
                                 .flex()
                                 .overflow_hidden()
                                 .children(count)
-                                .child(div().min_w_0().truncate().child(album.detail.clone())),
+                                .child(div().min_w_0().truncate().child(crate::fades::LiveLabel::row(
+                                    ("queue-detail", entry),
+                                    album.detail.clone(),
+                                ))),
                         ),
                 )
                 .children(chevron);

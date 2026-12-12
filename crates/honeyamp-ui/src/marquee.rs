@@ -129,7 +129,7 @@ fn back(t: f32) -> f32 {
 /// What a marquee remembers between frames: the text it shows and since when, and
 /// the timer that ends a pause.
 struct MarqueeState {
-    text: SharedString,
+    label: crate::fades::ChangingLabel,
     /// Where the text is in its cycle is counted from this moment. It may lie in the
     /// future (the text waits for it at its start).
     since: Time,
@@ -150,8 +150,10 @@ struct MarqueeState {
 impl MarqueeState {
     /// A marquee at rest, or one that shows its text whole from its first frame.
     fn new(text: SharedString, now: Time, active: bool) -> Self {
+        let mut label = crate::fades::ChangingLabel::default();
+        label.snap(text);
         Self {
-            text,
+            label,
             since: now,
             wake: None,
             active,
@@ -162,8 +164,8 @@ impl MarqueeState {
     }
 
     /// A new text starts its cycle from the beginning.
-    fn restart(&mut self, text: SharedString, now: Time) {
-        self.text = text;
+    fn restart(&mut self, text: SharedString, now: Time, clock: &Clock) {
+        self.label.set(text, clock);
         self.since = now;
         self.wake = None;
         self.back = (0.0, Time(f64::MIN));
@@ -428,7 +430,7 @@ impl MovingLine {
 }
 
 /// A text cut off with an ellipsis where it does not fit, as a plain element.
-fn still(text: SharedString, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Body {
+fn still(text: impl IntoElement, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Body {
     let mut element = div().w(bounds.size.width).h(bounds.size.height).truncate().child(text).into_any_element();
     element.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
     Body::Still(element)
@@ -497,20 +499,29 @@ fn prepare(
     // A text that was plain until now starts as an inactive marquee at rest.
     let born_active = cursor && !from_rest;
     let state = window.use_keyed_state(id, cx, |_, _| MarqueeState::new(text.clone(), now, born_active));
-    if state.read(cx).text != text {
-        state.update(cx, |state, _| state.restart(text.clone(), now));
+    if state.read(cx).label.text() != text.as_ref() {
+        state.update(cx, |state, cx| state.restart(text.clone(), now, Clock::global(cx)));
     }
     if reduce {
         state.update(cx, |state, _| state.cut_off(now));
         return Drawn { body: still(text, bounds, window, cx), hover: None };
     }
+    let stationary = |state: &Entity<MarqueeState>, window: &mut Window, cx: &mut App| {
+        let label = &state.read(cx).label;
+        if label.is_animating(now) {
+            crate::debug::animate(window, cx, "marquee text");
+            still(label.element(now), bounds, window, cx)
+        } else {
+            still(text.clone(), bounds, window, cx)
+        }
+    };
     let style = window.text_style();
     let size = style.font_size.to_pixels(window.rem_size());
     let shaped = window.text_system().shape_line(text.clone(), size, &[style.to_run(text.len())], None);
     let overflow = f32::from(shaped.width) - width;
     if overflow <= 0.5 {
         state.update(cx, |state, _| state.fits(cursor, now));
-        return Drawn { body: still(text, bounds, window, cx), hover: None };
+        return Drawn { body: stationary(&state, window, cx), hover: None };
     }
 
     let (active, turned) = {
@@ -559,10 +570,10 @@ fn prepare(
         });
     }
 
-    let hover = Some((window.insert_hitbox(bounds, HitboxBehavior::Normal), state));
+    let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
     // Cut off and staying so: what a plain cut-off text costs.
     if resting {
-        return Drawn { body: still(text, bounds, window, cx), hover };
+        return Drawn { body: stationary(&state, window, cx), hover: Some((hitbox, state)) };
     }
     let line_height = style.line_height_in_pixels(window.rem_size());
     let reveal = reveal.value(now);
@@ -583,7 +594,7 @@ fn prepare(
         hidden,
         dots,
     };
-    Drawn { body: Body::Moving(Box::new(moving)), hover }
+    Drawn { body: Body::Moving(Box::new(moving)), hover: Some((hitbox, state)) }
 }
 
 /// `motion` over `share` of its time: the rest of a way that was partly gone.
@@ -909,7 +920,7 @@ mod tests {
         text.hover = Some(Time(0.0));
         text.cut_off(Time(10.0));
         assert!(text.hover.is_none() && !text.active);
-        assert_eq!(text.text.as_ref(), "A title that does not fit", "the text stays");
+        assert_eq!(text.label.text(), "A title that does not fit", "the text stays");
         assert!(text.resting(Time(10.0), false));
     }
 
@@ -918,7 +929,8 @@ mod tests {
         let clock = Clock::new();
         let mut text = state(false);
         text.turn(&clock, Time(100.0), true, true, 100.0);
-        text.restart("Another".into(), Time(130.0));
+        text.restart("Another".into(), Time(130.0), &clock);
+        assert_eq!(text.label.text(), "Another");
         assert_eq!(text.place(Time(130.0), true, 100.0).0, 0.0);
         assert!(text.place(Time(130.0), true, 100.0).1.is_some());
     }

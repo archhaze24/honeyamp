@@ -8,25 +8,37 @@ use crate::motion::{Clock, Motion, Time, Tween};
 /// A label for transient controls that don't own a view. Only visible labels
 /// keep motion state, tied to the same position in the element tree.
 #[derive(IntoElement)]
-pub(crate) struct LiveLabel(ElementId, SharedString);
+pub(crate) struct LiveLabel {
+    id: ElementId,
+    text: SharedString,
+    fade_in: bool,
+}
 
 impl LiveLabel {
     pub(crate) fn new(id: impl Into<ElementId>, text: SharedString) -> Self {
-        Self(id.into(), text)
+        Self { id: id.into(), text, fade_in: true }
+    }
+
+    /// Virtualized rows are already present when scrolled into view.
+    /// Animate edits only, so scrolling never makes the text flicker.
+    pub(crate) fn row(id: impl Into<ElementId>, text: SharedString) -> Self {
+        Self { id: id.into(), text, fade_in: false }
     }
 }
 
 impl RenderOnce for LiveLabel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.0, cx, |_, _| {
+        let state = window.use_keyed_state(self.id, cx, |_, _| {
             let mut label = ChangingLabel::default();
-            label.snap(SharedString::default());
+            if self.fade_in {
+                label.snap(SharedString::default());
+            }
             label
         });
         state.update(cx, |label, cx| {
             let clock = Clock::global(cx);
             let now = clock.now();
-            label.set(self.1, clock);
+            label.set(self.text, clock);
             if label.is_animating(now) {
                 crate::debug::animate(window, cx, "live label");
             }
@@ -44,6 +56,10 @@ pub struct ChangingLabel {
 }
 
 impl ChangingLabel {
+    pub(crate) fn text(&self) -> &str {
+        self.text.as_deref().unwrap_or_default()
+    }
+
     /// Shows the first value immediately. Repeating it leaves any fade alone.
     pub fn set(&mut self, text: SharedString, clock: &Clock) {
         if clock.reduce_motion() {

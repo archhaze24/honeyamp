@@ -1673,7 +1673,7 @@ impl AlbumGrid {
             .children(notes)
             .child(
                 div()
-                    .id(("cell-title", index))
+                    .id(("cell-title", key.0))
                     .mt(px(9.0))
                     .w(px(side))
                     .h(px(text::BODY.line))
@@ -1699,6 +1699,9 @@ impl AlbumGrid {
                         Title::Marquee { cursor } => {
                             line.child(marquee::marquee_from_rest("cell-artist", album.artist.clone(), cursor))
                         }
+                        Title::Plain if !album.collage.is_empty() => line.truncate().child(
+                            crate::fades::LiveLabel::row("group-caption", crate::format::label(album.artist.clone())),
+                        ),
                         Title::Plain => line.truncate().child(crate::format::label(album.artist.clone())),
                     }),
             );
