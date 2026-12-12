@@ -409,6 +409,33 @@ impl Queue {
         }
     }
 
+    /// Insert a group of albums immediately after the current track. Splice
+    /// once so the rest of the queue only moves once. Unlike manual picks,
+    /// group actions still shuffle tracks within each album independently.
+    pub(crate) fn insert_albums_next(&mut self, albums: impl Iterator<Item = Vec<Track>>) -> bool {
+        let mut entries = Vec::new();
+        let mut blocks = Vec::new();
+        for tracks in albums.filter(|tracks| !tracks.is_empty()) {
+            let group = Some(self.new_group(tracks.len()));
+            let start = entries.len();
+            entries.extend(tracks.into_iter().map(|track| self.new_entry(track, group)));
+            blocks.push(start..entries.len());
+        }
+        if entries.is_empty() {
+            return false;
+        }
+        let split = self.split();
+        self.insert(entries, Placement::Next, Shuffle::Off);
+        if self.shuffle == Shuffle::Tracks {
+            // Next used to insert the last album first. Keep the RNG sequence.
+            let added = &mut self.order[split..];
+            for block in blocks.into_iter().rev() {
+                self.rng.shuffle(&mut added[block]);
+            }
+        }
+        true
+    }
+
     /// Queues an album, next or at the end. The queue's current track does not change.
     /// Returns the indices the album's tracks got.
     pub fn insert_album(&mut self, tracks: Vec<Track>, placement: Placement) -> Result<Range<usize>, QueueError> {
@@ -1374,6 +1401,42 @@ mod tests {
         q.insert_album(album("b", 2), Placement::End).expect("queued");
         assert_eq!(q.next(QueueEndPolicy::NextAlbum), Advance::Play(1));
         assert_eq!(current_key(&q), Some("b-1"));
+    }
+
+    #[test]
+    fn inserting_an_album_group_next_preserves_album_boundaries_and_shuffle() {
+        for shuffle in [Shuffle::Off, Shuffle::Tracks, Shuffle::Albums] {
+            let build = || {
+                let mut q = queue();
+                q.play_album(album("current", 7), Some(3)).unwrap();
+                q.set_shuffle(shuffle);
+                q
+            };
+            let mut reference = build();
+            let mut q = build();
+            let albums = || [album("a", 9), vec![], album("b", 13), album("a", 2)];
+            for tracks in albums().into_iter().rev() {
+                let _ = reference.insert_album(tracks, Placement::Next);
+            }
+            assert!(q.insert_albums_next(albums().into_iter()));
+            assert_eq!(keys(&q), keys(&reference));
+            assert_eq!(q.order, reference.order);
+            assert_eq!(q.cursor, reference.cursor);
+            assert!((4..28).all(|index| q.is_from_whole_album(index)));
+            assert!(!q.insert_albums_next([vec![]].into_iter()));
+        }
+    }
+
+    #[test]
+    fn next_with_a_gap_and_track_shuffle_does_not_split_the_added_albums() {
+        let mut q = queue();
+        q.set_shuffle(Shuffle::Tracks);
+        assert!(q.insert_albums_next([album("a", 9), album("b", 13)].into_iter()));
+        assert_eq!(q.cursor, Cursor::Gap(0));
+        assert!(q.order[..9].iter().all(|index| *index < 9));
+        assert!(q.order[9..].iter().all(|index| *index >= 9));
+        assert!(q.entries[..9].iter().all(|entry| entry.track.album_key == "a"));
+        assert!(q.entries[9..].iter().all(|entry| entry.track.album_key == "b"));
     }
 
     #[test]

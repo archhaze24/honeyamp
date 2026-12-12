@@ -2256,16 +2256,17 @@ impl Core {
                 }
             }
             Target::Artist(_) | Target::Year(_) | Target::Genre(_) => {
-                let mut albums = self.albums_of(&target);
+                let albums = self.albums_of(&target);
+                let tracks = albums.into_iter().map(|album| self.catalog.queue_tracks(album));
                 if placement == Placement::Next {
-                    // Each goes right after the current track: the last first keeps the order.
-                    albums.reverse();
+                    self.queue.insert_albums_next(tracks)
+                } else {
+                    let mut any = false;
+                    for album in tracks {
+                        any |= self.queue.insert_album(album, placement).is_ok();
+                    }
+                    any
                 }
-                let mut any = false;
-                for album in albums {
-                    any |= self.queue.insert_album(self.catalog.queue_tracks(album), placement).is_ok();
-                }
-                any
             }
         };
         if queued {

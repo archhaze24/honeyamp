@@ -365,6 +365,7 @@ pub struct QueueView {
     albums: Vec<QueueAlbum>,
     cover_window: Option<Range<usize>>,
     covered: std::collections::HashSet<usize>,
+    cover_fades: HashMap<u64, Tween>,
     /// The playing track as `(entry id, track)`.
     playing: Option<(u64, usize)>,
     remaining: SharedString,
@@ -428,6 +429,7 @@ impl QueueView {
             albums: Vec::new(),
             cover_window: None,
             covered: Default::default(),
+            cover_fades: HashMap::new(),
             playing: None,
             remaining: SharedString::default(),
             heading: ChangingLabel::default(),
@@ -481,6 +483,9 @@ impl QueueView {
             })
             .collect();
         self.geometry = Geometry::new(blocks);
+        if let Some(flow) = &mut self.reflow {
+            flow.measure(&self.albums, &self.geometry);
+        }
         self.cursor = self.cursor.and_then(|(entry, track)| {
             let album = self.position_of(entry)?;
             let count = self.albums[album].tracks.len();
@@ -982,6 +987,7 @@ impl QueueView {
             crate::debug::animate(window, cx, "queue scroll");
         }
         self.tick_reflow(now, window, cx);
+        self.cover_fades.retain(|_, fade| !fade.done(now));
         self.visual.tick();
         let line = self.drag_line(bounds, now, window, cx);
         let total = self.painted_total(now);
@@ -1008,9 +1014,9 @@ impl QueueView {
                     .into_any_element(),
             );
         }
-        let blocks = if self.reflow.is_some() {
-            // Blocks can still be leaving the viewport. Keep their images until they settle.
-            0..self.albums.len()
+        let blocks = if let Some(flow) = &self.reflow {
+            // Include blocks still leaving the viewport, even if the scroll moved too.
+            flow.candidates(&self.geometry, scroll, height)
         } else {
             let visible = self.geometry.visible_blocks(scroll, height);
             self.request_covers(visible.clone(), cx);
@@ -1045,20 +1051,35 @@ impl QueueView {
                 .bg(placeholder(album.colors.primary))
                 .shadow(theme::drop_shadow(6.0, 16.0, -6.0, 0.7));
             if let Some(image) = &album.cover {
-                cover = cover.child(
-                    img(image.clone()).size(px(COVER)).rounded(px(radius::COVER_SMALL)).object_fit(ObjectFit::Cover),
-                );
+                let mut picture =
+                    img(image.clone()).size(px(COVER)).rounded(px(radius::COVER_SMALL)).object_fit(ObjectFit::Cover);
+                if let Some(fade) = self.cover_fades.get(&entry) {
+                    crate::debug::animate(window, cx, "queue cover");
+                    picture = picture.opacity(fade.value(now));
+                }
+                cover = cover.child(picture);
             }
             // A folded album says how much it holds instead of listing it.
-            let detail: SharedString = if folded {
-                let count = match album.tracks.len() {
+            let count = (layout.fold > 0.0).then(|| {
+                let tracks = match album.tracks.len() {
                     1 => "1 track".to_string(),
                     count => format!("{count} tracks"),
                 };
-                if album.detail.is_empty() { count.into() } else { format!("{count} · {}", album.detail).into() }
-            } else {
-                album.detail.clone()
-            };
+                let prefix: SharedString =
+                    if album.detail.is_empty() { tracks.into() } else { format!("{tracks} · ").into() };
+                let mut line = div().flex_none().whitespace_nowrap().child(prefix.clone());
+                if layout.fold < 1.0 {
+                    let mut run = window.text_style().to_run(prefix.len());
+                    run.font = gpui::Font { features: tabular(), ..gpui::font(frame.font.clone()) };
+                    let width = window.text_system().shape_line(prefix, px(11.0), &[run], None).width;
+                    // Fade the complete count before reclaiming its width. Clipping
+                    // it during the slide would leave half a word next to the year.
+                    let alpha = ((layout.fold - 0.6) / 0.4).max(0.0);
+                    let space = (layout.fold / 0.6).min(1.0);
+                    line = line.w(width * space).overflow_hidden().opacity(alpha);
+                }
+                line
+            });
             let foldable = self.is_foldable(block);
             let first_track = self.geometry.first_track_stop(block);
             // The title of the album the cursor is in scrolls when it does not fit, and
@@ -1067,8 +1088,9 @@ impl QueueView {
             let title = div().h(px(text::BODY.line)).font_weight(FontWeight::SEMIBOLD);
             let title = title.child(marquee_when(("queue-title", block), album.title.clone(), title_moves));
             let chevron = foldable.then(|| {
-                let shape = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
-                icon(shape, 14.0, palette.text_3)
+                let angle = std::f32::consts::FRAC_PI_2 * (1.0 - layout.fold);
+                icon(Icon::ChevronRight, 14.0, palette.text_3)
+                    .with_transformation(gpui::Transformation::rotate(gpui::radians(angle)))
             });
             let head = div()
                 .absolute()
@@ -1099,8 +1121,10 @@ impl QueueView {
                                 .line_height(px(15.0))
                                 .text_color(palette.text_3)
                                 .font_features(tabular())
-                                .truncate()
-                                .child(detail),
+                                .flex()
+                                .overflow_hidden()
+                                .children(count)
+                                .child(div().min_w_0().truncate().child(album.detail.clone())),
                         ),
                 )
                 .children(chevron);

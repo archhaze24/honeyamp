@@ -10,6 +10,7 @@ pub(super) struct BlockFrame {
     pub top: f32,
     pub height: f32,
     pub alpha: f32,
+    pub fold: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -20,11 +21,32 @@ struct RowFrame {
 }
 
 impl Reflow {
+    pub(super) fn measure(&mut self, albums: &[QueueAlbum], geometry: &Geometry) {
+        self.travel = 0.0..0.0;
+        for (i, album) in albums.iter().enumerate() {
+            if let Some(old) = self.blocks.get(&album.id) {
+                let delta = old.top - geometry.tops[i];
+                self.travel.start = self.travel.start.min(delta);
+                self.travel.end = self.travel.end.max(delta + old.height - geometry.height_of(i));
+            }
+        }
+    }
+
+    pub(super) fn candidates(&self, geometry: &Geometry, scroll: f32, height: f32) -> Range<usize> {
+        // A block intersects if its top has not passed the bottom of the
+        // viewport and its bottom still reaches the top at either endpoint.
+        let above = self.travel.end.max(0.0) + 1.0;
+        let below = (-self.travel.start).max(0.0) + 1.0;
+        geometry.visible_blocks(scroll - above, height + above + below)
+    }
+
     pub(super) fn shift_origin(&mut self, delta: f32) {
         for frame in self.blocks.values_mut() {
             frame.top += delta;
         }
         self.total += delta;
+        self.travel.start += delta;
+        self.travel.end += delta;
     }
 }
 
@@ -47,6 +69,8 @@ pub(super) struct Reflow {
     rows: HashMap<u64, RowFrame>,
     total: f32,
     moved: Option<Moved>,
+    // Extremes of old minus new coordinates of block edges.
+    travel: Range<f32>,
 }
 
 fn interpolate(start: f32, end: f32, t: f32) -> f32 {
@@ -119,7 +143,12 @@ impl QueueView {
     }
 
     pub(super) fn block_frame(&self, block: usize, now: Time) -> BlockFrame {
-        let target = BlockFrame { top: self.geometry.tops[block], height: self.geometry.height_of(block), alpha: 1.0 };
+        let target = BlockFrame {
+            top: self.geometry.tops[block],
+            height: self.geometry.height_of(block),
+            alpha: 1.0,
+            fold: f32::from(self.geometry.folded[block]),
+        };
         let Some(flow) = &self.reflow else { return target };
         let id = self.albums[block].id;
         let t = flow.phase.value(now);
@@ -130,6 +159,7 @@ impl QueueView {
             top: interpolate(old.top, target.top, t),
             height: interpolate(old.height, target.height, t),
             alpha: interpolate(old.alpha, 1.0, t),
+            fold: interpolate(old.fold, target.fold, t),
         }
     }
 
@@ -190,6 +220,7 @@ impl QueueView {
             blocks,
             rows,
             moved,
+            travel: 0.0..0.0,
         });
     }
 
@@ -211,6 +242,55 @@ impl QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reflow_candidates_include_every_visible_frame_during_an_anchored_fold() {
+        let geometry = |fold| {
+            Geometry::new((0..1000).map(|i| Block { tracks: 12, foldable: true, folded: i != 500 || fold }).collect())
+        };
+        let before = geometry(false);
+        let after = geometry(true);
+        let albums: Vec<_> = (0..1000)
+            .map(|id| QueueAlbum {
+                id,
+                title: SharedString::default(),
+                artist: SharedString::default(),
+                detail: SharedString::default(),
+                colors: CoverColors::single(crate::tint::Rgb::new(1, 2, 3)),
+                cover: None,
+                tracks: Vec::new(),
+                whole: true,
+            })
+            .collect();
+        let mut flow = Reflow {
+            phase: Tween::fixed(0.0),
+            total: 0.0,
+            moved: None,
+            rows: HashMap::new(),
+            travel: 0.0..0.0,
+            blocks: (0..1000)
+                .map(|i| {
+                    (i as u64, BlockFrame { top: before.tops[i], height: before.height_of(i), alpha: 1.0, fold: 0.0 })
+                })
+                .collect(),
+        };
+        flow.measure(&albums, &after);
+        flow.shift_origin(-147.0);
+        for step in 0..=20 {
+            let t = step as f32 / 20.0;
+            let scroll = after.tops[500] - 400.0 + t * 850.0;
+            let candidates = flow.candidates(&after, scroll, 512.0);
+            assert!(candidates.len() < 20);
+            for (i, album) in albums.iter().enumerate() {
+                let old = flow.blocks[&album.id];
+                let top = interpolate(old.top, after.tops[i], t);
+                let height = interpolate(old.height, after.height_of(i), t);
+                if top <= scroll + 512.0 && top + height >= scroll {
+                    assert!(candidates.contains(&i));
+                }
+            }
+        }
+    }
+
     #[test]
     fn step_moves_paint_the_selection_over_its_neighbours() {
         assert_eq!(paint_order(1..6, |i| (2..5).contains(&i)).collect::<Vec<_>>(), [1, 5, 2, 3, 4]);
