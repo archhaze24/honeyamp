@@ -53,6 +53,8 @@ use super::waveform::WaveformWorker;
 use super::{Input, PlayerEvent, Publish, Request, Target, Update, loudness};
 use honeyamp_library::covers::{CoverCache, CoverOptions};
 
+mod preferences;
+
 /// How often the position is published while playing.
 const TICK: Duration = Duration::from_millis(33);
 
@@ -101,6 +103,7 @@ pub(crate) type PositionSlot = Arc<Mutex<Option<(EntryId, Duration)>>>;
 
 /// What the player thread starts with.
 pub(crate) struct CoreSetup {
+    pub(crate) profile: Option<crate::net::NetworkPermissions>,
     pub(crate) search: SearchHandle,
     pub(crate) config: Config,
     pub(crate) config_file: Option<PathBuf>,
@@ -216,6 +219,9 @@ struct Undo {
 struct Core {
     config: Config,
     config_file: Option<PathBuf>,
+    file_preferences: bool,
+    profile: Option<crate::net::NetworkPermissions>,
+    setup_status: Option<crate::store::SetupStatus>,
     engine: Engine,
     /// The sample peaks measured by waveforms, for gains whose tags state none.
     peaks: RefCell<PeakBook>,
@@ -360,11 +366,12 @@ impl Core {
         let view = Arc::new(arrange(catalog.clone(), &config.views[view_index], &HashMap::new()));
         let waiting = data.waiting_for_store();
         let (volume, muted) = load_volume(&mut data);
-        let ui = load_ui(&mut data, &config);
+        let (ui, file_preferences) = preferences::load(&mut data, &mut config, setup.config_file.as_deref(), &publish);
         let command_usage = Arc::new(
             data.setting(COMMAND_USAGE_SETTING).map(|text| CommandUsage::from_setting(&text)).unwrap_or_default(),
         );
         let picks = Picks::new(data.search_picks());
+        let setup_status = preferences::permissions(&mut data, setup.profile.as_ref());
         setup.network.set(ui.network);
         setup.artist_pictures.set(ui.artist_pictures);
         let online_lyrics = setup.gate.clone().and_then(|gate| {
@@ -382,6 +389,9 @@ impl Core {
         let mut core = Core {
             config,
             config_file: setup.config_file,
+            file_preferences,
+            profile: setup.profile,
+            setup_status,
             engine: setup.engine,
             peaks: RefCell::new(PeakBook::new(setup.waveform_dir.clone())),
             gains: RefCell::new(HashMap::new()),
@@ -508,7 +518,7 @@ impl Core {
             self.delay_correction_ms = self.data.output_delay_correction(device);
             self.apply_output_delay();
         }
-        self.ui = load_ui(&mut self.data, &self.config);
+        self.reload_preferences();
         self.search.set_filter_order(self.ui.filter_order);
         self.picks = Picks::new(self.data.search_picks());
         self.search.set_picks(Arc::new(self.picks.clone()));
@@ -713,7 +723,7 @@ impl Core {
                 self.refresh_history();
                 self.picks = Picks::new(self.data.search_picks());
                 self.search.set_picks(Arc::new(self.picks.clone()));
-                self.ui = load_ui(&mut self.data, &self.config);
+                self.reload_preferences();
                 self.search.set_filter_order(self.ui.filter_order);
                 self.command_usage = Arc::new(
                     self.data
@@ -780,6 +790,7 @@ impl Core {
                 || self.online_lyrics.as_ref().is_some_and(|online| online.is_asking(&now.track))
         });
         PlayerState {
+            setup: self.setup_status,
             playback: self.playback(),
             now_playing,
             lyrics_fetching,
@@ -1709,6 +1720,11 @@ impl Core {
             }
             Request::Rescan => self.job(LibraryJob::Rescan(None)),
             Request::SetConfig(config) => self.set_config(*config),
+            Request::ReloadPermissions => {
+                let old = self.setup_status;
+                self.setup_status = preferences::permissions(&mut self.data, self.profile.as_ref());
+                self.permissions_changed(old);
+            }
             Request::CoverColours(colours) => self.job(LibraryJob::CoverColours(colours)),
             Request::SaveSession => {
                 self.session_dirty = true;
@@ -1806,6 +1822,11 @@ impl Core {
                     self.notice(tr("player-cache-pictures-off").into());
                 } else if action != CacheBuildAction::Start && !self.gate.as_ref().is_some_and(Gate::is_on) {
                     self.notice(tr("player-cache-offline").into());
+                } else if self.gate.as_ref().is_some_and(|gate| {
+                    (action == CacheBuildAction::Lyrics && !gate.lyrics_allowed())
+                        || (action == CacheBuildAction::Pictures && !gate.pictures_allowed())
+                }) {
+                    self.notice(tr("player-cache-permission").into());
                 } else if self.catalog.albums().is_empty() {
                     self.notice(tr("card-empty").into());
                 } else {
@@ -2020,6 +2041,19 @@ impl Core {
     }
 
     fn save_setting(&mut self, key: &str, value: String) {
+        if let Some(edit) = preferences::edit(key, &self.ui)
+            && let Some(path) = &self.config_file
+        {
+            if !self.file_preferences {
+                self.error(format!("the setting {key} is temporary until the config and user data can be loaded"));
+                return;
+            }
+            match crate::config::edit_settings(path, &[edit]) {
+                Ok(_) => preferences::copy_to_config(&self.ui, &mut self.config),
+                Err(error) => self.error(format!("the setting {key} was not saved: {error}")),
+            }
+            return;
+        }
         if let Err(error) = self.data.write(Write::Setting { key: key.to_string(), value }) {
             self.error(format!("the setting {key} was not saved: {error}"));
         }
@@ -2565,11 +2599,11 @@ impl Core {
         if self.history_worker.as_ref().is_some_and(|worker| !self.can_sync_to(Path::new(&worker.root))) {
             self.set_history_sync(None, true);
         }
-        // The config gives the waveform, the spectrum and the filter order until they are
-        // changed by command.
-        self.ui = load_ui(&mut self.data, &self.config);
+        let old_setup = self.setup_status;
+        self.reload_preferences();
         self.search.set_filter_order(self.ui.filter_order);
         self.apply_network();
+        self.permissions_changed(old_setup);
         self.artist_pictures.set(self.ui.artist_pictures);
         if views_changed {
             self.view_index = find_view(&self.config.views, &view_name)
@@ -2579,6 +2613,16 @@ impl Core {
         }
         self.apply_output_delay();
         self.sync_engine();
+    }
+
+    fn permissions_changed(&mut self, old: Option<crate::store::SetupStatus>) {
+        if old != self.setup_status {
+            if let Some(online) = self.online_lyrics.as_mut() {
+                online.network_changed();
+            }
+            self.publish_lyrics();
+            self.state_dirty = true;
+        }
     }
 
     // The library.

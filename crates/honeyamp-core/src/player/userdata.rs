@@ -202,6 +202,13 @@ impl UserData {
         self.reader().is_none()
     }
 
+    /// One-time preference migration needs a durable marker and must distinguish
+    /// missing keys from a database that could not be read.
+    pub(super) fn persistent_reader(&mut self) -> Option<&UserStore> {
+        self.file()?;
+        self.reader().map(|store| &*store)
+    }
+
     /// Missing settings may use defaults. An unavailable database must not
     /// silently permit network requests or unmute playback.
     pub(super) fn protected_flag(&mut self, key: &str, default: bool, unavailable: bool) -> bool {

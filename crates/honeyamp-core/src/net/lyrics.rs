@@ -340,7 +340,7 @@ impl OnlineLyrics {
     /// is being asked for, or its last request failed a moment ago. Nothing while the
     /// network is off.
     pub(crate) fn want(&mut self, track: TrackKey, query: impl FnOnce() -> Option<Query>, urgency: Urgency) {
-        if !self.gate.is_on()
+        if !self.gate.lyrics_allowed()
             || self.asked.get(&track).is_some_and(|asked| *asked >= urgency)
             || self.failed.get(&track).is_some_and(|at| at.elapsed() < RETRY_FAILED)
             || self.cache.read(&track).is_some_and(|cached| cached.stands(unix_now()))
@@ -359,7 +359,7 @@ impl OnlineLyrics {
     /// Asks for a track's lyrics whatever the cache holds: `lyrics-fetch`. Returns
     /// `false` while the network is off.
     pub(crate) fn refetch(&mut self, track: TrackKey, query: Query) -> bool {
-        if !self.gate.is_on() {
+        if !self.gate.lyrics_allowed() {
             return false;
         }
         self.failed.remove(&track);
@@ -371,7 +371,7 @@ impl OnlineLyrics {
     /// the cache says of those without synced lyrics: `lyrics-fetch album`. Returns how
     /// many tracks are asked for, or `None` while the network is off.
     pub(crate) fn fetch_album(&mut self, album: String, tracks: Vec<(TrackKey, Query)>) -> Option<usize> {
-        if !self.gate.is_on() {
+        if !self.gate.lyrics_allowed() {
             return None;
         }
         let tracks: Vec<(TrackKey, Query)> = tracks
@@ -488,6 +488,21 @@ mod tests {
         let instrumental = cache.read(&key(3)).expect("cached");
         assert!(instrumental.stands(1_000 + week));
         assert!(dir.path().join(CACHE_FOLDER).join(format!("h-{:032x}.json", 1)).is_file());
+    }
+
+    #[test]
+    fn denied_lyrics_keep_the_cache_and_skip_even_forced_fetches() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true))
+            .with_permissions(crate::net::NetworkPermissions::new(false, true));
+        let mut online = OnlineLyrics::start(gate, dir.path(), |_| {}).expect("started");
+        online.cache.write(&key(1), &Found::Synced("[00:01.00] One".into()), unix_now()).expect("cached");
+        assert!(online.synced(&key(1)).is_some());
+        online.want(key(2), || panic!("denied query"), Urgency::Now);
+        assert!(!online.refetch(key(2), query("Unknown")));
+        assert_eq!(online.fetch_album("Quiet Water".into(), vec![(key(2), query("Unknown"))]), None);
+        assert!(fixtures.asked().is_empty());
     }
 
     #[test]

@@ -1095,6 +1095,37 @@ fn plain_sidecars_allow_cache_builds_and_manual_fetches() {
 }
 
 #[test]
+fn profile_grants_allow_current_lyrics_only_after_consent() {
+    require_encoders!();
+    use honeyamp_core::store::SetupStatus;
+
+    let fixture = Fixture::new(1_500);
+    let http = Arc::new(FakeLrclib::default());
+    let (mut options, mut audio) = fixture.manual_options(fixture.config());
+    options.permissions = None;
+    options.http = Some(http.clone());
+    let mut h = Harness::start(options);
+    h.wait_ready();
+    assert_eq!(h.state.setup, Some(SetupStatus::New));
+    h.player.send(Request::Play(Target::Album(h.album("Copper Lake"))));
+    audio.advance(&mut h, 1);
+    h.sync_playback();
+    assert!(http.asked.lock().unwrap().is_empty());
+    let store = UserStore::open(&fixture.user_store).unwrap();
+    store.finish_setup(false, true).unwrap();
+    h.player.send(Request::SetConfig(Box::new(fixture.config())));
+    h.wait("pictures only", |h| h.state.setup == Some(SetupStatus::Complete { lyrics: false, pictures: true }));
+    assert!(http.asked.lock().unwrap().is_empty());
+    store.finish_setup(true, false).unwrap();
+    h.player.send(Request::SetConfig(Box::new(fixture.config())));
+    h.wait("current lyrics after consent", |h| h.lyrics.as_ref().is_some_and(|l| l.source == LyricsSource::Lrclib));
+    store.finish_setup(false, false).unwrap();
+    h.player.send(Request::ReloadPermissions);
+    h.wait("grants revoked", |h| h.state.setup == Some(SetupStatus::Complete { lyrics: false, pictures: false }));
+    assert!(h.state.ui.network);
+}
+
+#[test]
 fn tracks_without_an_lrc_get_their_lyrics_from_lrclib() {
     require_encoders!();
     let fixture = Fixture::new(1_500);

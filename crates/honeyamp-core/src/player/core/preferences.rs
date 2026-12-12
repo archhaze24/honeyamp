@@ -1,0 +1,125 @@
+//! Preferences that used to shadow config.toml after the first command.
+//! Keep the old rows for older installations. Only mark this profile as migrated
+//! after the complete file has been validated and written.
+
+use super::{
+    ARTIST_PICTURES_SETTING, Config, Core, FILTER_ORDER_SETTING, LANGUAGE_SETTING, MUSICBRAINZ_WARNINGS_SETTING,
+    NETWORK_SETTING, POWER_SETTING, Path, PlayerEvent, Publish, SPECTRUM_SETTING, UI_SCALE_SETTING, UiSettings, Update,
+    UserData, WAVEFORM_SETTING, load_ui,
+};
+use crate::config::{SettingEdit, SettingValue, edit_settings};
+
+const MIGRATED: &str = "local.preferences_in_config.v1";
+const KEYS: &[&str] = &[
+    WAVEFORM_SETTING,
+    SPECTRUM_SETTING,
+    LANGUAGE_SETTING,
+    UI_SCALE_SETTING,
+    FILTER_ORDER_SETTING,
+    POWER_SETTING,
+    NETWORK_SETTING,
+    MUSICBRAINZ_WARNINGS_SETTING,
+    ARTIST_PICTURES_SETTING,
+];
+
+pub(super) fn edit(key: &str, ui: &UiSettings) -> Option<SettingEdit> {
+    use SettingValue::{Bool, Integer, Text};
+    let (section, key, value) = match key {
+        WAVEFORM_SETTING => ("appearance", "waveform", Bool(ui.waveform)),
+        SPECTRUM_SETTING => ("appearance", "spectrum", Bool(ui.spectrum)),
+        LANGUAGE_SETTING => ("appearance", "language", Text(ui.language.code().into())),
+        UI_SCALE_SETTING => ("appearance", "ui_scale", Integer(ui.ui_scale.into())),
+        FILTER_ORDER_SETTING => ("appearance", "filter_order", Text(ui.filter_order.name().into())),
+        POWER_SETTING => ("appearance", "power", Text(ui.power.name().into())),
+        NETWORK_SETTING => ("network", "enabled", Bool(ui.network)),
+        MUSICBRAINZ_WARNINGS_SETTING => ("library", "musicbrainz_warnings", Bool(ui.musicbrainz_warnings)),
+        ARTIST_PICTURES_SETTING => ("appearance", "artist_pictures", Bool(ui.artist_pictures)),
+        _ => return None,
+    };
+    Some(SettingEdit { section, key, value: Some(value) })
+}
+
+pub(super) fn copy_to_config(ui: &UiSettings, config: &mut Config) {
+    let appearance = &mut config.appearance;
+    appearance.waveform = ui.waveform;
+    appearance.spectrum = ui.spectrum;
+    appearance.language = ui.language;
+    appearance.ui_scale = ui.ui_scale;
+    appearance.filter_order = ui.filter_order;
+    appearance.power = ui.power;
+    appearance.artist_pictures = ui.artist_pictures;
+    config.network.enabled = ui.network;
+    config.library.musicbrainz_warnings = ui.musicbrainz_warnings;
+}
+
+fn migrate(store: &crate::store::UserStore, path: &Path, ui: &UiSettings, config: &mut Config) -> Result<(), String> {
+    if store.setting(MIGRATED).map_err(|e| e.to_string())?.is_some() {
+        return Ok(());
+    }
+    let mut edits = Vec::new();
+    for key in KEYS {
+        if store.setting(key).map_err(|e| e.to_string())?.is_some()
+            && let Some(edit) = edit(key, ui)
+        {
+            edits.push(edit);
+        }
+    }
+    if !edits.is_empty() {
+        edit_settings(path, &edits).map_err(|e| e.to_string())?;
+        copy_to_config(ui, config);
+    }
+    store.set_setting(MIGRATED, "1").map_err(|e| e.to_string())
+}
+
+pub(super) fn load(
+    data: &mut UserData,
+    config: &mut Config,
+    path: Option<&Path>,
+    publish: &Publish,
+) -> (UiSettings, bool) {
+    let mut ui = load_ui(data, config);
+    let Some(path) = path else { return (ui, false) };
+    if config.startup_fallback {
+        ui.network = false;
+        return (ui, false);
+    }
+    let Some(store) = data.persistent_reader() else { return (ui, false) };
+    if let Err(error) = migrate(store, path, &ui, config) {
+        publish(Update::Event(PlayerEvent::Error(format!("could not migrate preferences to config.toml: {error}"))));
+        ui.network = false;
+        return (ui, false);
+    }
+    let appearance = &config.appearance;
+    ui.waveform = appearance.waveform;
+    ui.spectrum = appearance.spectrum;
+    ui.language = appearance.language;
+    ui.ui_scale = appearance.ui_scale;
+    ui.filter_order = appearance.filter_order;
+    ui.power = appearance.power;
+    ui.artist_pictures = appearance.artist_pictures;
+    ui.network = config.network.enabled;
+    ui.musicbrainz_warnings = config.library.musicbrainz_warnings;
+    (ui, true)
+}
+
+pub(super) fn permissions(
+    data: &mut UserData,
+    grants: Option<&crate::net::NetworkPermissions>,
+) -> Option<crate::store::SetupStatus> {
+    let grants = grants?;
+    let status = data.persistent_reader().and_then(|store| store.setup_status().ok());
+    if let Some(crate::store::SetupStatus::Complete { lyrics, pictures }) = status {
+        grants.set(lyrics, pictures);
+    } else {
+        grants.set(false, false);
+    }
+    status
+}
+
+impl Core {
+    pub(super) fn reload_preferences(&mut self) {
+        self.setup_status = permissions(&mut self.data, self.profile.as_ref());
+        (self.ui, self.file_preferences) =
+            load(&mut self.data, &mut self.config, self.config_file.as_deref(), &self.publish);
+    }
+}

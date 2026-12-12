@@ -31,6 +31,8 @@ pub enum Playback {
 /// playing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerState {
+    /// Local setup and plugin consent, if the profile could be read.
+    pub setup: Option<crate::store::SetupStatus>,
     /// Playing, paused or stopped.
     pub playback: Playback,
     /// The current track, also while paused, and after a stop until the queue changes.

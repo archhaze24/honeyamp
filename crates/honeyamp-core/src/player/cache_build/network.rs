@@ -54,7 +54,7 @@ impl Jobs {
             library
                 .artists
                 .iter()
-                .take_while(|_| gate.is_on())
+                .take_while(|_| gate.pictures_allowed())
                 .filter(|artist| pictures.missing(&artist.key, now))
                 .map(|artist| ArtistWish { artist: artist.key, name: artist.name.clone() })
                 .collect()
@@ -68,7 +68,7 @@ impl Jobs {
                 .iter()
                 .filter_map(|&album| library.album(album))
                 .flat_map(|album| album.track_ids())
-                .take_while(|_| gate.is_on())
+                .take_while(|_| gate.lyrics_allowed())
                 .filter(|&id| needs_synced_lyrics(setup.local_lyrics.as_ref(), library, id))
                 .filter_map(|id| library.track(id))
                 .filter(|track| {
@@ -87,7 +87,7 @@ impl Jobs {
     pub(super) fn start(self, setup: &CacheSetup, gate: Option<Gate>) -> Workers {
         let mut workers = Workers::default();
         let Some(gate) = gate else { return workers };
-        if !self.pictures.is_empty() {
+        if !self.pictures.is_empty() && gate.pictures_allowed() && setup.artist_pictures.is_on() {
             let cache = PictureCache::new(&setup.cache_dir);
             let publish = setup.publish.clone();
             let wanted = setup.artist_pictures.clone();
@@ -97,7 +97,7 @@ impl Jobs {
                     return Ok(false);
                 }
                 let (picture, cached) = match cache.fetch(gate, &wanted, &wish, false) {
-                    Err(HttpError::Offline) if gate.is_on() => return Ok(false),
+                    Err(HttpError::Offline) if gate.pictures_allowed() => return Ok(false),
                     result => result?,
                 };
                 let found = !cached && picture.is_some();
@@ -105,7 +105,7 @@ impl Jobs {
                 Ok(found)
             });
         }
-        if !self.lyrics.is_empty() {
+        if !self.lyrics.is_empty() && gate.lyrics_allowed() {
             let cache = LyricsCache::new(&setup.cache_dir);
             let input = setup.input.clone();
             workers.lyrics =
@@ -127,7 +127,7 @@ fn fetch_lyrics(gate: &Gate, cache: &LyricsCache, track: TrackKey, query: &Query
         return Ok(false);
     }
     let found = lrclib::fetch(gate, query)?;
-    if !gate.is_on() {
+    if !gate.lyrics_allowed() {
         return Err(HttpError::Offline);
     }
     let written =
@@ -249,7 +249,7 @@ mod tests {
     use honeyamp_library::Sidecar;
     use honeyamp_library::covers::{CoverCache, CoverOptions};
 
-    use crate::net::{NetworkSwitch, fixture::Fixtures};
+    use crate::net::{NetworkPermissions, NetworkSwitch, fixture::Fixtures};
     use crate::testlib::{self, AlbumSpec};
 
     fn setup(dir: &std::path::Path, catalog: Arc<Catalog>, gate: Gate) -> CacheSetup {
@@ -310,6 +310,41 @@ mod tests {
         assert_eq!(fixtures.asked().len(), 2);
         assert!(matches!(lyrics.read(&track).expect("cached").found, Found::Synced(_)));
         assert_eq!(Jobs::survey(&setup, Some(&gate), CacheBuildAction::Start).counts(), (0, 0));
+    }
+
+    #[test]
+    fn estimates_and_workers_follow_each_grant_independently() {
+        let dir = tempfile::tempdir().expect("cache directory");
+        let catalog = testlib::library(&[AlbumSpec::new("One", "Artist", 2024)]);
+        let fixtures = Arc::new(Fixtures::default());
+        let grants = NetworkPermissions::new(false, false);
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true))
+            .with_permissions(grants.clone())
+            .for_build(Arc::default());
+        let setup = setup(dir.path(), catalog, gate.clone());
+        let survey = |action| Jobs::survey(&setup, Some(&gate), action);
+        assert_eq!(survey(CacheBuildAction::Start).counts(), (0, 0));
+        grants.set(true, false);
+        assert_eq!(survey(CacheBuildAction::Start).counts(), (0, 2));
+        assert_eq!(survey(CacheBuildAction::Pictures).counts(), (0, 0));
+        grants.set(false, true);
+        assert_eq!(survey(CacheBuildAction::Start).counts(), (1, 0));
+        assert_eq!(survey(CacheBuildAction::Lyrics).counts(), (0, 0));
+        grants.set(true, true);
+        let work = survey(CacheBuildAction::Start);
+        assert_eq!(work.counts(), (1, 2));
+        assert!(fixtures.asked().is_empty());
+
+        // A revocation after estimation must keep the denied worker out of progress too.
+        grants.set(false, true);
+        fixtures.answer("https://musicbrainz.org/", 200, r#"{"artists":[]}"#);
+        let workers = work.start(&setup, Some(gate.clone()));
+        let progress = workers.progress().expect("picture lookup");
+        assert_eq!((progress.pictures_total, progress.lyrics_total), (1, 0));
+        assert_eq!(workers.finish(), (0, 0, 0));
+        let asked = fixtures.asked();
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].starts_with("https://musicbrainz.org/"));
     }
 
     #[test]

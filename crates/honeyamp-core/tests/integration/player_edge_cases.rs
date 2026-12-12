@@ -12,8 +12,9 @@ use std::time::Duration;
 use common::{FRAMES_PER_MS, Fixture, Harness};
 use honeyamp_audio::OutputError;
 use honeyamp_audio::output::{NullSink, Output, OutputEvents, OutputInfo, Renderer};
-use honeyamp_core::command::{Change, Command};
-use honeyamp_core::player::{OutputChoice, Playback, PlayerEvent, Request, Target};
+use honeyamp_core::command::{Change, Command, FilterOrder, PowerSetting, Switch};
+use honeyamp_core::config::Config;
+use honeyamp_core::player::{OutputChoice, Playback, PlayerEvent, PlayerOptions, Request, Target};
 use honeyamp_core::queue::{Placement, QueueEndPolicy, Shuffle};
 use honeyamp_core::store::UserStore;
 
@@ -497,6 +498,96 @@ fn the_volume_reaching_zero_pauses_when_asked_and_rising_does_not_resume() {
     audio.advance(&mut h, 200);
     assert_eq!(h.state.playback, Playback::Playing);
     assert!(!h.state.paused_at_zero_volume);
+}
+
+fn start_with_preferences(dir: &Path) -> Harness {
+    let path = dir.join("config.toml");
+    let config = Config::load(&path).map_or_else(|_| Config::after_load_error(), |loaded| loaded.config);
+    let mut options = PlayerOptions::with_paths(config, dir.join("cache"), dir.join("user.db"));
+    options.config_file = Some(path);
+    options.output = OutputChoice::Custom(Box::new(NullSink::new(48_000)));
+    options.watch = false;
+    options.search_threads = Some(2);
+    let mut h = Harness::start(options);
+    h.sync_playback();
+    h
+}
+
+#[test]
+fn preferences_migrate_once_then_commands_and_manual_edits_use_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let store = UserStore::open(dir.path().join("user.db")).unwrap();
+    for (key, value) in [
+        ("ui.waveform", "false"),
+        ("ui.spectrum", "false"),
+        ("ui.language", "ru"),
+        ("ui.scale", "115"),
+        ("ui.filter_order", "view"),
+        ("ui.power", "saver"),
+        ("network", "false"),
+        ("ui.musicbrainz_warnings", "false"),
+        ("ui.artist_pictures", "false"),
+    ] {
+        store.set_setting(key, value).unwrap();
+    }
+    let other = "# my settings\n[playback]\nqueue_end = \"stop\"\n\n";
+    fs::write(&path, format!("{other}[appearance]\nui_scale = 90 # laptop\n")).unwrap();
+    let mut h = start_with_preferences(dir.path());
+    assert_eq!(h.state.ui.ui_scale, 115);
+    assert!(!h.state.ui.network);
+    let migrated = Config::load(&path).unwrap().config;
+    let appearance = migrated.appearance;
+    assert_eq!(appearance.ui_scale, 115);
+    assert_eq!(appearance.language.code(), "ru");
+    assert_eq!(appearance.filter_order, FilterOrder::View);
+    assert_eq!(appearance.power, PowerSetting::Saver);
+    assert!(!appearance.waveform && !appearance.spectrum && !appearance.artist_pictures);
+    assert!(!migrated.network.enabled && !migrated.library.musicbrainz_warnings);
+
+    h.player.command(Command::UiScale(125)).unwrap();
+    h.player.command(Command::Network(Switch::On)).unwrap();
+    h.sync_playback();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert!(saved.starts_with(other) && saved.contains("ui_scale = 125 # laptop"), "{saved}");
+    assert!(Config::load(&path).unwrap().config.network.enabled);
+
+    let manual = "[appearance]\nui_scale = 105\nwaveform = true\n[network]\nenabled = true\n";
+    fs::write(&path, manual).unwrap();
+    h.player.send(Request::SetConfig(Box::new(Config::load(&path).unwrap().config)));
+    h.sync_playback();
+    assert_eq!(h.state.ui.ui_scale, 105);
+    assert!(h.state.ui.waveform && h.state.ui.network);
+    h.player.shutdown();
+    assert_eq!(store.setting("ui.scale").unwrap().as_deref(), Some("115"));
+    assert_eq!(store.setting("network").unwrap().as_deref(), Some("false"));
+
+    let restarted = start_with_preferences(dir.path());
+    assert_eq!(restarted.state.ui.ui_scale, 105);
+    assert!(restarted.state.ui.waveform && restarted.state.ui.network);
+    assert_eq!(fs::read_to_string(&path).unwrap(), manual);
+}
+
+#[test]
+fn preferences_wait_for_a_valid_config_and_retry_migration_on_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let store = UserStore::open(dir.path().join("user.db")).unwrap();
+    store.set_setting("network", "true").unwrap();
+    store.set_setting("ui.scale", "120").unwrap();
+    let broken = "# unfinished\n[appearance]\nui_scale = ";
+    fs::write(&path, broken).unwrap();
+    let mut h = start_with_preferences(dir.path());
+    assert!(!h.state.ui.network);
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+
+    fs::write(&path, "[appearance]\nui_scale = 90 # repaired\n[network]\nenabled = false\n").unwrap();
+    h.player.send(Request::SetConfig(Box::new(Config::load(&path).unwrap().config)));
+    h.sync_playback();
+    assert!(h.state.ui.network);
+    assert_eq!(h.state.ui.ui_scale, 120);
+    assert!(fs::read_to_string(&path).unwrap().contains("ui_scale = 120 # repaired"));
+    assert!(Config::load(&path).unwrap().config.network.enabled);
 }
 
 #[test]

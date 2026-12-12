@@ -1,4 +1,4 @@
-//! What honeyamp fetches from the network, and the one switch over all of it.
+//! What honeyamp fetches from the network and how access is controlled.
 //!
 //! Two things are fetched, both in the background and only for what the library lacks:
 //!
@@ -7,8 +7,8 @@
 //!   MusicBrainz and Wikidata and loaded from Wikimedia Commons.
 //!
 //! Every request goes through a [`Gate`]: it refuses all of them while the network is
-//! switched off (`network.enabled`, the `network` command), and spaces the requests to
-//! each service so that none is asked more often than its rules allow. Answers, also
+//! switched off (`network.enabled`, the `network` command), checks provider permissions
+//! and spaces requests to each service according to its rules. Answers, also
 //! "nothing found", are kept in the cache folder, so that the same thing is not asked for
 //! again for a while; nothing is ever written into the music folders.
 //!
@@ -160,6 +160,43 @@ impl NetworkSwitch {
     }
 }
 
+/// Live grants shared by all workers, independent of the global network switch.
+#[derive(Clone, Debug)]
+pub struct NetworkPermissions {
+    lyrics: NetworkSwitch,
+    pictures: NetworkSwitch,
+}
+
+impl NetworkPermissions {
+    /// Set the initial grants for LRCLIB and artist pictures.
+    pub fn new(lyrics: bool, pictures: bool) -> Self {
+        Self { lyrics: NetworkSwitch::new(lyrics), pictures: NetworkSwitch::new(pictures) }
+    }
+
+    /// Revoking a grant also cancels requests waiting for their turn.
+    pub fn set(&self, lyrics: bool, pictures: bool) {
+        self.lyrics.set(lyrics);
+        self.pictures.set(pictures);
+    }
+
+    /// Whether LRCLIB may be contacted.
+    pub fn lyrics(&self) -> bool {
+        self.lyrics.is_on()
+    }
+
+    /// Whether artist picture providers may be contacted.
+    pub fn pictures(&self) -> bool {
+        self.pictures.is_on()
+    }
+
+    fn for_service(&self, service: Service) -> &NetworkSwitch {
+        match service {
+            Service::Lrclib => &self.lyrics,
+            Service::MusicBrainz | Service::Wikidata | Service::Commons => &self.pictures,
+        }
+    }
+}
+
 /// The services asked, each with its own pace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Service {
@@ -199,6 +236,7 @@ struct ServiceTiming {
 pub(crate) struct Gate {
     http: Arc<dyn Http>,
     switch: NetworkSwitch,
+    permissions: NetworkPermissions,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
     /// A build stays stopped after any network switch, even if it is switched back on.
     build: Option<(u64, Arc<AtomicBool>)>,
@@ -210,7 +248,27 @@ pub(crate) struct Gate {
 
 impl Gate {
     pub(crate) fn new(http: Arc<dyn Http>, switch: NetworkSwitch) -> Gate {
-        Gate { http, switch, timing: Arc::default(), build: None, pictures: None, spaced: true }
+        Gate {
+            http,
+            switch,
+            permissions: NetworkPermissions::new(true, true),
+            timing: Arc::default(),
+            build: None,
+            pictures: None,
+            spaced: true,
+        }
+    }
+
+    pub(crate) fn with_permissions(self, permissions: NetworkPermissions) -> Self {
+        Self { permissions, ..self }
+    }
+
+    pub(crate) fn lyrics_allowed(&self) -> bool {
+        self.is_on() && self.permissions.lyrics()
+    }
+
+    pub(crate) fn pictures_allowed(&self) -> bool {
+        self.is_on() && self.permissions.pictures()
     }
 
     #[cfg(test)]
@@ -237,8 +295,12 @@ impl Gate {
     }
 
     pub(crate) fn wait(&self, duration: Duration) {
+        Self::wait_while(duration, || self.is_on());
+    }
+
+    fn wait_while(duration: Duration, active: impl Fn() -> bool) {
         let started = Instant::now();
-        while self.is_on() {
+        while active() {
             let left = duration.saturating_sub(started.elapsed());
             if left.is_zero() {
                 break;
@@ -249,10 +311,14 @@ impl Gate {
 
     /// Asks `service` for `url`, after waiting out its spacing.
     pub(crate) fn get(&self, service: Service, url: &str) -> Result<HttpResponse, HttpError> {
+        // A later grant never revives a request from before revocation.
+        let grant = &self.permissions.for_service(service).0;
+        let generation = grant.load(Ordering::Acquire);
+        let allowed = || generation % 2 == 1 && grant.load(Ordering::Acquire) == generation && self.is_on();
         let spacing =
             if service == Service::Lrclib && self.build.is_some() { BULK_LYRICS_SPACING } else { service.spacing() };
         loop {
-            if !self.is_on() {
+            if !allowed() {
                 return Err(HttpError::Offline);
             }
             let wait = {
@@ -269,9 +335,9 @@ impl Gate {
             if wait.is_zero() {
                 break;
             }
-            self.wait(wait);
+            Self::wait_while(wait, allowed);
         }
-        if !self.is_on() {
+        if !allowed() {
             return Err(HttpError::Offline);
         }
         let (response, retry_after) = self.http.get_with_retry_after(url)?;
@@ -280,7 +346,7 @@ impl Gate {
             let timing = timings.entry(service).or_default();
             timing.retry_at = timing.retry_at.max(Some(retry_at));
         }
-        if (self.build.is_some() || self.pictures.is_some()) && !self.is_on() {
+        if !allowed() {
             return Err(HttpError::Offline);
         }
         Ok(response)
@@ -373,6 +439,50 @@ mod tests {
         switch.set(true);
         assert_eq!(gate.get(Service::Lrclib, "https://lrclib.net/api/get").map(|r| r.status), Ok(404));
         assert_eq!(fixtures.asked().len(), 1);
+    }
+
+    #[test]
+    fn provider_grants_apply_to_live_and_bulk_requests_independently() {
+        let fixtures = Arc::new(fixture::Fixtures::default());
+        let grants = NetworkPermissions::new(false, false);
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_permissions(grants.clone());
+        let build = gate.for_build(Arc::default());
+        for (lyrics, pictures) in [(false, false), (true, false), (false, true), (true, true)] {
+            grants.set(lyrics, pictures);
+            for worker in [&gate, &build] {
+                assert_eq!(worker.lyrics_allowed(), lyrics);
+                assert_eq!(worker.pictures_allowed(), pictures);
+                for (service, allowed) in [
+                    (Service::Lrclib, lyrics),
+                    (Service::MusicBrainz, pictures),
+                    (Service::Wikidata, pictures),
+                    (Service::Commons, pictures),
+                ] {
+                    let before = fixtures.asked().len();
+                    let result = worker.get(service, "fixture");
+                    assert_eq!(result.is_ok(), allowed);
+                    assert_eq!(fixtures.asked().len(), before + usize::from(allowed));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_revoked_request_cannot_supply_a_cache_entry_after_reauthorization() {
+        struct Revoke(NetworkPermissions);
+
+        impl Http for Revoke {
+            fn get(&self, _: &str) -> Result<HttpResponse, HttpError> {
+                self.0.set(false, true);
+                self.0.set(true, true);
+                Ok(HttpResponse { status: 404, body: Vec::new() })
+            }
+        }
+
+        let grants = NetworkPermissions::new(true, true);
+        let gate = Gate::unspaced(Arc::new(Revoke(grants.clone())), NetworkSwitch::new(true)).with_permissions(grants);
+        assert_eq!(gate.get(Service::Lrclib, "lyrics"), Err(HttpError::Offline));
+        assert!(gate.get(Service::Commons, "picture").is_ok());
     }
 
     #[test]

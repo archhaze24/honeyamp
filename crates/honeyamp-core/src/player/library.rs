@@ -230,7 +230,7 @@ pub(crate) fn run(
         // Install watches before walking. A root that returns during
         // another root's tag reads must trigger a follow-up scan.
         worker.start_watching(&send);
-        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send) {
+        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send, false) {
             lyrics = fresh;
         }
     }
@@ -247,7 +247,7 @@ pub(crate) fn run(
             match job {
                 LibraryJob::Shutdown => break 'jobs,
                 LibraryJob::Rescan(dirs) => {
-                    if let Some(fresh) = worker.rescan_with(dirs, &lyrics, &send) {
+                    if let Some(fresh) = worker.rescan_with(dirs, &lyrics, &send, false) {
                         lyrics = fresh;
                     }
                 }
@@ -255,7 +255,7 @@ pub(crate) fn run(
                     Ok(()) => {
                         worker.watcher = None;
                         worker.start_watching(&send);
-                        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send) {
+                        if let Some(fresh) = worker.rescan_with(None, &lyrics, &send, true) {
                             lyrics = fresh;
                         }
                     }
@@ -369,8 +369,9 @@ impl Worker {
         dirs: Option<Vec<PathBuf>>,
         lyrics: &LyricsStore,
         send: &dyn Fn(LibraryMessage),
+        roots_changed: bool,
     ) -> Option<LyricsStore> {
-        let outcome = self.scan(dirs);
+        let outcome = self.scan(dirs, roots_changed);
         self.report(&outcome, send);
         // A rescan can replace the snapshot without reporting album changes. The
         // lyrics still have to belong to the generation the player now holds.
@@ -391,9 +392,9 @@ impl Worker {
         Some(fresh)
     }
 
-    /// Rescans, reporting how far it is a couple of times a second once it has run for
-    /// [`SCAN_REPORT_EVERY`], and that it is over if it reported anything.
-    fn scan(&mut self, dirs: Option<Vec<PathBuf>>) -> ScanOutcome {
+    /// Report folder changes immediately for setup. Delay automatic scans so
+    /// small background updates don't flash a task in the player bar.
+    fn scan(&mut self, dirs: Option<Vec<PathBuf>>, roots_changed: bool) -> ScanOutcome {
         let kind = if self.store.library().roots.is_empty() { TaskKind::Scan } else { TaskKind::Rescan };
         let options = ScanOptions::default();
         let reports = Mutex::new(ScanReports { started: Instant::now(), last: None, eta: None });
@@ -401,7 +402,8 @@ impl Worker {
         let progress = |progress: ScanProgress| {
             let mut reports = reports.lock().unwrap_or_else(PoisonError::into_inner);
             let now = Instant::now();
-            let due = reports.last.unwrap_or(reports.started) + SCAN_REPORT_EVERY;
+            let interval = if roots_changed { Duration::from_millis(100) } else { SCAN_REPORT_EVERY };
+            let due = reports.last.unwrap_or(reports.started) + interval;
             let reading = match progress {
                 ScanProgress::Reading { done, total } => Some((done, total)),
                 ScanProgress::Walking { .. } | ScanProgress::Saving => None,
@@ -410,7 +412,7 @@ impl Worker {
             if let (Some(_), None) = (reading, &reports.eta) {
                 reports.eta = Some(Eta::new(now, None));
             }
-            if now < due {
+            if now < due && !(roots_changed && (reports.last.is_none() || matches!(reading, Some((0, _))))) {
                 return;
             }
             reports.last = Some(now);

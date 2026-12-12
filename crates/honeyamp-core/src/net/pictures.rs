@@ -128,7 +128,7 @@ impl PictureCache {
         // metadata together when writing; a miss must never undo a successful lookup.
         static KEEP: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _keep = KEEP.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !gate.is_on() {
+        if !gate.pictures_allowed() {
             return Err(super::HttpError::Offline);
         }
         let now = unix_now();
@@ -322,7 +322,10 @@ fn find_loop(
             }
             Some(Kept::Nothing { due: true }) | None => (true, false),
         };
-        if !refresh || !gate.is_on() || failed.get(&wish.artist).is_some_and(|at| at.elapsed() < RETRY_FAILED) {
+        if !refresh
+            || !gate.pictures_allowed()
+            || failed.get(&wish.artist).is_some_and(|at| at.elapsed() < RETRY_FAILED)
+        {
             continue;
         }
         // A picture shown already is replaced quietly: the new one shows from the next start.

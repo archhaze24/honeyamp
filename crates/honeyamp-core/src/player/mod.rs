@@ -231,6 +231,8 @@ pub enum Request {
     /// Use a changed config (after `reload-config`): library folders, playback settings
     /// and views take effect at once.
     SetConfig(Box<Config>),
+    /// Update local grants even when the config file cannot be read.
+    ReloadPermissions,
     /// Store dominant cover colours, as a cover worker computes them, so that the
     /// library has them from now on and at the next start.
     CoverColours(Vec<(CoverKey, Rgb)>),
@@ -392,6 +394,9 @@ pub struct PlayerOptions {
     /// the `network` setting allows it; `None` never touches the network.
     /// [`PlayerOptions::new`] gives [`net::default_client`].
     pub http: Option<Arc<dyn Http>>,
+    /// Explicit grants for embedded players. By default the desktop app reads
+    /// local permissions from the user store before allowing any requests.
+    pub permissions: Option<net::NetworkPermissions>,
 }
 
 impl PlayerOptions {
@@ -406,6 +411,7 @@ impl PlayerOptions {
         let mut options = PlayerOptions::with_paths(config, cache_dir, user_store);
         options.config_file = paths::config_file();
         options.http = Some(net::default_client());
+        options.permissions = None;
         Ok(options)
     }
 
@@ -430,6 +436,7 @@ impl PlayerOptions {
             waveform_buckets: 1024,
             search_threads: None,
             http: None,
+            permissions: Some(net::NetworkPermissions::new(true, true)),
         }
     }
 }
@@ -611,7 +618,10 @@ impl Player {
 
         // Off until the player thread has read the setting.
         let network = NetworkSwitch::new(false);
-        let gate = options.http.map(|http| Gate::new(http, network.clone()));
+        let profile = options.permissions.is_none().then(|| net::NetworkPermissions::new(false, false));
+        let permissions = options.permissions.or_else(|| profile.clone());
+        let gate =
+            options.http.map(|http| Gate::new(http, network.clone()).with_permissions(permissions.expect("grants")));
         // On until the player thread has read the setting, which it does first thing.
         let artist_pictures = NetworkSwitch::new(true);
         let pictures = match &gate {
@@ -650,6 +660,7 @@ impl Player {
         let library_thread = library::LibraryThread { handle, done: done_receiver, stopping };
 
         let core_setup = core::CoreSetup {
+            profile,
             search: search.handle().clone(),
             config: options.config,
             config_file: options.config_file,
