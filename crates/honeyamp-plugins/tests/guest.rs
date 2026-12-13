@@ -51,6 +51,9 @@ fn approved_packages_are_invoked_through_the_broker() {
         assert!(registry.invoke(&m.id, "echo", params.clone(), &mut NoHost).is_err());
         registry.approve(&m.id, package.digest()).unwrap();
         assert_eq!(registry.invoke(&m.id, "echo", params.clone(), &mut NoHost).unwrap(), params);
+        registry.set_setting(&m.id, "case", Some("Uppercase".into())).unwrap();
+        let reply = registry.invoke(&m.id, "format", serde_json::json!({"text":"Rain"}), &mut NoHost).unwrap();
+        assert_eq!(reply, "RAIN");
         registry.revoke(&m.id).unwrap();
         assert!(registry.invoke(&m.id, "echo", params, &mut NoHost).is_err());
     }

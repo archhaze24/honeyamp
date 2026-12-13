@@ -2,8 +2,16 @@
   "api": 1,
   "id": "example.echo",
   "name": "Echo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
-  "repository": "https://github.com/archhaze24/honeyamp"
+  "repository": "https://github.com/archhaze24/honeyamp",
+  "settings": {
+    "case": {
+      "label": "Letter case",
+      "description": "Choose how the format method displays text.",
+      "default": "Original",
+      "kind": { "type": "choice", "options": ["Original", "Uppercase", "Lowercase"] }
+    }
+  }
 }
