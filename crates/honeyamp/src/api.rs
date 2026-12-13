@@ -4,8 +4,8 @@
 mod playlists;
 mod plugins;
 pub(crate) use plugins::{
-    SourceId, intercept_transport, load_directory, plugin_action, plugin_actions, selected_source, set_directory,
-    source_job,
+    SourceId, intercept_transport, load_directory, playlist_resolver, plugin_action, plugin_actions, selected_source,
+    set_directory, source_job, stream_available,
 };
 mod queries;
 pub(crate) use queries::record;
@@ -187,9 +187,12 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 return;
             };
             if method == "playlists.play" {
+                let prepare = playlist_resolver(cx);
                 let job = cx.background_spawn(async move {
                     let request: Play = params(input)?;
                     let tracks = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
+                    let tracks = prepare(tracks)
+                        .ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
                     let mut keys = Vec::with_capacity(tracks.len());
                     for track in tracks {
                         match track {
@@ -200,8 +203,9 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                                     .and_then(|id| snapshot.catalog.queue_track(id))
                                     .is_some_and(|t| snapshot.catalog.is_reachable(&t.path)) =>
                             {
-                                keys.push(key)
+                                keys.push(PlaylistTrack::Local(key))
                             }
+                            PlaylistTrack::Stream(item) => keys.push(PlaylistTrack::Stream(item)),
                             _ => return Err(ApiError::new("unavailable", "A playlist track is unavailable.")),
                         }
                     }
@@ -217,7 +221,15 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                                 return Err(ApiError::new("disabled", "Playlists are turned off."));
                             }
                             let count = tracks.len();
-                            player::with(cx, |player, _| player.play_tracks(tracks));
+                            if tracks
+                                .iter()
+                                .any(|track| matches!(track,PlaylistTrack::Stream(item) if !stream_available(item,cx)))
+                            {
+                                return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
+                            }
+                            player::with(cx, |player, _| {
+                                player.source_request(honeyamp_core::player::Request::Playlist(tracks, None))
+                            });
                             Ok(json!({"accepted":true,"track_count":count}))
                         })
                     });

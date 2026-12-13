@@ -54,6 +54,15 @@ fn playback(value: Playback) -> &'static str {
     }
 }
 
+fn track_identity(remote: Option<&honeyamp_core::net::playback::Remote>, mut value: Value) -> Value {
+    if let Some(item) = remote {
+        value["source"] = json!("provider");
+        value["provider"] = json!(item.provider);
+        value["id"] = json!(item.id);
+    }
+    value
+}
+
 pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
     let state = &snapshot.state;
     let library = snapshot.catalog.library();
@@ -62,12 +71,15 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
         "player.state" => {
             no_params(input)?;
             let current = state.now_playing.as_ref().map(|now| {
-                json!({
-                    "source":"local", "id":now.track.to_string(), "entry_id":now.entry.0,
-                    "album_id":now.album.to_string(), "album":now.album_title,"album_artist":now.album_artist,
-                    "title":now.title,"artist":now.artist,"disc":now.disc,"number":now.number,
-                    "duration_ms":now.duration.map(|d| d.as_millis() as u64),"year":now.year,
-                })
+                track_identity(
+                    now.remote.as_deref(),
+                    json!({
+                        "source":"local", "id":now.track.to_string(), "entry_id":now.entry.0,
+                        "album_id":now.album.to_string(), "album":now.album_title,"album_artist":now.album_artist,
+                        "title":now.title,"artist":now.artist,"disc":now.disc,"number":now.number,
+                        "duration_ms":now.duration.map(|d| d.as_millis() as u64),"year":now.year,
+                    }),
+                )
             });
             Ok(json!({"playback":playback(state.playback),"current":current,"volume":state.volume,
                 "muted":state.muted,"shuffle":state.shuffle.name(),"position_ms":snapshot.position.as_millis() as u64,
@@ -78,8 +90,11 @@ pub(super) fn query(snapshot: &Snapshot, method: &str, input: Value) -> Answer {
             input,
             |(album, t), q| contains(&t.title, q) || contains(&t.artist, q) || contains(&album.title, q),
             |(album, t)| {
-                json!({"entry_id":t.entry.0,"source":"local","id":t.key,"album":album.title,
-                "artist":t.artist,"title":t.title,"duration_ms":t.duration.as_millis() as u64,"current":t.current})
+                track_identity(
+                    t.remote.as_deref(),
+                    json!({"entry_id":t.entry.0,"source":"local","id":t.key,"album":album.title,
+                "artist":t.artist,"title":t.title,"duration_ms":t.duration.as_millis() as u64,"current":t.current}),
+                )
             },
         ),
         "library.albums" => page(

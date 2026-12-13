@@ -1965,6 +1965,10 @@ impl Player for LivePlayer {
         self.shared.borrow().send(Request::PlayTracks(tracks));
     }
 
+    fn source_request(&mut self, request: Request) {
+        self.shared.borrow().send(request);
+    }
+
     fn permissions_changed(&mut self) {
         self.shared.borrow().send(Request::ReloadPermissions);
     }

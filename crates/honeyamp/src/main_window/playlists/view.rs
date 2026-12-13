@@ -55,10 +55,12 @@ impl Layout {
         {
             return total.ms;
         }
-        let ms = list
-            .entries
-            .iter()
-            .try_fold(0_u64, |sum, entry| Some(sum + u64::from(board.metadata(&entry.track)?.0.duration_ms)));
+        let ms = list.entries.iter().try_fold(0_u64, |sum, entry| {
+            sum.checked_add(match &entry.track {
+                PlaylistTrack::Stream(remote) => remote.duration_ms,
+                _ => u64::from(board.metadata(&entry.track)?.0.duration_ms),
+            })
+        });
         self.duration = Some(Total { catalog, playlist, revision, ms });
         ms
     }
@@ -123,6 +125,15 @@ pub(in crate::main_window) fn glide(id: ElementId, target: f32, window: &mut Win
 }
 
 impl Board {
+    fn title(&self, source: &PlaylistTrack) -> String {
+        match source {
+            PlaylistTrack::Stream(remote) => label(&remote.title),
+            _ => self
+                .metadata(source)
+                .map_or_else(|| tr("playlist-unavailable").to_string(), |(t, _, _)| label(&t.title)),
+        }
+    }
+
     fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album, usize)> {
         let PlaylistTrack::Local(key) = source else { return None };
         let catalog = self.catalog.as_ref()?;
@@ -579,7 +590,7 @@ impl View {
         let owner = self.owner.clone();
         let menu = owner.clone();
         let press = owner.clone();
-        let title = meta.map_or_else(|| tr("playlist-unavailable").to_string(), |(track, _, _)| label(&track.title));
+        let title = board.title(&entry.track);
         let number = div()
             .flex_none()
             .text_center()
@@ -623,16 +634,26 @@ impl View {
                             .text_color(color)
                             .child(title),
                     )
-                    .children(meta.map(|(track, _, _)| {
-                        div().truncate().line_height(px(text::SMALL.line)).child(label(&track.artist))
-                    })),
+                    .children(
+                        match &entry.track {
+                            PlaylistTrack::Stream(remote) => Some(&remote.artist),
+                            _ => meta.map(|(track, _, _)| &track.artist),
+                        }
+                        .map(|artist| div().truncate().line_height(px(text::SMALL.line)).child(label(artist))),
+                    ),
             )
-            .when_some(meta, |line, (track, album, _)| {
-                line.when(self.width >= 570.0, |line| {
-                    line.child(div().w(px(self.width * 0.26)).truncate().child(label(&album.title)))
-                })
-                .child(div().flex_none().font_features(tabular()).child(duration(track.duration_ms as f32 / 1000.0)))
-            })
+            .when_some(
+                match &entry.track {
+                    PlaylistTrack::Stream(remote) => Some((&remote.album, remote.duration_ms)),
+                    _ => meta.map(|(track, album, _)| (&album.title, u64::from(track.duration_ms))),
+                },
+                |line, (album_title, ms)| {
+                    line.when(self.width >= 570.0, |line| {
+                        line.child(div().w(px(self.width * 0.26)).truncate().child(label(album_title)))
+                    })
+                    .child(div().flex_none().font_features(tabular()).child(duration(ms as f32 / 1000.0)))
+                },
+            )
             .when(ed.marks().is_empty(), |line| {
                 line.on_mouse_down(MouseButton::Left, move |event, _, cx| {
                     let board = &press.read(cx).playlists;
@@ -711,9 +732,7 @@ impl View {
     ) -> Stateful<Div> {
         let p = self.frame.palette;
         let entry = &ed.playlist.entries[index];
-        let title = board
-            .metadata(&entry.track)
-            .map_or_else(|| tr("playlist-unavailable").to_string(), |(t, _, _)| label(&t.title));
+        let title = board.title(&entry.track);
         let owner = self.owner.clone();
         let bg = if board.order == Some(i) { p.accent_wash(0.16) } else { p.white(0.0) };
         button_surface(("playlist-picked", i), bg, p.white(0.09), window, cx)

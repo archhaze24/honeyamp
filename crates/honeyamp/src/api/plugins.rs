@@ -211,6 +211,7 @@ struct Directory {
     actions: Vec<(String, String, String)>,
     transport: Option<String>,
     source: Option<SourceId>,
+    approved: BTreeMap<String, [u8; 32]>,
     running: usize,
     pending: std::collections::VecDeque<(Command, Instant)>,
 }
@@ -220,7 +221,10 @@ const TRANSPORT: &str = "honeyamp.transport";
 
 pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, String>, cx: &mut App) {
     notifications::sync(list, cx);
+    let grants = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
+    crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::StreamGrants(grants)));
     let directory = cx.default_global::<Directory>();
+    directory.approved = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
     directory.actions.clear();
     directory.transport = None;
     let previous = directory.source.take();
@@ -250,6 +254,58 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
 }
 
 pub(crate) type SourceId = (String, [u8; 32]);
+
+pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: &App) -> bool {
+    crate::main_window::setup::plugin_network(cx).allowed()
+        && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
+}
+
+/// Resolve only bare IDs and entries from an earlier package. Normal playlist
+/// playback leaves URLs to the decoder and does no work per track over the network.
+pub(crate) fn playlist_resolver(
+    cx: &App,
+) -> impl FnOnce(Vec<honeyamp_core::store::PlaylistTrack>) -> Option<Vec<honeyamp_core::store::PlaylistTrack>> + Send + 'static
+{
+    use honeyamp_core::{net::playback::Remote, store::PlaylistTrack};
+    let mut host = BrowseHost(PlayerHost {
+        online: crate::main_window::setup::plugin_network(cx),
+        events: app::state(cx).events.clone(),
+        started: Instant::now(),
+    });
+    let enabled = cx.try_global::<Directory>().map(|dir| dir.approved.clone()).unwrap_or_default();
+    move |mut tracks| {
+        let mut registry = None;
+        let mut resolved = BTreeMap::new();
+        for entry in &mut tracks {
+            let (provider, id) = match entry {
+                PlaylistTrack::Local(_) => continue,
+                PlaylistTrack::Stream(item) if enabled.get(&item.provider) == Some(&item.digest) => continue,
+                PlaylistTrack::Stream(item) => (item.provider.clone(), item.id.clone()),
+                PlaylistTrack::Provider { provider, id } => (provider.clone(), id.clone()),
+            };
+            let digest = *enabled.get(&provider)?;
+            let key = (provider.clone(), id.clone());
+            if let Some(item) = resolved.get(&key) {
+                *entry = Clone::clone(item);
+                continue;
+            }
+            if host.0.started.elapsed() >= Duration::from_secs(6) {
+                return None;
+            }
+            if registry.is_none() {
+                registry = Some(open_registry().ok()?);
+            }
+            *entry = match registry.as_ref()?.resolve_queued(&provider, digest, &id, &mut host).ok()? {
+                source::Playback::Local { track_key } => PlaylistTrack::Local(track_key.parse().ok()?),
+                source::Playback::Remote { stream } => {
+                    PlaylistTrack::Stream(Remote::new(provider, digest, id, &stream).into())
+                }
+            };
+            resolved.insert(key, entry.clone());
+        }
+        Some(tracks)
+    }
+}
 
 pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
     cx.try_global::<Directory>()?.source.clone()

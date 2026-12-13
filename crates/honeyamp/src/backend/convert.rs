@@ -776,6 +776,7 @@ mod tests {
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {
         CoreTrack {
+            remote: None,
             file: None,
             entry: EntryId(entry),
             key: String::new(),

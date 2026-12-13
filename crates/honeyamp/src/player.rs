@@ -226,6 +226,9 @@ pub trait Player: 'static {
     /// Replace the queue with a validated local playlist.
     fn play_tracks(&mut self, _tracks: Vec<honeyamp_core::library::TrackKey>) {}
 
+    /// Forward a provider selection or a change to its live permissions.
+    fn source_request(&mut self, _request: honeyamp_core::player::Request) {}
+
     /// The main window has opened (at start, or again after it was closed): the
     /// player keeps the handle and shows its current state there through the
     /// methods of [`MainWindow`].

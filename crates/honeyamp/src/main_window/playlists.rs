@@ -48,6 +48,7 @@ pub(super) struct Board {
     generation: usize,
     saving: bool,
     pending_refresh: bool,
+    playback_request: u64,
 }
 
 #[derive(Clone)]
@@ -147,6 +148,10 @@ impl Board {
                 query.is_empty()
                     || list.summary.name.to_lowercase().contains(&query)
                     || list.entries.iter().any(|entry| {
+                        if let PlaylistTrack::Stream(item) = &entry.track {
+                            return item.title.to_lowercase().contains(&query)
+                                || item.artist.to_lowercase().contains(&query);
+                        }
                         let PlaylistTrack::Local(key) = entry.track else { return false };
                         self.catalog.as_ref().and_then(|cat| cat.track_in_album(key)).is_some_and(|(_, track)| {
                             track.title.to_lowercase().contains(&query) || track.artist.to_lowercase().contains(&query)
@@ -305,6 +310,12 @@ impl MainWindow {
         .detach();
     }
 
+    pub(super) fn add_source_to_playlist(&mut self, track: PlaylistTrack, cx: &mut Context<Self>) {
+        if app::state(cx).config.library.playlists {
+            self.load_playlists(Some(Kind::AddTo(vec![track])), cx);
+        }
+    }
+
     pub(super) fn add_picks_to_playlist(&mut self, picks: Vec<Pick>, window: &mut Window, cx: &mut Context<Self>) {
         if !app::state(cx).config.library.playlists {
             self.notify_user(tr("playlist-off").to_owned(), window, cx);
@@ -357,6 +368,50 @@ impl MainWindow {
             tracks = e.playlist.entries.get(e.cursor).map(|t| t.track.clone()).into_iter().collect();
         }
         let Some(catalog) = &self.playlists.catalog else { return };
+        self.playlists.playback_request += 1;
+        if tracks.iter().any(|t| !matches!(t, PlaylistTrack::Local(_))) {
+            let request = self.playlists.playback_request;
+            let selected = self.playlists.current().map(|list| list.summary.clone());
+            let prepare = crate::api::playlist_resolver(cx);
+            let task = cx.background_spawn(async move { prepare(tracks) });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.playlists.playback_request != request
+                        || !this.playlists.active
+                        || !app::state(cx).config.library.playlists
+                        || this.playlists.current().map(|list| &list.summary) != selected.as_ref()
+                    {
+                        return;
+                    }
+                    let Some(tracks) = result.filter(|tracks| {
+                        tracks.iter().all(|t| match t {
+                            PlaylistTrack::Local(key) => {
+                                this.playlists.catalog.as_ref().is_some_and(|cat| cat.track(*key).is_some())
+                            }
+                            PlaylistTrack::Stream(item) => crate::api::stream_available(item, cx),
+                            PlaylistTrack::Provider { .. } => false,
+                        })
+                    }) else {
+                        this.notify_error(tr("playlist-missing").to_owned(), cx);
+                        return;
+                    };
+                    player::with(cx, |p, _| {
+                        p.source_request(honeyamp_core::player::Request::Playlist(tracks, placement))
+                    });
+                    if let Some(place) = placement {
+                        this.show_feedback(super::feedback::queued(place, None), cx);
+                    }
+                    if let Some(e) = &mut this.playlists.editor {
+                        e.clear();
+                    }
+                    this.playlists.order = None;
+                    this.visual_cover_ready(cx);
+                });
+            })
+            .detach();
+            return;
+        }
         let mut keys = vec![];
         let mut picks = vec![];
         for track in tracks {

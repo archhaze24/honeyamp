@@ -4,8 +4,13 @@ use super::{CenterView, MainWindow};
 use crate::{api, app, player};
 use gpui::{prelude::*, *};
 use honeyamp_core::command::{Command, Direction, Vertical};
+use honeyamp_core::{
+    net::playback::Remote,
+    player::{Request as PlayerRequest, Target},
+    queue::Placement,
+};
 use honeyamp_i18n::tr;
-use honeyamp_plugins::source::{Descriptor, Page, Reply, Request};
+use honeyamp_plugins::source::{Descriptor, Page, Playback, Reply, Request};
 use honeyamp_ui::{
     controls::button_surface,
     format::duration_seconds,
@@ -88,6 +93,10 @@ impl MainWindow {
     }
 
     fn fetch_source(&mut self, req: Request, cx: &mut Context<Self>) {
+        self.fetch_source_at(req, None, cx)
+    }
+
+    fn fetch_source_at(&mut self, req: Request, action: Option<Command>, cx: &mut Context<Self>) {
         let Some(id) = self.source.selected.clone() else { return };
         self.source.generation += 1;
         if self.source.busy {
@@ -136,13 +145,49 @@ impl MainWindow {
                             s.scroll = ScrollHandle::new();
                         }
                         Ok(Reply::Playback(playback)) => {
-                            if let Ok(key) = playback.track_key.parse()
-                                && player::with(cx, |p, _| p.snapshot())
-                                    .is_some_and(|s| s.catalog.track_in_album(key).is_some())
-                            {
-                                player::with(cx, |p, _| p.play_tracks(vec![key]));
-                            } else {
-                                this.notify_error(tr("playlist-missing").to_owned(), cx);
+                            let placement = match action {
+                                Some(Command::QueueAdd) => Some(Placement::End),
+                                Some(Command::PlayNext) => Some(Placement::Next),
+                                _ => None,
+                            };
+                            let add = matches!(action, Some(Command::AddToPlaylist));
+                            let request = match playback {
+                                Playback::Local { track_key } => {
+                                    let Ok(key) = track_key.parse() else { return };
+                                    if !player::with(cx, |p, _| p.snapshot()).is_some_and(|s| {
+                                        s.catalog
+                                            .track(key)
+                                            .and_then(|i| s.catalog.queue_track(i))
+                                            .is_some_and(|t| s.catalog.is_reachable(&t.path))
+                                    }) {
+                                        this.notify_error(tr("playlist-missing").to_owned(), cx);
+                                        return;
+                                    }
+                                    if add {
+                                        this.add_source_to_playlist(
+                                            honeyamp_core::store::PlaylistTrack::Local(key),
+                                            cx,
+                                        );
+                                        return;
+                                    }
+                                    PlayerRequest::Selection(vec![Target::Track(key)], placement)
+                                }
+                                Playback::Remote { stream } => {
+                                    let Request::Resolve { id: track } = req else { return };
+                                    let item = std::sync::Arc::new(Remote::new(id.0, id.1, track, &stream));
+                                    if add {
+                                        this.add_source_to_playlist(
+                                            honeyamp_core::store::PlaylistTrack::Stream(item),
+                                            cx,
+                                        );
+                                        return;
+                                    }
+                                    PlayerRequest::Stream(item, placement)
+                                }
+                            };
+                            player::with(cx, |p, _| p.source_request(request));
+                            if let Some(place) = placement {
+                                this.show_feedback(super::feedback::queued(place, None), cx);
                             }
                         }
                         Err(e) => {
@@ -289,6 +334,21 @@ impl MainWindow {
     pub(super) fn source_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match cmd {
             Command::Back | Command::Close => self.source_back(window, cx),
+            Command::PlayNext | Command::QueueAdd | Command::AddToPlaylist => {
+                if matches!(cmd, Command::AddToPlaylist) && !app::state(cx).config.library.playlists {
+                    return true;
+                }
+                if !self.source.busy
+                    && let Some(item) = self
+                        .source
+                        .current
+                        .as_ref()
+                        .and_then(|loc| loc.page.items.get(loc.cursor))
+                        .filter(|item| item.play)
+                {
+                    self.fetch_source_at(Request::Resolve { id: item.id.clone() }, Some(cmd.clone()), cx);
+                }
+            }
             Command::Open | Command::Activate => {
                 if let Some(current) = &self.source.current {
                     self.source_pick(current.cursor, window, cx)
@@ -323,7 +383,7 @@ impl MainWindow {
                     self.center.update(cx, |_, cx| cx.notify());
                 }
             }
-            Command::AddToPlaylist | Command::TagNotes | Command::GotoCursor(_) | Command::RevealCursor => {}
+            Command::TagNotes | Command::GotoCursor(_) | Command::RevealCursor => {}
             _ => return super::grid_cursor_action(cmd),
         }
         true

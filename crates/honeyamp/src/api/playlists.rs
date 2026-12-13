@@ -96,6 +96,7 @@ impl Item {
 fn track_ref(track: PlaylistTrack) -> Value {
     match track {
         PlaylistTrack::Local(id) => json!({"source": "local", "id": id.to_string()}),
+        PlaylistTrack::Stream(item) => json!({"source":"provider","provider":item.provider,"id":item.id}),
         PlaylistTrack::Provider { provider, id } => json!({"source": "provider", "provider": provider, "id": id}),
     }
 }
