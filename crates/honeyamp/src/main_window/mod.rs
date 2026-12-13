@@ -1966,6 +1966,12 @@ impl MainWindow {
         }
         let this = root.read(cx);
         if this.welcome.is_some() || this.settings.is_some() {
+            if let Some((stroke, alternate)) = keyseq::read(&event.keystroke, keyseq::layout(cx), false)
+                && keyseq::modal_quit(&app::state(cx).config.keymap, stroke, alternate)
+            {
+                cx.stop_propagation();
+                dispatch::post(Action::Command(Command::Quit), Origin::Keymap, cx);
+            }
             return;
         }
         if let Some(search) = this.active_search(cx).cloned() {

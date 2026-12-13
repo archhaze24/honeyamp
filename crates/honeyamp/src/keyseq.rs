@@ -340,6 +340,23 @@ pub fn read(
     }
 }
 
+/// Quit remains available above setup and settings, even when a text field
+/// owns focus. Plain characters still belong to navigation or text input.
+pub(crate) fn modal_quit(map: &Keymap, stroke: KeyStroke, alternate: Option<KeyStroke>) -> bool {
+    let mods = stroke.modifiers;
+    if !(mods.ctrl || mods.cmd || mods.alt) {
+        return false;
+    }
+    for key in std::iter::once(stroke).chain(alternate) {
+        match map.lookup(Context::Grid, &[key]) {
+            KeyMatch::None => continue,
+            KeyMatch::Command(Command::Quit) | KeyMatch::CommandOrPending(Command::Quit) => return true,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// A shortcut over the number row may arrive as a symbol with Shift folded into
 /// it. Keep the reported key as a second reading for explicit symbol bindings.
 fn chord_symbol(stroke: KeyStroke, layout: KeyboardLayout) -> Option<KeyStroke> {
@@ -483,6 +500,19 @@ mod tests {
 
     fn keymap_with(bindings: &str) -> Keymap {
         Config::from_toml(bindings).expect("valid config").config.keymap
+    }
+
+    #[test]
+    fn setup_and_settings_leave_the_quit_chord_available() {
+        let map = keymap_with(
+            "[keymap]\ncommand-modifier = \"super\"\n[keymap.global]\n\"<C-q>\" = \"quit\"\n\"q\" = \"quit\"\n",
+        );
+        assert!(modal_quit(&map, stroke("<D-q>"), None));
+        assert!(modal_quit(&map, stroke("<C-q>"), None));
+        assert!(!modal_quit(&map, stroke("q"), None));
+        assert!(!modal_quit(&map, stroke("<Space>"), None));
+        let remapped = keymap_with("[keymap]\ncommand-modifier = \"super\"\n[keymap.grid]\n\"<D-q>\" = \"pause\"\n");
+        assert!(!modal_quit(&remapped, stroke("<D-q>"), None));
     }
 
     #[test]
