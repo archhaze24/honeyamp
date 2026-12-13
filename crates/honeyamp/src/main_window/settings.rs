@@ -400,6 +400,9 @@ impl Settings {
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
         let item = *self.visible.get(index)?;
+        if self.plugin_edit_busy(item) {
+            return None;
+        }
         match item {
             Item::Official if !self.working => {
                 use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
@@ -433,7 +436,7 @@ impl Settings {
                 let entry = self.rows.installed.get(i)?;
                 let operation = match item {
                     Item::RemovePlugin(_) => Operation::Uninstall,
-                    Item::RollbackPlugin(_) => Operation::Rollback,
+                    Item::RollbackPlugin(_) => Operation::Rollback(entry.rollback.clone()?),
                     _ if entry.enabled => Operation::Disable,
                     _ => Operation::Enable,
                 };
@@ -474,8 +477,20 @@ impl Settings {
         None
     }
 
+    fn plugin_edit_busy(&mut self, item: Item) -> bool {
+        if self.working && matches!(item, Item::PluginSetting(..) | Item::Provider(_)) {
+            self.error = Some(tr("plugins-busy").into());
+            return true;
+        }
+        false
+    }
+
     fn change(&mut self, value: Option<String>) -> Option<Action> {
-        let field = self.rows.get(*self.visible.get(self.index)?)?;
+        let item = *self.visible.get(self.index)?;
+        if self.plugin_edit_busy(item) {
+            return None;
+        }
+        let field = self.rows.get(item)?;
         match self.rows.change(field, value) {
             Ok(action) => Some(action),
             Err(_) => {

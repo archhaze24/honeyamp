@@ -1498,12 +1498,20 @@ impl Player for LivePlayer {
         });
     }
 
-    fn run(&mut self, command: PlayerCommand, _: &mut App) -> Result<(), PlayerError> {
+    fn run(&mut self, command: PlayerCommand, cx: &mut App) -> Result<(), PlayerError> {
+        use honeyamp_core::command::Command;
         let mut shared = self.shared.borrow_mut();
         if *command.command() == honeyamp_core::command::Command::Rescan {
             shared.rescan_asked = true;
         }
         if let Some(core) = &shared.core {
+            match command.command() {
+                Command::QueueClear | Command::Undo => crate::api::interrupt_playlists(true, cx),
+                Command::Stop | Command::Next | Command::Previous | Command::NextAlbum | Command::PreviousAlbum => {
+                    crate::api::interrupt_playlists(false, cx);
+                }
+                _ => {}
+            }
             // The dispatcher sends only the player's commands.
             if command.count() > 1 {
                 core.send(Request::Counted(command.command().clone(), command.count()));
@@ -1533,6 +1541,7 @@ impl Player for LivePlayer {
                 shared.playing_block_entry(pick).map_or(Request::Play(target), Request::JumpTo)
             }
         };
+        crate::api::interrupt_playlists(matches!(request, Request::Play(_)), cx);
         shared.send(request);
         Ok(())
     }
@@ -1564,6 +1573,7 @@ impl Player for LivePlayer {
         };
         let target = target.ok_or(PlayerError::Gone { what: honeyamp_i18n::tr("app-that-line") })?;
         shared.note_pick(pick, &target);
+        crate::api::interrupt_playlists(true, cx);
         shared.send(Request::PlayFromLine(target));
         Ok(())
     }
@@ -1593,7 +1603,7 @@ impl Player for LivePlayer {
         Ok(())
     }
 
-    fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, _: &mut App) -> Result<(), PlayerError> {
+    fn selection(&mut self, picks: Vec<Pick>, placement: Option<Placement>, cx: &mut App) -> Result<(), PlayerError> {
         Pick::validate_selection(&picks)?;
         let shared = self.shared.borrow();
         let targets = picks
@@ -1612,6 +1622,9 @@ impl Player for LivePlayer {
         // A range does not express a preference for any one filter result.
         if let [(target, _)] = targets.as_slice() {
             shared.note_pick(picks[0], target);
+        }
+        if placement.is_none() {
+            crate::api::interrupt_playlists(true, cx);
         }
         shared.send(Request::SelectionAtFiles(targets, placement));
         Ok(())

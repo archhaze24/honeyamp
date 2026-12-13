@@ -224,7 +224,7 @@ impl MainWindow {
         let mut items = vec![
             command(honeyamp_i18n::tr("app-search-lib"), Command::Search(None)),
             command(honeyamp_i18n::tr("app-filter-view"), Command::Filter(None)),
-            command(honeyamp_i18n::tr("app-clear"), Command::FilterClear).disabled(!self.filtered),
+            command(honeyamp_i18n::tr("app-clear"), Command::FilterClear).disabled(!self.can_clear_filter(cx)),
             command(honeyamp_i18n::tr("app-full"), Command::ToggleLyricsFullscreen)
                 .disabled(self.playing_album.is_none()),
         ];

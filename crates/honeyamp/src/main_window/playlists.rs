@@ -37,6 +37,7 @@ pub(super) struct Board {
     pub(super) dialog: Option<Dialog>,
     pub(super) filter: String,
     art: artwork::Pictures,
+    metadata: view::Metadata,
     lists: Vec<Playlist>,
     visible: Vec<usize>,
     cursor: usize,
@@ -49,7 +50,6 @@ pub(super) struct Board {
     saving: bool,
     pending_refresh: bool,
     pending_open: Option<(i64, Landing)>,
-    playback_request: u64,
 }
 
 #[derive(Clone)]
@@ -122,13 +122,9 @@ pub(super) enum Landing {
     Track(i64),
 }
 
-fn current_block(queue: &honeyamp_core::player::QueueView) -> Option<&honeyamp_core::player::QueueAlbum> {
-    queue.albums.iter().find(|block| block.tracks.iter().any(|row| row.current))
-}
-
 pub(super) fn playing_origin(cx: &mut App) -> Option<(i64, i64)> {
     let snapshot = player::with(cx, |p, _| p.snapshot())?;
-    current_block(&snapshot.state.queue)?.tracks.iter().find(|row| row.current)?.origin
+    snapshot.state.queue.albums.iter().flat_map(|block| &block.tracks).find(|row| row.current)?.origin
 }
 
 impl Board {
@@ -170,6 +166,7 @@ impl Board {
     }
     fn select(&mut self, index: usize) {
         self.cursor = index.min(self.visible.len().saturating_sub(1));
+        self.metadata.cancel();
         self.editor = None;
     }
     fn selected(&self, from: Option<usize>) -> Vec<&honeyamp_core::store::PlaylistEntry> {
@@ -192,12 +189,13 @@ impl Board {
                 query.is_empty()
                     || list.summary.name.to_lowercase().contains(&query)
                     || list.entries.iter().any(|entry| {
-                        if let PlaylistTrack::Stream(item) = &entry.track {
+                        let track = self.metadata.display(&entry.track);
+                        if let PlaylistTrack::Stream(item) = track {
                             return item.title.to_lowercase().contains(&query)
                                 || item.artist.to_lowercase().contains(&query);
                         }
-                        let PlaylistTrack::Local(key) = entry.track else { return false };
-                        self.catalog.as_ref().and_then(|cat| cat.track_in_album(key)).is_some_and(|(_, track)| {
+                        let PlaylistTrack::Local(key) = track else { return false };
+                        self.catalog.as_ref().and_then(|cat| cat.track_in_album(*key)).is_some_and(|(_, track)| {
                             track.title.to_lowercase().contains(&query) || track.artist.to_lowercase().contains(&query)
                         })
                     })
@@ -244,6 +242,7 @@ impl MainWindow {
         let count = (!self.playlists.filter.is_empty()).then_some(self.playlists.visible.len());
         self.title.update(cx, |t, cx| t.set_filter_info(count, None, cx));
         self.visual_cover_ready(cx);
+        self.load_playlist_metadata(cx);
     }
 
     pub(crate) fn refresh_playlists(&mut self, cx: &mut Context<Self>) {
@@ -450,93 +449,56 @@ impl MainWindow {
         placement: Option<Placement>,
         cx: &mut Context<Self>,
     ) {
-        self.playlists.playback_request += 1;
         let Some(list) = self.playlists.current() else { return };
-        let id = list.summary.id;
+        let Some(snapshot) = player::with(cx, |p, _| p.snapshot()) else { return };
+        let marks = self.playlists.editor.as_ref().map(|e| e.marks()).unwrap_or_default();
         if placement.is_none()
             && let Some(index) = from
-            && self.playlists.editor.as_ref().is_none_or(|e| e.marks().is_empty())
+            && marks.is_empty()
             && let Some(entry) = list.entries.get(index)
-            && let Some(snapshot) = player::with(cx, |p, _| p.snapshot())
-            && let Some(block) = current_block(&snapshot.state.queue)
-            && let Some(row) = block.tracks.iter().find(|row| row.origin == Some((id, entry.id)))
+            && let Some(target) = snapshot.state.queue.current_playlist_entry((list.summary.id, entry.id))
         {
-            player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::JumpTo(row.entry)));
+            crate::api::jump_playlist(target, cx);
             return;
         }
-        let name = list.summary.name.clone();
-        let mut entries = if whole { list.entries.iter().collect() } else { self.playlists.selected(from) };
+        let entries = if whole {
+            list.entries.clone()
+        } else if placement.is_some()
+            && self.playlists.in_tracks(cx)
+            && let Some(e) = &self.playlists.editor
+            && marks.is_empty()
+        {
+            e.playlist.entries.get(e.cursor).cloned().into_iter().collect()
+        } else {
+            self.playlists.selected(from).into_iter().cloned().collect()
+        };
         if entries.is_empty() {
             self.notify_error(tr("playlist-empty").to_owned(), cx);
             return;
         }
-        if !whole
-            && placement.is_some()
-            && self.playlists.in_tracks(cx)
-            && let Some(e) = &self.playlists.editor
-            && e.marks().is_empty()
-        {
-            entries = e.playlist.entries.get(e.cursor).into_iter().collect();
-        }
-        let Some(catalog) = &self.playlists.catalog else { return };
-        let (ids, tracks): (Vec<_>, Vec<_>) = entries.into_iter().map(|e| (e.id, e.track.clone())).unzip();
-        let request_for = move |tracks: Vec<PlaylistTrack>| {
-            honeyamp_core::player::Request::SavedPlaylist(id, name, ids.into_iter().zip(tracks).collect(), placement)
-        };
-        if tracks.iter().any(|t| !matches!(t, PlaylistTrack::Local(_))) {
-            let request = self.playlists.playback_request;
-            let selected = self.playlists.current().map(|list| list.summary.clone());
-            let prepare = crate::api::playlist_resolver(cx);
-            let task = cx.background_spawn(async move { prepare(tracks) });
-            cx.spawn(async move |this, cx| {
-                let result = task.await;
-                let _ = this.update(cx, |this, cx| {
-                    if this.playlists.playback_request != request
-                        || !this.playlists.active
-                        || !app::state(cx).config.library.playlists
-                        || this.playlists.current().map(|list| &list.summary) != selected.as_ref()
-                    {
-                        return;
-                    }
-                    let Some(tracks) = result.filter(|tracks| {
-                        tracks.iter().all(|t| match t {
-                            PlaylistTrack::Local(key) => {
-                                this.playlists.catalog.as_ref().is_some_and(|cat| cat.track(*key).is_some())
-                            }
-                            PlaylistTrack::Stream(item) => crate::api::stream_available(item, cx),
-                            PlaylistTrack::Provider { .. } => false,
-                        })
-                    }) else {
-                        this.notify_error(tr("playlist-missing").to_owned(), cx);
-                        return;
-                    };
-                    player::with(cx, |p, _| p.source_request(request_for(tracks)));
-                    if let Some(place) = placement {
-                        this.show_feedback(super::feedback::queued(place, None), cx);
-                    }
-                    if let Some(e) = &mut this.playlists.editor {
-                        e.clear();
-                    }
-                    this.playlists.clear_marks(cx);
+        let selected = Playlist { summary: list.summary.clone(), entries };
+        let summary = list.summary.clone();
+        let marks = marks.to_vec();
+        let owner = cx.weak_entity();
+        crate::api::play_playlist_selection(selected, placement, snapshot, cx, move |accepted, cx| {
+            let _ = owner.update(cx, |this, cx| {
+                if !accepted {
+                    this.notify_error(tr("playlist-missing").to_owned(), cx);
+                    return;
+                }
+                if let Some(place) = placement {
+                    this.show_feedback(super::feedback::queued(place, None), cx);
+                }
+                let board = &mut this.playlists;
+                if board.active
+                    && board.current().is_some_and(|list| list.summary == summary)
+                    && board.editor.as_ref().map(|e| e.marks()).unwrap_or_default() == marks
+                {
+                    board.clear_marks(cx);
                     this.visual_cover_ready(cx);
-                });
-            })
-            .detach();
-            return;
-        }
-        if !tracks.iter().all(|track| matches!(track, PlaylistTrack::Local(key) if catalog.track(*key).is_some())) {
-            self.notify_error(tr("playlist-missing").to_owned(), cx);
-            return;
-        }
-        player::with(cx, |p, _| p.source_request(request_for(tracks)));
-        if let Some(place) = placement {
-            self.show_feedback(super::feedback::queued(place, None), cx);
-        }
-        if let Some(e) = &mut self.playlists.editor {
-            e.clear();
-        }
-        self.playlists.clear_marks(cx);
-        self.visual_cover_ready(cx);
+                }
+            });
+        });
     }
 
     pub(super) fn playlist_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
@@ -569,6 +531,7 @@ impl MainWindow {
                     });
                 }
                 self.refresh_playlist_playing(cx);
+                self.load_playlist_metadata(cx);
             }
             Action::Close => {
                 board.clear_marks(cx);

@@ -143,13 +143,20 @@ impl MainWindow {
         let work = cx.background_spawn(async move { run(job, online) });
         cx.spawn(async move |this, cx| {
             let result = work.await;
-            this.update(cx, |this, cx| {
-                let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle && v.closing.is_none()) else {
+            let changed = matches!(result, Ok(None));
+            let update = this.update(cx, |this, cx| {
+                let view = this.settings.as_mut().filter(|v| v.handle == handle);
+                if matches!(result, Ok(None)) {
+                    // Catalog writes can revoke grants after Settings has closed or reopened.
+                    if let Some(view) = view {
+                        view.plugin_job_finished();
+                    }
+                    this.reload_plugins(None, cx);
                     return;
-                };
-                view.working = false;
+                }
+                let Some(view) = view.filter(|v| v.closing.is_none()) else { return };
+                view.plugin_job_finished();
                 match result {
-                    Ok(None) => this.reload_plugins(None, cx),
                     Ok(Some((id, release, package)))
                         if view.picker_generation == generation && view.dialog.is_none() && view.menu.is_none() =>
                     {
@@ -158,12 +165,14 @@ impl MainWindow {
                         review.release = Some(release);
                         Self::present_package(view, review, cx);
                     }
-                    Ok(Some(_)) => {}
+                    Ok(_) => {}
                     Err(e) => view.error = Some(e),
                 }
                 cx.notify()
-            })
-            .ok();
+            });
+            if changed && update.is_err() {
+                cx.update(crate::api::load_directory);
+            }
         })
         .detach();
     }

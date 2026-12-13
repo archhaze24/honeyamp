@@ -138,8 +138,21 @@ fn shelf_tracks_resolve_only_on_the_selected_approved_build() {
     assert!(registry.invoke_source(id, [0; 32], &resolve, &mut NoHost).is_err());
     registry.select(SOURCE, None).unwrap();
     assert!(registry.invoke_source(id, digest, &resolve, &mut NoHost).is_err());
+    // A saved playlist stays with the original provider after leaving its tab.
+    let mut keys = vec![KEY.to_owned(); 100];
+    keys[3] = "unknown".into();
+    let rows = registry.playlist_metadata(id, digest, &keys, &mut NoHost).unwrap();
+    assert_eq!(rows.len(), 100);
+    assert_eq!(rows[3], None);
+    assert!(
+        matches!(&rows[99], Some(honeyamp_plugins::source::TrackMetadata::Local { track_key }) if track_key == KEY)
+    );
+    assert!(registry.playlist_metadata(id, [0; 32], &keys, &mut NoHost).is_err());
+    keys.push(KEY.into());
+    assert!(registry.playlist_metadata(id, digest, &keys, &mut NoHost).is_err());
     registry.select(SOURCE, Some(id)).unwrap();
     registry.revoke(id).unwrap();
+    assert!(registry.playlist_metadata(id, digest, &keys[..1], &mut NoHost).is_err());
     assert!(registry.invoke_source(id, digest, &resolve, &mut NoHost).is_err());
 }
 

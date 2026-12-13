@@ -94,6 +94,7 @@ pub(super) struct Field {
     pub kind: PreferenceKind,
     pub value: SettingValue,
     pub default: SettingValue,
+    unavailable_pin: bool,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
     search: String,
 }
@@ -117,6 +118,7 @@ impl Field {
             value,
             default,
             search: String::new(),
+            unavailable_pin: false,
             bounds: Rc::default(),
         };
         field.translate();
@@ -163,7 +165,8 @@ impl Field {
     }
 
     pub fn modified(&self) -> bool {
-        self.value != self.default && !self.key.starts_with("link-remove:") && self.key != "link-add"
+        self.unavailable_pin
+            || self.value != self.default && !self.key.starts_with("link-remove:") && self.key != "link-add"
     }
 
     pub fn checked(&self) -> bool {
@@ -220,12 +223,16 @@ pub(super) struct Rows {
     language: Language,
 }
 
+fn provider_fallback(interface: &str) -> Option<&'static str> {
+    match interface {
+        "honeyamp.transport" | "honeyamp.lyrics" | "honeyamp.artist-picture" => Some(tr("plugins-provider-builtin")),
+        "honeyamp.music-source" => Some(tr("source-local")),
+        _ => None,
+    }
+}
+
 fn provider_default(interface: &str) -> &'static str {
-    tr(match interface {
-        "honeyamp.transport" | "honeyamp.lyrics" | "honeyamp.artist-picture" => "plugins-provider-builtin",
-        "honeyamp.music-source" => "source-local",
-        _ => "plugins-provider-default",
-    })
+    provider_fallback(interface).unwrap_or_else(|| tr("plugins-provider-default"))
 }
 
 impl Rows {
@@ -323,14 +330,32 @@ impl Rows {
         }
         for (interface, providers) in routes {
             let default = provider_default(&interface);
-            let current = self.selections.get(&interface).map(String::as_str).unwrap_or(default);
+            let pin = self.selections.get(&interface);
+            let unavailable = pin.filter(|id| !providers.contains(id));
+            let current = if unavailable.is_some() {
+                provider_fallback(&interface).unwrap_or_else(|| tr("app-unavailable"))
+            } else {
+                pin.map(String::as_str).unwrap_or(default)
+            };
             let (name, info) = match interface.as_str() {
                 "honeyamp.transport" => (tr("plugins-transport").to_owned(), tr("plugins-transport-info")),
                 "honeyamp.music-source" => (tr("plugins-music-source").to_owned(), tr("plugins-music-source-info")),
                 _ => (format!("{} · {interface}", tr("plugins-provider")), tr("plugins-provider-info")),
             };
+            let info = unavailable.map_or_else(
+                || info.to_owned(),
+                |id| {
+                    let status = if installed.iter().any(|p| &p.manifest.id == id && !p.enabled) {
+                        tr("settings-plugin-disabled")
+                    } else {
+                        tr("app-unavailable")
+                    };
+                    format!("{id} · {status}")
+                },
+            );
             self.fields.push(Field {
                 item: Item::Provider(self.routes.len()),
+                unavailable_pin: unavailable.is_some(),
                 category: "plugins".into(),
                 search: format!("{interface} {name} {info} {}", providers.join(" ")).to_lowercase(),
                 key: format!("route:{interface}"),
@@ -366,6 +391,7 @@ impl Rows {
                 let path = format!("{category}:{key}");
                 self.fields.push(Field {
                     item: Item::PluginSetting(i, j),
+                    unavailable_pin: false,
                     category: category.clone(),
                     search: format!("{} {path} {} {}", p.manifest.name, setting.label, setting.description)
                         .to_lowercase(),
@@ -495,7 +521,7 @@ impl Rows {
                 if !query.is_empty() {
                     continue;
                 }
-                if entry.rollback {
+                if entry.rollback.is_some() {
                     items.push(Item::RollbackPlugin(index));
                 }
                 items.push(Item::RemovePlugin(index));
@@ -546,6 +572,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_missing_or_disabled_provider_shows_the_fallback_but_keeps_the_pin_resettable() {
+        let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
+        let interface = "honeyamp.transport";
+        rows.selections.insert(interface.into(), "example.echo".into());
+        let mut plugin = Installed {
+            manifest: honeyamp_plugins::Manifest::parse(include_bytes!(
+                "../../../../honeyamp-plugin-sdk/examples/echo.json"
+            ))
+            .unwrap(),
+            digest: [1; 32],
+            enabled: false,
+            source: "local".into(),
+            rollback: None,
+            settings: Default::default(),
+        };
+        for installed in [vec![plugin.clone()], vec![]] {
+            rows.set_plugins(installed);
+            let field = rows.get(Item::Provider(0)).unwrap();
+            assert_eq!(raw(&field.value), provider_default(interface));
+            assert!(field.info.contains("example.echo"));
+            assert!(field.resettable());
+            assert!(matches!(rows.change(field, None), Ok(Action::Route(_, None))));
+        }
+        plugin.enabled = true;
+        rows.set_plugins(vec![plugin]);
+        assert_eq!(raw(&rows.get(Item::Provider(0)).unwrap().value), "example.echo");
+    }
+
+    #[test]
     fn plugin_fields_share_search_and_reset_without_using_config_keys() {
         let mut rows = Rows::new(&Config::default(), [false; 2], Vec::new());
         let manifest =
@@ -556,7 +611,7 @@ mod tests {
             digest: [1; 32],
             enabled: false,
             source: "local".into(),
-            rollback: false,
+            rollback: None,
             settings: [("case".into(), Value::from("Uppercase"))].into(),
         }]);
         assert!(rows.visible("general", "archhaze24").contains(&Item::Plugin(0)));

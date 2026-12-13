@@ -14,6 +14,26 @@ use honeyamp_ui::{
 
 pub(super) const NEW: AlbumKey = AlbumKey(u64::MAX);
 
+/// Keep display lookups separate from the editor. Reordering and copying a
+/// provider reference must preserve its identity, even if it plays a local file.
+#[derive(Default)]
+pub(super) struct Metadata {
+    rows: HashMap<PlaylistTrack, PlaylistTrack>,
+    requested: Option<(i64, i64)>,
+    task: Option<Task<()>>,
+}
+
+impl Metadata {
+    pub(super) fn cancel(&mut self) {
+        self.task = None;
+        self.requested = None;
+    }
+
+    pub(super) fn display<'a>(&'a self, original: &'a PlaylistTrack) -> &'a PlaylistTrack {
+        self.rows.get(original).unwrap_or(original)
+    }
+}
+
 fn count(n: usize) -> String {
     honeyamp_i18n::format("ui-tracks", &[("count", n.into())])
 }
@@ -70,16 +90,17 @@ fn collage_colors(art: &[AlbumKey], images: &HashMap<AlbumKey, Arc<RenderImage>>
 
 impl Board {
     fn title(&self, source: &PlaylistTrack) -> String {
-        match source {
+        match self.metadata.display(source) {
             PlaylistTrack::Stream(remote) => label(&remote.title),
-            _ => self
+            PlaylistTrack::Provider { .. } => tr("playlist-unavailable").to_owned(),
+            PlaylistTrack::Local(_) => self
                 .metadata(source)
                 .map_or_else(|| tr("playlist-unavailable").to_string(), |(t, _, _)| label(&t.title)),
         }
     }
 
     pub(super) fn metadata(&self, source: &PlaylistTrack) -> Option<(&Track, &Album, usize)> {
-        let PlaylistTrack::Local(key) = source else { return None };
+        let PlaylistTrack::Local(key) = self.metadata.display(source) else { return None };
         let catalog = self.catalog.as_ref()?;
         let (at, track) = catalog.track_in_album(*key)?;
         Some((track, catalog.library().album(track.album)?, at))
@@ -91,7 +112,8 @@ impl Board {
 
     fn artwork(&self, playlist: &Playlist) -> Vec<AlbumKey> {
         let Some(catalog) = &self.catalog else { return Vec::new() };
-        crate::backend::playlist_artwork(catalog, playlist).iter().map(grid_key).collect()
+        let tracks = playlist.entries.iter().map(|e| self.metadata.display(&e.track));
+        crate::backend::playlist_artwork(catalog, tracks).iter().map(grid_key).collect()
     }
 
     pub(in crate::main_window) fn new(window: &mut Window, focus: FocusHandle, cx: &mut Context<MainWindow>) -> Self {
@@ -186,7 +208,7 @@ impl Board {
             .iter()
             .enumerate()
             .map(|(i, entry)| {
-                let info = match &entry.track {
+                let info = match self.metadata.display(&entry.track) {
                     PlaylistTrack::Stream(t) => Some((t.artist.as_str(), t.album.as_str(), t.duration_ms)),
                     _ => self
                         .metadata(&entry.track)
@@ -268,6 +290,85 @@ impl Board {
 }
 
 impl MainWindow {
+    pub(crate) fn reset_playlist_metadata(&mut self, cx: &mut Context<Self>) {
+        self.playlists.metadata = Metadata::default();
+        if self.playlists.active {
+            self.filter_playlists(cx);
+        }
+    }
+
+    pub(super) fn load_playlist_metadata(&mut self, cx: &mut Context<Self>) {
+        let board = &mut self.playlists;
+        let Some(editor) = &board.editor else {
+            board.metadata.cancel();
+            return;
+        };
+        let summary = &editor.playlist.summary;
+        let request = (summary.id, summary.revision);
+        if board.metadata.requested == Some(request) {
+            return;
+        }
+        board.metadata.requested = Some(request);
+        board.metadata.task = None;
+        let mut seen = std::collections::HashSet::new();
+        let tracks: Vec<_> = editor
+            .playlist
+            .entries
+            .iter()
+            .map(|e| &e.track)
+            .filter(|t| {
+                !matches!(t, PlaylistTrack::Local(_)) && !board.metadata.rows.contains_key(*t) && seen.insert(*t)
+            })
+            .cloned()
+            .collect();
+        if tracks.is_empty() {
+            return;
+        }
+        board.metadata.task = Some(cx.spawn(async move |this, cx| {
+            let task = std::sync::Arc::new(());
+            let pages = tracks.chunks(honeyamp_plugins::source::MAX_ITEMS);
+            let total = pages.len();
+            let mut dirty = false;
+            let mut last_update = std::time::Instant::now();
+            for (index, page) in pages.enumerate() {
+                let preview = cx.update(|cx| crate::api::playlist_preview(cx, std::sync::Arc::downgrade(&task)));
+                let input = page.to_vec();
+                let result = cx.background_spawn(async move { preview(input) }).await;
+                let keep = this.update(cx, |this, cx| {
+                    let board = &mut this.playlists;
+                    if !board.active
+                        || !app::state(cx).config.library.playlists
+                        || board.editor.as_ref().is_none_or(|e| {
+                            let s = &e.playlist.summary;
+                            (s.id, s.revision) != request
+                        })
+                    {
+                        board.metadata.requested = None;
+                        return false;
+                    }
+                    for (original, resolved) in page.iter().zip(result) {
+                        if original != &resolved {
+                            board.metadata.rows.insert(original.clone(), resolved);
+                            dirty = true;
+                        }
+                    }
+                    if dirty
+                        && (index == 0 || index + 1 == total || last_update.elapsed() >= Duration::from_millis(250))
+                    {
+                        dirty = false;
+                        last_update = std::time::Instant::now();
+                        this.filter_playlists(cx);
+                        player::with(cx, |p, _| p.playlists_changed());
+                    }
+                    true
+                });
+                if !matches!(keep, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+    }
+
     pub(in crate::main_window) fn refresh_playlist_playing(&self, cx: &mut App) {
         let b = &self.playlists;
         let (Some(grid), Some(ed)) = (&b.grid, &b.editor) else { return };
@@ -313,6 +414,7 @@ impl MainWindow {
                     && g.open_album().is_some_and(|open| open != key)
                 {
                     board.clear_marks(cx);
+                    board.metadata.cancel();
                     board.editor = None;
                     grid.update(cx, |g, cx| g.close(cx));
                 }
@@ -325,6 +427,7 @@ impl MainWindow {
             }
             GridEvent::Closed(key) => {
                 if board.editor.as_ref().is_some_and(|ed| ed.playlist.summary.id as u64 == key.0) {
+                    board.metadata.cancel();
                     board.editor = None;
                     board.clear_marks(cx);
                 }

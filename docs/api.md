@@ -89,6 +89,9 @@ Read `queue.list` when `queue_changed` is true and `player.state` for elapsed ti
 Playlists stay on this computer. Turning off [library.playlists](configuration.md#library) blocks
 access and keeps saved playlists. A playlist summary contains `id`, `name`, `revision` and `entry_count`.
 
+Plugins need [host permissions](plugins.md#call-the-host) to list or read playlists (`playlist_read`)
+or edit them and their covers (`playlist_write`). Plugins cannot call `playlists.play`.
+
 | Method | Required parameters | Result |
 |---|---|---|
 | `playlists.list` | None | A page of summaries in `playlists` and the `total` count |
@@ -117,7 +120,9 @@ the revision returned by `playlists.create`.
 
 **Replace writes the entire playlist.** Include each entry you want to keep once, in the desired
 order, as `{"entry_id":7}` using its ID from `playlists.get`. Omitted entries disappear. Read all
-pages at the same revision before editing. On `stale_revision`, fetch the playlist again and
+pages at the same revision before editing. For `playlists.get`, start at `offset: 0` and advance
+by the number of entries returned until you reach `playlist.entry_count` (`limit` defaults to 100).
+On `stale_revision`, fetch the playlist again and
 reapply your edits to the new contents.
 
 For a small edit or a playlist too large for one request, use `playlists.splice`. Starting at
@@ -136,6 +141,10 @@ priority and stays in place. All providers share one image slot per playlist.
 track. You can mix local tracks and provider references such as
 `{"track":{"source":"provider","provider":"example","id":"abc"}}`. Enable each provider in Settings → Plugins
 and allow network access in Settings → Network for streams. If a reference cannot be resolved, the existing queue stays in place.
+
+Opening a playlist looks up missing track details through the original provider, even if another
+source is selected. `playlists.get` keeps the original provider and ID. For large imports, a provider
+can [look up a batch of tracks](plugins.md#playlist-metadata) in one call.
 
 ## Errors and limits
 

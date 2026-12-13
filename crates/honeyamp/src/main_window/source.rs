@@ -185,6 +185,9 @@ impl MainWindow {
                                     PlayerRequest::Stream(item, placement)
                                 }
                             };
+                            if placement.is_none() {
+                                api::interrupt_playlists(true, cx);
+                            }
                             player::with(cx, |p, _| p.source_request(request));
                             if let Some(place) = placement {
                                 this.show_feedback(super::feedback::queued(place, None), cx);
@@ -217,7 +220,6 @@ impl MainWindow {
             t.close_more(cx);
             t.source_return = None;
             t.source_tabs = Some((names, index));
-            t.set_filter_info(None, None, cx);
             cx.notify()
         });
         self.source.active = true;
@@ -289,6 +291,15 @@ impl MainWindow {
         };
         self.source_tab(index, window, cx);
         true
+    }
+
+    pub(super) fn can_clear_filter(&self, cx: &App) -> bool {
+        if self.source.active {
+            !self.filter.read(cx).text().is_empty()
+                || self.source.current.as_ref().is_some_and(|p| !p.query().is_empty())
+        } else {
+            self.filtered
+        }
     }
 
     pub(super) fn source_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -383,7 +394,7 @@ impl MainWindow {
                     self.center.update(cx, |_, cx| cx.notify());
                 }
             }
-            Command::TagNotes | Command::GotoCursor(_) | Command::RevealCursor => {}
+            Command::TagNotes | Command::GotoCursor(_) | Command::RevealCursor | Command::SelectionOrder => {}
             _ => return super::grid_cursor_action(cmd),
         }
         true

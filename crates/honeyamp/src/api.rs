@@ -4,18 +4,27 @@
 mod playlists;
 mod plugins;
 pub(crate) use plugins::{
-    SourceId, intercept_transport, load_directory, playlist_resolver, plugin_action, plugin_actions, selected_source,
-    set_directory, source_job, stream_available,
+    SourceId, cached_playlist_tracks, directory_update, intercept_transport, load_directory, playlist_preview,
+    plugin_action, plugin_actions, selected_source, set_directory, source_job,
 };
 mod queries;
+use plugins::{playlist_resolver, stream_available};
 pub(crate) use queries::record;
 
-use std::{sync::mpsc::SyncSender, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::SyncSender,
+    },
+    time::Duration,
+};
 
 use gpui::{App, AppContext, AsyncApp};
 use honeyamp_core::{
     command, paths,
-    store::{PlaylistTrack, UserStore},
+    queue::Placement,
+    store::{Playlist, PlaylistTrack, UserStore},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -153,87 +162,201 @@ pub(crate) fn search_playlist_store() -> Option<UserStore> {
     playlist_store().ok()
 }
 
-pub(crate) fn play_playlist_hit(
-    id: i64,
-    placement: Option<honeyamp_core::queue::Placement>,
-    snapshot: player::Snapshot,
-    cx: &mut App,
-) {
-    let task = play_playlist(Ok(Play { id }), placement, snapshot, cx);
-    cx.spawn(async move |cx| {
-        if let Err(error) = task.await {
-            let message = honeyamp_i18n::tr(match error.code {
-                "invalid_params" => "playlist-empty",
-                "not_found" => "playlist-stale",
-                "disabled" => "playlist-off",
-                _ => "playlist-missing",
-            });
-            cx.update(|cx| dispatch::report(Err(dispatch::DispatchError::NotHere(message)), Origin::Window, cx));
-        }
-    })
-    .detach();
+// Resolution runs concurrently. Each enqueue waits for the preceding command
+// to finish dispatching, even if it failed. A successful replacement can skip
+// the wait and makes older commands obsolete.
+#[derive(Default)]
+struct PlaylistOrder {
+    issued: u64,
+    cancelled: Arc<Cancelled>,
+    tail: Option<async_channel::Receiver<()>>,
 }
 
-fn play_playlist(
-    request: Result<Play, ApiError>,
-    placement: Option<honeyamp_core::queue::Placement>,
+#[derive(Default)]
+struct Cancelled {
+    replaced: AtomicU64,
+    jumped: AtomicU64,
+}
+
+impl Cancelled {
+    fn superseded(&self, serial: u64, placement: Option<Placement>) -> bool {
+        serial <= self.replaced.load(Ordering::Relaxed)
+            || (placement.is_none() && serial <= self.jumped.load(Ordering::Relaxed))
+    }
+}
+
+impl gpui::Global for PlaylistOrder {}
+
+enum PlaylistOutcome {
+    Accepted(usize),
+    Failed(ApiError),
+    Superseded,
+}
+
+impl PlaylistOutcome {
+    fn respond(self, id: &Value, sender: SyncSender<Reply>) -> bool {
+        let answer = match self {
+            Self::Accepted(count) => Ok(json!({"accepted":true,"track_count":count})),
+            Self::Failed(error) => Err(error),
+            Self::Superseded => Err(ApiError::new("unavailable", "Playlist playback was superseded.")),
+        };
+        sender.send(reply(id, answer)).is_ok()
+    }
+}
+
+impl PlaylistOrder {
+    fn reserve(&mut self) -> (u64, Option<async_channel::Receiver<()>>, async_channel::Sender<()>) {
+        self.issued += 1;
+        let (done, next) = async_channel::bounded(1);
+        (self.issued, self.tail.replace(next), done)
+    }
+}
+
+/// A later explicit playback choice wins over an unfinished playlist lookup.
+/// Jumping within the queue preserves enqueues, replacing the queue cancels them.
+pub(crate) fn interrupt_playlists(replace_queue: bool, cx: &mut App) {
+    let order = cx.default_global::<PlaylistOrder>();
+    order.cancelled.jumped.store(order.issued, Ordering::Relaxed);
+    if replace_queue {
+        order.cancelled.replaced.store(order.issued, Ordering::Relaxed);
+        order.tail = None;
+    }
+}
+
+pub(crate) fn jump_playlist(entry: honeyamp_core::queue::EntryId, cx: &mut App) {
+    interrupt_playlists(false, cx);
+    player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::JumpTo(entry)));
+}
+
+pub(crate) fn play_playlist_hit(id: i64, placement: Option<Placement>, snapshot: player::Snapshot, cx: &mut App) {
+    let enabled = app::state(cx).config.library.playlists;
+    submit_playlist(
+        move || playlists::playback(&mut playlist_store()?, enabled, id),
+        Origin::Window,
+        placement,
+        snapshot,
+        cx,
+        |result, cx| {
+            if let PlaylistOutcome::Failed(error) = result {
+                let message = honeyamp_i18n::tr(match error.code {
+                    "invalid_params" => "playlist-empty",
+                    "not_found" => "playlist-stale",
+                    "disabled" => "playlist-off",
+                    _ => "playlist-missing",
+                });
+                dispatch::report(Err(dispatch::DispatchError::NotHere(message)), Origin::Window, cx);
+            }
+            true
+        },
+    );
+}
+
+pub(crate) fn play_playlist_selection(
+    list: Playlist,
+    placement: Option<Placement>,
     snapshot: player::Snapshot,
     cx: &mut App,
-) -> gpui::Task<Answer> {
-    let enabled = app::state(cx).config.library.playlists;
-    let prepare = playlist_resolver(cx);
-    let job = cx.background_spawn(async move {
-        let request = request?;
-        let list = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
-        let (ids, tracks): (Vec<_>, Vec<_>) = list.entries.into_iter().map(|e| (e.id, e.track)).unzip();
-        let tracks = prepare(tracks).ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
-        let mut keys = Vec::with_capacity(tracks.len());
-        for track in tracks {
-            match track {
-                PlaylistTrack::Local(key)
-                    if snapshot
-                        .catalog
-                        .track(key)
-                        .and_then(|id| snapshot.catalog.queue_track(id))
-                        .is_some_and(|t| snapshot.catalog.is_reachable(&t.path)) =>
-                {
-                    keys.push(PlaylistTrack::Local(key))
-                }
-                PlaylistTrack::Stream(item) => keys.push(PlaylistTrack::Stream(item)),
-                _ => return Err(ApiError::new("unavailable", "A playlist track is unavailable.")),
+    feedback: impl FnOnce(bool, &mut App) + 'static,
+) {
+    submit_playlist(
+        move || Ok(list),
+        Origin::Window,
+        placement,
+        snapshot,
+        cx,
+        move |result, cx| {
+            if !matches!(result, PlaylistOutcome::Superseded) {
+                feedback(matches!(result, PlaylistOutcome::Accepted(_)), cx);
             }
-        }
-        if keys.is_empty() {
+            true
+        },
+    );
+}
+
+fn submit_playlist(
+    load: impl FnOnce() -> Result<Playlist, ApiError> + Send + 'static,
+    origin: Origin,
+    placement: Option<Placement>,
+    snapshot: player::Snapshot,
+    cx: &mut App,
+    acknowledge: impl FnOnce(PlaylistOutcome, &mut App) -> bool + 'static,
+) {
+    let order = cx.default_global::<PlaylistOrder>();
+    let (serial, mut previous, done) = order.reserve();
+    let cancelled = order.cancelled.clone();
+    let prepare = playlist_resolver(cx, origin, move || cancelled.superseded(serial, placement));
+    let unavailable = || ApiError::new("unavailable", "A playlist track is unavailable.");
+    let job = cx.background_spawn(async move {
+        let list = load()?;
+        if list.entries.is_empty() {
             return Err(ApiError::invalid("The playlist is empty."));
         }
-        Ok((list.summary, ids, keys))
+        let (ids, tracks): (Vec<_>, Vec<_>) = list.entries.into_iter().map(|e| (e.id, e.track)).unzip();
+        let (tracks, grants) = prepare(tracks).ok_or_else(unavailable)?;
+        let catalog = &snapshot.catalog;
+        if tracks.len() != ids.len()
+            || !tracks.iter().all(|track| match track {
+                PlaylistTrack::Local(key) => catalog
+                    .track(*key)
+                    .and_then(|id| catalog.queue_track(id))
+                    .is_some_and(|t| catalog.is_reachable(&t.path)),
+                PlaylistTrack::Stream(_) => true,
+                PlaylistTrack::Provider { .. } => false,
+            })
+        {
+            return Err(unavailable());
+        }
+        Ok((list.summary, ids.into_iter().zip(tracks).collect::<Vec<_>>(), grants))
     });
     cx.spawn(async move |cx: &mut AsyncApp| {
-        job.await.and_then(|(summary, ids, tracks)| {
-            cx.update(|cx| {
+        let result = job.await;
+        if placement.is_some()
+            && let Some(previous) = previous.take()
+        {
+            let _ = previous.recv().await;
+        }
+        let accepted = cx.update(|cx| {
+            let order = cx.default_global::<PlaylistOrder>();
+            if order.cancelled.superseded(serial, placement) {
+                acknowledge(PlaylistOutcome::Superseded, cx);
+                return false;
+            }
+            let prepared = result.and_then(|(summary, rows, grants)| {
                 if !app::state(cx).config.library.playlists {
                     return Err(ApiError::new("disabled", "Playlists are turned off."));
                 }
-                let count = tracks.len();
-                if tracks
-                    .iter()
-                    .any(|track| matches!(track, PlaylistTrack::Stream(item) if !stream_available(item, cx)))
+                if !grants.valid(cx)
+                    || rows.iter().any(|(_, t)| matches!(t, PlaylistTrack::Stream(item) if !stream_available(item, cx)))
                 {
-                    return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
+                    return Err(unavailable());
                 }
-                player::with(cx, |player, _| {
-                    let rows = ids.into_iter().zip(tracks).collect();
-                    player.source_request(honeyamp_core::player::Request::SavedPlaylist(
-                        summary.id,
-                        summary.name,
-                        rows,
-                        placement,
-                    ))
-                });
-                Ok(json!({"accepted":true,"track_count":count}))
-            })
-        })
+                Ok((summary, rows))
+            });
+            let (summary, rows) = match prepared {
+                Ok(list) => list,
+                Err(error) => {
+                    acknowledge(PlaylistOutcome::Failed(error), cx);
+                    return false;
+                }
+            };
+            // A timed-out API caller has dropped its reply channel.
+            if !acknowledge(PlaylistOutcome::Accepted(rows.len()), cx) {
+                return false;
+            }
+            if placement.is_none() {
+                cx.default_global::<PlaylistOrder>().cancelled.replaced.store(serial, Ordering::Relaxed);
+            }
+            let request = honeyamp_core::player::Request::SavedPlaylist(summary.id, summary.name, rows, placement);
+            player::with(cx, |player, _| player.source_request(request));
+            true
+        });
+        // Failed replacements leave the earlier enqueue chain intact.
+        if !accepted && let Some(previous) = previous {
+            let _ = previous.recv().await;
+        }
+        drop(done);
     })
+    .detach();
 }
 
 pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
@@ -275,12 +398,14 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
                 return;
             };
             if method == "playlists.play" {
-                let job = play_playlist(params(input), None, snapshot, cx);
-                cx.spawn(async move |_| {
-                    let result = job.await;
-                    let _ = sender.send(reply(&id, result));
-                })
-                .detach();
+                submit_playlist(
+                    move || playlists::playback(&mut playlist_store()?, enabled, params::<Play>(input)?.id),
+                    Origin::Remote,
+                    None,
+                    snapshot,
+                    cx,
+                    move |result, _| result.respond(&id, sender),
+                );
                 return;
             }
             let changed =
@@ -314,6 +439,38 @@ pub(crate) fn answer(text: &str, sender: SyncSender<Reply>, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playlist_enqueues_wait_in_order_and_survive_a_jump() {
+        use async_channel::TryRecvError;
+
+        let mut order = PlaylistOrder::default();
+        let (first, before, done) = order.reserve();
+        assert!(before.is_none());
+        let (second, before, next) = order.reserve();
+        let before = before.unwrap();
+        assert_eq!(before.try_recv(), Err(TryRecvError::Empty));
+        let worker = order.cancelled.clone();
+        order.cancelled.jumped.store(order.issued, Ordering::Relaxed);
+        assert!(worker.superseded(first, None));
+        assert!(!worker.superseded(first, Some(Placement::Next)));
+        assert!(!worker.superseded(second, Some(Placement::End)));
+        drop(done);
+        assert_eq!(before.try_recv(), Err(TryRecvError::Closed));
+        let (third, before, _) = order.reserve();
+        assert!(!worker.superseded(third, None));
+        order.cancelled.replaced.store(third, Ordering::Relaxed);
+        assert!(worker.superseded(second, Some(Placement::End)));
+        drop(next);
+        assert_eq!(before.unwrap().try_recv(), Err(TryRecvError::Closed));
+    }
+
+    #[test]
+    fn timed_out_playlist_request_cannot_replace_the_queue() {
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        drop(receiver);
+        assert!(!PlaylistOutcome::Accepted(4).respond(&Value::Null, sender));
+    }
 
     #[test]
     fn envelope_validation_precedes_dispatch() {

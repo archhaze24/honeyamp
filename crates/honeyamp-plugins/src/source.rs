@@ -106,6 +106,63 @@ pub enum Playback {
     },
 }
 
+/// Playlist lookups return display data without creating temporary stream URLs.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum TrackMetadata {
+    Local { track_key: String },
+    Remote { stream: StreamMetadata },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamMetadata {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    pub extension: String,
+}
+
+impl From<&Stream> for StreamMetadata {
+    fn from(stream: &Stream) -> Self {
+        Self {
+            title: stream.title.clone(),
+            artist: stream.artist.clone(),
+            album: stream.album.clone(),
+            duration_ms: stream.duration_ms,
+            extension: stream.extension.clone(),
+        }
+    }
+}
+
+impl StreamMetadata {
+    fn valid(&self) -> bool {
+        valid_text(&self.title, 512)
+            && valid_text(&self.artist, 512)
+            && valid_text(&self.album, 512)
+            && (1..=u64::from(u32::MAX)).contains(&self.duration_ms)
+            && matches!(self.extension.as_str(), "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac")
+    }
+}
+
+pub(crate) fn metadata_reply(value: Value, count: usize) -> Result<Vec<Option<TrackMetadata>>, String> {
+    let error = "invalid playlist metadata";
+    let rows = value.as_array().filter(|rows| rows.len() == count).ok_or(error)?;
+    if rows.iter().any(|row| !row.is_null() && (!row.is_object() || row.get("stream").is_some_and(|s| !s.is_object())))
+    {
+        return Err(error.into());
+    }
+    let items: Vec<Option<TrackMetadata>> = serde_json::from_value(value).map_err(|_| error)?;
+    if !items.iter().flatten().all(|item| match item {
+        TrackMetadata::Local { track_key } => valid_key(track_key),
+        TrackMetadata::Remote { stream } => stream.valid(),
+    }) {
+        return Err(error.into());
+    }
+    Ok(items)
+}
+
 #[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stream {
@@ -244,15 +301,7 @@ impl Request {
                     }
                     Playback::Remote { stream } => {
                         stream.host()?;
-                        if !valid_text(&stream.title, 512)
-                            || !valid_text(&stream.artist, 512)
-                            || !valid_text(&stream.album, 512)
-                            || !(1..=u64::from(u32::MAX)).contains(&stream.duration_ms)
-                            || !matches!(
-                                stream.extension.as_str(),
-                                "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac"
-                            )
-                        {
+                        if !StreamMetadata::from(stream).valid() {
                             return Err(error.into());
                         }
                     }
@@ -423,6 +472,26 @@ mod tests {
         }
         assert!(resolve.reply(json!({"stream":stream,"track_key":"h:abcdef1234567890abcdef1234567890"})).is_err());
         assert!(resolve.reply(json!({"stream":[stream["url"],"Rain","Cloud","Sky",1234,"mp3"]})).is_err());
+    }
+
+    #[test]
+    fn metadata_keeps_positions_and_rejects_urls_and_invalid_fields() {
+        let local = json!({"track_key":"h:abcdef1234567890abcdef1234567890"});
+        let mut stream = json!({"title":"Rain","artist":"Sky","album":"Air","duration_ms":9000,"extension":"flac"});
+        let page = json!([local,null,{"stream":stream}]);
+        let entries = metadata_reply(page.clone(), 3).unwrap();
+        assert!(entries[1].is_none());
+        assert!(metadata_reply(page, 2).is_err());
+        for bad in [json!({"track_key":"invalid"}), json!({"stream":[]}), json!([local]), json!({})] {
+            assert!(metadata_reply(json!([bad]), 1).is_err());
+        }
+        for (field, value) in [("extension", json!("exe")), ("duration_ms", json!(0)), ("title", json!(""))] {
+            let mut invalid = stream.clone();
+            invalid[field] = value;
+            assert!(metadata_reply(json!([{"stream":invalid}]), 1).is_err());
+        }
+        stream["url"] = json!("https://audio.example.org/temporary");
+        assert!(metadata_reply(json!([{"stream":stream}]), 1).is_err());
     }
 
     #[test]

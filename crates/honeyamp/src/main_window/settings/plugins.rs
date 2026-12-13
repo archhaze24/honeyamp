@@ -10,6 +10,7 @@ use std::{
 use gpui::{AppContext, Context, PathPromptOptions};
 use honeyamp_core::paths;
 use honeyamp_i18n::tr;
+use honeyamp_plugins::registry::RollbackTarget;
 use honeyamp_plugins::{Manifest, Package, Permission, Registry, Runtime, package::MAX_PACKAGE, registry::Installed};
 
 use super::{MainWindow, Prompt, Settings};
@@ -29,7 +30,7 @@ pub(super) enum Operation {
     Enable,
     Disable,
     Uninstall,
-    Rollback,
+    Rollback(RollbackTarget),
 }
 
 #[derive(Clone)]
@@ -84,14 +85,18 @@ impl Review {
             Operation::Enable => "plugins-approve",
             Operation::Disable => "plugins-disable",
             Operation::Uninstall => "plugins-remove",
-            Operation::Rollback => "plugins-rollback",
+            Operation::Rollback(_) => "plugins-rollback",
         }
     }
 
     pub fn lines(&self) -> Vec<String> {
         let manifest = &self.manifest;
+        let version = match &self.operation {
+            Operation::Rollback(target) => format!("{} → {}", manifest.version, target.version),
+            _ => manifest.version.to_string(),
+        };
         let mut lines = vec![
-            format!("{} · {} · {:?}", manifest.id, manifest.version, manifest.runtime),
+            format!("{} · {version} · {:?}", manifest.id, manifest.runtime),
             if self.source == "local" {
                 tr("plugins-local").to_owned()
             } else {
@@ -101,10 +106,10 @@ impl Review {
         if matches!(self.operation, Operation::Uninstall) {
             lines.push(tr("plugins-removed").into());
         }
-        if matches!(self.operation, Operation::Disable | Operation::Uninstall | Operation::Rollback) || self.update {
+        if matches!(self.operation, Operation::Disable | Operation::Uninstall | Operation::Rollback(_)) || self.update {
             lines.push(tr("plugins-dependents").into());
         }
-        if matches!(self.operation, Operation::Uninstall | Operation::Rollback) {
+        if matches!(self.operation, Operation::Uninstall | Operation::Rollback(_)) {
             return lines;
         }
         if manifest.runtime == Runtime::Native {
@@ -201,16 +206,20 @@ fn apply(registry: &mut Registry, review: Review) -> Result<Vec<Installed>, Stri
         Operation::Enable => registry.approve(id, review.digest),
         Operation::Disable => registry.revoke(id),
         Operation::Uninstall => registry.uninstall(id),
-        Operation::Rollback => {
-            let previous = registry.previous(id).map_err(|e| e.to_string())?;
-            registry.rollback(id, previous.digest())
-        }
+        Operation::Rollback(target) => registry.rollback(id, target.digest),
     }
     .map_err(|e| e.to_string())?;
     registry.list().map_err(|e| e.to_string())
 }
 
 impl Settings {
+    pub(super) fn plugin_job_finished(&mut self) {
+        self.working = false;
+        if self.error.as_deref() == Some(tr("plugins-busy")) {
+            self.error = None;
+        }
+    }
+
     pub fn review_plugin(&mut self, review: Review) {
         self.error = None;
         self.prompt(Prompt::Plugin(Box::new(review)), 0);
@@ -229,14 +238,20 @@ impl MainWindow {
         route: Option<(String, Option<String>)>,
         cx: &mut Context<Self>,
     ) {
-        let Some(view) = self.settings.as_mut() else { return };
-        if view.working {
-            return;
-        }
-        let handle = view.handle.clone();
-        view.working = true;
+        // A read after a catalog update also synchronizes global grants without a live view.
+        let (handle, owns_busy) = match self.settings.as_mut() {
+            Some(view) if !view.working && view.closing.is_none() => {
+                view.working = true;
+                (Some(view.handle.clone()), true)
+            }
+            view if action.is_none() && setting.is_none() && route.is_none() => {
+                (view.map(|view| view.handle.clone()), false)
+            }
+            _ => return,
+        };
         let selected = action.as_ref().map(|r| r.manifest.id.clone());
-        let job = cx.background_spawn(async move {
+        let turn = crate::api::directory_update(cx);
+        let job = async move {
             let mut registry = registry()?;
             if let Some((interface, provider)) = route {
                 registry.select(&interface, provider.as_deref()).map_err(|e| e.to_string())?;
@@ -250,22 +265,29 @@ impl MainWindow {
                 Some(review) => apply(&mut registry, *review)?,
                 None => registry.list().map_err(|e| e.to_string())?,
             };
-            let sources = registry.sources().map_err(|e| e.to_string())?;
             let selections = registry.selections().map_err(|e| e.to_string())?;
+            let sources = registry.sources().map_err(|e| e.to_string());
             Ok::<_, String>((installed, sources, selections))
-        });
+        };
         cx.spawn(async move |this, cx| {
-            let result = job.await;
+            let _turn = turn.await;
+            let result = cx.background_spawn(job).await;
             if let Ok((list, _, selections)) = &result {
                 cx.update(|cx| crate::api::set_directory(list, selections, cx));
             }
+            let Some(handle) = handle else { return };
             this.update(cx, |this, cx| {
                 let Some(view) = this.settings.as_mut().filter(|v| v.handle == handle) else { return };
-                view.working = false;
+                if owns_busy {
+                    view.plugin_job_finished();
+                }
                 match result {
                     Ok((list, sources, selections)) => {
                         view.rows.selections = selections;
-                        view.rows.sources = sources;
+                        match sources {
+                            Ok(sources) => view.rows.sources = sources,
+                            Err(e) => view.error = Some(e),
+                        }
                         view.rows.set_plugins(list);
                         if let Some(super::Dialog { prompt: Prompt::Plugin(review), .. }) = &mut view.dialog {
                             review.update = view.rows.installed.iter().any(|e| e.manifest.id == review.manifest.id);
@@ -403,5 +425,32 @@ impl MainWindow {
             .ok();
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rollback_shows_and_applies_only_the_reviewed_version() {
+        let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+        let mut manifest =
+            Manifest::parse(include_bytes!("../../../../honeyamp-plugin-sdk/examples/echo.json")).unwrap();
+        let package = |manifest: &Manifest| Package::build(manifest, b"\0asm\x01\0\0\0").unwrap();
+        let old = package(&manifest);
+        manifest.version.patch += 1;
+        let current = package(&manifest);
+        registry.install(&old, "local").unwrap();
+        registry.install(&current, "local").unwrap();
+        let entry = registry.get(&manifest.id).unwrap();
+        let review = Review::installed(&entry, Operation::Rollback(entry.rollback.clone().unwrap()));
+        assert!(review.lines()[0].contains(&format!("{} → {}", manifest.version, old.manifest().version)));
+        registry.uninstall(&manifest.id).unwrap();
+        manifest.version = "0.1.0".parse().unwrap();
+        registry.install(&package(&manifest), "local").unwrap();
+        registry.install(&current, "local").unwrap();
+        assert!(apply(&mut registry, review).is_err());
+        assert_eq!(registry.get(&manifest.id).unwrap().digest, current.digest());
     }
 }

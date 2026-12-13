@@ -181,6 +181,7 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
         let side = pictures.side.clamp(64, 128);
         let serial = state.search_pictures.advance();
         let target = Rc::downgrade(shared);
+        let cached = crate::api::cached_playlist_tracks(cx);
         let job = cx.background_spawn(async move {
             let mut store = crate::api::search_playlist_store()?;
             let mut lists = store.playlists(true);
@@ -193,8 +194,10 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut
                         {
                             return Some((row, id, PlaylistArt::Picture(image)));
                         }
-                        let playlist = lists.get(id).ok()?;
-                        Some((row, id, PlaylistArt::Collage(convert::playlist_artwork(&catalog, &playlist))))
+                        let mut playlist = lists.get(id).ok()?;
+                        cached(&mut playlist.entries);
+                        let tracks = playlist.entries.iter().map(|e| &e.track);
+                        Some((row, id, PlaylistArt::Collage(convert::playlist_artwork(&catalog, tracks))))
                     })
                     .collect::<Vec<_>>(),
             )

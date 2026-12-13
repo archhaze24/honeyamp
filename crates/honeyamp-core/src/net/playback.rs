@@ -6,7 +6,7 @@ use honeyamp_audio::{MediaSource, StreamSource};
 use honeyamp_library::{AlbumKey, TrackKey};
 use honeyamp_plugins::{
     Host, Registry,
-    source::{Playback, Stream},
+    source::{Playback, Stream, StreamMetadata},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -43,15 +43,20 @@ pub struct Remote {
 impl Remote {
     /// Capture display fields only. URLs may expire or contain credentials.
     pub fn new(provider: String, digest: [u8; 32], id: String, stream: &Stream) -> Self {
+        Self::from_metadata(provider, digest, id, stream.into())
+    }
+
+    /// The decoder resolves the URL and checks its host when opening this entry.
+    pub fn from_metadata(provider: String, digest: [u8; 32], id: String, stream: StreamMetadata) -> Self {
         Self {
             provider,
             digest,
             id,
-            title: stream.title.clone(),
-            artist: stream.artist.clone(),
-            album: stream.album.clone(),
+            title: stream.title,
+            artist: stream.artist,
+            album: stream.album,
             duration_ms: stream.duration_ms,
-            extension: stream.extension.clone(),
+            extension: stream.extension,
         }
     }
 

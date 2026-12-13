@@ -725,7 +725,7 @@ fn up_next(albums: &[QueueAlbum], playing: Option<(u64, usize)>) -> Vec<UpNextTr
             if let Some(rank) = track.upcoming.filter(|&rank| rank < UP_NEXT) {
                 rows[rank] = Some(UpNextTrack {
                     title: track.title.clone(),
-                    detail: album.artist.clone(),
+                    detail: track.artist.as_ref().unwrap_or(&album.artist).clone(),
                     duration: track.duration.clone(),
                 });
             }
@@ -771,9 +771,13 @@ mod tests {
         let mut shuffled = albums;
         shuffled[0].tracks[2].upcoming = Some(1);
         shuffled[1].tracks[0].upcoming = Some(0);
+        shuffled[1].playlist = true;
+        shuffled[1].tracks[0].artist = Some("Guest".into());
         let next = up_next(&shuffled, Some((1, 1)));
         assert_eq!(next[0].title.as_ref(), "2-0");
+        assert_eq!(next[0].detail.as_ref(), "Guest");
         assert_eq!(next[1].title.as_ref(), "1-2");
+        assert_eq!(next[1].detail.as_ref(), "Artist 1");
     }
 
     #[test]

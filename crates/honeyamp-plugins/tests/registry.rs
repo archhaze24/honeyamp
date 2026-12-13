@@ -33,12 +33,15 @@ fn update_and_rollback_each_require_fresh_approval() -> Result<(), Error> {
     let mut registry = Registry::open(&path)?;
     assert!(matches!(registry.rollback("one", new.digest()), Err(Error::Changed)));
     let current = registry.get("one")?;
-    assert!(current.enabled && current.rollback);
+    assert!(current.enabled);
+    let target = current.rollback.unwrap();
+    assert_eq!(target.digest, old.digest());
+    assert_eq!(target.version, old.manifest().version);
     assert_eq!(current.digest, new.digest());
     assert_eq!(registry.previous("one")?.bytes(), old.bytes());
     registry.rollback("one", old.digest())?;
     let restored = registry.get("one")?;
-    assert!(!restored.enabled && !restored.rollback);
+    assert!(!restored.enabled && restored.rollback.is_none());
     assert_eq!(restored.digest, old.digest());
     assert_eq!(restored.manifest.version, old.manifest().version);
     assert!(matches!(registry.previous("one"), Err(Error::Missing)));
@@ -58,9 +61,50 @@ fn conflicting_installs_preserve_approval_and_history() -> Result<(), Error> {
         assert!(matches!(registry.install(&candidate, source), Err(Error::Conflict)));
     }
     let current = registry.get("one")?;
-    assert!(current.enabled && !current.rollback);
+    assert!(current.enabled && current.rollback.is_none());
     assert_eq!(current.source, "catalog");
     assert_eq!(current.digest, original.digest());
+    Ok(())
+}
+
+#[test]
+fn get_only_reads_the_requested_package() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path)?;
+    for id in ["one", "two"] {
+        registry.install(&package(id, "1.0.0", "lyrics", None), "local")?;
+    }
+    let db = rusqlite::Connection::open(&path)?;
+    db.execute("UPDATE packages SET manifest=zeroblob(1) WHERE id='two'", [])?;
+    assert!(registry.list().is_err());
+    assert_eq!(registry.get("one")?.manifest.id, "one");
+    assert!(matches!(registry.get("missing"), Err(Error::Missing)));
+    Ok(())
+}
+
+#[test]
+fn upgrades_old_history_and_rejects_a_swapped_target() -> Result<(), Error> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let old = package("one", "1.0.0", "lyrics", None);
+    let new = package("one", "2.0.0", "lyrics", None);
+    let db = rusqlite::Connection::open(&path)?;
+    db.execute_batch(
+        "CREATE TABLE packages(id TEXT PRIMARY KEY, source TEXT, binary BLOB,
+         digest BLOB, manifest BLOB, approved BLOB, previous BLOB);",
+    )?;
+    db.execute(
+        "INSERT INTO packages VALUES('one','local',?1,?2,?3,NULL,?4)",
+        rusqlite::params![new.bytes(), new.digest(), serde_json::to_vec(new.manifest()).unwrap(), old.bytes()],
+    )?;
+    let mut registry = Registry::open(&path)?;
+    let target = registry.get("one")?.rollback.unwrap();
+    assert_eq!(target.version, old.manifest().version);
+    assert_eq!(target.digest, old.digest());
+    db.execute("UPDATE packages SET previous=binary", [])?;
+    assert!(matches!(registry.rollback("one", target.digest), Err(Error::Changed)));
+    assert_eq!(registry.get("one")?.digest, new.digest());
     Ok(())
 }
 

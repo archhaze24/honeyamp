@@ -11,6 +11,7 @@ enum Call {
     Browse { tab: String, cursor: Option<String> },
     Search { query: String, cursor: Option<String> },
     Resolve { id: String },
+    Metadata { ids: Vec<String> },
 }
 
 fn handle(request: Request) -> Result<Value, String> {
@@ -36,6 +37,9 @@ fn handle(request: Request) -> Result<Value, String> {
         }
         // The player validates the key against its library and decides whether to play it.
         (Some("honeyamp.playback"), Call::Resolve { id }) if local_key(&id) => Ok(json!({"track_key":id})),
+        (Some("honeyamp.playback"), Call::Metadata { ids }) if (1..=100).contains(&ids.len()) => Ok(Value::Array(
+            ids.into_iter().map(|id| if local_key(&id) { json!({"track_key":id}) } else { Value::Null }).collect(),
+        )),
         _ => Err("unsupported interface call or parameters".into()),
     }
 }
@@ -120,6 +124,8 @@ mod tests {
         assert!(last["next_cursor"].is_null());
         let resolved = call("honeyamp.playback", "resolve", json!({"id":id})).unwrap();
         assert_eq!(resolved, json!({"track_key":id}));
+        let page = call("honeyamp.playback", "metadata", json!({"ids":[id,"missing",id]})).unwrap();
+        assert_eq!(page, json!([resolved, null, resolved]));
     }
 
     #[test]

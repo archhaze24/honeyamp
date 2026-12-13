@@ -9,7 +9,7 @@ All notable changes to honeyamp are documented here. The format follows
 ### Added
 
 - Choose a playlist cover from a JPEG or PNG file. Plugins can supply covers too. Your choice takes priority.
-- Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track. Enter on a row already in the playing copy of a playlist keeps the rest of the queue.
+- Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
 - Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).
@@ -41,6 +41,11 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- Playing a track from the current playlist keeps the queue even when Play Next split the playlist. Adding several playlists in quick succession keeps each request.
+- Opening a playlist loads missing track details from its music source. Full-screen lyrics show the artist for each upcoming track.
+- Opening a local search result leaves the music source tab. Shortcuts in that tab no longer edit a hidden selection.
+- With no tracks marked, pressing `x` on an off-screen playlist track shows it before a second press removes it.
+- Settings show Local library when the selected music source is disabled and the target version before you restore a plugin. Catalog updates apply revocations even if you close Settings.
 - The outline around the selected control follows settings dialogs, menus and setup pages as they slide into view.
 - On tracks without lyrics, press `b` in the full-screen lyrics view to toggle spectrum bars without moving the cover.
 - The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.

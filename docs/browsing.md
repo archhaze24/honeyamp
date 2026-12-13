@@ -161,7 +161,8 @@ With the cursor on the cover, press `a` to append the playlist or `i` to play it
 - Mark with `v` or select a range with `V`. Shift+↑ and Shift+↓ move a track or a continuous
   block in the playlist. Moves are saved automatically. To change only the order of the marked tracks,
   press Shift+Space, use Shift+↑ or Shift+↓, then press Esc. Press Esc again to clear the marks.
-- Press `x` to remove all marked tracks. If none are marked, it removes the track under the cursor. Undo a move or removal with
+- Press `x` to remove all marked tracks. With no marks, `x` removes the track under the cursor.
+  If you scrolled that track out of view, the first press shows it. Press again to remove it. Undo a move or removal with
   Command+Z on macOS or Ctrl+Z elsewhere.
 - Press `r` to rename the playlist. Press Shift+D to delete it after confirmation.
   Your music files stay in place.

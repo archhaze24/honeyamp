@@ -196,8 +196,11 @@ impl Render for TitleView {
         let menu_room = self.more.as_ref().map(|more| more.room);
         let cursor = self.more.as_ref().and_then(More::selected);
         let scroll = self.more.as_ref().map(|more| more.scroll.clone()).unwrap_or_default();
-        let count = self.count.map(|count| SharedString::from(count.to_string()));
-        let correction = self.correction.clone();
+        let (count, correction) = if self.source_tabs.is_some() {
+            (None, None)
+        } else {
+            (self.count.map(|count| SharedString::from(count.to_string())), self.correction.clone())
+        };
         let entity = cx.entity();
         sized(move |bounds, window, cx| {
             let width = f32::from(bounds.size.width);

@@ -15,7 +15,7 @@ use honeyamp_core::library::{
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_core::queue::{EntryId, Shuffle};
-use honeyamp_core::store::{Playlist, PlaylistSummary, PlaylistTrack};
+use honeyamp_core::store::{PlaylistSummary, PlaylistTrack};
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, GroupAlbum, GroupDetails, MetaPart, TrackMark, fallback_colors,
 };
@@ -649,13 +649,14 @@ fn result_id(section: SectionKind, target: &Target, title: &str) -> u64 {
 }
 
 /// The first four distinct local covers, in playlist order, for both the grid and search.
-pub(crate) fn playlist_artwork(catalog: &honeyamp_core::catalog::Catalog, playlist: &Playlist) -> Vec<LibraryAlbumKey> {
+pub(crate) fn playlist_artwork<'a>(
+    catalog: &honeyamp_core::catalog::Catalog,
+    tracks: impl Iterator<Item = &'a PlaylistTrack>,
+) -> Vec<LibraryAlbumKey> {
     let mut seen = Vec::with_capacity(4);
-    playlist
-        .entries
-        .iter()
-        .filter_map(|entry| {
-            let PlaylistTrack::Local(key) = &entry.track else { return None };
+    tracks
+        .filter_map(|item| {
+            let PlaylistTrack::Local(key) = item else { return None };
             let (_, track) = catalog.track_in_album(*key)?;
             let album = catalog.library().album(track.album)?;
             let cover = album.cover.as_ref()?.key;
@@ -883,6 +884,7 @@ mod tests {
     fn block(id: u64, tracks: Vec<CoreTrack>) -> CoreBlock {
         CoreBlock {
             playlist: false,
+            insertion: None,
             id: EntryId(id),
             album: None,
             title: "Album".into(),

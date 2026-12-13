@@ -99,6 +99,24 @@ const LYRICS_HALF_PAGE: isize = 5;
 /// who types the whole sequence at once never sees it.
 const WHICH_KEY_DELAY: Duration = Duration::from_millis(300);
 
+/// A source covers the current local tab without discarding its state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BrowseScreen {
+    Library,
+    Playlists,
+    Source,
+}
+
+impl BrowseScreen {
+    fn current(source: bool, playlists: bool) -> Self {
+        match (source, playlists) {
+            (true, _) => Self::Source,
+            (false, true) => Self::Playlists,
+            (false, false) => Self::Library,
+        }
+    }
+}
+
 /// Where the grid was, to come back to: the view, the filter, the selected tile, the
 /// open one, the album open in it and the track under the cursor.
 #[derive(Clone, Debug, PartialEq)]
@@ -951,6 +969,18 @@ impl MainWindow {
         dispatch::post(Action::Command(command), Origin::Window, cx);
     }
 
+    fn browse_screen(&self) -> BrowseScreen {
+        BrowseScreen::current(self.source.active, self.playlists.active)
+    }
+
+    fn visible_grid(&self) -> Option<&Entity<AlbumGrid>> {
+        match self.browse_screen() {
+            BrowseScreen::Source => None,
+            BrowseScreen::Playlists => self.playlists.grid.as_ref(),
+            BrowseScreen::Library => Some(&self.grid),
+        }
+    }
+
     /// Carries out a command whose route is [`dispatch::Route::Window`].
     pub(crate) fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) -> Outcome {
         // The text fields take the commands of their own contexts.
@@ -964,24 +994,24 @@ impl MainWindow {
             _ => {}
         }
         let area = self.area(window, cx);
-        let focus = self.grid.read(cx).focus();
-        if self.source.active && area == Area::Grid && !self.screen_shown && self.source_command(&command, window, cx) {
-            return Ok(None);
-        }
-        if !self.source.active
-            && self.playlists.active
-            && area == Area::Grid
-            && !self.screen_shown
-            && self.playlist_command(&command, window, cx)
-        {
-            return Ok(None);
+        let screen = self.browse_screen();
+        if area == Area::Grid && !self.screen_shown {
+            let handled = match screen {
+                BrowseScreen::Source => self.source_command(&command, window, cx),
+                BrowseScreen::Playlists => self.playlist_command(&command, window, cx),
+                BrowseScreen::Library => false,
+            };
+            if handled {
+                return Ok(None);
+            }
         }
         // Whether the keyboard cursor is in a track list of the grid.
-        let in_tracks = focus == GridFocus::Tracks;
+        let in_tracks = screen == BrowseScreen::Library && self.grid.read(cx).focus() == GridFocus::Tracks;
         // Acting on an existing selection is intentional, even off screen.
         // Toggling a mark still targets the cursor and needs a visible item.
         let marking = matches!(command, Command::Visual | Command::VisualRange);
         if area == Area::Grid
+            && screen == BrowseScreen::Library
             && matches!(self.key_context(window, cx), KeyContext::Grid | KeyContext::Album)
             && !self.screen_shown
             && grid_cursor_action(&command)
@@ -1049,7 +1079,7 @@ impl MainWindow {
                 _ => {}
             }
         }
-        if area == Area::Grid && self.grid.read(cx).visual_count().is_some() {
+        if area == Area::Grid && screen == BrowseScreen::Library && self.grid.read(cx).visual_count().is_some() {
             if self.navigate_selection(&command, 1, cx) {
                 return Ok(None);
             }
@@ -1310,7 +1340,10 @@ impl MainWindow {
                 _ => return Err(DispatchError::NotHere(honeyamp_i18n::tr("app-goto-queue"))),
             },
             Command::SearchNext | Command::SearchPrevious => {
-                self.step_match(command == Command::SearchNext, window, cx)?;
+                if !self.filtered || !self.step_match(command == Command::SearchNext, cx) {
+                    return Err(DispatchError::NoMatches);
+                }
+                self.focus_grid(window, cx);
             }
             Command::Focus(area) => {
                 self.focus_area(area, window, cx)?;
@@ -1579,7 +1612,8 @@ impl MainWindow {
     /// Navigation follows the credited track when the cursor is on a track row.
     fn navigation_pick(&self, area: Area, cx: &App) -> Option<Pick> {
         match area {
-            Area::Grid if self.playlists.active => self.playlists.navigation_pick(cx),
+            Area::Grid if self.browse_screen() == BrowseScreen::Source => None,
+            Area::Grid if self.browse_screen() == BrowseScreen::Playlists => self.playlists.navigation_pick(cx),
             Area::Grid if self.grid.read(cx).in_tracks() => {
                 let (album, track) = self.grid.read(cx).track_cursor()?;
                 Some(Pick::AlbumTrack { album, track })
@@ -1597,16 +1631,18 @@ impl MainWindow {
     }
 
     /// `n` and `N`: the next or previous tile of a filtered grid, round at the ends.
-    fn step_match(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> Result<(), DispatchError> {
-        let count = self.grid.read(cx).len();
-        if !self.filtered || count == 0 {
-            return Err(DispatchError::NoMatches);
+    fn step_match(&self, forward: bool, cx: &mut Context<Self>) -> bool {
+        let Some(grid) = self.visible_grid() else { return false };
+        // The last playlist tile creates a new list and never matches a filter.
+        let playlists = self.browse_screen() == BrowseScreen::Playlists;
+        let count = grid.read(cx).len().saturating_sub(usize::from(playlists));
+        if count == 0 {
+            return false;
         }
-        let selected = self.grid.read(cx).selected();
-        let target = if forward { (selected + 1) % count } else { (selected + count - 1) % count };
-        self.focus_grid(window, cx);
-        self.grid.update(cx, |grid, cx| grid.select(target, cx));
-        Ok(())
+        let selected = grid.read(cx).selected();
+        let target = if forward { (selected + 1).min(count) % count } else { (selected + count - 1) % count };
+        grid.update(cx, |grid, cx| grid.select(target, cx));
+        true
     }
 
     /// Shows a message in the window for a few seconds.
@@ -1838,7 +1874,7 @@ impl MainWindow {
         }
         match context {
             KeyContext::Grid | KeyContext::Album => {
-                if self.source.active || self.playlists.active {
+                if self.browse_screen() != BrowseScreen::Library {
                     return None;
                 }
                 if self.navigate_selection(command, count, cx) {
@@ -2056,10 +2092,11 @@ impl MainWindow {
             return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
-            Area::Grid if self.playlists.active && self.playlists.in_tracks(cx) => KeyContext::Album,
-            Area::Grid if self.playlists.active || self.source.active => KeyContext::Grid,
-            Area::Grid if self.grid.read(cx).in_tracks() => KeyContext::Album,
-            Area::Grid => KeyContext::Grid,
+            Area::Grid => match self.browse_screen() {
+                BrowseScreen::Playlists if self.playlists.in_tracks(cx) => KeyContext::Album,
+                BrowseScreen::Library if self.grid.read(cx).in_tracks() => KeyContext::Album,
+                _ => KeyContext::Grid,
+            },
             Area::Queue => KeyContext::Queue,
             Area::Lyrics => KeyContext::Lyrics,
         }
@@ -2303,11 +2340,12 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
-        if matches!(context, KeyContext::Grid | KeyContext::Album) && !self.keys.sequence.is_pending() {
-            if !self.source.active
-                && self.playlists.active
-                && !self.screen_shown
-                && self.playlist_key(stroke, held, window, cx)
+        if matches!(context, KeyContext::Grid | KeyContext::Album)
+            && !self.keys.sequence.is_pending()
+            && !self.screen_shown
+            && self.browse_screen() != BrowseScreen::Source
+        {
+            if self.browse_screen() == BrowseScreen::Playlists && self.playlist_key(stroke, &key.key, held, window, cx)
             {
                 cx.stop_propagation();
                 return;
@@ -2688,6 +2726,9 @@ impl MainWindow {
 
     /// Goes to a place: its view and its filter, then its tiles.
     fn go_to(&mut self, mut place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        if self.source.active {
+            self.leave_source(window, cx);
+        }
         self.focus_grid(window, cx);
         if !place.can_return() {
             // A place without a view is one in the view shown.
@@ -2795,13 +2836,7 @@ impl MainWindow {
             Command::FilterClear | Command::Close => self.clear_filter(window, cx),
             Command::Focus(Area::Grid) | Command::Activate => self.submit_filter(window, cx),
             Command::SearchNext | Command::SearchPrevious => {
-                let forward = *command == Command::SearchNext;
-                let count = self.grid.read(cx).len();
-                if count > 0 {
-                    let selected = self.grid.read(cx).selected();
-                    let target = if forward { (selected + 1) % count } else { (selected + count - 1) % count };
-                    self.grid.update(cx, |grid, cx| grid.select(target, cx));
-                }
+                self.step_match(*command == Command::SearchNext, cx);
             }
             _ => return None,
         }
@@ -2817,7 +2852,9 @@ impl MainWindow {
             return;
         }
         // The keyboard lands on the grid: where its cursor is shows as after a jump.
-        self.grid.update(cx, |grid, cx| grid.land(false, cx));
+        if let Some(grid) = self.visible_grid() {
+            grid.update(cx, |grid, cx| grid.land(false, cx));
+        }
     }
 
     /// Empties the filter field, shows the whole view and gives the grid the keyboard.
@@ -3678,6 +3715,14 @@ mod tests {
         keys.cancel(&Clock::new());
         assert!(keys.panel.as_ref().is_some_and(|p| p.closing && p.shown.target() == 0.0));
         assert_eq!(keys.sequence.feed(&map, KeyContext::Queue, d, None), Step::Pending);
+    }
+
+    #[test]
+    fn source_commands_take_precedence_over_either_local_tab() {
+        assert_eq!(BrowseScreen::current(true, true), BrowseScreen::Source);
+        assert_eq!(BrowseScreen::current(true, false), BrowseScreen::Source);
+        assert_eq!(BrowseScreen::current(false, true), BrowseScreen::Playlists);
+        assert_eq!(BrowseScreen::current(false, false), BrowseScreen::Library);
     }
 
     #[test]

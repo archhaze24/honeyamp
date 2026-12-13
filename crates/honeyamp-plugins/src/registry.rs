@@ -34,6 +34,12 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct Registry(Connection);
 
 #[derive(Clone, Debug)]
+pub struct RollbackTarget {
+    pub version: semver::Version,
+    pub digest: [u8; 32],
+}
+
+#[derive(Clone, Debug)]
 pub struct Installed {
     pub manifest: Manifest,
     /// Validated values, including defaults for settings without an override.
@@ -41,12 +47,42 @@ pub struct Installed {
     pub digest: [u8; 32],
     pub enabled: bool,
     pub source: String,
-    pub rollback: bool,
+    pub rollback: Option<RollbackTarget>,
+}
+
+// Backfill once. Grant checks and dependency resolution must not hash package payloads.
+fn migrate_history(conn: &mut Connection) -> Result<()> {
+    let version = |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0));
+    if version(conn)? != 0 {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if version(&tx)? == 0 {
+        tx.execute_batch(
+            "ALTER TABLE packages ADD COLUMN previous_digest BLOB;
+             ALTER TABLE packages ADD COLUMN previous_version TEXT;
+             PRAGMA user_version=1;",
+        )?;
+        let mut stmt = tx.prepare("SELECT id,previous FROM packages WHERE previous IS NOT NULL")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            if let Ok(package) = Package::parse(row.get(1)?)
+                && package.manifest().id == id
+            {
+                tx.execute(
+                    "UPDATE packages SET previous_digest=?2,previous_version=?3 WHERE id=?1",
+                    params![id, package.digest(), package.manifest().version.to_string()],
+                )?;
+            }
+        }
+    }
+    Ok(tx.commit()?)
 }
 
 impl Registry {
     pub fn open(path: &Path) -> Result<Self> {
-        let connection = Connection::open(path)?;
+        let mut connection = Connection::open(path)?;
         connection.busy_timeout(std::time::Duration::from_secs(2))?;
         connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS packages(
@@ -60,6 +96,7 @@ impl Registry {
             active INTEGER NOT NULL, metadata BLOB, signature BLOB
         );",
         )?;
+        migrate_history(&mut connection)?;
         Ok(Self(connection))
     }
 
@@ -68,7 +105,7 @@ impl Registry {
     }
 
     pub fn get(&self, id: &str) -> Result<Installed> {
-        self.list()?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)
+        get(&self.0, id)
     }
 
     /// Pass None to restore the manifest default. Only the player can write preferences.
@@ -83,7 +120,7 @@ impl Registry {
 
     fn write_setting(&mut self, id: &str, digest: Option<[u8; 32]>, key: &str, value: Option<Value>) -> Result<()> {
         let tx = self.0.transaction()?;
-        let mut plugin = list(&tx)?.into_iter().find(|p| p.manifest.id == id).ok_or(Error::Missing)?;
+        let mut plugin = get(&tx, id)?;
         if digest.is_some_and(|expected| expected != plugin.digest) {
             return Err(Error::Changed);
         }
@@ -113,21 +150,33 @@ impl Registry {
 
     fn store(tx: rusqlite::Transaction<'_>, package: &Package, source: &str) -> Result<()> {
         let m = package.manifest();
-        let installed = list(&tx)?;
-        if let Some(old) = installed.iter().find(|p| p.manifest.id == m.id) {
+        let previous = match get(&tx, &m.id) {
+            Ok(old) => Some(old),
+            Err(Error::Missing) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(old) = &previous {
             if old.source != source || m.version.cmp_precedence(&old.manifest.version).is_le() {
                 return Err(Error::Conflict);
             }
             migrate_settings(&tx, m)?;
-        } else if installed.len() >= 256 {
+        } else if tx.query_row("SELECT count(*) FROM packages", [], |row| row.get::<_, i64>(0))? >= 256 {
             return Err(Error::Invalid("too many installed plugins".into()));
         }
         let manifest = serde_json::to_vec(m).map_err(|e| Error::Invalid(e.to_string()))?;
         tx.execute(
             "INSERT INTO packages(id,source,binary,digest,manifest) VALUES(?1,?2,?3,?4,?5)
-            ON CONFLICT(id) DO UPDATE SET previous=binary, binary=excluded.binary,
+            ON CONFLICT(id) DO UPDATE SET previous=binary, previous_digest=digest, previous_version=?6,
+            binary=excluded.binary,
             digest=excluded.digest, manifest=excluded.manifest, approved=NULL",
-            params![m.id, source, package.bytes(), package.digest(), manifest],
+            params![
+                m.id,
+                source,
+                package.bytes(),
+                package.digest(),
+                manifest,
+                previous.map(|p| p.manifest.version.to_string())
+            ],
         )?;
         disable_dependents(&tx)?;
         tx.commit()?;
@@ -175,10 +224,10 @@ impl Registry {
     pub fn select(&mut self, interface: &str, provider: Option<&str>) -> Result<()> {
         let tx = self.0.transaction()?;
         if let Some(provider) = provider {
-            let plugin = list(&tx)?
-                .into_iter()
-                .find(|p| p.manifest.id == provider && p.manifest.provides.contains_key(interface))
-                .ok_or(Error::Missing)?;
+            let plugin = get(&tx, provider)?;
+            if !plugin.manifest.provides.contains_key(interface) {
+                return Err(Error::Missing);
+            }
             if !plugin.enabled {
                 return Err(Error::Disabled);
             }
@@ -232,8 +281,14 @@ impl Registry {
         sources::check_digest(&tx, id, checked)?;
         migrate_settings(&tx, package.manifest())?;
         let manifest = serde_json::to_vec(package.manifest()).map_err(|e| Error::Invalid(e.to_string()))?;
-        if tx.execute("UPDATE packages SET binary=previous,previous=NULL,manifest=?2,digest=?3,approved=NULL WHERE id=?1 AND previous=?4",
-            params![id,manifest,checked,package.bytes()])?!=1{return Err(Error::Changed)}
+        if tx.execute(
+            "UPDATE packages SET binary=previous,previous=NULL,previous_digest=NULL,previous_version=NULL,
+             manifest=?2,digest=?3,approved=NULL WHERE id=?1 AND previous=?4",
+            params![id, manifest, checked, package.bytes()],
+        )? != 1
+        {
+            return Err(Error::Changed);
+        }
         disable_dependents(&tx)?;
         tx.commit()?;
         Ok(())
@@ -266,35 +321,52 @@ fn save_overrides(conn: &Connection, manifest: &Manifest, mut values: BTreeMap<S
     Ok(())
 }
 
+const INSTALLED: &str = "SELECT manifest,digest,approved IS digest,source,previous_digest,overrides,previous_version,id
+                        FROM packages LEFT JOIN settings USING(id)";
+
+fn get(conn: &Connection, id: &str) -> Result<Installed> {
+    let mut statement = conn.prepare(&format!("{INSTALLED} WHERE id=?1"))?;
+    let mut cursor = statement.query([id])?;
+    installed(conn, cursor.next()?.ok_or(Error::Missing)?)
+}
+
 fn list(conn: &Connection) -> Result<Vec<Installed>> {
-    let mut statement = conn.prepare(
-        "SELECT manifest,digest,approved IS digest,source,previous IS NOT NULL,overrides
-         FROM packages LEFT JOIN settings USING(id) ORDER BY id",
-    )?;
+    let mut statement = conn.prepare(&format!("{INSTALLED} ORDER BY id"))?;
     let mut cursor = statement.query([])?;
     let mut plugins = Vec::new();
     while let Some(row) = cursor.next()? {
-        let manifest = Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
-            .map_err(Error::Invalid)?;
-        let mut saved = row.get_ref(5)?.as_blob().map(overrides).unwrap_or_default();
-        let settings = manifest
-            .settings
-            .iter()
-            .map(|(key, setting)| {
-                let value = saved.remove(key).filter(|v| setting.accepts(v)).unwrap_or_else(|| setting.default.clone());
-                (key.clone(), value)
-            })
-            .collect();
-        plugins.push(Installed {
-            manifest,
-            settings,
-            digest: row.get(1)?,
-            enabled: row.get(2)?,
-            source: row.get(3)?,
-            rollback: row.get(4)?,
-        });
+        plugins.push(installed(conn, row)?);
     }
     Ok(plugins)
+}
+
+fn installed(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Installed> {
+    let manifest = Manifest::parse(row.get_ref(0)?.as_blob().map_err(|e| Error::Invalid(e.to_string()))?)
+        .map_err(Error::Invalid)?;
+    let mut saved = row.get_ref(5)?.as_blob().map(overrides).unwrap_or_default();
+    let settings = manifest
+        .settings
+        .iter()
+        .map(|(key, setting)| {
+            let value = saved.remove(key).filter(|v| setting.accepts(v)).unwrap_or_else(|| setting.default.clone());
+            (key.clone(), value)
+        })
+        .collect();
+    if row.get::<_, String>(7)? != manifest.id {
+        return Err(Error::Changed);
+    }
+    let rollback = if let Some(digest) = row.get(4)? {
+        match sources::check_digest(conn, &manifest.id, digest) {
+            Ok(()) => {
+                Some(RollbackTarget { digest, version: row.get::<_, String>(6)?.parse().map_err(|_| Error::Changed)? })
+            }
+            Err(Error::Disabled) => None,
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
+    Ok(Installed { manifest, settings, digest: row.get(1)?, enabled: row.get(2)?, source: row.get(3)?, rollback })
 }
 
 fn selections(conn: &Connection) -> Result<BTreeMap<String, String>> {

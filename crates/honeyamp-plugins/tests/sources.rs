@@ -165,10 +165,34 @@ fn revocation_disables_dependents_and_survives_removal_and_omission() -> Result<
     assert!(registry.approve("one", old.digest()).is_err());
     refresh(&mut registry, &signer, 4, &new, &[])?;
     registry.install_release("example", &registry.sources()?[0].releases[0], &new, 50)?;
+    assert!(registry.get("one")?.rollback.is_none());
     assert!(registry.rollback("one", old.digest()).is_err());
     registry.approve("one", new.digest())?;
     assert!(!registry.get("viewer")?.enabled);
     registry.approve("viewer", caller.digest())
+}
+
+#[test]
+fn disconnect_and_revocation_hide_rollback_targets() -> Result<(), Error> {
+    let mut registry = Registry::open(":memory:".as_ref())?;
+    let signer = SigningKey::from_bytes(&[1; 32]);
+    let key = signer.verifying_key().to_bytes();
+    registry.pin_source("example", URL, key)?;
+    let old = package("1.0.0");
+    let new = package("2.0.0");
+    for (revision, package) in [(1, &old), (2, &new)] {
+        refresh(&mut registry, &signer, revision, package, &[])?;
+        registry.install_release("example", &registry.sources()?[0].releases[0], package, 50)?;
+    }
+    let reviewed = registry.get("one")?.rollback.unwrap();
+    registry.remove_source("example")?;
+    assert!(registry.list()?[0].rollback.is_none());
+    registry.pin_source("example", URL, key)?;
+    assert!(registry.get("one")?.rollback.is_some());
+    refresh(&mut registry, &signer, 3, &new, &[old.digest()])?;
+    assert!(registry.get("one")?.rollback.is_none());
+    assert!(matches!(registry.rollback("one", reviewed.digest), Err(Error::Disabled)));
+    Ok(())
 }
 
 #[test]

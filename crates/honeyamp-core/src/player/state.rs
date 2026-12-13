@@ -263,6 +263,8 @@ pub struct QueueView {
 pub struct QueueAlbum {
     /// True for a named playlist block, which may span many albums.
     pub playlist: bool,
+    /// Blocks split by Play Next retain the same playlist insertion.
+    pub insertion: Option<u64>,
     /// The entry of the block's first track: stable while the block exists, so it can
     /// identify the block in the interface.
     pub id: EntryId,
@@ -318,6 +320,19 @@ pub struct QueueTrack {
 }
 
 impl QueueView {
+    /// Find a saved row in the playing insertion, including across a Play Next
+    /// split. Another queued copy can have exactly the same saved row IDs.
+    pub fn current_playlist_entry(&self, origin: crate::queue::PlaylistOrigin) -> Option<EntryId> {
+        let current = self.albums.iter().find(|block| block.tracks.iter().any(|row| row.current))?;
+        let insertion = current.insertion?;
+        self.albums
+            .iter()
+            .filter(|block| block.insertion == Some(insertion))
+            .flat_map(|block| &block.tracks)
+            .find(|row| row.origin == Some(origin))
+            .map(|row| row.entry)
+    }
+
     /// Builds the view of `queue` with the display data from `catalog`; `current` is the
     /// index of the track shown as playing.
     pub(crate) fn new(queue: &Queue, catalog: &Catalog, current: Option<usize>) -> QueueView {
@@ -366,6 +381,7 @@ impl QueueView {
                 (Some(block), _) if queue.same_block(index - 1, index) => block.tracks.push(queue_track),
                 (_, Some(playlist)) => view.albums.push(QueueAlbum {
                     playlist: true,
+                    insertion: Some(playlist.id),
                     id: entry,
                     album: None,
                     title: playlist.name.to_string(),
@@ -378,6 +394,7 @@ impl QueueView {
                 }),
                 _ => view.albums.push(QueueAlbum {
                     playlist: false,
+                    insertion: None,
                     id: entry,
                     album: album.map(|album| album.key),
                     title: album_title(),
@@ -452,8 +469,16 @@ mod tests {
         assert_eq!(block.tracks[2].origin, Some((7, 8)));
         assert_eq!(view.albums[0].tracks[0].origin, block.tracks[0].origin);
         assert_eq!(view.albums[3].tracks[0].origin, None);
+        assert_eq!(view.current_playlist_entry((7, 8)), queue.entry_id(3));
+        let before_split = QueueView::new(&queue, &catalog, Some(0));
+        assert_eq!(before_split.current_playlist_entry((7, 8)), queue.entry_id(5));
+        let after_split = QueueView::new(&queue, &catalog, Some(5));
+        assert_eq!(after_split.current_playlist_entry((7, 9)), queue.entry_id(0));
         assert_eq!(queue.gain_mode(1, crate::gain::GainSetting::Auto), Some(GainMode::Track));
         assert_eq!(queue.gain_mode(6, crate::gain::GainSetting::Auto), Some(GainMode::Album));
+        queue.remove(5..6).unwrap();
+        let missing = QueueView::new(&queue, &catalog, Some(0));
+        assert_eq!(missing.current_playlist_entry((7, 8)), None);
     }
 
     #[test]

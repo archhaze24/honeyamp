@@ -1,0 +1,285 @@
+//! Resolve playlist references off the UI thread, independently of the active source tab.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::{Duration, Instant},
+};
+
+use gpui::App;
+use honeyamp_core::store::PlaylistTrack;
+use honeyamp_plugins::{Registry, source};
+
+use super::{BrowseHost, Directory, PlayerHost, app, open_registry};
+
+// Each directory snapshot owns its own cache. Updates and changes to grants
+// detach outstanding lookups, so they cannot populate the next snapshot.
+pub(super) type MetadataCache = std::sync::Arc<std::sync::Mutex<BTreeMap<(String, String), PlaylistTrack>>>;
+
+struct Lookup {
+    host: BrowseHost,
+    enabled: BTreeMap<String, [u8; 32]>,
+    batched: BTreeSet<String>,
+    cache: MetadataCache,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Preview,
+    Play,
+    Api,
+}
+
+impl Lookup {
+    fn new(cx: &App) -> Self {
+        let directory = cx.try_global::<Directory>();
+        Self {
+            host: BrowseHost(PlayerHost {
+                online: crate::main_window::setup::plugin_network(cx),
+                events: app::state(cx).events.clone(),
+                started: Instant::now(),
+            }),
+            enabled: directory.map(|d| d.approved.clone()).unwrap_or_default(),
+            batched: directory.map(|d| d.batched.clone()).unwrap_or_default(),
+            cache: directory.map(|d| d.metadata.clone()).unwrap_or_default(),
+        }
+    }
+
+    fn key(&self, track: &PlaylistTrack) -> Option<(String, String)> {
+        match track {
+            PlaylistTrack::Local(_) => None,
+            PlaylistTrack::Stream(t) if self.enabled.get(&t.provider) == Some(&t.digest) => None,
+            PlaylistTrack::Stream(t) => Some((t.provider.clone(), t.id.clone())),
+            PlaylistTrack::Provider { provider, id } => Some((provider.clone(), id.clone())),
+        }
+    }
+
+    fn resolve(
+        &mut self,
+        tracks: &mut [PlaylistTrack],
+        purpose: Purpose,
+        open: impl FnOnce() -> Result<Registry, String>,
+        cancelled: impl Fn() -> bool,
+    ) -> bool {
+        let mut missing = BTreeMap::<String, BTreeMap<String, Vec<usize>>>::new();
+        {
+            let cache = self.cache.lock().expect("playlist metadata");
+            for (index, track) in tracks.iter_mut().enumerate() {
+                let Some(key) = self.key(track) else { continue };
+                if let Some(resolved) = cache.get(&key) {
+                    *track = resolved.clone();
+                } else {
+                    missing.entry(key.0).or_default().entry(key.1).or_default().push(index);
+                }
+            }
+        }
+        if missing.is_empty() {
+            return true;
+        }
+        let Ok(db) = open() else { return false };
+        let mut complete = true;
+        for (provider, indexes) in missing {
+            let Some(&digest) = self.enabled.get(&provider) else {
+                complete = false;
+                continue;
+            };
+            let ids: Vec<_> = indexes.keys().cloned().collect();
+            let batched = self.batched.contains(&provider);
+            for batch in ids.chunks(if batched { source::MAX_ITEMS } else { 1 }) {
+                if cancelled() || (!complete && purpose != Purpose::Preview) {
+                    return false;
+                }
+                // Socket calls share the caller's deadline. In the player each
+                // provider request has a fresh budget, even for legacy sources.
+                if purpose != Purpose::Api {
+                    self.host.0.started = Instant::now();
+                } else if self.host.0.started.elapsed() >= Duration::from_secs(6) {
+                    return false;
+                }
+                let result = if batched {
+                    db.playlist_metadata(&provider, digest, batch, &mut self.host)
+                } else {
+                    db.resolve_queued(&provider, digest, &batch[0], &mut self.host).map(|reply| {
+                        vec![Some(match reply {
+                            source::Playback::Local { track_key } => source::TrackMetadata::Local { track_key },
+                            source::Playback::Remote { stream } => {
+                                source::TrackMetadata::Remote { stream: (&stream).into() }
+                            }
+                        })]
+                    })
+                };
+                let Ok(items) = result else {
+                    if purpose != Purpose::Preview {
+                        return false;
+                    }
+                    complete = false;
+                    continue;
+                };
+                let mut cache = self.cache.lock().expect("playlist metadata");
+                for (id, reply) in batch.iter().zip(items) {
+                    let track = match reply {
+                        Some(source::TrackMetadata::Local { track_key }) => {
+                            let Ok(key) = track_key.parse() else { return false };
+                            PlaylistTrack::Local(key)
+                        }
+                        Some(source::TrackMetadata::Remote { stream }) => {
+                            let remote = honeyamp_core::net::playback::Remote::from_metadata(
+                                provider.clone(),
+                                digest,
+                                id.clone(),
+                                stream,
+                            );
+                            PlaylistTrack::Stream(remote.into())
+                        }
+                        None => {
+                            complete = false;
+                            continue;
+                        }
+                    };
+                    for &index in &indexes[id] {
+                        tracks[index] = track.clone();
+                    }
+                    if cache.len() >= 8192 {
+                        cache.pop_first();
+                    }
+                    cache.insert((provider.clone(), id.clone()), track);
+                }
+            }
+        }
+        complete
+    }
+}
+
+/// Global search can reuse local artwork without invoking a plugin.
+pub(crate) fn cached_playlist_tracks(cx: &App) -> impl Fn(&mut [honeyamp_core::store::PlaylistEntry]) + Send + use<> {
+    let cache = cx.try_global::<Directory>().map(|d| d.metadata.clone());
+    move |entries| {
+        let Some(cache) = &cache else { return };
+        let cache = cache.lock().expect("playlist metadata");
+        for entry in entries {
+            if let PlaylistTrack::Provider { provider, id } = &entry.track
+                && let Some(track) = cache.get(&(provider.clone(), id.clone()))
+            {
+                entry.track = track.clone();
+            }
+        }
+    }
+}
+
+/// Keep unknown rows intact for display. Only explicit playback requires all rows.
+pub(crate) fn playlist_preview(
+    cx: &App,
+    task: std::sync::Weak<()>,
+) -> impl FnOnce(Vec<PlaylistTrack>) -> Vec<PlaylistTrack> + Send + use<> {
+    let mut lookup = Lookup::new(cx);
+    move |mut tracks| {
+        lookup.resolve(&mut tracks, Purpose::Preview, open_registry, || task.strong_count() == 0);
+        tracks
+    }
+}
+
+// Keep the grants behind local results too. Once resolved, those rows have
+// no provider field to check when an earlier queue command finishes.
+pub(crate) struct PlaylistGrants(BTreeMap<String, [u8; 32]>);
+
+impl PlaylistGrants {
+    pub(crate) fn valid(&self, cx: &App) -> bool {
+        self.matches(cx.try_global::<Directory>())
+    }
+
+    fn matches(&self, current: Option<&Directory>) -> bool {
+        self.0.iter().all(|(id, digest)| current.and_then(|d| d.approved.get(id)) == Some(digest))
+    }
+}
+
+pub(crate) fn playlist_resolver(
+    cx: &App,
+    origin: crate::dispatch::Origin,
+    cancelled: impl Fn() -> bool + Send + 'static,
+) -> impl FnOnce(Vec<PlaylistTrack>) -> Option<(Vec<PlaylistTrack>, PlaylistGrants)> + Send + 'static {
+    let mut lookup = Lookup::new(cx);
+    let purpose = if origin == crate::dispatch::Origin::Remote { Purpose::Api } else { Purpose::Play };
+    move |mut tracks| {
+        let mut grants = BTreeMap::new();
+        for track in &tracks {
+            if let Some((id, _)) = lookup.key(track) {
+                let digest = *lookup.enabled.get(&id)?;
+                grants.insert(id, digest);
+            }
+        }
+        lookup.resolve(&mut tracks, purpose, open_registry, cancelled).then_some((tracks, PlaylistGrants(grants)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{host, music_package};
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn provider(id: &str) -> PlaylistTrack {
+        PlaylistTrack::Provider { provider: "music".into(), id: id.into() }
+    }
+
+    fn setup(version: &str, reply: Value) -> (Lookup, Registry) {
+        let mut db = Registry::open(":memory:".as_ref()).unwrap();
+        let package = music_package(version, reply);
+        db.install(&package, "local").unwrap();
+        db.approve("music", package.digest()).unwrap();
+        let mut lookup = Lookup {
+            host: BrowseHost(host()),
+            enabled: BTreeMap::from([("music".into(), package.digest())]),
+            batched: BTreeSet::new(),
+            cache: MetadataCache::default(),
+        };
+        if version == "1.1.0" {
+            lookup.batched.insert("music".into());
+        }
+        (lookup, db)
+    }
+
+    #[test]
+    fn a_partial_preview_keeps_occurrences_and_playback_requires_every_row() {
+        let stream =
+            json!({"stream":{"title":"Day","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}});
+        let (mut lookup, db) = setup("1.1.0", json!([null, stream]));
+        let mut tracks = [provider("b"), provider("a"), provider("b")];
+        assert!(!lookup.resolve(&mut tracks, Purpose::Preview, || Ok(db), || false));
+        assert_eq!(tracks[1], provider("a"));
+        assert_eq!(tracks[2], tracks[0]);
+        let PlaylistTrack::Stream(remote) = &tracks[0] else { panic!() };
+        assert_eq!(remote.id, "b");
+        assert_eq!(remote.title, "Day");
+        let mut cached = [provider("b")];
+        assert!(lookup.resolve(&mut cached, Purpose::Play, || panic!(), || false));
+        assert_eq!(cached[0], tracks[0]);
+        assert!(!lookup.resolve(&mut tracks, Purpose::Play, || Err("offline".into()), || false));
+    }
+
+    #[test]
+    fn pending_local_results_require_the_same_provider_grant() {
+        let mut current = Directory::default();
+        let grants = PlaylistGrants(BTreeMap::from([("music".into(), [1; 32])]));
+        assert!(PlaylistGrants(BTreeMap::new()).matches(None));
+        assert!(!grants.matches(Some(&current)));
+        current.approved.insert("music".into(), [1; 32]);
+        assert!(grants.matches(Some(&current)));
+        current.approved.insert("music".into(), [2; 32]);
+        assert!(!grants.matches(Some(&current)));
+    }
+
+    #[test]
+    fn legacy_tracks_have_individual_budgets_and_obey_cancellation() {
+        let reply = json!({"track_key":"h:abcdef1234567890abcdef1234567890"});
+        let (mut lookup, db) = setup("1.0.0", reply.clone());
+        lookup.host.0.started -= Duration::from_secs(8);
+        let mut tracks = [provider("a"), provider("b")];
+        assert!(lookup.resolve(&mut tracks, Purpose::Preview, || Ok(db), || false));
+        assert!(matches!(tracks, [PlaylistTrack::Local(_), PlaylistTrack::Local(_)]));
+        for purpose in [Purpose::Api, Purpose::Play, Purpose::Preview] {
+            let (mut lookup, db) = setup("1.0.0", reply.clone());
+            lookup.host.0.started -= Duration::from_secs(8);
+            let mut tracks = [provider("a")];
+            assert!(!lookup.resolve(&mut tracks, purpose, || Ok(db), || purpose != Purpose::Api));
+            assert_eq!(tracks, [provider("a")]);
+        }
+    }
+}

@@ -275,7 +275,11 @@ impl Registry {
         selected: Option<(&str, &str)>,
         host: &mut dyn Host,
     ) -> Result<Value, String> {
-        let routes = self.resolution().map_err(|e| e.to_string())?;
+        let routes = if package.manifest().requires.is_empty() {
+            Resolution::default()
+        } else {
+            self.resolution().map_err(|e| e.to_string())?
+        };
         let mut session = Session::new(host);
         session.selected = selected;
         session.call(Guest::Installed { registry: self, routes: &routes, package }, method, params)
@@ -337,6 +341,38 @@ impl Registry {
             source::Reply::Playback(playback) => Ok(playback),
             _ => Err("expected playback reply".into()),
         }
+    }
+
+    /// Playback 1.1 looks up a page without signing a URL per track.
+    pub fn playlist_metadata(
+        &self,
+        id: &str,
+        digest: [u8; 32],
+        ids: &[String],
+        host: &mut dyn Host,
+    ) -> Result<Vec<Option<source::TrackMetadata>>, String> {
+        if !(1..=source::MAX_ITEMS).contains(&ids.len()) || ids.iter().any(|key| !crate::settings::valid_text(key, 256))
+        {
+            return Err("invalid playlist track IDs".into());
+        }
+        let package = self.authorized(id).map_err(|e| e.to_string())?;
+        let m = package.manifest();
+        if package.digest() != digest
+            || !provides_v1(m, source::SOURCE)
+            || !provides_v1(m, source::PLAYBACK)
+            || m.provides[source::PLAYBACK].minor < 1
+        {
+            return Err("unavailable playlist metadata capability".into());
+        }
+        let params = interface_request(source::PLAYBACK, "metadata", json!({"ids":ids}))?;
+        let value = self.invoke_package(&package, "interface.call", params, None, host)?;
+        let rows = source::metadata_reply(value, ids.len())?;
+        if rows.iter().flatten().any(|row| matches!(row, source::TrackMetadata::Remote { .. }))
+            && !m.permissions.iter().any(|p| matches!(p, Permission::Network(_)))
+        {
+            return Err("no stream host allowed".into());
+        }
+        Ok(rows)
     }
 
     /// Recheck each transfer against the live approval without loading the executable.

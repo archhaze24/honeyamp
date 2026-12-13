@@ -1,6 +1,14 @@
 use super::*;
 use honeyamp_ui::album_grid::GridStep;
 
+fn targets_cursor(action: &Action, marked: bool) -> bool {
+    match action {
+        Action::Rename | Action::Delete => true,
+        Action::Move(_) | Action::Remove => !marked,
+        _ => false,
+    }
+}
+
 impl Board {
     pub(in crate::main_window) fn navigation_pick(&self, cx: &App) -> Option<Pick> {
         let grid = self.grid.as_ref()?.read(cx);
@@ -38,6 +46,7 @@ impl MainWindow {
     pub(in crate::main_window) fn playlist_key(
         &mut self,
         stroke: KeyStroke,
+        key: &str,
         held: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -51,6 +60,7 @@ impl MainWindow {
             (Modifiers::NONE, Key::Char('r')) => Action::Rename,
             (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) if order => {
                 if !held {
+                    self.awaiting_key_up = Some(key.to_owned());
                     self.center.update(cx, |c, cx| c.edit_selection_order(None, cx));
                 }
                 return true;
@@ -75,7 +85,19 @@ impl MainWindow {
             }
             _ => return false,
         };
+        // A held key that reveals the target must not edit it on auto-repeat.
+        let marked = self.playlists.editor.as_ref().is_some_and(|editor| !editor.marks().is_empty());
+        if targets_cursor(&action, marked)
+            && let Some(grid) = &self.playlists.grid
+            && grid.update(cx, |g, cx| g.reveal_hidden_cursor(cx))
+        {
+            self.awaiting_key_up = Some(key.to_owned());
+            return true;
+        }
         if !held || matches!(action, Action::Move(_)) {
+            if matches!(action, Action::Remove | Action::Delete) {
+                self.awaiting_key_up = Some(key.to_owned());
+            }
             self.playlist_action(action, window, cx);
         }
         true
@@ -179,5 +201,22 @@ impl MainWindow {
             _ => return false,
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, targets_cursor};
+
+    #[test]
+    fn only_explicit_row_marks_let_edits_skip_revealing_the_cursor() {
+        for action in [Action::Remove, Action::Move(true), Action::Move(false)] {
+            assert!(targets_cursor(&action, false));
+            assert!(!targets_cursor(&action, true));
+        }
+        for marked in [false, true] {
+            assert!(targets_cursor(&Action::Delete, marked));
+            assert!(!targets_cursor(&Action::Undo, marked));
+        }
     }
 }

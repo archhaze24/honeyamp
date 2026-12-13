@@ -2,6 +2,9 @@
 //! event pump, which can still handle playback and UI while a guest waits.
 
 pub(super) mod notifications;
+mod playlist;
+use playlist::MetadataCache;
+pub(crate) use playlist::{cached_playlist_tracks, playlist_preview, playlist_resolver};
 
 use std::{
     sync::mpsc::SyncSender,
@@ -14,7 +17,7 @@ use honeyamp_plugins::registry::Installed;
 use honeyamp_plugins::{Host, Registry, source};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Answer, ApiError, params, reply};
 use crate::{
@@ -202,7 +205,7 @@ fn dispatch(registry: &Registry, method: &str, input: Value, mut host: PlayerHos
             registry.list().map_err(|e| ApiError::new("plugin_error", e))?.into_iter(),
             input,
             |p, q| p.manifest.id.to_lowercase().contains(q) || p.manifest.name.to_lowercase().contains(q),
-            |p| json!({"manifest":p.manifest,"enabled":p.enabled,"source":p.source,"rollback":p.rollback}),
+            |p| json!({"manifest":p.manifest,"enabled":p.enabled,"source":p.source,"rollback":p.rollback.is_some()}),
         );
     }
     let call: Call = params(input)?;
@@ -231,6 +234,8 @@ struct Directory {
     transport: Option<String>,
     source: Option<SourceId>,
     approved: BTreeMap<String, [u8; 32]>,
+    batched: BTreeSet<String>,
+    metadata: MetadataCache,
     running: usize,
     pending: std::collections::VecDeque<(Command, Instant)>,
 }
@@ -243,12 +248,21 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
     let grants = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
     crate::player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::StreamGrants(grants)));
     let directory = cx.default_global::<Directory>();
-    directory.approved = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
+    let approved = list.iter().filter(|e| e.enabled).map(|e| (e.manifest.id.clone(), e.digest)).collect();
+    let grants_changed = directory.approved != approved;
+    if grants_changed {
+        directory.metadata = MetadataCache::default();
+        directory.approved = approved;
+    }
+    directory.batched.clear();
     directory.actions.clear();
     directory.transport = None;
     let previous = directory.source.take();
     for entry in list.iter().filter(|e| e.enabled) {
         let manifest = &entry.manifest;
+        if manifest.provides.get(source::PLAYBACK).is_some_and(|v| v.major == 1 && v.minor >= 1 && v.pre.is_empty()) {
+            directory.batched.insert(manifest.id.clone());
+        }
         if selected.get(source::SOURCE) == Some(&manifest.id)
             && manifest.provides.get(source::SOURCE).is_some_and(|v| v.major == 1 && v.pre.is_empty())
         {
@@ -263,13 +277,19 @@ pub(crate) fn set_directory(list: &[Installed], selected: &BTreeMap<String, Stri
             (format!("plugin {} {id}", manifest.id), action.label.clone(), action.description.clone())
         }));
     }
-    if directory.source != previous {
-        cx.defer(|cx| {
-            if let Some(window) = app::main_window(cx) {
-                let _ = window.update(cx, |main, window, cx| main.sync_source(window, cx));
-            }
-        });
-    }
+    let source_changed = directory.source != previous;
+    cx.defer(move |cx| {
+        if let Some(window) = app::main_window(cx) {
+            let _ = window.update(cx, |main, window, cx| {
+                if grants_changed {
+                    main.reset_playlist_metadata(cx);
+                }
+                if source_changed {
+                    main.sync_source(window, cx);
+                }
+            });
+        }
+    });
 }
 
 pub(crate) type SourceId = (String, [u8; 32]);
@@ -277,53 +297,6 @@ pub(crate) type SourceId = (String, [u8; 32]);
 pub(crate) fn stream_available(item: &honeyamp_core::net::playback::Remote, cx: &App) -> bool {
     crate::main_window::setup::plugin_network(cx).allowed()
         && cx.try_global::<Directory>().is_some_and(|d| d.approved.get(&item.provider) == Some(&item.digest))
-}
-
-/// Resolve only bare IDs and entries from an earlier package. Normal playlist
-/// playback leaves URLs to the decoder and does no work per track over the network.
-pub(crate) fn playlist_resolver(
-    cx: &App,
-) -> impl FnOnce(Vec<honeyamp_core::store::PlaylistTrack>) -> Option<Vec<honeyamp_core::store::PlaylistTrack>> + Send + 'static
-{
-    use honeyamp_core::{net::playback::Remote, store::PlaylistTrack};
-    let mut host = BrowseHost(PlayerHost {
-        online: crate::main_window::setup::plugin_network(cx),
-        events: app::state(cx).events.clone(),
-        started: Instant::now(),
-    });
-    let enabled = cx.try_global::<Directory>().map(|dir| dir.approved.clone()).unwrap_or_default();
-    move |mut tracks| {
-        let mut registry = None;
-        let mut resolved = BTreeMap::new();
-        for entry in &mut tracks {
-            let (provider, id) = match entry {
-                PlaylistTrack::Local(_) => continue,
-                PlaylistTrack::Stream(item) if enabled.get(&item.provider) == Some(&item.digest) => continue,
-                PlaylistTrack::Stream(item) => (item.provider.clone(), item.id.clone()),
-                PlaylistTrack::Provider { provider, id } => (provider.clone(), id.clone()),
-            };
-            let digest = *enabled.get(&provider)?;
-            let key = (provider.clone(), id.clone());
-            if let Some(item) = resolved.get(&key) {
-                *entry = Clone::clone(item);
-                continue;
-            }
-            if host.0.started.elapsed() >= Duration::from_secs(6) {
-                return None;
-            }
-            if registry.is_none() {
-                registry = Some(open_registry().ok()?);
-            }
-            *entry = match registry.as_ref()?.resolve_queued(&provider, digest, &id, &mut host).ok()? {
-                source::Playback::Local { track_key } => PlaylistTrack::Local(track_key.parse().ok()?),
-                source::Playback::Remote { stream } => {
-                    PlaylistTrack::Stream(Remote::new(provider, digest, id, &stream).into())
-                }
-            };
-            resolved.insert(key, entry.clone());
-        }
-        Some(tracks)
-    }
 }
 
 pub(crate) fn selected_source(cx: &App) -> Option<SourceId> {
@@ -343,18 +316,33 @@ pub(crate) fn source_job(
     move || open_registry()?.invoke_source(&id, digest, &req, &mut host)
 }
 
+#[derive(Default)]
+struct DirectoryUpdates(Option<async_channel::Receiver<()>>);
+impl gpui::Global for DirectoryUpdates {}
+
+/// Take snapshots and publish them in order across Settings window lifetimes.
+/// Only registry work uses this queue. Catalog downloads run independently.
+pub(crate) fn directory_update(cx: &mut App) -> impl Future<Output = async_channel::Sender<()>> + use<> {
+    let (done, next) = async_channel::bounded(1);
+    let previous = cx.default_global::<DirectoryUpdates>().0.replace(next);
+    async move {
+        if let Some(previous) = previous {
+            let _ = previous.recv().await;
+        }
+        done
+    }
+}
+
 pub(crate) fn load_directory(cx: &mut App) {
-    let job = cx.background_spawn(async move {
-        let registry = open_registry().ok()?;
-        Some((registry.list().ok()?, registry.selections().ok()?))
-    });
+    let turn = directory_update(cx);
     cx.spawn(async move |cx| {
+        let _turn = turn.await;
+        let job = cx.background_spawn(async move {
+            let registry = open_registry().ok()?;
+            Some((registry.list().ok()?, registry.selections().ok()?))
+        });
         if let Some((list, selections)) = job.await {
-            cx.update(|cx| {
-                if cx.try_global::<Directory>().is_none() {
-                    set_directory(&list, &selections, cx)
-                }
-            });
+            cx.update(|cx| set_directory(&list, &selections, cx));
         }
     })
     .detach();
@@ -490,7 +478,7 @@ fn decide_transport(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn host() -> PlayerHost {
+    pub(super) fn host() -> PlayerHost {
         PlayerHost { events: async_channel::bounded(1).0, started: Instant::now(), online: Default::default() }
     }
 
@@ -540,11 +528,9 @@ mod tests {
         assert_eq!(player.call("player.state", json!({})).unwrap_err(), "player unavailable");
     }
 
-    #[test]
-    fn music_api_checks_selection_and_digest_and_omits_temporary_urls() {
+    pub(super) fn music_package(version: &str, result: Value) -> honeyamp_plugins::Package {
         use honeyamp_plugins::{Manifest, Package};
-        let mut db = Registry::open(":memory:".as_ref()).unwrap();
-        let reply=json!({"result":{"stream":{"url":"https://audio.example.org/song.wav?temporary=1","title":"Day","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}}}).to_string();
+        let reply = json!({"result":result}).to_string();
         let wasm = wat::parse_str(format!(
             r#"(module (memory (export "memory") 1)
             (data (i32.const 0) {reply:?})
@@ -554,9 +540,19 @@ mod tests {
         ))
         .unwrap();
         let manifest = json!({"api":1,"id":"music","name":"Music","version":"1.0.0","runtime":"wasm",
-            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":"1.0.0"},
+            "provides":{"honeyamp.music-source":"1.0.0","honeyamp.playback":version},
             "permissions":[{"network":"audio.example.org"}]});
-        let package = Package::build(&Manifest::parse(manifest.to_string().as_bytes()).unwrap(), &wasm).unwrap();
+        Package::build(&Manifest::parse(manifest.to_string().as_bytes()).unwrap(), &wasm).unwrap()
+    }
+
+    #[test]
+    fn music_api_checks_selection_and_digest_and_omits_temporary_urls() {
+        let mut db = Registry::open(":memory:".as_ref()).unwrap();
+        let package = music_package(
+            "1.0.0",
+            json!({"stream":{"url":"https://audio.example.org/song.wav?temporary=1",
+            "title":"Day","artist":"Sky","album":"Blue","duration_ms":1000,"extension":"wav"}}),
+        );
         db.install(&package, "local").unwrap();
         let list = dispatch(&db, "plugins.list", json!({"query":"MUS"}), host()).unwrap();
         assert_eq!(list["items"][0]["enabled"], false);

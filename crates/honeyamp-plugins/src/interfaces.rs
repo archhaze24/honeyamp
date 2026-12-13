@@ -23,7 +23,7 @@ pub enum ResolveError {
     Cycle { caller: String, provider: String },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Resolution {
     routes: BTreeMap<String, BTreeMap<String, String>>,
     order: Vec<String>,

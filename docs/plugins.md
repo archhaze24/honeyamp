@@ -85,7 +85,7 @@ If you built from source, start the player with `cargo run -p honeyamp` and use
 `cargo run -p honeyamp -- api` in place of `honeyamp api` in another terminal.
 ### Install Echo
 
-In Settings → Plugins, choose **Install from file…** and select `echo.hamp`. Review the
+In Settings → Plugins → Installed, choose **Install from file…** and select `echo.hamp`. Review the
 permissions. **Install** becomes available after five seconds. Select Echo, then **Allow and enable**.
 Run `honeyamp api plugins.call '{"id":"example.echo","method":"echo","params":{"id":7}}'`.
 You should see `"result":{"id":7}` in the reply.
@@ -245,8 +245,8 @@ cargo build --release -p honeyamp-plugin-sdk --example shelf --target wasm32-unk
 cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examples/shelf.json target/wasm32-unknown-unknown/release/examples/shelf.wasm shelf.hamp
 ```
 
-In Settings → Plugins → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
-In Settings → Plugins → Music source, select `example.shelf`. Press `/`, type a query and
+In Settings → Plugins → Installed → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
+In Settings → Plugins → Installed → Music source, select `example.shelf`. Press `/`, type a query and
 press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
 Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
@@ -260,9 +260,30 @@ Handle `interface.call` with these methods. You can [try them from the command l
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.
   The next request includes that value in `cursor`.
-- To play tracks, also provide `honeyamp.playback` version `1.0.0` in the same plugin.
+- To play tracks, also provide `honeyamp.playback` version `1.0.0` or `1.1.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
   For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
+
+### Playlist metadata
+
+With `"honeyamp.playback":"1.1.0"` in `provides`, implement both `resolve` and `metadata`.
+When a listener opens or plays a saved playlist, honeyamp can request missing details for up to
+100 distinct IDs at once. Version `1.0.0` receives individual `resolve` calls instead.
+
+For `interface.call` with `{"interface":"honeyamp.playback","method":"metadata","params":{"ids":["a","b","c"]}}`,
+return an array in the same order. Each item is a local track key, stream details without a URL,
+or `null` for an unavailable track.
+
+```json
+[
+  {"track_key":"h:0123456789abcdef0123456789abcdef"},
+  {"stream":{"title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"flac"}},
+  null
+]
+```
+
+The player restores duplicate rows. It calls `resolve` for the stream URL when opening the audio.
+If any requested row is unavailable, playback leaves the current queue intact.
 
 ### Stream a track
 
@@ -356,7 +377,9 @@ If the author provided a link, click the name or press `h` from Cancel and then 
 After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
 For a new plugin, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
 Review its permissions, then press `l` from Cancel and Enter to **Allow and enable**.
-After an update, **Restore previous version** appears when you can go back one version. Disconnecting a source disables
+Under **Installed**, select **Restore previous version** below the plugin to review the target version before you confirm. Revoked versions are unavailable.
+If you disable a selected music source, honeyamp shows **Local library** and remembers your choice
+and switches back when you enable it again, unless you reset it or select another source. Disconnecting a catalog disables
 its plugins and their dependents. Reconnecting requires the same URL and key.
 
 ## Publish a catalog
