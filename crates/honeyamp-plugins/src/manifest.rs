@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
+use crate::settings::valid_text;
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
@@ -37,6 +39,13 @@ pub struct Dependency {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct Action {
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub api: u32,
     pub id: String,
@@ -53,6 +62,8 @@ pub struct Manifest {
     pub requires: BTreeMap<String, Dependency>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, crate::Setting>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub actions: BTreeMap<String, Action>,
 }
 
 pub(crate) fn identifier(name: &str) -> bool {
@@ -116,6 +127,14 @@ impl Manifest {
         if self.provides.keys().chain(self.requires.keys()).any(|key| !identifier(key)) {
             return Err("invalid interface name".into());
         }
+        if self.actions.len() > 64 {
+            return Err("too many plugin actions".into());
+        }
+        for (key, action) in &self.actions {
+            if !identifier(key) || !valid_text(&action.label, 128) || !valid_text(&action.description, 512) {
+                return Err("invalid plugin action".into());
+            }
+        }
         if self.settings.len() > 64 {
             return Err("too many plugin settings".into());
         }
@@ -154,6 +173,33 @@ impl Manifest {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn actions_are_optional_and_bounded() {
+        let mut m = json!({"api":1,"id":"example","version":"1.0.0","name":"Test","runtime":"wasm"});
+        let parse = |m: &serde_json::Value| Manifest::parse(&serde_json::to_vec(m).unwrap());
+        assert!(serde_json::to_value(parse(&m).unwrap()).unwrap().get("actions").is_none());
+        let action = json!({"label":"Refresh","description":"Refresh the list"});
+        for invalid in [
+            json!({"Bad":action}),
+            json!({"refresh":{"label":"Refresh"}}),
+            json!({"refresh":{"description":"Refresh the list"}}),
+            json!({"refresh":{"label":" ","description":"Refresh the list"}}),
+            json!({"refresh":{"label":"Refresh","description":"one\ntwo"}}),
+            json!({"refresh":{"label":"x".repeat(129),"description":"Refresh the list"}}),
+            json!({"refresh":{"label":"Refresh","description":"x".repeat(513)}}),
+        ] {
+            m["actions"] = invalid;
+            assert!(parse(&m).is_err());
+        }
+        m["actions"] = json!({});
+        for i in 0..64 {
+            m["actions"][format!("action{i}")] = action.clone();
+        }
+        assert!(parse(&m).is_ok());
+        m["actions"]["extra"] = action;
+        assert!(parse(&m).is_err());
+    }
 
     #[test]
     fn refuses_implicit_native_access_and_ambiguous_scopes() {

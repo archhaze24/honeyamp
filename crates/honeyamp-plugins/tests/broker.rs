@@ -22,14 +22,19 @@ fn guest(effect: Value, repeat: bool) -> Vec<u8> {
 }
 
 fn expecting(effect: Value, repeat: bool, result: Value) -> Vec<u8> {
-    let reply = json!({"result":{"$call":effect}}).to_string();
-    let resume = json!({"api":1,"method":"resume","params":{"state":7,"result":result}}).to_string();
+    let resume = json!({"api":1,"method":"resume","params":{"state":7,"result":result}});
+    matching((!repeat).then_some(resume), json!({"result":{"$call":effect}}))
+}
+
+fn matching(expected: Option<Value>, otherwise: Value) -> Vec<u8> {
+    let reply = otherwise.to_string();
+    let expected = expected.map(|v| v.to_string()).unwrap_or_default();
     let done = json!({"result":true}).to_string();
     wat::parse_str(format!(
         r#"(module
             (memory (export "memory") 1)
             (data (i32.const 0) {reply:?})
-            (data (i32.const 512) {resume:?})
+            (data (i32.const 512) {expected:?})
             (data (i32.const 1024) {done:?})
             (func (export "honeyamp_alloc") (param i32) (result i32) i32.const 2048)
             (func (export "honeyamp_call") (param $ptr i32) (param $len i32) (result i64)
@@ -43,11 +48,90 @@ fn expecting(effect: Value, repeat: bool, result: Value) -> Vec<u8> {
                         (br_if $compare (local.get $len)))
                     (return (i64.const {success})))
                 (i64.const {size})))"#,
-        expected_len = if repeat { 0 } else { resume.len() },
+        expected_len = expected.len(),
         success = (1024_u64 << 32) | done.len() as u64,
         size = reply.len(),
     ))
     .unwrap()
+}
+
+#[test]
+fn actions_require_a_declaration_and_approval() {
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let request = json!({"api":1,"method":"action.run","params":{"action":"refresh"}});
+    let guest = matching(Some(request), json!({"error":"wrong request"}));
+    let actions = json!({"refresh":{"label":"Refresh","description":"Refresh the list"}});
+    install(&mut registry, json!({"id":"example","actions":actions}), &guest);
+    let mut host = Player::default();
+    assert_eq!(registry.invoke_action("example", "refresh", &mut host), Ok(json!(true)));
+    assert!(registry.invoke("example", "action.run", json!({"action":"refresh"}), &mut host).is_err());
+    assert_eq!(registry.invoke_action("example", "other", &mut host).unwrap_err(), "unknown plugin action");
+    registry.revoke("example").unwrap();
+    assert!(registry.invoke_action("example", "refresh", &mut host).is_err());
+}
+
+#[test]
+fn host_only_calls_explicitly_selected_compatible_providers() {
+    let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+    let request = json!({"api":1,"method":"interface.call",
+        "params":{"interface":"lyrics","method":"find","params":{"title":"Rain"}}});
+    let module = matching(Some(request), json!({"error":"wrong request"}));
+    let invoke = |registry: &Registry| {
+        registry.invoke_selected("lyrics", "find", json!({"title":"Rain"}), &mut Player::default())
+    };
+    install(&mut registry, json!({"id":"first","provides":{"lyrics":"1.2.0"}}), &module);
+    assert_eq!(invoke(&registry), Ok(None));
+    for (id, version) in [("next", "2.0.0"), ("preview", "1.1.0-beta.1")] {
+        install(&mut registry, json!({"id":id,"provides":{"lyrics":version}}), &module);
+        registry.select("lyrics", Some(id)).unwrap();
+        assert_eq!(invoke(&registry), Ok(None));
+    }
+    let error = matching(None, json!({"error":"failed"}));
+    install(&mut registry, json!({"id":"broken","provides":{"lyrics":"1.0.0"}}), &error);
+    registry.select("lyrics", Some("broken")).unwrap();
+    assert_eq!(invoke(&registry), Err("failed".into()));
+    registry.revoke("broken").unwrap();
+    assert_eq!(invoke(&registry), Ok(None));
+    registry.select("lyrics", Some("first")).unwrap();
+    assert!(registry.select("lyrics", Some("broken")).is_err());
+    assert_eq!(registry.selections().unwrap()["lyrics"], "first");
+    assert_eq!(invoke(&registry), Ok(Some(json!(true))));
+    registry.select("lyrics", None).unwrap();
+    assert_eq!(invoke(&registry), Ok(None));
+}
+
+#[test]
+fn changing_selection_stops_the_pending_continuation() {
+    struct ChangeSelection(Registry, &'static str, Option<&'static str>);
+    impl Host for ChangeSelection {
+        fn call(&mut self, _: &str, _: Value) -> Result<Value, String> {
+            self.0.select(self.1, self.2).unwrap();
+            Ok(json!(true))
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plugins.db");
+    let mut registry = Registry::open(&path).unwrap();
+    let module = guest(json!({"method":"player.state","params":{},"state":7}), false);
+    let manifest = json!({"id":"reader","permissions":["player_read"],"provides":{"lyrics":"1.0.0"}});
+    install(&mut registry, manifest, &module);
+    registry.select("lyrics", Some("reader")).unwrap();
+    let mut host = ChangeSelection(Registry::open(&path).unwrap(), "lyrics", None);
+    let result = registry.invoke_selected("lyrics", "find", json!({}), &mut host);
+    assert_eq!(result.unwrap_err(), "plugin selection changed");
+
+    let alternate = json!({"id":"other","permissions":["player_read"],"provides":{"lyrics":"1.0.0"}});
+    install(&mut registry, alternate, &module);
+    registry.select("lyrics", Some("reader")).unwrap();
+    let viewer = json!({"id":"viewer","permissions":["player_read",{"interface":"lyrics"}],
+        "requires":{"lyrics":{"version":"^1"}},"provides":{"view":"1.0.0"}});
+    let caller = guest(json!({"interface":"lyrics","method":"find","params":{},"state":7}), false);
+    install(&mut registry, viewer, &caller);
+    registry.select("view", Some("viewer")).unwrap();
+    host.2 = Some("other");
+    let result = registry.invoke_selected("view", "show", json!({}), &mut host);
+    assert_eq!(result.unwrap_err(), "plugin dependency changed");
 }
 
 #[test]

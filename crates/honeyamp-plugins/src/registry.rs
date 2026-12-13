@@ -168,11 +168,19 @@ impl Registry {
         Ok(())
     }
 
+    pub fn selections(&self) -> Result<BTreeMap<String, String>> {
+        selections(&self.0)
+    }
+
     pub fn select(&mut self, interface: &str, provider: Option<&str>) -> Result<()> {
         let tx = self.0.transaction()?;
         if let Some(provider) = provider {
-            if !list(&tx)?.iter().any(|p| p.manifest.id == provider && p.manifest.provides.contains_key(interface)) {
-                return Err(Error::Missing);
+            let plugin = list(&tx)?
+                .into_iter()
+                .find(|p| p.manifest.id == provider && p.manifest.provides.contains_key(interface))
+                .ok_or(Error::Missing)?;
+            if !plugin.enabled {
+                return Err(Error::Disabled);
             }
             tx.execute(
                 "INSERT OR REPLACE INTO selections(interface,provider) VALUES(?1,?2)",
@@ -289,12 +297,14 @@ fn list(conn: &Connection) -> Result<Vec<Installed>> {
     Ok(plugins)
 }
 
+fn selections(conn: &Connection) -> Result<BTreeMap<String, String>> {
+    let mut statement = conn.prepare("SELECT interface,provider FROM selections")?;
+    Ok(statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+}
+
 fn resolve(conn: &Connection) -> Result<interfaces::Resolution> {
     let enabled: Vec<_> = list(conn)?.into_iter().filter(|p| p.enabled).map(|p| p.manifest).collect();
-    let mut statement = conn.prepare("SELECT interface,provider FROM selections")?;
-    let selections =
-        statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
-    Ok(interfaces::resolve(&enabled, &selections)?)
+    Ok(interfaces::resolve(&enabled, &selections(conn)?)?)
 }
 
 fn disable_dependents(conn: &Connection) -> Result<()> {

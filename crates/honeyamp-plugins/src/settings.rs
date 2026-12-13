@@ -26,18 +26,20 @@ fn single_line(text: &str, limit: usize) -> bool {
     text.chars().count() <= limit && !text.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
 }
 
+pub(crate) fn valid_text(text: &str, limit: usize) -> bool {
+    !text.trim().is_empty() && single_line(text, limit)
+}
+
 impl Setting {
     pub(crate) fn valid(&self) -> bool {
-        let label = |s: &str| !s.trim().is_empty() && single_line(s, 128);
-        label(&self.label)
-            && !self.description.trim().is_empty()
-            && single_line(&self.description, 512)
+        valid_text(&self.label, 128)
+            && valid_text(&self.description, 512)
             && self.accepts(&self.default)
             && match &self.kind {
                 SettingKind::String { max_length } => (1..=256).contains(max_length),
                 SettingKind::Choice { options } => {
                     (2..=32).contains(&options.len())
-                        && options.iter().all(|s| label(s))
+                        && options.iter().all(|s| valid_text(s, 128))
                         && options.iter().collect::<BTreeSet<_>>().len() == options.len()
                 }
                 SettingKind::Bool | SettingKind::Integer { .. } => true,
