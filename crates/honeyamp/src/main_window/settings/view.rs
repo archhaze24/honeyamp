@@ -724,9 +724,8 @@ impl View<'_> {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tab.label())
         });
-        let hint = |key, forward| {
-            let tab = self.state.rows.plugin_tab.step(forward);
-            self.click("plugin-tab-key", usize::from(forward), Event::PluginTab(tab))
+        let hint = |key| {
+            row()
                 .justify_center()
                 .w(px(21.0))
                 .h(px(21.0))
@@ -738,7 +737,7 @@ impl View<'_> {
                 .text_size(px(12.0))
                 .child(key)
         };
-        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().child(hint("[", false)).children(tabs).child(hint("]", true))
+        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().child(hint("[")).children(tabs).child(hint("]"))
     }
 
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {

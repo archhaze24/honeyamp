@@ -30,7 +30,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
-- Settings → Plugins now has Installed, Catalog and Sources tabs. Switch with `[` and `]` or click a tab.
+- Settings → Plugins now has Installed, Catalog and Sources tabs. Click a tab or press `[` for the previous tab or `]` for the next.
 - Short playlists open faster in the grid and queue.
 - Global search shows the same cover collage as the grid.
 - Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
