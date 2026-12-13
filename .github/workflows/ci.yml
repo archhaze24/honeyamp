@@ -87,6 +87,7 @@ jobs:
           cargo build --locked -p honeyamp-plugin-sdk --example echo --target wasm32-unknown-unknown
           cargo build --locked -p honeyamp-bundled --examples --target wasm32-unknown-unknown
           cargo test --locked -p honeyamp-plugins --test guest -- --ignored
+          cargo test --locked -p honeyamp-core --lib installed_metadata_packages -- --ignored
 
   macos-lints:
     name: macos-15-intel lints

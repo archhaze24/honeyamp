@@ -623,9 +623,11 @@ impl Player {
         // Off until the player thread has read the setting.
         let network = NetworkSwitch::new(false);
         let profile = options.permissions.is_none().then(|| net::NetworkPermissions::new(false, false));
+        let registry = profile.as_ref().and_then(|_| crate::paths::data_dir()).map(|p| p.join("plugins.sqlite"));
         let permissions = options.permissions.or_else(|| profile.clone());
-        let gate =
-            options.http.map(|http| Gate::new(http, network.clone()).with_permissions(permissions.expect("grants")));
+        let gate = options.http.map(|http| {
+            Gate::new(http, network.clone()).with_registry(registry).with_permissions(permissions.expect("grants"))
+        });
         // On until the player thread has read the setting, which it does first thing.
         let artist_pictures = NetworkSwitch::new(true);
         let pictures = match &gate {

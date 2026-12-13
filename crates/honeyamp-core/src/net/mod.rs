@@ -20,6 +20,19 @@ pub(crate) mod lyrics;
 pub(crate) mod pictures;
 pub mod plugin_http;
 mod providers;
+pub use providers::compatible_lookup;
+
+/// Metadata from the same manifests as the built-in lookup handlers.
+pub fn bundled_provider(pictures: bool) -> &'static honeyamp_plugins::Manifest {
+    use std::sync::LazyLock;
+    static LYRICS: LazyLock<honeyamp_plugins::Manifest> = LazyLock::new(|| {
+        honeyamp_plugins::Manifest::parse(honeyamp_lrclib::MANIFEST).expect("bundled lyrics manifest")
+    });
+    static PICTURES: LazyLock<honeyamp_plugins::Manifest> = LazyLock::new(|| {
+        honeyamp_plugins::Manifest::parse(honeyamp_artist_pictures::MANIFEST).expect("bundled artist pictures manifest")
+    });
+    if pictures { &PICTURES } else { &LYRICS }
+}
 pub(crate) mod wikimedia;
 
 pub use pictures::{ArtistWish, Picture, cached_picture, load_picture, load_picture_thumbnail};
@@ -291,6 +304,7 @@ struct ServiceTiming {
 #[derive(Clone)]
 pub(crate) struct Gate {
     http: Arc<dyn Http>,
+    registry: Option<std::path::PathBuf>,
     switch: NetworkSwitch,
     permissions: NetworkPermissions,
     timing: Arc<Mutex<HashMap<Service, ServiceTiming>>>,
@@ -306,6 +320,7 @@ impl Gate {
     pub(crate) fn new(http: Arc<dyn Http>, switch: NetworkSwitch) -> Gate {
         Gate {
             http,
+            registry: None,
             switch,
             permissions: NetworkPermissions::new(true, true),
             timing: Arc::default(),
@@ -313,6 +328,10 @@ impl Gate {
             pictures: None,
             spaced: true,
         }
+    }
+
+    pub(crate) fn with_registry(self, registry: Option<std::path::PathBuf>) -> Self {
+        Self { registry, ..self }
     }
 
     pub(crate) fn with_permissions(self, permissions: NetworkPermissions) -> Self {
@@ -366,7 +385,12 @@ impl Gate {
     }
 
     /// Asks `service` for `url`, after waiting out its spacing.
+    #[cfg(test)]
     pub(crate) fn get(&self, service: Service, url: &str) -> Result<HttpResponse, HttpError> {
+        self.get_while(service, url, &|| true)
+    }
+
+    fn get_while(&self, service: Service, url: &str, current: &dyn Fn() -> bool) -> Result<HttpResponse, HttpError> {
         // A later grant never revives a request from before revocation.
         let grant = &self.permissions.for_service(service).0;
         let generation = grant.load(Ordering::Acquire);
@@ -402,7 +426,7 @@ impl Gate {
         if !allowed() {
             return Err(HttpError::Offline);
         }
-        let (response, retry_after) = self.http.get_checked(url, &allowed)?;
+        let (response, retry_after) = self.http.get_checked(url, &|| allowed() && current())?;
         if let Some(retry_at) = retry_after.and_then(|delay| Instant::now().checked_add(delay)) {
             let mut timings = self.timing.lock().unwrap_or_else(PoisonError::into_inner);
             let timing = timings.entry(service).or_default();

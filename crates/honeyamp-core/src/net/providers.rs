@@ -1,9 +1,26 @@
 //! The host owns network policy, request pacing and binary downloads. A grant
 //! revoked and reissued between two steps never revives a pending lookup.
 use super::{Gate, HttpError, MAX_BODY, Service};
-use honeyamp_plugins::{Host, Manifest, invoke_linked};
+use honeyamp_plugins::{Host, Manifest, Registry, invoke_linked};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
+
+/// Installed lookup providers share an existing service grant and cache.
+/// They must use the same endpoints and cannot delegate access to dependencies.
+pub fn compatible_lookup(interface: &str, candidate: &Manifest) -> bool {
+    let bytes = match interface {
+        "honeyamp.lyrics" => honeyamp_lrclib::MANIFEST,
+        "honeyamp.artist-picture" => honeyamp_artist_pictures::MANIFEST,
+        _ => return false,
+    };
+    Manifest::parse(bytes).is_ok_and(|base| {
+        candidate.runtime == base.runtime
+            && candidate.permissions == base.permissions
+            && candidate.requires.is_empty()
+            && (candidate.id != base.id || candidate.version.cmp_precedence(&base.version).is_ge())
+            && candidate.provides.get(interface).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+    })
+}
 
 type Blob = Option<(String, Vec<u8>)>;
 
@@ -13,6 +30,7 @@ struct Lookup<'a> {
     grant: u64,
     network: u64,
     blob: Blob,
+    installed: Option<(Registry, String, String, [u8; 32])>,
 }
 
 impl<'a> Lookup<'a> {
@@ -23,7 +41,15 @@ impl<'a> Lookup<'a> {
             grant: gate.permissions.for_service(service).0.load(Ordering::Acquire),
             network: gate.switch.0.load(Ordering::Acquire),
             blob: None,
+            installed: None,
         }
+    }
+
+    fn current(&self) -> bool {
+        self.installed.as_ref().is_none_or(|(db, interface, id, digest)| {
+            db.selections().is_ok_and(|routes| routes.get(interface) == Some(id))
+                && db.get(id).is_ok_and(|p| p.enabled && p.digest == *digest)
+        })
     }
 
     fn allowed(&self) -> bool {
@@ -40,12 +66,36 @@ impl<'a> Lookup<'a> {
         interface: &str,
         params: Value,
     ) -> Result<Value, HttpError> {
-        if !self.allowed() {
+        if !self.allowed() || !self.current() {
             return Err(HttpError::Offline);
         }
         let manifest = Manifest::parse(manifest).map_err(HttpError::Transport)?;
-        let result = invoke_linked(&manifest, handler, interface, "lookup", params, self);
-        if !self.allowed() {
+        // A catalog entry or a matching ID alone cannot redirect a lookup.
+        // Explicit selection and fresh package consent are both required.
+        let mut installed = None;
+        if let Some(path) = self.gate.registry.as_ref().filter(|p| p.is_file()) {
+            let db = Registry::open(path).map_err(|e| HttpError::Transport(e.to_string()))?;
+            if let Some(id) = db.selections().map_err(|e| HttpError::Transport(e.to_string()))?.remove(interface)
+                && let Ok(entry) = db.get(&id)
+                && entry.enabled
+                && compatible_lookup(interface, &entry.manifest)
+            {
+                let digest = entry.digest;
+                let live = Registry::open(path).map_err(|e| HttpError::Transport(e.to_string()))?;
+                self.installed = Some((live, interface.to_owned(), id, digest));
+                installed = db
+                    .invoke_selected_matching(interface, "lookup", params.clone(), self, |_, hash| hash == digest)
+                    .map_err(HttpError::Transport)?;
+                if installed.is_none() {
+                    self.installed = None;
+                }
+            }
+        }
+        let result = match installed {
+            Some(result) => Ok(result),
+            None => invoke_linked(&manifest, handler, interface, "lookup", params, self),
+        };
+        if !self.allowed() || !self.current() {
             return Err(HttpError::Offline);
         }
         result.map_err(HttpError::Transport)
@@ -54,7 +104,7 @@ impl<'a> Lookup<'a> {
 
 impl Host for Lookup<'_> {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        if !self.allowed() {
+        if !self.allowed() || !self.current() {
             return Err("offline".into());
         }
         let host = params["host"].as_str().ok_or("missing host")?;
@@ -72,8 +122,11 @@ impl Host for Lookup<'_> {
         if (service == Service::Lrclib) != (self.service == Service::Lrclib) {
             return Err("wrong grant".into());
         }
-        let response = self.gate.get(service, &format!("https://{host}{path}")).map_err(|e| e.to_string())?;
-        if !self.allowed() {
+        let response = self
+            .gate
+            .get_while(service, &format!("https://{host}{path}"), &|| self.current())
+            .map_err(|e| e.to_string())?;
+        if !self.allowed() || !self.current() {
             return Err("offline".into());
         }
         let status = response.status;
@@ -112,4 +165,80 @@ pub(super) fn picture(gate: &Gate, params: Value) -> Result<(Value, Blob), HttpE
         params,
     )?;
     Ok((response, lookup.blob))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net::{NetworkSwitch, fixture::Fixtures};
+    use honeyamp_plugins::Package;
+    use std::{path::PathBuf, sync::Arc};
+
+    fn fallback(_: &[u8]) -> Vec<u8> {
+        br#"{"result":{"kind":"fallback"}}"#.to_vec()
+    }
+
+    #[test]
+    fn compatible_providers_cannot_expand_existing_grants() {
+        let mut m = Manifest::parse(honeyamp_lrclib::MANIFEST).unwrap();
+        m.id = "example.lyrics".into();
+        assert!(compatible_lookup("honeyamp.lyrics", &m));
+        assert!(!compatible_lookup("honeyamp.artist-picture", &m));
+        m.permissions.insert(honeyamp_plugins::Permission::Network("example.org".into()));
+        assert!(!compatible_lookup("honeyamp.lyrics", &m));
+    }
+
+    #[test]
+    #[ignore = "build the Wasm examples first"]
+    fn installed_metadata_packages_take_over_only_after_selection() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let examples = root
+            .join(std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into()))
+            .join("wasm32-unknown-unknown/debug/examples");
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("plugins.sqlite");
+        let mut db = Registry::open(&db_path).unwrap();
+        let fixtures = Arc::new(Fixtures::default());
+        let gate = Gate::unspaced(fixtures.clone(), NetworkSwitch::new(true)).with_registry(Some(db_path));
+        fixtures.answer("https://lrclib.net/api/get", 200, r#"{"instrumental":true}"#);
+        fixtures.answer("https://www.wikidata.org/w/api.php?action=query", 200, r#"{"query":{"search":[]}}"#);
+        for (service, manifest, interface, example, params, expected) in [
+            (
+                Service::Lrclib,
+                honeyamp_lrclib::MANIFEST,
+                "honeyamp.lyrics",
+                "lrclib",
+                json!({"title":"Rain","artist":"Sky","album":"Air","duration_s":100}),
+                "instrumental",
+            ),
+            (
+                Service::Commons,
+                honeyamp_artist_pictures::MANIFEST,
+                "honeyamp.artist-picture",
+                "pictures",
+                json!({"name":"Sky","mbid":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"}),
+                "nothing",
+            ),
+        ] {
+            let m = Manifest::parse(manifest).unwrap();
+            let package = if let Some(dir) = std::env::var_os("HONEYAMP_TEST_PACKAGES") {
+                let path = PathBuf::from(dir).join(format!("{}-{}.hamp", m.id, m.version));
+                Package::parse(std::fs::read(path).unwrap()).unwrap()
+            } else {
+                Package::build(&m, &std::fs::read(examples.join(format!("{example}.wasm"))).unwrap()).unwrap()
+            };
+            let run = || {
+                Lookup::new(&gate, service).run(manifest, fallback, interface, params.clone()).unwrap()["kind"].clone()
+            };
+            db.install(&package, "local").unwrap();
+            assert_eq!(run(), "fallback");
+            db.approve(&m.id, package.digest()).unwrap();
+            assert_eq!(run(), "fallback");
+            db.select(interface, Some(&m.id)).unwrap();
+            assert_eq!(run(), expected);
+            db.revoke(&m.id).unwrap();
+            assert_eq!(run(), "fallback");
+        }
+        assert_eq!(fixtures.asked().len(), 2);
+    }
 }
