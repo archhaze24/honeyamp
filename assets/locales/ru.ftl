@@ -650,6 +650,9 @@ settings-clear-folders = Убрать все папки из библиотек�
 settings-invalid = Недопустимое значение.
 settings-empty-value = Пусто
 settings-installed = Установленные
+settings-catalog = Каталог
+settings-sources = Источники
+settings-catalog-empty = Нет новых плагинов или обновлений.
 
 settings-language = Язык
 settings-language-info = Использовать язык системы или выбрать другой.

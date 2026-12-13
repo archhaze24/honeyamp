@@ -639,6 +639,9 @@ settings-clear-folders = Remove all chests from yer hold? The music files stay o
 settings-invalid = Invalid value.
 settings-empty-value = Empty
 settings-installed = Installed
+settings-catalog = Catalog
+settings-sources = Sources
+settings-catalog-empty = No new plugins or updates, matey.
 
 settings-language = Tongue
 settings-language-info = Use the ship’s tongue or pick yer own.

@@ -636,6 +636,9 @@ settings-clear-folders = 보관함에서 모든 폴더를 제거할까요? 음�
 settings-invalid = 잘못된 값입니다.
 settings-empty-value = 비어 있음
 settings-installed = 설치됨
+settings-catalog = 카탈로그
+settings-sources = 출처
+settings-catalog-empty = 새 플러그인이나 업데이트가 없습니다.
 
 settings-language = 언어
 settings-language-info = 시스템 언어를 따르거나 다른 언어를 선택합니다.

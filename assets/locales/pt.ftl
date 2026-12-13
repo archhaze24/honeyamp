@@ -642,6 +642,9 @@ settings-clear-folders = Remover todas as pastas da biblioteca? Os arquivos de m
 settings-invalid = Valor inválido.
 settings-empty-value = Vazio
 settings-installed = Instalados
+settings-catalog = Catálogo
+settings-sources = Fontes
+settings-catalog-empty = Não há novos plugins nem atualizações.
 
 settings-language = Idioma
 settings-language-info = Use o idioma do sistema ou escolha outro.

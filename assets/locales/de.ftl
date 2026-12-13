@@ -639,6 +639,9 @@ settings-clear-folders = Alle Ordner aus der Mediathek entfernen? Die Musikdatei
 settings-invalid = Ungültiger Wert.
 settings-empty-value = Leer
 settings-installed = Installiert
+settings-catalog = Katalog
+settings-sources = Quellen
+settings-catalog-empty = Keine neuen Plugins oder Updates.
 
 settings-language = Sprache
 settings-language-info = Systemsprache verwenden oder eine andere wählen.

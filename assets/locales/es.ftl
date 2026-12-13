@@ -642,6 +642,9 @@ settings-clear-folders = ¿Quitar todas las carpetas de la biblioteca? Los archi
 settings-invalid = Valor no válido.
 settings-empty-value = Vacío
 settings-installed = Instalados
+settings-catalog = Catálogo
+settings-sources = Fuentes
+settings-catalog-empty = No hay complementos nuevos ni actualizaciones.
 
 settings-language = Idioma
 settings-language-info = Usa el idioma del sistema o elige otro.

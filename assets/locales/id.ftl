@@ -636,6 +636,9 @@ settings-clear-folders = Hapus semua folder dari koleksi? File musik tetap ada d
 settings-invalid = Nilai tidak valid.
 settings-empty-value = Kosong
 settings-installed = Terpasang
+settings-catalog = Katalog
+settings-sources = Sumber
+settings-catalog-empty = Tidak ada plugin baru atau pembaruan.
 
 settings-language = Bahasa
 settings-language-info = Ikuti bahasa sistem atau pilih bahasa lain.

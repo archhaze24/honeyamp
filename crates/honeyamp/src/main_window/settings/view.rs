@@ -14,7 +14,7 @@ use honeyamp_ui::{
 
 use super::{
     Action, Dialog, Event, Focus, MainWindow, Menu, Prompt, Settings,
-    rows::{Field, Item, PLUGINS, section_title},
+    rows::{Field, Item, PLUGINS, PluginTab, section_title},
 };
 
 const INK: u32 = 0xfbf7f4;
@@ -460,7 +460,6 @@ impl View<'_> {
                 ) => "settings-trackpad",
                 _ => "settings-interface",
             })),
-            "plugins" => Some(tr("settings-installed")),
             "pictures" | "lrclib" if !matches!(item, Item::Permission(_)) => Some(tr("settings-plugin-settings")),
             _ => None,
         }
@@ -480,10 +479,11 @@ impl View<'_> {
                     let source = &state.rows.sources[n];
                     let (name, details, action) = if let Item::Release(_, j) = item {
                         let release = &source.releases[j];
-                        let is_update = state.rows.installed.iter().any(|entry| entry.manifest.id == release.id);
+                        let (name, is_update) = super::catalog::release_name(&release.id, &state.rows.installed);
+                        let domain = honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default();
                         (
-                            format!("{} · {}", release.id, release.version),
-                            honeyamp_core::net::plugin_http::domain(&release.url).unwrap_or_default(),
+                            format!("{name} · {}", release.version),
+                            format!("{} · {domain}", release.id),
                             if is_update { "plugins-update" } else { "plugins-source-package" },
                         )
                     } else {
@@ -709,6 +709,24 @@ impl View<'_> {
             .child(group)
     }
 
+    fn plugin_tabs(&self) -> Div {
+        let tabs = PluginTab::ALL.into_iter().enumerate().map(|(i, tab)| {
+            let active = self.state.rows.plugin_tab == tab;
+            let amount = self.effects.value(format!("plugin-tab-{i}"), active);
+            self.click("plugin-tab", i, Event::PluginTab(tab))
+                .justify_center()
+                .rounded(px(8.0))
+                .px(px(if self.narrow { 7.0 } else { 12.0 }))
+                .h(px(29.0))
+                .bg(white(0.13 * amount))
+                .text_color(mix(rgb(DIM), rgb(INK), amount))
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(tab.label())
+        });
+        row().mt(px(12.0)).gap(px(4.0)).flex_wrap().children(tabs)
+    }
+
     fn body(&self, scan: Option<Div>, offset: f32) -> Div {
         let state = self.state;
         let searching = !state.query.trim().is_empty();
@@ -725,24 +743,38 @@ impl View<'_> {
                     )
                     .when(searching, |line| line.child(self.visible.len().to_string())),
             )
+            .when(!searching && self.section == "plugins", |header| header.child(self.plugin_tabs()))
             .when_some(scan, |title, scan| title.child(div().mt(px(9.0)).child(scan)))
             .when(!searching && self.section != "appearance", |header| header.mb(px(12.0)));
         let offline = state.rows.get(Item::Scalar(Preference::Network)).is_some_and(|field| !field.checked());
         let changed =
             self.visible.iter().any(|item| !self.detail(*item) && state.rows.get(*item).is_some_and(Field::resettable));
-        div().absolute().left_0().w_full().top(px(offset)).h_full().child(
+        let padding = px(if self.narrow { 12.0 } else { 17.0 });
+        let mut page = column().absolute().left_0().w_full().top(px(offset)).h_full();
+        let scrolling_title = if !searching && self.section == "plugins" {
+            page = page.child(title.flex_none().px(padding).pt(padding));
+            None
+        } else {
+            Some(title)
+        };
+        page.child(
             div()
                 .id(if self.outgoing { "settings-previous" } else { "settings-content" })
-                .size_full()
+                .flex_1()
+                .min_h_0()
+                .w_full()
                 .overflow_y_scroll()
                 .track_scroll(self.scroll)
                 .when(!self.outgoing, |list| list.on_scroll(self.wheel("content", self.scroll)))
-                .p(px(if self.narrow { 12.0 } else { 17.0 }))
-                .child(title)
+                .px(padding)
+                .pb(padding)
+                .when_some(scrolling_title, |list, title| list.pt(padding).child(title))
                 .children(self.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
                 .when(self.visible.is_empty(), |list| {
                     list.child(small().mt(px(12.0)).child(tr(if searching {
                         "settings-empty"
+                    } else if self.section == "plugins" {
+                        "settings-catalog-empty"
                     } else {
                         "settings-defaults"
                     })))

@@ -642,6 +642,9 @@ settings-clear-folders = Rimuovere tutte le cartelle dalla libreria? I file musi
 settings-invalid = Valore non valido.
 settings-empty-value = Vuoto
 settings-installed = Installati
+settings-catalog = Catalogo
+settings-sources = Fonti
+settings-catalog-empty = Nessun nuovo plugin o aggiornamento.
 
 settings-language = Lingua
 settings-language-info = Usa la lingua di sistema o scegline un’altra.

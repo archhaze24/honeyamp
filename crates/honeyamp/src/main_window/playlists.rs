@@ -437,7 +437,7 @@ impl MainWindow {
                 item("playlist-cover-remove", "", Action::RemoveCover);
             }
             item("playlist-rename", "r", Action::Rename);
-            item("playlist-delete", "⇧D", Action::Delete);
+            item("playlist-delete", "D", Action::Delete);
         }
         self.context_menu = Some(ContextMenu::new(position, items));
         cx.notify();

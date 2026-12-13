@@ -639,6 +639,9 @@ settings-clear-folders = Remove all folder references? Music files stay on disk.
 settings-invalid = Invalid value.
 settings-empty-value = Empty
 settings-installed = Installed
+settings-catalog = Catalog
+settings-sources = Sources
+settings-catalog-empty = No new plugins or updates.
 
 settings-language = Language
 settings-language-info = Follow the system language or choose your own.

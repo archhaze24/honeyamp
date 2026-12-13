@@ -336,20 +336,27 @@ when the lookup ends.
 
 ## Connect a plugin catalog
 
-Turn on network access in Settings → Network. Choose **Settings → Plugins → Connect official catalog** to browse
+Open Settings with Command+, on macOS or Ctrl+, on Windows and Linux.
+Use `j` and `k` to move, `l` to enter a list, Enter to toggle a setting and `h` to return to the sidebar.
+In **Plugins**, click a tab or press `[` and `]` to switch tabs.
+**Installed** lists your plugins, including the ones that ship with honeyamp.
+
+Turn on network access in Settings → Network. Choose **Plugins → Catalog → Connect official catalog** to browse
 [the honeyamp catalog](https://github.com/archhaze24/honeyamp-plugins/tree/main/catalog).
 The player verifies it with the built-in public key.
 
-For another catalog, choose **Add source…** in the same section. Enter the catalog’s direct HTTPS URL and
-the publisher’s Ed25519 public key (64 hex digits). Check the key through a separate
-channel you trust. Choose **Trust and connect**.
-Review each plugin’s permissions before enabling it.
+For another catalog, ask its publisher for the direct HTTPS URL and Ed25519 public key (64 hex digits).
+Compare the key with a copy from a separate channel you trust. If they match, enter both values
+under **Plugins → Sources → Add source…** and choose **Trust and connect**.
 
-Use **Check for updates** beside a source to refresh its list. Select a package to
-download and review it. If the author provided a link, click the name or press `h` from Cancel
-and then Enter. After five seconds, choose **Install** or **Update**. Select the installed
-plugin and choose **Allow and enable**.
-After an update, **Restore previous version** takes you back one version unless it was revoked. Disconnecting a source disables
+Under **Sources**, use **Check for updates** beside a source to refresh its list.
+**Catalog** shows new plugins and newer versions of installed plugins. From the sidebar,
+press `l` to enter the list, move with `j` and `k`, then press Enter to download and review a package.
+If the author provided a link, click the name or press `h` from Cancel and then Enter.
+After five seconds, press `l` from Cancel and then Enter to **Install** or **Update**.
+For a new plugin, switch to **Installed** with `[`, enter the list if needed, select the plugin and press Enter.
+Review its permissions, then press `l` from Cancel and Enter to **Allow and enable**.
+After an update, **Restore previous version** appears when you can go back one version. Disconnecting a source disables
 its plugins and their dependents. Reconnecting requires the same URL and key.
 
 ## Publish a catalog

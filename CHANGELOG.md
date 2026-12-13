@@ -30,6 +30,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- Settings → Plugins now has Installed, Catalog and Sources tabs. Switch with `[` and `]` or click a tab.
 - Short playlists open faster in the grid and queue.
 - Global search shows the same cover collage as the grid.
 - Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
@@ -40,6 +41,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- Pressing `b` in full-screen lyrics now shows spectrum bars even for tracks without lyrics.
+- The catalog no longer offers the bundled versions of LRCLIB and Artist Pictures for download.
 - Rectangular playlist covers are cropped to a centred square so they no longer overlap the playlist name.
 - Click a playlist track once to play it, or drag it to change its position.
 - `gp` keeps the playing playlist open. Holding `j` or `k` scrolls its tracks smoothly. Album tiles stay steadier during slow window resizing.

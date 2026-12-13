@@ -642,6 +642,9 @@ settings-clear-folders = Retirer tous les dossiers de la bibliothèque ? Les f
 settings-invalid = Valeur incorrecte.
 settings-empty-value = Vide
 settings-installed = Installées
+settings-catalog = Catalogue
+settings-sources = Sources
+settings-catalog-empty = Aucune nouvelle extension ni mise à jour.
 
 settings-language = Langue
 settings-language-info = Utiliser la langue du système ou en choisir une autre.

@@ -45,9 +45,33 @@ pub(super) fn connect(url: &str, key: &str) -> Option<Job> {
     Some(Job::Connect(url.to_owned(), bytes))
 }
 
+fn bundled(id: &str) -> Option<&'static honeyamp_plugins::Manifest> {
+    [false, true].into_iter().map(honeyamp_core::net::bundled_provider).find(|m| m.id == id)
+}
+
+pub(super) fn release_name(id: &str, installed: &[Installed]) -> (String, bool) {
+    if let Some(plugin) = installed.iter().find(|p| p.manifest.id == id) {
+        return (plugin.manifest.name.clone(), true);
+    }
+    if let Some(manifest) = bundled(id) {
+        return (manifest.name.clone(), true);
+    }
+    // Signed catalog v1 has no display name. Keep the full ID in the subtitle.
+    let slug = id.rsplit('.').next().unwrap_or(id);
+    let words = slug.split(['-', '_']).filter_map(|word| {
+        let mut chars = word.chars();
+        Some(format!("{}{}", chars.next()?.to_ascii_uppercase(), chars.as_str()))
+    });
+    let name = words.collect::<Vec<_>>().join(" ");
+    (if name.is_empty() { id.to_owned() } else { name }, false)
+}
+
 pub(super) fn available(source: &Source, installed: &[Installed]) -> Vec<usize> {
     let mut latest = std::collections::BTreeMap::new();
     for (index, r) in source.releases.iter().enumerate() {
+        if bundled(&r.id).is_some_and(|m| m.version.cmp_precedence(&r.version).is_ge()) {
+            continue;
+        }
         if installed.iter().any(|p| {
             p.manifest.id == r.id && (p.source != source.id || p.manifest.version.cmp_precedence(&r.version).is_ge())
         }) {

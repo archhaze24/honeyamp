@@ -636,6 +636,9 @@ settings-clear-folders = 从音乐库中移除所有文件夹？磁盘上的音�
 settings-invalid = 值无效。
 settings-empty-value = 空
 settings-installed = 已安装
+settings-catalog = 目录
+settings-sources = 来源
+settings-catalog-empty = 没有新插件或更新。
 
 settings-language = 语言
 settings-language-info = 跟随系统语言或自行选择。

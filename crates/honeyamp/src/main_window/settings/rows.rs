@@ -182,7 +182,27 @@ impl Field {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PluginTab {
+    Installed,
+    Catalog,
+    Sources,
+}
+
+impl PluginTab {
+    pub const ALL: [Self; 3] = [Self::Installed, Self::Catalog, Self::Sources];
+
+    pub fn label(self) -> &'static str {
+        tr(match self {
+            Self::Installed => "settings-installed",
+            Self::Catalog => "settings-catalog",
+            Self::Sources => "settings-sources",
+        })
+    }
+}
+
 pub(super) struct Rows {
+    pub plugin_tab: PluginTab,
     pub fields: Vec<Field>,
     pub sources: Vec<honeyamp_plugins::registry::Source>,
     pub installed: Vec<honeyamp_plugins::registry::Installed>,
@@ -249,6 +269,7 @@ impl Rows {
             .map(str::to_owned)
             .collect();
         Self {
+            plugin_tab: PluginTab::Installed,
             sources: Vec::new(),
             installed: Vec::new(),
             selections: Default::default(),
@@ -415,6 +436,26 @@ impl Rows {
     pub fn visible(&self, section: &str, query: &str) -> Vec<Item> {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
+        use honeyamp_plugins::registry::OFFICIAL_ID;
+        let official_available = !self.sources.iter().any(|s| s.id == OFFICIAL_ID);
+        if section == "plugins" && query.is_empty() && self.plugin_tab != PluginTab::Installed {
+            if self.plugin_tab == PluginTab::Catalog {
+                if official_available {
+                    items.push(Item::Official);
+                }
+                for (n, source) in self.sources.iter().enumerate() {
+                    items.extend(
+                        super::catalog::available(source, &self.installed).into_iter().map(|j| Item::Release(n, j)),
+                    );
+                }
+            } else {
+                items.push(Item::AddSource);
+                for n in 0..self.sources.len() {
+                    items.extend([Item::RefreshSource(n), Item::RemoveSource(n)]);
+                }
+            }
+            return items;
+        }
         if query.is_empty()
             && let Some(index) = PLUGINS.iter().position(|name| *name == section)
         {
@@ -453,8 +494,6 @@ impl Rows {
                 items.push(Item::RemovePlugin(index));
             }
         }
-        use honeyamp_plugins::registry::OFFICIAL_ID;
-        let official_available = !self.sources.iter().any(|s| s.id == OFFICIAL_ID);
         if !query.is_empty() {
             if official_available && tr("plugins-official").to_lowercase().contains(&query) {
                 items.push(Item::Official);
@@ -469,27 +508,19 @@ impl Rows {
                 items.extend(
                     super::catalog::available(source, &self.installed)
                         .into_iter()
-                        .filter(|&j| matches || source.releases[j].id.contains(&query))
+                        .filter(|&j| {
+                            let id = &source.releases[j].id;
+                            matches
+                                || id.contains(&query)
+                                || super::catalog::release_name(id, &self.installed).0.to_lowercase().contains(&query)
+                        })
                         .map(|j| Item::Release(n, j)),
                 );
             }
         }
         if query.is_empty() {
             match section {
-                "plugins" => {
-                    items.push(Item::AddPlugin);
-                    if official_available {
-                        items.push(Item::Official)
-                    }
-                    items.push(Item::AddSource);
-                    for (n, source) in self.sources.iter().enumerate() {
-                        items.push(Item::RefreshSource(n));
-                        items.extend(
-                            super::catalog::available(source, &self.installed).into_iter().map(|j| Item::Release(n, j)),
-                        );
-                        items.push(Item::RemoveSource(n));
-                    }
-                }
+                "plugins" => items.push(Item::AddPlugin),
                 "general" => items.push(Item::Setup),
                 "modified"
                     if items.iter().any(|item| matches!(item, Item::Scalar(pref) if *pref != Preference::Network)) =>
@@ -556,6 +587,22 @@ mod tests {
         });
         assert_eq!(rows.visible("general", "EXAMPLE.CLOUD"), [Item::Release(0, 0)]);
         assert_eq!(rows.visible("general", "test.catalog"), [Item::RefreshSource(0), Item::Release(0, 0)]);
+        rows.plugin_tab = PluginTab::Sources;
+        assert_eq!(rows.visible("plugins", ""), [Item::AddSource, Item::RefreshSource(0), Item::RemoveSource(0)]);
+        rows.plugin_tab = PluginTab::Catalog;
+        assert_eq!(rows.visible("plugins", ""), [Item::Official, Item::Release(0, 0)]);
+        rows.sources[0].id = honeyamp_plugins::registry::OFFICIAL_ID.into();
+        for pictures in [true, false] {
+            let bundled = honeyamp_core::net::bundled_provider(pictures);
+            let release = &mut rows.sources[0].releases[0];
+            release.id = bundled.id.clone();
+            release.version = bundled.version.clone();
+            assert!(rows.visible("plugins", "").is_empty());
+            assert!(!rows.visible("plugins", &bundled.id).contains(&Item::Release(0, 0)));
+            rows.sources[0].releases[0].version.patch += 1;
+            assert_eq!(rows.visible("plugins", ""), [Item::Release(0, 0)]);
+            assert!(rows.visible("plugins", &bundled.name).contains(&Item::Release(0, 0)));
+        }
     }
     #[test]
     fn search_includes_config_paths_and_omits_actions() {
@@ -572,7 +619,7 @@ mod tests {
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
-        let expected = vec![Item::Permission(0), Item::Permission(1), Item::AddPlugin, Item::Official, Item::AddSource];
+        let expected = vec![Item::Permission(0), Item::Permission(1), Item::AddPlugin];
         assert_eq!(rows.visible("plugins", ""), expected);
     }
 

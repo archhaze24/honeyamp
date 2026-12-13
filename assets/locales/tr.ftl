@@ -639,6 +639,9 @@ settings-clear-folders = Tüm klasörler kitaplıktan kaldırılsın mı? Müzik
 settings-invalid = Geçersiz değer.
 settings-empty-value = Boş
 settings-installed = Yüklü
+settings-catalog = Katalog
+settings-sources = Kaynaklar
+settings-catalog-empty = Yeni eklenti veya güncelleme yok.
 
 settings-language = Dil
 settings-language-info = Sistem dilini kullanın veya başka bir dil seçin.

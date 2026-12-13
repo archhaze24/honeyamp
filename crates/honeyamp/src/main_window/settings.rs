@@ -17,7 +17,7 @@ use honeyamp_ui::motion::{Clock, Spring, Time};
 use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion};
-use rows::{Item, Rows, raw};
+use rows::{Item, PluginTab, Rows, raw};
 
 pub(super) enum Action {
     Close,
@@ -59,6 +59,7 @@ enum Event {
     Search,
     Config,
     Section(usize),
+    PluginTab(PluginTab),
     Sections,
     LanguageSearch,
     Row(usize),
@@ -293,7 +294,9 @@ impl Settings {
         let installed = std::mem::take(&mut self.rows.installed);
         let sources = std::mem::take(&mut self.rows.sources);
         let selections = std::mem::take(&mut self.rows.selections);
+        let tab = self.rows.plugin_tab;
         self.rows = Rows::new(config, grants, extras);
+        self.rows.plugin_tab = tab;
         self.rows.selections = selections;
         self.rows.set_plugins(installed);
         self.rows.sources = sources;
@@ -364,9 +367,9 @@ impl Settings {
     }
 
     fn reveal(&self) {
-        // The title is the first child. Each following child holds one
-        // navigable row together with any heading that precedes it.
-        self.scroll.scroll_to_item(self.index + 1);
+        // Plugin tabs stay pinned above the list. Other pages scroll their title.
+        let title = self.section != "plugins" || !self.query.trim().is_empty();
+        self.scroll.scroll_to_item(self.index + usize::from(title));
     }
 
     fn select(&mut self, index: usize) {
@@ -630,6 +633,14 @@ impl Settings {
                 self.update_list();
                 self.sidebar.scroll_to_item(index);
             }
+            Event::PluginTab(tab) => {
+                self.previous = None;
+                self.rows.plugin_tab = tab;
+                self.update_list();
+                if self.visible.is_empty() || self.focus != Focus::Row {
+                    self.focus = Focus::Sidebar;
+                }
+            }
             Event::Row(index) => self.select(index),
             Event::Activate(index) => return self.activate(index, window, cx),
             Event::Reset(index) => {
@@ -798,6 +809,11 @@ impl Settings {
             Event::Search
         } else if modifiers.ctrl || modifiers.cmd || modifiers.alt || repeat && !vertical && !left && !right {
             return handled;
+        } else if self.section == "plugins" && self.query.trim().is_empty() && matches!(key, Key::Char('[' | ']')) {
+            let tabs = PluginTab::ALL;
+            let index = tabs.iter().position(|tab| *tab == self.rows.plugin_tab).unwrap_or_default();
+            let step = if key == Key::Char(']') { 1 } else { tabs.len() - 1 };
+            Event::PluginTab(tabs[(index + step) % tabs.len()])
         } else if key == Key::Char('c') {
             Event::Config
         } else if matches!(self.focus, Focus::Sidebar | Focus::Config) {
@@ -815,7 +831,7 @@ impl Settings {
                 Event::Section(next)
             } else if activate && self.focus == Focus::Config {
                 Event::Config
-            } else if right || activate || key == Key::Tab {
+            } else if (right || activate || key == Key::Tab) && !self.visible.is_empty() {
                 Event::Row(0)
             } else {
                 return handled;
@@ -848,6 +864,9 @@ impl MainWindow {
     fn settings_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.settings.as_mut() {
             state.wheel = None;
+            if matches!(event, Event::PluginTab(_)) {
+                state.focus = Focus::Sidebar;
+            }
             // A pointer chooses the setting to change without navigating the keyboard cursor.
             if let Event::Row(index) | Event::Activate(index) | Event::Reset(index) = event {
                 if index >= state.visible.len() {

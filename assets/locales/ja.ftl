@@ -636,6 +636,9 @@ settings-clear-folders = すべてのフォルダの登録を解除しますか�
 settings-invalid = 値が無効です。
 settings-empty-value = 空欄
 settings-installed = インストール済み
+settings-catalog = カタログ
+settings-sources = ソース
+settings-catalog-empty = 新しいプラグインや更新はありません。
 
 settings-language = 言語
 settings-language-info = システムの言語を使うか、別の言語を選びます。
