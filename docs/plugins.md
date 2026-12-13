@@ -17,10 +17,18 @@ It requests no permissions.
   "api": 1,
   "id": "example.echo",
   "name": "Echo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runtime": "wasm",
   "license": "GPL-3.0-or-later",
-  "repository": "https://github.com/archhaze24/honeyamp"
+  "repository": "https://github.com/archhaze24/honeyamp",
+  "settings": {
+    "case": {
+      "label": "Letter case",
+      "description": "Choose how the format method displays text.",
+      "default": "Original",
+      "kind": { "type": "choice", "options": ["Original", "Uppercase", "Lowercase"] }
+    }
+  }
 }
 ```
 
@@ -77,6 +85,27 @@ of linear memory and a limited execution budget.
 must request `"native_code"`. Its executable runs as your user, outside the Wasm sandbox.
 The SDK reads a single JSON request on standard input and writes its reply to standard output.
 Broker permissions cannot restrict the files or network services it accesses directly.
+
+## Plugin settings
+
+Select **Echo** in the Settings sidebar and set **Letter case** to **Uppercase**.
+With Echo enabled, run this command to get `"RAIN"` in the result.
+
+```sh
+honeyamp api plugins.call '{"id":"example.echo","method":"format","params":{"text":"Rain"}}'
+```
+
+The manifest can define up to 64 settings. Use lowercase keys such as `case` or `max-items`.
+Each setting needs a label, a description, a default
+and a kind. Use `{"type":"bool"}`, `{"type":"integer","min":1,"max":10}`,
+`{"type":"string","max_length":80}` (up to 256 characters) or a choice of 2–32 distinct
+strings as shown above. Settings are stored in plain text. Keep credentials out of them.
+
+Return `{"$call":{"method":"settings.get","params":{},"state":null}}` to
+[read your plugin’s settings](#call-the-host) in `params.result`, including defaults.
+Echo saves the input text in `state` and reads `params.result.case` on `resume`.
+No permission is needed. Updates and rollbacks discard overrides for removed settings
+and values outside the new limits. Uninstalling clears all overrides.
 
 ## Call the host
 
