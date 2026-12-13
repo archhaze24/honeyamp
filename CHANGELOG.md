@@ -15,6 +15,7 @@ All notable changes to honeyamp are documented here. The format follows
 - [Build plugins in Rust](docs/plugins.md) as WebAssembly modules or native executables. The SDK includes an echo example.
 - Run [plugin actions](docs/plugins.md#actions-and-shortcuts) from the command palette or a keyboard shortcut. Choose a plugin to [handle Next and Previous](docs/plugins.md#change-how-the-player-skips-tracks) in Settings → Plugins.
 - Plugins can [receive playback and queue changes](docs/plugins.md#playback-notifications) in the background with your permission.
+- Play [seekable HTTPS audio](docs/plugins.md#stream-a-track) from a music source alongside local tracks in the queue and playlists.
 - Choose a [music source](docs/plugins.md#music-sources) in Settings → Plugins to change the library tabs and search. The Shelf example plays tracks from your local library.
 - See a plugin’s author in Settings and during installation. Select the name to open the author’s profile when a link is available.
 - Plugins can add their own [settings](docs/plugins.md#plugin-settings) to the sidebar. Search for them or reset changes under Settings → Modified.

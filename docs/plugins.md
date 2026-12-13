@@ -242,7 +242,7 @@ cargo run -p honeyamp-plugins --example pack -- crates/honeyamp-plugin-sdk/examp
 In Settings → Plugins → Install from file…, choose `shelf.hamp`, enable it and grant access to read your library.
 In Settings → Plugins → Music source, select `example.shelf`. Press `/`, type a query and
 press Enter to send it to Shelf. Use `j` and `k` to move and Enter to play the selected track.
-Browsing leaves the queue alone. Playing replaces it with that track.
+Browsing leaves the queue alone. Playing replaces it with that track. Press `i` to play it next, `a` to append it or `P` to add it to a playlist.
 Choose **Local library** in the tab bar to switch back for now, or in Settings to make it the default.
 
 To build your own source, declare `honeyamp.music-source` version `1.0.0` under `provides`.
@@ -254,10 +254,30 @@ Handle `interface.call` with these methods. You can [try them from the command l
   Each returns up to 100 items, for example `{"items":[{"kind":"album","id":"a1","title":"Rain","open":true}]}`.
   Set `open` to let the user request details. Include a string `next_cursor` for another page.
   The next request includes that value in `cursor`.
-- To play local tracks, also provide `honeyamp.playback` version `1.0.0` in the same plugin.
+- To play tracks, also provide `honeyamp.playback` version `1.0.0` in the same plugin.
   Set `play: true` on a `track` item. When the user selects it, `resolve` receives its `id`.
-  Return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track
-  still exists. This interface doesn't accept file paths or streaming URLs.
+  For a local file, return `{"track_key":"…"}` with an ID from `library.tracks`. The player checks that the track still exists.
+
+### Stream a track
+
+Turn on network access in Settings → Network and enable the provider in Settings → Plugins.
+For a seekable audio file, request permission for its exact host in the manifest, for example
+`"permissions":[{"network":"audio.example.org"}]`. Return all six fields in `resolve`. Use nonempty names and a positive duration in milliseconds.
+
+```json
+{"stream":{"url":"https://audio.example.org/42.flac","title":"Rain","artist":"Cloud","album":"Sky","duration_ms":182000,"extension":"flac"}}
+```
+
+Use a stable track ID. The player can call `resolve` again when it opens a track, even after the
+listener switches sources. During playback, only HTTPS lookups via `http.get` are available to the
+resolver. The queue and playlists store the ID and display metadata. The player omits the URL from
+saved sessions and `source.resolve` replies. Keep credentials out of IDs and display fields.
+
+Serve the file over HTTPS without redirects. Each byte range must return HTTP 206 with
+`Content-Range` and `Content-Length`. For files larger than 256 KiB, return a strong ETag
+(the same quoted identifier for every range of that file) and honor `If-Match`. Supported
+extensions are `mp3`, `flac`, `ogg`, `opus`, `wav`, `m4a` and `aac`. Live broadcasts,
+encrypted streams and playback through a service’s own SDK are unsupported.
 
 ## Build the bundled providers
 

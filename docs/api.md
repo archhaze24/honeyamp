@@ -26,6 +26,7 @@ The CLI prints one JSON object to standard output with `api`, `id` and either `r
   `null`), `position_ms`, `volume`, `muted`, `shuffle` and `queue_size`. For a now-playing display,
   read `current.title`, `artist`, `album`, `album_id` and `duration_ms` from `current`.
 - `queue.list` returns tracks in queue order. Use `entry_id` to distinguish repeats of the same track.
+  In both `player.state` and `queue.list`, a streamed track has `"source":"provider"`, the plugin ID in `provider` and the provider’s track ID in `id`.
 - `library.albums` and `library.tracks` return local albums and tracks. Use the track's string `id`
   when adding it to a playlist.
 - `command.run` runs a [command](commands.md) with the same authority as `honeyamp cmd`. Only pass
@@ -50,7 +51,7 @@ A script cannot grant permissions through this API.
 ## Music sources
 
 Select a [music source](plugins.md#music-sources) in Settings → Plugins first.
-Run `honeyamp api source.describe`. In the response, `result.plugin` identifies the provider,
+In the response to `source.describe`, `result.plugin` identifies the provider,
 `result.source` identifies its installed build and `result.result.tabs` lists the tabs.
 To fetch the first page in a shell with jq, run
 
@@ -64,11 +65,11 @@ All calls below take the same `source` value and a `params` object.
 - `source.browse` takes a `tab` ID.
 - `source.search` takes a `query` if `result.result.search` is true.
 - `source.detail` takes the `id` of an item with `open: true`.
-- `source.resolve` takes the `id` of a track with `play: true` and returns its local `track_key`. It doesn't start playback.
+- `source.resolve` takes the `id` of a track with `play: true` and returns a local `track_key` or [stream metadata](plugins.md#stream-a-track) without the URL. It doesn't start playback.
 
 Sources use cursors instead of `offset` and `limit`. For another page, repeat the same request with `result.result.next_cursor` as `params.cursor`.
-Stop when there's no next cursor. If the provider changes (`source_unavailable`), discard its IDs and cursors and call
-`source.describe` again. The local library methods keep working independently.
+Stop when there's no next cursor. If the provider changes (`source_unavailable`), call `source.describe` again and use the new source’s IDs and cursors.
+Saved playlist entries still refer to their original provider. The local library methods keep working independently.
 
 ## Watch for changes
 
@@ -120,12 +121,13 @@ reapply your edits to the new contents.
 For a small edit or a playlist too large for one request, use `playlists.splice`. Starting at
 zero-based `offset`, it replaces `remove` entries with `items` and keeps everything else.
 For example, `{"id":1,"revision":3,"offset":1,"remove":1,"items":[]}` deletes only the second entry.
-To append, set `offset` to `entry_count` and `remove` to 0. Only IDs in the removed range can be
+To append, set `offset` to `entry_count` and `remove` to 0. Only `entry_id` values in the removed range can be
 reused. Use the returned revision for the next edit.
 
 `playlists.play` replaces the queue and starts playback. The playlist must contain at least one
-track and every track must be available locally. You can store a reference to an external music service such as
-`{"track":{"source":"provider","provider":"example","id":"abc"}}`, but playback cannot resolve it.
+track. You can mix local tracks and provider references such as
+`{"track":{"source":"provider","provider":"example","id":"abc"}}`. Enable each provider in Settings → Plugins
+and allow network access in Settings → Network for streams. If a reference cannot be resolved, the existing queue stays in place.
 
 ## Errors and limits
 
