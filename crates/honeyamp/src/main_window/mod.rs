@@ -549,7 +549,7 @@ impl MainWindow {
             palette_content: PaletteContent::default(),
             about: false,
             welcome: Self::initial_setup(cx),
-            playlists: playlists::Board::default(),
+            playlists: playlists::Board::new(window, cx),
             source: Default::default(),
             settings: None,
             about_shown: Tween::fixed(0.0),
@@ -2004,6 +2004,7 @@ impl MainWindow {
             return KeyContext::LyricsFullscreen;
         }
         match self.area(window, cx) {
+            Area::Grid if self.playlists.active && self.playlists.in_tracks(cx) => KeyContext::Album,
             Area::Grid if self.playlists.active || self.source.active => KeyContext::Grid,
             Area::Grid if self.grid.read(cx).in_tracks() => KeyContext::Album,
             Area::Grid => KeyContext::Grid,
@@ -2157,7 +2158,7 @@ impl MainWindow {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.playlists.dialog.is_some() {
-            self.playlist_dialog_key(&event.keystroke, window, cx);
+            self.playlist_dialog_key(&event.keystroke, event.is_held, window, cx);
             return;
         }
         if let Some(settings) = &self.settings {

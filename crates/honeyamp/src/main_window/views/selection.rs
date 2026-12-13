@@ -38,6 +38,10 @@ fn insertion(from: usize, y: f32, count: usize) -> Option<(usize, usize)> {
 }
 
 impl CenterView {
+    pub(in crate::main_window) fn order_open(&self) -> bool {
+        self.selection.cursor.is_some()
+    }
+
     pub(in crate::main_window) fn cancel_order_drag(&mut self, cx: &mut gpui::Context<Self>) -> bool {
         let dragging = self.selection.press.take().is_some_and(|p| p.dragging);
         if dragging {
@@ -62,8 +66,9 @@ impl CenterView {
     fn release_order(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut gpui::Context<Self>) {
         let Some(press) = self.selection.press.take() else { return };
         cx.notify();
+        let grid = self.active_grid(cx);
         let bar = &mut self.selection;
-        let Some(selection) = self.grid.read(cx).visual_count() else { return };
+        let Some(selection) = grid.read(cx).visual_count() else { return };
         if bar.cursor.is_none() || !bar.scroll.bounds().contains(&event.position) {
             return;
         }
@@ -76,7 +81,7 @@ impl CenterView {
             }
         } else if let Some((_, to)) = insertion(from, y, selection.count) {
             bar.cursor = Some(from);
-            bar.apply_edit(&self.grid, from, Some(to), selection.count, cx);
+            bar.apply_edit(&grid, from, Some(to), selection.count, cx);
         }
     }
 }
@@ -318,7 +323,7 @@ impl SelectionBar {
                 .sum();
             let back = if expanded {
                 Some(honeyamp_i18n::tr("app-close-list"))
-            } else if model.in_tracks() {
+            } else if model.in_tracks() && center.read(cx).playlist_grid.is_none() {
                 Some(honeyamp_i18n::tr("app-close-album"))
             } else {
                 None
@@ -378,10 +383,26 @@ impl SelectionBar {
             if let Some(hint) = &hint {
                 tooltip.push_str(&format!("  ·  {hint}"));
             }
-            let keys: Vec<_> = preview.iter().chain(&rows).map(|row| row.0).collect();
-            let images = crate::covers::with(cx, |provider, _| provider.visual_covers(&keys));
-            let artwork = |key, cx: &gpui::App| {
-                let image = images.get(&key).cloned().or_else(|| grid.read(cx).visual_cover(key));
+            let owner = center.read(cx).playlists.as_ref().and_then(|owner| owner.upgrade());
+            let images = if owner.is_some() {
+                Default::default()
+            } else {
+                let keys: Vec<_> = preview.iter().chain(&rows).map(|row| row.0).collect();
+                crate::covers::with(cx, |provider, _| provider.visual_covers(&keys))
+            };
+            let artwork = |key, track, cx: &gpui::App| {
+                let image = if let Some(owner) = &owner {
+                    let board = &owner.read(cx).playlists;
+                    let art = match track {
+                        Some(index) => board.track_art(index),
+                        None => Some(key),
+                    };
+                    art.and_then(|key| {
+                        grid.read(cx).visual_cover(key).or_else(|| board.images.borrow().get(&key).cloned())
+                    })
+                } else {
+                    images.get(&key).cloned().or_else(|| grid.read(cx).visual_cover(key))
+                };
                 cover(image, &palette)
             };
             let toggle_center = center.clone();
@@ -409,7 +430,7 @@ impl SelectionBar {
                 .when_some(order_key, |strip, key| {
                     strip.child(div().flex_none().max_w(px(112.0)).overflow_hidden().child(Kbd::new(key)))
                 })
-                .children(preview.iter().map(|(key, _, _)| artwork(*key, cx)))
+                .children(preview.iter().map(|(key, track, _)| artwork(*key, *track, cx)))
                 .child(summary(selection, outgoing, wide))
                 .when_some(back, |strip, hint| strip.child(div().flex_none().text_color(palette.text_2).child(hint)))
                 .when_some(hint.filter(|_| width >= reserved + 350.0), |strip, hint| {
@@ -521,7 +542,7 @@ impl SelectionBar {
                                 .text_color(palette.accent_soft)
                         })
                         .child(div().min_w(px(18.0)).font_features(tabular()).child((i + 1).to_string()))
-                        .child(artwork(key, cx))
+                        .child(artwork(key, track, cx))
                         .child(div().text_color(palette.text).flex_1().min_w_0().truncate().child(title))
                         .child(if track.is_some() {
                             honeyamp_i18n::tr("app-track")

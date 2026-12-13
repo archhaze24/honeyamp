@@ -274,6 +274,9 @@ impl MainWindow {
         let metrics = self.grid.read(cx).metrics();
         if metrics.cover != cover {
             self.grid.update(cx, |grid, cx| grid.set_metrics(GridMetrics { cover, ..metrics }, cx));
+            if let Some(grid) = &self.playlists.grid {
+                grid.update(cx, |grid, cx| grid.set_metrics(GridMetrics { cover, ..metrics }, cx));
+            }
         }
     }
 
@@ -359,6 +362,9 @@ impl MainWindow {
     }
 
     pub(crate) fn visual_cover_ready(&self, cx: &mut Context<Self>) {
+        if self.playlists.dialog.is_some() {
+            cx.notify();
+        }
         self.center.update(cx, |_, cx| cx.notify());
     }
 
@@ -433,6 +439,9 @@ impl MainWindow {
             }
         }
         self.shown_track = shown;
+        if self.playlists.active && !same {
+            self.refresh_playlist_playing(cx);
+        }
         let screen_track = now.as_ref().map(|now| ScreenTrack {
             title: now.title.clone(),
             artist: now.artist.clone(),
@@ -524,12 +533,15 @@ impl MainWindow {
             let owner = active.then(|| cx.weak_entity());
             self.center.update(cx, |center, cx| {
                 center.playlists = owner;
+                center.playlist_grid = active.then(|| self.playlists.grid.clone()).flatten();
+                center.collapse_selection(cx);
                 cx.notify();
             });
             if active {
                 self.grid.update(cx, |grid, cx| grid.clear_visual(cx));
                 self.refresh_playlists(cx);
             } else {
+                self.playlists.clear_marks(cx);
                 crate::covers::with(cx, |provider, _| provider.visual_covers(&[]));
             }
         }

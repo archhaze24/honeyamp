@@ -143,17 +143,18 @@ Press `P` on an album, a track or a [selection](#selecting-several-albums-or-tra
 Choose a playlist or create one. Tracks are added in selection order, including duplicates.
 To start with an empty playlist, press `,` then `n` in the grid.
 
-Press Command+5 on macOS or Alt+5 on Windows and Linux to open **Playlists** with the default tab order. Press Enter to open a playlist.
-Browsing leaves the queue alone.
+Press Command+5 on macOS or Alt+5 on Windows and Linux to open **Playlists** with the default tab order. Press Enter to open a playlist. The cursor stays on its cover.
+Press `j` or ↓ to move to the first track, or to **Add tracks** if the playlist is empty.
+Press Esc to close the playlist. Browsing leaves the queue alone.
 Press Enter on a track to replace the queue and play from there to the end.
 Press `p` to play the whole playlist, or just the tracks you've marked.
 
 - Press `+` to find tracks. Use ↓ to reach the results and Enter to mark tracks.
   Press Tab then Enter to add them.
 - Mark with `v` or select a range with `V`. Shift+↑ and Shift+↓ move a track or a continuous
-  block in the playlist. Moves are saved automatically. To change only the order of your picks,
+  block in the playlist. Moves are saved automatically. To change only the order of the marked tracks,
   press Shift+Space, use Shift+↑ or Shift+↓, then press Esc. Press Esc again to clear the marks.
-- Press `x` on a track to remove it or the marked tracks. Undo a move or removal with
+- Press `x` to remove all marked tracks. If none are marked, it removes the track under the cursor. Undo a move or removal with
   Command+Z on macOS or Ctrl+Z elsewhere.
 - Press `r` to rename the playlist. Press Shift+D to delete it after confirmation.
   Your music files stay in place.

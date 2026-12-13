@@ -5,7 +5,7 @@ mod navigation;
 mod view;
 pub(super) use view::glide;
 
-use super::{CenterView, MainWindow};
+use super::MainWindow;
 use crate::{
     app,
     player::{self, Pick},
@@ -22,16 +22,13 @@ use honeyamp_core::{
     store::{Playlist, PlaylistSummary, PlaylistTrack, UserStore},
 };
 use honeyamp_i18n::tr;
+use honeyamp_ui::album_grid::{AlbumGrid, AlbumKey};
 use honeyamp_ui::{
     context_menu::{ContextMenu, MenuItem},
     toast::ToastText,
 };
-use navigation::Control;
-use std::{
-    cell::{Cell, RefCell},
-    sync::Arc,
-    time::Duration,
-};
+use std::collections::HashMap;
+use std::{cell::RefCell, sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(super) struct Board {
@@ -41,14 +38,11 @@ pub(super) struct Board {
     lists: Vec<Playlist>,
     visible: Vec<usize>,
     cursor: usize,
-    control: Option<Control>,
+    pub(super) grid: Option<Entity<AlbumGrid>>,
+    pub(super) images: RefCell<HashMap<AlbumKey, Arc<RenderImage>>>,
+    nearby: Vec<AlbumKey>,
     editor: Option<Editor>,
-    columns: Cell<usize>,
-    scroll: ScrollHandle,
-    layout: RefCell<view::Layout>,
-    mark: honeyamp_ui::album_grid::cursor::Mark,
     catalog: Option<Arc<Catalog>>,
-    order: Option<usize>,
     generation: usize,
     saving: bool,
     pending_refresh: bool,
@@ -68,15 +62,9 @@ pub(super) enum Action {
     PlayAll,
     Remove,
     Mark(usize),
-    Range(usize),
     Drag(usize, usize),
     Move(bool),
-    Order,
     AddTo,
-    Clear,
-    MoveMark(usize, usize),
-    RemoveMark(usize),
-    FocusMark(usize),
     Undo,
     Menu(Option<usize>, Point<Pixels>),
     TileMenu(usize, Point<Pixels>),
@@ -121,27 +109,18 @@ impl Board {
         self.lists.get(*self.visible.get(index)?)
     }
     fn current(&self) -> Option<&Playlist> {
-        if self.control() == Some(Control::New) {
-            return None;
-        }
         self.editor.as_ref().map(|e| &e.playlist).or_else(|| self.tile(self.cursor))
     }
     fn select(&mut self, index: usize) {
-        self.control = None;
         self.cursor = index.min(self.visible.len().saturating_sub(1));
         self.editor = None;
-        self.order = None;
     }
     fn selected(&self, from: Option<usize>) -> Vec<PlaylistTrack> {
         if let Some(editor) = &self.editor
             && !editor.marks().is_empty()
         {
-            return editor
-                .marks()
-                .iter()
-                .filter_map(|&id| editor.entry_index(id))
-                .map(|i| editor.playlist.entries[i].track.clone())
-                .collect();
+            let entries: HashMap<_, _> = editor.playlist.entries.iter().map(|e| (e.id, &e.track)).collect();
+            return editor.marks().iter().filter_map(|id| entries.get(id).copied().cloned()).collect();
         }
         let Some(list) = self.current() else { return vec![] };
         list.entries.iter().skip(from.unwrap_or(0)).map(|entry| entry.track.clone()).collect()
@@ -179,8 +158,6 @@ impl Board {
                     let mut next = Editor::new(list.clone());
                     next.focus(row);
                     self.editor = Some(next);
-                    self.control = None;
-                    self.order = None;
                 }
                 return;
             }
@@ -193,6 +170,8 @@ impl MainWindow {
     pub(super) fn filter_playlists(&mut self, cx: &mut Context<Self>) {
         self.playlists.catalog = player::with(cx, |p, _| p.snapshot()).map(|s| s.catalog);
         self.playlists.refilter();
+        self.playlists.reload(cx);
+        self.refresh_playlist_playing(cx);
         let count = (!self.playlists.filter.is_empty()).then_some(self.playlists.visible.len());
         self.title.update(cx, |t, cx| t.set_filter_info(count, None, cx));
         self.visual_cover_ready(cx);
@@ -278,7 +257,7 @@ impl MainWindow {
                             if let Some(editor) = &mut this.playlists.editor {
                                 editor.clear();
                             }
-                            this.playlists.order = None;
+                            this.playlists.clear_marks(cx);
                             this.show_feedback(ToastText::Note(tr("playlist-added").into()), cx);
                         }
                         if let Some(old) = this.playlists.lists.iter_mut().find(|l| l.summary.id == id) {
@@ -299,7 +278,9 @@ impl MainWindow {
                                     .position(|&i| this.playlists.lists[i].summary.id == id)
                             {
                                 this.playlists.cursor = index;
+
                                 this.playlists.editor = this.playlists.tile(index).cloned().map(Editor::new);
+                                this.playlists.reload(cx);
                             }
                         }
                     }
@@ -371,6 +352,7 @@ impl MainWindow {
             return;
         }
         if placement.is_some()
+            && self.playlists.in_tracks(cx)
             && let Some(e) = &self.playlists.editor
             && e.marks().is_empty()
         {
@@ -414,7 +396,7 @@ impl MainWindow {
                     if let Some(e) = &mut this.playlists.editor {
                         e.clear();
                     }
-                    this.playlists.order = None;
+                    this.playlists.clear_marks(cx);
                     this.visual_cover_ready(cx);
                 });
             })
@@ -447,7 +429,7 @@ impl MainWindow {
         if let Some(e) = &mut self.playlists.editor {
             e.clear();
         }
-        self.playlists.order = None;
+        self.playlists.clear_marks(cx);
         self.visual_cover_ready(cx);
     }
 
@@ -470,28 +452,62 @@ impl MainWindow {
                 let Some(list) = board.tile(i).cloned() else { return };
                 board.select(i);
                 board.editor = Some(Editor::new(list));
+                board.clear_marks(cx);
+                if let Some(grid) = &board.grid
+                    && let Some(ed) = &board.editor
+                {
+                    let key = AlbumKey(ed.playlist.summary.id as u64);
+                    grid.update(cx, |g, cx| {
+                        g.select_key(key, cx);
+                        g.open(key, board.details(&ed.playlist), cx);
+                    });
+                }
+                self.refresh_playlist_playing(cx);
             }
-            Action::Close => board.select(board.cursor),
+            Action::Close => {
+                board.clear_marks(cx);
+                board.select(board.cursor);
+                if let Some(grid) = &board.grid {
+                    grid.update(cx, |g, cx| g.close(cx));
+                }
+            }
             Action::TileMenu(i, position) => {
+                board.clear_marks(cx);
                 board.select(i);
+                if let Some(grid) = &board.grid {
+                    grid.update(cx, |g, cx| {
+                        g.close(cx);
+                        g.select(i, cx);
+                    });
+                }
                 self.playlist_menu(None, position, cx);
             }
             Action::Menu(row, position) => {
                 if let (Some(row), Some(e)) = (row, &mut board.editor) {
-                    board.control = None;
+                    if let Some(grid) = &board.grid {
+                        grid.update(cx, |g, cx| g.put_track_cursor(row, cx));
+                    }
                     e.focus(row);
                 }
                 self.playlist_menu(row, position, cx);
             }
             Action::PlayTile(i) => {
+                board.clear_marks(cx);
                 board.select(i);
+                if let Some(grid) = &board.grid {
+                    grid.update(cx, |g, cx| {
+                        g.close(cx);
+                        g.select(i, cx);
+                    });
+                }
                 self.send_playlist(None, None, cx);
             }
             Action::Play(i) => self.send_playlist(Some(i), None, cx),
             Action::PlayAll => self.send_playlist(None, None, cx),
             Action::AddTo => {
                 let mut tracks = board.selected(None);
-                if let Some(e) = &board.editor
+                if board.in_tracks(cx)
+                    && let Some(e) = &board.editor
                     && e.marks().is_empty()
                 {
                     tracks = e.playlist.entries.get(e.cursor).map(|t| t.track.clone()).into_iter().collect();
@@ -511,9 +527,6 @@ impl MainWindow {
             }
             other => {
                 let Some(editor) = &mut board.editor else { return };
-                if matches!(other, Action::Focus(_) | Action::Mark(_) | Action::Range(_) | Action::Drag(..)) {
-                    board.control = None;
-                }
                 let edit = match other {
                     Action::Move(down) => editor.move_rows(down),
                     Action::Drag(from, gap) => editor.drag(from, gap),
@@ -532,28 +545,12 @@ impl MainWindow {
                     }
                     Action::Focus(i) => editor.focus(i),
                     Action::Mark(i) => {
-                        editor.focus(i);
-                        editor.toggle();
-                    }
-                    Action::Range(i) => {
-                        editor.range();
-                        editor.focus(i);
-                    }
-                    Action::Clear => {
-                        editor.clear();
-                        board.order = None;
-                    }
-                    Action::Order => board.order = (board.order.is_none() && !editor.marks().is_empty()).then_some(0),
-                    Action::FocusMark(i) => board.order = Some(i),
-                    Action::MoveMark(from, gap) => {
-                        editor.move_mark(from, gap);
-                        board.order =
-                            Some(if gap > from { gap - 1 } else { gap }.min(editor.marks().len().saturating_sub(1)));
-                    }
-                    Action::RemoveMark(i) => {
-                        editor.remove_mark(i);
-                        board.order =
-                            (!editor.marks().is_empty()).then_some(i.min(editor.marks().len().saturating_sub(1)));
+                        if let Some(grid) = &board.grid {
+                            grid.update(cx, |g, cx| {
+                                g.put_track_cursor(i, cx);
+                                g.toggle_visual(false, cx);
+                            });
+                        }
                     }
                     _ => {}
                 }
@@ -561,97 +558,5 @@ impl MainWindow {
         }
         self.visual_cover_ready(cx);
         cx.notify();
-    }
-
-    pub(super) fn playlist_key(
-        &mut self,
-        stroke: KeyStroke,
-        held: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let shift = Modifiers { shift: true, ..Modifiers::NONE };
-        let board = &self.playlists;
-        let action = match (stroke.modifiers, stroke.key) {
-            (Modifiers::NONE, Key::Char('n')) => Action::New,
-            (Modifiers::NONE, Key::Char('r')) => Action::Rename,
-            (Modifiers::NONE, Key::Char('x') | Key::Delete | Key::Backspace) => match board.order {
-                Some(i) => Action::RemoveMark(i),
-                None if board.control().is_some() => return true,
-                None if board.editor.is_some() => Action::Remove,
-                None => Action::Delete,
-            },
-            (m, Key::Char('d')) if m == shift => Action::Delete,
-            (m, Key::Char('+')) if m == shift || m == Modifiers::NONE => Action::AddTracks,
-            (m, Key::Char('=')) if m == shift => Action::AddTracks,
-            (m, Key::Char('z')) if (m.cmd || m.ctrl) && !m.alt && !m.shift => Action::Undo,
-            (m, Key::Up | Key::Down) if m == shift => {
-                if board.control().is_some() {
-                    return true;
-                }
-                let down = stroke.key == Key::Down;
-                if let Some(i) = board.order {
-                    Action::MoveMark(i, if down { i + 2 } else { i.saturating_sub(1) })
-                } else {
-                    Action::Move(down)
-                }
-            }
-            _ => return false,
-        };
-        if !held || matches!(action, Action::Move(_) | Action::MoveMark(..)) {
-            self.playlist_action(action, window, cx);
-        }
-        true
-    }
-
-    pub(super) fn playlist_command(&mut self, cmd: &Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let board = &mut self.playlists;
-        let row = board.editor.as_ref().filter(|_| board.control().is_none()).map(|e| e.cursor);
-        let menu = || {
-            board.mark.get().map_or_else(
-                || point(window.viewport_size().width * 0.45, window.viewport_size().height * 0.4),
-                |shape| shape.bounds.origin + point(shape.bounds.size.width * 0.5, shape.bounds.size.height),
-            )
-        };
-        let action = match cmd {
-            Command::Open | Command::Activate => board.activate(menu()),
-            Command::PlayAlbum | Command::PlaySelection => Action::PlayAll,
-            Command::PlayNext | Command::QueueAdd => {
-                self.send_playlist(
-                    None,
-                    Some(if matches!(cmd, Command::PlayNext) { Placement::Next } else { Placement::End }),
-                    cx,
-                );
-                return true;
-            }
-            Command::AddToPlaylist => Action::AddTo,
-            Command::Visual | Command::VisualRange => {
-                let Some(i) = row else { return true };
-                if matches!(cmd, Command::Visual) { Action::Mark(i) } else { Action::Range(i) }
-            }
-            Command::SelectionOrder => Action::Order,
-            Command::Close if board.order.is_some() => Action::Order,
-            Command::Close if board.editor.as_ref().is_some_and(|e| !e.marks().is_empty() || e.ranging()) => {
-                Action::Clear
-            }
-            Command::Close if board.editor.is_some() || board.control.is_some() => Action::Close,
-            Command::ContextMenu if board.control() == Some(Control::New) => Action::New,
-            Command::ContextMenu => Action::Menu(row, menu()),
-            Command::Move(_) | Command::Top | Command::Bottom | Command::Page(_) | Command::HalfPage(_) => {
-                board.navigate(cmd);
-                self.visual_cover_ready(cx);
-                return true;
-            }
-            Command::CopySelection
-            | Command::OpenFolder
-            | Command::CopyFile
-            | Command::CopyOriginal
-            | Command::TagNotes
-            | Command::GotoCursor(_)
-            | Command::RevealCursor => return true,
-            _ => return false,
-        };
-        self.playlist_action(action, window, cx);
-        true
     }
 }

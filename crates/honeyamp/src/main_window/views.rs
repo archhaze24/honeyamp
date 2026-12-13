@@ -526,6 +526,7 @@ impl EmptyAction {
 pub(crate) struct CenterView {
     pub(super) source: Option<gpui::WeakEntity<super::MainWindow>>,
     pub(super) playlists: Option<gpui::WeakEntity<super::MainWindow>>,
+    pub(super) playlist_grid: Option<Entity<AlbumGrid>>,
     grid: Entity<AlbumGrid>,
     selection: selection::SelectionBar,
     /// Whether the letter index shows, and its fade.
@@ -549,8 +550,13 @@ pub(crate) struct CenterView {
 impl EventEmitter<CenterEvent> for CenterView {}
 
 impl CenterView {
+    // Commands can arrive while MainWindow itself is borrowed for an update.
+    pub(in crate::main_window) fn active_grid(&self, _cx: &App) -> Entity<AlbumGrid> {
+        self.playlist_grid.as_ref().unwrap_or(&self.grid).clone()
+    }
+
     pub(super) fn toggle_selection_order(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.grid.read(cx).visual_count().is_none() {
+        if self.active_grid(cx).read(cx).visual_count().is_none() {
             return false;
         }
         self.selection.toggle(cx);
@@ -558,12 +564,12 @@ impl CenterView {
     }
 
     pub(super) fn move_selection_order(&mut self, delta: isize, cx: &mut Context<Self>) -> bool {
-        let Some(selection) = self.grid.read(cx).visual_count() else { return false };
+        let Some(selection) = self.active_grid(cx).read(cx).visual_count() else { return false };
         self.selection.move_cursor(delta, selection.count, cx)
     }
 
     pub(super) fn edit_selection_order(&mut self, delta: Option<isize>, cx: &mut Context<Self>) -> bool {
-        self.selection.edit(&self.grid, delta, cx)
+        self.selection.edit(&self.active_grid(cx), delta, cx)
     }
 
     pub(super) fn collapse_selection(&mut self, cx: &mut Context<Self>) -> bool {
@@ -583,6 +589,7 @@ impl CenterView {
         Self {
             grid,
             playlists: None,
+            playlist_grid: None,
             source: None,
             selection: selection::SelectionBar::new(),
             index_visible: false,
@@ -669,13 +676,19 @@ impl Render for CenterView {
                 .track_focus(&self.grid.read(cx).focus_handle(cx))
                 .child(super::source::render(owner, window, cx));
         }
+        let frame = Frame::begin(window, cx);
         if let Some(owner) = self.playlists.as_ref().and_then(|owner| owner.upgrade()) {
+            owner.update(cx, |this, cx| this.playlists.sync_covers(cx));
+            let grid = self.active_grid(cx);
+            let selection = self.selection.render(&grid, &frame, window, cx);
             return div()
                 .size_full()
                 .track_focus(&self.grid.read(cx).focus_handle(cx))
-                .child(super::playlists::Board::render(owner, window, cx));
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().w_full().child(grid.cached(StyleRefinement::default().size_full())))
+                .children(selection);
         }
-        let frame = Frame::begin(window, cx);
         let palette = frame.palette;
         let empty = self.grid.read(cx).is_empty();
         let message = empty.then(|| self.empty_action());

@@ -8,15 +8,7 @@ pub(crate) struct Editor {
     pub(crate) playlist: Playlist,
     pub(crate) cursor: usize,
     marks: Vec<i64>,
-    range: Option<LiveRange>,
     history: Vec<(usize, Undo)>,
-}
-
-#[derive(Clone, Debug)]
-struct LiveRange {
-    anchor: usize,
-    // Earlier picks stay at the front of the play order as the range shrinks.
-    earlier: HashSet<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -47,74 +39,25 @@ fn destination(from: usize, insertion: usize, len: usize) -> Option<usize> {
 
 impl Editor {
     pub(crate) fn new(playlist: Playlist) -> Self {
-        Self { playlist, cursor: 0, marks: Vec::new(), range: None, history: Vec::new() }
-    }
-
-    pub(crate) fn entry_index(&self, id: i64) -> Option<usize> {
-        self.playlist.entries.iter().position(|entry| entry.id == id)
+        Self { playlist, cursor: 0, marks: Vec::new(), history: Vec::new() }
     }
 
     pub(crate) fn focus(&mut self, row: usize) {
-        let entries = &self.playlist.entries;
-        self.cursor = row.min(entries.len().saturating_sub(1));
-        if let Some(range) = &self.range {
-            self.marks.truncate(range.earlier.len());
-            let rows = range.anchor.min(self.cursor)..=range.anchor.max(self.cursor);
-            self.marks.extend(entries[rows].iter().map(|entry| entry.id).filter(|id| !range.earlier.contains(id)));
-        }
+        self.cursor = row.min(self.playlist.entries.len().saturating_sub(1));
     }
 
-    pub(crate) fn step(&mut self, delta: isize) {
-        self.focus(self.cursor.saturating_add_signed(delta));
+    pub(crate) fn set_marks(&mut self, indices: impl IntoIterator<Item = usize>) {
+        let entries = &self.playlist.entries;
+        self.marks.clear();
+        self.marks.extend(indices.into_iter().filter_map(|row| entries.get(row).map(|entry| entry.id)));
     }
 
     pub(crate) fn marks(&self) -> &[i64] {
         &self.marks
     }
 
-    pub(crate) fn marked(&self, row: usize) -> Option<usize> {
-        let entry = self.playlist.entries.get(row)?;
-        self.marks.iter().position(|&id| id == entry.id)
-    }
-
-    pub(crate) fn toggle(&mut self) {
-        self.range = None;
-        if let Some(index) = self.marked(self.cursor) {
-            self.marks.remove(index);
-        } else if let Some(entry) = self.playlist.entries.get(self.cursor) {
-            self.marks.push(entry.id);
-        }
-    }
-
-    pub(crate) fn ranging(&self) -> bool {
-        self.range.is_some()
-    }
-
-    pub(crate) fn range(&mut self) {
-        if self.range.take().is_none() && !self.playlist.entries.is_empty() {
-            self.range = Some(LiveRange { anchor: self.cursor, earlier: self.marks.iter().copied().collect() });
-            self.focus(self.cursor);
-        }
-    }
-
     pub(crate) fn clear(&mut self) {
-        self.range = None;
         self.marks.clear();
-    }
-
-    pub(crate) fn move_mark(&mut self, from: usize, insertion: usize) {
-        if let Some(to) = destination(from, insertion, self.marks.len()) {
-            self.range = None;
-            let id = self.marks.remove(from);
-            self.marks.insert(to, id);
-        }
-    }
-
-    pub(crate) fn remove_mark(&mut self, index: usize) {
-        if index < self.marks.len() {
-            self.range = None;
-            self.marks.remove(index);
-        }
     }
 
     fn items(&self) -> Vec<PlaylistItem> {
@@ -199,7 +142,6 @@ impl Editor {
     }
 
     pub(crate) fn apply(&mut self, edit: Edit, updated: Playlist) {
-        self.range = None;
         if let Some(inverse) = edit.inverse {
             if matches!(inverse, Undo::Restore(_)) {
                 self.marks.clear();
@@ -232,46 +174,34 @@ mod tests {
     }
 
     #[test]
-    fn reversing_a_range_preserves_earlier_picks_and_play_order() {
-        let mut editor = Editor::new(playlist(&[1, 2, 3, 4, 5]));
-        editor.focus(4);
-        editor.toggle();
-        editor.focus(1);
-        editor.toggle();
-        editor.focus(2);
-        editor.range();
-        editor.step(-3);
-        assert_eq!(editor.marks(), [5, 2, 1, 3]);
-        editor.step(4);
-        assert_eq!(editor.marks(), [5, 2, 3, 4]);
-        editor.range();
-        editor.step(-1);
-        assert!(!editor.ranging());
-        editor.toggle();
-        assert_eq!(editor.marks(), [5, 2, 3]);
-        editor.move_mark(0, 3);
-        editor.remove_mark(1);
-        assert_eq!(editor.marks(), [2, 5]);
-        assert_eq!(editor.marked(4), Some(1));
-        assert_eq!(editor.playlist, playlist(&[1, 2, 3, 4, 5]));
-        editor.range();
+    fn playback_uses_the_suffix_or_the_ordered_selection() {
+        let mut list = playlist(&[17, 42, 8]);
+        let other = PlaylistTrack::Provider { provider: "source".into(), id: "other".into() };
+        list.entries[1].track = other.clone();
+        let mut board = super::super::Board { editor: Some(Editor::new(list)), ..Default::default() };
+        assert_eq!(board.selected(Some(1)), [other.clone(), track()]);
+        board.editor.as_mut().unwrap().set_marks([2, 0, 1]);
+        assert_eq!(board.selected(None), [track(), track(), other]);
+    }
+
+    #[test]
+    fn marks_distinguish_duplicate_tracks_in_grid_selection_order() {
+        let mut editor = Editor::new(playlist(&[17, 42, 8]));
+        editor.set_marks([2, 0]);
+        assert_eq!(editor.marks(), [8, 17]);
+        editor.set_marks([1]);
+        assert_eq!(editor.marks(), [42]);
         editor.clear();
-        editor.step(1);
         assert!(editor.marks().is_empty());
-        assert!(!editor.ranging());
     }
 
     #[test]
     fn only_a_contiguous_block_moves_and_it_keeps_both_orders() {
         let mut editor = Editor::new(playlist(&[1, 2, 3, 4]));
-        editor.focus(2);
-        editor.toggle();
-        editor.focus(0);
-        editor.toggle();
+        editor.set_marks([2, 0]);
         assert!(editor.move_rows(true).is_none());
         assert!(editor.drag(0, 3).is_none());
-        editor.focus(1);
-        editor.toggle();
+        editor.set_marks([2, 0, 1]);
         editor.focus(3);
         assert!(editor.move_rows(false).is_none());
         let edit = editor.move_rows(true).unwrap();
@@ -301,17 +231,15 @@ mod tests {
         let edit = editor.undo().unwrap();
         assert_eq!(edit.items, [Existing(2), Existing(3), New(track())]);
         editor.apply(edit, playlist(&[2, 3, 9]));
-        assert_eq!(editor.entry_index(9), Some(editor.cursor));
+        assert_eq!(editor.playlist.entries[editor.cursor].id, 9);
         assert_eq!(editor.undo().unwrap().items, [Existing(9), Existing(2), Existing(3)]);
     }
 
     #[test]
     fn scattered_deletions_land_on_the_next_survivor_and_restore_in_place() {
         let mut editor = Editor::new(playlist(&[1, 2, 3, 4, 5]));
-        for row in [4, 0, 2] {
-            editor.focus(row);
-            editor.toggle();
-        }
+        editor.set_marks([4, 0, 2]);
+        editor.focus(2);
         let edit = editor.delete().unwrap();
         assert_eq!(edit.items, [Existing(2), Existing(4)]);
         editor.apply(edit, playlist(&[2, 4]));
@@ -324,9 +252,8 @@ mod tests {
     fn empty_playlist_accepts_only_undo() {
         let mut editor = Editor::new(playlist(&[1]));
         editor.apply(editor.delete().unwrap(), playlist(&[]));
-        editor.range();
-        editor.toggle();
-        editor.step(1);
+        editor.set_marks([0]);
+        editor.focus(1);
         assert_eq!(editor.cursor, 0);
         assert!(editor.marks().is_empty());
         assert!(editor.delete().is_none());

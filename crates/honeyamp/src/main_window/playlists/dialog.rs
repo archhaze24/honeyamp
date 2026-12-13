@@ -1,5 +1,5 @@
 //! Playlist prompts keep the displayed revision and the order in which tracks were picked.
-use std::ops::Range;
+use std::{cell::RefCell, collections::HashMap, ops::Range, sync::Arc};
 
 use gpui::{prelude::*, *};
 use honeyamp_core::{
@@ -9,14 +9,19 @@ use honeyamp_core::{
 };
 use honeyamp_i18n::tr;
 use honeyamp_ui::{
+    album_grid::AlbumKey,
+    controls::hover_surface,
     motion::{Clock, Motion, Tween},
     text_input::{SelectAll, TextInput, TextInputEvent},
-    theme::Frame,
+    theme::{Frame, radius},
     tint::Palette,
 };
 
 use super::{Change, MainWindow, PlaylistSummary, PlaylistTrack};
-use crate::{keyseq, main_window::popup_motion::PopupMotion};
+use crate::{backend::keys::grid_key, keyseq, main_window::popup_motion::PopupMotion};
+
+const ROW: f32 = 36.0;
+const MAX_ROWS: usize = 8;
 
 pub(super) enum Kind {
     New(Vec<PlaylistTrack>),
@@ -36,6 +41,7 @@ enum Focus {
 
 struct Song {
     key: TrackKey,
+    album: AlbumKey,
     title: String,
     search: String,
 }
@@ -44,6 +50,7 @@ fn songs(catalog: &Catalog) -> Vec<Song> {
     let library = catalog.library();
     let mut songs = Vec::new();
     for album in catalog.albums().iter().filter_map(|&id| library.album(id)) {
+        let album_key = grid_key(&album.key);
         for id in album.track_ids() {
             let Some(track) = library.track(id) else { continue };
             if catalog.track(track.key) != Some(id) {
@@ -51,6 +58,7 @@ fn songs(catalog: &Catalog) -> Vec<Song> {
             }
             songs.push(Song {
                 key: track.key,
+                album: album_key,
                 title: format!("{} · {} · {}", track.title, track.artist, album.title).replace(['\n', '\r'], " "),
                 search: fold_name(&format!("{} {} {} {}", track.title, track.artist, album.title, album.artist)),
             });
@@ -71,6 +79,8 @@ pub(in crate::main_window) struct Dialog {
     loading: Option<Task<()>>,
     songs: Vec<Song>,
     visible: Vec<usize>,
+    first: usize,
+    covers: RefCell<HashMap<AlbumKey, Arc<RenderImage>>>,
     selected: Vec<usize>,
     scroll: UniformListScrollHandle,
     motion: PopupMotion,
@@ -79,6 +89,22 @@ pub(in crate::main_window) struct Dialog {
 }
 
 impl Dialog {
+    // The board and the dialog share one set of pinned thumbnails. Include
+    // one extra row for a partially scrolled viewport.
+    pub(super) fn track_covers(&self) -> Vec<AlbumKey> {
+        self.visible.iter().skip(self.first).take(MAX_ROWS + 1).map(|&id| self.songs[id].album).collect()
+    }
+
+    pub(super) fn set_covers(&self, images: &HashMap<AlbumKey, Arc<RenderImage>>) {
+        let mut covers = self.covers.borrow_mut();
+        covers.clear();
+        for key in self.track_covers() {
+            if let Some(image) = images.get(&key) {
+                covers.insert(key, image.clone());
+            }
+        }
+    }
+
     fn filter(&mut self, cx: &App) {
         let query = fold_name(self.input.read(cx).text());
         let words: Vec<_> = query.split_whitespace().collect();
@@ -89,6 +115,7 @@ impl Dialog {
             .filter(|(_, song)| words.iter().all(|word| song.search.contains(word)))
             .map(|(index, _)| index)
             .collect();
+        self.first = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
@@ -170,6 +197,7 @@ impl MainWindow {
             {
                 if matches!(dialog.kind, Kind::AddTracks(_)) {
                     dialog.filter(cx);
+                    this.center.update(cx, |_, cx| cx.notify());
                 }
                 cx.notify();
             }
@@ -194,6 +222,8 @@ impl MainWindow {
             loading: None,
             songs: Vec::new(),
             visible: Vec::new(),
+            first: 0,
+            covers: RefCell::default(),
             selected: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             motion: PopupMotion::default(),
@@ -218,6 +248,7 @@ impl MainWindow {
                         dialog.songs = songs;
                         dialog.filter(cx);
                         dialog.loading = None;
+                        view.center.update(cx, |_, cx| cx.notify());
                         cx.notify();
                     }
                 })
@@ -294,6 +325,7 @@ impl MainWindow {
     pub(in crate::main_window) fn playlist_dialog_key(
         &mut self,
         key: &Keystroke,
+        held: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -313,7 +345,7 @@ impl MainWindow {
                 action = Some(Focus::Confirm);
             }
             _ if mods.ctrl || mods.cmd || mods.alt => return,
-            Key::Enter if typing && matches!(dialog.kind, Kind::AddTracks(_)) => action = Some(Focus::Row(0)),
+            Key::Enter if typing && matches!(dialog.kind, Kind::AddTracks(_)) => {}
             Key::Enter if typing => action = Some(Focus::Confirm),
             Key::Enter => action = Some(dialog.focus),
             Key::Tab => focus = Some(dialog.step(mods.shift, true, cx)),
@@ -329,6 +361,9 @@ impl MainWindow {
             _ => {}
         }
         if let Some(focus) = focus {
+            if held {
+                dialog.motion.follow();
+            }
             dialog.focus(focus, window, cx);
         }
         if let Some(action) = action {
@@ -385,7 +420,7 @@ impl MainWindow {
             .rounded(px(16.0))
             .border_1()
             .border_color(palette.line)
-            .bg(palette.overlay)
+            .bg(honeyamp_ui::tint::over(palette.overlay, palette.ground))
             .shadow_lg()
             .occlude()
             .track_focus(&dialog.handle)
@@ -432,19 +467,28 @@ impl MainWindow {
         }
         if matches!(dialog.kind, Kind::AddTo(_) | Kind::AddTracks(_)) {
             let rows = dialog.rows();
-            let height = (f32::from(viewport.height) - 250.0).clamp(36.0, 288.0);
-            let height = if dialog.has_input() { height } else { height.min(rows as f32 * 36.0) };
+            let height = (f32::from(viewport.height) - 250.0).clamp(ROW, ROW * MAX_ROWS as f32);
+            let height = if dialog.has_input() { height } else { height.min(rows as f32 * ROW) };
             if rows == 0 {
                 let empty = if dialog.loading.is_some() { "app-loading" } else { "app-no-match" };
-                card = card.child(div().h(px(height)).text_color(palette.text_3).child(tr(empty)));
+                card = card.child(
+                    div().h(px(56.)).flex().items_center().justify_center().text_color(palette.text_3).child(tr(empty)),
+                );
             } else {
                 card = card.child(
                     uniform_list(
                         "playlist-dialog-choices",
                         rows,
-                        cx.processor(move |this, range: Range<usize>, _, cx| {
-                            let Some(dialog) = &this.playlists.dialog else { return Vec::new() };
-                            range.filter_map(|index| dialog.row(index, palette, cx)).collect()
+                        cx.processor(move |this, range: Range<usize>, window, cx| {
+                            let Some(dialog) = &mut this.playlists.dialog else { return Vec::new() };
+                            // Measurement also requests row zero, even when scrolled.
+                            let first = (-f32::from(dialog.scroll.0.borrow().base_handle.offset().y) / ROW) as usize;
+                            if !dialog.songs.is_empty() && first != dialog.first {
+                                dialog.first = first;
+                                this.center.update(cx, |_, cx| cx.notify());
+                                cx.notify();
+                            }
+                            range.filter_map(|index| dialog.row(index, palette, window, cx)).collect()
                         }),
                     )
                     .track_scroll(&dialog.scroll)
@@ -495,38 +539,62 @@ fn white(a: f32) -> Rgba {
 }
 
 impl Dialog {
-    fn row(&self, index: usize, palette: Palette, cx: &mut Context<MainWindow>) -> Option<Stateful<Div>> {
+    fn row(
+        &self,
+        index: usize,
+        palette: Palette,
+        window: &mut Window,
+        cx: &mut Context<MainWindow>,
+    ) -> Option<Stateful<Div>> {
         let focus = Focus::Row(index);
-        let (title, meta, selected) = match self.kind {
-            Kind::AddTo(_) if index == 0 => (format!("+  {}", tr("playlist-new")), None, false),
+        let (title, meta, song) = match self.kind {
+            Kind::AddTo(_) if index == 0 => (format!("+  {}", tr("playlist-new")), None, None),
             Kind::AddTo(_) => {
                 let list = self.destinations.get(index - 1)?;
-                (list.name.clone(), Some(count(list.entry_count)), false)
+                (list.name.clone(), Some(count(list.entry_count)), None)
             }
             Kind::AddTracks(_) => {
                 let &id = self.visible.get(index)?;
                 let place = self.selected.iter().position(|&i| i == id);
-                (self.songs[id].title.clone(), place.map(|n| format!("✓ {}", n + 1)), place.is_some())
+                (self.songs[id].title.clone(), place.map(|n| format!("✓ {}", n + 1)), Some(id))
             }
             _ => return None,
         };
-        let amount = self.motion.value(format!("choice-{index}"), selected || self.focus == focus);
+        let id = song.unwrap_or(index);
+        let (row, hover) = hover_surface(("playlist-dialog-row", id), window, cx, |_, _, _| {});
+        let fill = if song.is_some() {
+            let amount = self.motion.value(format!("selected-{id}"), meta.is_some());
+            palette.white(0.18 * amount + 0.08 * hover)
+        } else {
+            let amount = self.motion.value(format!("choice-{index}"), self.focus == focus);
+            honeyamp_ui::tint::mix(palette.accent_wash(0.12 * amount), white(0.08), hover)
+        };
         Some(
-            div()
-                .id(("playlist-dialog-row", index))
-                .relative()
+            row.relative()
                 .flex()
                 .items_center()
                 .w_full()
-                .h(px(36.0))
+                .h(px(ROW))
                 .px(px(10.0))
                 .gap(px(8.0))
-                .rounded(px(8.0))
-                .bg(palette.accent_wash(0.12 * amount))
+                .border_1()
+                .border_color(white(0.0))
+                .child(div().absolute().inset_0().rounded(px(radius::ROW - 1.0)).bg(fill))
                 .cursor_pointer()
-                .hover(|row| row.bg(white(0.08)))
                 .when(self.focus == focus, |row| row.child(self.motion.marker()))
-                .when(selected, |row| row.text_color(palette.accent_soft))
+                .children(song.map(|id| {
+                    let tile = div()
+                        .flex_none()
+                        .size(px(28.0))
+                        .rounded(px(radius::KEY))
+                        .overflow_hidden()
+                        .bg(palette.white(0.07));
+                    if let Some(image) = self.covers.borrow().get(&self.songs[id].album) {
+                        tile.child(img(image.clone()).size_full().rounded(px(radius::KEY)).object_fit(ObjectFit::Cover))
+                    } else {
+                        tile.flex().items_center().justify_center().text_color(palette.text_3).child("♪")
+                    }
+                }))
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .children(meta.map(|info| div().flex_none().text_size(px(12.0)).child(info)))
                 .on_click(cx.listener(move |this, _, window, cx| this.playlist_dialog_action(focus, window, cx))),
