@@ -64,11 +64,13 @@ impl Shuffle {
 /// A track as the queue holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Track {
+    /// Provider identity and display metadata for a remote track. Never a URL.
+    pub remote: Option<std::sync::Arc<crate::net::playback::Remote>>,
     /// The track's stable key in its text form (`mb:<uuid>` or `h:<hex>`).
     pub key: String,
     /// The stable key of the track's album, in its text form.
     pub album_key: String,
-    /// The audio file, as the library gives it.
+    /// The audio file, empty for a remote track.
     pub path: PathBuf,
 }
 
@@ -1099,6 +1101,7 @@ mod tests {
     fn album(key: &str, count: usize) -> Vec<Track> {
         (1..=count)
             .map(|n| Track {
+                remote: None,
                 key: format!("{key}-{n}"),
                 album_key: key.to_string(),
                 path: PathBuf::from(format!("/music/{key}/{n}.opus")),
@@ -1107,7 +1110,12 @@ mod tests {
     }
 
     fn single(key: &str, album_key: &str) -> Track {
-        Track { key: key.into(), album_key: album_key.into(), path: PathBuf::from(format!("/music/{key}.opus")) }
+        Track {
+            remote: None,
+            key: key.into(),
+            album_key: album_key.into(),
+            path: PathBuf::from(format!("/music/{key}.opus")),
+        }
     }
 
     fn queue() -> Queue {

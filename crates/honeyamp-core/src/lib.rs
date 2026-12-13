@@ -41,6 +41,7 @@
 //! let album = |key: &str, count: usize| -> Vec<Track> {
 //!     (1..=count)
 //!         .map(|n| Track {
+//!             remote: None,
 //!             key: format!("h:{key}{n}"),
 //!             album_key: format!("h:{key}"),
 //!             path: PathBuf::from(format!("/music/{key}/{n}.flac")),

@@ -626,7 +626,7 @@ mod tests {
         let mut backlog = Backlog::default();
         let mut pending = crate::queue::Queue::new();
         pending.insert_track(
-            crate::queue::Track { key: "t1".into(), album_key: "a1".into(), path: "t1.opus".into() },
+            crate::queue::Track { remote: None, key: "t1".into(), album_key: "a1".into(), path: "t1.opus".into() },
             crate::queue::Placement::End,
         );
         let queue = Arc::new(pending.snapshot());

@@ -30,6 +30,62 @@ fn notices<'a>(h: &'a Harness, needle: &'a str) -> impl Iterator<Item = &'a Stri
 }
 
 #[test]
+fn a_source_can_play_one_local_track_when_playlists_are_disabled() {
+    require_encoders!();
+    let fixture = Fixture::new(2_000);
+    let mut config = fixture.config();
+    config.library.playlists = false;
+    let (mut h, mut audio) = Harness::start_manual(&fixture, config);
+    h.wait_ready();
+    let key = h.track("Alpha 2");
+    h.player.send(Request::Selection(vec![Target::Track(key)], None));
+    audio.advance(&mut h, 100);
+    assert_eq!(h.queue_titles(), ["Alpha 2"]);
+    assert_eq!(h.now(), Some("Alpha 2"));
+}
+
+#[test]
+fn a_saved_stream_restores_offline_without_opening_a_file_or_losing_position() {
+    require_encoders!();
+    let fixture = Fixture::new(3_000);
+    let stream = honeyamp_plugins::source::Stream {
+        url: "https://audio.example.org/sample.wav".into(),
+        title: "Night".into(),
+        artist: "Sky".into(),
+        album: "Moon".into(),
+        duration_ms: 12000,
+        extension: "wav".into(),
+    };
+    let item = honeyamp_core::net::playback::Remote::new("example.music".into(), [1; 32], "SongA".into(), &stream);
+    let mut queue = honeyamp_core::queue::Queue::new();
+    queue.insert_track(std::sync::Arc::new(item).queued(), Placement::End);
+    queue.next(QueueEndPolicy::Stop);
+    let position = Duration::from_secs(3);
+    UserStore::open(&fixture.user_store)
+        .unwrap()
+        .save_session(&honeyamp_core::store::Session { queue: queue.snapshot(), position })
+        .unwrap();
+    let (mut h, _audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.wait("a paused stream", |h| h.now() == Some("Night"));
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.position, position);
+    assert_eq!(h.queue_titles(), ["Night"]);
+    h.player.command(Command::Seek(Change::To(60_000))).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.position, Duration::from_secs(12));
+    h.player.command(Command::Previous).unwrap();
+    h.sync_playback();
+    assert_eq!(h.state.playback, Playback::Paused);
+    assert_eq!(h.state.position, Duration::ZERO);
+    h.player.command(Command::Seek(Change::By(3000))).unwrap();
+    h.sync_playback();
+    assert_eq!(failures(&h), 0);
+    h.player.shutdown();
+    assert_eq!(UserStore::open(&fixture.user_store).unwrap().load_session().unwrap().unwrap().position, position);
+}
+
+#[test]
 fn playlist_plays_exact_occurrences_and_undo_restores_the_prior_queue() {
     require_encoders!();
     let fixture = Fixture::new(2_000);

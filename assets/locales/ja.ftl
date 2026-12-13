@@ -532,6 +532,7 @@ plugins-source-expired = カタログの有効期限が切れています。イ�
 plugins-source-invalid = 末尾が .json の一般公開された HTTPS URL と、有効な Ed25519 公開鍵を入力してください。
 plugins-source-error = カタログを検証できませんでした。URL、署名鍵、接続を確認してください。
 plugins-source-package = ダウンロードして確認
+plugins-stream-unavailable = 設定 → プラグインで音楽ソースを確認し、もう一度曲を選んでください。
 plugins-source-offline = 接続するには、設定でネットワークアクセスを有効にしてください。
 plugins-source-failed = ダウンロードしたファイルを検証できませんでした。カタログを更新して、もう一度お試しください。
 plugins-source-count = 利用可能なプラグイン

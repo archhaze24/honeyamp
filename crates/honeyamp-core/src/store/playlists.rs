@@ -27,6 +27,7 @@ CREATE INDEX playlist_local_tracks ON playlist_entries(track_key, playlist_id) W
 pub enum PlaylistTrack {
     Local(TrackKey),
     Provider { provider: String, id: String },
+    Stream(std::sync::Arc<crate::net::playback::Remote>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,14 +114,26 @@ fn summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlaylistSummary> {
 fn read(tx: &Transaction<'_>, id: i64) -> Result<Playlist, PlaylistError> {
     let summary =
         tx.query_row(&format!("{SUMMARY} WHERE id = ?1"), [id], summary).optional()?.ok_or(PlaylistError::NotFound)?;
-    let mut statement =
-        tx.prepare("SELECT id, provider, track_key FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")?;
+    let mut statement = tx.prepare(
+        "SELECT id, provider, track_key, remote_json FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position",
+    )?;
     let mut entries = Vec::with_capacity(summary.entry_count);
     let mut rows = statement.query([id])?;
     while let Some(row) = rows.next()? {
         let key: String = row.get(2)?;
         let track = match row.get::<_, Option<String>>(1)? {
-            Some(provider) => PlaylistTrack::Provider { provider, id: key },
+            Some(provider) => {
+                if let Some(data) = row.get::<_, Option<String>>(3)? {
+                    let item: crate::net::playback::Remote =
+                        serde_json::from_str(&data).map_err(|_| PlaylistError::InvalidTrack)?;
+                    if item.id != key || item.provider != provider {
+                        return Err(PlaylistError::InvalidTrack);
+                    }
+                    PlaylistTrack::Stream(item.into())
+                } else {
+                    PlaylistTrack::Provider { provider, id: key }
+                }
+            }
             None => PlaylistTrack::Local(key.parse().map_err(|_| PlaylistError::InvalidKey)?),
         };
         entries.push(PlaylistEntry { id: row.get(0)?, track });
@@ -134,21 +147,25 @@ fn insert_tracks<'a>(
     tracks: impl Iterator<Item = (usize, &'a PlaylistTrack)>,
 ) -> Result<(), PlaylistError> {
     let mut insert = tx.prepare(
-        "INSERT INTO playlist_entries(playlist_id, position, provider, track_key)
+        "INSERT INTO playlist_entries(playlist_id, position, provider, track_key, remote_json)
          VALUES (?1, ?2, ?3, CASE WHEN ?3 IS NULL THEN
             COALESCE((SELECT new_key FROM key_moves WHERE kind = 'track' AND old_key = ?4), ?4)
-            ELSE ?4 END)",
+            ELSE ?4 END, ?5)",
     )?;
     for (position, track) in tracks {
         match track {
             PlaylistTrack::Local(key) => {
-                insert.execute(params![id, position as i64, None::<&str>, key.to_string()])?;
+                insert.execute(params![id, position as i64, None::<&str>, key.to_string(), None::<&str>])?;
             }
             PlaylistTrack::Provider { provider, id: key } => {
                 if [provider, key].iter().any(|text| text.trim().is_empty() || text.contains('\0')) {
                     return Err(PlaylistError::InvalidTrack);
                 }
-                insert.execute(params![id, position as i64, provider, key])?;
+                insert.execute(params![id, position as i64, provider, key, None::<&str>])?;
+            }
+            PlaylistTrack::Stream(remote) => {
+                let data = serde_json::to_string(remote.as_ref()).map_err(|_| PlaylistError::InvalidTrack)?;
+                insert.execute(params![id, position as i64, remote.provider, remote.id, data])?;
             }
         }
     }

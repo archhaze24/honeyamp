@@ -538,6 +538,7 @@ plugins-source-expired = O catálogo expirou. Verifique se há atualizações an
 plugins-source-invalid = Insira uma URL HTTPS pública que termine em .json e uma chave pública Ed25519 válida.
 plugins-source-error = Não foi possível verificar o catálogo. Confira a URL, a chave de assinatura e a conexão.
 plugins-source-package = Baixar e revisar
+plugins-stream-unavailable = Verifique a fonte em Configurações → Plugins e selecione a faixa novamente.
 plugins-source-offline = Para se conectar, ative o acesso à rede nas configurações.
 plugins-source-failed = Não foi possível verificar o arquivo baixado. Atualize o catálogo e tente novamente.
 plugins-source-count = Plugins disponíveis

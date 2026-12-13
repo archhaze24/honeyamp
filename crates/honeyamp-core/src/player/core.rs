@@ -231,6 +231,8 @@ struct Core {
     /// would be heard as a jump; the tracks of an album queued together keep one level.
     /// A peak learnt now serves entries decided later and fresh starts (see `start_current`).
     gains: RefCell<HashMap<EntryId, DecidedGain>>,
+    streams: RefCell<HashMap<EntryId, Arc<dyn honeyamp_audio::StreamSource>>>,
+    stream_grants: Option<HashMap<String, [u8; 32]>>,
     /// The output device in use, by name, once one was opened.
     output_device: Option<String>,
     /// The output delay correction kept for that device, in milliseconds.
@@ -276,6 +278,8 @@ struct Core {
     carried: Option<Listening>,
     /// Where the next track the engine starts begins, after a start mid-track.
     start_position: Option<(EntryId, Duration)>,
+    // Restoring a paused stream must not contact the service before Play.
+    deferred_stream: Option<(EntryId, Duration)>,
     /// The gain last given to the engine for the current entry.
     current_gain: Option<(EntryId, f32)>,
     /// Whether the engine started any track since the last start.
@@ -416,6 +420,8 @@ impl Core {
             engine: setup.engine,
             peaks: RefCell::new(PeakBook::new(setup.waveform_dir.clone())),
             gains: RefCell::new(HashMap::new()),
+            streams: RefCell::default(),
+            stream_grants: None,
             output_device: None,
             delay_correction_ms: 0,
             reported_latency: None,
@@ -445,6 +451,7 @@ impl Core {
             listening: None,
             carried: None,
             start_position: None,
+            deferred_stream: None,
             current_gain: None,
             heard_since_start: false,
             start_generation: 0,
@@ -885,7 +892,7 @@ impl Core {
 
     fn playback(&self) -> Playback {
         if !self.engine_active {
-            return Playback::Stopped;
+            return if self.deferred_position().is_some() { Playback::Paused } else { Playback::Stopped };
         }
         match self.engine.state() {
             PlaybackState::Paused => Playback::Paused,
@@ -900,9 +907,30 @@ impl Core {
         let queued = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
         let library = self.catalog.library();
+        if let Some(item) = &queued.remote {
+            return Some(NowPlaying {
+                remote: queued.remote.clone(),
+                entry,
+                track: item.key(),
+                album: item.album_key(),
+                title: item.title.clone(),
+                artist: item.artist.clone(),
+                album_title: item.album.clone(),
+                album_artist: item.artist.clone(),
+                year: None,
+                disc: 1,
+                number: None,
+                genres: Vec::new(),
+                format: item.extension.to_ascii_uppercase(),
+                duration: Some(Duration::from_millis(item.duration_ms)),
+                cover_colour: None,
+                path: PathBuf::new(),
+            });
+        }
         let (id, track) = self.catalog.queued(queued)?;
         let album = library.album(track.album)?;
         Some(NowPlaying {
+            remote: None,
             entry,
             track: track.key,
             album: album.key,
@@ -1100,6 +1128,9 @@ impl Core {
     fn apply_network(&mut self) {
         let was_on = self.network.is_on();
         self.network.set(self.ui.network);
+        if was_on != self.ui.network && self.engine_active && self.queue.tracks().any(|t| t.remote.is_some()) {
+            self.refresh_streams(!self.ui.network);
+        }
         if was_on != self.ui.network
             && let Some(online) = self.online_lyrics.as_mut()
         {
@@ -1209,10 +1240,14 @@ impl Core {
     }
 
     /// The position in the track shown as playing, when the engine plays it.
+    fn deferred_position(&self) -> Option<Duration> {
+        self.deferred_stream.filter(|(entry, _)| Some(*entry) == self.shown_entry()).map(|(_, at)| at)
+    }
+
     fn position(&self) -> Option<Duration> {
         let entry = self.shown_entry()?;
         if !self.engine_active {
-            return None;
+            return self.deferred_position();
         }
         match self.engine.position() {
             Some(position) if entry_of(&position.id) == entry => Some(position.time()),
@@ -1222,13 +1257,43 @@ impl Core {
 
     // The engine.
 
+    fn stream_enabled(&self, item: &crate::net::playback::Remote) -> bool {
+        self.gate.as_ref().is_some_and(Gate::is_on)
+            && self.stream_grants.as_ref().is_none_or(|grants| grants.get(&item.provider) == Some(&item.digest))
+    }
+
+    fn refresh_streams(&mut self, revoked: bool) {
+        if !self.engine_active {
+            return;
+        }
+        if self.queue.current().and_then(|t| t.remote.as_ref()).is_some_and(|item| !self.stream_enabled(item)) {
+            self.suspend_stream();
+        } else if revoked {
+            // Discard decoded audio for a revoked successor, even if it is already in the output ring.
+            let position = self.position().unwrap_or_default();
+            self.carried = self.listening.take();
+            self.start_current(position, self.is_paused());
+        } else {
+            self.sync_engine();
+        }
+    }
+
     fn engine_track(&self, index: usize) -> Option<honeyamp_audio::Track> {
         let track = self.queue.track(index)?;
         let entry = self.queue.entry_id(index)?;
+        let stream = if let Some(item) = &track.remote {
+            if !self.stream_enabled(item) {
+                return None;
+            }
+            Some(self.streams.borrow_mut().entry(entry).or_insert_with(|| item.source(self.gate.clone())).clone())
+        } else {
+            None
+        };
         let (loudness, _) = self.gain_of(index);
         Some(honeyamp_audio::Track {
             id: honeyamp_audio::TrackId(entry.0 | (self.start_generation << START_SHIFT)),
             path: track.path.clone(),
+            stream,
             gain: loudness.linear,
         })
     }
@@ -1280,6 +1345,26 @@ impl Core {
             return;
         };
         let entry = self.queue.entry_id(index);
+        if self
+            .queue
+            .track(index)
+            .and_then(|t| t.remote.as_ref())
+            .is_some_and(|item| paused || !self.stream_enabled(item))
+        {
+            self.stop_engine();
+            self.deferred_stream = entry.map(|e| (e, position));
+            self.queue_changed();
+            self.publish_lyrics();
+            if !paused {
+                self.error(
+                    tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
+                        .into(),
+                );
+            }
+            return;
+        }
+        self.deferred_stream = None;
+        self.streams.get_mut().clear();
         let gains = self.gains.get_mut();
         if !self.engine_active {
             // A new playback run, including replay of an existing queue, gets fresh gains.
@@ -1315,7 +1400,16 @@ impl Core {
         self.publish_lyrics();
     }
 
+    fn suspend_stream(&mut self) {
+        let saved = self.shown_entry().zip(self.position());
+        self.stop_engine();
+        self.deferred_stream = saved;
+        self.session_dirty = true;
+    }
+
     fn stop_engine(&mut self) {
+        self.deferred_stream = None;
+        self.streams.get_mut().clear();
         if self.engine_active {
             self.engine.stop();
             self.engine_active = false;
@@ -1367,9 +1461,10 @@ impl Core {
         // Forget the gains of entries that left the queue, now and then rather than at
         // every change.
         let gains = self.gains.get_mut();
-        if gains.len() > self.queue.len() + 64 {
+        if gains.len() > self.queue.len() + 64 || self.streams.get_mut().len() > self.queue.len() + 64 {
             let queued: HashSet<EntryId> = (0..self.queue.len()).filter_map(|i| self.queue.entry_id(i)).collect();
             gains.retain(|entry, _| queued.contains(entry));
+            self.streams.get_mut().retain(|entry, _| queued.contains(entry));
         }
     }
 
@@ -1526,7 +1621,9 @@ impl Core {
                     self.listening = Some(Listening { entry, listen });
                 }
             }
-            self.waveforms.request(entry, track.path.clone());
+            if track.remote.is_none() {
+                self.waveforms.request(entry, track.path.clone());
+            }
         }
         let gain = self.engine_track(index).map(|track| track.gain);
         self.current_gain = gain.map(|gain| (entry, gain));
@@ -1687,6 +1784,8 @@ impl Core {
             &request,
             Request::Play(_)
                 | Request::PlayTracks(_)
+                | Request::Playlist(..)
+                | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
                 | Request::Selection(..)
@@ -1717,7 +1816,38 @@ impl Core {
             Request::Command(command) => self.command(command, 1),
             Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
             Request::Play(target) => self.play_target(target, false),
-            Request::PlayTracks(tracks) => self.play_tracks(tracks),
+            Request::PlayTracks(tracks) => {
+                self.play_tracks(tracks.into_iter().map(crate::store::PlaylistTrack::Local), None)
+            }
+            Request::Playlist(tracks, placement) => self.play_tracks(tracks.into_iter(), placement),
+            Request::Stream(item, placement) => {
+                if self.stream_enabled(&item) {
+                    self.apply_selection(vec![Selection::Track(item.queued())], placement);
+                } else {
+                    self.error(
+                        tr(if self.network.is_on() { "plugins-stream-unavailable" } else { "plugins-source-offline" })
+                            .into(),
+                    );
+                }
+            }
+            Request::StreamGrants(grants) => {
+                let next: HashMap<_, _> = grants.into_iter().collect();
+                let mut revoked = false;
+                let mut changed = false;
+                for item in self.queue.tracks().filter_map(|t| t.remote.as_ref()) {
+                    let allowed = next.get(&item.provider) == Some(&item.digest);
+                    if self.stream_grants.as_ref().is_none_or(|g| g.get(&item.provider) == Some(&item.digest))
+                        != allowed
+                    {
+                        revoked |= !allowed;
+                        changed = true;
+                    }
+                }
+                self.stream_grants = Some(next);
+                if changed {
+                    self.refresh_streams(revoked);
+                }
+            }
             Request::PlayFromLine(target) => self.play_target(target, true),
             Request::SaveWindowFrame(_)
             | Request::SaveBrowseState(_)
@@ -2139,7 +2269,7 @@ impl Core {
                 }
             }
         }
-        self.start_current(Duration::ZERO, false);
+        self.start_current(self.deferred_position().unwrap_or_default(), false);
     }
 
     fn next(&mut self, mut steps: u16) {
@@ -2230,7 +2360,6 @@ impl Core {
                 self.seek(Change::To(0));
             }
             Back::Restart | Back::Play(_) => {
-                let paused = self.engine_active && paused;
                 self.start_current(Duration::ZERO, paused);
             }
             Back::Nothing => {}
@@ -2263,8 +2392,8 @@ impl Core {
             // Stop leaves the track visible. An explicit seek prepares it
             // at the requested position, without turning playback back on.
             if let Some(index) = self.queue.current_index() {
-                let target = self.initial_seek(index, Duration::ZERO, change);
-                if !target.is_zero() {
+                let target = self.initial_seek(index, self.deferred_position().unwrap_or_default(), change);
+                if self.deferred_position().is_some() || !target.is_zero() {
                     self.start_current(target, true);
                 }
             }
@@ -2304,6 +2433,9 @@ impl Core {
     fn initial_seek(&self, index: usize, start: Duration, change: Change) -> Duration {
         let ms = change.apply(i64::try_from(start.as_millis()).unwrap_or(i64::MAX));
         let target = Duration::from_millis(ms.max(0).unsigned_abs());
+        if let Some(item) = self.queue.track(index).and_then(|t| t.remote.as_ref()) {
+            return target.min(Duration::from_millis(item.duration_ms));
+        }
         if let Some((_, track)) = self.queue.track(index).and_then(|track| self.catalog.queued(track))
             && track.duration_ms > 0
         {
@@ -2523,15 +2655,28 @@ impl Core {
             .collect()
     }
 
-    fn play_tracks(&mut self, tracks: Vec<TrackKey>) {
+    fn play_tracks(
+        &mut self,
+        tracks: impl ExactSizeIterator<Item = crate::store::PlaylistTrack>,
+        placement: Option<Placement>,
+    ) {
+        use crate::store::PlaylistTrack;
         if !self.config.library.playlists {
             return self.error(crate::store::PlaylistError::Disabled.to_string());
         }
-        if tracks.is_empty() {
+        if tracks.len() == 0 {
             return self.error("the playlist is empty".into());
         }
         let mut selection = Vec::with_capacity(tracks.len());
-        for key in tracks {
+        for item in tracks {
+            let key = match item {
+                PlaylistTrack::Local(key) => key,
+                PlaylistTrack::Stream(remote) if self.stream_enabled(&remote) => {
+                    selection.push(Selection::Track(remote.queued()));
+                    continue;
+                }
+                _ => return self.error(tr("plugins-stream-unavailable").into()),
+            };
             let Some(track) = self.catalog.track(key).and_then(|id| self.catalog.queue_track(id)) else {
                 return self.error(format!("{key} is not in the library"));
             };
@@ -2540,7 +2685,7 @@ impl Core {
             }
             selection.push(Selection::Track(track));
         }
-        self.apply_selection(selection, None);
+        self.apply_selection(selection, placement);
     }
 
     fn selection(
@@ -3074,6 +3219,9 @@ fn load_ui(data: &mut UserData, config: &Config) -> UiSettings {
 /// (the FLAC copy of a drive plugged in meanwhile is for the tracks played from now on);
 /// any other moves to the chosen copy of the track.
 fn remap(catalog: &Catalog, track: &mut Track) -> bool {
+    if track.remote.is_some() {
+        return true;
+    }
     if catalog.is_reachable(&track.path)
         && let Some((id, found)) = catalog.queued(track)
         && catalog.library().track_path(id).is_some_and(|path| path == track.path)

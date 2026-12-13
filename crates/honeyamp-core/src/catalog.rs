@@ -127,6 +127,9 @@ impl Catalog {
     /// The copy of the track that a queued track plays: the one at its file when the
     /// library still has that file, otherwise the chosen copy of the track.
     pub fn queued(&self, track: &queue::Track) -> Option<(TrackId, &Track)> {
+        if track.remote.is_some() {
+            return None;
+        }
         let key: TrackKey = track.key.parse().ok()?;
         let chosen = self.track(key);
         let at_file = self.other_copies.get(&key).and_then(|_| self.track_at_file(key, &track.path));
@@ -235,6 +238,7 @@ impl Catalog {
         let track = self.library.track(id)?;
         let album = self.library.album(track.album)?;
         Some(queue::Track {
+            remote: None,
             key: track.key.to_string(),
             album_key: album.key.to_string(),
             path: self.library.track_path(id)?,

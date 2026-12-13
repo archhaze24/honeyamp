@@ -173,6 +173,8 @@ impl Default for UiSettings {
 /// The current track with what the interface shows about it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NowPlaying {
+    /// Provider metadata for a remote track, without credentials or a stream URL.
+    pub remote: Option<std::sync::Arc<crate::net::playback::Remote>>,
     /// The queue entry.
     pub entry: EntryId,
     /// The track's stable key.
@@ -283,6 +285,8 @@ pub struct QueueAlbum {
 /// A track of a [`QueueAlbum`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Provider metadata for a remote track, without credentials or a stream URL.
+    pub remote: Option<std::sync::Arc<crate::net::playback::Remote>>,
     /// The entry: what [`Request::JumpTo`](super::Request::JumpTo) and
     /// [`Request::Remove`](super::Request::Remove) take.
     pub entry: EntryId,
@@ -319,7 +323,8 @@ impl QueueView {
             let Some(entry) = queue.entry_id(index) else { continue };
             let found = catalog.queued(track);
             let album = found.and_then(|(_, t)| library.album(t.album));
-            let queue_track = QueueTrack {
+            let mut queue_track = QueueTrack {
+                remote: track.remote.clone(),
                 entry,
                 key: track.key.clone(),
                 file: found.and_then(|(id, _)| library.track_path(id)),
@@ -333,6 +338,11 @@ impl QueueView {
                 duration: Duration::from_millis(found.map_or(0, |(_, t)| u64::from(t.duration_ms))),
                 current: current == Some(index),
             };
+            if let Some(remote) = &track.remote {
+                queue_track.title = remote.title.clone();
+                queue_track.artist = remote.artist.clone();
+                queue_track.duration = Duration::from_millis(remote.duration_ms);
+            }
             view.duration += queue_track.duration;
             let group = (track.album_key.as_str(), queue.group(index).map(|g| g.id));
             match view.albums.last_mut() {
@@ -340,8 +350,14 @@ impl QueueView {
                 _ => view.albums.push(QueueAlbum {
                     id: entry,
                     album: album.map(|album| album.key),
-                    title: album.map(|album| album.title.clone()).unwrap_or_default(),
-                    artist: album.map(|album| album.artist.clone()).unwrap_or_default(),
+                    title: album
+                        .map(|album| album.title.clone())
+                        .or_else(|| track.remote.as_ref().map(|r| r.album.clone()))
+                        .unwrap_or_default(),
+                    artist: album
+                        .map(|album| album.artist.clone())
+                        .or_else(|| track.remote.as_ref().map(|r| r.artist.clone()))
+                        .unwrap_or_default(),
                     year: album.and_then(|album| album.year),
                     cover_colour: album.and_then(|album| album.cover.as_ref()).and_then(|cover| cover.colour),
                     cover: album.and_then(|album| album.cover.as_ref()).map(|cover| cover.key),

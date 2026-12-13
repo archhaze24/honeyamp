@@ -532,6 +532,7 @@ plugins-source-expired = 目录已过期。请在安装前检查更新。
 plugins-source-invalid = 请输入以 .json 结尾的公开 HTTPS 网址和有效的 Ed25519 公钥。
 plugins-source-error = 无法验证目录。请检查网址、签名密钥和网络连接。
 plugins-source-package = 下载并查看
+plugins-stream-unavailable = 请在设置 → 插件中检查音乐源，然后重新选择曲目。
 plugins-source-offline = 请在设置中允许访问网络后再连接。
 plugins-source-failed = 无法验证下载的文件。请刷新目录后重试。
 plugins-source-count = 可用插件

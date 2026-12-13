@@ -535,6 +535,7 @@ plugins-source-expired = Kataloğun süresi doldu. Yüklemeden önce güncelleme
 plugins-source-invalid = .json ile biten, herkese açık bir HTTPS URL’si ve geçerli bir Ed25519 açık anahtarı girin.
 plugins-source-error = Katalog doğrulanamadı. URL’yi, imzalama anahtarını ve bağlantıyı kontrol edin.
 plugins-source-package = İndir ve incele
+plugins-stream-unavailable = Ayarlar → Eklentiler bölümünde müzik kaynağını kontrol edip parçayı yeniden seçin.
 plugins-source-offline = Bağlanmak için Ayarlar’dan ağ erişimini etkinleştirin.
 plugins-source-failed = İndirilen dosya doğrulanamadı. Kataloğu yenileyip tekrar deneyin.
 plugins-source-count = Kullanılabilir eklentiler

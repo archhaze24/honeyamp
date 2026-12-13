@@ -2864,6 +2864,7 @@ dependencies = [
  "toml_edit 0.25.21+spec-1.1.0",
  "unicode-normalization",
  "ureq",
+ "wat",
  "windows-sys 0.61.2",
  "zip",
 ]

@@ -532,6 +532,7 @@ plugins-source-expired = 카탈로그가 만료되었습니다. 설치 전에 �
 plugins-source-invalid = .json으로 끝나는 공개 HTTPS URL과 유효한 Ed25519 공개 키를 입력하세요.
 plugins-source-error = 카탈로그를 검증할 수 없습니다. URL, 서명 키, 네트워크 연결을 확인하세요.
 plugins-source-package = 다운로드 후 검토
+plugins-stream-unavailable = 설정 → 플러그인에서 음악 소스를 확인하고 곡을 다시 선택하세요.
 plugins-source-offline = 연결하려면 설정에서 네트워크 접근을 허용하세요.
 plugins-source-failed = 다운로드한 파일을 검증할 수 없습니다. 카탈로그를 새로 고친 후 다시 시도하세요.
 plugins-source-count = 사용 가능한 플러그인

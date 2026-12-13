@@ -18,8 +18,10 @@
 pub(crate) mod lrclib;
 pub(crate) mod lyrics;
 pub(crate) mod pictures;
+pub mod playback;
 pub mod plugin_http;
 mod providers;
+pub mod stream;
 pub use providers::compatible_lookup;
 
 /// Metadata from the same manifests as the built-in lookup handlers.

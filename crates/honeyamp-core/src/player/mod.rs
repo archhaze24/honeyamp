@@ -180,6 +180,12 @@ pub enum Request {
     /// playlist, a missing track or disabled playlists leave the queue intact
     /// and report [`PlayerEvent::Error`].
     PlayTracks(Vec<TrackKey>),
+    /// Play or enqueue a mixed playlist after validating every item.
+    Playlist(Vec<crate::store::PlaylistTrack>, Option<Placement>),
+    /// Play or enqueue a track from a plugin, independent of playlist settings.
+    Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
+    /// Invalidate playback sessions whose provider lost approval or was replaced.
+    StreamGrants(Vec<(String, [u8; 32])>),
     /// Like [`Request::Play`], but a [`Target::LyricLine`] plays from its line: what the
     /// `play-from-line` command asks for. Any other target plays as with `Play`.
     PlayFromLine(Target),

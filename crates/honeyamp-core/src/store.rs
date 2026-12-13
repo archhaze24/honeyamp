@@ -93,6 +93,8 @@ CREATE TABLE key_moves(
 ",
     history_sync::MIGRATION,
     playlists::MIGRATION,
+    "ALTER TABLE session_entries ADD COLUMN remote_json TEXT;
+     ALTER TABLE playlist_entries ADD COLUMN remote_json TEXT;",
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -827,8 +829,8 @@ impl UserStore {
         )?;
         {
             let mut insert = transaction.prepare(
-                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
                 let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
@@ -845,7 +847,14 @@ impl UserStore {
                     entry.track.album_key,
                     path,
                     group_id,
-                    group_size
+                    group_size,
+                    entry
+                        .track
+                        .remote
+                        .as_deref()
+                        .map(serde_json::to_string)
+                        .transpose()
+                        .map_err(|_| StoreError::CorruptSession("invalid source metadata"))?
                 ])?;
             }
         }
@@ -889,22 +898,39 @@ impl UserStore {
             u64::try_from(position_ms).map_err(|_| StoreError::CorruptSession("negative playback position"))?;
 
         let mut statement = transaction.prepare(
-            "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size \
+            "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json \
              FROM session_entries ORDER BY list_index",
         )?;
         let rows = statement.query_map([], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, i64>(1)?,
-                Track { key: row.get(2)?, album_key: row.get(3)?, path: PathBuf::from(row.get::<_, String>(4)?) },
+                Track {
+                    remote: None,
+                    key: row.get(2)?,
+                    album_key: row.get(3)?,
+                    path: PathBuf::from(row.get::<_, String>(4)?),
+                },
                 row.get::<_, Option<i64>>(5)?,
                 row.get::<_, Option<i64>>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })?;
         let mut entries = Vec::new();
         let mut play_positions = Vec::new();
         for (expected, row) in rows.enumerate() {
-            let (index, play_position, track, group_id, group_size) = row?;
+            let (index, play_position, mut track, group_id, group_size, remote) = row?;
+            if let Some(json) = remote {
+                let item: crate::net::playback::Remote =
+                    serde_json::from_str(&json).map_err(|_| StoreError::CorruptSession("invalid source metadata"))?;
+                if !track.path.as_os_str().is_empty()
+                    || track.key != item.key().to_string()
+                    || track.album_key != item.album_key().to_string()
+                {
+                    return Err(StoreError::CorruptSession("mismatched source identity"));
+                }
+                track.remote = Some(std::sync::Arc::new(item));
+            }
             if usize::try_from(index).ok() != Some(expected) {
                 return Err(StoreError::CorruptSession("the track list has gaps"));
             }
@@ -1083,6 +1109,7 @@ mod tests {
 
     fn session() -> Session {
         let track = |key: &str, album: &str| Track {
+            remote: None,
             key: key.into(),
             album_key: album.into(),
             path: PathBuf::from(format!("/music/Артист/{key}.opus")),
@@ -1245,6 +1272,45 @@ mod tests {
         // A value that is not a number of milliseconds counts as none.
         store.set_setting("output_delay_correction:odd", "lots").expect("stored");
         assert_eq!(store.output_delay_correction("odd").expect("read"), 0);
+    }
+
+    #[test]
+    fn restored_streams_keep_the_provider_and_position_without_the_url() {
+        let (_dir, path) = temp();
+        let mut store = UserStore::open(&path).unwrap();
+        let mut saved = session();
+        let stream = honeyamp_plugins::source::Stream {
+            url: "https://cdn.example.org/test.wav?token=transient".into(),
+            title: "Night".into(),
+            album: "Moon".into(),
+            artist: "Sky".into(),
+            duration_ms: 4321,
+            extension: "wav".into(),
+        };
+        let remote = crate::net::playback::Remote::new("example.music".into(), [13; 32], "SongA".into(), &stream);
+        let remote = std::sync::Arc::new(remote);
+        let entries = [
+            PlaylistTrack::Stream(remote.clone()),
+            PlaylistTrack::Local(remote.key()),
+            PlaylistTrack::Stream(remote.clone()),
+        ];
+        let playlist = store.playlists(true).create_with_tracks("Mixed", &entries).unwrap();
+        assert_eq!(playlist.entries.iter().map(|e| e.track.clone()).collect::<Vec<_>>(), entries);
+        let data: String = store
+            .conn
+            .query_row("SELECT remote_json FROM playlist_entries WHERE position=0", [], |row| row.get(0))
+            .unwrap();
+        assert!(!data.contains("token") && !data.contains("cdn.example.org"));
+        saved.queue.entries[2].track = remote.queued();
+        saved.queue.cursor = Cursor::At(2);
+        store.save_session(&saved).unwrap();
+        let data: String = store
+            .conn
+            .query_row("SELECT remote_json FROM session_entries WHERE list_index=2", [], |row| row.get(0))
+            .unwrap();
+        assert!(!data.contains("token") && !data.contains("cdn.example.org"));
+        drop(store);
+        assert_eq!(UserStore::open(&path).unwrap().load_session().unwrap(), Some(saved));
     }
 
     #[test]

@@ -535,6 +535,7 @@ plugins-source-expired = Catalog expired. Check for updates before ye install.
 plugins-source-invalid = Enter a public HTTPS URL ending in .json and a valid Ed25519 public key.
 plugins-source-error = Could not verify the catalog. Check the URL, signing key and yer connection.
 plugins-source-package = Download and review
+plugins-stream-unavailable = Check yer music source in Settings → Plugins and pick the tune again.
 plugins-source-offline = Enable network access in Settings to get aboard.
 plugins-source-failed = Could not verify the download. Refresh the catalog and give it another go.
 plugins-source-count = Available plugins
