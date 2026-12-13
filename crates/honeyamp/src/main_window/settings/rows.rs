@@ -52,6 +52,7 @@ pub(super) enum Item {
     Setup,
     AddPlugin,
     AddSource,
+    Official,
     RefreshSource(usize),
     RemoveSource(usize),
     Release(usize, usize),
@@ -452,9 +453,16 @@ impl Rows {
                 items.push(Item::RemovePlugin(index));
             }
         }
+        use honeyamp_plugins::registry::OFFICIAL_ID;
+        let official_available = !self.sources.iter().any(|s| s.id == OFFICIAL_ID);
         if !query.is_empty() {
+            if official_available && tr("plugins-official").to_lowercase().contains(&query) {
+                items.push(Item::Official);
+            }
             for (n, source) in self.sources.iter().enumerate() {
-                let matches = source.id.contains(&query) || source.url.to_lowercase().contains(&query);
+                let matches = source.id.contains(&query)
+                    || source.url.to_lowercase().contains(&query)
+                    || (source.id == OFFICIAL_ID && tr("plugins-official-name").to_lowercase().contains(&query));
                 if matches {
                     items.push(Item::RefreshSource(n));
                 }
@@ -469,7 +477,11 @@ impl Rows {
         if query.is_empty() {
             match section {
                 "plugins" => {
-                    items.extend([Item::AddPlugin, Item::AddSource]);
+                    items.push(Item::AddPlugin);
+                    if official_available {
+                        items.push(Item::Official)
+                    }
+                    items.push(Item::AddSource);
                     for (n, source) in self.sources.iter().enumerate() {
                         items.push(Item::RefreshSource(n));
                         items.extend(
@@ -560,10 +572,8 @@ mod tests {
         assert_eq!(rows.visible("modified", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("lrclib", ""), [Item::Permission(0)]);
         assert_eq!(rows.visible("pictures", ""), [Item::Permission(1)]);
-        assert_eq!(
-            rows.visible("plugins", ""),
-            [Item::Permission(0), Item::Permission(1), Item::AddPlugin, Item::AddSource]
-        );
+        let expected = vec![Item::Permission(0), Item::Permission(1), Item::AddPlugin, Item::Official, Item::AddSource];
+        assert_eq!(rows.visible("plugins", ""), expected);
     }
 
     #[test]

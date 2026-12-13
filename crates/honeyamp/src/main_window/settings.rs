@@ -339,6 +339,10 @@ impl Settings {
         let item = *self.visible.get(index)?;
         self.select(index);
         match item {
+            Item::Official if !self.working => {
+                use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
+                return Some(Action::Catalog(Box::new(catalog::Job::Connect(OFFICIAL_URL.into(), OFFICIAL_KEY))));
+            }
             Item::AddSource if !self.working => {
                 self.prompt(Prompt::AddSource, 0);
                 self.link_url.update(cx, |input, cx| input.set_text("", window, cx));

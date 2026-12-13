@@ -440,6 +440,8 @@ impl View<'_> {
         let focused = self.focused(Focus::Row) && state.index == index;
         let Some(field) = state.rows.get(item) else {
             let label = match item {
+                Item::Official if state.working => "plugins-busy",
+                Item::Official => "plugins-official",
                 Item::AddSource => "plugins-source-add",
                 Item::RemoveSource(_) => "plugins-source-remove",
                 Item::RefreshSource(n) | Item::Release(n, _) => {
@@ -464,7 +466,12 @@ impl View<'_> {
                                 super::catalog::available(source, &state.rows.installed).len()
                             )
                         };
-                        (source.id.clone(), label, "plugins-source-refresh")
+                        let name = if source.id == honeyamp_plugins::registry::OFFICIAL_ID {
+                            tr("plugins-official-name").to_owned()
+                        } else {
+                            source.id.clone()
+                        };
+                        (name, label, "plugins-source-refresh")
                     };
                     return row().child(
                         self.click("settings-source", index, Event::Activate(index))
