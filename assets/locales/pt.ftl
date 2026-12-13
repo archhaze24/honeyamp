@@ -1060,6 +1060,36 @@ card-synced-count = { $count ->
 app-time-left = Tempo restante · { $time }
 app-out-of = { $shown } de { $total }
 
+app-playlists = Playlists
+playlist-new = Nova playlist…
+playlist-create = Criar
+playlist-name = Nome da playlist
+playlist-rename = Renomear…
+playlist-delete = Excluir playlist
+playlist-confirm = As faixas continuarão na sua biblioteca.
+playlist-add = Adicionar à playlist…
+playlist-add-tracks = Adicionar faixas…
+playlist-added = Adicionado à playlist
+playlist-empty = Ainda não há faixas
+playlist-unavailable = Faixa indisponível
+playlist-missing = Algumas faixas estão indisponíveis. A fila não foi alterada.
+playlist-order = Ordem de seleção
+playlist-remove = Remover da playlist
+playlist-up = Mover para cima
+playlist-down = Mover para baixo
+playlist-block = Selecione faixas consecutivas para movê-las juntas.
+playlist-undo = Desfazer alteração
+playlist-stale = A playlist mudou. Confira e tente novamente.
+playlist-title = Digite um nome para a playlist.
+playlist-search = Buscar faixas na sua biblioteca
+playlist-nothing = Nenhuma playlist encontrada
+playlist-mark = Marcar
+playlist-range = Intervalo
+playlist-move = Mover
+playlist-play = Reproduzir playlist
+playlist-save = Salvar
+playlist-off = As playlists estão desativadas.
+
 card-copy-failed = Falha ao copiar · Use Mostrar arquivo para copiar manualmente
 
 note-merged = Artista associado pelo nome sem ID do MusicBrainz

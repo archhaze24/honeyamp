@@ -1057,6 +1057,36 @@ card-synced-count = { $count ->
 app-time-left = { $time } left
 app-out-of = { $shown } of { $total }
 
+app-playlists = Playlists
+playlist-new = New playlist…
+playlist-create = Create
+playlist-name = Playlist name
+playlist-rename = Rename…
+playlist-delete = Delete playlist
+playlist-confirm = Tracks will stay in your library.
+playlist-add = Add to playlist…
+playlist-add-tracks = Add tracks…
+playlist-added = Added to playlist
+playlist-empty = No tracks yet
+playlist-unavailable = Track unavailable
+playlist-missing = Some tracks are unavailable. The queue is unchanged.
+playlist-order = Selection order
+playlist-remove = Remove from playlist
+playlist-up = Move up
+playlist-down = Move down
+playlist-block = Select consecutive tracks to move them together.
+playlist-undo = Undo edit
+playlist-stale = Playlist changed. Review it and try again.
+playlist-title = Enter a playlist name.
+playlist-search = Find tracks in your library
+playlist-nothing = No matching playlists
+playlist-mark = Mark
+playlist-range = Range
+playlist-move = Move
+playlist-play = Play playlist
+playlist-save = Save
+playlist-off = Playlists are disabled.
+
 card-copy-failed = Copy failed · Use Show file to copy manually
 
 note-merged = Matched by name without a MusicBrainz ID

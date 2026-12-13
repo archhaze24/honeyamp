@@ -1057,6 +1057,36 @@ card-synced-count = { $count ->
 app-time-left = { $time } to go
 app-out-of = { $shown } of { $total }
 
+app-playlists = Playlists
+playlist-new = New playlist…
+playlist-create = Create
+playlist-name = Playlist name
+playlist-rename = Rename…
+playlist-delete = Scuttle playlist
+playlist-confirm = Yer shanties stay in the hold.
+playlist-add = Add to playlist…
+playlist-add-tracks = Add shanties…
+playlist-added = Added to playlist
+playlist-empty = No shanties yet
+playlist-unavailable = Shanty missing
+playlist-missing = Some shanties be missing. The deck’s unchanged.
+playlist-order = Marking order
+playlist-remove = Take off playlist
+playlist-up = Hoist up
+playlist-down = Lower down
+playlist-block = Mark shanties in a row to move ’em together.
+playlist-undo = Undo edit
+playlist-stale = Yer playlist changed. Check it and try again.
+playlist-title = Give yer playlist a name.
+playlist-search = Find shanties in yer hold
+playlist-nothing = No matching playlists
+playlist-mark = Mark
+playlist-range = Haul
+playlist-move = Move
+playlist-play = Play playlist
+playlist-save = Save
+playlist-off = Playlists be disabled.
+
 card-copy-failed = Copy failed · Show loot, copy by hand
 
 note-merged = Name only · no MusicBrainz ID

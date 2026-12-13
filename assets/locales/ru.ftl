@@ -1091,6 +1091,36 @@ card-synced-count = { $count ->
 app-time-left = Осталось { $time }
 app-out-of = { $shown } из { $total }
 
+app-playlists = Плейлисты
+playlist-new = Новый плейлист…
+playlist-create = Создать
+playlist-name = Название плейлиста
+playlist-rename = Переименовать…
+playlist-delete = Удалить плейлист
+playlist-confirm = Треки останутся в библиотеке.
+playlist-add = Добавить в плейлист…
+playlist-add-tracks = Добавить треки…
+playlist-added = Добавлено в плейлист
+playlist-empty = Пока нет треков
+playlist-unavailable = Трек недоступен
+playlist-missing = Некоторые треки недоступны. Очередь не изменилась.
+playlist-order = Порядок выбора
+playlist-remove = Убрать из плейлиста
+playlist-up = Переместить вверх
+playlist-down = Переместить вниз
+playlist-block = Чтобы переместить несколько треков вместе, выберите их подряд.
+playlist-undo = Отменить изменение
+playlist-stale = Плейлист изменился. Проверьте его и попробуйте снова.
+playlist-title = Введите название плейлиста.
+playlist-search = Найти треки в библиотеке
+playlist-nothing = Подходящих плейлистов нет
+playlist-mark = Отметить
+playlist-range = Диапазон
+playlist-move = Переместить
+playlist-play = Воспроизвести плейлист
+playlist-save = Сохранить
+playlist-off = Плейлисты отключены.
+
 card-copy-failed = Не удалось скопировать · Нажмите «Показать файл» и скопируйте вручную
 
 note-merged = Исполнитель определён по имени без MusicBrainz ID

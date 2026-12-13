@@ -7,6 +7,8 @@
 
 use serde::Deserialize;
 
+use super::Config;
+
 /// What albums are grouped by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -157,6 +159,33 @@ pub fn resolve_view(views: &[View], name: &str) -> Option<usize> {
     by_name(views).or_else(by_number).or_else(|| by_name(&default_views()).filter(|&position| position < views.len()))
 }
 
+impl Config {
+    /// The built-in tab uses a separate name if an album view already owns this one.
+    pub fn playlist_tab(&self) -> Option<&'static str> {
+        if !self.library.playlists {
+            return None;
+        }
+        ["Playlists", "Playlists (built-in)"]
+            .into_iter()
+            .find(|name| !self.views.iter().any(|view| view.name.trim().eq_ignore_ascii_case(name)))
+    }
+
+    /// Tab names in navigation order, before translation.
+    pub fn tab_names(&self) -> Vec<String> {
+        self.views.iter().map(|view| view.name.clone()).chain(self.playlist_tab().map(String::from)).collect()
+    }
+
+    /// Preserve configured names and positional shortcuts for album views.
+    pub fn resolve_tab(&self, name: &str) -> Option<usize> {
+        resolve_view(&self.views, name).or_else(|| {
+            let tab = self.playlist_tab()?;
+            let name = name.trim();
+            (name.eq_ignore_ascii_case(tab) || name.parse::<usize>() == Ok(self.views.len() + 1))
+                .then_some(self.views.len())
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +200,23 @@ mod tests {
         let mut names: Vec<String> = views.iter().map(|v| v.name.to_lowercase()).collect();
         names.dedup();
         assert_eq!(names.len(), views.len());
+    }
+
+    #[test]
+    fn playlists_follow_album_views_without_taking_over_their_shortcuts() {
+        let mut config = Config::default();
+        config.views.truncate(1);
+        assert_eq!(config.tab_names(), ["Albums", "Playlists"]);
+        assert_eq!(config.resolve_tab(" playlists "), Some(1));
+        assert_eq!(config.resolve_tab("2"), Some(1));
+        assert_eq!(config.resolve_tab("Artists"), None);
+        config.views[0].name = "PLAYLISTS".into();
+        assert_eq!(config.resolve_tab("Playlists"), Some(0));
+        assert_eq!(config.resolve_tab("Playlists (built-in)"), Some(1));
+        config.library.playlists = false;
+        assert_eq!(config.tab_names(), ["PLAYLISTS"]);
+        assert_eq!(config.resolve_tab("2"), None);
+        assert_eq!(config.resolve_tab("Playlists (built-in)"), None);
     }
 
     #[test]

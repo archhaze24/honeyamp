@@ -817,6 +817,47 @@ fn search_results_play_albums_tracks_and_lyric_lines() {
 }
 
 #[test]
+fn playlist_tab_cycles_restores_and_leaves_when_disabled() {
+    require_encoders!();
+    let fixture = Fixture::new(300);
+    let mut config = fixture.config();
+    config.views.truncate(1);
+    let mut h = Harness::start(fixture.options(config.clone()));
+    h.wait_ready();
+    h.player.command(Command::PreviousView).expect("wrap to playlists");
+    h.wait("playlist tab", |h| {
+        h.state.view == "Playlists" && h.view.as_ref().is_some_and(|view| view.name == "Playlists")
+    });
+    h.player.command(Command::NextView).expect("wrap to albums");
+    h.wait("album tab", |h| h.state.view == "Albums");
+    h.player.command(Command::View("2".into())).expect("playlist number");
+    h.wait("playlist tab by number", |h| h.state.view == "Playlists");
+    h.player.send(Request::SaveBrowseState(BrowseState {
+        view: "Playlists".into(),
+        selected: None,
+        open_album: None,
+        open_group: None,
+        track_cursor: None,
+        scroll: 0.0,
+        focus: "grid".into(),
+    }));
+    h.player.shutdown();
+
+    let mut h = Harness::start(fixture.options(config.clone()));
+    h.wait_ready();
+    assert_eq!(h.state.view, "Playlists");
+    config.library.playlists = false;
+    h.player.send(Request::SetConfig(Box::new(config.clone())));
+    h.wait("disabled playlists", |h| h.state.view == "Albums");
+    h.player.shutdown();
+
+    let mut h = Harness::start(fixture.options(config));
+    h.wait_ready();
+    assert_eq!(h.state.view, "Albums");
+    assert_eq!(h.state.browse, None);
+}
+
+#[test]
 fn the_view_is_filtered_as_typed_and_follows_the_view() {
     require_encoders!();
     let fixture = Fixture::new(300);

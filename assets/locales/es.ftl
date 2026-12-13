@@ -1060,6 +1060,36 @@ card-synced-count = { $count ->
 app-time-left = Tiempo restante · { $time }
 app-out-of = { $shown } de { $total }
 
+app-playlists = Listas de reproducción
+playlist-new = Nueva lista de reproducción…
+playlist-create = Crear
+playlist-name = Nombre de la lista
+playlist-rename = Cambiar nombre…
+playlist-delete = Eliminar lista de reproducción
+playlist-confirm = Las pistas se conservarán en tu biblioteca.
+playlist-add = Añadir a una lista de reproducción…
+playlist-add-tracks = Añadir pistas…
+playlist-added = Se ha añadido a la lista
+playlist-empty = Todavía no hay pistas
+playlist-unavailable = Pista no disponible
+playlist-missing = Algunas pistas no están disponibles. La cola no ha cambiado.
+playlist-order = Orden de selección
+playlist-remove = Quitar de la lista
+playlist-up = Subir
+playlist-down = Bajar
+playlist-block = Selecciona pistas consecutivas para moverlas juntas.
+playlist-undo = Deshacer cambio
+playlist-stale = La lista ha cambiado. Revísala e inténtalo de nuevo.
+playlist-title = Introduce un nombre para la lista.
+playlist-search = Buscar pistas en tu biblioteca
+playlist-nothing = No hay listas que coincidan
+playlist-mark = Marcar
+playlist-range = Intervalo
+playlist-move = Mover
+playlist-play = Reproducir lista
+playlist-save = Guardar
+playlist-off = Las listas de reproducción están desactivadas.
+
 card-copy-failed = Error al copiar · Usa Mostrar archivo para copiarlo manualmente
 
 note-merged = Asignado por nombre sin ID de MusicBrainz

@@ -27,7 +27,7 @@ use crate::command::{
     Animation, Change, Command, FilterOrder, FrameRate, FrameRates, LyricsChoice, LyricsFetchScope, LyricsVisual,
     PowerSetting, Zoom,
 };
-use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, find_view, resolve_view};
+use crate::config::{Config, OutputDelaySetting, RootChange, change_library_roots, default_views, find_view};
 use crate::gain::GainMode;
 use crate::history::Play;
 use crate::history_sync::{Report, Worker};
@@ -261,6 +261,7 @@ struct Core {
     gate: Option<Gate>,
     /// Lyrics from LRCLIB for tracks without local synced lyrics.
     online_lyrics: Option<OnlineLyrics>,
+    /// The playlist tab follows the configured album views.
     view_index: usize,
     view: Arc<ArrangedView>,
     /// The order the queue continues in with `next-album`: the view as the user chose it,
@@ -351,6 +352,24 @@ struct Core {
     start_deadline: Option<Instant>,
 }
 
+/// Playlists supply their own rows. Keep a plain album order for library search
+/// and queue continuation while that tab is shown.
+fn arrange_tab(
+    config: &Config,
+    index: usize,
+    catalog: Arc<Catalog>,
+    last_played: &HashMap<AlbumKey, SystemTime>,
+) -> Arc<ArrangedView> {
+    if let Some(view) = config.views.get(index) {
+        return Arc::new(arrange(catalog, view, last_played));
+    }
+    let mut albums = arrange(catalog, &default_views()[0], last_played);
+    if let Some(name) = config.playlist_tab() {
+        name.clone_into(&mut albums.name);
+    }
+    Arc::new(albums)
+}
+
 impl Core {
     fn new(setup: CoreSetup, mut data: UserData) -> Core {
         let publish = setup.publish;
@@ -361,9 +380,11 @@ impl Core {
         }
         let catalog = Arc::new(Catalog::new(Arc::new(Library::default())));
         // The view the listener was in last.
-        let browse = data.setting(BROWSE_STATE_SETTING).and_then(|text| BrowseState::from_setting(&text)).map(Arc::new);
-        let view_index = browse.as_ref().and_then(|state| resolve_view(&config.views, &state.view)).unwrap_or(0);
-        let view = Arc::new(arrange(catalog.clone(), &config.views[view_index], &HashMap::new()));
+        let saved = data.setting(BROWSE_STATE_SETTING).and_then(|text| BrowseState::from_setting(&text));
+        let (view_index, browse) = saved
+            .and_then(|state| Some((config.resolve_tab(&state.view)?, Some(Arc::new(state)))))
+            .unwrap_or((0, None));
+        let view = arrange_tab(&config, view_index, catalog.clone(), &HashMap::new());
         let waiting = data.waiting_for_store();
         let (volume, muted) = load_volume(&mut data);
         let (ui, file_preferences) = preferences::load(&mut data, &mut config, setup.config_file.as_deref(), &publish);
@@ -904,8 +925,7 @@ impl Core {
     /// changed what the view holds, which also renews the order the queue continues in;
     /// a re-sort by a new play does not.
     fn publish_view(&mut self, user: bool) {
-        let view = &self.config.views[self.view_index.min(self.config.views.len() - 1)];
-        self.view = Arc::new(arrange(self.catalog.clone(), view, &self.last_played));
+        self.view = arrange_tab(&self.config, self.view_index, self.catalog.clone(), &self.last_played);
         if user {
             self.order_view = self.view.clone();
         }
@@ -1932,7 +1952,7 @@ impl Core {
             Command::LyricsSource(choice) => self.lyrics_source(choice),
             Command::OutputDelay(change) => self.output_delay_correction(change),
             Command::View(name) => {
-                if let Some(index) = resolve_view(&self.config.views, &name) {
+                if let Some(index) = self.config.resolve_tab(&name) {
                     self.view_index = index;
                     self.publish_view(true);
                 } else {
@@ -1940,7 +1960,7 @@ impl Core {
                 }
             }
             Command::NextView | Command::PreviousView => {
-                let count = self.config.views.len();
+                let count = self.config.views.len() + usize::from(self.config.playlist_tab().is_some());
                 let step = if command == Command::NextView { 1 } else { count - usize::from(steps) % count };
                 self.view_index = (self.view_index + step) % count;
                 self.publish_view(true);
@@ -2615,7 +2635,9 @@ impl Core {
         if config.library.resolved_roots() != self.config.library.resolved_roots() {
             self.job(LibraryJob::SetRoots(config.library.resolved_roots()));
         }
-        let views_changed = config.views != self.config.views;
+        let playlists_open = self.view_index == self.config.views.len();
+        let views_changed =
+            config.views != self.config.views || config.library.playlists != self.config.library.playlists;
         let view_name = self.view.name.clone();
         let recovering = self.config.startup_fallback;
         self.config = config;
@@ -2632,9 +2654,13 @@ impl Core {
         self.permissions_changed(old_setup);
         self.artist_pictures.set(self.ui.artist_pictures);
         if views_changed {
-            self.view_index = find_view(&self.config.views, &view_name)
-                .and_then(|view| self.config.views.iter().position(|v| v == view))
-                .unwrap_or(0);
+            self.view_index = if playlists_open {
+                self.config.playlist_tab().map_or(0, |_| self.config.views.len())
+            } else {
+                find_view(&self.config.views, &view_name)
+                    .and_then(|view| self.config.views.iter().position(|v| v == view))
+                    .unwrap_or(0)
+            };
             self.publish_view(true);
         }
         self.apply_output_delay();

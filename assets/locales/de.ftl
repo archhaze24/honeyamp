@@ -1057,6 +1057,36 @@ card-synced-count = { $count ->
 app-time-left = noch { $time }
 app-out-of = { $shown } von { $total }
 
+app-playlists = Wiedergabelisten
+playlist-new = Neue Wiedergabeliste…
+playlist-create = Erstellen
+playlist-name = Name der Wiedergabeliste
+playlist-rename = Umbenennen…
+playlist-delete = Wiedergabeliste löschen
+playlist-confirm = Die Titel bleiben in deiner Mediathek.
+playlist-add = Zur Wiedergabeliste hinzufügen…
+playlist-add-tracks = Titel hinzufügen…
+playlist-added = Zur Wiedergabeliste hinzugefügt
+playlist-empty = Noch keine Titel
+playlist-unavailable = Titel nicht verfügbar
+playlist-missing = Einige Titel sind nicht verfügbar. Die Warteschlange bleibt unverändert.
+playlist-order = Reihenfolge der Auswahl
+playlist-remove = Aus Wiedergabeliste entfernen
+playlist-up = Nach oben verschieben
+playlist-down = Nach unten verschieben
+playlist-block = Wähle aufeinanderfolgende Titel aus, um sie gemeinsam zu verschieben.
+playlist-undo = Änderung rückgängig machen
+playlist-stale = Die Wiedergabeliste hat sich geändert. Prüfe sie und versuche es erneut.
+playlist-title = Gib einen Namen für die Wiedergabeliste ein.
+playlist-search = Titel in deiner Mediathek suchen
+playlist-nothing = Keine passenden Wiedergabelisten
+playlist-mark = Markieren
+playlist-range = Bereich
+playlist-move = Verschieben
+playlist-play = Wiedergabeliste abspielen
+playlist-save = Speichern
+playlist-off = Wiedergabelisten sind deaktiviert.
+
 card-copy-failed = Kopieren fehlgeschlagen · Mit „Datei anzeigen“ manuell kopieren
 
 note-merged = Ohne MusicBrainz-ID nach Namen zugeordnet

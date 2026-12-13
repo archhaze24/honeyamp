@@ -1060,6 +1060,36 @@ card-synced-count = { $count ->
 app-time-left = Temps restant · { $time }
 app-out-of = { $shown } sur { $total }
 
+app-playlists = Listes de lecture
+playlist-new = Nouvelle liste de lecture…
+playlist-create = Créer
+playlist-name = Nom de la liste de lecture
+playlist-rename = Renommer…
+playlist-delete = Supprimer la liste de lecture
+playlist-confirm = Les morceaux resteront dans votre bibliothèque.
+playlist-add = Ajouter à une liste de lecture…
+playlist-add-tracks = Ajouter des morceaux…
+playlist-added = Ajout à la liste de lecture effectué
+playlist-empty = Aucun morceau pour le moment
+playlist-unavailable = Morceau indisponible
+playlist-missing = Certains morceaux sont indisponibles. La file d’attente reste inchangée.
+playlist-order = Ordre de sélection
+playlist-remove = Retirer de la liste de lecture
+playlist-up = Monter
+playlist-down = Descendre
+playlist-block = Sélectionnez des morceaux consécutifs pour les déplacer ensemble.
+playlist-undo = Annuler la modification
+playlist-stale = La liste de lecture a changé. Vérifiez-la et réessayez.
+playlist-title = Saisissez un nom pour la liste de lecture.
+playlist-search = Rechercher des morceaux dans votre bibliothèque
+playlist-nothing = Aucune liste de lecture correspondante
+playlist-mark = Marquer
+playlist-range = Plage
+playlist-move = Déplacer
+playlist-play = Lire la liste de lecture
+playlist-save = Enregistrer
+playlist-off = Les listes de lecture sont désactivées.
+
 card-copy-failed = Échec de la copie · Utilisez Afficher le fichier pour copier manuellement
 
 note-merged = Artiste identifié par son nom sans identifiant MusicBrainz

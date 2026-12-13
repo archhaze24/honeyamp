@@ -1038,6 +1038,36 @@ card-synced-count = { $count ->
 app-time-left = 残り{ $time }
 app-out-of = { $shown } / { $total }
 
+app-playlists = プレイリスト
+playlist-new = 新規プレイリスト…
+playlist-create = 作成
+playlist-name = プレイリスト名
+playlist-rename = 名前を変更…
+playlist-delete = プレイリストを削除
+playlist-confirm = 曲はライブラリに残ります。
+playlist-add = プレイリストに追加…
+playlist-add-tracks = 曲を追加…
+playlist-added = プレイリストに追加しました
+playlist-empty = まだ曲がありません
+playlist-unavailable = 曲を利用できません
+playlist-missing = 一部の曲を利用できません。キューは変更されていません。
+playlist-order = 選択順
+playlist-remove = プレイリストから削除
+playlist-up = 上に移動
+playlist-down = 下に移動
+playlist-block = 複数の曲をまとめて移動するには、連続する曲を選択してください。
+playlist-undo = 変更を取り消す
+playlist-stale = プレイリストが変更されました。内容を確認して、もう一度お試しください。
+playlist-title = プレイリスト名を入力してください。
+playlist-search = ライブラリ内の曲を検索
+playlist-nothing = 一致するプレイリストがありません
+playlist-mark = マーク
+playlist-range = 範囲
+playlist-move = 移動
+playlist-play = プレイリストを再生
+playlist-save = 保存
+playlist-off = プレイリストは無効です。
+
 card-copy-failed = コピー失敗 · 「ファイルを表示」から手動でコピーしてください
 
 note-merged = MusicBrainz ID がないため名前で照合

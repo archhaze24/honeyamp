@@ -1038,6 +1038,36 @@ card-synced-count = { $count ->
 app-time-left = { $time } 남음
 app-out-of = { $shown } / { $total }
 
+app-playlists = 플레이리스트
+playlist-new = 새 플레이리스트…
+playlist-create = 만들기
+playlist-name = 플레이리스트 이름
+playlist-rename = 이름 변경…
+playlist-delete = 플레이리스트 삭제
+playlist-confirm = 곡은 보관함에 그대로 남습니다.
+playlist-add = 플레이리스트에 추가…
+playlist-add-tracks = 곡 추가…
+playlist-added = 플레이리스트에 추가했습니다
+playlist-empty = 아직 곡이 없습니다
+playlist-unavailable = 사용할 수 없는 곡
+playlist-missing = 일부 곡을 사용할 수 없습니다. 대기열은 변경되지 않았습니다.
+playlist-order = 선택 순서
+playlist-remove = 플레이리스트에서 제거
+playlist-up = 위로 이동
+playlist-down = 아래로 이동
+playlist-block = 여러 곡을 함께 이동하려면 연속된 곡을 선택하세요.
+playlist-undo = 변경 취소
+playlist-stale = 플레이리스트가 변경되었습니다. 내용을 확인한 후 다시 시도하세요.
+playlist-title = 플레이리스트 이름을 입력하세요.
+playlist-search = 보관함에서 곡 찾기
+playlist-nothing = 일치하는 플레이리스트가 없습니다
+playlist-mark = 표시
+playlist-range = 범위
+playlist-move = 이동
+playlist-play = 플레이리스트 재생
+playlist-save = 저장
+playlist-off = 플레이리스트가 비활성화되어 있습니다.
+
 card-copy-failed = 복사 실패 · ‘파일 보기’를 눌러 직접 복사하세요
 
 note-merged = MusicBrainz ID가 없어 이름으로 연결함

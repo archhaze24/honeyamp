@@ -1038,6 +1038,36 @@ card-synced-count = { $count ->
 app-time-left = tersisa { $time }
 app-out-of = { $shown } dari { $total }
 
+app-playlists = Daftar putar
+playlist-new = Daftar putar baru…
+playlist-create = Buat
+playlist-name = Nama daftar putar
+playlist-rename = Ganti nama…
+playlist-delete = Hapus daftar putar
+playlist-confirm = Lagu akan tetap ada di koleksi Anda.
+playlist-add = Tambahkan ke daftar putar…
+playlist-add-tracks = Tambahkan lagu…
+playlist-added = Ditambahkan ke daftar putar
+playlist-empty = Belum ada lagu
+playlist-unavailable = Lagu tidak tersedia
+playlist-missing = Beberapa lagu tidak tersedia. Antrean tidak berubah.
+playlist-order = Urutan pemilihan
+playlist-remove = Keluarkan dari daftar putar
+playlist-up = Pindahkan ke atas
+playlist-down = Pindahkan ke bawah
+playlist-block = Pilih lagu yang berurutan untuk memindahkannya sekaligus.
+playlist-undo = Urungkan perubahan
+playlist-stale = Daftar putar berubah. Periksa dan coba lagi.
+playlist-title = Masukkan nama daftar putar.
+playlist-search = Cari lagu di koleksi Anda
+playlist-nothing = Tidak ada daftar putar yang cocok
+playlist-mark = Tandai
+playlist-range = Rentang
+playlist-move = Pindahkan
+playlist-play = Putar daftar putar
+playlist-save = Simpan
+playlist-off = Daftar putar dinonaktifkan.
+
 card-copy-failed = Gagal menyalin · Gunakan “Tampilkan berkas” untuk menyalin secara manual
 
 note-merged = Dicocokkan berdasarkan nama tanpa ID MusicBrainz

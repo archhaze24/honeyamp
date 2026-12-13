@@ -1038,6 +1038,36 @@ card-synced-count = { $count ->
 app-time-left = 还需 { $time }
 app-out-of = { $shown } / { $total }
 
+app-playlists = 播放列表
+playlist-new = 新建播放列表…
+playlist-create = 创建
+playlist-name = 播放列表名称
+playlist-rename = 重命名…
+playlist-delete = 删除播放列表
+playlist-confirm = 曲目仍会保留在音乐库中。
+playlist-add = 添加到播放列表…
+playlist-add-tracks = 添加曲目…
+playlist-added = 已添加到播放列表
+playlist-empty = 暂无曲目
+playlist-unavailable = 曲目不可用
+playlist-missing = 部分曲目不可用。队列未更改。
+playlist-order = 选择顺序
+playlist-remove = 从播放列表中移除
+playlist-up = 上移
+playlist-down = 下移
+playlist-block = 选择连续的曲目即可一起移动。
+playlist-undo = 撤销更改
+playlist-stale = 播放列表已更改。请检查后重试。
+playlist-title = 请输入播放列表名称。
+playlist-search = 在音乐库中查找曲目
+playlist-nothing = 没有匹配的播放列表
+playlist-mark = 标记
+playlist-range = 范围
+playlist-move = 移动
+playlist-play = 播放此列表
+playlist-save = 保存
+playlist-off = 播放列表已停用。
+
 card-copy-failed = 复制失败 · 请点击“显示文件”手动复制
 
 note-merged = 缺少 MusicBrainz ID，已按名称匹配

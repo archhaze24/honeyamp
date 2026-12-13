@@ -152,6 +152,7 @@ static SYSTEM: LazyLock<usize> = LazyLock::new(|| preferred(sys_locale::get_loca
 pub fn view_name(name: &str) -> &str {
     match name {
         "Albums" => tr("app-albums"),
+        "Playlists" => tr("app-playlists"),
         "Artists" => tr("app-artists"),
         "Years" => tr("app-years"),
         "Genres" => tr("app-genres"),

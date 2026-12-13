@@ -1054,6 +1054,36 @@ card-synced-count = { $count ->
 app-time-left = { $time } kaldı
 app-out-of = { $shown } / { $total }
 
+app-playlists = Çalma listeleri
+playlist-new = Yeni çalma listesi…
+playlist-create = Oluştur
+playlist-name = Çalma listesi adı
+playlist-rename = Yeniden adlandır…
+playlist-delete = Çalma listesini sil
+playlist-confirm = Parçalar kitaplığınızda kalacak.
+playlist-add = Çalma listesine ekle…
+playlist-add-tracks = Parça ekle…
+playlist-added = Çalma listesine eklendi
+playlist-empty = Henüz parça yok
+playlist-unavailable = Parça kullanılamıyor
+playlist-missing = Bazı parçalar kullanılamıyor. Çalma sırası değişmedi.
+playlist-order = Seçim sırası
+playlist-remove = Çalma listesinden çıkar
+playlist-up = Yukarı taşı
+playlist-down = Aşağı taşı
+playlist-block = Birden fazla parçayı birlikte taşımak için art arda gelen parçaları seçin.
+playlist-undo = Değişikliği geri al
+playlist-stale = Çalma listesi değişti. Listeyi kontrol edip tekrar deneyin.
+playlist-title = Çalma listesi için bir ad girin.
+playlist-search = Kitaplığınızda parça arayın
+playlist-nothing = Eşleşen çalma listesi yok
+playlist-mark = İşaretle
+playlist-range = Aralık
+playlist-move = Taşı
+playlist-play = Listeyi çal
+playlist-save = Kaydet
+playlist-off = Çalma listeleri devre dışı.
+
 card-copy-failed = Kopyalanamadı · Elle kopyalamak için “Dosyayı göster” seçeneğini kullanın
 
 note-merged = MusicBrainz kimliği olmadan ada göre eşleştirildi
