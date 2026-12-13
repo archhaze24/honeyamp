@@ -171,6 +171,7 @@ pub const DEFAULT_BINDINGS: &[(Context, &str, &str)] = &[
     (Context::Global, "g t", "next-view"),
     (Context::Global, "g T", "previous-view"),
     (Context::Global, "g p", "goto-playing"),
+    (Context::Global, "g P", "goto-playing-track"),
     (Context::Global, "<leader> m", "show-playing-details"),
     // The capital of a view's letter: that view at the playing album.
     (Context::Global, "g A", "goto-playing album"),
@@ -919,6 +920,7 @@ mod tests {
             check(Context::Grid, "<F11>", Command::ToggleFullscreen);
             check(Context::Grid, "<C-l>", Command::FocusPanel(Panel::Right));
             check(Context::Grid, "gp", Command::GotoPlaying);
+            check(Context::Grid, "gP", Command::GotoPlayingTrack);
             check(Context::Grid, "<C-q>", Command::Quit);
             for context in [Context::Grid, Context::Album, Context::Queue, Context::Search] {
                 check(context, "<C-c>", Command::CopySelection);
@@ -1124,6 +1126,7 @@ mod tests {
                 ("y", "view Years"),
                 ("A", "goto-playing album"),
                 ("N", "goto-playing genre"),
+                ("P", "goto-playing-track"),
                 ("R", "goto-playing artist"),
                 ("T", "previous-view"),
                 ("Y", "goto-playing year"),
@@ -1166,7 +1169,7 @@ mod tests {
         // From nothing typed: every first key, with prefixes counted.
         let first = keymap.continuations(Context::Queue, &[]);
         let g = first.iter().find(|next| next.key.to_string() == "g").expect("g");
-        assert_eq!((g.command, g.longer), (None, 22));
+        assert_eq!((g.command, g.longer), (None, 23));
         let escape = first.iter().find(|next| next.key.to_string() == "<Esc>").expect("Esc");
         assert_eq!(escape.command, Some(&Command::Close), "Esc clears marks before leaving the queue");
         let range = first.iter().find(|next| next.key.to_string() == "V").expect("V");

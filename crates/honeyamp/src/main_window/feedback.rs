@@ -623,6 +623,7 @@ mod tests {
             Command::TogglePanel(honeyamp_core::command::Panel::Left),
             Command::ToggleLyricsFullscreen,
             Command::GotoPlaying,
+            Command::GotoPlayingTrack,
         ] {
             assert_eq!(Topic::of(&command), None, "{command}");
         }

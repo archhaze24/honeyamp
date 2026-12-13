@@ -206,7 +206,9 @@ fn command_for(command: RemoteCommand) -> Command {
 pub(crate) fn transport(state: &PlayerState) -> TransportAvailability {
     TransportAvailability {
         play: state.queue.track_count > 0,
-        previous: state.queue.track_count > state.up_next.len(),
+        // Repeat can put the current track back into up_next. After the queue
+        // ends there is no current track, but Previous can still go back.
+        previous: state.queue.current.is_some() || state.queue.track_count > state.up_next.len(),
         next: state.can_advance,
     }
 }

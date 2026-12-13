@@ -635,7 +635,7 @@ impl QueueView {
             .collect();
         self.geometry = Geometry::with_rows(blocks, |i| if self.albums[i].playlist { PLAYLIST_ROW } else { ROW });
         if let Some(flow) = &mut self.reflow {
-            flow.measure(&self.albums, &self.geometry);
+            flow.measure(&self.albums, &self.geometry, Clock::global(cx));
         }
         self.cursor = self.cursor.and_then(|(entry, track)| {
             let album = self.position_of(entry)?;

@@ -15,7 +15,7 @@ use honeyamp_core::library::{
 };
 use honeyamp_core::player::{AlbumMatch, CurrentLyrics, QueueView, SearchResponse, SectionKind, Target, Waveform};
 use honeyamp_core::queue::{EntryId, Shuffle};
-use honeyamp_core::store::PlaylistSummary;
+use honeyamp_core::store::{Playlist, PlaylistSummary, PlaylistTrack};
 use honeyamp_ui::album_grid::{
     AlbumDetails, AlbumKey, AlbumTrack, GridAlbum, GroupAlbum, GroupDetails, MetaPart, TrackMark, fallback_colors,
 };
@@ -648,6 +648,27 @@ fn result_id(section: SectionKind, target: &Target, title: &str) -> u64 {
     hasher.finish() & !PLAYLIST_BIT
 }
 
+/// The first four distinct local covers, in playlist order, for both the grid and search.
+pub(crate) fn playlist_artwork(catalog: &honeyamp_core::catalog::Catalog, playlist: &Playlist) -> Vec<LibraryAlbumKey> {
+    let mut seen = Vec::with_capacity(4);
+    playlist
+        .entries
+        .iter()
+        .filter_map(|entry| {
+            let PlaylistTrack::Local(key) = &entry.track else { return None };
+            let (_, track) = catalog.track_in_album(*key)?;
+            let album = catalog.library().album(track.album)?;
+            let cover = album.cover.as_ref()?.key;
+            if seen.contains(&cover) {
+                return None;
+            }
+            seen.push(cover);
+            Some(album.key)
+        })
+        .take(4)
+        .collect()
+}
+
 // SQLite gives playlists positive signed IDs. Reserve the high bit for them.
 const PLAYLIST_BIT: u64 = 1 << 63;
 
@@ -677,7 +698,7 @@ fn playlist_section(query: &str, lists: &[PlaylistSummary]) -> Option<(SearchSec
             subtitle: honeyamp_i18n::format("ui-tracks", &[("count", list.entry_count.into())]).into(),
             action: honeyamp_i18n::tr("playlist-play").into(),
             colors: colors(None, place),
-            cover: None,
+            covers: Vec::new(),
             missing_cover: true,
             artist_picture: None,
             round: false,
@@ -703,8 +724,8 @@ pub(crate) struct Search {
     pub results: SearchResults,
     /// What each result id stands for.
     pub targets: HashMap<u64, Target>,
-    /// The album whose cover each result shows, by result id.
-    pub albums: HashMap<u64, LibraryAlbumKey>,
+    /// Albums in display order for each result, including playlist collages.
+    pub albums: HashMap<u64, Vec<LibraryAlbumKey>>,
 }
 
 /// The results of a search for the popup, with what each result id stands for and
@@ -734,7 +755,7 @@ pub(crate) fn search(response: &SearchResponse, playlists: &[PlaylistSummary]) -
                     let id = result_id(section.kind, &hit.target, &hit.title);
                     targets.insert(id, hit.target.clone());
                     if let Some(album) = hit.album {
-                        albums.insert(id, album);
+                        albums.insert(id, vec![album]);
                     }
                     if correction.is_none() {
                         correction.clone_from(&hit.correction);
@@ -750,7 +771,7 @@ pub(crate) fn search(response: &SearchResponse, playlists: &[PlaylistSummary]) -
                     SearchRow {
                         missing_cover: false,
                         id,
-                        cover: None,
+                        covers: Vec::new(),
                         artist_picture: None,
                         colors: colors(hit.cover_colour, place),
                         round: section.kind == SectionKind::Artists,
@@ -843,6 +864,7 @@ mod tests {
 
     fn track(entry: u64, seconds: u64, current: bool) -> CoreTrack {
         CoreTrack {
+            origin: None,
             album: None,
             album_title: None,
             remote: None,

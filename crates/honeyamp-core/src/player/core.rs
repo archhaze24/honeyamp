@@ -1846,6 +1846,7 @@ impl Core {
             Request::Play(_)
                 | Request::PlayTracks(_)
                 | Request::Playlist(..)
+                | Request::SavedPlaylist(..)
                 | Request::Stream(..)
                 | Request::PlayFromLine(_)
                 | Request::JumpTo(_)
@@ -1877,10 +1878,18 @@ impl Core {
             Request::Command(command) => self.command(command, 1),
             Request::Counted(command, count) => self.command(command, count.clamp(1, 9999)),
             Request::Play(target) => self.play_target(target, false),
-            Request::PlayTracks(tracks) => {
-                self.play_tracks(None, tracks.into_iter().map(crate::store::PlaylistTrack::Local), None)
+            Request::PlayTracks(tracks) => self.play_tracks(
+                None,
+                tracks.into_iter().map(|key| (None, crate::store::PlaylistTrack::Local(key))),
+                None,
+            ),
+            Request::Playlist(name, tracks, placement) => {
+                self.play_tracks(Some(name), tracks.into_iter().map(|track| (None, track)), placement)
             }
-            Request::Playlist(name, tracks, placement) => self.play_tracks(Some(name), tracks.into_iter(), placement),
+            Request::SavedPlaylist(id, name, tracks, placement) => {
+                let rows = tracks.into_iter().map(|(entry, track)| (Some((id, entry)), track));
+                self.play_tracks(Some(name), rows, placement)
+            }
             Request::Stream(item, placement) => {
                 if self.stream_enabled(&item) {
                     self.apply_selection(vec![Selection::Track(item.queued())], placement);
@@ -2412,12 +2421,12 @@ impl Core {
         let restart_after = self.config.playback.previous_restarts_after;
         let mut back = match by_album {
             true => self.queue.previous_album(played, restart_after),
-            false => self.queue.previous(played, restart_after),
+            false => self.queue.previous_with_repeat(played, restart_after, self.repeat),
         };
         // Only the first step can use the elapsed time. The engine may
         // still report that same time until it processes the next seek.
         for _ in 1..steps {
-            let earlier = self.queue.previous(Duration::ZERO, restart_after);
+            let earlier = self.queue.previous_with_repeat(Duration::ZERO, restart_after, self.repeat);
             if !matches!(earlier, Back::Play(_)) {
                 break;
             }
@@ -2731,7 +2740,7 @@ impl Core {
     fn play_tracks(
         &mut self,
         name: Option<String>,
-        tracks: impl ExactSizeIterator<Item = crate::store::PlaylistTrack>,
+        tracks: impl ExactSizeIterator<Item = (Option<crate::queue::PlaylistOrigin>, crate::store::PlaylistTrack)>,
         placement: Option<Placement>,
     ) {
         use crate::store::PlaylistTrack;
@@ -2742,11 +2751,11 @@ impl Core {
             return self.error("the playlist is empty".into());
         }
         let mut selection = Vec::with_capacity(tracks.len());
-        for item in tracks {
+        for (origin, item) in tracks {
             let key = match item {
                 PlaylistTrack::Local(key) => key,
                 PlaylistTrack::Stream(remote) if self.stream_enabled(&remote) => {
-                    selection.push(remote.queued());
+                    selection.push((origin, remote.queued()));
                     continue;
                 }
                 _ => return self.error(tr("plugins-stream-unavailable").into()),
@@ -2757,11 +2766,11 @@ impl Core {
             if !self.catalog.is_reachable(&track.path) {
                 return self.error(format!("{key} is offline"));
             }
-            selection.push(track);
+            selection.push((origin, track));
         }
         let selection = match name {
             Some(name) => vec![Selection::Playlist(name, selection)],
-            None => selection.into_iter().map(Selection::Track).collect(),
+            None => selection.into_iter().map(|(_, track)| Selection::Track(track)).collect(),
         };
         self.apply_selection(selection, placement);
     }

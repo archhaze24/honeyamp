@@ -90,21 +90,8 @@ impl Board {
     }
 
     fn artwork(&self, playlist: &Playlist) -> Vec<AlbumKey> {
-        let mut seen = Vec::with_capacity(4);
-        playlist
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                let (_, album, _) = self.metadata(&entry.track)?;
-                let art = album.cover.as_ref()?;
-                if seen.contains(&art.key) {
-                    return None;
-                }
-                seen.push(art.key);
-                Some(grid_key(&album.key))
-            })
-            .take(4)
-            .collect()
+        let Some(catalog) = &self.catalog else { return Vec::new() };
+        crate::backend::playlist_artwork(catalog, playlist).iter().map(grid_key).collect()
     }
 
     pub(in crate::main_window) fn new(window: &mut Window, focus: FocusHandle, cx: &mut Context<MainWindow>) -> Self {
@@ -282,11 +269,17 @@ impl MainWindow {
     pub(in crate::main_window) fn refresh_playlist_playing(&self, cx: &mut App) {
         let b = &self.playlists;
         let (Some(grid), Some(ed)) = (&b.grid, &b.editor) else { return };
-        let track = self.shown_track.as_ref().and_then(|(key, index, _)| {
-            ed.playlist.entries.iter().position(|entry| {
-                b.metadata(&entry.track).is_some_and(|(_, a, i)| grid_key(&a.key) == *key && i == *index)
+        let track = if let Some((id, row)) = playing_origin(cx)
+            && id == ed.playlist.summary.id
+        {
+            ed.playlist.entries.iter().position(|entry| entry.id == row)
+        } else {
+            self.shown_track.as_ref().and_then(|(key, index, _)| {
+                ed.playlist.entries.iter().position(|entry| {
+                    b.metadata(&entry.track).is_some_and(|(_, a, i)| grid_key(&a.key) == *key && i == *index)
+                })
             })
-        });
+        };
         grid.update(cx, |g, cx| g.set_playing_track(AlbumKey(ed.playlist.summary.id as u64), track, cx));
     }
 

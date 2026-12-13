@@ -95,7 +95,8 @@ With items marked in the library, `play-album` and `play-selection` replace the 
 | `back` | | Go back one step after following a link |
 | `focus-next` | | Move the keyboard focus to the next area |
 | `focus-previous` | `focus-prev` | Move the keyboard focus to the previous area |
-| `goto-playing [artist\|year\|genre\|album]` | | Find the playing album in this view, open the album, or go to its artist, year or genre |
+| `goto-playing [artist\|year\|genre\|album]` | | Find the playing playlist or album, open the album, or go to its artist, year or genre |
+| `goto-playing-track` | | Select the playing track in its playlist or album |
 | `goto-cursor <album\|artist\|year\|genre>` | | Go to the album, artist, year or genre of the keyboard selection in the library or queue. On a track row, `artist` follows the track's artist credit |
 
 ## Panels and views

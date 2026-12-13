@@ -1,7 +1,7 @@
 //! Retarget the painted positions, including a fold interrupted halfway through.
 //! The logical queue changes immediately. Only the presentation retains old positions.
 use super::*;
-use crate::motion::{Motion, Tween};
+use crate::motion::{Motion, Tween, playlist_progress};
 
 const SHIFT: Motion = Motion::REORDER;
 
@@ -23,10 +23,17 @@ struct RowFrame {
 }
 
 impl Reflow {
-    pub(super) fn measure(&mut self, albums: &[QueueAlbum], geometry: &Geometry) {
+    pub(super) fn measure(&mut self, albums: &[QueueAlbum], geometry: &Geometry, clock: &Clock) {
         self.travel = 0.0..0.0;
         for (i, album) in albums.iter().enumerate() {
             if let Some(old) = self.blocks.get(&album.id) {
+                if album.playlist && old.fold > 0.0 && !geometry.folded[i] && self.growth == 0.0 {
+                    let growth = geometry.height_of(i) - old.height;
+                    if growth > 0.0 {
+                        self.growth = growth;
+                        self.phase = clock.tween(0.0, 1.0, Motion::PLAYLIST_OPEN);
+                    }
+                }
                 let delta = old.top - geometry.tops[i];
                 self.travel.start = self.travel.start.min(delta);
                 self.travel.end = self.travel.end.max(delta + old.height - geometry.height_of(i));
@@ -67,6 +74,7 @@ impl Moved {
 
 pub(super) struct Reflow {
     phase: Tween,
+    growth: f32,
     blocks: HashMap<u64, BlockFrame>,
     rows: HashMap<u64, RowFrame>,
     total: f32,
@@ -158,9 +166,10 @@ impl QueueView {
         let Some(old) = flow.blocks.get(&id) else {
             return BlockFrame { alpha: appear(t), ..target };
         };
+        let travel = playlist_progress(t, flow.growth, self.viewport);
         BlockFrame {
-            top: interpolate(old.top, target.top, t),
-            height: interpolate(old.height, target.height, t),
+            top: interpolate(old.top, target.top, travel),
+            height: interpolate(old.height, target.height, travel),
             alpha: interpolate(old.alpha, 1.0, t),
             fold: interpolate(old.fold, target.fold, t),
             summary: interpolate(old.summary, target.summary, t),
@@ -192,7 +201,9 @@ impl QueueView {
 
     pub(super) fn painted_total(&self, now: Time) -> f32 {
         let total = self.geometry.total();
-        self.reflow.as_ref().map_or(total, |flow| interpolate(flow.total, total, flow.phase.value(now)))
+        self.reflow.as_ref().map_or(total, |flow| {
+            interpolate(flow.total, total, playlist_progress(flow.phase.value(now), flow.growth, self.viewport))
+        })
     }
 
     pub(super) fn capture(&mut self, cx: &App) {
@@ -221,6 +232,7 @@ impl QueueView {
         }
         self.reflow = Some(Reflow {
             phase: clock.tween_at(now, 0.0, 1.0, SHIFT),
+            growth: 0.0,
             total: self.painted_total(now),
             blocks,
             rows,
@@ -269,6 +281,7 @@ mod tests {
             .collect();
         let mut flow = Reflow {
             phase: Tween::fixed(0.0),
+            growth: 0.0,
             total: 0.0,
             moved: None,
             rows: HashMap::new(),
@@ -286,7 +299,7 @@ mod tests {
                 })
                 .collect(),
         };
-        flow.measure(&albums, &after);
+        flow.measure(&albums, &after, &Clock::new());
         flow.shift_origin(-147.0);
         for step in 0..=20 {
             let t = step as f32 / 20.0;

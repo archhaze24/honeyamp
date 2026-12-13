@@ -13,7 +13,7 @@ use gpui::{AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, 
 use honeyamp_core::config::{Config, PreferenceKind, SettingEdit, SettingValue};
 use honeyamp_core::keys::{Key, KeyStroke};
 use honeyamp_i18n::tr;
-use honeyamp_ui::motion::{Clock, Time};
+use honeyamp_ui::motion::{Clock, Spring, Time};
 use honeyamp_ui::text_input::{SelectAll, TextInput, TextInputEvent};
 
 use super::{MainWindow, popup_motion::PopupMotion};
@@ -174,6 +174,12 @@ impl Dialog {
     }
 }
 
+struct Wheel {
+    pane: &'static str,
+    scroll: ScrollHandle,
+    spring: Spring,
+}
+
 pub(super) struct Settings {
     pub(super) original: Config,
     pub(super) error: Option<String>,
@@ -183,6 +189,8 @@ pub(super) struct Settings {
     visible: Vec<Item>,
     index: usize,
     focus: Focus,
+    after_edit: Focus,
+    wheel: Option<Wheel>,
     handle: FocusHandle,
     prior: Option<FocusHandle>,
     query: String,
@@ -262,6 +270,8 @@ impl Settings {
             error: None,
             index: 0,
             focus: Focus::Sidebar,
+            after_edit: Focus::Row,
+            wheel: None,
             query: String::new(),
             menu: None,
             dialog: None,
@@ -339,6 +349,7 @@ impl Settings {
     }
 
     fn update_list(&mut self) {
+        self.wheel = None;
         self.visible = self.rows.visible(&self.section, &self.query);
         self.index = 0;
         self.scroll.set_offset(Default::default());
@@ -386,7 +397,6 @@ impl Settings {
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<MainWindow>) -> Option<Action> {
         let item = *self.visible.get(index)?;
-        self.select(index);
         match item {
             Item::Official if !self.working => {
                 use honeyamp_plugins::registry::{OFFICIAL_KEY, OFFICIAL_URL};
@@ -451,6 +461,7 @@ impl Settings {
                     }
                     _ if field.key.starts_with("link-remove:") => self.prompt(Prompt::RemoveLink(field.key.clone()), 0),
                     _ => {
+                        self.after_edit = self.focus;
                         self.focus = Focus::Edit;
                         self.edit_input(&raw(&field.value), window, cx);
                     }
@@ -622,7 +633,6 @@ impl Settings {
             Event::Row(index) => self.select(index),
             Event::Activate(index) => return self.activate(index, window, cx),
             Event::Reset(index) => {
-                self.select(index);
                 let item = *self.visible.get(index)?;
                 if self.rows.get(item)?.resettable() {
                     match item {
@@ -645,7 +655,7 @@ impl Settings {
                     return None;
                 }
                 if self.focus == Focus::Edit {
-                    self.focus = Focus::Row;
+                    self.focus = self.after_edit;
                 } else if self.focus == Focus::Search || !self.query.is_empty() {
                     return self.event(Event::Section(self.section_index()), window, cx);
                 } else if self.focus == Focus::Row {
@@ -837,6 +847,20 @@ impl Settings {
 impl MainWindow {
     fn settings_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.settings.as_mut() {
+            state.wheel = None;
+            // A pointer chooses the setting to change without navigating the keyboard cursor.
+            if let Event::Row(index) | Event::Activate(index) | Event::Reset(index) = event {
+                if index >= state.visible.len() {
+                    return;
+                }
+                state.index = index;
+                state.focus = Focus::Sidebar;
+                if matches!(event, Event::Row(_)) {
+                    window.focus(&state.handle, cx);
+                    cx.notify();
+                    return;
+                }
+            }
             let action = state.event(event, window, cx);
             self.settings_dispatch(action, window, cx);
         }
@@ -858,8 +882,10 @@ impl MainWindow {
                 && state.dialog.is_none()
             {
                 if state.focus == Focus::Edit {
-                    state.focus = if state.visible.is_empty() { Focus::Sidebar } else { Focus::Row };
-                    state.reveal();
+                    state.focus = if state.visible.is_empty() { Focus::Sidebar } else { state.after_edit };
+                    if state.focus == Focus::Row {
+                        state.reveal();
+                    }
                 }
                 window.focus(&state.handle, cx);
             }
@@ -875,6 +901,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(state) = self.settings.as_mut() else { return false };
+        state.wheel = None;
         let (handled, action) = state.key(stroke, repeat, window, cx);
         if handled {
             self.settings_dispatch(action, window, cx);

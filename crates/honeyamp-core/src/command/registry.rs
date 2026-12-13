@@ -473,12 +473,15 @@ static COMMANDS: &[CommandSpec] = &[
         "Move the keyboard focus to the previous area",
         |_| Ok(Command::FocusPrevious),
     ),
+    spec("goto-playing-track", &[], Navigation, NO_ARGS, "Select the playing track in its playlist or album", |_| {
+        Ok(Command::GotoPlayingTrack)
+    }),
     spec(
         "goto-playing",
         &[],
         Navigation,
         FACET_ARG,
-        "Find the playing album in this view, open the album, or go to its artist, year or genre",
+        "Find the playing playlist or album, open the album, or go to its artist, year or genre",
         |a| Ok(a.optional(Facet::from_name)?.map_or(Command::GotoPlaying, Command::GotoPlayingIn)),
     ),
     spec(
@@ -1171,6 +1174,7 @@ mod tests {
             Command::GotoLyricsCurrent,
             Command::Back,
             Command::GotoPlaying,
+            Command::GotoPlayingTrack,
             Command::GotoPlayingIn(Facet::Year),
             Command::GotoPlayingIn(Facet::Album),
             Command::GotoCursor(Facet::Artist),

@@ -17,6 +17,7 @@ random album to the end.
 | `+` or `=`, `-` | Volume up or down by 5 |
 | `m` | Mute or unmute |
 | `s` | Shuffle: off, tracks, albums, in turn |
+| `R` | Cycle through repeat modes |
 | `,x` | Stop |
 
 "Previous" restarts the track once more than 3 seconds of it were played, and goes to the previous track before that.
@@ -27,7 +28,7 @@ and press Enter. In the [config file](configuration.md#playback), look for `prev
 Shuffle by **tracks** plays the tracks of the queue in random order. Shuffle by **albums** plays the albums in random
 order, each album's tracks in order. Tracks already played keep their places.
 
-The queue stays grouped by album. Its heading shows the shuffle mode and time left in the queue.
+The queue groups tracks by album or by the playlist you queued. Its heading shows the shuffle mode and time left in the queue.
 Dimmed tracks are behind you in playback order. **Up next** on the full-screen lyrics screen
 shows the order you will hear.
 
@@ -37,7 +38,9 @@ Moving the slider restores sound at the new level.
 While the queue has keyboard focus, a track change keeps your selection in place, even when
 the next album starts. Esc clears all marks first. With nothing marked, Esc returns to the grid and follows playback again.
 
-There is no repeat mode. When the queue ends, honeyamp stops, unless `queue_end` in the config says to go on with the
+Press `R` or click Repeat next to the volume control to cycle through off, the whole queue, the queued part of the current album or playlist, and one track. To check the mode, type `:repeat` and read the value in the command palette, then press Esc. You can also hover over Repeat. Playlist repeat includes tracks from every album in that queued copy. When a queue, album or playlist loops, Previous near the start of the first track wraps to the last track in playback order. With one track on repeat, Next still skips to the next track.
+
+With repeat off, honeyamp stops at the end of the queue unless `queue_end` in the config says to go on with the
 next album of the current view or with a random album. The album to go on with is queued as the last track starts,
 so the change is gapless too; a queue that goes on like this keeps only its 500 most recently played tracks.
 

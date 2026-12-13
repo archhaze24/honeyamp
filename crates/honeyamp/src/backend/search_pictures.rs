@@ -34,6 +34,7 @@ pub(super) struct SearchPictures {
     generation: Arc<AtomicU64>,
     pending: Option<Task<()>>,
     playlists: Option<Vec<PlaylistSummary>>,
+    artwork: HashMap<i64, Vec<LibraryKey>>,
     lru: VecDeque<(Key, Thumbnail)>,
     loading: HashSet<Key>,
 }
@@ -48,6 +49,7 @@ impl SearchPictures {
             generation: Arc::default(),
             pending: None,
             playlists: None,
+            artwork: HashMap::new(),
             lru: VecDeque::new(),
             loading: HashSet::new(),
         }
@@ -59,6 +61,7 @@ impl SearchPictures {
         if query.is_none() {
             self.shown_side = 0;
             self.playlists = None;
+            self.artwork.clear();
         }
         self.query = query;
         self.side = side;
@@ -70,12 +73,14 @@ impl SearchPictures {
     /// listening, and closing the popup or entering command mode clears it.
     pub(super) fn refresh_query(&mut self) -> Option<&str> {
         self.query.as_ref()?;
+        self.artwork.clear();
         self.advance();
         self.query.as_deref()
     }
 
     pub(super) fn playlists_changed(&mut self) -> Option<&str> {
         self.playlists = None;
+        self.artwork.clear();
         if self.query.as_deref()?.trim().is_empty() {
             return None;
         }
@@ -126,7 +131,9 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, 
     if pictures.playlists.is_none() && !response.query.trim().is_empty() && app::state(cx).config.library.playlists {
         let serial = pictures.advance();
         let target = Rc::downgrade(shared);
-        let job = cx.background_spawn(async { crate::api::playlist_summaries() });
+        let job = cx.background_spawn(async {
+            crate::api::search_playlist_store().and_then(|mut db| db.playlists(true).list().ok()).unwrap_or_default()
+        });
         pictures.pending = Some(cx.spawn(async move |cx| {
             let lists = job.await;
             cx.update(|cx| {
@@ -137,16 +144,70 @@ pub(super) fn show(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, 
                 }
                 state.search_pictures.playlists = Some(lists);
                 drop(state);
-                prepare(&shared, &response, cx);
+                prepare(&shared, response, cx);
             });
         }));
         return;
     }
     drop(state);
-    prepare(shared, &response, cx);
+    prepare(shared, response, cx);
 }
 
-fn prepare(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: &mut App) {
+fn prepare(shared: &Rc<RefCell<Shared>>, response: Arc<SearchResponse>, cx: &mut App) {
+    let mut state = shared.borrow_mut();
+    let pictures = &state.search_pictures;
+    let mut converted = convert::search(&response, pictures.playlists.as_deref().unwrap_or_default());
+    let mut missing = Vec::new();
+    for row in converted.results.sections.iter().flat_map(|section| &section.rows) {
+        let Some(id) = convert::playlist_id(row.id) else { continue };
+        if let Some(albums) = pictures.artwork.get(&id) {
+            converted.albums.insert(row.id, albums.clone());
+        } else {
+            missing.push((row.id, id));
+        }
+    }
+    // Read entries only for the matching rows, once per popup. Keep just their album keys.
+    if !missing.is_empty()
+        && let Some(catalog) = state.view.as_ref().map(|view| view.catalog.clone())
+    {
+        let serial = state.search_pictures.advance();
+        let target = Rc::downgrade(shared);
+        let job = cx.background_spawn(async move {
+            let mut store = crate::api::search_playlist_store()?;
+            let mut lists = store.playlists(true);
+            Some(
+                missing
+                    .into_iter()
+                    .filter_map(|(row, id)| {
+                        let playlist = lists.get(id).ok()?;
+                        Some((row, id, convert::playlist_artwork(&catalog, &playlist)))
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        });
+        state.search_pictures.pending = Some(cx.spawn(async move |cx| {
+            let albums = job.await;
+            cx.update(|cx| {
+                let Some(shared) = target.upgrade() else { return };
+                let mut state = shared.borrow_mut();
+                if state.search_pictures.generation.load(Ordering::Relaxed) != serial {
+                    return;
+                }
+                for (row, id, keys) in albums.into_iter().flatten() {
+                    state.search_pictures.artwork.insert(id, keys.clone());
+                    converted.albums.insert(row, keys);
+                }
+                drop(state);
+                prepare_images(&shared, &response, converted, cx);
+            });
+        }));
+        return;
+    }
+    drop(state);
+    prepare_images(shared, &response, converted, cx);
+}
+
+fn prepare_images(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, converted: convert::Search, cx: &mut App) {
     let query = response.query.clone();
     let (generation, serial, side, cache_dir, converted, missing, wanted, cache) = {
         let mut state = shared.borrow_mut();
@@ -158,7 +219,6 @@ fn prepare(shared: &Rc<RefCell<Shared>>, response: &SearchResponse, cx: &mut App
         let serial = pictures.advance();
         let side = pictures.side;
         let mut missing = Vec::new();
-        let converted = convert::search(response, pictures.playlists.as_deref().unwrap_or_default());
         // With the pictures off, artist results show their covers: nothing to prepare.
         for target in converted.targets.values().filter(|_| on) {
             let Target::Artist(artist) = target else { continue };
@@ -252,14 +312,13 @@ const COVER_WAIT: Duration = Duration::from_millis(8);
 /// show, once each, that are not at hand.
 fn wanted_covers(
     rows: impl Iterator<Item = u64>,
-    albums: &HashMap<u64, LibraryKey>,
+    albums: &HashMap<u64, Vec<LibraryKey>>,
     at_hand: impl Fn(&CoverKey) -> bool,
     source_of: impl Fn(&LibraryKey) -> Option<CoverSource>,
     limit: usize,
 ) -> Vec<CoverSource> {
     let mut wanted: Vec<CoverSource> = Vec::new();
-    for id in rows.take(limit) {
-        let Some(source) = albums.get(&id).and_then(&source_of) else { continue };
+    for source in rows.take(limit).filter_map(|id| albums.get(&id)).flatten().filter_map(source_of) {
         if !at_hand(&source.key) && wanted.iter().all(|known| known.key != source.key) {
             wanted.push(source);
         }
@@ -306,11 +365,13 @@ fn install(
         state.search_query.clone_from(&query);
         state.search_pictures.shown_side = side;
         state.thumbs.clear_search_rows();
-        for (row, album) in converted.albums {
-            let Some(source) = state.cover_source(&album) else { continue };
-            state.thumbs.for_row(source.key);
-            state.thumbs.search_rows.insert(row, source.key);
-            state.thumbs.search.insert(source.key, source);
+        for (row, albums) in converted.albums {
+            for album in albums {
+                let Some(source) = state.cover_source(&album) else { continue };
+                state.thumbs.for_row(source.key);
+                state.thumbs.search_rows.entry(row).or_default().push(source.key);
+                state.thumbs.search.insert(source.key, source);
+            }
         }
         state.request_thumbs();
         request(&state);
@@ -447,11 +508,15 @@ mod tests {
         let mut pictures = SearchPictures::new(PathBuf::new());
         pictures.search(Some("ночь".into()), 64);
         pictures.playlists = Some(Vec::new());
+        pictures.artwork.insert(1, vec![LibraryKey::from_names("artist", "old")]);
         assert_eq!(pictures.playlists_changed(), Some("ночь"));
+        assert!(pictures.artwork.is_empty());
         assert!(pictures.playlists.is_none());
         pictures.search(Some(String::new()), 64);
+        pictures.artwork.insert(1, Vec::new());
         let serial = pictures.generation.load(Ordering::Relaxed);
         assert_eq!(pictures.playlists_changed(), None);
+        assert!(pictures.artwork.is_empty());
         assert_eq!(pictures.generation.load(Ordering::Relaxed), serial);
         pictures.playlists = Some(Vec::new());
         pictures.search(None, 0);
@@ -491,8 +556,8 @@ mod tests {
         let key = |number: u64| CoverKey([number as u8; 16]);
         // Rows 1..=6 show albums 1..=6, except 3 (a track of album 2: the same cover)
         // and 5 (no album).
-        let albums: HashMap<u64, LibraryKey> =
-            [(1, 1), (2, 2), (3, 2), (4, 4), (6, 6)].into_iter().map(|(row, a)| (row, album(a))).collect();
+        let mut albums: HashMap<u64, Vec<LibraryKey>> =
+            [(1, 1), (2, 2), (3, 2), (4, 4), (6, 6)].into_iter().map(|(row, a)| (row, vec![album(a)])).collect();
         let source_of = |wanted: &LibraryKey| {
             (1..=6).find(|number| album(*number) == *wanted).map(|number| CoverSource {
                 key: key(number),
@@ -506,6 +571,9 @@ mod tests {
         assert_eq!(keys(wanted), [key(2), key(4)], "row 6 is past the limit");
         let wanted = wanted_covers(1..=6, &albums, |_| false, source_of, 99);
         assert_eq!(keys(wanted), [key(1), key(2), key(4), key(6)]);
+        albums.insert(1, vec![album(3), album(2), album(1)]);
+        let wanted = wanted_covers(1..=6, &albums, |_| false, source_of, 2);
+        assert_eq!(keys(wanted), [key(3), key(2), key(1)]);
     }
 
     #[test]

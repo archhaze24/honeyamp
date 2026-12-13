@@ -97,6 +97,8 @@ CREATE TABLE key_moves(
      ALTER TABLE playlist_entries ADD COLUMN remote_json TEXT;",
     "ALTER TABLE session_entries ADD COLUMN playlist_id INTEGER;
      ALTER TABLE session_entries ADD COLUMN playlist_name TEXT;",
+    "ALTER TABLE session_entries ADD COLUMN source_playlist_id INTEGER;
+     ALTER TABLE session_entries ADD COLUMN source_entry_id INTEGER;",
 ];
 
 /// The settings key of the output delay correction of a device: the prefix and the device's
@@ -832,7 +834,8 @@ impl UserStore {
         {
             let mut insert = transaction.prepare(
                 "INSERT INTO session_entries(list_index, play_position, track_key, album_key, path, group_id, group_size, \
-                 remote_json, playlist_id, playlist_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 remote_json, playlist_id, playlist_name, source_playlist_id, source_entry_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             for (index, (entry, position)) in queue.entries.iter().zip(&play_positions).enumerate() {
                 let position = position.ok_or(StoreError::CorruptSession("the play order misses a track"))?;
@@ -842,6 +845,7 @@ impl UserStore {
                     Some(group) => (Some(to_i64_u64(group.id)?), Some(to_i64(group.size)?)),
                     None => (None, None),
                 };
+                let origin = entry.playlist.as_ref().and_then(|p| p.origin);
                 insert.execute(params![
                     to_i64(index)?,
                     to_i64(position)?,
@@ -859,6 +863,8 @@ impl UserStore {
                         .map_err(|_| StoreError::CorruptSession("invalid source metadata"))?,
                     entry.playlist.as_ref().map(|p| to_i64_u64(p.id)).transpose()?,
                     entry.playlist.as_ref().map(|p| p.name.as_ref()),
+                    origin.map(|(playlist, _)| playlist),
+                    origin.map(|(_, entry)| entry),
                 ])?;
             }
         }
@@ -903,7 +909,7 @@ impl UserStore {
 
         let mut statement = transaction.prepare(
             "SELECT list_index, play_position, track_key, album_key, path, group_id, group_size, remote_json, \
-             playlist_id, playlist_name \
+             playlist_id, playlist_name, source_playlist_id, source_entry_id \
              FROM session_entries ORDER BY list_index",
         )?;
         let rows = statement.query_map([], |row| {
@@ -921,12 +927,15 @@ impl UserStore {
                 row.get::<_, Option<String>>(7)?,
                 row.get::<_, Option<i64>>(8)?,
                 row.get::<_, Option<String>>(9)?,
+                row.get::<_, Option<i64>>(10)?,
+                row.get::<_, Option<i64>>(11)?,
             ))
         })?;
         let mut entries = Vec::new();
         let mut play_positions = Vec::new();
         for (expected, row) in rows.enumerate() {
-            let (index, play_position, mut track, group_id, group_size, remote, playlist_id, name) = row?;
+            let (index, play_position, mut track, group_id, group_size, remote, playlist_id, name, source, entry) =
+                row?;
             if let Some(json) = remote {
                 let item: crate::net::playback::Remote =
                     serde_json::from_str(&json).map_err(|_| StoreError::CorruptSession("invalid source metadata"))?;
@@ -949,11 +958,17 @@ impl UserStore {
                 }),
                 _ => return Err(StoreError::CorruptSession("half an album group")),
             };
-            let playlist = match (playlist_id, name) {
+            let origin = match (source, entry) {
                 (None, None) => None,
+                (Some(id), Some(entry)) => Some((id, entry)),
+                _ => return Err(StoreError::CorruptSession("incomplete playlist origin")),
+            };
+            let playlist = match (playlist_id, name) {
+                (None, None) if origin.is_none() => None,
                 (Some(id), Some(name)) if group.is_none() => Some(crate::queue::PlaylistGroup {
                     id: u64::try_from(id).map_err(|_| StoreError::CorruptSession("negative playlist group"))?,
                     name: name.into(),
+                    origin,
                 }),
                 _ => return Err(StoreError::CorruptSession("invalid playlist group")),
             };
@@ -1145,7 +1160,7 @@ mod tests {
                     SnapshotEntry {
                         track: track("h:03", "mb:b"),
                         group: None,
-                        playlist: Some(crate::queue::PlaylistGroup { id: 5, name: "Mix".into() }),
+                        playlist: Some(crate::queue::PlaylistGroup { id: 5, name: "Mix".into(), origin: None }),
                     },
                 ],
                 order: vec![0, 2, 1],
@@ -1329,6 +1344,7 @@ mod tests {
             .unwrap();
         assert!(!data.contains("token") && !data.contains("cdn.example.org"));
         saved.queue.entries[2].track = remote.queued();
+        saved.queue.entries[2].playlist.as_mut().unwrap().origin = Some((playlist.summary.id, playlist.entries[2].id));
         saved.queue.cursor = Cursor::At(2);
         store.save_session(&saved).unwrap();
         let data: String = store
@@ -1505,6 +1521,28 @@ mod tests {
         let error = UserStore::open(&garbage).expect_err("refused");
         assert!(matches!(error, StoreError::ForeignDatabase { .. }), "{error:?}");
         assert_eq!(std::fs::read(&garbage).expect("read"), bytes);
+    }
+
+    #[test]
+    fn version_8_playlist_blocks_have_no_saved_origin() {
+        let (_dir, path) = temp();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let raw = Connection::open(&path).unwrap();
+        for step in &MIGRATIONS[..8] {
+            raw.execute_batch(step).unwrap();
+        }
+        raw.pragma_update(None, "application_id", APPLICATION_ID).unwrap();
+        raw.pragma_update(None, "user_version", 8).unwrap();
+        raw.execute("INSERT INTO session VALUES (1, 'at', 0, 'off', 42)", []).unwrap();
+        raw.execute(
+            "INSERT INTO session_entries VALUES (0, 0, 'track', 'album', 'file', NULL, NULL, NULL, 7, 'Mix')",
+            [],
+        )
+        .unwrap();
+        drop(raw);
+        let saved = UserStore::open(&path).unwrap().load_session().unwrap().unwrap();
+        let block = saved.queue.entries[0].playlist.as_ref().unwrap();
+        assert_eq!((block.id, block.name.as_ref(), block.origin), (7, "Mix", None));
     }
 
     #[test]

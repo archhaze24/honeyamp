@@ -440,7 +440,7 @@ impl MainWindow {
             }
         }
         self.shown_track = shown;
-        if self.playlists.active && !same {
+        if self.playlists.active {
             self.refresh_playlist_playing(cx);
         }
         let screen_track = now.as_ref().map(|now| ScreenTrack {

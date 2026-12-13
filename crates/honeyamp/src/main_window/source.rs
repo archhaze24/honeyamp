@@ -70,7 +70,7 @@ impl MainWindow {
         }
     }
 
-    fn leave_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let s = &mut self.source;
         s.generation += 1;
         s.pending = None;

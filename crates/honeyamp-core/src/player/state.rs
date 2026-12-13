@@ -288,6 +288,8 @@ pub struct QueueAlbum {
 /// A track of a [`QueueAlbum`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueTrack {
+    /// Saved playlist and entry IDs, independent of the queue insertion.
+    pub origin: Option<(i64, i64)>,
     /// Source album for artwork and navigation within a playlist.
     pub album: Option<AlbumKey>,
     /// Original album title for a row in a playlist.
@@ -337,6 +339,7 @@ impl QueueView {
                     .unwrap_or_default()
             };
             let mut queue_track = QueueTrack {
+                origin: playlist.and_then(|p| p.origin),
                 album: album.map(|a| a.key),
                 album_title: playlist.map(|_| album_title()),
                 remote: track.remote.clone(),
@@ -417,7 +420,16 @@ mod tests {
         let ids = catalog.albums();
         let first = catalog.queue_tracks(ids[0]);
         let second = catalog.queue_tracks(ids[1]);
-        let mix = || Selection::Playlist("Mix".into(), vec![first[0].clone(), second[0].clone(), first[0].clone()]);
+        let mix = || {
+            Selection::Playlist(
+                "Mix".into(),
+                vec![
+                    (Some((7, 9)), first[0].clone()),
+                    (Some((7, 3)), second[0].clone()),
+                    (Some((7, 8)), first[0].clone()),
+                ],
+            )
+        };
         let mut queue = Queue::new();
         queue.apply_selection(vec![mix()], None);
         queue.insert_album(first.clone(), Placement::End).unwrap();
@@ -436,6 +448,10 @@ mod tests {
         assert_eq!(block.tracks[1].album_title.as_deref(), Some("Two"));
         assert_eq!(block.tracks[0].key, block.tracks[2].key);
         assert_ne!(block.tracks[0].entry, block.tracks[2].entry);
+        assert_eq!(block.tracks[0].origin, Some((7, 9)));
+        assert_eq!(block.tracks[2].origin, Some((7, 8)));
+        assert_eq!(view.albums[0].tracks[0].origin, block.tracks[0].origin);
+        assert_eq!(view.albums[3].tracks[0].origin, None);
         assert_eq!(queue.gain_mode(1, crate::gain::GainSetting::Auto), Some(GainMode::Track));
         assert_eq!(queue.gain_mode(6, crate::gain::GainSetting::Auto), Some(GainMode::Album));
     }
@@ -456,11 +472,13 @@ mod tests {
         };
         tracks.push(Arc::new(remote).queued());
         let mut queue = Queue::new();
-        queue.apply_selection(vec![crate::queue::Selection::Playlist("Mixed".into(), tracks)], None);
+        let rows = tracks.into_iter().map(|track| (None, track)).collect();
+        queue.apply_selection(vec![crate::queue::Selection::Playlist("Mixed".into(), rows)], None);
         let view = QueueView::new(&queue, &catalog, Some(1));
         assert_eq!(view.albums.len(), 1);
         let row = &view.albums[0].tracks[1];
         assert!(row.current && row.remote.is_some());
+        assert_eq!(row.origin, None);
         assert_eq!(row.artist, "Sky");
         assert_eq!(row.album_title.as_deref(), Some("Night"));
     }

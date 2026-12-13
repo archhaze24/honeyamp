@@ -1159,7 +1159,7 @@ impl Gallery {
                     missing_cover: false,
                     // Given by the section below.
                     id: 0,
-                    cover: self.covers.get(&index).cloned(),
+                    covers: vec![self.covers.get(&index).cloned()],
                     artist_picture: None,
                     colors: self.albums[index].colors,
                     round: false,

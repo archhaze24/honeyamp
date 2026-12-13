@@ -1084,6 +1084,17 @@ impl MainWindow {
                 _ => {}
             }
         }
+        if self.source.active && matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack) {
+            self.leave_source(window, cx);
+        }
+        if matches!(command, Command::GotoPlaying | Command::GotoPlayingTrack)
+            && app::state(cx).config.library.playlists
+            && let Some((id, row)) = playlists::playing_origin(cx)
+        {
+            let entry = (command == Command::GotoPlayingTrack).then_some(row);
+            self.show_target(LinkTarget::PlayingPlaylist { id, entry }, window, cx);
+            return Ok(None);
+        }
         match command {
             Command::NewPlaylist => self.playlist_action(playlists::Action::New, window, cx),
             Command::AddToPlaylist => {
@@ -1315,6 +1326,11 @@ impl MainWindow {
                 let next = areas[(at + step) % areas.len()];
                 self.focus_area(next, window, cx)?;
                 self.show_cursor(next, cx);
+            }
+            Command::GotoPlayingTrack => {
+                let target = player::with(cx, |p, cx| p.playing_target(Facet::Album, cx))
+                    .ok_or(DispatchError::NothingSelected)?;
+                self.show_target(target, window, cx);
             }
             Command::GotoPlaying if self.playlists.active => {
                 let Some(LinkTarget::Album { view, album, .. }) =
@@ -2564,7 +2580,11 @@ impl MainWindow {
             self.back.push(here);
         }
         let there = match target {
-            LinkTarget::Playlist(id) => return self.show_playlist(id, window, cx),
+            LinkTarget::Playlist(id) => return self.show_playlist(id, playlists::Landing::Open, window, cx),
+            LinkTarget::PlayingPlaylist { id, entry } => {
+                let landing = entry.map_or(playlists::Landing::Cover, playlists::Landing::Track);
+                return self.show_playlist(id, landing, window, cx);
+            }
             LinkTarget::Unit { view, unit } => {
                 let (selected, open) = (Some(unit), Some(unit));
                 Place {

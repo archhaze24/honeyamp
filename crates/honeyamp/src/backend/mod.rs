@@ -16,6 +16,8 @@ mod search_pictures;
 pub(crate) mod spectrum;
 mod thumbs;
 
+pub(crate) use convert::playlist_artwork;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -432,10 +434,19 @@ impl Shared {
     fn search_results(&self) -> SearchResults {
         let mut results = self.search.clone();
         for row in results.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
-            row.missing_cover = !self.thumbs.search_rows.contains_key(&row.id);
-            if let Some(thumb) = self.thumbs.search_rows.get(&row.id).and_then(|key| self.thumbs.get(key)) {
-                row.cover = Some(thumb.image.clone());
-                row.colors = thumb.colors.or_else(|| thumb.colour.map(art::colors_of)).unwrap_or(row.colors);
+            let Some(keys) = self.thumbs.search_rows.get(&row.id) else {
+                row.missing_cover = true;
+                continue;
+            };
+            row.missing_cover = false;
+            for key in keys {
+                let thumb = self.thumbs.get(key);
+                if row.covers.is_empty()
+                    && let Some(thumb) = thumb
+                {
+                    row.colors = thumb.colors.or_else(|| thumb.colour.map(art::colors_of)).unwrap_or(row.colors);
+                }
+                row.covers.push(thumb.map(|thumb| thumb.image.clone()));
             }
         }
         results

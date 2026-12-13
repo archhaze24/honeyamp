@@ -115,10 +115,13 @@ pub struct Track {
     pub path: PathBuf,
 }
 
+/// A saved playlist ID and the ID of one occurrence within it.
+pub type PlaylistOrigin = (i64, i64);
+
 /// A library selection, keeping whole albums distinct from individually chosen tracks.
 pub(crate) enum Selection {
     Album(Vec<Track>),
-    Playlist(String, Vec<Track>),
+    Playlist(String, Vec<(Option<PlaylistOrigin>, Track)>),
     Track(Track),
 }
 
@@ -216,6 +219,8 @@ pub struct PlaylistGroup {
     pub id: u64,
     /// The name at enqueue time.
     pub name: Arc<str>,
+    /// Source of this row, independent of the queue block.
+    pub origin: Option<PlaylistOrigin>,
 }
 
 /// A track of a [`QueueSnapshot`].
@@ -384,18 +389,21 @@ impl Queue {
     /// At most one cycle, so even a queue of broken tracks can be exhausted.
     /// A shuffled block may be scattered across the play order.
     pub(crate) fn successors(&self, repeat: Repeat) -> impl Iterator<Item = usize> + '_ {
-        let current = self.current_index();
         let split = self.split();
         let (ahead, wrap) = match (repeat, self.cursor) {
             (Repeat::Off, _) | (_, Cursor::Gap(_)) => (&self.order[split..], &self.order[..0]),
             (Repeat::One, Cursor::At(at)) => (&self.order[at..split], &self.order[..0]),
             _ => (&self.order[split..], &self.order[..split]),
         };
-        let block = current.filter(|_| repeat == Repeat::Block).map(|at| {
+        let block = self.repeat_block(repeat);
+        ahead.iter().chain(wrap).copied().filter(move |index| block.as_ref().is_none_or(|range| range.contains(index)))
+    }
+
+    fn repeat_block(&self, repeat: Repeat) -> Option<Range<usize>> {
+        self.current_index().filter(|_| repeat == Repeat::Block).map(|at| {
             let end = (at + 1..self.len()).find(|&i| !self.same_block(at, i)).unwrap_or(self.len());
             self.block_start_in_list(at)..end
-        });
-        ahead.iter().chain(wrap).copied().filter(move |index| block.as_ref().is_none_or(|range| range.contains(index)))
+        })
     }
 
     /// The shuffle mode.
@@ -471,11 +479,12 @@ impl Queue {
                     entries.extend(album.into_iter().map(|track| self.new_entry(track, group)));
                 }
                 Selection::Playlist(name, tracks) => {
-                    let playlist = PlaylistGroup { id: self.next_group, name: name.into() };
+                    let id = self.next_group;
+                    let name: Arc<str> = name.into();
                     self.next_group += 1;
-                    entries.extend(tracks.into_iter().map(|track| {
+                    entries.extend(tracks.into_iter().map(|(origin, track)| {
                         let mut entry = self.new_entry(track, None);
-                        entry.playlist = Some(playlist.clone());
+                        entry.playlist = Some(PlaylistGroup { id, name: name.clone(), origin });
                         entry
                     }));
                 }
@@ -595,8 +604,23 @@ impl Queue {
     /// played (and at the start of the queue), otherwise makes the previous track in play
     /// order current.
     pub fn previous(&mut self, played: Duration, restart_after: Duration) -> Back {
+        self.previous_with_repeat(played, restart_after, Repeat::Off)
+    }
+
+    pub(crate) fn previous_with_repeat(&mut self, played: Duration, restart_after: Duration, repeat: Repeat) -> Back {
         match self.cursor {
-            Cursor::At(position) if played > restart_after || position == 0 => Back::Restart,
+            Cursor::At(_) if played > restart_after => Back::Restart,
+            Cursor::At(at) if matches!(repeat, Repeat::All | Repeat::Block) => {
+                let block = self.repeat_block(repeat);
+                let previous = (0..at)
+                    .rev()
+                    .chain((at + 1..self.len()).rev())
+                    .find(|&position| block.as_ref().is_none_or(|range| range.contains(&self.order[position])));
+                let Some(position) = previous else { return Back::Restart };
+                self.cursor = Cursor::At(position);
+                Back::Play(self.order[position])
+            }
+            Cursor::At(0) => Back::Restart,
             Cursor::At(position) | Cursor::Gap(position) if position > 0 => {
                 self.cursor = Cursor::At(position - 1);
                 Back::Play(self.order[position - 1])
@@ -609,7 +633,7 @@ impl Queue {
     pub(crate) fn same_block(&self, a: usize, b: usize) -> bool {
         let (a, b) = (&self.entries[a], &self.entries[b]);
         if a.playlist.is_some() || b.playlist.is_some() {
-            return a.playlist == b.playlist;
+            return a.playlist.as_ref().map(|p| p.id) == b.playlist.as_ref().map(|p| p.id);
         }
         a.track.album_key == b.track.album_key && a.group.map(|g| g.id) == b.group.map(|g| g.id)
     }
@@ -1845,7 +1869,11 @@ mod tests {
     #[test]
     fn repeat_follows_play_order_and_keeps_playlist_occurrences_in_their_own_block() {
         let mut q = queue();
-        let mix = vec![single("first", "a"), single("second", "b"), single("first", "a")];
+        let mix = vec![
+            (Some((1, 2)), single("first", "a")),
+            (Some((1, 3)), single("second", "b")),
+            (Some((1, 4)), single("first", "a")),
+        ];
         for _ in 0..2 {
             q.apply_selection(vec![Selection::Playlist("Mix".into(), mix.clone())], Some(Placement::End));
         }
@@ -1862,13 +1890,21 @@ mod tests {
         assert_eq!(q.successors(Repeat::All).collect::<Vec<_>>(), order);
         order.retain(|&i| i < 3);
         assert_eq!(q.successors(Repeat::Block).collect::<Vec<_>>(), order);
+
+        for repeat in [Repeat::All, Repeat::Block] {
+            let cycle = q.successors(repeat).collect::<Vec<_>>();
+            assert_eq!(q.previous_with_repeat(RESTART + SECOND, RESTART, repeat), Back::Restart);
+            for &index in cycle.iter().rev().skip(1).chain([&2]) {
+                assert_eq!(q.previous_with_repeat(RESTART, RESTART, repeat), Back::Play(index));
+            }
+        }
     }
 
     #[test]
     fn album_shuffle_keeps_a_playlist_together_after_a_jump() {
         let mut q = queue();
         q.play_album(album("a", 3), None).unwrap();
-        let mix = vec![single("first", "a"), single("second", "b"), single("third", "c")];
+        let mix = vec![(None, single("first", "a")), (None, single("second", "b")), (None, single("third", "c"))];
         q.apply_selection(vec![Selection::Playlist("Mix".into(), mix)], Some(Placement::End));
         q.set_shuffle(Shuffle::Albums);
         q.jump_to(3).unwrap();

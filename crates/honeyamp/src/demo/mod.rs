@@ -752,7 +752,7 @@ impl Player for DemoPlayer {
             |id: u64, album: &Album, title: &str, matches, subtitle: String, meta: String, action: &str| SearchRow {
                 missing_cover: false,
                 id,
-                cover: None,
+                covers: Vec::new(),
                 artist_picture: None,
                 colors: album.colors,
                 round: false,

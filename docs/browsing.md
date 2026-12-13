@@ -146,7 +146,7 @@ To start with an empty playlist, press `,` then `n` in the grid.
 Press `gs` to open **Playlists**. With the default tab order, Command+5 on macOS or Alt+5 on Windows and Linux also works. Press Enter to open a playlist. The cursor stays on its cover.
 Press `j` or ↓ to move to the first track. The playlist name stays visible as you scroll.
 Press Esc to close the playlist. Browsing leaves the queue alone.
-Press Enter on a track to replace the queue and play from there to the end.
+Press Enter on a track to play from there to the end, replacing the queue. If that exact row is already in the copy now playing, Enter jumps to it and keeps the queue. Each occurrence of a song counts separately. If you queued the playlist twice, `gq` shows which copy is playing. To keep the queue intact, select a track there and press Enter.
 Press `p` to play the whole playlist, or just the tracks you've marked.
 With the cursor on the cover, press `a` to append the playlist or `i` to play it next.
 
@@ -182,7 +182,8 @@ label = "Lyrics on Genius"
 url = "https://genius.com/search?q={artist}%20{title}"
 ```
 
-`gp` selects the playing album or its group in the current view. If the filter hides it, `gp` clears the filter first.
+`gp` selects the playlist you started playback from. For music played outside a playlist, it selects the album or its group in the current view. If the filter hides it, `gp` clears the filter first.
+Press `gP` (`g` then Shift+P) to open the playlist or album and select the playing track.
 `gA`, `gR`, `gY` and `gN` go to the playing album in Albums,
 or to its artist, year or genre. Use `gca`, `gcr`, `gcy` and `gcn` for the item under the cursor. On a track in an
 open album or the queue, `gcr` follows that track's artist, including a guest artist on a compilation.

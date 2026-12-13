@@ -113,6 +113,13 @@ impl Pick {
 pub enum LinkTarget {
     /// A saved playlist, identified independently of its name and position.
     Playlist(i64),
+    /// Select the source playlist, optionally focusing a specific occurrence.
+    PlayingPlaylist {
+        /// Saved list ID.
+        id: i64,
+        /// Saved row ID for a jump directly to the playing track.
+        entry: Option<i64>,
+    },
     /// A tile of a view (an artist, a year, a genre), to be selected and opened.
     Unit {
         /// The name of the view.

@@ -174,14 +174,25 @@ mod tests {
     }
 
     #[test]
+    fn playing_track_lands_on_the_saved_occurrence_after_reordering() {
+        use super::super::{Board, Landing};
+        let mut board = Board { lists: vec![playlist(&[8, 17, 42])], ..Default::default() };
+        assert!(board.land_on(1, Landing::Track(42)));
+        assert_eq!(board.editor.as_ref().unwrap().cursor, 2);
+        assert!(!board.land_on(1, Landing::Track(99)));
+        assert!(board.land_on(1, Landing::Cover));
+        assert!(board.editor.is_none());
+    }
+
+    #[test]
     fn playback_uses_the_suffix_or_the_ordered_selection() {
         let mut list = playlist(&[17, 42, 8]);
         let other = PlaylistTrack::Provider { provider: "source".into(), id: "other".into() };
-        list.entries[1].track = other.clone();
+        list.entries[1].track = other;
         let mut board = super::super::Board { editor: Some(Editor::new(list)), ..Default::default() };
-        assert_eq!(board.selected(Some(1)), [other.clone(), track()]);
+        assert_eq!(board.selected(Some(1)).iter().map(|e| e.id).collect::<Vec<_>>(), [42, 8]);
         board.editor.as_mut().unwrap().set_marks([2, 0, 1]);
-        assert_eq!(board.selected(None), [track(), track(), other]);
+        assert_eq!(board.selected(None).iter().map(|e| e.id).collect::<Vec<_>>(), [8, 17, 42]);
     }
 
     #[test]

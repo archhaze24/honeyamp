@@ -22,7 +22,7 @@ use super::{
     panel::{self, AlbumDetails, GroupDetails, GroupGeometry, MetaLayout, MetaStop, PanelGeometry, PanelLine},
 };
 use crate::{
-    motion::{Clock, Easing, Motion, Spring, Time, Tween, lerp},
+    motion::{Clock, Easing, Motion, Spring, Time, Tween, lerp, playlist_progress},
     tint::{ColorFade, CoverColors, CoverGlide},
 };
 
@@ -362,6 +362,12 @@ pub(super) enum Content {
     Group(GroupBody),
 }
 
+impl Content {
+    fn is_playlist(&self) -> bool {
+        matches!(self, Self::Album(body) if matches!(body.details.layout, panel::PanelLayout::Playlist(_)))
+    }
+}
+
 /// The panel of an open or closing tile.
 pub(super) struct Panel {
     pub key: AlbumKey,
@@ -400,9 +406,13 @@ impl Panel {
     }
 
     /// The room the panel takes: now, and when its animation has finished.
-    pub fn heights(&self, now: Time, width: f32, row_gap: f32) -> (f32, f32) {
+    pub fn heights(&self, now: Time, width: f32, row_gap: f32, viewport: f32) -> (f32, f32) {
         let rest = if self.closing { 0.0 } else { self.rest_height(width) + row_gap };
-        (lerp(self.from_height, rest, self.progress.value(now)), rest)
+        let mut t = self.progress.value(now);
+        if self.content.is_playlist() {
+            t = playlist_progress(t, rest - self.from_height, viewport);
+        }
+        (lerp(self.from_height, rest, t), rest)
     }
 
     /// The album whose tracks the keyboard can walk: the album of the panel, or the
@@ -1470,15 +1480,29 @@ impl Model {
         let Some(line) = body.cursor_line() else { return };
         let (_, row) = geometry.place(line);
         let top = album_top + geometry.list_top() + row as f32 * geometry.pitch;
-        // Reserve the pinned header when moving back up through a playlist.
-        let header = if geometry.playlist { geometry.list_top() } else { 0.0 };
-        self.reveal_in_panel(
-            top - header,
-            geometry.pitch + header,
-            if geometry.playlist { 0.0 } else { geometry.pitch },
-            clock,
-            now,
-        );
+        if !geometry.playlist {
+            self.reveal_in_panel(top, geometry.pitch, geometry.pitch, clock, now);
+            return;
+        }
+        let Some(layout) = self.layout(now) else { return };
+        let panel_top = layout.panel_top(layout.row_of(panel.album), true);
+        let clear = layout.clear_height() - geometry.list_top();
+        let upper = panel_top + top - geometry.list_top();
+        let lower = upper - (clear - geometry.pitch).max(0.0);
+        // Leave the spring room to follow key repeat. If it falls farther
+        // behind, bring the actual row to the edge before the outline moves.
+        let margin = (2.0 * geometry.pitch).min((upper - lower) * 0.5);
+        let goal = self.scroll.target().max(lower + margin).min(upper - margin).clamp(0.0, layout.max_scroll(true));
+        if goal != self.scroll.target() {
+            self.spring_scroll_to(goal, clock, now);
+        }
+        if let ScrollMotion::Spring(spring) = &mut self.scroll {
+            let current = spring.value(now);
+            let bounded = current.clamp(lower, upper);
+            if bounded != current {
+                spring.displace(now, bounded - current, Spring::SCROLL);
+            }
+        }
     }
 
     /// Scrolls so that the title and its line of the open album are in view.
@@ -2144,9 +2168,9 @@ impl Model {
     /// that folded away, or folds them again; the panel glides to its new height and
     /// the cursor stays on the chip.
     pub fn toggle_meta(&mut self, album: AlbumKey, clock: &Clock, now: Time) -> bool {
-        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let (width, row_gap, viewport) = (self.panel_width(), self.metrics.row_gap, self.viewport.1);
         let Some(panel) = self.open_panel_mut() else { return false };
-        let height = panel.heights(now, width, row_gap).0;
+        let height = panel.heights(now, width, row_gap, viewport).0;
         let Some(body) = panel.album_body_mut().filter(|body| body.key == album) else { return false };
         body.meta_open = !body.meta_open;
         body.meta_room =
@@ -2179,9 +2203,9 @@ impl Model {
         clock: &Clock,
         now: Time,
     ) -> bool {
-        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let (width, row_gap, viewport) = (self.panel_width(), self.metrics.row_gap, self.viewport.1);
         let Some(panel) = self.open_panel_mut().filter(|panel| panel.key == group) else { return false };
-        let height = panel.heights(now, width, row_gap).0;
+        let height = panel.heights(now, width, row_gap, viewport).0;
         let Some(body) = panel.group_mut() else { return false };
         let Some(index) = body.details.albums.iter().position(|candidate| candidate.key == album) else {
             return false;
@@ -2226,9 +2250,9 @@ impl Model {
 
     /// Closes the album opened in the open group, keeping the group open.
     pub fn close_group_album(&mut self, clock: &Clock, now: Time) -> bool {
-        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let (width, row_gap, viewport) = (self.panel_width(), self.metrics.row_gap, self.viewport.1);
         let Some(panel) = self.open_panel_mut() else { return false };
-        let height = panel.heights(now, width, row_gap).0;
+        let height = panel.heights(now, width, row_gap, viewport).0;
         let Some(group) = panel.group_mut() else { return false };
         let Some(card) = group.open.take() else { return false };
         group.closing_card = Some(card);
@@ -2249,9 +2273,9 @@ impl Model {
     /// Keep the cursor and the nested card attached to their albums when a
     /// scan or filter changes the contents of the group under the same key.
     pub fn refresh_group(&mut self, key: AlbumKey, details: GroupDetails, clock: &Clock, now: Time) -> bool {
-        let (width, row_gap) = (self.panel_width(), self.metrics.row_gap);
+        let (width, row_gap, viewport) = (self.panel_width(), self.metrics.row_gap, self.viewport.1);
         let Some(panel) = self.open_panel_mut().filter(|panel| panel.key == key) else { return false };
-        let height = panel.heights(now, width, row_gap).0;
+        let height = panel.heights(now, width, row_gap, viewport).0;
         let Some(group) = panel.group_mut() else { return false };
         if details == group.details {
             return false;
@@ -2320,7 +2344,8 @@ impl Model {
         if self.open_album() != Some(key) {
             self.focus = GridFocus::Tiles;
         }
-        let progress = clock.tween_at(now, 0.0, 1.0, Motion::PANEL);
+        let motion = if content.is_playlist() { Motion::PLAYLIST_OPEN } else { Motion::PANEL };
+        let progress = clock.tween_at(now, 0.0, 1.0, motion);
         let Some(before) = self.layout(now) else {
             // Not laid out yet: the panel is simply there on the first frame.
             let gone: Vec<AlbumKey> = self
@@ -2355,7 +2380,7 @@ impl Model {
             Some(index) => {
                 self.start_closing(now, clock, Some(index));
                 let panel = &mut self.panels[index];
-                let height = panel.heights(now, width, row_gap).0;
+                let height = panel.heights(now, width, row_gap, self.viewport.1).0;
                 let same = panel.key == key;
                 if !same && !panel.closing {
                     self.events.push(GridEvent::Closed(panel.key));
@@ -2396,7 +2421,7 @@ impl Model {
         if let Some(layout) = self.layout(now) {
             let scroll = self.scroll.value(now);
             let goal = Self::scroll_for_open_row(&layout, row, scroll);
-            self.scroll = ScrollMotion::Tween(clock.tween_at(now, scroll, goal, Motion::PANEL));
+            self.scroll = ScrollMotion::Tween(clock.tween_at(now, scroll, goal, motion));
         }
         true
     }
@@ -2453,7 +2478,7 @@ impl Model {
             if panel.closing || Some(index) == except {
                 continue;
             }
-            panel.from_height = panel.heights(now, width, row_gap).0;
+            panel.from_height = panel.heights(now, width, row_gap, self.viewport.1).0;
             panel.closing = true;
             panel.progress = progress;
             closed.push(panel.key);
@@ -2481,7 +2506,7 @@ impl Model {
             .iter()
             .enumerate()
             .map(|(index, panel)| {
-                let (height_now, height_rest) = panel.heights(now, panel_width, self.metrics.row_gap);
+                let (height_now, height_rest) = panel.heights(now, panel_width, self.metrics.row_gap, height);
                 PanelSlot { panel: index, row: panel.album / cols.max(1), height_now, height_rest }
             })
             .collect();
@@ -2652,6 +2677,21 @@ impl Model {
             let margin = layout.metrics.pad_top + layout.scrolloff();
             (margin, (layout.clear_height() - layout.cell_height() - 2.0 * margin).max(0.0))
         };
+        // A one-pixel resize can move a deep panel by many pixels as every
+        // preceding row changes height. Carry the focused line with the new
+        // layout immediately, including when a column is added or removed.
+        let line_anchor = if resized
+            && self.selection_on_screen
+            && self.focus() != GridFocus::Tiles
+            && !self.reveal_pending
+            && self.restored_row.is_none()
+            && self.pending_scroll.is_none()
+            && !self.land_pending
+        {
+            self.layout(now).and_then(|layout| self.cursor_band(&layout)).map(|(top, _)| top - self.scroll.target())
+        } else {
+            None
+        };
         let anchor = if !reflowed
             && width != self.viewport.0
             && self.selection_on_screen
@@ -2709,7 +2749,17 @@ impl Model {
             self.panels.retain(|panel| !panel.closing);
         }
         let restored = self.restored_row.take();
-        if let Some((album, offset)) = browsing {
+        if let Some(y) = line_anchor {
+            let layout = self.layout_for(now, width, height, cols);
+            if let Some((top, height)) = self.cursor_band(&layout) {
+                let goal =
+                    (top - y.clamp(0.0, (layout.clear_height() - height).max(0.0))).clamp(0.0, layout.max_scroll(true));
+                match &mut self.scroll {
+                    ScrollMotion::Spring(spring) => spring.shift(goal - spring.target()),
+                    ScrollMotion::Tween(_) => self.scroll = ScrollMotion::Spring(Spring::rest(goal)),
+                }
+            }
+        } else if let Some((album, offset)) = browsing {
             let layout = self.layout_for(now, width, height, cols);
             let goal = layout.row_top(layout.row_of(album), false) - offset.max(-layout.cover * 0.5);
             self.scroll = ScrollMotion::Spring(Spring::rest(goal.clamp(0.0, layout.max_scroll(false))));
@@ -3305,6 +3355,25 @@ mod tests {
     }
 
     #[test]
+    fn slow_resize_keeps_the_focused_track_in_place_deep_in_the_library() {
+        let clock = Clock::new();
+        let mut model = Model::new(albums(0..600));
+        model.prepare(Time(0.0), WIDTH, HEIGHT, 0.0, &clock);
+        model.select(402, &clock, Time(0.1));
+        model.open(AlbumKey(402), details(11), &clock, Time(1.0));
+        model.put_track_cursor(2, &clock, Time(2.0));
+        let before = model.prepare(Time(3.0), WIDTH, HEIGHT, 0.0, &clock);
+        let y = model.cursor_band(&before.layout).unwrap().0 - before.scroll;
+        assert!(model.selection_on_screen);
+        for (frame, delta) in (0..220).chain((0..220).rev()).enumerate() {
+            let time = Time(4.0 + frame as f64 / 60.0);
+            let next = model.prepare(time, WIDTH - delta as f32, HEIGHT, 0.0, &clock);
+            let top = model.cursor_band(&next.layout).unwrap().0 - next.scroll;
+            assert!((top - y).abs() < 1.0, "frame {frame}: {top} instead of {y}");
+        }
+    }
+
+    #[test]
     fn a_selection_on_screen_stays_on_screen_when_the_window_shrinks() {
         let (mut model, clock) = grid();
         // Row 2 is the last one fully on screen in a 600 px viewport.
@@ -3451,6 +3520,27 @@ mod tests {
         assert_eq!(model.track_cursor(), Some((key, 1)));
         model.refresh(key, details(1), &clock);
         assert_eq!(model.track_cursor(), Some((key, 0)));
+    }
+
+    #[test]
+    fn playlist_key_repeat_keeps_the_row_below_the_pinned_header_on_every_frame() {
+        let (mut model, clock) = grid();
+        let mut playlist = details(200);
+        playlist.layout = panel::PanelLayout::Playlist(Vec::new());
+        model.open(AlbumKey(0), playlist, &clock, Time(1.0));
+        let early = panel_height(&model, Time(1.1));
+        assert!(early > 0.0 && early < HEIGHT);
+        model.put_track_cursor(180, &clock, Time(2.0));
+        let header = PanelGeometry::playlist(WIDTH, 200).list_top();
+        for i in 0..180 {
+            let now = Time(3.0 + i as f64 * 0.016);
+            assert!(model.step(GridStep::Up, &clock, now));
+            for frame in [now, now.after(0.008)] {
+                let prepared = model.prepare(frame, WIDTH, HEIGHT, 0.0, &clock);
+                let (top, _) = model.cursor_band(&prepared.layout).unwrap();
+                assert!(top - prepared.scroll >= header, "step {i}");
+            }
+        }
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub(super) struct Thumbs {
     pub(super) visual: HashMap<CoverKey, CoverSource>,
     /// Covers of the current popup and the rows that show them.
     pub(super) search: HashMap<CoverKey, CoverSource>,
-    pub(super) search_rows: HashMap<u64, CoverKey>,
+    pub(super) search_rows: HashMap<u64, Vec<CoverKey>>,
     /// Covers arrived for the popup since its last update.
     pub(super) search_dirty: bool,
     images: HashMap<CoverKey, (Thumbnail, u64)>,
@@ -333,7 +333,7 @@ mod tests {
         let mut thumbs = Thumbs::default();
         thumbs.queue.insert(key(0), (source(0), vec![7]));
         thumbs.search.insert(key(0), source(0));
-        thumbs.search_rows.insert(1, key(0));
+        thumbs.search_rows.insert(1, vec![key(0)]);
         assert_eq!(thumbs.deliver(&thumbnail(0)), [7]);
         assert!(thumbs.search_dirty);
         show(&mut thumbs, &(0..100).collect::<Vec<_>>());

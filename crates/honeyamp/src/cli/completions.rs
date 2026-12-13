@@ -257,7 +257,10 @@ mod tests {
             }
             let output = result.unwrap();
             assert!(output.status.success(), "{shell:?}: {output:?}");
-            assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "goto-playing", "{shell:?}: {output:?}");
+            let words = String::from_utf8_lossy(&output.stdout);
+            let mut candidates: Vec<_> = words.split_whitespace().collect();
+            candidates.sort_unstable();
+            assert_eq!(candidates, ["goto-playing", "goto-playing-track"], "{shell:?}: {output:?}");
         }
     }
 }

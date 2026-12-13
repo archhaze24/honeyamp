@@ -144,9 +144,9 @@ pub(super) fn playback(
     store: &mut UserStore,
     enabled: bool,
     id: i64,
-) -> Result<(String, Vec<PlaylistTrack>), ApiError> {
+) -> Result<honeyamp_core::store::Playlist, ApiError> {
     let playlist = store.playlists(enabled).get(positive(id)?)?;
-    Ok((playlist.summary.name, playlist.entries.into_iter().map(|entry| entry.track).collect()))
+    Ok(playlist)
 }
 
 pub(super) fn call(store: &mut UserStore, enabled: bool, method: &str, params: Value) -> Result<Value, ApiError> {
@@ -263,7 +263,8 @@ mod tests {
         assert_ne!(entries["entries"][0]["entry_id"], entries["entries"][2]["entry_id"]);
         let reorder = json!([{"entry_id":3},{"entry_id":1},{"entry_id":2}]);
         request(&mut store, "playlists.replace", json!({"id":1,"revision":3,"items":reorder}));
-        let tracks: Vec<_> = playback(&mut store, true, 1).unwrap().1.into_iter().map(track_ref).collect();
+        let tracks: Vec<_> =
+            playback(&mut store, true, 1).unwrap().entries.into_iter().map(|e| track_ref(e.track)).collect();
         assert_eq!(tracks, [local.clone(), local, provider]);
         assert_eq!(playback(&mut store, false, 1).unwrap_err().code, "disabled");
         let second = request(&mut store, "playlists.create", json!({"name":"Two"}));

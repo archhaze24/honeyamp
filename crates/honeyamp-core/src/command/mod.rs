@@ -615,6 +615,8 @@ pub enum Command {
     FocusPrevious,
     /// Select the playing album in the view (or the group that holds it).
     GotoPlaying,
+    /// Open the source of the playing track and focus its row.
+    GotoPlayingTrack,
     /// Show the full track title, artist and album of the current track.
     ShowPlayingDetails,
     /// Copies the object named by the keyboard cursor.
@@ -829,6 +831,7 @@ impl Command {
             Command::Back => "back",
             Command::FocusNext => "focus-next",
             Command::FocusPrevious => "focus-previous",
+            Command::GotoPlayingTrack => "goto-playing-track",
             Command::GotoPlaying | Command::GotoPlayingIn(_) => "goto-playing",
             Command::ShowPlayingDetails => "show-playing-details",
             Command::CopySelection => "copy-selection",
@@ -925,6 +928,7 @@ impl Command {
             Command::GotoQueueCurrent => "key-goto-queue",
             Command::GotoLyricsCurrent => "key-goto-lyrics",
             Command::GotoPlaying => "key-goto-playing",
+            Command::GotoPlayingTrack => "key-goto-playing-track",
             Command::ShowPlayingDetails => "key-playing-details",
             Command::GotoPlayingIn(Facet::Album) => "key-playing-album",
             Command::GotoPlayingIn(Facet::Artist) => "key-playing-artist",

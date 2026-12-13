@@ -577,6 +577,59 @@ pub struct AlbumGrid {
     morph: Option<cursor::Morph>,
 }
 
+/// Keep the same crops, order and outer corners for tiles and search results.
+pub(crate) fn collage_cells<T>(
+    collage: &[T],
+    side: f32,
+    radius: Pixels,
+    background: Rgba,
+    mut loaded: impl FnMut(&T) -> Option<(Arc<RenderImage>, f32)>,
+) -> Vec<Div> {
+    let mut piece = |key: &T, left: f32, top: f32, width: f32, height: f32, corners: [bool; 4]| {
+        let rounded = |element: Div| {
+            let element = if corners[0] { element.rounded_tl(radius) } else { element };
+            let element = if corners[1] { element.rounded_tr(radius) } else { element };
+            let element = if corners[2] { element.rounded_br(radius) } else { element };
+            if corners[3] { element.rounded_bl(radius) } else { element }
+        };
+        let mut cell = rounded(div().absolute().left(px(left)).top(px(top)).w(px(width)).h(px(height)).bg(background));
+        if let Some((image, opacity)) = loaded(key) {
+            let image = img(image)
+                .w(px(width))
+                .h(px(height))
+                .object_fit(ObjectFit::Cover)
+                .opacity(Motion::COVER.easing.apply(opacity));
+            let image = if corners[0] { image.rounded_tl(radius) } else { image };
+            let image = if corners[1] { image.rounded_tr(radius) } else { image };
+            let image = if corners[2] { image.rounded_br(radius) } else { image };
+            let image = if corners[3] { image.rounded_bl(radius) } else { image };
+            cell = cell.child(image);
+        }
+        cell
+    };
+    let half = side / 2.0;
+    // Corners: top left, top right, bottom right, bottom left.
+    match collage {
+        [] => Vec::new(),
+        [one] => vec![piece(one, 0.0, 0.0, side, side, [true; 4])],
+        [a, b] => vec![
+            piece(a, 0.0, 0.0, half, side, [true, false, false, true]),
+            piece(b, half, 0.0, half, side, [false, true, true, false]),
+        ],
+        [a, b, c] => vec![
+            piece(a, 0.0, 0.0, half, side, [true, false, false, true]),
+            piece(b, half, 0.0, half, half, [false, true, false, false]),
+            piece(c, half, half, half, half, [false, false, true, false]),
+        ],
+        [a, b, c, d, ..] => vec![
+            piece(a, 0.0, 0.0, half, half, [true, false, false, false]),
+            piece(b, half, 0.0, half, half, [false, true, false, false]),
+            piece(c, 0.0, half, half, half, [false, false, false, true]),
+            piece(d, half, half, half, half, [false, false, true, false]),
+        ],
+    }
+}
+
 impl EventEmitter<GridEvent> for AlbumGrid {}
 impl EventEmitter<PlaylistEvent> for AlbumGrid {}
 
@@ -1550,12 +1603,28 @@ impl AlbumGrid {
         // is drawn in this frame (noted while the frame is prepared, before this paints).
         if let Some(morph) = self.morph {
             let mark = self.cursor_mark.clone();
+            // This canvas is outside the rows' clip. Give the moving outline
+            // the same top edge while the playlist header is pinned.
+            let pinned = model.open_panel().and_then(|panel| {
+                let top = layout.panel_top(layout.row_of(panel.album), false) - scroll;
+                let (_, geometry) = panel.album_frame(model.panel_width())?;
+                (focus == Some(GridFocus::Tracks) && geometry.playlist && top <= 0.0).then(|| geometry.list_top())
+            });
             content.push(
                 canvas(
                     |_, _, _| (),
-                    move |_, _, window, _| {
+                    move |mut bounds, _, window, _| {
                         if let Some(to) = mark.get() {
-                            morph.at(&to, now).paint(window);
+                            let shape = morph.at(&to, now);
+                            if let Some(height) = pinned {
+                                bounds.origin.y += px(height);
+                                bounds.size.height = (bounds.size.height - px(height)).max(px(0.0));
+                                window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+                                    shape.paint(window)
+                                });
+                            } else {
+                                shape.paint(window);
+                            }
                         }
                     },
                 )
@@ -1649,54 +1718,16 @@ impl AlbumGrid {
         }
 
         let mut fading = false;
-        let mut piece = |key: AlbumKey, left: f32, top: f32, width: f32, height: f32, corners: [bool; 4]| {
-            let rounded = |element: Div| {
-                let element = if corners[0] { element.rounded_tl(radius) } else { element };
-                let element = if corners[1] { element.rounded_tr(radius) } else { element };
-                let element = if corners[2] { element.rounded_br(radius) } else { element };
-                if corners[3] { element.rounded_bl(radius) } else { element }
-            };
-            let mut cell =
-                rounded(div().absolute().left(px(left)).top(px(top)).w(px(width)).h(px(height)).bg(background));
-            if let Some(loaded) = self.model.covers.get(&key) {
+        let pieces = if collage.is_empty() && album.missing_cover && outgoing.is_some() {
+            vec![crate::fades::missing_art(div().absolute().inset_0().rounded(radius), side, album.colors.primary)]
+        } else {
+            let keys = if collage.is_empty() { std::slice::from_ref(&album.key) } else { collage };
+            collage_cells(keys, side, radius, background, |key| {
+                let loaded = self.model.covers.get(key)?;
                 let opacity = loaded.opacity(now);
                 fading |= opacity < 1.0;
-                let image = img(loaded.image.clone())
-                    .w(px(width))
-                    .h(px(height))
-                    .object_fit(ObjectFit::Cover)
-                    .opacity(Motion::COVER.easing.apply(opacity));
-                let image = if corners[0] { image.rounded_tl(radius) } else { image };
-                let image = if corners[1] { image.rounded_tr(radius) } else { image };
-                let image = if corners[2] { image.rounded_br(radius) } else { image };
-                let image = if corners[3] { image.rounded_bl(radius) } else { image };
-                cell = cell.child(image);
-            }
-            cell
-        };
-        let half = side / 2.0;
-        // Corners: top left, top right, bottom right, bottom left.
-        let pieces = match collage {
-            [] if album.missing_cover && outgoing.is_some() => {
-                vec![crate::fades::missing_art(div().absolute().inset_0().rounded(radius), side, album.colors.primary)]
-            }
-            [] => vec![piece(album.key, 0.0, 0.0, side, side, [true; 4])],
-            [one] => vec![piece(*one, 0.0, 0.0, side, side, [true; 4])],
-            [a, b] => vec![
-                piece(*a, 0.0, 0.0, half, side, [true, false, false, true]),
-                piece(*b, half, 0.0, half, side, [false, true, true, false]),
-            ],
-            [a, b, c] => vec![
-                piece(*a, 0.0, 0.0, half, side, [true, false, false, true]),
-                piece(*b, half, 0.0, half, half, [false, true, false, false]),
-                piece(*c, half, half, half, half, [false, false, true, false]),
-            ],
-            [a, b, c, d, ..] => vec![
-                piece(*a, 0.0, 0.0, half, half, [true, false, false, false]),
-                piece(*b, half, 0.0, half, half, [false, true, false, false]),
-                piece(*c, 0.0, half, half, half, [false, false, false, true]),
-                piece(*d, half, half, half, half, [false, false, true, false]),
-            ],
+                Some((loaded.image.clone(), opacity))
+            })
         };
         let picture = own
             .filter(|_| !collage.is_empty())

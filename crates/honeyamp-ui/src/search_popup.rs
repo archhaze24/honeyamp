@@ -84,8 +84,8 @@ pub struct SearchRow {
     /// Identifies the result; events name the result by it, so that one chosen
     /// while new results arrive is never mistaken for another.
     pub id: u64,
-    /// The small cover.
-    pub cover: Option<Arc<RenderImage>>,
+    /// Up to four covers in display order. A pending thumbnail keeps its place.
+    pub covers: Vec<Option<Arc<RenderImage>>>,
     /// An artist picture over the fallback cover.
     pub artist_picture: Option<ArtistPicture>,
     /// The cover's colours, shown until the cover arrives; the selected row's
@@ -134,6 +134,32 @@ fn picture_fade(previous: Option<&ArtistPicture>, incoming: &ArtistPicture, visi
 
 /// Width and height of a row's image, in logical pixels.
 pub const RESULT_IMAGE_SIDE: f32 = 32.0;
+
+fn result_collage(row: &SearchRow, now: Time, window: &mut Window, cx: &mut App) -> gpui::Div {
+    // Cached covers appear immediately. Only covers arriving while visible fade in.
+    let fades = window.use_keyed_state(("result-collage", row.id), cx, |_, _| {
+        row.covers.iter().flatten().map(|image| (image.id, None)).collect::<HashMap<_, Option<Time>>>()
+    });
+    fades.update(cx, |fades, cx| {
+        fades.retain(|id, _| row.covers.iter().flatten().any(|image| image.id == *id));
+        let cells = crate::album_grid::collage_cells(
+            &row.covers,
+            RESULT_IMAGE_SIDE,
+            px(radius::COVER_TINY),
+            crate::tint::placeholder(row.colors.primary),
+            |image| {
+                let image = image.as_ref()?;
+                let start = fades.entry(image.id).or_insert(Some(now));
+                let opacity = start.map_or(1.0, |time| (now.since(time) / Motion::COVER.seconds).min(1.0));
+                if opacity < 1.0 {
+                    crate::debug::animate(window, cx, "popup collage");
+                }
+                Some((image.clone(), opacity))
+            },
+        );
+        div().relative().size(px(RESULT_IMAGE_SIDE)).flex_none().children(cells)
+    })
+}
 
 /// A group of results under a heading.
 #[derive(Clone)]
@@ -726,7 +752,9 @@ impl SearchPopup {
             }
         }
         for row in sections.iter_mut().flat_map(|section| &mut section.rows) {
-            ImageStore::track_option(cx, row.cover.as_ref());
+            for image in row.covers.iter().flatten() {
+                ImageStore::track(cx, image);
+            }
             if let Some(picture) = &row.artist_picture {
                 ImageStore::track(cx, &picture.image);
             }
@@ -1007,11 +1035,14 @@ impl SearchPopup {
                     let opacity = picture
                         .and_then(|picture| picture.fade_from)
                         .map_or(1.0, |from| Motion::COVER.easing.apply(frame.now.since(from) / Motion::COVER.seconds));
-                    let mut cover = if opacity < 1.0 || picture.is_none() {
+                    let mut cover = if data.covers.len() > 1 {
+                        result_collage(data, frame.now, window, cx)
+                    } else if opacity < 1.0 || picture.is_none() {
+                        let image = data.covers.first().cloned().flatten();
                         crate::fades::thumbnail(
                             ("result-cover", id),
-                            (data.cover.is_some() || data.missing_cover)
-                                .then(|| crate::fades::CoverPicture::new(data.cover.clone(), data.colors.primary)),
+                            (image.is_some() || data.missing_cover)
+                                .then(|| crate::fades::CoverPicture::new(image, data.colors.primary)),
                             data.colors.primary,
                             RESULT_IMAGE_SIDE,
                             px(corner),

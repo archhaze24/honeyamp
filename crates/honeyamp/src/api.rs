@@ -148,8 +148,8 @@ fn playlist_store() -> Result<UserStore, ApiError> {
         .map_err(|_| ApiError::new("storage_error", "Could not open the playlist database."))
 }
 
-pub(crate) fn playlist_summaries() -> Vec<honeyamp_core::store::PlaylistSummary> {
-    playlist_store().and_then(|mut db| db.playlists(true).list().map_err(ApiError::from)).unwrap_or_default()
+pub(crate) fn search_playlist_store() -> Option<UserStore> {
+    playlist_store().ok()
 }
 
 pub(crate) fn play_playlist_hit(
@@ -183,7 +183,8 @@ fn play_playlist(
     let prepare = playlist_resolver(cx);
     let job = cx.background_spawn(async move {
         let request = request?;
-        let (name, tracks) = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
+        let list = playlists::playback(&mut playlist_store()?, enabled, request.id)?;
+        let (ids, tracks): (Vec<_>, Vec<_>) = list.entries.into_iter().map(|e| (e.id, e.track)).unzip();
         let tracks = prepare(tracks).ok_or_else(|| ApiError::new("unavailable", "A playlist track is unavailable."))?;
         let mut keys = Vec::with_capacity(tracks.len());
         for track in tracks {
@@ -204,10 +205,10 @@ fn play_playlist(
         if keys.is_empty() {
             return Err(ApiError::invalid("The playlist is empty."));
         }
-        Ok((name, keys))
+        Ok((list.summary, ids, keys))
     });
     cx.spawn(async move |cx: &mut AsyncApp| {
-        job.await.and_then(|(name, tracks)| {
+        job.await.and_then(|(summary, ids, tracks)| {
             cx.update(|cx| {
                 if !app::state(cx).config.library.playlists {
                     return Err(ApiError::new("disabled", "Playlists are turned off."));
@@ -220,7 +221,13 @@ fn play_playlist(
                     return Err(ApiError::new("unavailable", "A playlist track is unavailable."));
                 }
                 player::with(cx, |player, _| {
-                    player.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement))
+                    let rows = ids.into_iter().zip(tracks).collect();
+                    player.source_request(honeyamp_core::player::Request::SavedPlaylist(
+                        summary.id,
+                        summary.name,
+                        rows,
+                        placement,
+                    ))
                 });
                 Ok(json!({"accepted":true,"track_count":count}))
             })

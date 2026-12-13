@@ -317,6 +317,29 @@ fn repeat_switches_gaplessly_and_next_skips_repeat_one() {
 }
 
 #[test]
+fn previous_wraps_within_the_repeated_queue_or_block() {
+    require_encoders!();
+    let fixture = Fixture::new(1_200);
+    let (mut h, mut audio) = Harness::start_manual(&fixture, fixture.config());
+    h.wait_ready();
+    h.player.send(Request::Play(Target::Album(h.album("Amber Fields"))));
+    h.player.send(Request::Enqueue(Target::Album(h.album("Blue Harbor")), Placement::End));
+    audio.advance(&mut h, 100);
+    h.player.command(Command::Repeat(Some(Repeat::All))).unwrap();
+    h.player.command(Command::Previous).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Bravo 2"));
+    h.player.command(Command::Repeat(Some(Repeat::Block))).unwrap();
+    h.player.send(Request::Counted(Command::Previous, 2));
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Bravo 2"));
+    h.player.command(Command::Repeat(Some(Repeat::One))).unwrap();
+    h.player.command(Command::Previous).unwrap();
+    audio.advance(&mut h, 100);
+    assert_eq!(h.now(), Some("Bravo 1"));
+}
+
+#[test]
 fn repeat_skips_a_broken_entry_on_every_lap_after_one_failure() {
     require_encoders!();
     let fixture = Fixture::new(1_200);

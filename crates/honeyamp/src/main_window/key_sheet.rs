@@ -378,6 +378,7 @@ fn group_of(command: &Command) -> &'static str {
         Command::Focus(_)
         | Command::FocusPanel(_)
         | Command::GotoPlaying
+        | Command::GotoPlayingTrack
         | Command::GotoPlayingIn(_)
         | Command::GotoQueueCurrent
         | Command::GotoLyricsCurrent
@@ -603,8 +604,11 @@ mod tests {
         let keymap = Keymap::default();
         let g = KeyStroke::plain(Key::Char('g'));
         let next = continuations(&keymap, Context::Grid, &[g]);
-        assert_eq!(rows(Context::Grid, "gp")[0].label, "Find playing album");
-        assert!(next.iter().any(|key| key.key.as_ref() == "p" && key.label.as_ref() == "find playing album"));
+        assert_eq!(rows(Context::Grid, "gp")[0].label, "Find playing playlist or album");
+        assert!(
+            next.iter().any(|key| key.key.as_ref() == "p" && key.label.as_ref() == "find playing playlist or album")
+        );
+        assert!(next.iter().any(|key| key.key.as_ref() == "P" && key.label.as_ref() == "jump to playing track"));
         let top = Command::Top.label();
         assert!(next.iter().any(|key| key.key.as_ref() == "g" && *key.label == *top), "{next:?}");
         assert!(next.iter().all(|key| !key.label.is_empty()));

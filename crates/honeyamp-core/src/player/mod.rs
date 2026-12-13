@@ -182,6 +182,8 @@ pub enum Request {
     PlayTracks(Vec<TrackKey>),
     /// Play or enqueue a mixed playlist after validating every item.
     Playlist(String, Vec<crate::store::PlaylistTrack>, Option<Placement>),
+    /// Like Playlist, retaining the saved playlist ID and each entry's ID.
+    SavedPlaylist(i64, String, Vec<(i64, crate::store::PlaylistTrack)>, Option<Placement>),
     /// Play or enqueue a track from a plugin, independent of playlist settings.
     Stream(std::sync::Arc<crate::net::playback::Remote>, Option<Placement>),
     /// Invalidate playback sessions whose provider lost approval or was replaced.

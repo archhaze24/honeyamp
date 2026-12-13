@@ -8,6 +8,7 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Added
 
+- Press `gp` to find the playing playlist or album and `gP` to jump straight to the playing track. Enter on a row already in the playing copy of a playlist keeps the rest of the queue.
 - Click Shuffle or Repeat beside the volume control, or press `s` or `R`. Repeat loops the queue, the current album or playlist, or one track. Next still skips a track on single-track repeat.
 - Press `gs` to open Playlists, drag tracks to reorder them and find playlists by name in global search.
 - By default, open Playlists with Command+5 on macOS or Alt+5 on Windows and Linux. Change its position with [playlist_position](docs/configuration.md#library).
@@ -28,6 +29,8 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Changed
 
+- The playlist opening animation lasts longer in the grid and queue. Global search shows the same cover collage as the grid.
+- Settings now scroll smoothly with the mouse wheel. Clicking a switch keeps keyboard focus on the section list.
 - Album and playlist backgrounds use softer gradients based on the cover colours.
 - LRCLIB and Artist Pictures now use the [plugin SDK](docs/plugins.md#build-the-bundled-providers). Both ship with the player and keep your cached lyrics and photos.
 - In Settings and first-run setup, the keyboard cursor moves smoothly between controls. Switches, menus and permission changes animate too.
@@ -35,6 +38,9 @@ All notable changes to honeyamp are documented here. The format follows
 
 ### Fixed
 
+- Resizing the window keeps the selected track in place inside an open album or playlist.
+- Previous works when the queue repeats, including from the first track back to the last.
+- Holding `k` in a playlist keeps the selected track below the pinned header.
 - Playlist artwork stays visible when you reorder tracks or reopen a queue section.
 - Playlist rows, the New playlist tile and albums inside artist pages move smoothly as the layout changes.
 - From a local track in a playlist, `gca`, `gcr`, `gcy` and `gcn` now open its album, artist, year and genre.

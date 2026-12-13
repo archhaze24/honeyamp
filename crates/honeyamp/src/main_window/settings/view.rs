@@ -97,6 +97,38 @@ struct View<'a> {
 }
 
 impl View<'_> {
+    fn wheel(
+        &self,
+        pane: &'static str,
+        scroll: &gpui::ScrollHandle,
+    ) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + use<> {
+        let entity = self.entity.clone();
+        let scroll = scroll.clone();
+        // GPUI also applies the wheel delta. Start at the last painted offset,
+        // before that native step, and let the next frame set the actual position.
+        let painted = f32::from(scroll.offset().y);
+        move |event, _, cx| {
+            entity.update(cx, |this, cx| {
+                let Some(state) = &mut this.settings else { return };
+                let gpui::ScrollDelta::Lines(lines) = event.delta else {
+                    // Trackpads already supply pixel-precise motion and momentum.
+                    state.wheel = None;
+                    return;
+                };
+                if state.wheel.as_ref().is_none_or(|wheel| wheel.pane != pane) {
+                    state.wheel =
+                        Some(super::Wheel { pane, scroll: scroll.clone(), spring: super::Spring::rest(painted) });
+                }
+                if let Some(wheel) = &mut state.wheel {
+                    let target = (wheel.spring.target() + lines.y * 44.0).clamp(-f32::from(scroll.max_offset().y), 0.0);
+                    Clock::global(cx).spring_to(&mut wheel.spring, target, super::Spring::SCROLL);
+                    cx.notify();
+                }
+            });
+            cx.stop_propagation();
+        }
+    }
+
     fn focused(&self, focus: Focus) -> bool {
         !self.outgoing && self.state.dialog.is_none() && self.state.menu.is_none() && self.state.focus == focus
     }
@@ -305,6 +337,7 @@ impl View<'_> {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&state.sidebar)
+                    .on_scroll(self.wheel("sidebar", &state.sidebar))
                     .children(nav),
             )
             .child(config)
@@ -703,6 +736,7 @@ impl View<'_> {
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(self.scroll)
+                .when(!self.outgoing, |list| list.on_scroll(self.wheel("content", self.scroll)))
                 .p(px(if self.narrow { 12.0 } else { 17.0 }))
                 .child(title)
                 .children(self.visible.iter().enumerate().map(|(index, item)| self.setting(index, *item)))
@@ -837,6 +871,7 @@ impl View<'_> {
                             })
                             .overflow_y_scroll()
                             .track_scroll(&menu.scroll)
+                            .on_scroll(self.wheel("choices", &menu.scroll))
                             .children(options),
                     )
                     .when_some(thumb, |menu, thumb| menu.child(scrollbar::bar(thumb, white(0.28)))),
@@ -851,7 +886,8 @@ impl View<'_> {
             .min_h_0()
             .gap(px(12.0))
             .overflow_y_scroll()
-            .track_scroll(&dialog.scroll);
+            .track_scroll(&dialog.scroll)
+            .on_scroll(self.wheel("dialog", &dialog.scroll));
         let confirm = match &dialog.prompt {
             Prompt::Plugin(review) => {
                 content = content
@@ -1043,6 +1079,15 @@ impl MainWindow {
         let frame = Frame::begin(window, cx);
         let clock = Clock::global(cx);
         let now = frame.now;
+        if let Some(wheel) = &mut state.wheel {
+            let moving = wheel.spring.settle(now);
+            wheel.scroll.set_offset(gpui::point(px(0.0), px(wheel.spring.value(now))));
+            if moving {
+                honeyamp_ui::debug::animate(window, cx, "settings scroll");
+            } else {
+                state.wheel = None;
+            }
+        }
         let opened = *state.opened.get_or_insert(now);
         let amount = clock.tween_at(opened, 0.0, 1.0, Motion::REFLOW).value(now);
         if amount < 1.0 || state.closing.is_some() {

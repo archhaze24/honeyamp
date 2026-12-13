@@ -46,7 +46,7 @@ pub(super) struct Board {
     generation: usize,
     saving: bool,
     pending_refresh: bool,
-    pending_open: Option<i64>,
+    pending_open: Option<(i64, Landing)>,
     playback_request: u64,
 }
 
@@ -105,11 +105,45 @@ impl Change {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Landing {
+    Cover,
+    Open,
+    Track(i64),
+}
+
+fn current_block(queue: &honeyamp_core::player::QueueView) -> Option<&honeyamp_core::player::QueueAlbum> {
+    queue.albums.iter().find(|block| block.tracks.iter().any(|row| row.current))
+}
+
+pub(super) fn playing_origin(cx: &mut App) -> Option<(i64, i64)> {
+    let snapshot = player::with(cx, |p, _| p.snapshot())?;
+    current_block(&snapshot.state.queue)?.tracks.iter().find(|row| row.current)?.origin
+}
+
 impl Board {
     fn open_by_id(&mut self, id: i64) -> bool {
         let Some(list) = self.lists.iter().find(|list| list.summary.id == id) else { return false };
         if self.editor.as_ref().is_none_or(|editor| editor.playlist.summary != list.summary) {
             self.editor = Some(Editor::new(list.clone()));
+        }
+        true
+    }
+
+    // The filter is cleared before a jump, so tile order matches the loaded lists.
+    fn land_on(&mut self, id: i64, landing: Landing) -> bool {
+        if matches!(landing, Landing::Cover) {
+            let Some(index) = self.lists.iter().position(|list| list.summary.id == id) else { return false };
+            self.select(index);
+            return true;
+        }
+        if !self.open_by_id(id) {
+            return false;
+        }
+        if let Landing::Track(entry) = landing {
+            let Some(editor) = &mut self.editor else { return false };
+            let Some(row) = editor.playlist.entries.iter().position(|e| e.id == entry) else { return false };
+            editor.focus(row);
         }
         true
     }
@@ -124,15 +158,15 @@ impl Board {
         self.cursor = index.min(self.visible.len().saturating_sub(1));
         self.editor = None;
     }
-    fn selected(&self, from: Option<usize>) -> Vec<PlaylistTrack> {
+    fn selected(&self, from: Option<usize>) -> Vec<&honeyamp_core::store::PlaylistEntry> {
         if let Some(editor) = &self.editor
             && !editor.marks().is_empty()
         {
-            let entries: HashMap<_, _> = editor.playlist.entries.iter().map(|e| (e.id, &e.track)).collect();
-            return editor.marks().iter().filter_map(|id| entries.get(id).copied().cloned()).collect();
+            let entries: HashMap<_, _> = editor.playlist.entries.iter().map(|e| (e.id, e)).collect();
+            return editor.marks().iter().filter_map(|id| entries.get(id).copied()).collect();
         }
         let Some(list) = self.current() else { return vec![] };
-        list.entries.iter().skip(from.unwrap_or(0)).map(|entry| entry.track.clone()).collect()
+        list.entries.iter().skip(from.unwrap_or(0)).collect()
     }
     fn refilter(&mut self) {
         let query = self.filter.trim().to_lowercase();
@@ -176,9 +210,9 @@ impl Board {
 }
 
 impl MainWindow {
-    pub(super) fn show_playlist(&mut self, id: i64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_playlist(&mut self, id: i64, landing: Landing, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = app::state(cx).config.playlist_tab() else { return };
-        self.playlists.pending_open = Some(id);
+        self.playlists.pending_open = Some((id, landing));
         self.playlists.filter.clear();
         let active = self.playlists.active;
         self.go_to(super::Place::reveal(view, AlbumKey(id as u64)), window, cx);
@@ -231,7 +265,7 @@ impl MainWindow {
                         Ok(lists) => {
                             this.playlists.lists = lists;
                             if this.playlists.active {
-                                let opened = pending.is_some_and(|id| this.playlists.open_by_id(id));
+                                let opened = pending.is_some_and(|(id, landing)| this.playlists.land_on(id, landing));
                                 if opened {
                                     this.playlists.clear_marks(cx);
                                 } else if pending.is_some() {
@@ -241,6 +275,11 @@ impl MainWindow {
                                 if opened && let Some(grid) = &this.playlists.grid {
                                     grid.update(cx, |g, cx| {
                                         g.focus_tile(this.playlists.cursor, cx);
+                                        if matches!(pending, Some((_, Landing::Track(_))))
+                                            && let Some(editor) = &this.playlists.editor
+                                        {
+                                            g.put_track_cursor(editor.cursor, cx);
+                                        }
                                         g.land(false, cx);
                                     });
                                 }
@@ -378,11 +417,23 @@ impl MainWindow {
         placement: Option<Placement>,
         cx: &mut Context<Self>,
     ) {
+        self.playlists.playback_request += 1;
         let Some(list) = self.playlists.current() else { return };
+        let id = list.summary.id;
+        if placement.is_none()
+            && let Some(index) = from
+            && self.playlists.editor.as_ref().is_none_or(|e| e.marks().is_empty())
+            && let Some(entry) = list.entries.get(index)
+            && let Some(snapshot) = player::with(cx, |p, _| p.snapshot())
+            && let Some(block) = current_block(&snapshot.state.queue)
+            && let Some(row) = block.tracks.iter().find(|row| row.origin == Some((id, entry.id)))
+        {
+            player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::JumpTo(row.entry)));
+            return;
+        }
         let name = list.summary.name.clone();
-        let mut tracks =
-            if whole { list.entries.iter().map(|e| e.track.clone()).collect() } else { self.playlists.selected(from) };
-        if tracks.is_empty() {
+        let mut entries = if whole { list.entries.iter().collect() } else { self.playlists.selected(from) };
+        if entries.is_empty() {
             self.notify_error(tr("playlist-empty").to_owned(), cx);
             return;
         }
@@ -392,10 +443,13 @@ impl MainWindow {
             && let Some(e) = &self.playlists.editor
             && e.marks().is_empty()
         {
-            tracks = e.playlist.entries.get(e.cursor).map(|t| t.track.clone()).into_iter().collect();
+            entries = e.playlist.entries.get(e.cursor).into_iter().collect();
         }
         let Some(catalog) = &self.playlists.catalog else { return };
-        self.playlists.playback_request += 1;
+        let (ids, tracks): (Vec<_>, Vec<_>) = entries.into_iter().map(|e| (e.id, e.track.clone())).unzip();
+        let request_for = move |tracks: Vec<PlaylistTrack>| {
+            honeyamp_core::player::Request::SavedPlaylist(id, name, ids.into_iter().zip(tracks).collect(), placement)
+        };
         if tracks.iter().any(|t| !matches!(t, PlaylistTrack::Local(_))) {
             let request = self.playlists.playback_request;
             let selected = self.playlists.current().map(|list| list.summary.clone());
@@ -423,9 +477,7 @@ impl MainWindow {
                         this.notify_error(tr("playlist-missing").to_owned(), cx);
                         return;
                     };
-                    player::with(cx, |p, _| {
-                        p.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement))
-                    });
+                    player::with(cx, |p, _| p.source_request(request_for(tracks)));
                     if let Some(place) = placement {
                         this.show_feedback(super::feedback::queued(place, None), cx);
                     }
@@ -443,7 +495,7 @@ impl MainWindow {
             self.notify_error(tr("playlist-missing").to_owned(), cx);
             return;
         }
-        player::with(cx, |p, _| p.source_request(honeyamp_core::player::Request::Playlist(name, tracks, placement)));
+        player::with(cx, |p, _| p.source_request(request_for(tracks)));
         if let Some(place) = placement {
             self.show_feedback(super::feedback::queued(place, None), cx);
         }
@@ -527,7 +579,7 @@ impl MainWindow {
             Action::Whole(placement) => self.send_playlist(None, true, placement, cx),
             Action::PlayAll => self.send_playlist(None, false, None, cx),
             Action::AddTo => {
-                let mut tracks = board.selected(None);
+                let mut tracks: Vec<_> = board.selected(None).into_iter().map(|e| e.track.clone()).collect();
                 if board.in_tracks(cx)
                     && let Some(e) = &board.editor
                     && e.marks().is_empty()

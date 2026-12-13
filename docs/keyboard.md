@@ -90,7 +90,8 @@ work while typing in the filter, command palette or search popup.
 | `ga` `gr` `gy` `gn` `gd` `gh` | `view …` | Albums, Artists, Years, Genres, Recently added, Recently played |
 | `gs` | `view Playlists` | Open Playlists |
 | `<D-1>` to `<D-7>` | `view 1` to `view 7` | The view at that place |
-| `gp`, `<D-l>` | `goto-playing` | Select the playing album in the view |
+| `gp`, `<D-l>` | `goto-playing` | Select the source playlist or, outside a playlist, the album or its group |
+| `gP` | `goto-playing-track` | Open the playlist or album and select the playing track |
 | `gA` `gR` `gY` `gN` | `goto-playing album` … `genre` | The playing album in the Albums view, its artist, year, genre |
 | `gca` `gcr` `gcy` `gcn` | `goto-cursor album` … `genre` | Show the selection's album, artist, year or genre |
 | `gq` | `goto-queue` | The queue, at the playing track |
@@ -99,7 +100,7 @@ work while typing in the filter, command palette or search popup.
 | `/`, `<D-f>` | `filter` | The [live filter](browsing.md#the-live-filter) |
 | `f` | `toggle-lyrics-fullscreen` | Full-screen lyrics |
 
-With Ctrl as the app modifier, use `gp` for the playing album. Ctrl+L focuses the queue.
+With Ctrl as the app modifier, use `gp` for the playing playlist or album. Ctrl+L focuses the queue.
 
 ### The window
 

@@ -97,6 +97,8 @@ pub struct Motion {
 impl Motion {
     /// The inline album panel opening or closing.
     pub const PANEL: Motion = Motion { seconds: 0.36, easing: Easing::OutQuint, moves: true };
+    pub(crate) const PLAYLIST_OPEN: Motion =
+        Motion { seconds: 0.44, easing: Easing::ToRest { initial_slope: 1.8 }, moves: true };
     /// The room of a side panel opening or closing: a gentle start and a soft stop,
     /// so that the content beside it eases over instead of jumping.
     pub const SIDEBAR: Motion = Motion { seconds: 0.24, easing: Easing::InOutCubic, moves: true };
@@ -225,6 +227,18 @@ impl Clock {
             spring.retarget(now, target, stiffness);
         }
     }
+}
+
+/// Spend most of the opening on the first screen of tracks. The remaining
+/// rows accelerate into place below the viewport, with no change in speed
+/// at the join and no jump if the user reverses the animation.
+pub(crate) fn playlist_progress(progress: f32, growth: f32, viewport: f32) -> f32 {
+    if growth <= viewport || viewport <= 0.0 {
+        return progress;
+    }
+    let visible = (1.25 * viewport / growth).min(1.0);
+    let tail = Easing::InOutCubic.apply((progress - 0.8) * 5.0);
+    lerp(tail, progress, visible)
 }
 
 /// The current moment of the global clock.
@@ -466,6 +480,23 @@ mod tests {
     use super::*;
 
     const MOTION: Motion = Motion { seconds: 0.2, easing: Easing::OutCubic, moves: true };
+
+    #[test]
+    fn playlist_opening_crosses_the_first_screen_at_the_same_speed_for_long_lists() {
+        for growth in [1200.0, 5_000_000.0] {
+            let mut last = 0.0;
+            for frame in 0..=100 {
+                let t = frame as f32 / 100.0;
+                let progress = playlist_progress(t, growth, 600.0);
+                assert!(progress >= last);
+                if frame <= 80 {
+                    assert!((growth * progress - t * 750.0).abs() < 0.01);
+                }
+                last = progress;
+            }
+            assert_eq!(last, 1.0);
+        }
+    }
 
     #[test]
     fn easings_start_at_zero_and_end_at_one() {

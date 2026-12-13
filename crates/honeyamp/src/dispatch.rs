@@ -147,6 +147,7 @@ pub fn route(command: &Command) -> Route {
         | Command::FocusNext
         | Command::FocusPrevious
         | Command::GotoPlaying
+        | Command::GotoPlayingTrack
         | Command::ShowPlayingDetails
         | Command::CopySelection
         | Command::Visual
@@ -322,6 +323,7 @@ pub fn over_fullscreen_lyrics(command: &Command) -> OverLyrics {
         | Command::FocusNext
         | Command::FocusPrevious
         | Command::GotoPlaying
+        | Command::GotoPlayingTrack
         | Command::GotoPlayingIn(_)
         | Command::GotoQueueCurrent
         | Command::GotoLyricsCurrent
@@ -492,6 +494,7 @@ pub fn over_panel_in_place(command: &Command, panel: command::Panel) -> OverPane
         | Command::SearchNext
         | Command::SearchPrevious
         | Command::GotoPlaying
+        | Command::GotoPlayingTrack
         | Command::GotoPlayingIn(_)
         | Command::Back
         | Command::View(_)
@@ -650,6 +653,7 @@ fn dispatch_steps(action: Action, origin: Origin, activation_token: Option<&str>
                         | Command::SearchNext
                         | Command::SearchPrevious
                         | Command::GotoPlaying
+                        | Command::GotoPlayingTrack
                         | Command::Back
                 ))
             && let Some(main) = app::main_window(cx)
@@ -987,6 +991,7 @@ mod tests {
             Command::FilterClear,
             Command::FocusPrevious,
             Command::GotoPlaying,
+            Command::GotoPlayingTrack,
             Command::GotoPlayingIn(honeyamp_core::command::Facet::Genre),
             Command::ToggleLyricsFullscreen,
             Command::FocusPanel(Panel::Left),
