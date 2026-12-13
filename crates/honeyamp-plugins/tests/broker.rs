@@ -1,4 +1,4 @@
-use honeyamp_plugins::{Host, Manifest, Package, Registry};
+use honeyamp_plugins::{Host, MAX_MESSAGE, Manifest, Package, Registry, invoke_linked};
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -173,6 +173,84 @@ fn install(registry: &mut Registry, mut manifest: Value, module: &[u8]) {
     registry.approve(&manifest.id, package.digest()).unwrap();
 }
 
+fn linked_manifest() -> Value {
+    json!({"api":1,"id":"example","name":"Example","version":"1.0.0","runtime":"wasm",
+        "permissions":[{"network":"api.example.org"}],"provides":{"lyrics":"1.2.0"}})
+}
+
+#[test]
+fn linked_provider_checks_scope_and_call_before_dispatch() {
+    let reject = |manifest: Value, method: &str, params: Value| {
+        let manifest = serde_json::from_value(manifest).unwrap();
+        let result = invoke_linked(&manifest, |_| unreachable!(), "lyrics", method, params, &mut Player::default());
+        assert!(result.is_err());
+    };
+    for fields in [
+        json!({"api":2}),
+        json!({"provides":{}}),
+        json!({"provides":{"lyrics":"2.0.0"}}),
+        json!({"provides":{"lyrics":"1.1.0-beta.1"}}),
+        json!({"runtime":"native","permissions":["native_code"]}),
+        json!({"requires":{"other":{"version":"^1"}},"permissions":[{"interface":"other"}]}),
+        json!({"settings":{"compact":{"label":"Compact","description":"Short","kind":{"type":"bool"},"default":false}}}),
+    ] {
+        let mut manifest = linked_manifest();
+        manifest.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        reject(manifest, "find", json!({}));
+    }
+    reject(linked_manifest(), "", json!({}));
+    reject(linked_manifest(), "find", json!([]));
+    reject(linked_manifest(), "find", json!({"large":"x".repeat(MAX_MESSAGE)}));
+    let manifest = serde_json::from_value(linked_manifest()).unwrap();
+    let oversized =
+        invoke_linked(&manifest, |_| vec![b' '; MAX_MESSAGE + 1], "lyrics", "find", json!({}), &mut Player::default());
+    assert_eq!(oversized.unwrap_err(), "plugin output too large");
+}
+
+#[test]
+fn linked_and_installed_providers_need_the_exact_network_host() {
+    struct Network;
+    impl Host for Network {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            assert!(matches!(method, "http.get" | "http.blob"));
+            assert_eq!(params, json!({"host":"api.example.org"}));
+            Ok(json!(true))
+        }
+    }
+
+    fn linked(bytes: &[u8]) -> Vec<u8> {
+        let request: Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(request["api"], 1);
+        let params = &request["params"];
+        let value = match request["method"].as_str().unwrap() {
+            "interface.call" => {
+                assert_eq!(params["interface"], "lyrics");
+                assert_eq!(params["method"], "find");
+                json!({"$call":params["params"]})
+            }
+            "resume" => {
+                assert_eq!(params, &json!({"state":7,"result":true}));
+                json!(true)
+            }
+            _ => unreachable!(),
+        };
+        json!({"result":value}).to_string().into_bytes()
+    }
+
+    let manifest = serde_json::from_value(linked_manifest()).unwrap();
+    for method in ["http.get", "http.blob"] {
+        for domain in ["api.example.org", "other.api.example.org"] {
+            let effect = json!({"method":method,"params":{"host":domain},"state":7});
+            let mut registry = Registry::open(":memory:".as_ref()).unwrap();
+            install(&mut registry, linked_manifest(), &guest(effect.clone(), false));
+            let expected =
+                if domain == "api.example.org" { Ok(json!(true)) } else { Err("plugin permission denied".into()) };
+            assert_eq!(invoke_linked(&manifest, linked, "lyrics", "find", effect, &mut Network), expected);
+            assert_eq!(registry.invoke("example", "start", json!({}), &mut Network), expected);
+        }
+    }
+}
+
 fn reader(method: &str, permissions: Value, repeat: bool) -> Registry {
     let mut registry = Registry::open(":memory:".as_ref()).unwrap();
     let module = guest(json!({"method":method,"params":{},"state":7}), repeat);
@@ -206,6 +284,15 @@ fn repeated_effects_exhaust_the_call_budget() {
     let registry = reader("player.state", json!(["player_read"]), true);
     let mut host = Player::default();
     let result = registry.invoke("reader", "start", json!({}), &mut host);
+    assert_eq!(result.unwrap_err(), "plugin call budget exceeded");
+    assert_eq!(host.calls, 15);
+
+    let mut manifest = linked_manifest();
+    manifest["permissions"] = json!(["player_read"]);
+    let manifest = serde_json::from_value(manifest).unwrap();
+    let mut host = Player::default();
+    let repeat = |_: &[u8]| br#"{"result":{"$call":{"method":"player.state","params":{}}}}"#.to_vec();
+    let result = invoke_linked(&manifest, repeat, "lyrics", "find", json!({}), &mut host);
     assert_eq!(result.unwrap_err(), "plugin call budget exceeded");
     assert_eq!(host.calls, 15);
 }

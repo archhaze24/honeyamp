@@ -18,4 +18,4 @@ pub mod interfaces;
 pub mod registry;
 pub use registry::Registry;
 pub mod broker;
-pub use broker::Host;
+pub use broker::{Host, invoke_linked};

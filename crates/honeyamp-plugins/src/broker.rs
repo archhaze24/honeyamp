@@ -9,7 +9,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
-    MAX_MESSAGE, Package, Permission, Registry, Runtime, interfaces::Resolution, native, registry::Error, wasm,
+    MAX_MESSAGE, Manifest, Package, Permission, Registry, Runtime, interfaces::Resolution, native, registry::Error,
+    wasm,
 };
 
 /// The host implements only the public operations allowed below. It checks
@@ -77,43 +78,101 @@ fn permission(method: &str, params: &Value) -> Result<Permission, String> {
         "playback.pause" | "playback.play" | "playback.next" | "playback.previous" | "playback.toggle" => {
             Permission::PlaybackControl
         }
-        "http.get" => Permission::Network(params["host"].as_str().ok_or("missing network host")?.to_owned()),
+        "http.get" | "http.blob" => {
+            Permission::Network(params["host"].as_str().ok_or("missing network host")?.to_owned())
+        }
         _ => return Err("unknown host method".into()),
     })
 }
 
+fn provides_v1(manifest: &Manifest, interface: &str) -> bool {
+    manifest.provides.get(interface).is_some_and(|v| v.major == 1 && v.pre.is_empty())
+}
+
+fn interface_request(interface: &str, method: &str, params: Value) -> Result<Value, String> {
+    if !params.is_object() || method.is_empty() || method.len() > 128 {
+        return Err("invalid plugin interface call".into());
+    }
+    Ok(json!({"interface":interface,"method":method,"params":params}))
+}
+
+/// Run a trusted, statically linked provider in this process. The caller grants
+/// access to the provider and enforces cancellation and user consent through the host.
+pub fn invoke_linked(
+    manifest: &Manifest,
+    invoke: fn(&[u8]) -> Vec<u8>,
+    interface: &str,
+    method: &str,
+    params: Value,
+    host: &mut dyn Host,
+) -> Result<Value, String> {
+    manifest.validate()?;
+    if !manifest.requires.is_empty()
+        || !manifest.settings.is_empty()
+        || manifest.permissions.contains(&Permission::NativeCode)
+    {
+        return Err("unsupported linked plugin manifest".into());
+    }
+    if !provides_v1(manifest, interface) {
+        return Err("unsupported plugin interface".into());
+    }
+    let request = interface_request(interface, method, params)?;
+    Session::new(host).call(Guest::Linked { manifest, invoke }, "interface.call", request)
+}
+
+#[derive(Clone, Copy)]
+enum Guest<'a> {
+    Installed { registry: &'a Registry, routes: &'a Resolution, package: &'a Package },
+    Linked { manifest: &'a Manifest, invoke: fn(&[u8]) -> Vec<u8> },
+}
+
 struct Session<'a> {
-    registry: &'a Registry,
-    routes: Resolution,
     selected: Option<(&'a str, &'a str)>,
     host: &'a mut dyn Host,
     remaining: usize,
     chain: Vec<(String, [u8; 32])>,
 }
 
-impl Session<'_> {
-    fn call(&mut self, package: &Package, method: &str, params: Value) -> Result<Value, String> {
+impl<'a> Session<'a> {
+    fn new(host: &'a mut dyn Host) -> Self {
+        Self { selected: None, host, remaining: 16, chain: Vec::new() }
+    }
+
+    fn call(&mut self, guest: Guest<'_>, method: &str, params: Value) -> Result<Value, String> {
         if self.chain.len() >= 8 || !params.is_object() || method.is_empty() || method.len() > 128 {
             return Err("invalid or excessively nested plugin call".into());
         }
-        let id = package.manifest().id.as_str();
-        self.chain.push((id.to_owned(), package.digest()));
+        let depth = match guest {
+            Guest::Installed { package, .. } => {
+                self.chain.push((package.manifest().id.clone(), package.digest()));
+                self.chain.len()
+            }
+            Guest::Linked { .. } => 1,
+        };
         let mut request = json!({"api":1,"method":method,"params":params});
         loop {
             self.remaining = self.remaining.checked_sub(1).ok_or("plugin call budget exceeded")?;
-            self.check(None)?;
+            self.check(guest, None)?;
             let bytes = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
             if bytes.len() > MAX_MESSAGE {
                 return Err("plugin input too large".into());
             }
-            let reply = run(package, &bytes, self.host.deadline())?;
-            self.check(None)?;
+            let reply = match guest {
+                Guest::Installed { package, .. } => run(package, &bytes, self.host.deadline())?,
+                Guest::Linked { invoke, .. } => invoke(&bytes),
+            };
+            self.check(guest, None)?;
+            if reply.len() > MAX_MESSAGE {
+                return Err("plugin output too large".into());
+            }
             let value = match serde_json::from_slice::<Reply>(&reply).map_err(|e| e.to_string())? {
                 Reply::Error(message) => return Err(message),
                 Reply::Result(value) => value,
             };
             let Some(call) = value.get("$call") else {
-                self.chain.pop();
+                if matches!(guest, Guest::Installed { .. }) {
+                    self.chain.pop();
+                }
                 return Ok(value);
             };
             let Effect { method, params, interface, state } =
@@ -122,25 +181,33 @@ impl Session<'_> {
                 return Err("expected an object".into());
             }
             // Reserve one resume for each suspended caller before allowing side effects.
-            if self.remaining < self.chain.len() + usize::from(interface.is_some()) {
+            if self.remaining < depth + usize::from(interface.is_some()) {
                 return Err("plugin call budget exceeded".into());
             }
             let result = if let Some(interface) = interface {
-                let target = self.routes.provider(id, &interface).ok_or("no authorized interface provider")?;
-                self.check(Some(&Permission::Interface(interface.clone())))?;
-                let provider = self.registry.authorized(target).map_err(|e| e.to_string())?;
-                self.call(&provider, "interface.call", json!({"interface":interface,"method":method,"params":params}))?
+                let Guest::Installed { registry, routes, package } = guest else {
+                    return Err("no authorized interface provider".into());
+                };
+                let target =
+                    routes.provider(&package.manifest().id, &interface).ok_or("no authorized interface provider")?;
+                self.check(guest, Some(&Permission::Interface(interface.clone())))?;
+                let provider = registry.authorized(target).map_err(|e| e.to_string())?;
+                let next = Guest::Installed { registry, routes, package: &provider };
+                self.call(next, "interface.call", interface_request(&interface, &method, params)?)?
             } else if method == "settings.get" {
                 if params != json!({}) {
                     return Err("settings.get takes no parameters".into());
                 }
-                let current = self.registry.get(id).map_err(|e| e.to_string())?;
+                let Guest::Installed { registry, package, .. } = guest else {
+                    return Err("plugin settings unavailable".into());
+                };
+                let current = registry.get(&package.manifest().id).map_err(|e| e.to_string())?;
                 if !current.enabled || current.digest != package.digest() {
                     return Err("plugin permission denied".into());
                 }
                 json!(current.settings)
             } else {
-                self.check(Some(&permission(&method, &params)?))?;
+                self.check(guest, Some(&permission(&method, &params)?))?;
                 self.host.call(&method, params)?
             };
             request = json!({"api":1,"method":"resume","params":{"state":state,"result":result}});
@@ -148,19 +215,27 @@ impl Session<'_> {
     }
 
     // A provider cannot lend its own privileges to a less privileged caller.
-    fn check(&self, required: Option<&Permission>) -> Result<(), String> {
+    fn check(&self, guest: Guest<'_>, required: Option<&Permission>) -> Result<(), String> {
         if self.host.deadline().is_some_and(|end| Instant::now() >= end) {
             return Err("plugin deadline exceeded".into());
         }
+        let (registry, original) = match guest {
+            Guest::Installed { registry, routes, .. } => (registry, routes),
+            Guest::Linked { manifest, .. } => {
+                if required.is_some_and(|p| !manifest.permissions.contains(p)) {
+                    return Err("plugin permission denied".into());
+                }
+                return Ok(());
+            }
+        };
         if let Some((interface, provider)) = self.selected
-            && self.registry.selections().map_err(|e| e.to_string())?.get(interface).map(String::as_str)
-                != Some(provider)
+            && registry.selections().map_err(|e| e.to_string())?.get(interface).map(String::as_str) != Some(provider)
         {
             return Err("plugin selection changed".into());
         }
         let mut routes = None;
         for (id, digest) in &self.chain {
-            let current = self.registry.get(id).map_err(|e| e.to_string())?;
+            let current = registry.get(id).map_err(|e| e.to_string())?;
             if !current.enabled
                 || current.digest != *digest
                 || required.is_some_and(|p| !current.manifest.permissions.contains(p))
@@ -170,10 +245,10 @@ impl Session<'_> {
             if !current.manifest.requires.is_empty() {
                 let active = match &routes {
                     Some(active) => active,
-                    None => routes.insert(self.registry.resolution().map_err(|e| e.to_string())?),
+                    None => routes.insert(registry.resolution().map_err(|e| e.to_string())?),
                 };
                 for interface in current.manifest.requires.keys() {
-                    if active.provider(id, interface) != self.routes.provider(id, interface) {
+                    if active.provider(id, interface) != original.provider(id, interface) {
                         return Err("plugin dependency changed".into());
                     }
                 }
@@ -184,9 +259,18 @@ impl Session<'_> {
 }
 
 impl Registry {
-    fn session<'a>(&'a self, host: &'a mut dyn Host) -> Result<Session<'a>, String> {
+    fn invoke_package(
+        &self,
+        package: &Package,
+        method: &str,
+        params: Value,
+        selected: Option<(&str, &str)>,
+        host: &mut dyn Host,
+    ) -> Result<Value, String> {
         let routes = self.resolution().map_err(|e| e.to_string())?;
-        Ok(Session { registry: self, routes, selected: None, host, remaining: 16, chain: Vec::new() })
+        let mut session = Session::new(host);
+        session.selected = selected;
+        session.call(Guest::Installed { registry: self, routes: &routes, package }, method, params)
     }
 
     /// Invoke on a worker thread. Every continuation and nested call shares
@@ -196,7 +280,7 @@ impl Registry {
             return Err("use invoke_action for plugin actions".into());
         }
         let package = self.authorized(id).map_err(|e| e.to_string())?;
-        self.session(host)?.call(&package, method, params)
+        self.invoke_package(&package, method, params, None, host)
     }
 
     pub fn invoke_action(&self, id: &str, action: &str, host: &mut dyn Host) -> Result<Value, String> {
@@ -204,7 +288,7 @@ impl Registry {
         if !package.manifest().actions.contains_key(action) {
             return Err("unknown plugin action".into());
         }
-        self.session(host)?.call(&package, "action.run", json!({"action":action}))
+        self.invoke_package(&package, "action.run", json!({"action":action}), None, host)
     }
 
     pub fn invoke_selected(
@@ -223,16 +307,10 @@ impl Registry {
             Err(Error::Disabled | Error::Missing) => return Ok(None),
             Err(error) => return Err(error.to_string()),
         };
-        let version = package.manifest().provides.get(interface);
-        if !version.is_some_and(|v| v.major == 1 && v.pre.is_empty()) {
+        if !provides_v1(package.manifest(), interface) {
             return Ok(None);
         }
-        if !params.is_object() || method.is_empty() || method.len() > 128 {
-            return Err("invalid plugin interface call".into());
-        }
-        let mut session = self.session(host)?;
-        session.selected = Some((interface, id));
-        let request = json!({"interface":interface,"method":method,"params":params});
-        session.call(&package, "interface.call", request).map(Some)
+        let request = interface_request(interface, method, params)?;
+        self.invoke_package(&package, "interface.call", request, Some((interface, id)), host).map(Some)
     }
 }

@@ -25,7 +25,7 @@ enum Response {
     Error(String),
 }
 
-type Handler = fn(Request) -> Result<Value, String>;
+pub type Handler = fn(Request) -> Result<Value, String>;
 
 fn dispatch(input: &[u8], handle: Handler) -> Result<Value, String> {
     if input.len() > LIMIT {
@@ -45,7 +45,8 @@ fn dispatch(input: &[u8], handle: Handler) -> Result<Value, String> {
     handle(Request { method, params })
 }
 
-fn invoke(input: &[u8], handle: Handler) -> Vec<u8> {
+/// Run one protocol step for a statically linked plugin.
+pub fn invoke(input: &[u8], handle: Handler) -> Vec<u8> {
     let response = match dispatch(input, handle) {
         Ok(value) => Response::Result(value),
         Err(message) => Response::Error(message),
